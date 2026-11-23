@@ -58,6 +58,13 @@ Run `make check`. Fix what fails. Never skip, delete or weaken a test.
    gh api -X PUT repos/SilmarilSoftware/mithrandir/pulls/<PR>/ccr/auto_merge -f merge_method=squash
    ```
 
+   The `ccr/auto_merge` path is not part of GitHub's public REST API. It is
+   provided by the GitHub proxy in Claude cloud sessions, where `gh` can only
+   use REST, and it calls GraphQL's `enablePullRequestAutoMerge` for you. It
+   answers 422 if every check is already green, so run it right after opening
+   the pull request. Anywhere else, use
+   `gh pr merge <PR> --auto --squash` instead.
+
    If a check is missing from the ruleset, leave auto-merge off and say so in
    one comment on the pull request.
 
