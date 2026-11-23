@@ -1,0 +1,231 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+)
+
+func countMessages(t *testing.T, s *Store) int {
+	t.Helper()
+	var n int
+	if err := s.db.QueryRowContext(context.Background(), "SELECT count(*) FROM goqite").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestEnqueueJobRecordsAQueuedRun(t *testing.T) {
+	t.Parallel()
+	s, _ := openIdentity(t)
+	ctx := context.Background()
+	u, tn := mustUser(t, s, "plex-a", RoleAdmin)
+
+	run, err := tn.EnqueueJob(ctx, "plex.sync", []byte(`{"server":"s1"}`))
+	if err != nil {
+		t.Fatalf("EnqueueJob: %v", err)
+	}
+	if run.UserID != u.ID || run.Type != "plex.sync" || run.Status != JobQueued || run.Attempts != 0 ||
+		string(run.Payload) != `{"server":"s1"}` || !run.CreatedAt.Equal(t0) || !run.StartedAt.IsZero() {
+		t.Errorf("EnqueueJob = %+v", run)
+	}
+	if n := countMessages(t, s); n != 1 {
+		t.Errorf("queue holds %d messages, want 1", n)
+	}
+	if _, err := tn.EnqueueJob(ctx, "", nil); err == nil {
+		t.Error("EnqueueJob with an empty type succeeded")
+	}
+
+	inst, err := s.EnqueueInstanceJob(ctx, "index.sweep", nil)
+	if err != nil || inst.UserID != "" || inst.Status != JobQueued {
+		t.Errorf("EnqueueInstanceJob = %+v, %v", inst, err)
+	}
+}
+
+func TestJobRunsAreScopedToTheirOwner(t *testing.T) {
+	t.Parallel()
+	s, now := openIdentity(t)
+	ctx := context.Background()
+	_, a := mustUser(t, s, "plex-a", RoleAdmin)
+	b, bt := mustUser(t, s, "plex-b", RoleMember)
+
+	first, err := a.EnqueueJob(ctx, "plex.sync", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	*now = now.Add(time.Second)
+	second, err := a.EnqueueJob(ctx, "index.library", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst, err := s.EnqueueInstanceJob(ctx, "index.sweep", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	runs, err := a.JobRuns(ctx, 10)
+	if err != nil || len(runs) != 2 || runs[0].ID != second.ID || runs[1].ID != first.ID {
+		t.Errorf("JobRuns = %+v, %v; want newest first", runs, err)
+	}
+	if runs, _ := a.JobRuns(ctx, 1); len(runs) != 1 {
+		t.Errorf("JobRuns(limit 1) returned %d runs", len(runs))
+	}
+	if got, err := a.JobRun(ctx, first.ID); err != nil || got.ID != first.ID {
+		t.Errorf("JobRun(own) = %+v, %v", got, err)
+	}
+	for _, id := range []string{first.ID, inst.ID, "missing"} {
+		if _, err := bt.JobRun(ctx, id); !errors.Is(err, ErrNotFound) {
+			t.Errorf("other user's JobRun(%s) error = %v, want ErrNotFound", id, err)
+		}
+	}
+	if runs, err := bt.JobRuns(ctx, 10); err != nil || len(runs) != 0 {
+		t.Errorf("other user's JobRuns = %+v, %v", runs, err)
+	}
+
+	if err := s.DisableUser(ctx, b.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bt.EnqueueJob(ctx, "plex.sync", nil); !errors.Is(err, ErrNotFound) {
+		t.Errorf("EnqueueJob for a disabled user error = %v, want ErrNotFound", err)
+	}
+	if n := countMessages(t, s); n != 3 {
+		t.Errorf("queue holds %d messages, want 3 (the refused job must not leave one)", n)
+	}
+}
+
+func TestJobLifecycle(t *testing.T) {
+	t.Parallel()
+	s, now := openIdentity(t)
+	ctx := context.Background()
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	queued, err := tn.EnqueueJob(ctx, "plex.sync", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	*now = now.Add(time.Second)
+	run, ok, err := s.ReceiveJob(ctx)
+	if err != nil || !ok || run.ID != queued.ID || run.Status != JobRunning || run.Attempts != 1 || !run.StartedAt.Equal(*now) {
+		t.Fatalf("ReceiveJob = %+v, %v, %v", run, ok, err)
+	}
+	if _, ok, err := s.ReceiveJob(ctx); ok || err != nil {
+		t.Errorf("second ReceiveJob = %v, %v; want nothing while the job is running", ok, err)
+	}
+
+	if err := s.ReportJobProgress(ctx, run.ID, 4, 10); err != nil {
+		t.Fatalf("ReportJobProgress: %v", err)
+	}
+	if err := s.ReportJobProgress(ctx, run.ID, -1, 10); err == nil {
+		t.Error("negative progress accepted")
+	}
+	if got, _ := tn.JobRun(ctx, run.ID); got.ProgressDone != 4 || got.ProgressTotal != 10 {
+		t.Errorf("progress = %d/%d, want 4/10", got.ProgressDone, got.ProgressTotal)
+	}
+
+	// A retry with no delay is ready again at once and keeps the error.
+	if err := s.RetryJob(ctx, run.ID, "plex said 503", 0); err != nil {
+		t.Fatalf("RetryJob: %v", err)
+	}
+	if got, _ := tn.JobRun(ctx, run.ID); got.Status != JobQueued || got.Error != "plex said 503" {
+		t.Errorf("after RetryJob = %+v", got)
+	}
+	run, ok, err = s.ReceiveJob(ctx)
+	if err != nil || !ok || run.Attempts != 2 {
+		t.Fatalf("ReceiveJob after retry = %+v, %v, %v", run, ok, err)
+	}
+
+	*now = now.Add(time.Second)
+	if err := s.FinishJob(ctx, run.ID, ""); err != nil {
+		t.Fatalf("FinishJob: %v", err)
+	}
+	got, _ := tn.JobRun(ctx, run.ID)
+	if got.Status != JobSucceeded || !got.FinishedAt.Equal(*now) {
+		t.Errorf("after FinishJob = %+v", got)
+	}
+	if n := countMessages(t, s); n != 0 {
+		t.Errorf("queue holds %d messages after finish, want 0", n)
+	}
+	if err := s.FinishJob(ctx, run.ID, "again"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("finishing a finished job error = %v, want ErrNotFound", err)
+	}
+	if err := s.ReportJobProgress(ctx, run.ID, 1, 1); !errors.Is(err, ErrNotFound) {
+		t.Errorf("progress on a finished job error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestFinishJobWithAFailure(t *testing.T) {
+	t.Parallel()
+	s, _ := openIdentity(t)
+	ctx := context.Background()
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	queued, _ := tn.EnqueueJob(ctx, "plex.sync", nil)
+	if _, _, err := s.ReceiveJob(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.FinishJob(ctx, queued.ID, "token rejected"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := tn.JobRun(ctx, queued.ID); got.Status != JobFailed || got.Error != "token rejected" || got.FinishedAt.IsZero() {
+		t.Errorf("failed run = %+v", got)
+	}
+}
+
+func TestRecoverJobsRequeuesRunningJobs(t *testing.T) {
+	t.Parallel()
+	s, _ := openIdentity(t)
+	ctx := context.Background()
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	interrupted, _ := tn.EnqueueJob(ctx, "plex.sync", nil)
+	if _, _, err := s.ReceiveJob(ctx); err != nil {
+		t.Fatal(err)
+	}
+	waiting, _ := tn.EnqueueJob(ctx, "index.library", nil)
+
+	n, err := s.RecoverJobs(ctx)
+	if err != nil || n != 1 {
+		t.Fatalf("RecoverJobs = %d, %v; want 1", n, err)
+	}
+	got, _ := tn.JobRun(ctx, interrupted.ID)
+	if got.Status != JobQueued || got.Error != "interrupted by a restart" {
+		t.Errorf("recovered run = %+v", got)
+	}
+	// Both are ready now, without waiting out the visibility timeout.
+	seen := map[string]bool{}
+	for {
+		run, ok, err := s.ReceiveJob(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok {
+			break
+		}
+		seen[run.ID] = true
+	}
+	if !seen[interrupted.ID] || !seen[waiting.ID] || len(seen) != 2 {
+		t.Errorf("received %v after recovery, want both jobs", seen)
+	}
+	if n, _ := s.RecoverJobs(ctx); n != 2 {
+		t.Errorf("second RecoverJobs = %d, want 2", n)
+	}
+}
+
+func TestReceiveJobDropsMessagesWithoutALiveRun(t *testing.T) {
+	t.Parallel()
+	s, _ := openIdentity(t)
+	ctx := context.Background()
+	u, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	if _, err := tn.EnqueueJob(ctx, "plex.sync", nil); err != nil {
+		t.Fatal(err)
+	}
+	// Deleting the user cascades to its runs but not to goqite's table.
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM users WHERE id = ?", u.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := s.ReceiveJob(ctx); ok || err != nil {
+		t.Errorf("ReceiveJob = %v, %v; want nothing", ok, err)
+	}
+	if n := countMessages(t, s); n != 0 {
+		t.Errorf("queue holds %d messages, want the stray one dropped", n)
+	}
+}

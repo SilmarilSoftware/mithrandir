@@ -157,3 +157,45 @@ func TestDemoModeStartsTheFakesAndIsReady(t *testing.T) {
 		t.Errorf("demo mode created %s; want a temporary database", cfg.Database.Path)
 	}
 }
+
+func TestStartupRecoversInterruptedJobs(t *testing.T) {
+	cfg := testConfig(t, true)
+	ctx := context.Background()
+
+	// A previous process took a job and died before finishing it.
+	st, err := store.Open(ctx, cfg.Database.Path, store.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	queued, err := st.EnqueueInstanceJob(ctx, "test.interrupted", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := st.ReceiveJob(ctx); err != nil || !ok {
+		t.Fatalf("ReceiveJob = %v, %v", ok, err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	_, stop := start(t, cfg)
+	if err := stop(); err != nil {
+		t.Fatalf("Run after cancel: %v", err)
+	}
+
+	st, err = store.Open(ctx, cfg.Database.Path, store.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	// Recovery runs before the app serves, so the run is no longer marked
+	// running. No handler is registered for its type, so the runner may also
+	// have failed it already.
+	got, err := st.JobRunByID(ctx, queued.ID)
+	if err != nil || got.Status == store.JobRunning || got.Error == "" {
+		t.Errorf("job after startup = %+v, %v; want recovered", got, err)
+	}
+}

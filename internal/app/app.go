@@ -18,6 +18,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/config"
 	"github.com/SilmarilSoftware/mithrandir/internal/demo"
 	"github.com/SilmarilSoftware/mithrandir/internal/httpapi"
+	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 	"github.com/SilmarilSoftware/mithrandir/internal/web"
 )
@@ -57,6 +58,19 @@ func (o *Options) defaults() {
 	if o.ShutdownTimeout == 0 {
 		o.ShutdownTimeout = 10 * time.Second
 	}
+}
+
+// startJobs requeues jobs a previous process left running, then runs the
+// queue in the background until ctx is done. The returned function waits for
+// the runner to stop, so the database is not closed under a running job.
+func startJobs(ctx context.Context, st *store.Store, log *slog.Logger) (func(), error) {
+	runner := jobs.New(st, jobs.Options{Logger: log})
+	if _, err := runner.Recover(context.WithoutCancel(ctx)); err != nil {
+		return nil, err
+	}
+	stopped := make(chan struct{})
+	go func() { runner.Run(ctx); close(stopped) }()
+	return func() { <-stopped }, nil
 }
 
 // randomID returns 16 random bytes as hex.
@@ -119,6 +133,11 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		log.Warn("database has pending migrations and migrate_on_start is off; /readyz will report 503")
 	} else {
 		migrated.Store(true)
+		stopJobs, err := startJobs(ctx, st, log)
+		if err != nil {
+			return err
+		}
+		defer stopJobs()
 	}
 
 	handler := httpapi.New(httpapi.Deps{

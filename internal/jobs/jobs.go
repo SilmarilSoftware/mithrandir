@@ -1,0 +1,232 @@
+// Package jobs runs background work. Job types register a handler; the
+// runner takes queued jobs from the store's goqite queue, runs them, records
+// progress and the outcome in job_runs, and retries failures with backoff.
+//
+// Production calls Run in a goroutine. Tests call Drain, which runs every
+// ready job on the calling goroutine and returns when the queue is empty, so
+// no test waits on a clock.
+package jobs
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/store"
+)
+
+// Job is one attempt at a job run, as a handler sees it.
+type Job struct {
+	ID, Type string
+	// UserID is the owner, or empty for an instance job.
+	UserID  string
+	Payload []byte
+	// Attempt counts from 1.
+	Attempt int
+
+	st *store.Store
+}
+
+// Progress records how far the job has got, such as items synced out of
+// total. It also tells the queue the job is still alive.
+func (j *Job) Progress(ctx context.Context, done, total int64) error {
+	if err := j.st.ReportJobProgress(ctx, j.ID, done, total); err != nil {
+		return fmt.Errorf("job %s progress: %w", j.ID, err)
+	}
+	return nil
+}
+
+// Handler does the work of one job type. A returned error fails the attempt;
+// wrap it with Permanent when retrying cannot help.
+type Handler func(ctx context.Context, j *Job) error
+
+type permanentError struct{ err error }
+
+func (e permanentError) Error() string { return e.err.Error() }
+func (e permanentError) Unwrap() error { return e.err }
+
+// Permanent marks err as one that retrying will not fix, so the run fails at
+// once.
+func Permanent(err error) error {
+	if err == nil {
+		return nil
+	}
+	return permanentError{err}
+}
+
+// Options configures a Runner. Zero values get the defaults noted.
+type Options struct {
+	Logger *slog.Logger
+	// MaxAttempts is how many times a job runs before it fails. Default 3.
+	MaxAttempts int
+	// Backoff is the wait before the next attempt after attempt n fails.
+	// Default 30s × n.
+	Backoff func(attempt int) time.Duration
+	// PollInterval is how often Run looks for ready jobs when idle. Default 1s.
+	PollInterval time.Duration
+}
+
+// Runner runs jobs from the store's queue.
+type Runner struct {
+	st   *store.Store
+	opts Options
+	wake chan struct{}
+
+	mu       sync.RWMutex
+	handlers map[string]Handler
+}
+
+// New returns a runner with no job types registered.
+func New(st *store.Store, opts Options) *Runner {
+	if opts.Logger == nil {
+		opts.Logger = slog.Default()
+	}
+	if opts.MaxAttempts <= 0 {
+		opts.MaxAttempts = 3
+	}
+	if opts.Backoff == nil {
+		opts.Backoff = func(n int) time.Duration { return time.Duration(n) * 30 * time.Second }
+	}
+	if opts.PollInterval <= 0 {
+		opts.PollInterval = time.Second
+	}
+	return &Runner{st: st, opts: opts, wake: make(chan struct{}, 1), handlers: map[string]Handler{}}
+}
+
+// Register sets the handler for a job type. Registering a type twice panics,
+// since it is a wiring mistake.
+func (r *Runner) Register(jobType string, h Handler) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, dup := r.handlers[jobType]; dup {
+		panic("jobs: handler registered twice for " + jobType)
+	}
+	r.handlers[jobType] = h
+}
+
+// Wake tells a running Run to look for jobs now instead of at its next poll.
+// Call it after enqueueing.
+func (r *Runner) Wake() {
+	select {
+	case r.wake <- struct{}{}:
+	default:
+	}
+}
+
+// Recover puts jobs a previous process left running back in the queue. Call
+// it once at startup, before Run.
+func (r *Runner) Recover(ctx context.Context) (int, error) {
+	n, err := r.st.RecoverJobs(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("recover jobs: %w", err)
+	}
+	if n > 0 {
+		r.opts.Logger.Info("recovered interrupted jobs", "count", n)
+	}
+	return n, nil
+}
+
+// Run runs jobs until ctx is done. A job cut off by shutdown stays running
+// in job_runs, and the next start's Recover queues it again.
+func (r *Runner) Run(ctx context.Context) {
+	ticker := time.NewTicker(r.opts.PollInterval)
+	defer ticker.Stop()
+	for {
+		if _, err := r.Drain(ctx); err != nil && ctx.Err() == nil {
+			r.opts.Logger.Error("job runner", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		case <-r.wake:
+		}
+	}
+}
+
+// Drain runs ready jobs one at a time on the calling goroutine until none is
+// ready, and returns how many attempts it ran. Retries with no backoff run in
+// the same call. Jobs waiting out a backoff are left for later.
+func (r *Runner) Drain(ctx context.Context) (int, error) {
+	n := 0
+	for {
+		ran, err := r.RunNext(ctx)
+		if err != nil {
+			return n, err
+		}
+		if !ran {
+			return n, nil
+		}
+		n++
+	}
+}
+
+// RunNext runs the next ready job, if any, and reports whether there was one.
+func (r *Runner) RunNext(ctx context.Context) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	run, ok, err := r.st.ReceiveJob(ctx)
+	if err != nil || !ok {
+		return false, err
+	}
+	log := r.opts.Logger.With("job_id", run.ID, "job_type", run.Type, "attempt", run.Attempts)
+
+	r.mu.RLock()
+	h := r.handlers[run.Type]
+	r.mu.RUnlock()
+	// Outcomes are written even if ctx ends meanwhile, so a finished job is
+	// never run again.
+	wctx := context.WithoutCancel(ctx)
+	switch {
+	case h == nil:
+		log.Error("no handler for job type")
+		return true, r.finish(wctx, run.ID, "no handler registered for job type "+run.Type)
+	case run.Attempts > r.opts.MaxAttempts:
+		// Only reachable when a job keeps being cut off by restarts.
+		return true, r.finish(wctx, run.ID, fmt.Sprintf("gave up after %d attempts: %s", run.Attempts-1, run.Error))
+	}
+
+	job := &Job{ID: run.ID, Type: run.Type, UserID: run.UserID, Payload: run.Payload, Attempt: run.Attempts, st: r.st}
+	herr := call(ctx, h, job)
+	var perm permanentError
+	switch {
+	case herr == nil:
+		log.Info("job succeeded")
+		return true, r.finish(wctx, run.ID, "")
+	case ctx.Err() != nil:
+		log.Info("job interrupted by shutdown; it will be recovered on next start")
+		return true, ctx.Err()
+	case errors.As(herr, &perm) || run.Attempts >= r.opts.MaxAttempts:
+		log.Error("job failed", "err", herr)
+		return true, r.finish(wctx, run.ID, herr.Error())
+	default:
+		delay := r.opts.Backoff(run.Attempts)
+		log.Warn("job attempt failed; retrying", "err", herr, "delay", delay)
+		if err := r.st.RetryJob(wctx, run.ID, herr.Error(), delay); err != nil {
+			return true, fmt.Errorf("retry job %s: %w", run.ID, err)
+		}
+		return true, nil
+	}
+}
+
+func (r *Runner) finish(ctx context.Context, id, failure string) error {
+	if err := r.st.FinishJob(ctx, id, failure); err != nil {
+		return fmt.Errorf("finish job %s: %w", id, err)
+	}
+	return nil
+}
+
+// call runs h, turning a panic into an error so one bad job cannot stop the
+// runner.
+func call(ctx context.Context, h Handler, j *Job) (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("job panicked: %v", p)
+		}
+	}()
+	return h(ctx, j)
+}
