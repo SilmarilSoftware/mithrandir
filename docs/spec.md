@@ -291,6 +291,8 @@ No slow work runs on the request path. In the POC, generation and chat held an H
 | `output.update`, `output.resync`, `output.delete` | Actions on a managed collection or playlist |
 | `output.reconcile` | A proposal left `apply_uncertain` |
 
+A `plex.sync` job reads every movie section of one connection, page by page with GUIDs, cast and crew in the page, then records the section's existing collections. Items it no longer sees are soft-deleted only after every page has been read, so a failed sync leaves the catalog as it was. `POST /api/v1/connections/{id}/sync` queues one; while a sync of that connection is queued or running it returns that job with `started: false` instead of queueing another.
+
 Jobs run on goqite (visibility timeouts, retries, priorities) and write progress to `job_runs`. One `GET /api/v1/events` Server-Sent Events stream per session pushes job progress and chat tokens, replacing 2-second polling. SSE works through reverse proxies and needs no library. Each stream opens with a `ready` event once it is subscribed, then sends a `job` event (id, type, status, attempts, progress, last error) whenever one of the user's own jobs starts, reports progress, is retried or finishes; instance jobs reach no stream. The stream keeps no history: a client that falls behind is disconnected, and after reconnecting it reloads job state from the API. Idle streams send a comment every 25 seconds so proxies keep them open.
 
 ### API contract

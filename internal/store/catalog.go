@@ -1,0 +1,265 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"time"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
+)
+
+// Library is one library section of a connected server, as this user sees it.
+// SyncedAt is zero until a sync of it has finished.
+type Library struct {
+	ID, ConnectionID, SectionKey, Title, MediaType string
+	SyncedAt, CreatedAt, UpdatedAt                 time.Time
+}
+
+// CatalogItem is an item as a sync reads it from Plex.
+type CatalogItem struct {
+	RatingKey, MediaType, PlexGUID, Title string
+	Year                                  int
+	// GUIDs are external IDs such as "imdb://tt0013442".
+	GUIDs, Directors, Genres, Cast []string
+}
+
+// LibraryItem is a stored item. DeletedAt is set once a finished sync no
+// longer saw it.
+type LibraryItem struct {
+	ID, LibraryID string
+	CatalogItem
+	DeletedAt time.Time
+}
+
+// CatalogCollection is an existing Plex collection as a sync reads it.
+type CatalogCollection struct {
+	RatingKey, Title, Subtype string
+	ItemRatingKeys            []string
+}
+
+// PlexCollection is a stored Plex collection. Its ItemRatingKeys hold only
+// members that are live items in the catalog.
+type PlexCollection struct {
+	ID, LibraryID string
+	CatalogCollection
+}
+
+// SaveLibrary records one section of the user's connection, or updates its
+// title and media type.
+func (t *Tenant) SaveLibrary(ctx context.Context, connectionID, sectionKey, title, mediaType string) (Library, error) {
+	n, err := t.s.q.UpsertLibrary(ctx, db.UpsertLibraryParams{
+		ID: t.s.newID(), SectionKey: sectionKey, Title: title, MediaType: mediaType,
+		Now: t.s.nowMillis(), ConnectionID: connectionID, UserID: t.userID,
+	})
+	if err := rowsOrNotFound("save library", n, err); err != nil {
+		return Library{}, err
+	}
+	row, err := t.s.q.GetLibraryBySection(ctx, db.GetLibraryBySectionParams{
+		ConnectionID: connectionID, SectionKey: sectionKey, UserID: t.userID,
+	})
+	if err != nil {
+		return Library{}, notFound("library", err)
+	}
+	return libraryFromRow(row), nil
+}
+
+// Libraries lists the user's libraries by title.
+func (t *Tenant) Libraries(ctx context.Context) ([]Library, error) {
+	rows, err := t.s.q.ListLibraries(ctx, t.userID)
+	if err != nil {
+		return nil, fmt.Errorf("list libraries: %w", err)
+	}
+	out := make([]Library, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, libraryFromRow(r))
+	}
+	return out, nil
+}
+
+// SaveLibraryItems upserts items seen by the sync syncID, with their GUIDs
+// and facets, in one transaction. An item seen again is no longer deleted.
+func (t *Tenant) SaveLibraryItems(ctx context.Context, libraryID, syncID string, items []CatalogItem) error {
+	return t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		for _, it := range items {
+			id, err := q.UpsertLibraryItem(ctx, db.UpsertLibraryItemParams{
+				ID: t.s.newID(), RatingKey: it.RatingKey, MediaType: it.MediaType, PlexGuid: it.PlexGUID,
+				Title: it.Title, Year: int64(it.Year), SyncID: syncID, Now: t.s.nowMillis(),
+				LibraryID: libraryID, UserID: t.userID,
+			})
+			if err != nil {
+				return notFound("save library item", err)
+			}
+			if err := t.replaceItemDetails(ctx, q, id, it); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (t *Tenant) replaceItemDetails(ctx context.Context, q *db.Queries, itemID string, it CatalogItem) error {
+	if err := q.DeleteItemFacets(ctx, db.DeleteItemFacetsParams{ItemID: itemID, UserID: t.userID}); err != nil {
+		return fmt.Errorf("clear item facets: %w", err)
+	}
+	for kind, values := range map[string][]string{"director": it.Directors, "genre": it.Genres, "actor": it.Cast} {
+		for i, v := range values {
+			if v == "" {
+				continue
+			}
+			err := q.InsertItemFacet(ctx, db.InsertItemFacetParams{ItemID: itemID, UserID: t.userID, Kind: kind, Value: v, Position: int64(i)})
+			if err != nil {
+				return fmt.Errorf("save item facet: %w", err)
+			}
+		}
+	}
+	if err := q.DeleteItemGUIDs(ctx, db.DeleteItemGUIDsParams{ItemID: itemID, UserID: t.userID}); err != nil {
+		return fmt.Errorf("clear item guids: %w", err)
+	}
+	for _, g := range it.GUIDs {
+		if g == "" {
+			continue
+		}
+		if err := q.InsertItemGUID(ctx, db.InsertItemGUIDParams{ItemID: itemID, UserID: t.userID, Guid: g}); err != nil {
+			return fmt.Errorf("save item guid: %w", err)
+		}
+	}
+	return nil
+}
+
+// FinishLibrarySync ends the sync syncID of a library in one transaction: it
+// soft-deletes items the sync did not see, replaces the library's Plex
+// collections with cols, and records the sync time. It returns how many
+// items it soft-deleted.
+func (t *Tenant) FinishLibrarySync(ctx context.Context, libraryID, syncID string, cols []CatalogCollection) (removed int64, err error) {
+	err = t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		now := t.s.nowMillis()
+		n, err := q.MarkLibrarySynced(ctx, db.MarkLibrarySyncedParams{
+			Now: sql.NullInt64{Int64: now, Valid: true}, LibraryID: libraryID, UserID: t.userID,
+		})
+		if err := rowsOrNotFound("finish library sync", n, err); err != nil {
+			return err
+		}
+		removed, err = q.SoftDeleteUnseenItems(ctx, db.SoftDeleteUnseenItemsParams{
+			Now: sql.NullInt64{Int64: now, Valid: true}, LibraryID: libraryID, UserID: t.userID, SyncID: syncID,
+		})
+		if err != nil {
+			return fmt.Errorf("soft-delete unseen items: %w", err)
+		}
+		for _, c := range cols {
+			if err := t.saveCollection(ctx, q, libraryID, syncID, c); err != nil {
+				return err
+			}
+		}
+		_, err = q.DeleteUnseenCollections(ctx, db.DeleteUnseenCollectionsParams{LibraryID: libraryID, UserID: t.userID, SyncID: syncID})
+		if err != nil {
+			return fmt.Errorf("delete unseen collections: %w", err)
+		}
+		return nil
+	})
+	return removed, err
+}
+
+func (t *Tenant) saveCollection(ctx context.Context, q *db.Queries, libraryID, syncID string, c CatalogCollection) error {
+	id, err := q.UpsertPlexCollection(ctx, db.UpsertPlexCollectionParams{
+		ID: t.s.newID(), RatingKey: c.RatingKey, Title: c.Title, Subtype: c.Subtype, SyncID: syncID,
+		Now: t.s.nowMillis(), LibraryID: libraryID, UserID: t.userID,
+	})
+	if err != nil {
+		return notFound("save plex collection", err)
+	}
+	if err := q.DeleteCollectionItems(ctx, db.DeleteCollectionItemsParams{CollectionID: id, UserID: t.userID}); err != nil {
+		return fmt.Errorf("clear collection items: %w", err)
+	}
+	for i, rk := range c.ItemRatingKeys {
+		err := q.InsertCollectionItem(ctx, db.InsertCollectionItemParams{
+			CollectionID: id, Position: int64(i), LibraryID: libraryID, RatingKey: rk, UserID: t.userID,
+		})
+		if err != nil {
+			return fmt.Errorf("save collection item: %w", err)
+		}
+	}
+	return nil
+}
+
+// LibraryItems lists a library's items by title, soft-deleted ones included,
+// with their GUIDs and facets. A foreign library has no items.
+func (t *Tenant) LibraryItems(ctx context.Context, libraryID string) ([]LibraryItem, error) {
+	scope := db.ListLibraryItemsParams{LibraryID: libraryID, UserID: t.userID}
+	rows, err := t.s.q.ListLibraryItems(ctx, scope)
+	if err != nil {
+		return nil, fmt.Errorf("list library items: %w", err)
+	}
+	facets, err := t.s.q.ListLibraryFacets(ctx, db.ListLibraryFacetsParams(scope))
+	if err != nil {
+		return nil, fmt.Errorf("list library facets: %w", err)
+	}
+	guids, err := t.s.q.ListLibraryGUIDs(ctx, db.ListLibraryGUIDsParams(scope))
+	if err != nil {
+		return nil, fmt.Errorf("list library guids: %w", err)
+	}
+	out := make([]LibraryItem, 0, len(rows))
+	byID := make(map[string]*LibraryItem, len(rows))
+	for _, r := range rows {
+		it := LibraryItem{ID: r.ID, LibraryID: r.LibraryID, CatalogItem: CatalogItem{
+			RatingKey: r.RatingKey, MediaType: r.MediaType, PlexGUID: r.PlexGuid, Title: r.Title, Year: int(r.Year),
+		}}
+		if r.DeletedAt.Valid {
+			it.DeletedAt = fromMillis(r.DeletedAt.Int64)
+		}
+		out = append(out, it)
+	}
+	for i := range out {
+		byID[out[i].ID] = &out[i]
+	}
+	for _, f := range facets {
+		it := byID[f.ItemID]
+		switch f.Kind {
+		case "director":
+			it.Directors = append(it.Directors, f.Value)
+		case "genre":
+			it.Genres = append(it.Genres, f.Value)
+		case "actor":
+			it.Cast = append(it.Cast, f.Value)
+		}
+	}
+	for _, g := range guids {
+		byID[g.ItemID].GUIDs = append(byID[g.ItemID].GUIDs, g.Guid)
+	}
+	return out, nil
+}
+
+// PlexCollections lists a library's Plex collections by title, with their
+// live members in Plex's order. A foreign library has none.
+func (t *Tenant) PlexCollections(ctx context.Context, libraryID string) ([]PlexCollection, error) {
+	rows, err := t.s.q.ListPlexCollections(ctx, db.ListPlexCollectionsParams{LibraryID: libraryID, UserID: t.userID})
+	if err != nil {
+		return nil, fmt.Errorf("list plex collections: %w", err)
+	}
+	members, err := t.s.q.ListLibraryCollectionMembers(ctx, db.ListLibraryCollectionMembersParams{LibraryID: libraryID, UserID: t.userID})
+	if err != nil {
+		return nil, fmt.Errorf("list collection members: %w", err)
+	}
+	keys := map[string][]string{}
+	for _, m := range members {
+		keys[m.CollectionID] = append(keys[m.CollectionID], m.RatingKey)
+	}
+	out := make([]PlexCollection, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, PlexCollection{ID: r.ID, LibraryID: r.LibraryID, CatalogCollection: CatalogCollection{
+			RatingKey: r.RatingKey, Title: r.Title, Subtype: r.Subtype, ItemRatingKeys: keys[r.ID],
+		}})
+	}
+	return out, nil
+}
+
+func libraryFromRow(r db.Library) Library {
+	l := Library{
+		ID: r.ID, ConnectionID: r.ConnectionID, SectionKey: r.SectionKey, Title: r.Title, MediaType: r.MediaType,
+		CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
+	}
+	if r.SyncedAt.Valid {
+		l.SyncedAt = fromMillis(r.SyncedAt.Int64)
+	}
+	return l
+}

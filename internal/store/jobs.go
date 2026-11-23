@@ -57,18 +57,43 @@ func newJobQueue(sqlDB *sql.DB) *goqite.Queue {
 // EnqueueJob records a queued job owned by this user and puts it on the queue,
 // in one transaction.
 func (t *Tenant) EnqueueJob(ctx context.Context, jobType string, payload []byte) (JobRun, error) {
-	return t.s.enqueueJob(ctx, jobType, func(q *db.Queries, id, messageID string) error {
+	run, _, err := t.s.enqueueJob(ctx, jobType, nil, t.insertJobRun(ctx, jobType, payload))
+	return run, err
+}
+
+// EnqueueJobOnce queues a job like EnqueueJob unless this user already has a
+// queued or running job of the same type with the same payload. Then it
+// returns that run and created is false. The check and the insert share one
+// write transaction, so two callers cannot both create one.
+func (t *Tenant) EnqueueJobOnce(ctx context.Context, jobType string, payload []byte) (run JobRun, created bool, err error) {
+	active := func(q *db.Queries) (string, error) {
+		row, err := q.GetActiveTenantJobRun(ctx, db.GetActiveTenantJobRunParams{
+			UserID: nullString(t.userID), Type: jobType, Payload: nonNil(payload),
+		})
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", nil
+		}
+		if err != nil {
+			return "", fmt.Errorf("find active job run: %w", err)
+		}
+		return row.ID, nil
+	}
+	return t.s.enqueueJob(ctx, jobType, active, t.insertJobRun(ctx, jobType, payload))
+}
+
+func (t *Tenant) insertJobRun(ctx context.Context, jobType string, payload []byte) func(q *db.Queries, id, messageID string) error {
+	return func(q *db.Queries, id, messageID string) error {
 		n, err := q.CreateTenantJobRun(ctx, db.CreateTenantJobRunParams{
 			ID: id, Type: jobType, MessageID: messageID, Payload: nonNil(payload), Now: t.s.nowMillis(), UserID: t.userID,
 		})
 		return rowsOrNotFound("create job run", n, err)
-	})
+	}
 }
 
 // EnqueueInstanceJob records a queued job that no user owns, such as a
 // scheduled sweep, and puts it on the queue.
 func (s *Store) EnqueueInstanceJob(ctx context.Context, jobType string, payload []byte) (JobRun, error) {
-	return s.enqueueJob(ctx, jobType, func(q *db.Queries, id, messageID string) error {
+	run, _, err := s.enqueueJob(ctx, jobType, nil, func(q *db.Queries, id, messageID string) error {
 		err := q.CreateInstanceJobRun(ctx, db.CreateInstanceJobRunParams{
 			ID: id, Type: jobType, MessageID: messageID, Payload: nonNil(payload), Now: s.nowMillis(),
 		})
@@ -77,14 +102,28 @@ func (s *Store) EnqueueInstanceJob(ctx context.Context, jobType string, payload 
 		}
 		return nil
 	})
+	return run, err
 }
 
-func (s *Store) enqueueJob(ctx context.Context, jobType string, insert func(q *db.Queries, id, messageID string) error) (JobRun, error) {
+// enqueueJob queues a new job in one transaction. If active is set and
+// returns a run ID, nothing is queued and that run is returned instead.
+func (s *Store) enqueueJob(ctx context.Context, jobType string, active func(q *db.Queries) (string, error), insert func(q *db.Queries, id, messageID string) error) (JobRun, bool, error) {
 	if jobType == "" {
-		return JobRun{}, errors.New("enqueue job: empty type")
+		return JobRun{}, false, errors.New("enqueue job: empty type")
 	}
 	id := s.newID()
+	created := true
 	err := s.inTx(ctx, func(tx *sql.Tx, q *db.Queries) error {
+		if active != nil {
+			existing, err := active(q)
+			if err != nil {
+				return err
+			}
+			if existing != "" {
+				id, created = existing, false
+				return nil
+			}
+		}
 		msgID, err := s.queue.SendAndGetIDTx(ctx, tx, goqite.Message{Body: []byte(id)})
 		if err != nil {
 			return fmt.Errorf("enqueue job: %w", err)
@@ -92,9 +131,10 @@ func (s *Store) enqueueJob(ctx context.Context, jobType string, insert func(q *d
 		return insert(q, id, string(msgID))
 	})
 	if err != nil {
-		return JobRun{}, err
+		return JobRun{}, false, err
 	}
-	return s.jobRun(ctx, id)
+	run, err := s.jobRun(ctx, id)
+	return run, created, err
 }
 
 // JobRun returns one of this user's job runs.

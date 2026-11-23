@@ -1,0 +1,150 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+)
+
+func mustConnection(t *testing.T, tn *Tenant, id string) PlexConnection {
+	t.Helper()
+	c, err := tn.SavePlexConnection(context.Background(), PlexConnection{
+		ID: id, MachineIdentifier: "pms-" + id, Role: PlexRoleOwner, BaseURL: "https://pms.example",
+		EndpointKind: EndpointLocal, ServerTokenSealed: []byte("sealed"), VerifiedAt: t0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestCatalogSyncSoftDeletesAndRestores(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	conn := mustConnection(t, tn, "conn-a")
+
+	lib, err := tn.SaveLibrary(ctx, conn.ID, "1", "Movies", "movie")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := tn.SaveLibrary(ctx, conn.ID, "1", "Films", "movie"); err != nil || again.ID != lib.ID || again.Title != "Films" {
+		t.Fatalf("SaveLibrary again = %+v, %v, want the same library renamed", again, err)
+	}
+	a := CatalogItem{RatingKey: "10", MediaType: "movie", Title: "Alpha", Year: 1950,
+		GUIDs: []string{"imdb://tt1"}, Directors: []string{"Ada"}, Genres: []string{"Drama", "Crime"}, Cast: []string{"Fay"}}
+	b := CatalogItem{RatingKey: "11", MediaType: "movie", Title: "Beta"}
+	if err := tn.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{a, b}); err != nil {
+		t.Fatal(err)
+	}
+	cols := []CatalogCollection{{RatingKey: "90", Title: "Both", ItemRatingKeys: []string{"11", "10", "404"}}}
+	if n, err := tn.FinishLibrarySync(ctx, lib.ID, "sync-1", cols); err != nil || n != 0 {
+		t.Fatalf("FinishLibrarySync = %d, %v, want 0 removed", n, err)
+	}
+
+	// The second sync no longer sees Beta or the collection.
+	if err := tn.SaveLibraryItems(ctx, lib.ID, "sync-2", []CatalogItem{a}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := tn.FinishLibrarySync(ctx, lib.ID, "sync-2", nil); err != nil || n != 1 {
+		t.Fatalf("FinishLibrarySync = %d, %v, want 1 removed", n, err)
+	}
+	items, err := tn.LibraryItems(ctx, lib.ID)
+	if err != nil || len(items) != 2 {
+		t.Fatalf("LibraryItems = %v, %v", items, err)
+	}
+	if got := items[0]; got.Title != "Alpha" || !got.DeletedAt.IsZero() || !slices.Equal(got.Genres, a.Genres) ||
+		!slices.Equal(got.GUIDs, a.GUIDs) || !slices.Equal(got.Cast, a.Cast) || !slices.Equal(got.Directors, a.Directors) {
+		t.Errorf("Alpha = %+v", got)
+	}
+	if items[1].Title != "Beta" || items[1].DeletedAt.IsZero() {
+		t.Errorf("Beta = %+v, want soft-deleted", items[1])
+	}
+	if got, err := tn.PlexCollections(ctx, lib.ID); err != nil || len(got) != 0 {
+		t.Errorf("PlexCollections = %v, %v, want none", got, err)
+	}
+
+	// Seen again, Beta comes back.
+	if err := tn.SaveLibraryItems(ctx, lib.ID, "sync-3", []CatalogItem{a, b}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tn.FinishLibrarySync(ctx, lib.ID, "sync-3", cols); err != nil {
+		t.Fatal(err)
+	}
+	items, _ = tn.LibraryItems(ctx, lib.ID)
+	if !items[1].DeletedAt.IsZero() {
+		t.Errorf("Beta after resync = %+v, want live", items[1])
+	}
+	got, err := tn.PlexCollections(ctx, lib.ID)
+	if err != nil || len(got) != 1 || !slices.Equal(got[0].ItemRatingKeys, []string{"11", "10"}) {
+		t.Errorf("PlexCollections = %+v, %v, want Both with live members in order", got, err)
+	}
+}
+
+func TestCatalogIsScopedToItsOwner(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, a := mustUser(t, s, "plex-a", RoleAdmin)
+	_, b := mustUser(t, s, "plex-b", RoleMember)
+	conn := mustConnection(t, a, "conn-a")
+	lib, err := a.SaveLibrary(ctx, conn.ID, "1", "Movies", "movie")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{{RatingKey: "10", MediaType: "movie", Title: "Alpha"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := b.SaveLibrary(ctx, conn.ID, "2", "Mine", "movie"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("SaveLibrary on a foreign connection = %v, want ErrNotFound", err)
+	}
+	if err := b.SaveLibraryItems(ctx, lib.ID, "sync-x", []CatalogItem{{RatingKey: "12", MediaType: "movie"}}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("SaveLibraryItems into a foreign library = %v, want ErrNotFound", err)
+	}
+	if _, err := b.FinishLibrarySync(ctx, lib.ID, "sync-x", nil); !errors.Is(err, ErrNotFound) {
+		t.Errorf("FinishLibrarySync of a foreign library = %v, want ErrNotFound", err)
+	}
+	if libs, _ := b.Libraries(ctx); len(libs) != 0 {
+		t.Errorf("other user's libraries = %v, want none", libs)
+	}
+	if items, _ := b.LibraryItems(ctx, lib.ID); len(items) != 0 {
+		t.Errorf("other user's view of a foreign library = %v, want no items", items)
+	}
+	if items, _ := a.LibraryItems(ctx, lib.ID); len(items) != 1 || !items[0].DeletedAt.IsZero() {
+		t.Errorf("owner's items after the other user's attempts = %v", items)
+	}
+}
+
+func TestEnqueueJobOnce(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, a := mustUser(t, s, "plex-a", RoleAdmin)
+	_, b := mustUser(t, s, "plex-b", RoleMember)
+
+	first, created, err := a.EnqueueJobOnce(ctx, "plex.sync", []byte("conn-1"))
+	if err != nil || !created {
+		t.Fatalf("first EnqueueJobOnce = %v, %v", created, err)
+	}
+	again, created, err := a.EnqueueJobOnce(ctx, "plex.sync", []byte("conn-1"))
+	if err != nil || created || again.ID != first.ID {
+		t.Errorf("second EnqueueJobOnce = %s, %v, %v, want the queued run %s", again.ID, created, err, first.ID)
+	}
+	if _, created, _ := a.EnqueueJobOnce(ctx, "plex.sync", []byte("conn-2")); !created {
+		t.Error("another payload was not queued")
+	}
+	if _, created, _ := b.EnqueueJobOnce(ctx, "plex.sync", []byte("conn-1")); !created {
+		t.Error("another user's job was not queued")
+	}
+	if n := countMessages(t, s); n != 3 {
+		t.Errorf("queue holds %d messages, want 3", n)
+	}
+
+	// Once the run is final, a new one is queued.
+	if err := s.FinishJob(ctx, first.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if next, created, err := a.EnqueueJobOnce(ctx, "plex.sync", []byte("conn-1")); err != nil || !created || next.ID == first.ID {
+		t.Errorf("EnqueueJobOnce after finish = %s, %v, %v, want a new run", next.ID, created, err)
+	}
+}

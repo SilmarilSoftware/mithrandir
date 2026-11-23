@@ -18,6 +18,7 @@ import (
 
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
+	"github.com/SilmarilSoftware/mithrandir/internal/catalog"
 	"github.com/SilmarilSoftware/mithrandir/internal/config"
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
 	"github.com/SilmarilSoftware/mithrandir/internal/demo"
@@ -97,8 +98,7 @@ func newSealer(cfg config.Config, random io.Reader) (*seal.Sealer, error) {
 // queue in the background until ctx is done or the returned function is
 // called. That function stops the runner and waits for it, so the database
 // is not closed under a running job, whichever way Run returns.
-func startJobs(ctx context.Context, st *store.Store, broker *events.Broker, log *slog.Logger) (func(), error) {
-	runner := jobs.New(st, jobs.Options{Logger: log, Events: broker})
+func startJobs(ctx context.Context, runner *jobs.Runner) (func(), error) {
 	if _, err := runner.Recover(context.WithoutCancel(ctx)); err != nil {
 		return nil, err
 	}
@@ -199,11 +199,6 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		log.Warn("database has pending migrations and migrate_on_start is off; /readyz will report 503")
 	} else {
 		migrated.Store(true)
-		stopJobs, err := startJobs(ctx, st, broker, log)
-		if err != nil {
-			return err
-		}
-		defer stopJobs()
 	}
 
 	sealer, err := newSealer(cfg, opts.Random)
@@ -220,11 +215,19 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	// Demo mode's fake Plex listens on loopback, which the guard otherwise
 	// refuses.
 	pmsHTTP := plex.NewGuardedHTTPClient(&plex.Guard{AllowLoopback: cfg.Demo})
-	conns := &connections.Service{
-		TV: signIn.TV, Sealer: sealer, Clock: opts.Clock, NewID: opts.NewID,
-		NewPMS: func(baseURL, token string) (plex.PMS, error) {
-			return plex.NewPMSClient(baseURL, token, signIn.Identity, pmsHTTP)
-		},
+	newPMS := func(baseURL, token string) (plex.PMS, error) {
+		return plex.NewPMSClient(baseURL, token, signIn.Identity, pmsHTTP)
+	}
+	conns := &connections.Service{TV: signIn.TV, Sealer: sealer, Clock: opts.Clock, NewID: opts.NewID, NewPMS: newPMS}
+	runner := jobs.New(st, jobs.Options{Logger: log, Events: broker})
+	cat := &catalog.Service{Store: st, Sealer: sealer, NewPMS: newPMS, Wake: runner.Wake}
+	runner.Register(catalog.SyncJobType, cat.Sync)
+	if migrated.Load() {
+		stopJobs, err := startJobs(ctx, runner)
+		if err != nil {
+			return err
+		}
+		defer stopJobs()
 	}
 	handler := httpapi.New(httpapi.Deps{
 		Ready: func(ctx context.Context) error {
@@ -242,6 +245,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		Setup:        setup,
 		PlexSignIn:   signIn,
 		Connections:  conns,
+		Catalog:      cat,
 	})
 
 	ln := opts.Listener

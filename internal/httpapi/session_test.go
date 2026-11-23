@@ -17,6 +17,7 @@ import (
 
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
+	"github.com/SilmarilSoftware/mithrandir/internal/catalog"
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
@@ -103,6 +104,9 @@ func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 		t.Fatal(err)
 	}
 
+	newPMS := func(baseURL, token string) (plex.PMS, error) {
+		return plex.NewPMSClient(baseURL, token, identity, plexSrv.Client())
+	}
 	r, g := build(Deps{
 		Ready:        func(context.Context) error { return nil },
 		NewID:        newID,
@@ -116,11 +120,9 @@ func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 			Clock: e.clock, NewID: newID, Random: rnd,
 		},
 		Connections: &connections.Service{
-			TV: tv, Sealer: sealer, Clock: e.clock, NewID: newID,
-			NewPMS: func(baseURL, token string) (plex.PMS, error) {
-				return plex.NewPMSClient(baseURL, token, identity, plexSrv.Client())
-			},
+			TV: tv, Sealer: sealer, Clock: e.clock, NewID: newID, NewPMS: newPMS,
 		},
+		Catalog: &catalog.Service{Store: st, Sealer: sealer, NewPMS: newPMS},
 	})
 	huma.Register(g.admin, huma.Operation{Method: http.MethodGet, Path: "/api/v1/test/admin"},
 		func(context.Context, *struct{}) (*struct{}, error) { return &struct{}{}, nil })

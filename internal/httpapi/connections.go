@@ -10,6 +10,7 @@ import (
 
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
+	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
@@ -50,6 +51,13 @@ type connectionOutput struct {
 type connectionsOutput struct {
 	Body struct {
 		Connections []connection `json:"connections"`
+	}
+}
+
+type syncOutput struct {
+	Body struct {
+		Job     events.Job `json:"job"`
+		Started bool       `json:"started" doc:"False when a sync of this connection was already queued or running"`
 	}
 }
 
@@ -116,7 +124,43 @@ func registerConnections(api huma.API, d Deps) {
 			d.Logger.ErrorContext(ctx, "connect plex server", "err", err)
 			return nil, huma.Error502BadGateway("could not reach Plex")
 		}
+		// The connection stands even if its first sync cannot be queued; the
+		// user can start one again.
+		if _, _, err := d.Catalog.StartSync(ctx, p.Tenant, c.ID); err != nil {
+			d.Logger.ErrorContext(ctx, "start sync after connect", "err", err)
+		}
 		return &connectionOutput{Body: connectionJSON(c)}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID:   "syncConnection",
+		Method:        http.MethodPost,
+		Path:          "/api/v1/connections/{id}/sync",
+		Summary:       "Sync a connected server's movie libraries in the background",
+		Description:   "Queues a sync job. If one is already queued or running for this connection, returns that job with started false.",
+		Tags:          tags,
+		DefaultStatus: http.StatusAccepted,
+		Errors:        []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
+	}, func(ctx context.Context, in *connectionInput) (*syncOutput, error) {
+		p, ok := auth.PrincipalFrom(ctx)
+		if !ok {
+			return nil, huma.Error401Unauthorized("sign in to continue")
+		}
+		run, started, err := d.Catalog.StartSync(ctx, p.Tenant, in.ID)
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			return nil, huma.Error404NotFound("no such connection")
+		case err != nil:
+			d.Logger.ErrorContext(ctx, "start sync", "err", err)
+			return nil, huma.Error500InternalServerError("")
+		}
+		out := &syncOutput{}
+		out.Body.Started = started
+		out.Body.Job = events.Job{
+			ID: run.ID, Type: run.Type, Status: string(run.Status), Attempts: run.Attempts,
+			ProgressDone: run.ProgressDone, ProgressTotal: run.ProgressTotal, Error: run.Error,
+		}
+		return out, nil
 	})
 
 	huma.Register(api, huma.Operation{

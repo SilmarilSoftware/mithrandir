@@ -81,6 +81,66 @@ type JobRun struct {
 	FinishedAt    sql.NullInt64
 }
 
+type Library struct {
+	ID           string
+	UserID       string
+	ConnectionID string
+	SectionKey   string
+	Title        string
+	MediaType    string
+	SyncedAt     sql.NullInt64
+	CreatedAt    int64
+	UpdatedAt    int64
+}
+
+type LibraryItem struct {
+	ID         string
+	UserID     string
+	LibraryID  string
+	RatingKey  string
+	MediaType  string
+	PlexGuid   string
+	Title      string
+	Year       int64
+	LastSyncID string
+	DeletedAt  sql.NullInt64
+	CreatedAt  int64
+	UpdatedAt  int64
+}
+
+type LibraryItemFacet struct {
+	ItemID   string
+	UserID   string
+	Kind     string
+	Value    string
+	Position int64
+}
+
+type LibraryItemGuid struct {
+	ItemID string
+	UserID string
+	Guid   string
+}
+
+type PlexCollection struct {
+	ID         string
+	UserID     string
+	LibraryID  string
+	RatingKey  string
+	Title      string
+	Subtype    string
+	LastSyncID string
+	CreatedAt  int64
+	UpdatedAt  int64
+}
+
+type PlexCollectionItem struct {
+	CollectionID string
+	ItemID       string
+	UserID       string
+	Position     int64
+}
+
 type PlexConnection struct {
 	ID                string
 	UserID            string

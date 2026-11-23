@@ -17,6 +17,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
+	"github.com/SilmarilSoftware/mithrandir/internal/catalog"
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/version"
@@ -46,6 +47,8 @@ type Deps struct {
 	PlexSignIn *auth.PlexSignIn
 	// Connections discovers and connects the user's Plex servers.
 	Connections *connections.Service
+	// Catalog syncs connected servers' libraries.
+	Catalog *catalog.Service
 }
 
 // groups are the Huma APIs for each chi route group. They share one OpenAPI

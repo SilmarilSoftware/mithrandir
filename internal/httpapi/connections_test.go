@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
+	"github.com/SilmarilSoftware/mithrandir/internal/catalog"
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
 	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
@@ -180,5 +181,42 @@ func TestConnectServerFailures(t *testing.T) {
 	}
 	if conns, err := tn.PlexConnections(context.Background()); err != nil || len(conns) != 0 {
 		t.Errorf("connections after failures = %v, %v, want none", conns, err)
+	}
+}
+
+func TestConnectQueuesOneSync(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnv(t, testOrigin)
+	ctx := context.Background()
+	s := e.signInWithPlex(t, "plex-a")
+	status, body := e.connect(t, s, ownedServer)
+	if status != http.StatusOK {
+		t.Fatalf("connect = %d %v", status, body)
+	}
+	id, _ := body["id"].(string)
+	tn, err := e.st.Tenant(ctx, s.Session.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs, err := tn.JobRuns(ctx, 10)
+	if err != nil || len(runs) != 1 || runs[0].Type != catalog.SyncJobType || string(runs[0].Payload) != id {
+		t.Fatalf("job runs after connect = %+v, %v, want one sync of %s", runs, err, id)
+	}
+
+	// Asking again while it is queued reports the same job.
+	sync := req{method: "POST", path: "/api/v1/connections/" + id + "/sync", token: s.Token, origin: testOrigin, csrf: s.CSRFToken}
+	resp, body := e.do(t, sync)
+	job, _ := body["job"].(map[string]any)
+	if resp.StatusCode != http.StatusAccepted || body["started"] != false || job["id"] != runs[0].ID || job["status"] != "queued" {
+		t.Errorf("POST sync = %d %v, want 202 reporting job %s", resp.StatusCode, body, runs[0].ID)
+	}
+	if runs, _ := tn.JobRuns(ctx, 10); len(runs) != 1 {
+		t.Errorf("job runs = %d, want still one", len(runs))
+	}
+
+	other := e.signInWithPlex(t, "plex-b")
+	sync.token, sync.csrf = other.Token, other.CSRFToken
+	if got := e.status(t, sync); got != http.StatusNotFound {
+		t.Errorf("POST sync of another user's connection = %d, want 404", got)
 	}
 }

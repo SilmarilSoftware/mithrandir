@@ -1,0 +1,130 @@
+-- Catalog queries. Every query joins tenant_users and filters by @user_id;
+-- child rows reach their parent through the composite (id, user_id) keys.
+
+-- name: UpsertLibrary :execrows
+INSERT INTO libraries (id, user_id, connection_id, section_key, title, media_type, created_at, updated_at)
+SELECT @id, c.user_id, c.id, @section_key, @title, @media_type, @now, @now
+FROM plex_connections c
+JOIN tenant_users t ON t.id = c.user_id
+WHERE c.id = @connection_id AND c.user_id = @user_id
+ON CONFLICT (connection_id, section_key) DO UPDATE SET
+    title = excluded.title,
+    media_type = excluded.media_type,
+    updated_at = excluded.updated_at;
+
+-- name: GetLibraryBySection :one
+SELECT l.*
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+WHERE l.connection_id = @connection_id AND l.section_key = @section_key AND l.user_id = @user_id;
+
+-- name: ListLibraries :many
+SELECT l.*
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+WHERE l.user_id = @user_id
+ORDER BY l.title, l.id;
+
+-- name: MarkLibrarySynced :execrows
+UPDATE libraries SET synced_at = @now, updated_at = @now
+WHERE libraries.id = @library_id AND libraries.user_id = @user_id
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = libraries.user_id);
+
+-- name: UpsertLibraryItem :one
+INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, year, last_sync_id, created_at, updated_at)
+SELECT @id, l.user_id, l.id, @rating_key, @media_type, @plex_guid, @title, @year, @sync_id, @now, @now
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+WHERE l.id = @library_id AND l.user_id = @user_id
+ON CONFLICT (library_id, rating_key) DO UPDATE SET
+    media_type = excluded.media_type,
+    plex_guid = excluded.plex_guid,
+    title = excluded.title,
+    year = excluded.year,
+    last_sync_id = excluded.last_sync_id,
+    deleted_at = NULL,
+    updated_at = excluded.updated_at
+RETURNING id;
+
+-- name: DeleteItemFacets :exec
+DELETE FROM library_item_facets WHERE item_id = @item_id AND user_id = @user_id;
+
+-- name: InsertItemFacet :exec
+INSERT INTO library_item_facets (item_id, user_id, kind, value, position)
+VALUES (@item_id, @user_id, @kind, @value, @position)
+ON CONFLICT DO NOTHING;
+
+-- name: DeleteItemGUIDs :exec
+DELETE FROM library_item_guids WHERE item_id = @item_id AND user_id = @user_id;
+
+-- name: InsertItemGUID :exec
+INSERT INTO library_item_guids (item_id, user_id, guid)
+VALUES (@item_id, @user_id, @guid)
+ON CONFLICT DO NOTHING;
+
+-- name: SoftDeleteUnseenItems :execrows
+UPDATE library_items SET deleted_at = @now, updated_at = @now
+WHERE library_id = @library_id AND user_id = @user_id AND last_sync_id <> @sync_id AND deleted_at IS NULL;
+
+-- name: ListLibraryItems :many
+SELECT i.*
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE i.library_id = @library_id AND i.user_id = @user_id
+ORDER BY i.title, i.id;
+
+-- name: ListLibraryFacets :many
+SELECT f.item_id, f.kind, f.value
+FROM library_item_facets f
+JOIN library_items i ON i.id = f.item_id AND i.user_id = f.user_id
+WHERE i.library_id = @library_id AND f.user_id = @user_id
+ORDER BY f.item_id, f.kind, f.position;
+
+-- name: ListLibraryGUIDs :many
+SELECT g.item_id, g.guid
+FROM library_item_guids g
+JOIN library_items i ON i.id = g.item_id AND i.user_id = g.user_id
+WHERE i.library_id = @library_id AND g.user_id = @user_id
+ORDER BY g.item_id, g.guid;
+
+-- name: UpsertPlexCollection :one
+INSERT INTO plex_collections (id, user_id, library_id, rating_key, title, subtype, last_sync_id, created_at, updated_at)
+SELECT @id, l.user_id, l.id, @rating_key, @title, @subtype, @sync_id, @now, @now
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+WHERE l.id = @library_id AND l.user_id = @user_id
+ON CONFLICT (library_id, rating_key) DO UPDATE SET
+    title = excluded.title,
+    subtype = excluded.subtype,
+    last_sync_id = excluded.last_sync_id,
+    updated_at = excluded.updated_at
+RETURNING id;
+
+-- name: DeleteCollectionItems :exec
+DELETE FROM plex_collection_items WHERE collection_id = @collection_id AND user_id = @user_id;
+
+-- name: InsertCollectionItem :exec
+-- Members the catalog does not hold as a live item are skipped.
+INSERT INTO plex_collection_items (collection_id, item_id, user_id, position)
+SELECT @collection_id, i.id, i.user_id, @position
+FROM library_items i
+WHERE i.library_id = @library_id AND i.rating_key = @rating_key AND i.user_id = @user_id AND i.deleted_at IS NULL
+ON CONFLICT DO NOTHING;
+
+-- name: DeleteUnseenCollections :execrows
+DELETE FROM plex_collections
+WHERE library_id = @library_id AND user_id = @user_id AND last_sync_id <> @sync_id;
+
+-- name: ListPlexCollections :many
+SELECT c.*
+FROM plex_collections c
+JOIN tenant_users t ON t.id = c.user_id
+WHERE c.library_id = @library_id AND c.user_id = @user_id
+ORDER BY c.title, c.id;
+
+-- name: ListLibraryCollectionMembers :many
+SELECT m.collection_id, i.rating_key
+FROM plex_collection_items m
+JOIN library_items i ON i.id = m.item_id AND i.user_id = m.user_id
+WHERE i.library_id = @library_id AND m.user_id = @user_id
+ORDER BY m.collection_id, m.position;
