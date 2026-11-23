@@ -82,7 +82,9 @@ GitHub auto-merge (squash) when both of these hold:
 ## Branches and pull requests
 
 - `main` is always releasable. Squash merge only.
-- Branches: `claude/<issue>-<slug>` for agents, `mike/<slug>` for Mike.
+- Branches: `mikecutalo/<issue>-<slug>` for agents, `mike/<slug>` for Mike.
+  Older agent branches start with `claude/`; the open pull request limit
+  counts both prefixes.
 - Titles use Conventional Commits, for example `feat(chat): stage drafts from the card`.
 
 ## Environments

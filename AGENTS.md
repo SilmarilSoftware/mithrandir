@@ -55,7 +55,7 @@ Follow `.claude/skills/implement-issue/SKILL.md`. In short:
 2. Write the failing test first, at the layer the issue names.
 3. Implement the smallest change that passes. Stay inside the issue's scope.
 4. Run `make check` until it is green.
-5. Open one pull request per issue: branch `claude/<issue>-<slug>`, title in
+5. Open one pull request per issue: branch `mikecutalo/<issue>-<slug>`, title in
    Conventional Commits form, body from the template with `Closes #N`.
 6. If behaviour changed, update `docs/spec.md` in the same pull request. If you
    made a technical choice the spec does not cover, add an ADR.
