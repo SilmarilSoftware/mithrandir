@@ -14,13 +14,15 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
 		"lint": "prettier --check . && eslint .",
 		"format": "prettier --write .",
-		"gen:api": "openapi-typescript ../api/openapi.json -o src/lib/api/schema.d.ts && prettier --write src/lib/api/schema.d.ts"
+		"gen:api": "openapi-typescript ../api/openapi.json -o src/lib/api/schema.d.ts && prettier --write src/lib/api/schema.d.ts",
+		"e2e": "playwright test"
 	},
 	"dependencies": {
 		"openapi-fetch": "0.17.0"
 	},
 	"devDependencies": {
 		"@eslint/js": "9.39.5",
+		"@playwright/test": "1.65.1",
 		"@sveltejs/adapter-static": "3.0.11",
 		"@sveltejs/kit": "2.70.4",
 		"@sveltejs/vite-plugin-svelte": "6.2.4",
