@@ -199,6 +199,9 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		}
 	}
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
+	// Shutdown does not cancel requests in flight; closing the broker ends
+	// the open event streams so draining does not wait on browser tabs.
+	srv.RegisterOnShutdown(broker.Close)
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
 	info.Addr = ln.Addr().String()

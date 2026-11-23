@@ -25,8 +25,9 @@ const Buffer = 64
 // Broker routes events to the subscriptions of the user they belong to.
 // The zero value is not usable; call NewBroker.
 type Broker struct {
-	mu   sync.Mutex
-	subs map[string]map[*Subscription]struct{}
+	mu     sync.Mutex
+	subs   map[string]map[*Subscription]struct{}
+	closed bool
 }
 
 // NewBroker returns a broker with no subscriptions.
@@ -41,9 +42,10 @@ type Subscription struct {
 	ch     chan any
 }
 
-// Events delivers the events. It is closed when the subscription is closed
-// or when the subscriber fell more than Buffer events behind; the stream
-// should then end so the client reconnects and reloads its state.
+// Events delivers the events. It is closed when the subscription or the
+// broker is closed, or when the subscriber fell more than Buffer events
+// behind; the stream should then end so the client reconnects and reloads
+// its state.
 func (s *Subscription) Events() <-chan any { return s.ch }
 
 // Close ends the subscription. It is safe to call more than once.
@@ -53,11 +55,16 @@ func (s *Subscription) Close() {
 	s.b.remove(s)
 }
 
-// Subscribe starts receiving the events published for userID.
+// Subscribe starts receiving the events published for userID. After Close
+// it returns a subscription whose channel is already closed.
 func (b *Broker) Subscribe(userID string) *Subscription {
 	s := &Subscription{b: b, userID: userID, ch: make(chan any, Buffer)}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.closed {
+		close(s.ch)
+		return s
+	}
 	if b.subs[userID] == nil {
 		b.subs[userID] = map[*Subscription]struct{}{}
 	}
@@ -77,6 +84,20 @@ func (b *Broker) Publish(userID string, ev any) {
 		select {
 		case s.ch <- ev:
 		default:
+			b.remove(s)
+		}
+	}
+}
+
+// Close ends every subscription and refuses new ones, so open event
+// streams finish and a graceful shutdown need not wait for clients to
+// disconnect. It is safe to call more than once.
+func (b *Broker) Close() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.closed = true
+	for _, set := range b.subs {
+		for s := range set {
 			b.remove(s)
 		}
 	}

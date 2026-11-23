@@ -55,3 +55,18 @@ func TestNilBrokerPublishIsNoop(*testing.T) {
 	var b *Broker
 	b.Publish("a", Job{})
 }
+
+func TestCloseEndsEverySubscription(t *testing.T) {
+	b := NewBroker()
+	a, other := b.Subscribe("a"), b.Subscribe("b")
+	b.Close()
+	b.Close()
+	late := b.Subscribe("a")
+	for name, s := range map[string]*Subscription{"a": a, "b": other, "late": late} {
+		if _, open := <-s.Events(); open {
+			t.Errorf("%s: events channel still open after broker Close", name)
+		}
+		s.Close()
+	}
+	b.Publish("a", Job{ID: "after"})
+}

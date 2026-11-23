@@ -160,3 +160,24 @@ func TestEventsStreamOwnJobProgress(t *testing.T) {
 		t.Fatalf("bob's first job event = %s %s, want his job %s", ev.name, ev.data, bobJob.ID)
 	}
 }
+
+// Server.Shutdown does not cancel requests in flight, so the app closes the
+// broker on shutdown to end open streams. Without that, shutdown would wait
+// for every browser tab to disconnect.
+func TestShutdownEndsOpenStreams(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnv(t, testOrigin)
+	s := e.openEvents(t, e.signIn(t, "plex-a", store.RoleMember).Token)
+	if ev := s.next(t); ev.name != "ready" {
+		t.Fatalf("first event = %+v, want ready", ev)
+	}
+	e.srv.Config.RegisterOnShutdown(e.events.Close)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := e.srv.Config.Shutdown(ctx); err != nil {
+		t.Fatalf("Shutdown with a stream open: %v", err)
+	}
+	if ev, open := <-s.events; open {
+		t.Fatalf("stream still open after shutdown, got %+v", ev)
+	}
+}
