@@ -210,25 +210,30 @@ func provides(list, want string) bool {
 	return false
 }
 
-// do sends one request and decodes a JSON answer into out. Tokens go in a
-// header and never into error text.
+// do sends one request and decodes a JSON answer into out.
 func (c *TVClient) do(ctx context.Context, op, method, path string, q url.Values, token string, out any) error {
-	u := c.base.JoinPath(path)
+	return doJSON(ctx, c.hc, c.base, c.id, op, method, path, q, token, out)
+}
+
+// doJSON sends one request to base+path and decodes a JSON answer into out.
+// Tokens go in a header and never into error text.
+func doJSON(ctx context.Context, hc *http.Client, base *url.URL, id Identity, op, method, path string, q url.Values, token string, out any) error {
+	u := base.JoinPath(path)
 	u.RawQuery = q.Encode()
 	req, err := http.NewRequestWithContext(ctx, method, u.String(), nil)
 	if err != nil {
 		return fmt.Errorf("plex %s: %w", op, err)
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("X-Plex-Client-Identifier", c.id.ClientIdentifier)
-	req.Header.Set("X-Plex-Product", c.id.Product)
-	req.Header.Set("X-Plex-Version", c.id.Version)
-	req.Header.Set("X-Plex-Platform", c.id.Platform)
-	req.Header.Set("X-Plex-Device", c.id.Device)
+	req.Header.Set("X-Plex-Client-Identifier", id.ClientIdentifier)
+	req.Header.Set("X-Plex-Product", id.Product)
+	req.Header.Set("X-Plex-Version", id.Version)
+	req.Header.Set("X-Plex-Platform", id.Platform)
+	req.Header.Set("X-Plex-Device", id.Device)
 	if token != "" {
 		req.Header.Set("X-Plex-Token", token)
 	}
-	resp, err := c.hc.Do(req)
+	resp, err := hc.Do(req)
 	if err != nil {
 		var ue *url.Error
 		if errors.As(err, &ue) {

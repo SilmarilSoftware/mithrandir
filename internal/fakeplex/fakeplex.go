@@ -76,6 +76,11 @@ func New(fx Fixture, opts Options) *Fake {
 		"GET /api/v2/resources": f.resources,
 		"GET /identity":         f.identity,
 		"GET /library/sections": f.sections,
+
+		"GET /library/sections/{key}/all":         f.movies,
+		"GET /library/sections/{key}/collections": f.collections,
+		"GET /library/metadata/{id}":              f.item,
+		"GET /library/collections/{id}/children":  f.collectionItems,
 	}
 	for pattern, h := range routes {
 		f.mux.Handle(pattern, f.wrap(pattern, h))
