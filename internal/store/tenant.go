@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
@@ -54,6 +55,28 @@ func (t *Tenant) PlexCredential(ctx context.Context) (PlexCredential, error) {
 		return PlexCredential{}, notFound("plex credential", err)
 	}
 	return PlexCredential{AccountTokenSealed: row.AccountTokenSealed, VerifiedAt: fromMillis(row.VerifiedAt)}, nil
+}
+
+// RevokePlexAccess deletes the user's plex.tv credential and revokes all of
+// their sessions in one transaction, as when Plex answers 401 to their token:
+// they must sign in with Plex again.
+func (t *Tenant) RevokePlexAccess(ctx context.Context) error {
+	tx, err := t.s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("revoke plex access: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	q := t.s.q.WithTx(tx)
+	if err := q.DeletePlexCredential(ctx, t.userID); err != nil {
+		return fmt.Errorf("delete plex credential: %w", err)
+	}
+	if err := q.RevokeUserSessions(ctx, db.RevokeUserSessionsParams{Now: t.nullNow(), UserID: t.userID}); err != nil {
+		return fmt.Errorf("revoke sessions: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("revoke plex access: %w", err)
+	}
+	return nil
 }
 
 // CreateSession starts a session for the user.

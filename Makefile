@@ -63,9 +63,9 @@ web: web-deps
 	@# The build empties dist; keep the tracked placeholder go:embed needs.
 	touch internal/web/dist/.gitkeep
 
-## web-check: Prettier, ESLint and svelte-check
+## web-check: Prettier, ESLint, svelte-check and the unit (component) tests
 web-check: web-deps
-	cd web && pnpm run lint && pnpm run check
+	cd web && pnpm run lint && pnpm run check && pnpm run test
 
 ## build: build bin/mithrandir
 build: web

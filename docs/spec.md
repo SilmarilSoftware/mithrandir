@@ -49,7 +49,7 @@ Each POC feature (F1 to F8 in the tech spec) carries forward with the changes li
 
 | Feature | Keep from the POC | Change in the rebuild |
 | --- | --- | --- |
-| F1. Instance setup and membership | One-time setup link (single use, 30 min, in the URL fragment, rotated on restart); 24-hour admin invite links stored as hashes; disable and purge users; last admin cannot be removed | None beyond the new API contract |
+| F1. Instance setup and membership | One-time setup link (single use, 30 min, in the URL fragment, rotated on restart); 24-hour member invite links, created by an admin, stored as hashes and shown once as `/invite#<capability>`; disable (ends their sessions) and purge (deletes the user and everything they own) users; the last active admin cannot be disabled or removed | None beyond the new API contract |
 | F2. Plex sign-in and sessions | Plex PIN flow with `login`, `setup`, `member` kinds and validated `returnTo`; opaque `HttpOnly; Secure; SameSite=Lax` session cookie stored as a hash; 30-day idle and 90-day absolute expiry; CSRF token plus exact `Origin` check; Plex `401` revokes the credential and sessions | Keep PIN sign-in. Track Plex's JWT device auth and adopt it only when Plex requires it |
 | F3. Plex servers and sync | Discovery through plex.tv resources; identity check on each endpoint; endpoint preference (local direct, remote direct, relay); 15-minute entitlement revalidation that fails closed; one active sync per connection; soft delete of unseen items | Sync becomes a queued job with streamed progress; add scheduled sync; record the user's role (owner or shared) per connection; build on the official PMS API |
 | F4. Catalog browsing | Libraries with counts and index state; item list, search and detail | Fix the orphaned items page (app frame, search, paging) |
@@ -142,7 +142,7 @@ All state stays in one SQLite file. The POC's 25-table schema is the starting po
 
 - Goose versioned migrations from `0001`; the `schema_meta` epoch table goes away.
 - One timestamp convention for every column, instead of the POC's mix of `TEXT CURRENT_TIMESTAMP` and Unix integers. Proposal: UTC Unix milliseconds in `INTEGER` columns.
-- The tenancy predicate lives in one place, with the POC's cross-tenant tests kept. In SQL it is the `tenant_users` view (active users only), which every tenant query joins; in Go it is `store.Tenant`, the only caller that supplies a `user_id`. Later per-library scoping builds on it (a view such as `active_libraries_for_user`).
+- The tenancy predicate lives in one place, with the POC's cross-tenant tests kept. In SQL it is the `tenant_users` view (active users only), which every tenant query joins; in Go it is `store.Tenant`, the only caller that supplies a `user_id`. Later per-library scoping builds on it (a view such as `active_libraries_for_user`). Instance-wide admin work (users, invitations) goes through `store.Admin`, reached from a `Tenant` whose user is an admin; each of its statements also checks in SQL that the acting user is still an active admin.
 - Every row has a text UUID primary key, including sessions and sign-in flows, whose token and state hashes are unique columns rather than keys. Sealed secrets are `BLOB` columns named `*_sealed`.
 - Item tables carry a media type so later libraries (shows, music) need no redesign, though v1 syncs movies only.
 
@@ -309,6 +309,8 @@ The POC's 33 routes carry over by area (session and Plex sign-in, Plex servers a
 
 Access tiers stay as in the POC: public, signed in, signed in with a fresh entitlement for the library, owner only for collection writes, and admin.
 
+An entitlement is fresh for 15 minutes after plex.tv last listed the server for the user. A request on an older one checks again, refreshing the user's role and server token, and fails closed: 502 if plex.tv cannot answer, 404 if it no longer lists the server. A `401` from plex.tv on the account token, on any call, deletes the stored credential, revokes all of that user's sessions and answers 401 with the session cookie cleared.
+
 ### Frontend
 
 SvelteKit 2 with Svelte 5 runes, Tailwind v4 and source-owned shadcn-svelte, built as a static SPA embedded in the binary. The POC's frontend problems were usage, not framework, so the rebuild sets rules instead:
@@ -316,7 +318,9 @@ SvelteKit 2 with Svelte 5 runes, Tailwind v4 and source-owned shadcn-svelte, bui
 - Small components with narrow props (the POC had 14 to 21-prop components) and shared stores for API state.
 - No `$effect` as `onMount`; live state comes from the SSE stream, not intervals.
 - ESLint and Prettier (or Biome) in `web/`, with real unit tests.
-- Main screens: setup and sign-in, servers, library overview and items, chat workspace with draft cards and Stage, review queue, proposal detail, managed collections or playlists, admin users and invitations, admin model providers.
+- Unit and component tests use Vitest with Testing Library in jsdom (`pnpm run test`, part of `make web-check`); they stub `fetch` at the edge and never reach a network.
+- Sign-in routes: `/signin?returnTo=…` (kind `login`), `/setup#<capability>` (kind `setup`) and `/invite#<capability>` (kind `member`); the capability stays in the fragment so it never reaches server logs. Pages under the app frame send signed-out people to `/signin` with a `returnTo` back to where they were.
+- Main screens: setup and sign-in, servers, library overview and items, chat workspace with draft cards and Stage, review queue, proposal detail, managed collections or playlists, admin users and invitations (`/admin/users`), admin model providers.
 
 ## Testing, delivery and deployment
 

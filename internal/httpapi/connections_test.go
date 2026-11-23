@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 	"github.com/SilmarilSoftware/mithrandir/internal/catalog"
@@ -167,20 +169,161 @@ func TestConnectServerFailures(t *testing.T) {
 	}
 	e.plex.Fail("GET /identity", fakeplex.None)
 
-	// plex.tv refuses the account token.
-	e.plex.Fail("GET /api/v2/resources", fakeplex.Unauthorized)
-	if got := e.status(t, req{method: "GET", path: "/api/v1/servers", token: s.Token}); got != http.StatusBadGateway {
-		t.Errorf("GET servers when plex.tv refuses = %d, want 502", got)
-	}
-	if status, _ := e.connect(t, s, ownedServer); status != http.StatusBadGateway {
-		t.Errorf("connect when plex.tv refuses = %d, want 502", status)
-	}
 	tn, err := e.st.Tenant(context.Background(), s.Session.UserID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if conns, err := tn.PlexConnections(context.Background()); err != nil || len(conns) != 0 {
 		t.Errorf("connections after failures = %v, %v, want none", conns, err)
+	}
+}
+
+// A Plex 401 on the account token, from any plex.tv call, revokes the stored
+// credential and every one of the user's sessions.
+func TestPlexUnauthorizedSignsOut(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name string
+		call func(t *testing.T, e *authEnv, s auth.Started) result
+	}{
+		{"list servers", func(t *testing.T, e *authEnv, s auth.Started) result {
+			resp, _ := e.do(t, req{method: "GET", path: "/api/v1/servers", token: s.Token})
+			return resp
+		}},
+		{"connect", func(t *testing.T, e *authEnv, s auth.Started) result {
+			resp, _ := e.do(t, req{
+				method: "POST", path: "/api/v1/servers/" + ownedServer + "/connect",
+				token: s.Token, origin: testOrigin, csrf: s.CSRFToken,
+			})
+			return resp
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := newAuthEnv(t, testOrigin)
+			s := e.signInWithPlex(t, "plex-a")
+			other := e.secondSession(t, s)
+			e.plex.Fail("GET /api/v2/resources", fakeplex.Unauthorized)
+			e.wantSignedOut(t, tt.call(t, e, s), s, other)
+		})
+	}
+}
+
+// secondSession starts another session for s's user, as from another browser.
+func (e *authEnv) secondSession(t *testing.T, s auth.Started) auth.Started {
+	t.Helper()
+	tn, err := e.st.Tenant(context.Background(), s.Session.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := e.sessions.Start(context.Background(), tn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return other
+}
+
+// wantSignedOut checks a response to a refused Plex token: 401 with the
+// cookie cleared, the credential gone and every session revoked.
+func (e *authEnv) wantSignedOut(t *testing.T, resp result, sessions ...auth.Started) {
+	t.Helper()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401", resp.StatusCode)
+	}
+	cleared := false
+	for _, c := range resp.Cookies() {
+		cleared = cleared || (c.Name == auth.CookieName && c.Value == "" && c.MaxAge < 0)
+	}
+	if !cleared {
+		t.Errorf("cookies = %v, want the session cookie cleared", resp.Cookies())
+	}
+	tn, err := e.st.Tenant(context.Background(), sessions[0].Session.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tn.PlexCredential(context.Background()); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("plex credential after 401 = %v, want ErrNotFound", err)
+	}
+	for _, s := range sessions {
+		if got := e.status(t, req{method: "GET", path: "/api/v1/auth/session", token: s.Token}); got != http.StatusUnauthorized {
+			t.Errorf("session %s after 401 = %d, want 401", s.Session.ID, got)
+		}
+	}
+}
+
+func TestEntitlementRevalidation(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnv(t, testOrigin)
+	ctx := context.Background()
+	s := e.signInWithPlex(t, "plex-a")
+	_, body := e.connect(t, s, ownedServer)
+	id, _ := body["id"].(string)
+	tn, err := e.st.Tenant(ctx, s.Session.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func() (result, map[string]any) {
+		return e.do(t, req{method: "GET", path: "/api/v1/connections/" + id, token: s.Token})
+	}
+
+	// Pretend the stored role is stale, so a fresh check shows up as a
+	// refreshed role.
+	c, err := tn.PlexConnection(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Role = store.PlexRoleShared
+	if _, err := tn.SavePlexConnection(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+
+	// Within 15 minutes the last check stands, so Plex is not asked.
+	e.plex.Fail("GET /api/v2/resources", fakeplex.Unavailable)
+	e.advance(connections.EntitlementTTL - time.Second)
+	if resp, body := get(); resp.StatusCode != http.StatusOK || body["role"] != "shared" {
+		t.Errorf("GET fresh connection = %d %v, want 200 without a check", resp.StatusCode, body)
+	}
+
+	// At 15 minutes it checks again and fails closed when Plex cannot answer.
+	e.advance(time.Second)
+	if resp, body := get(); resp.StatusCode != http.StatusBadGateway {
+		t.Errorf("GET stale connection with plex.tv down = %d %v, want 502", resp.StatusCode, body)
+	}
+
+	// A good check refreshes the role and the check time.
+	e.plex.Fail("GET /api/v2/resources", fakeplex.None)
+	if resp, body := get(); resp.StatusCode != http.StatusOK || body["role"] != "owner" ||
+		body["verifiedAt"] != e.clock().UTC().Format(time.RFC3339) {
+		t.Errorf("GET after a good check = %d %v, want role owner checked now", resp.StatusCode, body)
+	}
+	e.plex.Fail("GET /api/v2/resources", fakeplex.Unavailable)
+	if resp, _ := get(); resp.StatusCode != http.StatusOK {
+		t.Errorf("GET just after a good check = %d, want 200", resp.StatusCode)
+	}
+	e.plex.Fail("GET /api/v2/resources", fakeplex.None)
+
+	// A server plex.tv no longer lists for the user is 404.
+	gone, err := tn.SavePlexConnection(ctx, store.PlexConnection{
+		ID: "gone", MachineIdentifier: "gone-server", Name: "Gone", Role: store.PlexRoleShared,
+		BaseURL: e.plexURL, EndpointKind: store.EndpointRemote, ServerTokenSealed: c.ServerTokenSealed,
+		VerifiedAt: e.clock().Add(-connections.EntitlementTTL),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := e.status(t, req{method: "GET", path: "/api/v1/connections/" + gone.ID, token: s.Token}); got != http.StatusNotFound {
+		t.Errorf("GET connection to a server no longer shared = %d, want 404", got)
+	}
+
+	// A 401 from plex.tv on the check signs the user out everywhere.
+	other := e.secondSession(t, s)
+	bystander := e.signInWithPlex(t, "plex-b")
+	e.advance(connections.EntitlementTTL)
+	e.plex.Fail("GET /api/v2/resources", fakeplex.Unauthorized)
+	resp, _ := get()
+	e.wantSignedOut(t, resp, s, other)
+	if got := e.status(t, req{method: "GET", path: "/api/v1/auth/session", token: bystander.Token}); got != http.StatusOK {
+		t.Errorf("another user's session after the 401 = %d, want 200", got)
 	}
 }
 

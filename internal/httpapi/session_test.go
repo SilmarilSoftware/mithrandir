@@ -114,6 +114,8 @@ func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 		Sessions:     e.sessions,
 		Events:       e.events,
 		PublicOrigin: publicOrigin,
+		Clock:        e.clock,
+		Random:       rnd,
 		Setup:        e.setup,
 		PlexSignIn: &auth.PlexSignIn{
 			Store: st, Sealer: sealer, Sessions: e.sessions, TV: tv, Identity: identity,
