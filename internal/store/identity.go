@@ -1,0 +1,239 @@
+package store
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
+)
+
+// Role is a user's role in Mithrandir (not on the Plex server).
+type Role string
+
+// Roles.
+const (
+	RoleAdmin  Role = "admin"
+	RoleMember Role = "member"
+)
+
+// User is a person who can sign in.
+type User struct {
+	ID, PlexUUID, Username, DisplayName string
+	Email, AvatarURL                    string
+	Role                                Role
+	Disabled                            bool
+	CreatedAt, UpdatedAt                time.Time
+}
+
+// NewUser is the input to CreateUser.
+type NewUser struct {
+	PlexUUID, Username, DisplayName, Email, AvatarURL string
+	Role                                              Role
+}
+
+// PlexCredential is a user's sealed plex.tv account token.
+type PlexCredential struct {
+	AccountTokenSealed []byte
+	VerifiedAt         time.Time
+}
+
+// Session is a signed-in browser session. Only the token's hash is stored.
+type Session struct {
+	ID, UserID                       string
+	TokenHash, CSRFSealed            []byte
+	IdleExpiresAt, AbsoluteExpiresAt time.Time
+	Revoked                          bool
+}
+
+// NewSession is the input to Tenant.CreateSession.
+type NewSession struct {
+	TokenHash, CSRFSealed            []byte
+	IdleExpiresAt, AbsoluteExpiresAt time.Time
+}
+
+// Invitation lets a person sign in for the first time. Kind is "setup" (the
+// first admin, no creator) or "member" (created by an admin).
+type Invitation struct {
+	ID, Kind, CreatedByUserID string
+	CapabilityHash            []byte
+	GrantedRole               Role
+	ExpiresAt                 time.Time
+	Consumed, Revoked         bool
+}
+
+// AuthFlow is a Plex PIN sign-in in progress, before any user is known.
+type AuthFlow struct {
+	ID, Kind, InvitationID, ReturnPath string
+	StateHash, PlexPinCodeSealed       []byte
+	PlexPinID                          int64
+	ExpiresAt                          time.Time
+}
+
+// CreateUser adds an active user.
+func (s *Store) CreateUser(ctx context.Context, u NewUser) (User, error) {
+	row, err := s.q.CreateUser(ctx, db.CreateUserParams{
+		ID: s.newID(), PlexUuid: u.PlexUUID, Username: u.Username, DisplayName: u.DisplayName,
+		Email: nullString(u.Email), AvatarUrl: nullString(u.AvatarURL), Role: string(u.Role), Now: s.nowMillis(),
+	})
+	if err != nil {
+		return User{}, fmt.Errorf("create user: %w", err)
+	}
+	return userFromRow(row), nil
+}
+
+// UserByPlexUUID finds a user, active or disabled, by their Plex account UUID.
+func (s *Store) UserByPlexUUID(ctx context.Context, plexUUID string) (User, error) {
+	row, err := s.q.GetUserByPlexUUID(ctx, plexUUID)
+	if err != nil {
+		return User{}, notFound("user by plex uuid", err)
+	}
+	return userFromRow(row), nil
+}
+
+// DisableUser disables an active user and revokes their sessions. It returns
+// ErrNotFound if the user does not exist or is already disabled.
+func (s *Store) DisableUser(ctx context.Context, userID string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("disable user: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	q, now := s.q.WithTx(tx), sql.NullInt64{Int64: s.nowMillis(), Valid: true}
+	n, err := q.DisableUser(ctx, db.DisableUserParams{Now: now, ID: userID})
+	if err != nil {
+		return fmt.Errorf("disable user: %w", err)
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	if err := q.RevokeUserSessions(ctx, db.RevokeUserSessionsParams{Now: now, UserID: userID}); err != nil {
+		return fmt.Errorf("revoke sessions: %w", err)
+	}
+	return tx.Commit()
+}
+
+// SessionByTokenHash returns a live session (not revoked, not expired, its
+// user active) by the hash of its cookie token.
+func (s *Store) SessionByTokenHash(ctx context.Context, tokenHash []byte) (Session, error) {
+	row, err := s.q.GetLiveSessionByTokenHash(ctx, db.GetLiveSessionByTokenHashParams{TokenHash: tokenHash, Now: s.nowMillis()})
+	if err != nil {
+		return Session{}, notFound("session by token", err)
+	}
+	return sessionFromRow(row), nil
+}
+
+// CreateSetupInvitation adds the invitation that makes the first admin.
+func (s *Store) CreateSetupInvitation(ctx context.Context, capabilityHash []byte, expiresAt time.Time) (Invitation, error) {
+	return s.createInvitation(ctx, "setup", RoleAdmin, "", capabilityHash, expiresAt)
+}
+
+// InvitationByCapabilityHash finds an invitation by the hash of its link.
+func (s *Store) InvitationByCapabilityHash(ctx context.Context, capabilityHash []byte) (Invitation, error) {
+	row, err := s.q.GetInvitationByCapabilityHash(ctx, capabilityHash)
+	if err != nil {
+		return Invitation{}, notFound("invitation by capability", err)
+	}
+	return invitationFromRow(row), nil
+}
+
+// CreateAuthFlow records a sign-in in progress. ID is ignored.
+func (s *Store) CreateAuthFlow(ctx context.Context, f AuthFlow) (AuthFlow, error) {
+	row, err := s.q.CreateAuthFlow(ctx, db.CreateAuthFlowParams{
+		ID: s.newID(), StateHash: f.StateHash, Kind: f.Kind, InvitationID: nullString(f.InvitationID),
+		PlexPinID: f.PlexPinID, PlexPinCodeSealed: f.PlexPinCodeSealed, ReturnPath: f.ReturnPath,
+		ExpiresAt: f.ExpiresAt.UnixMilli(), Now: s.nowMillis(),
+	})
+	if err != nil {
+		return AuthFlow{}, fmt.Errorf("create auth flow: %w", err)
+	}
+	return authFlowFromRow(row), nil
+}
+
+// AuthFlowByStateHash returns an unconsumed, unexpired sign-in flow.
+func (s *Store) AuthFlowByStateHash(ctx context.Context, stateHash []byte) (AuthFlow, error) {
+	row, err := s.q.GetLiveAuthFlowByStateHash(ctx, db.GetLiveAuthFlowByStateHashParams{StateHash: stateHash, Now: s.nowMillis()})
+	if err != nil {
+		return AuthFlow{}, notFound("auth flow by state", err)
+	}
+	return authFlowFromRow(row), nil
+}
+
+// ConsumeAuthFlow marks a live flow used, so it can finish only once.
+func (s *Store) ConsumeAuthFlow(ctx context.Context, id string) error {
+	n, err := s.q.ConsumeAuthFlow(ctx, db.ConsumeAuthFlowParams{Now: sql.NullInt64{Int64: s.nowMillis(), Valid: true}, ID: id})
+	return rowsOrNotFound("consume auth flow", n, err)
+}
+
+func (s *Store) createInvitation(ctx context.Context, kind string, role Role, createdBy string, capabilityHash []byte, expiresAt time.Time) (Invitation, error) {
+	row, err := s.q.CreateInvitation(ctx, db.CreateInvitationParams{
+		ID: s.newID(), CapabilityHash: capabilityHash, Kind: kind, GrantedRole: string(role),
+		CreatedByUserID: nullString(createdBy), ExpiresAt: expiresAt.UnixMilli(), Now: s.nowMillis(),
+	})
+	if err != nil {
+		return Invitation{}, fmt.Errorf("create invitation: %w", err)
+	}
+	return invitationFromRow(row), nil
+}
+
+func (s *Store) nowMillis() int64 { return s.now().UnixMilli() }
+
+// newUUID returns a random (version 4) UUID string.
+func newUUID() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:]) // crypto/rand.Read never fails
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
+}
+
+func notFound(op string, err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	return fmt.Errorf("%s: %w", op, err)
+}
+
+func rowsOrNotFound(op string, n int64, err error) error {
+	if err != nil {
+		return fmt.Errorf("%s: %w", op, err)
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func nullString(s string) sql.NullString { return sql.NullString{String: s, Valid: s != ""} }
+
+func userFromRow(r db.User) User {
+	return User{
+		ID: r.ID, PlexUUID: r.PlexUuid, Username: r.Username, DisplayName: r.DisplayName,
+		Email: r.Email.String, AvatarURL: r.AvatarUrl.String, Role: Role(r.Role), Disabled: r.Status == "disabled",
+		CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
+	}
+}
+
+func sessionFromRow(r db.AuthSession) Session {
+	return Session{
+		ID: r.ID, UserID: r.UserID, TokenHash: r.TokenHash, CSRFSealed: r.CsrfSealed,
+		IdleExpiresAt: fromMillis(r.IdleExpiresAt), AbsoluteExpiresAt: fromMillis(r.AbsoluteExpiresAt), Revoked: r.RevokedAt.Valid,
+	}
+}
+
+func invitationFromRow(r db.Invitation) Invitation {
+	return Invitation{
+		ID: r.ID, Kind: r.Kind, CreatedByUserID: r.CreatedByUserID.String, CapabilityHash: r.CapabilityHash,
+		GrantedRole: Role(r.GrantedRole), ExpiresAt: fromMillis(r.ExpiresAt), Consumed: r.ConsumedAt.Valid, Revoked: r.RevokedAt.Valid,
+	}
+}
+
+func authFlowFromRow(r db.AuthFlow) AuthFlow {
+	return AuthFlow{
+		ID: r.ID, Kind: r.Kind, InvitationID: r.InvitationID.String, ReturnPath: r.ReturnPath,
+		StateHash: r.StateHash, PlexPinCodeSealed: r.PlexPinCodeSealed, PlexPinID: r.PlexPinID, ExpiresAt: fromMillis(r.ExpiresAt),
+	}
+}

@@ -30,13 +30,16 @@ var ErrNotFound = errors.New("not found")
 type Options struct {
 	// Clock returns the current time. Nil means time.Now.
 	Clock func() time.Time
+	// NewID returns a new row ID. Nil means a random UUID.
+	NewID func() string
 }
 
 // Store is the database handle.
 type Store struct {
-	db  *sql.DB
-	q   *db.Queries
-	now func() time.Time
+	db    *sql.DB
+	q     *db.Queries
+	now   func() time.Time
+	newID func() string
 }
 
 // Open opens or creates the SQLite file at path with WAL journaling, foreign
@@ -64,7 +67,11 @@ func Open(ctx context.Context, path string, opts Options) (*Store, error) {
 	if now == nil {
 		now = time.Now
 	}
-	return &Store{db: sqlDB, q: db.New(sqlDB), now: now}, nil
+	newID := opts.NewID
+	if newID == nil {
+		newID = newUUID
+	}
+	return &Store{db: sqlDB, q: db.New(sqlDB), now: now, newID: newID}, nil
 }
 
 // Close closes the database.
