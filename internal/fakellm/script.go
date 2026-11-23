@@ -1,0 +1,85 @@
+package fakellm
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+)
+
+// Script is what a Fake answers: the models it lists and, in order, one step
+// per chat completion request.
+type Script struct {
+	Models []string `json:"models"`
+	// EmbeddingDimensions is the length of each embedding vector. Zero means 8.
+	EmbeddingDimensions int    `json:"embeddingDimensions,omitempty"`
+	Steps               []Step `json:"steps"`
+}
+
+// Step is one expected chat request and its reply.
+type Step struct {
+	Expect Expect `json:"expect"`
+	Reply  Reply  `json:"reply"`
+}
+
+// Expect lists what the request must look like. Empty fields match anything.
+type Expect struct {
+	Model            string `json:"model,omitempty"`
+	LastUserContains string `json:"lastUserContains,omitempty"`
+}
+
+// Reply is either assistant text or one or more tool calls.
+type Reply struct {
+	Text      string     `json:"text,omitempty"`
+	ToolCalls []ToolCall `json:"toolCalls,omitempty"`
+}
+
+// ToolCall is a function call the model makes.
+type ToolCall struct {
+	Name      string          `json:"name"`
+	Arguments json.RawMessage `json:"arguments,omitempty"`
+}
+
+// LoadFile reads a script from a JSON file.
+func LoadFile(path string) (Script, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return Script{}, fmt.Errorf("open script: %w", err)
+	}
+	defer func() { _ = f.Close() }()
+	s, err := Load(f)
+	if err != nil {
+		return Script{}, fmt.Errorf("%s: %w", path, err)
+	}
+	return s, nil
+}
+
+// Load reads a script from JSON. Unknown fields are an error.
+func Load(r io.Reader) (Script, error) {
+	dec := json.NewDecoder(r)
+	dec.DisallowUnknownFields()
+	var s Script
+	if err := dec.Decode(&s); err != nil {
+		return Script{}, fmt.Errorf("decode script: %w", err)
+	}
+	var errs []error
+	if len(s.Models) == 0 {
+		errs = append(errs, errors.New("models must list at least one model"))
+	}
+	for i, st := range s.Steps {
+		hasText, hasCalls := st.Reply.Text != "", len(st.Reply.ToolCalls) > 0
+		if hasText == hasCalls {
+			errs = append(errs, fmt.Errorf("step %d: reply needs exactly one of text or toolCalls", i+1))
+		}
+		for _, tc := range st.Reply.ToolCalls {
+			if tc.Name == "" {
+				errs = append(errs, fmt.Errorf("step %d: tool call has no name", i+1))
+			}
+		}
+	}
+	if err := errors.Join(errs...); err != nil {
+		return Script{}, fmt.Errorf("invalid script: %w", err)
+	}
+	return s, nil
+}
