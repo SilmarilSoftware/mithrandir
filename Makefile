@@ -7,10 +7,10 @@ LDFLAGS := -s -w \
 	-X github.com/SilmarilSoftware/mithrandir/internal/version.Commit=$(COMMIT)
 IMAGE ?= mithrandir:dev
 
-.PHONY: check fmt fmt-check lint test gen gen-check build image e2e clean
+.PHONY: check fmt fmt-check lint test gen gen-check migrate-check build image e2e clean
 
 ## check: the gate before every pull request
-check: fmt-check lint gen-check test
+check: fmt-check lint gen-check test migrate-check
 
 ## fmt: format Go code
 fmt:
@@ -38,6 +38,11 @@ gen-check:
 	@before="$$(git diff)"; $(MAKE) --no-print-directory gen; after="$$(git diff)"; \
 	if [ "$$before" != "$$after" ]; then \
 		echo "generated files are stale; run 'make gen' and commit the result:"; git diff --stat; exit 1; fi
+
+## migrate-check: run every migration from empty, down to zero, then up again
+migrate-check:
+	@db="$$(mktemp -d)/migrate-check.db"; set -e; \
+	for step in up "down-to 0" up; do go tool goose -dir internal/store/migrations sqlite3 "$$db" $$step; done
 
 ## build: build bin/mithrandir
 build:
