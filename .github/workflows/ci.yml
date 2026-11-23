@@ -21,10 +21,8 @@ jobs:
         with:
           go-version-file: go.mod
       - run: make fmt-check
-      - run: go vet ./...
-      - uses: golangci/golangci-lint-action@v9
-        with:
-          version: v2.5.0
+      # golangci-lint is pinned in go.mod and runs through go tool.
+      - run: make lint
 
   generated:
     runs-on: ubuntu-latest

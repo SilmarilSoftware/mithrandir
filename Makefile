@@ -19,17 +19,18 @@ fmt:
 fmt-check:
 	@out="$$(gofmt -l .)"; if [ -n "$$out" ]; then echo "gofmt needed on:"; echo "$$out"; exit 1; fi
 
-## lint: go vet and golangci-lint
+## lint: go vet and golangci-lint, pinned in go.mod
 lint:
 	go vet ./...
-	golangci-lint run ./...
+	go tool golangci-lint run ./...
 
 ## test: Go tests with the race detector
 test:
 	go test -race -count=1 ./...
 
-## gen: regenerate generated code and tidy modules
+## gen: regenerate generated code and tidy modules (tools pinned in go.mod)
 gen:
+	@if [ -f sqlc.yaml ]; then go tool sqlc generate; fi
 	go mod tidy
 
 ## gen-check: fail when running gen changes a tracked file
