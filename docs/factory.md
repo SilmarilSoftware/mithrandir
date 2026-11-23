@@ -91,9 +91,11 @@ as Code format, so both environments run the same thing. (Railway's older
 by new services.) Railway builds the repository's `Dockerfile`, starts
 `mithrandir --demo` (the start command replaces the image's entrypoint), and
 waits for `/readyz` to answer 200 before it sends traffic. The app listens on
-`PORT`, which the service pins to 8080 so its domain always targets that port. Demo mode uses the built-in fakes, so the
-service needs no variables, secrets or volume, and its database is thrown away
-on every deploy. Run one replica only.
+`PORT`, which the service pins to 8080 so its domain always targets that
+port. Demo mode uses the built-in fakes, so the service needs no secrets or
+volume, and its database is thrown away on every deploy. Run one replica only.
+`.railway/railway.ts` has not been through `railway config plan` yet; run it
+once from a machine with the Railway CLI linked to the project.
 
 The Railway project `mithrandir` has one service, `mithrandir`, linked to this
 repository:
