@@ -12,11 +12,11 @@ copy agents follow.
 | 1. Spec | Mike has an idea | Mike and a Claude session | A pull request that adds `docs/specs/NNNN-feature.md` or edits `docs/spec.md` |
 | 2. Tickets | The spec pull request merges | Claude, with the `draft-issues` skill | Issues labelled `draft`, in a milestone, with `Blocked by #N` |
 | 3. Queue | Mike reads the drafts | Mike | The `ready` label, plus `p1` or `p2` |
-| 4. Watch | An issue is labelled or a pull request closes; hourly sweep as backup | A Claude task, with the `pick-next-issue` skill | One claimed issue: `ready` swapped for `in-progress` |
+| 4. Watch | An issue is labelled `ready`; an hourly sweep picks up slots freed by merges (the scheduled task takes one GitHub trigger) | A Claude task, with the `pick-next-issue` skill | One claimed issue: `ready` swapped for `in-progress` |
 | 5. Implement | An issue is claimed | The same session, with the `implement-issue` skill | A pull request with `Closes #N` |
 | 6. Review | Every push to a pull request, or a `@claude review` comment | The `ai-review` workflow, a separate agent with a fresh context | Inline comments and a pass or fail check |
 | 7. Fix | A check fails or the reviewer comments | The implementing session | New commits until everything is green |
-| 8. Merge | All required checks are green | Mike | A squash merge |
+| 8. Merge | All required checks are green | GitHub auto-merge, or Mike for protected paths | A squash merge |
 
 ## Labels
 
@@ -37,12 +37,25 @@ whose blockers are still open are skipped.
 
 ## Limits
 
-- At most two agent pull requests open at once.
+- At most four agent pull requests open at once.
 - One session per issue, one issue per pull request.
 - Three review rounds without a pass, or three failed attempts at the same CI
   job, and the agent stops, adds `needs-human` and explains.
 - Protected paths (see `AGENTS.md`) always need Mike's review.
-- Agents never push to `main`, approve, or merge.
+- Agents never push to `main`, approve, or merge by hand.
+
+## Auto-merge
+
+Mike decided on 2026-11-23 that agent pull requests merge themselves once
+the required checks pass. After opening a pull request, the agent turns on
+GitHub auto-merge (squash) when both of these hold:
+
+- The diff touches no protected path. Those keep `needs-human` and Mike
+  merges them.
+- The `main` ruleset requires all nine checks: `lint`, `generated`,
+  `go-test`, `migrations`, `image`, `e2e`, `provider-contract`, `security`
+  and `ai-review`. If any is missing, auto-merge could merge a failing pull
+  request, so the agent leaves it off and says so on the pull request.
 
 ## The AI review check
 
