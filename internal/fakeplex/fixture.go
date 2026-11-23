@@ -1,0 +1,93 @@
+package fakeplex
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+)
+
+// Fixture is the data a Fake serves: one plex.tv account that owns one
+// Plex Media Server.
+type Fixture struct {
+	User     User      `json:"user"`
+	Server   Server    `json:"server"`
+	Sections []Section `json:"sections"`
+}
+
+// User is the plex.tv account.
+type User struct {
+	ID        int64  `json:"id"`
+	UUID      string `json:"uuid"`
+	Username  string `json:"username"`
+	Title     string `json:"title"`
+	Thumb     string `json:"thumb,omitempty"`
+	AuthToken string `json:"authToken"`
+}
+
+// Server is the Plex Media Server the account can reach.
+type Server struct {
+	Name              string `json:"name"`
+	MachineIdentifier string `json:"machineIdentifier"`
+	Version           string `json:"version"`
+	AccessToken       string `json:"accessToken"`
+	Owned             bool   `json:"owned"`
+}
+
+// Section is a library section.
+type Section struct {
+	Key    string  `json:"key"`
+	Title  string  `json:"title"`
+	Type   string  `json:"type"`
+	Movies []Movie `json:"movies"`
+}
+
+// Movie is one item in a movie section.
+type Movie struct {
+	RatingKey string   `json:"ratingKey"`
+	GUID      string   `json:"guid"`
+	Title     string   `json:"title"`
+	Year      int      `json:"year"`
+	Director  string   `json:"director,omitempty"`
+	Genres    []string `json:"genres,omitempty"`
+}
+
+// LoadFile reads a fixture from a JSON file.
+func LoadFile(path string) (Fixture, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return Fixture{}, fmt.Errorf("open fixture: %w", err)
+	}
+	defer func() { _ = f.Close() }()
+	fx, err := Load(f)
+	if err != nil {
+		return Fixture{}, fmt.Errorf("%s: %w", path, err)
+	}
+	return fx, nil
+}
+
+// Load reads a fixture from JSON. Unknown fields are an error, so a typo in
+// a fixture fails loudly.
+func Load(r io.Reader) (Fixture, error) {
+	dec := json.NewDecoder(r)
+	dec.DisallowUnknownFields()
+	var fx Fixture
+	if err := dec.Decode(&fx); err != nil {
+		return Fixture{}, fmt.Errorf("decode fixture: %w", err)
+	}
+	var errs []error
+	if fx.User.AuthToken == "" {
+		errs = append(errs, errors.New("user.authToken is required"))
+	}
+	if fx.Server.MachineIdentifier == "" {
+		errs = append(errs, errors.New("server.machineIdentifier is required"))
+	}
+	if fx.Server.AccessToken == "" {
+		errs = append(errs, errors.New("server.accessToken is required"))
+	}
+	if err := errors.Join(errs...); err != nil {
+		return Fixture{}, fmt.Errorf("invalid fixture: %w", err)
+	}
+	return fx, nil
+}

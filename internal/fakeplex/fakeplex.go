@@ -1,0 +1,263 @@
+// Package fakeplex is an owned fake of plex.tv and a Plex Media Server, for
+// tests and demo mode. It serves both from one http.Handler: the plex.tv
+// routes under /api/v2 and the PMS routes at the root, so a client can point
+// its plex.tv and server base URLs at the same address.
+package fakeplex
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"sync"
+)
+
+// Failure is an injected failure mode for one route.
+type Failure int
+
+const (
+	// None clears an injected failure.
+	None Failure = iota
+	// Unauthorized answers 401 without doing anything.
+	Unauthorized
+	// Unavailable answers 503 without doing anything.
+	Unavailable
+	// TimeoutAfterWrite does the work and records the write, then never
+	// answers until the client gives up.
+	TimeoutAfterWrite
+)
+
+// Request is a recorded write request.
+type Request struct {
+	// Route is the matched pattern, such as "POST /api/v2/pins".
+	Route  string
+	Method string
+	Path   string
+	Query  url.Values
+	Body   string
+}
+
+// Options configures a Fake.
+type Options struct {
+	// AutoAuthorize marks every PIN as signed in on its first poll, for demo
+	// mode. Otherwise a test calls AuthorizePIN.
+	AutoAuthorize bool
+	// OnWrite, if set, is called after each write is recorded.
+	OnWrite func(Request)
+}
+
+// Fake is the fake Plex. It is safe for concurrent use.
+type Fake struct {
+	fx   Fixture
+	opts Options
+	mux  *http.ServeMux
+
+	mu       sync.Mutex
+	writes   []Request
+	failures map[string]Failure
+	pins     map[int64]*pin
+	nextPIN  int64
+}
+
+type pin struct {
+	code       string
+	authorized bool
+}
+
+// New returns a Fake serving fx.
+func New(fx Fixture, opts Options) *Fake {
+	f := &Fake{fx: fx, opts: opts, mux: http.NewServeMux(), failures: map[string]Failure{}, pins: map[int64]*pin{}}
+	routes := map[string]http.HandlerFunc{
+		"POST /api/v2/pins":     f.createPIN,
+		"GET /api/v2/pins/{id}": f.getPIN,
+		"GET /api/v2/user":      f.user,
+		"GET /api/v2/resources": f.resources,
+		"GET /identity":         f.identity,
+		"GET /library/sections": f.sections,
+	}
+	for pattern, h := range routes {
+		f.mux.Handle(pattern, f.wrap(pattern, h))
+	}
+	return f
+}
+
+// ServeHTTP implements http.Handler.
+func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) { f.mux.ServeHTTP(w, r) }
+
+// Fail injects a failure on a route pattern such as "GET /identity". None
+// clears it.
+func (f *Fake) Fail(route string, failure Failure) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if failure == None {
+		delete(f.failures, route)
+		return
+	}
+	f.failures[route] = failure
+}
+
+// Writes returns a copy of every recorded write, oldest first.
+func (f *Fake) Writes() []Request {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]Request(nil), f.writes...)
+}
+
+// AuthorizePIN marks a PIN as signed in, as if the user approved it on
+// plex.tv.
+func (f *Fake) AuthorizePIN(id int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p, ok := f.pins[id]
+	if !ok {
+		return fmt.Errorf("fakeplex: no PIN %d", id)
+	}
+	p.authorized = true
+	return nil
+}
+
+func (f *Fake) wrap(pattern string, h http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		failure := f.failures[pattern]
+		f.mu.Unlock()
+		switch failure {
+		case Unauthorized:
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		case Unavailable:
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			f.record(pattern, r)
+		}
+		if failure == TimeoutAfterWrite {
+			<-r.Context().Done()
+			return
+		}
+		h(w, r)
+	})
+}
+
+func (f *Fake) record(pattern string, r *http.Request) {
+	body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	req := Request{Route: pattern, Method: r.Method, Path: r.URL.Path, Query: r.URL.Query(), Body: string(body)}
+	f.mu.Lock()
+	f.writes = append(f.writes, req)
+	f.mu.Unlock()
+	if f.opts.OnWrite != nil {
+		f.opts.OnWrite(req)
+	}
+}
+
+// pinJSON is the plex.tv PIN wire shape.
+type pinJSON struct {
+	ID        int64   `json:"id"`
+	Code      string  `json:"code"`
+	AuthToken *string `json:"authToken"`
+	ExpiresIn int     `json:"expiresIn"`
+}
+
+func (f *Fake) createPIN(w http.ResponseWriter, _ *http.Request) {
+	f.mu.Lock()
+	f.nextPIN++
+	id := f.nextPIN
+	p := &pin{code: fmt.Sprintf("FAKEPIN%04d", id)}
+	f.pins[id] = p
+	f.mu.Unlock()
+	writeJSON(w, http.StatusCreated, pinJSON{ID: id, Code: p.code, ExpiresIn: 1800})
+}
+
+func (f *Fake) getPIN(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	f.mu.Lock()
+	p, ok := f.pins[id]
+	if ok && f.opts.AutoAuthorize {
+		p.authorized = true
+	}
+	var resp pinJSON
+	if ok {
+		resp = pinJSON{ID: id, Code: p.code, ExpiresIn: 1800}
+		if p.authorized {
+			token := f.fx.User.AuthToken
+			resp.AuthToken = &token
+		}
+	}
+	f.mu.Unlock()
+	if err != nil || !ok || r.URL.Query().Get("code") != p.code {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (f *Fake) user(w http.ResponseWriter, r *http.Request) {
+	if !f.token(w, r, f.fx.User.AuthToken) {
+		return
+	}
+	writeJSON(w, http.StatusOK, f.fx.User)
+}
+
+func (f *Fake) resources(w http.ResponseWriter, r *http.Request) {
+	if !f.token(w, r, f.fx.User.AuthToken) {
+		return
+	}
+	// The one connection points back at this fake, which also serves the PMS.
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	uri := scheme + "://" + r.Host
+	s := f.fx.Server
+	writeJSON(w, http.StatusOK, []map[string]any{{
+		"name":             s.Name,
+		"product":          "Plex Media Server",
+		"productVersion":   s.Version,
+		"clientIdentifier": s.MachineIdentifier,
+		"provides":         "server",
+		"accessToken":      s.AccessToken,
+		"owned":            s.Owned,
+		"connections": []map[string]any{{
+			"protocol": scheme, "address": r.Host, "uri": uri, "local": true, "relay": false,
+		}},
+	}})
+}
+
+func (f *Fake) identity(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"MediaContainer": map[string]any{
+		"size": 0, "machineIdentifier": f.fx.Server.MachineIdentifier, "version": f.fx.Server.Version,
+	}})
+}
+
+func (f *Fake) sections(w http.ResponseWriter, r *http.Request) {
+	if !f.token(w, r, f.fx.Server.AccessToken) {
+		return
+	}
+	dirs := make([]map[string]any, 0, len(f.fx.Sections))
+	for _, s := range f.fx.Sections {
+		dirs = append(dirs, map[string]any{"key": s.Key, "title": s.Title, "type": s.Type})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"MediaContainer": map[string]any{"size": len(dirs), "Directory": dirs}})
+}
+
+// token checks X-Plex-Token (header or query) and answers 401 on mismatch.
+func (f *Fake) token(w http.ResponseWriter, r *http.Request, want string) bool {
+	got := r.Header.Get("X-Plex-Token")
+	if got == "" {
+		got = r.URL.Query().Get("X-Plex-Token")
+	}
+	if got != want {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return false
+	}
+	return true
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
