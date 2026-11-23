@@ -18,6 +18,10 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
+// EntitlementTTL is how long a check of the user's access to a server
+// stays fresh. A tenant request on an older one checks again with plex.tv.
+const EntitlementTTL = 15 * time.Minute
+
 // identityTimeout bounds the identity check on one endpoint, so a dead
 // address does not hold up the next one for the client's full timeout.
 const identityTimeout = 10 * time.Second
@@ -27,6 +31,13 @@ var (
 	ErrNoServer = errors.New("connections: no such server")
 	// ErrUnreachable means no advertised endpoint answered as that server.
 	ErrUnreachable = errors.New("connections: no endpoint answered as this server")
+	// ErrRevoked means plex.tv refused the user's account token. Their
+	// credential and every session are revoked: they must sign in again.
+	ErrRevoked = errors.New("connections: plex refused the account token")
+	// ErrNoAccess means plex.tv no longer lists the server for the user.
+	ErrNoAccess = errors.New("connections: no access to this server")
+	// ErrCheckFailed means access could not be checked, so it is denied.
+	ErrCheckFailed = errors.New("connections: could not check access with plex")
 )
 
 // ServerTokenAD binds a sealed server token to its connection row.
@@ -60,7 +71,8 @@ type Endpoint struct {
 	Kind string
 }
 
-// Servers lists the servers the user owns or has been shared.
+// Servers lists the servers the user owns or has been shared. Like every
+// plex.tv call here, a refused account token is ErrRevoked.
 func (s *Service) Servers(ctx context.Context, tn *store.Tenant) ([]Server, error) {
 	servers, err := s.resources(ctx, tn)
 	if err != nil {
@@ -117,6 +129,40 @@ func (s *Service) Connect(ctx context.Context, tn *store.Tenant, machineIdentifi
 	})
 }
 
+// Entitled returns one of the user's connections if their access to the
+// server was checked within EntitlementTTL. Otherwise it checks again with
+// plex.tv, refreshing the user's role and server token, and fails closed:
+// ErrCheckFailed if plex.tv cannot answer, ErrNoAccess if it no longer
+// lists the server, ErrRevoked if it refuses the account token. A connection
+// the user does not have is store.ErrNotFound.
+func (s *Service) Entitled(ctx context.Context, tn *store.Tenant, connectionID string) (store.PlexConnection, error) {
+	c, err := tn.PlexConnection(ctx, connectionID)
+	if err != nil {
+		return store.PlexConnection{}, err
+	}
+	now := s.Clock()
+	if age := now.Sub(c.VerifiedAt); age >= 0 && age < EntitlementTTL {
+		return c, nil
+	}
+	servers, err := s.resources(ctx, tn)
+	if errors.Is(err, ErrRevoked) {
+		return store.PlexConnection{}, err
+	}
+	if err != nil {
+		return store.PlexConnection{}, fmt.Errorf("%w: %w", ErrCheckFailed, err)
+	}
+	i := slices.IndexFunc(servers, func(sv plex.Server) bool { return sv.ClientIdentifier == c.MachineIdentifier })
+	if i < 0 {
+		return store.PlexConnection{}, ErrNoAccess
+	}
+	token, err := s.Sealer.Seal([]byte(servers[i].AccessToken), ServerTokenAD(c.ID))
+	if err != nil {
+		return store.PlexConnection{}, fmt.Errorf("seal server token: %w", err)
+	}
+	c.Role, c.ServerTokenSealed, c.VerifiedAt = role(servers[i]), token, now
+	return tn.SavePlexConnection(ctx, c)
+}
+
 // verify returns the first preferred endpoint whose /identity reports the
 // server's machine identifier.
 func (s *Service) verify(ctx context.Context, sv plex.Server) (Endpoint, error) {
@@ -166,7 +212,14 @@ func (s *Service) resources(ctx context.Context, tn *store.Tenant) ([]plex.Serve
 	if err != nil {
 		return nil, fmt.Errorf("open plex credential: %w", err)
 	}
-	return s.TV.Resources(ctx, string(token))
+	servers, err := s.TV.Resources(ctx, string(token))
+	if errors.Is(err, plex.ErrUnauthorized) {
+		if rerr := tn.RevokePlexAccess(ctx); rerr != nil {
+			return nil, fmt.Errorf("plex refused the account token, and revoking it failed: %w", rerr)
+		}
+		return nil, ErrRevoked
+	}
+	return servers, err
 }
 
 func role(sv plex.Server) store.PlexRole {

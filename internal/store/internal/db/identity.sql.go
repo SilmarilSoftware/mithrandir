@@ -245,6 +245,15 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 	return i, err
 }
 
+const deletePlexCredential = `-- name: DeletePlexCredential :exec
+DELETE FROM plex_credentials WHERE user_id = ?1
+`
+
+func (q *Queries) DeletePlexCredential(ctx context.Context, userID string) error {
+	_, err := q.db.ExecContext(ctx, deletePlexCredential, userID)
+	return err
+}
+
 const disableUser = `-- name: DisableUser :execrows
 UPDATE users
 SET status = 'disabled', disabled_at = ?1, updated_at = ?1

@@ -77,6 +77,9 @@ func registerConnections(api huma.API, d Deps) {
 			return nil, huma.Error401Unauthorized("sign in to continue")
 		}
 		servers, err := d.Connections.Servers(ctx, p.Tenant)
+		if errors.Is(err, connections.ErrRevoked) {
+			return nil, signedOut()
+		}
 		if err != nil {
 			d.Logger.ErrorContext(ctx, "list plex servers", "err", err)
 			return nil, huma.Error502BadGateway("could not reach Plex")
@@ -108,6 +111,8 @@ func registerConnections(api huma.API, d Deps) {
 		}
 		c, err := d.Connections.Connect(ctx, p.Tenant, in.MachineIdentifier)
 		switch {
+		case errors.Is(err, connections.ErrRevoked):
+			return nil, signedOut()
 		case errors.Is(err, connections.ErrNoServer):
 			return nil, huma.Error404NotFound("no such server")
 		case errors.Is(err, connections.ErrUnreachable):
@@ -149,21 +154,47 @@ func registerConnections(api huma.API, d Deps) {
 		Method:      http.MethodGet,
 		Path:        "/api/v1/connections/{id}",
 		Summary:     "One of the user's connected Plex servers",
+		Description: "Checks the user's access with Plex again if the last check is 15 minutes old or more.",
 		Tags:        tags,
-		Errors:      []int{http.StatusUnauthorized, http.StatusNotFound},
+		Errors:      []int{http.StatusUnauthorized, http.StatusNotFound, http.StatusBadGateway},
 	}, func(ctx context.Context, in *connectionInput) (*connectionOutput, error) {
 		p, ok := auth.PrincipalFrom(ctx)
 		if !ok {
 			return nil, huma.Error401Unauthorized("sign in to continue")
 		}
-		c, err := p.Tenant.PlexConnection(ctx, in.ID)
-		switch {
-		case errors.Is(err, store.ErrNotFound):
-			return nil, huma.Error404NotFound("no such connection")
-		case err != nil:
-			d.Logger.ErrorContext(ctx, "get plex connection", "err", err)
-			return nil, huma.Error500InternalServerError("")
+		c, err := entitled(ctx, d, p, in.ID)
+		if err != nil {
+			return nil, err
 		}
 		return &connectionOutput{Body: connectionJSON(c)}, nil
 	})
+}
+
+// entitled returns the principal's connection if their access to its server
+// is fresh, checking again with Plex if needed. Every request that reads or
+// acts on a connection's server goes through it. A connection the user does
+// not have, or no longer has access to, is 404; a check that cannot finish
+// denies access with 502; a refused Plex token signs the user out with 401.
+func entitled(ctx context.Context, d Deps, p auth.Principal, connectionID string) (store.PlexConnection, error) {
+	c, err := d.Connections.Entitled(ctx, p.Tenant, connectionID)
+	switch {
+	case errors.Is(err, store.ErrNotFound), errors.Is(err, connections.ErrNoAccess):
+		return store.PlexConnection{}, huma.Error404NotFound("no such connection")
+	case errors.Is(err, connections.ErrRevoked):
+		return store.PlexConnection{}, signedOut()
+	case errors.Is(err, connections.ErrCheckFailed):
+		d.Logger.WarnContext(ctx, "check plex access", "err", err)
+		return store.PlexConnection{}, huma.Error502BadGateway("could not check your access with Plex")
+	case err != nil:
+		d.Logger.ErrorContext(ctx, "check plex access", "err", err)
+		return store.PlexConnection{}, huma.Error500InternalServerError("")
+	}
+	return c, nil
+}
+
+// signedOut is the 401 for a user whose Plex token was refused: their
+// sessions are already revoked, so the cookie is cleared too.
+func signedOut() error {
+	return huma.ErrorWithHeaders(huma.Error401Unauthorized("Plex signed you out; sign in again"),
+		http.Header{"Set-Cookie": {auth.ClearedCookie().String()}})
 }

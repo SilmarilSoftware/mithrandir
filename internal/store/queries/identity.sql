@@ -158,3 +158,6 @@ WHERE capability_hash = @capability_hash
 
 -- name: RecordUserLogin :exec
 UPDATE users SET last_login_at = @now, updated_at = @now WHERE id = @id;
+
+-- name: DeletePlexCredential :exec
+DELETE FROM plex_credentials WHERE user_id = @user_id;

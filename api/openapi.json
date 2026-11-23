@@ -852,6 +852,7 @@
     },
     "/api/v1/connections/{id}": {
       "get": {
+        "description": "Checks the user's access with Plex again if the last check is 15 minutes old or more.",
         "operationId": "getConnection",
         "parameters": [
           {
@@ -914,6 +915,16 @@
               }
             },
             "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Gateway"
           }
         },
         "summary": "One of the user's connected Plex servers",
