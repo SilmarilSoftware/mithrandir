@@ -99,6 +99,9 @@ func (f *Fake) movies(w http.ResponseWriter, r *http.Request) {
 	if size, ok := containerParam(r, "X-Plex-Container-Size"); ok {
 		end = min(start+size, total)
 	}
+	if start > 0 && f.failing("GET /library/sections/{key}/all", EndPagingEarly) {
+		end = start
+	}
 	withGUIDs := r.URL.Query().Get("includeGuids") == "1"
 	items := make([]metadataJSON, 0, end-start)
 	for _, m := range s.Movies[start:end] {

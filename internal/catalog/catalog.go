@@ -22,6 +22,10 @@ const SyncJobType = "plex.sync"
 // DefaultPageSize is how many movies a sync asks Plex for at a time.
 const DefaultPageSize = 100
 
+// ErrShortRead fails a sync whose section listing ended before the number of
+// movies Plex reported, so the section's catalog is left as it was.
+var ErrShortRead = errors.New("plex ended the movie listing early")
+
 // mediaMovie is the media type of movie sections and their items. v1 syncs
 // movies only.
 const mediaMovie = "movie"
@@ -105,7 +109,8 @@ func (s *Service) syncSection(ctx context.Context, tn *store.Tenant, pms plex.PM
 	if size <= 0 {
 		size = DefaultPageSize
 	}
-	for start := 0; ; {
+	start, total := 0, 0
+	for {
 		page, err := pms.Movies(ctx, sec.Key, start, size)
 		if err != nil {
 			return err
@@ -121,6 +126,7 @@ func (s *Service) syncSection(ctx context.Context, tn *store.Tenant, pms plex.PM
 			return err
 		}
 		start += len(page.Movies)
+		total = page.Total
 		p.done += int64(len(page.Movies))
 		if err := p.j.Progress(ctx, p.done, p.total); err != nil {
 			return err
@@ -128,6 +134,11 @@ func (s *Service) syncSection(ctx context.Context, tn *store.Tenant, pms plex.PM
 		if len(page.Movies) == 0 || start >= page.Total {
 			break
 		}
+	}
+	if start < total {
+		// Plex ended the listing early. Finishing the section now would
+		// soft-delete every movie the sync did not reach.
+		return fmt.Errorf("%w: read %d of %d movies", ErrShortRead, start, total)
 	}
 	cols, err := readCollections(ctx, pms, sec.Key)
 	if err != nil {

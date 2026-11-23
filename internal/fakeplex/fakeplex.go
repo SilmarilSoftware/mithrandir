@@ -27,6 +27,10 @@ const (
 	// TimeoutAfterWrite does the work and records the write, then never
 	// answers until the client gives up.
 	TimeoutAfterWrite
+	// EndPagingEarly makes a paging route serve its first page, then answer
+	// every later page with no items while still reporting the full total,
+	// as a server whose listing breaks off mid-read would.
+	EndPagingEarly
 )
 
 // Request is a recorded write request.
@@ -146,6 +150,13 @@ func (f *Fake) wrap(pattern string, h http.HandlerFunc) http.Handler {
 		}
 		h(w, r)
 	})
+}
+
+// failing reports whether failure is injected on the route pattern.
+func (f *Fake) failing(pattern string, failure Failure) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.failures[pattern] == failure
 }
 
 func (f *Fake) record(pattern string, r *http.Request) {
