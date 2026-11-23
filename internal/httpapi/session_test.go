@@ -18,6 +18,8 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
+	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
+	"github.com/SilmarilSoftware/mithrandir/internal/plex"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
@@ -47,6 +49,9 @@ type authEnv struct {
 	st       *store.Store
 	sessions *auth.Sessions
 	events   *events.Broker
+	setup    *auth.Setup
+	plex     *fakeplex.Fake
+	sealer   *seal.Sealer
 	mu       sync.Mutex
 	now      time.Time
 }
@@ -78,9 +83,22 @@ func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.st = st
+	e.st, e.sealer = st, sealer
 	e.sessions = &auth.Sessions{Store: st, Sealer: sealer, Clock: e.clock, NewID: newID, Random: rnd}
 	e.events = events.NewBroker()
+	e.setup = &auth.Setup{Store: st, Clock: e.clock, Random: rnd}
+	fx, err := fakeplex.LoadFile("../../testdata/fakeplex/small.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.plex = fakeplex.New(fx, fakeplex.Options{})
+	plexSrv := httptest.NewServer(e.plex)
+	t.Cleanup(plexSrv.Close)
+	identity := plex.Identity{ClientIdentifier: "test-client", Product: "Mithrandir"}
+	tv, err := plex.NewTVClient(plexSrv.URL, identity, plexSrv.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	r, g := build(Deps{
 		Ready:        func(context.Context) error { return nil },
@@ -89,6 +107,11 @@ func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 		Sessions:     e.sessions,
 		Events:       e.events,
 		PublicOrigin: publicOrigin,
+		Setup:        e.setup,
+		PlexSignIn: &auth.PlexSignIn{
+			Store: st, Sealer: sealer, Sessions: e.sessions, TV: tv, Identity: identity,
+			Clock: e.clock, NewID: newID, Random: rnd,
+		},
 	})
 	huma.Register(g.admin, huma.Operation{Method: http.MethodGet, Path: "/api/v1/test/admin"},
 		func(context.Context, *struct{}) (*struct{}, error) { return &struct{}{}, nil })

@@ -318,3 +318,51 @@ func TestStartupIssuesSetupLinkUntilAUserExists(t *testing.T) {
 		t.Errorf("SetupLink with a user = %q, logs:\n%s", info.SetupLink, logs.String())
 	}
 }
+
+// postJSON posts body from the configured public origin and returns the
+// status and the cookies the response set.
+func postJSON(t *testing.T, url string, body any, cookies ...*http.Cookie) (int, []*http.Cookie) {
+	t.Helper()
+	b, _ := json.Marshal(body)
+	r, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Origin", "https://mithrandir.example.com")
+	for _, c := range cookies {
+		r.AddCookie(c)
+	}
+	resp, err := client.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode, resp.Cookies()
+}
+
+func TestDemoSignInClaimsTheSetupLink(t *testing.T) {
+	cfg := testConfig(t, true)
+	cfg.Server.PublicURL = "https://mithrandir.example.com"
+	info, stop := startWith(t, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	t.Cleanup(func() { _ = stop() })
+	base := "http://" + info.Addr
+	_, capability, _ := strings.Cut(info.SetupLink, "#")
+
+	code, cookies := postJSON(t, base+"/api/v1/auth/plex/start", map[string]string{"kind": "setup", "capability": capability})
+	if code != http.StatusCreated || len(cookies) != 1 {
+		t.Fatalf("start = %d with cookies %v, want 201 and the sign-in cookie", code, cookies)
+	}
+	// The demo plex.tv approves every PIN on its first poll.
+	code, cookies = postJSON(t, base+"/api/v1/auth/plex/poll", struct{}{}, cookies[0])
+	if code != http.StatusOK {
+		t.Fatalf("poll = %d, want 200", code)
+	}
+	var session bool
+	for _, c := range cookies {
+		session = session || (c.Name == "mithrandir_session" && c.Value != "")
+	}
+	if !session {
+		t.Errorf("poll set cookies %v, want a session", cookies)
+	}
+}

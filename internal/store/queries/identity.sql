@@ -137,3 +137,24 @@ WHERE capability_hash = @capability_hash
   AND revoked_at IS NULL
   AND expires_at > @now
   AND NOT EXISTS (SELECT 1 FROM users);
+
+-- name: ConsumeInvitation :one
+UPDATE invitations SET consumed_at = @now
+WHERE invitations.id = @id
+  AND invitations.kind = @kind
+  AND invitations.consumed_at IS NULL
+  AND invitations.revoked_at IS NULL
+  AND invitations.expires_at > @now
+  AND (invitations.kind <> 'setup' OR NOT EXISTS (SELECT 1 FROM users))
+RETURNING granted_role;
+
+-- name: GetLiveMemberInvitation :one
+SELECT * FROM invitations
+WHERE capability_hash = @capability_hash
+  AND kind = 'member'
+  AND consumed_at IS NULL
+  AND revoked_at IS NULL
+  AND expires_at > @now;
+
+-- name: RecordUserLogin :exec
+UPDATE users SET last_login_at = @now, updated_at = @now WHERE id = @id;

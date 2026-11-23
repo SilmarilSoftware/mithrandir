@@ -21,6 +21,43 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/auth/plex/poll': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Check a Plex sign-in, and finish it once the PIN is approved
+		 * @description Answers 202 while the person has not approved the PIN yet. On 200 the session cookie is set.
+		 */
+		post: operations['pollPlexSignIn'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/auth/plex/start': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Start signing in with a Plex PIN */
+		post: operations['startPlexSignIn'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/auth/session': {
 		parameters: {
 			query?: never;
@@ -244,6 +281,21 @@ export interface components {
 			 */
 			type: string;
 		};
+		PollSignInOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/PollSignInOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description Where to go once signed in */
+			returnTo?: string;
+			/**
+			 * @description pending until the person approves the PIN on plex.tv
+			 * @enum {string}
+			 */
+			status: 'pending' | 'signedIn';
+		};
 		ReadyEvent: Record<string, never>;
 		SessionOutputBody: {
 			/**
@@ -268,6 +320,38 @@ export interface components {
 			role: 'admin' | 'member';
 			/** @description Plex username */
 			username: string;
+		};
+		StartSignInInputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/StartSignInInputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description The setup or invitation link's capability, from its URL fragment; required for setup and member */
+			capability?: string;
+			/**
+			 * @description login for an existing user, setup to claim the setup link, member to claim an invitation
+			 * @enum {string}
+			 */
+			kind: 'login' | 'setup' | 'member';
+			/** @description Path on this site to open after sign-in; defaults to / */
+			returnTo?: string;
+		};
+		StartSignInOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/StartSignInOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description Open this plex.tv page so the person can approve the sign-in */
+			authUrl: string;
+			/**
+			 * Format: date-time
+			 * @description When the sign-in stops waiting for approval
+			 */
+			expiresAt: string;
 		};
 		VersionOutputBody: {
 			/**
@@ -333,6 +417,136 @@ export interface operations {
 			};
 			/** @description Internal Server Error */
 			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	pollPlexSignIn: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: {
+				/** @description Set by the start operation */
+				mithrandir_signin?: string;
+			};
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					'Set-Cookie'?: string;
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['PollSignInOutputBody'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	startPlexSignIn: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['StartSignInInputBody'];
+			};
+		};
+		responses: {
+			/** @description Created */
+			201: {
+				headers: {
+					'Set-Cookie'?: string;
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['StartSignInOutputBody'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
 				headers: {
 					[name: string]: unknown;
 				};

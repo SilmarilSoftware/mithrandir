@@ -23,7 +23,9 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/httpapi"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
+	"github.com/SilmarilSoftware/mithrandir/internal/plex"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
+	"github.com/SilmarilSoftware/mithrandir/internal/version"
 	"github.com/SilmarilSoftware/mithrandir/internal/web"
 )
 
@@ -105,6 +107,36 @@ func startJobs(ctx context.Context, st *store.Store, broker *events.Broker, log 
 	return func() { cancel(); <-stopped }, nil
 }
 
+// plexSignIn returns the Plex PIN sign-in, talking to plex.tv, or to the
+// demo fake when demoPlexURL is set. Once the database is migrated it makes
+// sure the instance has its stable Plex client identifier.
+func plexSignIn(ctx context.Context, st *store.Store, migrated bool, demoPlexURL string, sessions *auth.Sessions, opts Options) (*auth.PlexSignIn, error) {
+	id := plex.Identity{Product: "Mithrandir", Version: version.Version, Platform: "Mithrandir", Device: "Mithrandir server"}
+	if migrated {
+		settings, err := st.AppSettings(ctx)
+		if errors.Is(err, store.ErrNotFound) {
+			settings.PlexClientIdentifier = opts.NewID()
+			err = st.SaveAppSettings(ctx, settings)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("plex client identifier: %w", err)
+		}
+		id.ClientIdentifier = settings.PlexClientIdentifier
+	}
+	tvURL := plex.DefaultTVURL
+	if demoPlexURL != "" {
+		tvURL = demoPlexURL
+	}
+	tv, err := plex.NewTVClient(tvURL, id, nil)
+	if err != nil {
+		return nil, err
+	}
+	return &auth.PlexSignIn{
+		Store: st, Sealer: sessions.Sealer, Sessions: sessions, TV: tv, Identity: id,
+		Clock: opts.Clock, NewID: opts.NewID, Random: opts.Random,
+	}, nil
+}
+
 // randomID returns 16 random bytes as hex.
 func randomID() string {
 	var b [16]byte
@@ -179,6 +211,11 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	}
 
 	setup := &auth.Setup{Store: st, Clock: opts.Clock, Random: opts.Random}
+	sessions := &auth.Sessions{Store: st, Sealer: sealer, Clock: opts.Clock, NewID: opts.NewID, Random: opts.Random}
+	signIn, err := plexSignIn(startCtx, st, migrated.Load(), info.PlexURL, sessions, opts)
+	if err != nil {
+		return err
+	}
 	handler := httpapi.New(httpapi.Deps{
 		Ready: func(ctx context.Context) error {
 			if !migrated.Load() {
@@ -186,15 +223,14 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 			}
 			return st.Ping(ctx)
 		},
-		NewID:  opts.NewID,
-		Logger: log,
-		Web:    web.Handler(web.Dist()),
-		Sessions: &auth.Sessions{
-			Store: st, Sealer: sealer, Clock: opts.Clock, NewID: opts.NewID, Random: opts.Random,
-		},
+		NewID:        opts.NewID,
+		Logger:       log,
+		Web:          web.Handler(web.Dist()),
+		Sessions:     sessions,
 		PublicOrigin: auth.Origin(cfg.Server.PublicURL),
 		Events:       broker,
 		Setup:        setup,
+		PlexSignIn:   signIn,
 	})
 
 	ln := opts.Listener
