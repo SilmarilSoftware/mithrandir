@@ -6,6 +6,8 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 
@@ -33,6 +35,22 @@ type healthOutput struct {
 
 // New returns the app's HTTP handler.
 func New(d Deps) http.Handler {
+	r, _ := build(d)
+	return r
+}
+
+// OpenAPIJSON returns the OpenAPI 3.1 document for every registered
+// operation, as committed in api/openapi.json.
+func OpenAPIJSON() ([]byte, error) {
+	_, api := build(Deps{})
+	b, err := json.MarshalIndent(api.OpenAPI(), "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("marshal OpenAPI: %w", err)
+	}
+	return append(b, '\n'), nil
+}
+
+func build(d Deps) (http.Handler, huma.API) {
 	r := chi.NewRouter()
 	r.Use(requestID(d.NewID), recoverer(d.Logger))
 
@@ -70,5 +88,5 @@ func New(d Deps) http.Handler {
 		out.Body.Status = "ok"
 		return out, nil
 	})
-	return r
+	return r, api
 }
