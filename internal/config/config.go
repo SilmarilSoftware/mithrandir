@@ -138,6 +138,15 @@ func applyEnv(cfg *Config, lookupEnv func(string) (string, bool)) error {
 		*dst = b
 	}
 
+	// PORT is what hosting platforms such as Railway set. It overrides the
+	// YAML address, and MITHRANDIR_SERVER_ADDRESS overrides it.
+	if v, ok := get("PORT"); ok {
+		if n, err := strconv.Atoi(v); err != nil || n < 1 || n > 65535 {
+			errs = append(errs, fmt.Errorf("PORT: %q is not a port number", v))
+		} else {
+			cfg.Server.Address = ":" + v
+		}
+	}
 	str(&cfg.Server.Address, "MITHRANDIR_SERVER_ADDRESS")
 	str(&cfg.Server.PublicURL, "MITHRANDIR_SERVER_PUBLIC_URL")
 	if v, ok := get("MITHRANDIR_SERVER_TRUSTED_PROXIES"); ok {

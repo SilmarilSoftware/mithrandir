@@ -80,5 +80,27 @@ GitHub auto-merge (squash) when both of these hold:
   `scripts/setup-env.sh`. It holds no secrets.
 - Railway runs the app in demo mode: one environment per open pull request and
   one that tracks `main`. It is for looking, not for pass or fail.
+
+### Railway
+
+`railway.json` holds everything Railway needs, so both environments run the
+same thing. Railway builds the repository's `Dockerfile`, starts
+`mithrandir --demo` (the start command replaces the image's entrypoint), and
+waits for `/readyz` to answer 200 before it sends traffic. The app listens on
+the `PORT` that Railway sets. Demo mode uses the built-in fakes, so the
+service needs no variables, secrets or volume, and its database is thrown away
+on every deploy. Run one replica only.
+
+The Railway project has one service, `mithrandir`, linked to this repository:
+
+- The `production` environment deploys `main` on every push and has a public
+  Railway domain. This is the `main` demo.
+- PR environments are turned on for the project. Railway creates an
+  environment for each pull request from `production`, deploys the PR's head
+  on every push, posts the preview link on the pull request, and deletes the
+  environment when the pull request closes.
+
+Mike approves creating the project and changing its settings. Agents only
+change `railway.json`.
 - Nightly Plex contract and AI eval jobs run on the homelab runner and never
   block a merge.

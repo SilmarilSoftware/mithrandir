@@ -136,6 +136,46 @@ deployment_key: "` + testKey + `"
 			},
 		},
 		{
+			name: "PORT sets the listen port when no address is configured",
+			env:  with(map[string]string{"PORT": "5123"}),
+			want: Config{
+				Server: Server{
+					Address:        ":5123",
+					PublicURL:      "https://mithrandir.example.com",
+					TrustedProxies: []string{},
+				},
+				Database:      Database{Path: "data/mithrandir.db", MigrateOnStart: true},
+				DeploymentKey: Secret(testKey),
+			},
+		},
+		{
+			name: "PORT overrides the YAML address",
+			file: "server:\n  address: \":7000\"\n",
+			env:  with(map[string]string{"PORT": "5123"}),
+			want: Config{
+				Server: Server{
+					Address:        ":5123",
+					PublicURL:      "https://mithrandir.example.com",
+					TrustedProxies: []string{},
+				},
+				Database:      Database{Path: "data/mithrandir.db", MigrateOnStart: true},
+				DeploymentKey: Secret(testKey),
+			},
+		},
+		{
+			name: "MITHRANDIR_SERVER_ADDRESS wins over PORT",
+			env:  with(map[string]string{"PORT": "5123", "MITHRANDIR_SERVER_ADDRESS": "127.0.0.1:9000"}),
+			want: Config{
+				Server: Server{
+					Address:        "127.0.0.1:9000",
+					PublicURL:      "https://mithrandir.example.com",
+					TrustedProxies: []string{},
+				},
+				Database:      Database{Path: "data/mithrandir.db", MigrateOnStart: true},
+				DeploymentKey: Secret(testKey),
+			},
+		},
+		{
 			name: "demo mode needs no public URL or deployment key",
 			env:  map[string]string{"MITHRANDIR_DEMO": "1"},
 			want: Config{
@@ -208,6 +248,15 @@ func TestLoadValidationFailures(t *testing.T) {
 			env:      map[string]string{"MITHRANDIR_SERVER_PUBLIC_URL": "https://m.example.com"},
 			wantErr:  []string{"deployment_key", "MITHRANDIR_DEPLOYMENT_KEY"},
 			noSecret: testKey,
+		},
+		{
+			name: "PORT must be a port number",
+			env: map[string]string{
+				"MITHRANDIR_SERVER_PUBLIC_URL": "https://m.example.com",
+				"MITHRANDIR_DEPLOYMENT_KEY":    testKey,
+				"PORT":                         "eighty",
+			},
+			wantErr: []string{"PORT", "eighty"},
 		},
 		{
 			name:    "missing both reports both",
