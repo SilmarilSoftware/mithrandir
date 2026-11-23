@@ -3,9 +3,11 @@
 # The web and Go stages run on the build machine's own platform and
 # cross-compile, so a multi-arch build needs no emulation.
 
-FROM --platform=$BUILDPLATFORM node:22-alpine AS web
+FROM --platform=$BUILDPLATFORM node:26-alpine AS web
 WORKDIR /src/web
-RUN corepack enable
+# Node 25+ no longer bundles corepack, so install it before enabling it.
+# corepack then reads the pnpm version from package.json's packageManager.
+RUN npm install -g corepack@0.36.0 && corepack enable
 COPY web/package.json web/pnpm-lock.yaml web/.npmrc ./
 RUN pnpm install --frozen-lockfile
 COPY web/ ./
