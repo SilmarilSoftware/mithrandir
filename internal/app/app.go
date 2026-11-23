@@ -61,16 +61,18 @@ func (o *Options) defaults() {
 }
 
 // startJobs requeues jobs a previous process left running, then runs the
-// queue in the background until ctx is done. The returned function waits for
-// the runner to stop, so the database is not closed under a running job.
+// queue in the background until ctx is done or the returned function is
+// called. That function stops the runner and waits for it, so the database
+// is not closed under a running job, whichever way Run returns.
 func startJobs(ctx context.Context, st *store.Store, log *slog.Logger) (func(), error) {
 	runner := jobs.New(st, jobs.Options{Logger: log})
 	if _, err := runner.Recover(context.WithoutCancel(ctx)); err != nil {
 		return nil, err
 	}
+	jobsCtx, cancel := context.WithCancel(ctx)
 	stopped := make(chan struct{})
-	go func() { runner.Run(ctx); close(stopped) }()
-	return func() { <-stopped }, nil
+	go func() { runner.Run(jobsCtx); close(stopped) }()
+	return func() { cancel(); <-stopped }, nil
 }
 
 // randomID returns 16 random bytes as hex.
