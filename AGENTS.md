@@ -22,6 +22,7 @@ Run everything through `make`. CI runs the same targets.
 | `make lint` | `go vet` and golangci-lint |
 | `make test` | Go tests with the race detector |
 | `make gen` | Regenerate generated code (sqlc, OpenAPI client) and tidy modules |
+| `make migrate-check` | Run every migration from empty, down to zero, then up again |
 | `make build` | Build `bin/mithrandir` |
 | `make image` | Build the Docker image |
 | `make e2e` | Browser tests against the built binary and the fakes (arrives with the web app) |
