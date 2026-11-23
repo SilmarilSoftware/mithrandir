@@ -1,0 +1,34 @@
+{
+  "models": ["fake-chat", "fake-embed"],
+  "embeddingDimensions": 8,
+  "steps": [
+    {
+      "expect": { "model": "fake-chat", "lastUserContains": "silent comedies" },
+      "reply": {
+        "toolCalls": [
+          { "name": "search_library", "arguments": { "query": "silent comedy", "limit": 10 } }
+        ]
+      }
+    },
+    {
+      "expect": { "model": "fake-chat" },
+      "reply": {
+        "toolCalls": [
+          {
+            "name": "draft_proposal",
+            "arguments": {
+              "title": "Silent Comedy Greats",
+              "type": "genre",
+              "items": ["102", "103", "104", "107", "108", "111"],
+              "explanation": "Keaton, Chaplin and Lloyd at their peak."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "expect": { "model": "fake-chat" },
+      "reply": { "text": "I drafted Silent Comedy Greats with six films. Stage it if it looks right." }
+    }
+  ]
+}
