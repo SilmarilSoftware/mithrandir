@@ -4,6 +4,40 @@
  */
 
 export interface paths {
+	'/api/v1/auth/logout': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** End the current session and clear its cookie */
+		post: operations['logout'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/auth/session': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The signed-in user and the session's CSRF token */
+		get: operations['getSession'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/version': {
 		parameters: {
 			query?: never;
@@ -119,6 +153,30 @@ export interface components {
 			 */
 			status: string;
 		};
+		SessionOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/SessionOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description Send as the X-CSRF-Token header on every POST, PUT, PATCH and DELETE */
+			csrfToken: string;
+			user: components['schemas']['SessionUser'];
+		};
+		SessionUser: {
+			/** @description Name to show */
+			displayName: string;
+			/** @description Mithrandir user ID */
+			id: string;
+			/**
+			 * @description Role in Mithrandir
+			 * @enum {string}
+			 */
+			role: 'admin' | 'member';
+			/** @description Plex username */
+			username: string;
+		};
 		VersionOutputBody: {
 			/**
 			 * Format: uri
@@ -146,6 +204,90 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+	logout: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description No Content */
+			204: {
+				headers: {
+					'Set-Cookie'?: string;
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	getSession: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['SessionOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
 	getVersion: {
 		parameters: {
 			query?: never;

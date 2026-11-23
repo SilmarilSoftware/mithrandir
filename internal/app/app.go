@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -15,6 +16,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/SilmarilSoftware/mithrandir/internal/auth"
+	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
 	"github.com/SilmarilSoftware/mithrandir/internal/config"
 	"github.com/SilmarilSoftware/mithrandir/internal/demo"
 	"github.com/SilmarilSoftware/mithrandir/internal/httpapi"
@@ -29,6 +32,9 @@ type Options struct {
 	Clock  func() time.Time
 	NewID  func() string
 	Logger *slog.Logger
+	// Random supplies tokens, nonces and the demo deployment key. Nil means
+	// crypto/rand.Reader.
+	Random io.Reader
 	// Listener, if set, is used instead of listening on the configured address.
 	Listener net.Listener
 	// ShutdownTimeout bounds draining in-flight requests. Zero means 10s.
@@ -55,9 +61,29 @@ func (o *Options) defaults() {
 	if o.Logger == nil {
 		o.Logger = slog.Default()
 	}
+	if o.Random == nil {
+		o.Random = rand.Reader
+	}
 	if o.ShutdownTimeout == 0 {
 		o.ShutdownTimeout = 10 * time.Second
 	}
+}
+
+// newSealer uses the configured deployment key. Demo mode may run without
+// one; it then seals under a random key that lasts until the process exits.
+func newSealer(cfg config.Config, random io.Reader) (*seal.Sealer, error) {
+	if cfg.DeploymentKey != "" {
+		return seal.ParseKey(cfg.DeploymentKey.Reveal(), random)
+	}
+	if !cfg.Demo {
+		return nil, errors.New("deployment_key is required unless demo mode is on")
+	}
+	key := make([]byte, seal.KeySize)
+	defer clear(key)
+	if _, err := io.ReadFull(random, key); err != nil {
+		return nil, fmt.Errorf("demo deployment key: %w", err)
+	}
+	return seal.New(key, random)
 }
 
 // startJobs requeues jobs a previous process left running, then runs the
@@ -142,6 +168,11 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		defer stopJobs()
 	}
 
+	sealer, err := newSealer(cfg, opts.Random)
+	if err != nil {
+		return err
+	}
+
 	handler := httpapi.New(httpapi.Deps{
 		Ready: func(ctx context.Context) error {
 			if !migrated.Load() {
@@ -152,6 +183,10 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		NewID:  opts.NewID,
 		Logger: log,
 		Web:    web.Handler(web.Dist()),
+		Sessions: &auth.Sessions{
+			Store: st, Sealer: sealer, Clock: opts.Clock, NewID: opts.NewID, Random: opts.Random,
+		},
+		PublicOrigin: auth.Origin(cfg.Server.PublicURL),
 	})
 
 	ln := opts.Listener

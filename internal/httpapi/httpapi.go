@@ -10,11 +10,13 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
 
+	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 	"github.com/SilmarilSoftware/mithrandir/internal/version"
 )
 
@@ -28,6 +30,22 @@ type Deps struct {
 	// Web serves every path no API route matches: the embedded UI. Nil
 	// means 404.
 	Web http.Handler
+	// Sessions checks session cookies for the signed-in and admin groups.
+	Sessions *auth.Sessions
+	// PublicOrigin is the only Origin allowed on unsafe requests, from
+	// server.public_url. Empty (demo mode) allows the request's own host.
+	PublicOrigin string
+}
+
+// groups are the Huma APIs for each chi route group. They share one OpenAPI
+// document.
+type groups struct {
+	// public needs no session.
+	public huma.API
+	// signedIn needs a live session, and the CSRF token on unsafe methods.
+	signedIn huma.API
+	// admin is signedIn plus the admin role; anyone else gets 404.
+	admin huma.API
 }
 
 type versionOutput struct {
@@ -52,17 +70,17 @@ func New(d Deps) http.Handler {
 // OpenAPIJSON returns the OpenAPI 3.1 document for every registered
 // operation, as committed in api/openapi.json.
 func OpenAPIJSON() ([]byte, error) {
-	_, api := build(Deps{})
-	b, err := json.MarshalIndent(api.OpenAPI(), "", "  ")
+	_, g := build(Deps{})
+	b, err := json.MarshalIndent(g.public.OpenAPI(), "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("marshal OpenAPI: %w", err)
 	}
 	return append(b, '\n'), nil
 }
 
-func build(d Deps) (http.Handler, huma.API) {
+func build(d Deps) (*chi.Mux, *groups) {
 	r := chi.NewRouter()
-	r.Use(requestID(d.NewID), recoverer(d.Logger))
+	r.Use(requestID(d.NewID), recoverer(d.Logger), auth.CheckOrigin(d.PublicOrigin))
 
 	if d.Web != nil {
 		r.NotFound(d.Web.ServeHTTP)
@@ -73,6 +91,16 @@ func build(d Deps) (http.Handler, huma.API) {
 	cfg.SchemasPath = "/api/v1/schemas"
 	cfg.DocsPath = ""
 	api := humachi.New(r, cfg)
+	g := &groups{public: api}
+	sessions := func() *auth.Sessions { return d.Sessions }
+	r.Group(func(r chi.Router) {
+		r.Use(auth.RequireSession(sessions, d.Logger), auth.RequireCSRF)
+		g.signedIn = groupAPI(r, cfg)
+		r.Group(func(r chi.Router) {
+			r.Use(auth.RequireAdmin)
+			g.admin = groupAPI(r, cfg)
+		})
+	})
 
 	huma.Register(api, huma.Operation{
 		OperationID: "healthz",
@@ -113,5 +141,29 @@ func build(d Deps) (http.Handler, huma.API) {
 		out.Body.Version, out.Body.Commit = version.Version, version.Commit
 		return out, nil
 	})
-	return r, api
+	registerSession(g.signedIn, d)
+	return r, g
+}
+
+// groupAPI is a Huma API on a chi route group, sharing cfg's OpenAPI
+// document. It serves no docs of its own: the root API does that, and a copy
+// here would sit behind the group's middleware.
+func groupAPI(r chi.Router, cfg huma.Config) huma.API {
+	schemas := cfg.SchemasPath
+	cfg.OpenAPIPath, cfg.DocsPath = "", ""
+	return huma.NewAPI(cfg, skipPrefix{humachi.NewAdapter(r), schemas})
+}
+
+// skipPrefix drops routes under prefix, so a group API keeps the schema
+// links in its responses without serving the schemas itself.
+type skipPrefix struct {
+	huma.Adapter
+	prefix string
+}
+
+func (a skipPrefix) Handle(op *huma.Operation, h func(huma.Context)) {
+	if strings.HasPrefix(op.Path, a.prefix) {
+		return
+	}
+	a.Adapter.Handle(op, h)
 }

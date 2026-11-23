@@ -490,6 +490,34 @@ func (q *Queries) RevokeUserSessions(ctx context.Context, arg RevokeUserSessions
 	return err
 }
 
+const touchSession = `-- name: TouchSession :execrows
+UPDATE auth_sessions SET last_seen_at = ?1, idle_expires_at = MIN(CAST(?2 AS INTEGER), absolute_expires_at)
+WHERE auth_sessions.id = ?3
+  AND auth_sessions.user_id = ?4
+  AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = ?4)
+  AND auth_sessions.revoked_at IS NULL
+`
+
+type TouchSessionParams struct {
+	Now           int64
+	IdleExpiresAt int64
+	ID            string
+	UserID        string
+}
+
+func (q *Queries) TouchSession(ctx context.Context, arg TouchSessionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, touchSession,
+		arg.Now,
+		arg.IdleExpiresAt,
+		arg.ID,
+		arg.UserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const upsertPlexCredential = `-- name: UpsertPlexCredential :execrows
 INSERT INTO plex_credentials (id, user_id, account_token_sealed, verified_at, created_at, updated_at)
 SELECT ?1, t.id, ?2, ?3, ?4, ?4

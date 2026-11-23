@@ -1,0 +1,326 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/auth"
+	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
+	"github.com/SilmarilSoftware/mithrandir/internal/store"
+)
+
+const testOrigin = "https://mithrandir.example"
+
+var t0 = time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC)
+
+// counter is a deterministic random source: every byte read is the next
+// value of a counter, so tokens and nonces differ but repeat across runs.
+type counter struct {
+	mu sync.Mutex
+	n  byte
+}
+
+func (c *counter) Read(p []byte) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for i := range p {
+		c.n++
+		p[i] = c.n
+	}
+	return len(p), nil
+}
+
+type authEnv struct {
+	srv      *httptest.Server
+	st       *store.Store
+	sessions *auth.Sessions
+	mu       sync.Mutex
+	now      time.Time
+}
+
+func (e *authEnv) clock() time.Time { e.mu.Lock(); defer e.mu.Unlock(); return e.now }
+
+func (e *authEnv) advance(d time.Duration) { e.mu.Lock(); e.now = e.now.Add(d); e.mu.Unlock() }
+
+// newAuthEnv serves the API with a real store, a fixed clock and a test-only
+// admin route at GET /api/v1/test/admin.
+func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
+	t.Helper()
+	ctx := context.Background()
+	e := &authEnv{now: t0}
+	n := 0
+	var idMu sync.Mutex
+	newID := func() string { idMu.Lock(); defer idMu.Unlock(); n++; return fmt.Sprintf("id-%03d", n) }
+
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "m.db"), store.Options{Clock: e.clock, NewID: newID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	rnd := &counter{}
+	sealer, err := seal.New(make([]byte, seal.KeySize), rnd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.st = st
+	e.sessions = &auth.Sessions{Store: st, Sealer: sealer, Clock: e.clock, NewID: newID, Random: rnd}
+
+	r, g := build(Deps{
+		Ready:        func(context.Context) error { return nil },
+		NewID:        newID,
+		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Sessions:     e.sessions,
+		PublicOrigin: publicOrigin,
+	})
+	huma.Register(g.admin, huma.Operation{Method: http.MethodGet, Path: "/api/v1/test/admin"},
+		func(context.Context, *struct{}) (*struct{}, error) { return &struct{}{}, nil })
+	e.srv = httptest.NewServer(r)
+	t.Cleanup(e.srv.Close)
+	return e
+}
+
+// signIn creates a user and starts a session for them.
+func (e *authEnv) signIn(t *testing.T, plexUUID string, role store.Role) auth.Started {
+	t.Helper()
+	ctx := context.Background()
+	u, err := e.st.CreateUser(ctx, store.NewUser{PlexUUID: plexUUID, Username: plexUUID, Role: role})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tn, err := e.st.Tenant(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := e.sessions.Start(ctx, tn)
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	return s
+}
+
+type req struct {
+	method, path, token, origin, csrf string
+}
+
+type result struct {
+	StatusCode int
+	cookies    []*http.Cookie
+}
+
+func (r result) Cookies() []*http.Cookie { return r.cookies }
+
+func (e *authEnv) do(t *testing.T, rq req) (result, map[string]any) {
+	t.Helper()
+	r, err := http.NewRequest(rq.method, e.srv.URL+rq.path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rq.token != "" {
+		r.AddCookie(&http.Cookie{Name: auth.CookieName, Value: rq.token})
+	}
+	if rq.origin != "" {
+		r.Header.Set("Origin", rq.origin)
+	}
+	if rq.csrf != "" {
+		r.Header.Set(auth.CSRFHeader, rq.csrf)
+	}
+	resp, err := http.DefaultClient.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var body map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&body)
+	return result{StatusCode: resp.StatusCode, cookies: resp.Cookies()}, body
+}
+
+func (e *authEnv) status(t *testing.T, rq req) int {
+	t.Helper()
+	resp, _ := e.do(t, rq)
+	return resp.StatusCode
+}
+
+func TestSessionEndpoint(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnv(t, testOrigin)
+	s := e.signIn(t, "plex-a", store.RoleMember)
+
+	for _, tok := range []string{"", "not-a-session"} {
+		if got := e.status(t, req{method: "GET", path: "/api/v1/auth/session", token: tok}); got != http.StatusUnauthorized {
+			t.Errorf("GET session with token %q = %d, want 401", tok, got)
+		}
+	}
+	resp, body := e.do(t, req{method: "GET", path: "/api/v1/auth/session", token: s.Token})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET session = %d %v", resp.StatusCode, body)
+	}
+	user, _ := body["user"].(map[string]any)
+	if body["csrfToken"] != s.CSRFToken || user["role"] != "member" || user["username"] != "plex-a" {
+		t.Errorf("GET session body = %v", body)
+	}
+}
+
+func TestSessionExpiry(t *testing.T) {
+	t.Parallel()
+	get := func(token string) req { return req{method: "GET", path: "/api/v1/auth/session", token: token} }
+
+	t.Run("idle", func(t *testing.T) {
+		t.Parallel()
+		e := newAuthEnv(t, testOrigin)
+		s := e.signIn(t, "plex-a", store.RoleMember)
+		e.advance(auth.IdleTimeout - time.Millisecond)
+		if got := e.status(t, get(s.Token)); got != http.StatusOK {
+			t.Fatalf("just before idle expiry = %d, want 200", got)
+		}
+		// That request moved the idle expiry forward.
+		e.advance(auth.IdleTimeout - time.Millisecond)
+		if got := e.status(t, get(s.Token)); got != http.StatusOK {
+			t.Fatalf("after activity extended the session = %d, want 200", got)
+		}
+		e.advance(auth.IdleTimeout)
+		if got := e.status(t, get(s.Token)); got != http.StatusUnauthorized {
+			t.Errorf("after %v idle = %d, want 401", auth.IdleTimeout, got)
+		}
+	})
+
+	t.Run("absolute", func(t *testing.T) {
+		t.Parallel()
+		e := newAuthEnv(t, testOrigin)
+		s := e.signIn(t, "plex-a", store.RoleMember)
+		step := 7 * 24 * time.Hour
+		for elapsed := step; elapsed < auth.AbsoluteTimeout; elapsed += step {
+			e.advance(step)
+			if got := e.status(t, get(s.Token)); got != http.StatusOK {
+				t.Fatalf("active session at %v = %d, want 200", elapsed, got)
+			}
+		}
+		e.advance(step)
+		if got := e.status(t, get(s.Token)); got != http.StatusUnauthorized {
+			t.Errorf("active session past %v = %d, want 401", auth.AbsoluteTimeout, got)
+		}
+	})
+
+	t.Run("disabled user", func(t *testing.T) {
+		t.Parallel()
+		e := newAuthEnv(t, testOrigin)
+		s := e.signIn(t, "plex-a", store.RoleMember)
+		if err := e.st.DisableUser(context.Background(), s.Session.UserID); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.status(t, get(s.Token)); got != http.StatusUnauthorized {
+			t.Errorf("disabled user's session = %d, want 401", got)
+		}
+	})
+}
+
+func TestUnsafeRequestsNeedCSRFAndOrigin(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnv(t, testOrigin)
+	s := e.signIn(t, "plex-a", store.RoleMember)
+
+	tests := []struct {
+		name         string
+		origin, csrf string
+	}{
+		{"no CSRF token", testOrigin, ""},
+		{"wrong CSRF token", testOrigin, s.CSRFToken + "x"},
+		{"another session's CSRF token", testOrigin, e.signIn(t, "plex-b", store.RoleMember).CSRFToken},
+		{"no Origin", "", s.CSRFToken},
+		{"foreign Origin", "https://evil.example", s.CSRFToken},
+		{"other scheme", "http://mithrandir.example", s.CSRFToken},
+		{"other port", "https://mithrandir.example:8443", s.CSRFToken},
+		{"subdomain", "https://a.mithrandir.example", s.CSRFToken},
+		{"opaque Origin", "null", s.CSRFToken},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resp, body := e.do(t, req{method: "POST", path: "/api/v1/auth/logout", token: s.Token, origin: tt.origin, csrf: tt.csrf})
+			if resp.StatusCode != http.StatusForbidden {
+				t.Errorf("POST logout = %d %v, want 403", resp.StatusCode, body)
+			}
+		})
+	}
+	if got := e.status(t, req{method: "GET", path: "/api/v1/auth/session", token: s.Token}); got != http.StatusOK {
+		t.Errorf("session after refused logouts = %d, want 200 (still live)", got)
+	}
+}
+
+func TestLogout(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnv(t, testOrigin)
+	s := e.signIn(t, "plex-a", store.RoleMember)
+	other := e.signIn(t, "plex-b", store.RoleMember)
+
+	if got := e.status(t, req{method: "POST", path: "/api/v1/auth/logout", origin: testOrigin}); got != http.StatusUnauthorized {
+		t.Errorf("logout without a session = %d, want 401", got)
+	}
+	resp, _ := e.do(t, req{method: "POST", path: "/api/v1/auth/logout", token: s.Token, origin: testOrigin, csrf: s.CSRFToken})
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("logout = %d, want 204", resp.StatusCode)
+	}
+	var cleared *http.Cookie
+	for _, c := range resp.Cookies() {
+		if c.Name == auth.CookieName {
+			cleared = c
+		}
+	}
+	if cleared == nil || cleared.MaxAge >= 0 || cleared.Value != "" || !cleared.HttpOnly || !cleared.Secure {
+		t.Errorf("logout cookie = %+v, want an expired HttpOnly Secure %s", cleared, auth.CookieName)
+	}
+	if got := e.status(t, req{method: "GET", path: "/api/v1/auth/session", token: s.Token}); got != http.StatusUnauthorized {
+		t.Errorf("session after logout = %d, want 401", got)
+	}
+	if got := e.status(t, req{method: "GET", path: "/api/v1/auth/session", token: other.Token}); got != http.StatusOK {
+		t.Errorf("another user's session after logout = %d, want 200", got)
+	}
+}
+
+func TestAdminGroup(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnv(t, testOrigin)
+	member := e.signIn(t, "plex-m", store.RoleMember)
+	admin := e.signIn(t, "plex-a", store.RoleAdmin)
+
+	tests := []struct {
+		name, token string
+		want        int
+	}{
+		{"signed out", "", http.StatusUnauthorized},
+		{"member", member.Token, http.StatusNotFound},
+		{"admin", admin.Token, http.StatusNoContent},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := e.status(t, req{method: "GET", path: "/api/v1/test/admin", token: tt.token}); got != tt.want {
+				t.Errorf("GET admin route = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestDemoOriginIsTheRequestHost(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnv(t, "")
+	s := e.signIn(t, "plex-a", store.RoleMember)
+	if got := e.status(t, req{method: "POST", path: "/api/v1/auth/logout", token: s.Token, origin: "https://elsewhere.example", csrf: s.CSRFToken}); got != http.StatusForbidden {
+		t.Errorf("logout from another host = %d, want 403", got)
+	}
+	own := e.srv.URL
+	if got := e.status(t, req{method: "POST", path: "/api/v1/auth/logout", token: s.Token, origin: own, csrf: s.CSRFToken}); got != http.StatusNoContent {
+		t.Errorf("logout from the server's own origin = %d, want 204", got)
+	}
+}

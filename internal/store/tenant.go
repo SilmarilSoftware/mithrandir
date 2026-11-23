@@ -58,7 +58,10 @@ func (t *Tenant) PlexCredential(ctx context.Context) (PlexCredential, error) {
 
 // CreateSession starts a session for the user.
 func (t *Tenant) CreateSession(ctx context.Context, ns NewSession) (Session, error) {
-	id := t.s.newID()
+	id := ns.ID
+	if id == "" {
+		id = t.s.newID()
+	}
 	n, err := t.s.q.CreateSession(ctx, db.CreateSessionParams{
 		ID: id, TokenHash: ns.TokenHash, CsrfSealed: ns.CSRFSealed, Now: t.s.nowMillis(),
 		IdleExpiresAt: ns.IdleExpiresAt.UnixMilli(), AbsoluteExpiresAt: ns.AbsoluteExpiresAt.UnixMilli(), UserID: t.userID,
@@ -76,6 +79,15 @@ func (t *Tenant) Session(ctx context.Context, id string) (Session, error) {
 		return Session{}, notFound("session", err)
 	}
 	return sessionFromRow(row), nil
+}
+
+// TouchSession records activity on one of the user's live sessions and moves
+// its idle expiry to idleExpiresAt, capped at the absolute expiry.
+func (t *Tenant) TouchSession(ctx context.Context, id string, idleExpiresAt time.Time) error {
+	n, err := t.s.q.TouchSession(ctx, db.TouchSessionParams{
+		Now: t.s.nowMillis(), IdleExpiresAt: idleExpiresAt.UnixMilli(), ID: id, UserID: t.userID,
+	})
+	return rowsOrNotFound("touch session", n, err)
 }
 
 // RevokeSession ends one of the user's sessions.
