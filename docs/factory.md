@@ -83,6 +83,40 @@ GitHub auto-merge (squash) when both of these hold:
 - Nightly Plex contract and AI eval jobs run on the homelab runner and never
   block a merge.
 
+### Nightly Plex contract
+
+`internal/plex/contract_test.go` is one read-only suite for the plex.tv and
+Plex Media Server clients. It checks shapes and invariants (fields present,
+paging consistent, the server's identity matching its plex.tv resource), not
+library contents. Without a token it runs against fakeplex, as part of
+`make test` on every pull request. With a token it runs against real plex.tv
+and Mike's server. It only reads, and it redacts every token it reports.
+
+To set it up for `nightly.yml`:
+
+1. Get a plex.tv token for the account that owns the server (Plex's
+   "Finding an authentication token" support article shows how).
+2. Add it as the repository secret `MITHRANDIR_CONTRACT_PLEX_TOKEN`
+   (Settings, Secrets and variables, Actions).
+3. Optionally add the repository variable `MITHRANDIR_CONTRACT_PLEX_SERVER`
+   with the server's name. Without it the suite uses the first server the
+   account owns.
+
+The job runs on the homelab runner, which must reach the server through one
+of the connections plex.tv advertises. On failure it opens one issue titled
+"Nightly Plex contract failed", labelled `plex-contract`, or comments on the
+one already open.
+
+To run it by hand:
+
+```sh
+MITHRANDIR_CONTRACT_PLEX_TOKEN=... MITHRANDIR_CONTRACT_PLEX_SERVER="My Server" make contract-plex
+```
+
+Start the command with a space, or read the token from a file, so it stays out
+of your shell history. Without the variable, `make contract-plex` runs the
+suite against fakeplex.
+
 ### Railway
 
 `.railway/railway.ts` declares the Railway project in Railway's Infrastructure

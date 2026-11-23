@@ -333,11 +333,11 @@ The POC was hard to test in CI: its Playwright tests mocked the API inside the b
 | Workflow | First sync → index → auto-categorize → review → apply; chat → draft → stage; shared user → playlist; failures during apply | Same wiring, queue drained | Every PR |
 | End to end | One browser happy path per feature, no API mocking | Built binary + fakes, Playwright | Every PR |
 | Image smoke | Image starts, migrates `/config`, passes `/readyz`, completes one sync | Built image + fakes | Every PR |
-| Plex contract | fakeplex still matches real Plex | Real `plexinc/pms-docker` with tiny sample files | Nightly |
+| Plex contract | fakeplex still matches real Plex: one read-only suite of shape and invariant checks | fakeplex on every PR; real plex.tv and Mike's own server nightly (decided 2026-11-23) | Every PR (fakeplex), nightly (real) |
 | Provider contract | Each Genkit plugin against recorded responses; optional live calls when keys are set | Recordings, or live APIs | Every PR (recordings), nightly (live) |
 | AI eval | Proposal precision and recall on 3 to 5 fixture libraries; valid tool calls | Real Ollama with pinned models | Nightly or on demand; never blocks a PR |
 
-PR CI should stay under about 10 minutes. The nightly rows report drift in systems Mithrandir does not control; they do not block merges. Models do not run on GitHub-hosted runners (no GPU); the eval and live Plex jobs run on a self-hosted homelab runner. Verify which PMS endpoints work in the official container without a short-lived claim token before relying on the contract job.
+PR CI should stay under about 10 minutes. The nightly rows report drift in systems Mithrandir does not control; they do not block merges. Models do not run on GitHub-hosted runners (no GPU); the eval and live Plex jobs run on a self-hosted homelab runner. A `plexinc/pms-docker` variant of the contract job can follow later; verify which PMS endpoints work in that container without a short-lived claim token before relying on it.
 
 ### Build and delivery
 

@@ -7,7 +7,7 @@ LDFLAGS := -s -w \
 	-X github.com/SilmarilSoftware/mithrandir/internal/version.Commit=$(COMMIT)
 IMAGE ?= mithrandir:dev
 
-.PHONY: check fmt fmt-check lint test gen gen-check migrate-check web web-deps web-check build image image-smoke image-multiarch e2e clean
+.PHONY: check fmt fmt-check lint test contract-plex gen gen-check migrate-check web web-deps web-check build image image-smoke image-multiarch e2e clean
 
 ## check: the gate before every pull request
 check: fmt-check lint web-check gen-check test migrate-check
@@ -27,6 +27,10 @@ lint:
 ## test: Go tests with the race detector
 test:
 	go test -race -count=1 ./...
+
+## contract-plex: the read-only Plex contract suite; fakeplex unless MITHRANDIR_CONTRACT_PLEX_TOKEN is set
+contract-plex:
+	go test -race -count=1 -run '^TestContract' -v ./internal/plex/
 
 ## gen: regenerate generated code and tidy modules (tools pinned in go.mod)
 gen:
