@@ -11,3 +11,7 @@ web/playwright-report/
 .env
 .env.*
 .DS_Store
+
+# Web build output, embedded by internal/web; only the placeholder is committed.
+/internal/web/dist/*
+!/internal/web/dist/.gitkeep

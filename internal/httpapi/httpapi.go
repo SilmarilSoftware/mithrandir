@@ -25,6 +25,16 @@ type Deps struct {
 	// NewID generates request IDs.
 	NewID  func() string
 	Logger *slog.Logger
+	// Web serves every path no API route matches: the embedded UI. Nil
+	// means 404.
+	Web http.Handler
+}
+
+type versionOutput struct {
+	Body struct {
+		Version string `json:"version" example:"v0.1.0" doc:"Release version, or dev"`
+		Commit  string `json:"commit" example:"1a2b3c4" doc:"Git commit the binary was built from"`
+	}
 }
 
 type healthOutput struct {
@@ -53,6 +63,10 @@ func OpenAPIJSON() ([]byte, error) {
 func build(d Deps) (http.Handler, huma.API) {
 	r := chi.NewRouter()
 	r.Use(requestID(d.NewID), recoverer(d.Logger))
+
+	if d.Web != nil {
+		r.NotFound(d.Web.ServeHTTP)
+	}
 
 	cfg := huma.DefaultConfig("Mithrandir API", version.Version)
 	cfg.OpenAPIPath = "/api/v1/openapi"
@@ -86,6 +100,17 @@ func build(d Deps) (http.Handler, huma.API) {
 		}
 		out := &healthOutput{}
 		out.Body.Status = "ok"
+		return out, nil
+	})
+	huma.Register(api, huma.Operation{
+		OperationID: "getVersion",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/version",
+		Summary:     "The server's version and commit",
+		Tags:        []string{"meta"},
+	}, func(context.Context, *struct{}) (*versionOutput, error) {
+		out := &versionOutput{}
+		out.Body.Version, out.Body.Commit = version.Version, version.Commit
 		return out, nil
 	})
 	return r, api

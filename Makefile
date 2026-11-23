@@ -7,10 +7,10 @@ LDFLAGS := -s -w \
 	-X github.com/SilmarilSoftware/mithrandir/internal/version.Commit=$(COMMIT)
 IMAGE ?= mithrandir:dev
 
-.PHONY: check fmt fmt-check lint test gen gen-check migrate-check build image e2e clean
+.PHONY: check fmt fmt-check lint test gen gen-check migrate-check web web-deps web-check build image e2e clean
 
 ## check: the gate before every pull request
-check: fmt-check lint gen-check test migrate-check
+check: fmt-check lint web-check gen-check test migrate-check
 
 ## fmt: format Go code
 fmt:
@@ -32,6 +32,8 @@ test:
 gen:
 	@if [ -f sqlc.yaml ]; then go tool sqlc generate; fi
 	go run ./internal/httpapi/cmd/openapi -o api/openapi.json
+	$(MAKE) --no-print-directory web-deps
+	cd web && pnpm run gen:api
 	go mod tidy
 
 ## gen-check: fail when running gen changes a tracked file
@@ -45,8 +47,20 @@ migrate-check:
 	@db="$$(mktemp -d)/migrate-check.db"; set -e; \
 	for step in up "down-to 0" up; do go tool goose -dir internal/store/migrations sqlite3 "$$db" $$step; done
 
+## web-deps: install web dependencies from the lockfile
+web-deps:
+	cd web && pnpm install --frozen-lockfile
+
+## web: build the SvelteKit app into internal/web/dist for embedding
+web: web-deps
+	cd web && pnpm run build
+
+## web-check: Prettier, ESLint and svelte-check
+web-check: web-deps
+	cd web && pnpm run lint && pnpm run check
+
 ## build: build bin/mithrandir
-build:
+build: web
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/mithrandir ./cmd/mithrandir
 
 ## image: build the Docker image

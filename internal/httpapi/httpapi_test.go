@@ -94,3 +94,28 @@ func TestOpenAPIIsServedUnderAPIV1(t *testing.T) {
 		t.Errorf("OpenAPI paths = %v, want /healthz and /readyz", paths)
 	}
 }
+
+func TestVersion(t *testing.T) {
+	srv := serve(t, func(context.Context) error { return nil })
+	status, _, body := get(t, srv.URL+"/api/v1/version")
+	if status != http.StatusOK || body["version"] != "dev" || body["commit"] != "none" {
+		t.Errorf("GET /api/v1/version = %d %v, want 200 with version dev and commit none", status, body)
+	}
+}
+
+func TestUnknownPathsGoToTheWebHandler(t *testing.T) {
+	web := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"web":true}`)) })
+	srv := httptest.NewServer(New(Deps{
+		Ready:  func(context.Context) error { return nil },
+		NewID:  func() string { return "id" },
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Web:    web,
+	}))
+	t.Cleanup(srv.Close)
+	if _, _, body := get(t, srv.URL+"/libraries/1"); body["web"] != true {
+		t.Errorf("GET /libraries/1 did not reach the web handler: %v", body)
+	}
+	if _, _, body := get(t, srv.URL+"/api/v1/version"); body["version"] == nil {
+		t.Errorf("API route was shadowed by the web handler: %v", body)
+	}
+}
