@@ -145,8 +145,8 @@ func TestResources(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Resources: %v", err)
 			}
-			if len(servers) != 1 {
-				t.Fatalf("Resources returned %d servers, want 1", len(servers))
+			if want := 1 + len(h.fx.SharedServers); len(servers) != want {
+				t.Fatalf("Resources returned %d servers, want %d", len(servers), want)
 			}
 			s := servers[0]
 			if s.Name != h.fx.Server.Name || s.ClientIdentifier != h.fx.Server.MachineIdentifier ||

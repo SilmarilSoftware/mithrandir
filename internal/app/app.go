@@ -19,6 +19,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
 	"github.com/SilmarilSoftware/mithrandir/internal/config"
+	"github.com/SilmarilSoftware/mithrandir/internal/connections"
 	"github.com/SilmarilSoftware/mithrandir/internal/demo"
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/httpapi"
@@ -216,6 +217,15 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	if err != nil {
 		return err
 	}
+	// Demo mode's fake Plex listens on loopback, which the guard otherwise
+	// refuses.
+	pmsHTTP := plex.NewGuardedHTTPClient(&plex.Guard{AllowLoopback: cfg.Demo})
+	conns := &connections.Service{
+		TV: signIn.TV, Sealer: sealer, Clock: opts.Clock, NewID: opts.NewID,
+		NewPMS: func(baseURL, token string) (plex.PMS, error) {
+			return plex.NewPMSClient(baseURL, token, signIn.Identity, pmsHTTP)
+		},
+	}
 	handler := httpapi.New(httpapi.Deps{
 		Ready: func(ctx context.Context) error {
 			if !migrated.Load() {
@@ -231,6 +241,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		Events:       broker,
 		Setup:        setup,
 		PlexSignIn:   signIn,
+		Connections:  conns,
 	})
 
 	ln := opts.Listener

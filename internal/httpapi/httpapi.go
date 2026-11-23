@@ -17,6 +17,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
+	"github.com/SilmarilSoftware/mithrandir/internal/connections"
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/version"
 )
@@ -43,6 +44,8 @@ type Deps struct {
 	Setup *auth.Setup
 	// PlexSignIn runs the Plex PIN sign-in.
 	PlexSignIn *auth.PlexSignIn
+	// Connections discovers and connects the user's Plex servers.
+	Connections *connections.Service
 }
 
 // groups are the Huma APIs for each chi route group. They share one OpenAPI
@@ -153,6 +156,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	registerEvents(g.signedIn, d)
 	registerSetup(g.public, d)
 	registerPlexSignIn(g.public, d)
+	registerConnections(g.signedIn, d)
 	return r, g
 }
 
