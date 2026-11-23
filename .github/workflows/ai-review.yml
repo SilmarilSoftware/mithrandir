@@ -64,8 +64,30 @@ jobs:
           ref: refs/pull/${{ env.PR_NUMBER }}/head
           fetch-depth: 0
 
-      - name: Review
+      # Claude refuses to run from a workflow file that differs from the one
+      # on the default branch. Handle both ways that can happen, instead of
+      # failing with a missing verdict.
+      - name: Check the workflow matches the default branch
+        id: workflow
         if: steps.token.outputs.present == 'true'
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          file=.github/workflows/ai-review.yml
+          git fetch --quiet origin "$DEFAULT_BRANCH"
+          base="$(git merge-base "origin/$DEFAULT_BRANCH" HEAD)"
+          if ! git diff --quiet "$base" HEAD -- "$file"; then
+            echo "::warning::This pull request changes $file, so no AI review ran. It needs Mike's own review."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          elif ! git diff --quiet "origin/$DEFAULT_BRANCH" HEAD -- "$file"; then
+            echo "::error::$file is newer on $DEFAULT_BRANCH than on this branch. Merge $DEFAULT_BRANCH into the branch so the AI review can run."
+            exit 1
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Review
+        if: steps.token.outputs.present == 'true' && steps.workflow.outputs.run == 'true'
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -111,7 +133,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
       - name: Verdict
-        if: steps.token.outputs.present == 'true'
+        if: steps.token.outputs.present == 'true' && steps.workflow.outputs.run == 'true'
         run: |
           verdict="$(tr -d '[:space:]' < ai-review-verdict.txt 2>/dev/null || true)"
           echo "Verdict: ${verdict:-missing}"
