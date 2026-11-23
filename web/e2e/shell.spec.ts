@@ -1,0 +1,19 @@
+import { expect, test } from '@playwright/test';
+
+test('the app shell shows the server version from the API', async ({ page, request }) => {
+	const res = await request.get('/api/v1/version');
+	expect(res.ok()).toBe(true);
+	const { version } = (await res.json()) as { version: string };
+	expect(version).not.toBe('');
+
+	await page.goto('/');
+	await expect(page.getByRole('heading', { name: 'Mithrandir' })).toBeVisible();
+	await expect(page.getByTestId('server-version')).toContainText(version);
+});
+
+test('a deep link is served the app shell, which routes it in the browser', async ({ page }) => {
+	const res = await page.goto('/no/such/route');
+	expect(res?.status()).toBe(200);
+	// No page exists at this path yet, so the client router shows its 404.
+	await expect(page.getByRole('heading', { name: '404' })).toBeVisible();
+});

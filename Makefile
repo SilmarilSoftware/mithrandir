@@ -69,9 +69,9 @@ build: web
 image:
 	docker build --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) -t $(IMAGE) .
 
-## e2e: browser tests against the built binary and the fakes
-e2e:
-	@echo "e2e: no browser tests yet; they arrive with the web app"
+## e2e: build the binary and run Playwright against it in demo mode
+e2e: build
+	cd web && pnpm exec playwright test
 
 clean:
 	rm -rf bin dist
