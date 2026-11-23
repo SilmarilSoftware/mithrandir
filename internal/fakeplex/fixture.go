@@ -9,11 +9,14 @@ import (
 )
 
 // Fixture is the data a Fake serves: one plex.tv account that owns one
-// Plex Media Server.
+// Plex Media Server, and optionally servers other accounts share with it.
 type Fixture struct {
 	User     User      `json:"user"`
 	Server   Server    `json:"server"`
 	Sections []Section `json:"sections"`
+	// SharedServers are listed in resources as not owned. Each answers
+	// /identity under /servers/{machineIdentifier}; they serve no library.
+	SharedServers []Server `json:"sharedServers,omitempty"`
 }
 
 // User is the plex.tv account.
@@ -97,6 +100,11 @@ func Load(r io.Reader) (Fixture, error) {
 	}
 	if fx.Server.AccessToken == "" {
 		errs = append(errs, errors.New("server.accessToken is required"))
+	}
+	for i, sh := range fx.SharedServers {
+		if sh.MachineIdentifier == "" || sh.AccessToken == "" || sh.Owned {
+			errs = append(errs, fmt.Errorf("sharedServers[%d] needs a machineIdentifier and an accessToken, and is not owned", i))
+		}
 	}
 	if err := errors.Join(errs...); err != nil {
 		return Fixture{}, fmt.Errorf("invalid fixture: %w", err)

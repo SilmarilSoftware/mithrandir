@@ -155,11 +155,12 @@ func TestUserAndResources(t *testing.T) {
 		Connections      []struct {
 			URI   string `json:"uri"`
 			Local bool   `json:"local"`
+			Relay bool   `json:"relay"`
 		} `json:"connections"`
 	}
 	getJSON(t, http.MethodGet, srv.URL+"/api/v2/resources?includeHttps=1", "fake-account-token", http.StatusOK, &resources)
-	if len(resources) != 1 {
-		t.Fatalf("resources = %d entries, want 1", len(resources))
+	if len(resources) != 2 {
+		t.Fatalf("resources = %d entries, want the owned and the shared server", len(resources))
 	}
 	r := resources[0]
 	if r.ClientIdentifier != "fake-pms-0001" || r.Provides != "server" || r.AccessToken != "fake-server-token" || !r.Owned {
@@ -168,6 +169,24 @@ func TestUserAndResources(t *testing.T) {
 	if len(r.Connections) != 1 || r.Connections[0].URI != srv.URL {
 		t.Errorf("resource connections = %+v, want one pointing at %s", r.Connections, srv.URL)
 	}
+	sh := resources[1]
+	if sh.ClientIdentifier != "fake-pms-0002" || sh.AccessToken != "fake-shared-server-token" || sh.Owned {
+		t.Errorf("shared resource = %+v", sh)
+	}
+	sharedURI := srv.URL + "/servers/fake-pms-0002"
+	if len(sh.Connections) != 3 || !sh.Connections[0].Relay || sh.Connections[1].URI != srv.URL || sh.Connections[2].URI != sharedURI {
+		t.Errorf("shared connections = %+v, want relay, stale local, remote at %s", sh.Connections, sharedURI)
+	}
+	var identity struct {
+		MediaContainer struct {
+			MachineIdentifier string `json:"machineIdentifier"`
+		} `json:"MediaContainer"`
+	}
+	getJSON(t, http.MethodGet, sharedURI+"/identity", "", http.StatusOK, &identity)
+	if identity.MediaContainer.MachineIdentifier != "fake-pms-0002" {
+		t.Errorf("shared identity = %+v", identity)
+	}
+	getJSON(t, http.MethodGet, srv.URL+"/servers/nope/identity", "", http.StatusNotFound, nil)
 	getJSON(t, http.MethodGet, srv.URL+"/api/v2/resources", "", http.StatusUnauthorized, nil)
 }
 

@@ -70,12 +70,13 @@ type pin struct {
 func New(fx Fixture, opts Options) *Fake {
 	f := &Fake{fx: fx, opts: opts, mux: http.NewServeMux(), failures: map[string]Failure{}, pins: map[int64]*pin{}}
 	routes := map[string]http.HandlerFunc{
-		"POST /api/v2/pins":     f.createPIN,
-		"GET /api/v2/pins/{id}": f.getPIN,
-		"GET /api/v2/user":      f.user,
-		"GET /api/v2/resources": f.resources,
-		"GET /identity":         f.identity,
-		"GET /library/sections": f.sections,
+		"POST /api/v2/pins":                 f.createPIN,
+		"GET /api/v2/pins/{id}":             f.getPIN,
+		"GET /api/v2/user":                  f.user,
+		"GET /api/v2/resources":             f.resources,
+		"GET /identity":                     f.identity,
+		"GET /servers/{machineID}/identity": f.sharedIdentity,
+		"GET /library/sections":             f.sections,
 
 		"GET /library/sections/{key}/all":         f.movies,
 		"GET /library/sections/{key}/collections": f.collections,
@@ -210,14 +211,28 @@ func (f *Fake) resources(w http.ResponseWriter, r *http.Request) {
 	if !f.token(w, r, f.fx.User.AuthToken) {
 		return
 	}
-	// The one connection points back at this fake, which also serves the PMS.
+	// Every connection points back at this fake, which also serves the PMS.
 	scheme := "http"
 	if r.TLS != nil {
 		scheme = "https"
 	}
-	uri := scheme + "://" + r.Host
-	s := f.fx.Server
-	writeJSON(w, http.StatusOK, []map[string]any{{
+	root := scheme + "://" + r.Host
+	conn := func(uri string, local, relay bool) map[string]any {
+		return map[string]any{"protocol": scheme, "address": r.Host, "uri": uri, "local": local, "relay": relay}
+	}
+	out := []map[string]any{resource(f.fx.Server, conn(root, true, false))}
+	for _, s := range f.fx.SharedServers {
+		// A relay listed first, a stale local address that now answers as
+		// the owned server, and the real remote address: a client that
+		// checks identity and prefers direct endpoints picks the last.
+		uri := root + "/servers/" + s.MachineIdentifier
+		out = append(out, resource(s, conn(uri, false, true), conn(root, true, false), conn(uri, false, false)))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func resource(s Server, conns ...map[string]any) map[string]any {
+	return map[string]any{
 		"name":             s.Name,
 		"product":          "Plex Media Server",
 		"productVersion":   s.Version,
@@ -225,15 +240,27 @@ func (f *Fake) resources(w http.ResponseWriter, r *http.Request) {
 		"provides":         "server",
 		"accessToken":      s.AccessToken,
 		"owned":            s.Owned,
-		"connections": []map[string]any{{
-			"protocol": scheme, "address": r.Host, "uri": uri, "local": true, "relay": false,
-		}},
-	}})
+		"connections":      conns,
+	}
 }
 
 func (f *Fake) identity(w http.ResponseWriter, _ *http.Request) {
+	writeIdentity(w, f.fx.Server)
+}
+
+func (f *Fake) sharedIdentity(w http.ResponseWriter, r *http.Request) {
+	for _, s := range f.fx.SharedServers {
+		if s.MachineIdentifier == r.PathValue("machineID") {
+			writeIdentity(w, s)
+			return
+		}
+	}
+	http.Error(w, "not found", http.StatusNotFound)
+}
+
+func writeIdentity(w http.ResponseWriter, s Server) {
 	writeJSON(w, http.StatusOK, map[string]any{"MediaContainer": map[string]any{
-		"size": 0, "machineIdentifier": f.fx.Server.MachineIdentifier, "version": f.fx.Server.Version,
+		"size": 0, "machineIdentifier": s.MachineIdentifier, "version": s.Version,
 	}})
 }
 

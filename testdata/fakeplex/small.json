@@ -13,6 +13,15 @@
     "accessToken": "fake-server-token",
     "owned": true
   },
+  "sharedServers": [
+    {
+      "name": "Friend's Plex",
+      "machineIdentifier": "fake-pms-0002",
+      "version": "1.41.0.0000-fake",
+      "accessToken": "fake-shared-server-token",
+      "owned": false
+    }
+  ],
   "sections": [
     {
       "key": "1",

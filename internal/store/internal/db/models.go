@@ -81,6 +81,20 @@ type JobRun struct {
 	FinishedAt    sql.NullInt64
 }
 
+type PlexConnection struct {
+	ID                string
+	UserID            string
+	MachineIdentifier string
+	Name              string
+	Role              string
+	BaseUrl           string
+	EndpointKind      string
+	ServerTokenSealed []byte
+	VerifiedAt        int64
+	CreatedAt         int64
+	UpdatedAt         int64
+}
+
 type PlexCredential struct {
 	ID                 string
 	UserID             string

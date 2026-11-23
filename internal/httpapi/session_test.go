@@ -17,6 +17,7 @@ import (
 
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
+	"github.com/SilmarilSoftware/mithrandir/internal/connections"
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
 	"github.com/SilmarilSoftware/mithrandir/internal/plex"
@@ -51,6 +52,7 @@ type authEnv struct {
 	events   *events.Broker
 	setup    *auth.Setup
 	plex     *fakeplex.Fake
+	plexURL  string
 	sealer   *seal.Sealer
 	mu       sync.Mutex
 	now      time.Time
@@ -94,6 +96,7 @@ func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 	e.plex = fakeplex.New(fx, fakeplex.Options{})
 	plexSrv := httptest.NewServer(e.plex)
 	t.Cleanup(plexSrv.Close)
+	e.plexURL = plexSrv.URL
 	identity := plex.Identity{ClientIdentifier: "test-client", Product: "Mithrandir"}
 	tv, err := plex.NewTVClient(plexSrv.URL, identity, plexSrv.Client())
 	if err != nil {
@@ -111,6 +114,12 @@ func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 		PlexSignIn: &auth.PlexSignIn{
 			Store: st, Sealer: sealer, Sessions: e.sessions, TV: tv, Identity: identity,
 			Clock: e.clock, NewID: newID, Random: rnd,
+		},
+		Connections: &connections.Service{
+			TV: tv, Sealer: sealer, Clock: e.clock, NewID: newID,
+			NewPMS: func(baseURL, token string) (plex.PMS, error) {
+				return plex.NewPMSClient(baseURL, token, identity, plexSrv.Client())
+			},
 		},
 	})
 	huma.Register(g.admin, huma.Operation{Method: http.MethodGet, Path: "/api/v1/test/admin"},
