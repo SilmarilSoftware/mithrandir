@@ -108,3 +108,32 @@ WHERE state_hash = @state_hash AND consumed_at IS NULL AND expires_at > @now;
 -- name: ConsumeAuthFlow :execrows
 UPDATE auth_flows SET consumed_at = @now
 WHERE id = @id AND consumed_at IS NULL AND expires_at > @now;
+
+-- name: HasUsers :one
+SELECT EXISTS (SELECT 1 FROM users) AS has_users;
+
+-- name: RevokeOpenSetupInvitations :exec
+UPDATE invitations SET revoked_at = @now
+WHERE kind = 'setup' AND consumed_at IS NULL AND revoked_at IS NULL;
+
+-- name: ConsumeSetupInvitation :one
+UPDATE invitations SET consumed_at = @now
+WHERE capability_hash = @capability_hash
+  AND kind = 'setup'
+  AND consumed_at IS NULL
+  AND revoked_at IS NULL
+  AND expires_at > @now
+  AND NOT EXISTS (SELECT 1 FROM users)
+RETURNING id;
+
+-- name: SetInvitationClaimedBy :exec
+UPDATE invitations SET claimed_by_user_id = @user_id WHERE id = @id;
+
+-- name: GetLiveSetupInvitation :one
+SELECT * FROM invitations
+WHERE capability_hash = @capability_hash
+  AND kind = 'setup'
+  AND consumed_at IS NULL
+  AND revoked_at IS NULL
+  AND expires_at > @now
+  AND NOT EXISTS (SELECT 1 FROM users);

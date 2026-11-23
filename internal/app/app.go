@@ -50,6 +50,9 @@ type Info struct {
 	// PlexURL and ModelURL are the in-process fakes in demo mode, else "".
 	PlexURL  string
 	ModelURL string
+	// SetupLink is the one-time link that makes the first admin, issued at
+	// startup when there are no users, else "".
+	SetupLink string
 }
 
 func (o *Options) defaults() {
@@ -175,6 +178,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		return err
 	}
 
+	setup := &auth.Setup{Store: st, Clock: opts.Clock, Random: opts.Random}
 	handler := httpapi.New(httpapi.Deps{
 		Ready: func(ctx context.Context) error {
 			if !migrated.Load() {
@@ -190,6 +194,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		},
 		PublicOrigin: auth.Origin(cfg.Server.PublicURL),
 		Events:       broker,
+		Setup:        setup,
 	})
 
 	ln := opts.Listener
@@ -198,13 +203,27 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 			return fmt.Errorf("listen: %w", err)
 		}
 	}
+	info.Addr = ln.Addr().String()
+	if migrated.Load() {
+		publicURL := cfg.Server.PublicURL
+		if publicURL == "" {
+			publicURL = "http://" + info.Addr
+		}
+		if info.SetupLink, err = setup.IssueLink(startCtx, publicURL); err != nil {
+			_ = ln.Close()
+			return fmt.Errorf("issue setup link: %w", err)
+		}
+		if info.SetupLink != "" {
+			log.Warn("no users yet: open the setup link within 30 minutes to become the admin; restarting issues a new one",
+				"setup_link", info.SetupLink)
+		}
+	}
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	// Shutdown does not cancel requests in flight; closing the broker ends
 	// the open event streams so draining does not wait on browser tabs.
 	srv.RegisterOnShutdown(broker.Close)
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
-	info.Addr = ln.Addr().String()
 	log.Info("serving", "addr", info.Addr)
 	if opts.OnServe != nil {
 		opts.OnServe(info)

@@ -39,6 +39,8 @@ type Deps struct {
 	// Events feeds each session's live event stream. Nil ends every stream
 	// at once.
 	Events *events.Broker
+	// Setup checks setup links.
+	Setup *auth.Setup
 }
 
 // groups are the Huma APIs for each chi route group. They share one OpenAPI
@@ -147,6 +149,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	})
 	registerSession(g.signedIn, d)
 	registerEvents(g.signedIn, d)
+	registerSetup(g.public, d)
 	return r, g
 }
 
