@@ -307,6 +307,8 @@ The POC's 33 routes carry over by area (session and Plex sign-in, Plex servers a
 
 Access tiers stay as in the POC: public, signed in, signed in with a fresh entitlement for the library, owner only for collection writes, and admin.
 
+An entitlement is fresh for 15 minutes after plex.tv last listed the server for the user. A request on an older one checks again, refreshing the user's role and server token, and fails closed: 502 if plex.tv cannot answer, 404 if it no longer lists the server. A `401` from plex.tv on the account token, on any call, deletes the stored credential, revokes all of that user's sessions and answers 401 with the session cookie cleared.
+
 ### Frontend
 
 SvelteKit 2 with Svelte 5 runes, Tailwind v4 and source-owned shadcn-svelte, built as a static SPA embedded in the binary. The POC's frontend problems were usage, not framework, so the rebuild sets rules instead:

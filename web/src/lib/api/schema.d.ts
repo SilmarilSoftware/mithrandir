@@ -99,7 +99,10 @@ export interface paths {
 			path?: never;
 			cookie?: never;
 		};
-		/** One of the user's connected Plex servers */
+		/**
+		 * One of the user's connected Plex servers
+		 * @description Checks the user's access with Plex again if the last check is 15 minutes old or more.
+		 */
 		get: operations['getConnection'];
 		put?: never;
 		post?: never;
@@ -801,6 +804,15 @@ export interface operations {
 			};
 			/** @description Internal Server Error */
 			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
 				headers: {
 					[name: string]: unknown;
 				};
