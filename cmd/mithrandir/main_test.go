@@ -41,6 +41,19 @@ func TestRun(t *testing.T) {
 	}
 }
 
+func TestRunDemoNeedsNoConfig(t *testing.T) {
+	t.Chdir(t.TempDir())
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var stdout, stderr bytes.Buffer
+	code := run(ctx, []string{"--demo", "--config", "absent.yaml"}, env(map[string]string{
+		"MITHRANDIR_SERVER_ADDRESS": "127.0.0.1:0",
+	}), &stdout, &stderr)
+	if code != 0 || !strings.Contains(stderr.String(), `"msg":"demo mode"`) {
+		t.Errorf("run --demo = %d, stderr %q", code, stderr.String())
+	}
+}
+
 func TestRunServesUntilCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel() // already done: run starts, migrates, then shuts down cleanly
