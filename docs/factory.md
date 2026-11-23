@@ -80,6 +80,8 @@ GitHub auto-merge (squash) when both of these hold:
   `scripts/setup-env.sh`. It holds no secrets.
 - Railway runs the app in demo mode: one environment per open pull request and
   one that tracks `main`. It is for looking, not for pass or fail.
+- Nightly Plex contract and AI eval jobs run on the homelab runner and never
+  block a merge.
 
 ### Railway
 
@@ -89,15 +91,15 @@ as Code format, so both environments run the same thing. (Railway's older
 by new services.) Railway builds the repository's `Dockerfile`, starts
 `mithrandir --demo` (the start command replaces the image's entrypoint), and
 waits for `/readyz` to answer 200 before it sends traffic. The app listens on
-the `PORT` that Railway sets. Demo mode uses the built-in fakes, so the
+`PORT`, which the service pins to 8080 so its domain always targets that port. Demo mode uses the built-in fakes, so the
 service needs no variables, secrets or volume, and its database is thrown away
 on every deploy. Run one replica only.
 
 The Railway project `mithrandir` has one service, `mithrandir`, linked to this
 repository:
 
-- The `production` environment deploys `main` on every push and has a
-  generated Railway domain. This is the `main` demo.
+- The `production` environment deploys `main` on every push. This is the
+  `main` demo, at https://mithrandir-production-3a8b5f63.up.railway.app.
 - PR environments are turned on for the project. Railway creates an
   environment for each pull request from `production`, deploys the PR's head
   on every push, posts the preview link on the pull request, and deletes the
@@ -107,5 +109,3 @@ To change the service, edit `.railway/railway.ts`, then run
 `railway config plan` and `railway config apply` from a machine linked to the
 project. Mike approves creating the project and changing its settings. Agents
 only edit the file.
-- Nightly Plex contract and AI eval jobs run on the homelab runner and never
-  block a merge.

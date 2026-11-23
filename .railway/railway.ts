@@ -10,6 +10,8 @@ export default defineRailway(() => {
 		// fakes, so the service needs no variables, secrets or volume.
 		start: '/usr/local/bin/mithrandir --demo',
 		healthcheck: '/readyz',
+		// Pin the port so the generated domain always targets 8080.
+		env: { PORT: '8080' },
 		// One SQLite file per instance: never more than one replica.
 		replicas: 1
 	});
