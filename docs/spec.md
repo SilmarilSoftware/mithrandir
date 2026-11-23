@@ -94,7 +94,7 @@ All scorecard verdicts from the technology analysis are accepted (Decided). The 
 | Auth | Plex PIN sign-in, opaque cookie sessions, standard-library crypto; watch Plex JWT device auth | Same (kept) |
 | CSP | SvelteKit's built-in hash-based CSP (`kit.csp`) | Per-response nonce from a custom HTML tokenizer |
 | Observability | `slog` with the OpenTelemetry bridge; OTLP export when configured; Prometheus `/metrics` | `slog` only |
-| Build and CI | Go `tool` directive for sqlc, goose and linters; `pnpm install --frozen-lockfile` everywhere; GoReleaser for multi-arch binaries and image; image built on every PR | Makefile with `@latest` tools, no image build in CI |
+| Build and CI | Go `tool` directive for sqlc, goose and linters; `pnpm install --frozen-lockfile` everywhere; GoReleaser for multi-arch binaries and image; amd64 image built and smoke-tested on every PR, arm64 on main | Makefile with `@latest` tools, no image build in CI |
 | AI quality | Golden-set eval of proposal quality, run nightly and before model or prompt changes | None |
 
 **Deployment shape (Decided).** One binary in one Docker image for homelab self-hosting. SQLite and goqite, no Postgres or River. The model server (Ollama or any compatible server) stays an external service the admin points Mithrandir at; it is not bundled.
@@ -345,7 +345,7 @@ PR CI should stay under about 10 minutes. The nightly rows report drift in syste
 
 - Go `tool` directive pins sqlc, goose and linters; `pnpm install --frozen-lockfile` everywhere, including Docker.
 - `golangci-lint` for Go; ESLint and Prettier (or Biome) for `web/`.
-- GoReleaser builds amd64 and arm64 binaries and a multi-arch image; the image is built on every PR.
+- GoReleaser builds amd64 and arm64 binaries and a multi-arch image. CI builds and smoke-tests the amd64 image on every PR and builds both platforms on every push to main.
 - One real `AGENTS.md` with commands and non-negotiables, plus short ADRs for real decisions, instead of the POC's 10,000 lines of agent plans next to blank `AGENTS.md` templates.
 
 ### Deployment

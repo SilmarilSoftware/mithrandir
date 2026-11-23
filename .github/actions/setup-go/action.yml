@@ -1,0 +1,32 @@
+name: Set up Go with a per-job cache
+description: >-
+  Installs Go from go.mod and restores the module cache and build cache under a
+  key owned by the calling job. setup-go's built-in cache shares one key across
+  every job, so whichever job finished first saved it and the others compiled
+  their tools (golangci-lint, sqlc, goose, govulncheck) from scratch each run.
+inputs:
+  extra-paths:
+    description: More directories to cache with the Go caches, one per line.
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - id: go
+      uses: actions/setup-go@v7
+      with:
+        go-version-file: go.mod
+        cache: false
+    # The key changes only with the Go version or go.sum, so it holds the
+    # compiled dependencies and tools, which is where the time goes. A pull
+    # request reads the cache main saved; it saves its own only when it
+    # changes go.sum.
+    - uses: actions/cache@v5
+      with:
+        path: |
+          ~/go/pkg/mod
+          ~/.cache/go-build
+          ${{ inputs.extra-paths }}
+        key: go-${{ runner.os }}-${{ github.job }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+        restore-keys: |
+          go-${{ runner.os }}-${{ github.job }}-${{ steps.go.outputs.go-version }}-
