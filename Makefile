@@ -6,6 +6,8 @@ LDFLAGS := -s -w \
 	-X github.com/SilmarilSoftware/mithrandir/internal/version.Version=$(VERSION) \
 	-X github.com/SilmarilSoftware/mithrandir/internal/version.Commit=$(COMMIT)
 IMAGE ?= mithrandir:dev
+# Extra docker buildx flags, such as the layer cache CI passes.
+BUILDX_FLAGS ?=
 
 .PHONY: check fmt fmt-check lint test contract-plex gen gen-check migrate-check web web-deps web-check build image image-smoke image-multiarch e2e clean
 
@@ -71,7 +73,7 @@ build: web
 
 ## image: build the Docker image
 image:
-	docker build --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) -t $(IMAGE) .
+	docker buildx build --load $(BUILDX_FLAGS) --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) -t $(IMAGE) .
 
 ## image-smoke: start the image in demo mode and wait for /readyz
 image-smoke:
@@ -79,7 +81,7 @@ image-smoke:
 
 ## image-multiarch: build the image for linux/amd64 and linux/arm64 (needs a buildx builder)
 image-multiarch:
-	docker buildx build --platform linux/amd64,linux/arm64 --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) .
+	docker buildx build $(BUILDX_FLAGS) --platform linux/amd64,linux/arm64 --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) .
 
 ## e2e: build the binary and run Playwright against it in demo mode
 e2e: build

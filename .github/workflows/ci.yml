@@ -8,18 +8,20 @@ on:
 permissions:
   contents: read
 
+# A newer push cancels an older pull request run. Runs on main are never
+# cancelled, so every merged commit gets the full image check and saves caches.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || 'pr' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: ./.github/actions/setup-go
         with:
-          go-version-file: go.mod
+          extra-paths: ~/.cache/golangci-lint
       - uses: pnpm/action-setup@v6
         with:
           package_json_file: web/package.json
@@ -38,9 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
+      - uses: ./.github/actions/setup-go
       - uses: pnpm/action-setup@v6
         with:
           package_json_file: web/package.json
@@ -55,31 +55,44 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
+      - uses: ./.github/actions/setup-go
       - run: make test
 
   image:
     runs-on: ubuntu-latest
+    env:
+      # Layers come from the Actions cache that main writes. Pull requests only
+      # read it, so their throwaway layers do not evict main's.
+      BUILDX_FLAGS: >-
+        --cache-from type=gha,scope=image
+        ${{ github.event_name == 'push' && '--cache-to type=gha,scope=image,mode=max' || '' }}
     steps:
       - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      # buildx reads the Actions cache service from these variables, which the
+      # runner gives only to JavaScript actions. Pass them to later steps.
+      - uses: actions/github-script@v8
+        with:
+          script: |
+            for (const [k, v] of Object.entries(process.env)) {
+              if (k.startsWith("ACTIONS_") && !k.startsWith("ACTIONS_ID_TOKEN")) core.exportVariable(k, v);
+            }
       - run: make image
       # Start in demo mode, migrate /config and pass /readyz within 30 seconds.
       # Grows to "finish one sync" when sync exists.
       - run: make image-smoke
       # Both release platforms must build. The Go and web stages cross-compile,
-      # so no emulation is needed.
-      - run: docker buildx create --use --driver docker-container
-      - run: make image-multiarch
+      # so no emulation is needed. This runs on main only: arm64 differs from
+      # amd64 only in the Go cross-compile, and the release workflow builds it
+      # again. The same builder reuses the amd64 run's web and module layers.
+      - if: github.event_name == 'push'
+        run: make image-multiarch BUILDX_FLAGS=
 
   security:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
+      - uses: ./.github/actions/setup-go
       # govulncheck is pinned in go.mod and runs through go tool.
       - run: go tool govulncheck ./...
 
@@ -89,18 +102,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
+      - uses: ./.github/actions/setup-go
       - run: make migrate-check
 
   e2e:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
+      - uses: ./.github/actions/setup-go
       - uses: pnpm/action-setup@v6
         with:
           package_json_file: web/package.json

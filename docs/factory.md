@@ -68,6 +68,17 @@ GitHub auto-merge (squash) when both of these hold:
 - If the check fails with "newer on main", merge `main` into the branch. The
   reviewer only runs from the workflow version that is on `main`.
 
+## CI speed
+
+- Go jobs use `.github/actions/setup-go`, which caches the module and build
+  caches per job, keyed on the Go version and `go.sum`. Main saves them; pull
+  requests read them.
+- The `image` job reuses Docker layers from the Actions cache that main
+  writes. On pull requests it builds amd64 and runs the smoke test. The
+  arm64 build runs only on main, so an arm64-only break shows up after merge,
+  on main's `ci` run, not on the pull request.
+- Runs on main are never cancelled by a newer merge.
+
 ## Branches and pull requests
 
 - `main` is always releasable. Squash merge only.
