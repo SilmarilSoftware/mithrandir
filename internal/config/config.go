@@ -144,7 +144,7 @@ func applyEnv(cfg *Config, lookupEnv func(string) (string, bool)) error {
 		if n, err := strconv.Atoi(v); err != nil || n < 1 || n > 65535 {
 			errs = append(errs, fmt.Errorf("PORT: %q is not a port number", v))
 		} else {
-			cfg.Server.Address = ":" + v
+			cfg.Server.Address = ":" + strconv.Itoa(n)
 		}
 	}
 	str(&cfg.Server.Address, "MITHRANDIR_SERVER_ADDRESS")
