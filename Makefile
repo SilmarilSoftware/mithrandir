@@ -1,0 +1,54 @@
+# The only commands people, agents and CI run. See AGENTS.md.
+
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
+LDFLAGS := -s -w \
+	-X github.com/SilmarilSoftware/mithrandir/internal/version.Version=$(VERSION) \
+	-X github.com/SilmarilSoftware/mithrandir/internal/version.Commit=$(COMMIT)
+IMAGE ?= mithrandir:dev
+
+.PHONY: check fmt fmt-check lint test gen gen-check build image e2e clean
+
+## check: the gate before every pull request
+check: fmt-check lint gen-check test
+
+## fmt: format Go code
+fmt:
+	gofmt -w .
+
+fmt-check:
+	@out="$$(gofmt -l .)"; if [ -n "$$out" ]; then echo "gofmt needed on:"; echo "$$out"; exit 1; fi
+
+## lint: go vet and golangci-lint
+lint:
+	go vet ./...
+	golangci-lint run ./...
+
+## test: Go tests with the race detector
+test:
+	go test -race -count=1 ./...
+
+## gen: regenerate generated code and tidy modules
+gen:
+	go mod tidy
+
+## gen-check: fail when running gen changes a tracked file
+gen-check:
+	@before="$$(git diff)"; $(MAKE) --no-print-directory gen; after="$$(git diff)"; \
+	if [ "$$before" != "$$after" ]; then \
+		echo "generated files are stale; run 'make gen' and commit the result:"; git diff --stat; exit 1; fi
+
+## build: build bin/mithrandir
+build:
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/mithrandir ./cmd/mithrandir
+
+## image: build the Docker image
+image:
+	docker build --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) -t $(IMAGE) .
+
+## e2e: browser tests against the built binary and the fakes
+e2e:
+	@echo "e2e: no browser tests yet; they arrive with the web app"
+
+clean:
+	rm -rf bin dist

@@ -1,0 +1,60 @@
+# The software factory
+
+How a change moves from an idea to merged code. The full plan with its
+reasoning is the Mithrandir Software Factory Plan
+(https://claude.ai/artifact/USh6PQv96q2YtLTicT7Cvk). This file is the working
+copy agents follow.
+
+## The loop
+
+| Stage | Starts when | Who | Produces |
+| --- | --- | --- | --- |
+| 1. Spec | Mike has an idea | Mike and a Claude session | A pull request that adds `docs/specs/NNNN-feature.md` or edits `docs/spec.md` |
+| 2. Tickets | The spec pull request merges | Claude, with the `draft-issues` skill | Issues labelled `draft`, in a milestone, with `Blocked by #N` |
+| 3. Queue | Mike reads the drafts | Mike | The `ready` label, plus `p1` or `p2` |
+| 4. Watch | An issue is labelled or a pull request closes; hourly sweep as backup | A Claude task, with the `pick-next-issue` skill | One claimed issue: `ready` swapped for `in-progress` |
+| 5. Implement | An issue is claimed | The same session, with the `implement-issue` skill | A pull request with `Closes #N` |
+| 6. Review | Every push to a pull request | The `ai-review` workflow, a separate agent with a fresh context | Inline comments and a pass or fail check |
+| 7. Fix | A check fails or the reviewer comments | The implementing session | New commits until everything is green |
+| 8. Merge | All required checks are green | Mike | A squash merge |
+
+## Labels
+
+State labels drive the loop. An issue carries at most one of them.
+
+| Label | Meaning |
+| --- | --- |
+| `draft` | Written by an agent, not yet accepted by Mike |
+| `ready` | Queued for an agent |
+| `in-progress` | Claimed; a pull request is coming or open |
+| `needs-human` | An agent stopped and needs Mike |
+
+Other labels: `type/feature`, `type/bug`, `type/chore`; `area/<package>`;
+`size/s`, `size/m`; `p1`, `p2`.
+
+Queue order: earliest milestone, then `p1` before `p2`, then oldest. Issues
+whose blockers are still open are skipped.
+
+## Limits
+
+- At most two agent pull requests open at once.
+- One session per issue, one issue per pull request.
+- Three review rounds without a pass, or three failed attempts at the same CI
+  job, and the agent stops, adds `needs-human` and explains.
+- Protected paths (see `AGENTS.md`) always need Mike's review.
+- Agents never push to `main`, approve, or merge.
+
+## Branches and pull requests
+
+- `main` is always releasable. Squash merge only.
+- Branches: `claude/<issue>-<slug>` for agents, `mike/<slug>` for Mike.
+- Titles use Conventional Commits, for example `feat(chat): stage drafts from the card`.
+
+## Environments
+
+- Claude sessions run in the `mithrandir` environment, prepared by
+  `scripts/setup-env.sh`. It holds no secrets.
+- Railway runs the app in demo mode: one environment per open pull request and
+  one that tracks `main`. It is for looking, not for pass or fail.
+- Nightly Plex contract and AI eval jobs run on the homelab runner and never
+  block a merge.

@@ -1,0 +1,55 @@
+name: Work item
+description: One piece of work an agent can finish in one pull request
+labels: ["draft"]
+body:
+  - type: input
+    id: goal
+    attributes:
+      label: Goal
+      description: One sentence. What can a user or the system do when this is done?
+    validations:
+      required: true
+  - type: input
+    id: spec
+    attributes:
+      label: Spec
+      description: Link or path to the spec section this implements, for example docs/spec.md#chat-tools
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Checkable behaviour, one per line.
+      value: |
+        - [ ]
+    validations:
+      required: true
+  - type: dropdown
+    id: layer
+    attributes:
+      label: Test layer
+      description: The layer whose test proves this works.
+      options:
+        - Unit
+        - Store
+        - API
+        - Workflow
+        - End to end
+    validations:
+      required: true
+  - type: textarea
+    id: fixtures
+    attributes:
+      label: Fixtures
+      description: Any fakeplex fixture or fakellm script this needs. Write "none" if none.
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+      description: What this issue must not touch.
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies
+      description: One "Blocked by #N" line per blocker. Leave empty if none.
