@@ -65,9 +65,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: make image
-      # Smoke test. Grows to "start, migrate /config, pass /readyz, finish one
-      # sync" when the server exists.
-      - run: docker run --rm mithrandir:dev --version
+      # Start in demo mode, migrate /config and pass /readyz within 30 seconds.
+      # Grows to "finish one sync" when sync exists.
+      - run: make image-smoke
+      # Both release platforms must build. The Go and web stages cross-compile,
+      # so no emulation is needed.
+      - run: docker buildx create --use --driver docker-container
+      - run: make image-multiarch
 
   security:
     runs-on: ubuntu-latest
