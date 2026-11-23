@@ -66,7 +66,11 @@ jobs:
   migrations:
     runs-on: ubuntu-latest
     steps:
-      - run: echo "No migrations yet. This job will run every migration from empty, then up and down on a fixture database."
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: make migrate-check
 
   e2e:
     runs-on: ubuntu-latest

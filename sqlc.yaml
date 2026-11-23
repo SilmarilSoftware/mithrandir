@@ -1,0 +1,13 @@
+# sqlc reads the Goose migrations as the schema. Generated code lives in an
+# internal package so only internal/store, which owns the tenancy scope, can
+# run queries. Regenerate with `make gen`.
+version: "2"
+sql:
+  - engine: "sqlite"
+    schema: "internal/store/migrations"
+    queries: "internal/store/queries"
+    gen:
+      go:
+        package: "db"
+        out: "internal/store/internal/db"
+        sql_package: "database/sql"

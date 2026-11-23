@@ -1,0 +1,107 @@
+// Package store owns the SQLite database: opening it, migrating it, and every
+// query. Other packages never run SQL themselves.
+package store
+
+import (
+	"context"
+	"database/sql"
+	"embed"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/url"
+	"time"
+
+	"github.com/pressly/goose/v3"
+	_ "modernc.org/sqlite" // pure-Go SQLite driver, registered as "sqlite"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
+)
+
+//go:embed migrations/*.sql
+var migrationFiles embed.FS
+
+// ErrNotFound means the requested row does not exist.
+var ErrNotFound = errors.New("not found")
+
+// Options configures a Store.
+type Options struct {
+	// Clock returns the current time. Nil means time.Now.
+	Clock func() time.Time
+}
+
+// Store is the database handle.
+type Store struct {
+	db  *sql.DB
+	q   *db.Queries
+	now func() time.Time
+}
+
+// Open opens or creates the SQLite file at path with WAL journaling, foreign
+// keys and a busy timeout. It does not migrate; call Migrate.
+func Open(ctx context.Context, path string, opts Options) (*Store, error) {
+	q := url.Values{}
+	for _, p := range []string{"journal_mode(WAL)", "foreign_keys(1)", "busy_timeout(5000)", "synchronous(NORMAL)"} {
+		q.Add("_pragma", p)
+	}
+	q.Set("_txlock", "immediate")
+	dsn := "file:" + (&url.URL{Path: path}).EscapedPath() + "?" + q.Encode()
+
+	sqlDB, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, fmt.Errorf("open database: %w", err)
+	}
+	if err := sqlDB.PingContext(ctx); err != nil {
+		_ = sqlDB.Close()
+		return nil, fmt.Errorf("open database %s: %w", path, err)
+	}
+	now := opts.Clock
+	if now == nil {
+		now = time.Now
+	}
+	return &Store{db: sqlDB, q: db.New(sqlDB), now: now}, nil
+}
+
+// Close closes the database.
+func (s *Store) Close() error { return s.db.Close() }
+
+// Migrate applies every pending embedded migration. Running it again is a
+// no-op.
+func (s *Store) Migrate(ctx context.Context) error {
+	p, err := newProvider(s.db)
+	if err != nil {
+		return err
+	}
+	if _, err := p.Up(ctx); err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
+	return nil
+}
+
+// SchemaVersion returns the version of the last applied migration.
+func (s *Store) SchemaVersion(ctx context.Context) (int64, error) {
+	p, err := newProvider(s.db)
+	if err != nil {
+		return 0, err
+	}
+	v, err := p.GetDBVersion(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("schema version: %w", err)
+	}
+	return v, nil
+}
+
+func newProvider(sqlDB *sql.DB) (*goose.Provider, error) {
+	fsys, err := fs.Sub(migrationFiles, "migrations")
+	if err != nil {
+		return nil, fmt.Errorf("migrations: %w", err)
+	}
+	p, err := goose.NewProvider(goose.DialectSQLite3, sqlDB, fsys)
+	if err != nil {
+		return nil, fmt.Errorf("migrations: %w", err)
+	}
+	return p, nil
+}
+
+// fromMillis converts a stored UTC Unix millisecond timestamp.
+func fromMillis(ms int64) time.Time { return time.UnixMilli(ms).UTC() }
