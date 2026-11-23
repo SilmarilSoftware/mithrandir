@@ -4,9 +4,81 @@
 
 package db
 
+import (
+	"database/sql"
+)
+
 type AppSetting struct {
 	ID                   int64
 	PlexClientIdentifier string
 	CreatedAt            int64
 	UpdatedAt            int64
+}
+
+type AuthFlow struct {
+	ID                string
+	StateHash         []byte
+	Kind              string
+	InvitationID      sql.NullString
+	PlexPinID         int64
+	PlexPinCodeSealed []byte
+	ReturnPath        string
+	ExpiresAt         int64
+	ConsumedAt        sql.NullInt64
+	CreatedAt         int64
+}
+
+type AuthSession struct {
+	ID                string
+	UserID            string
+	TokenHash         []byte
+	CsrfSealed        []byte
+	LastSeenAt        int64
+	IdleExpiresAt     int64
+	AbsoluteExpiresAt int64
+	RevokedAt         sql.NullInt64
+	CreatedAt         int64
+}
+
+type Invitation struct {
+	ID              string
+	CapabilityHash  []byte
+	Kind            string
+	GrantedRole     string
+	CreatedByUserID sql.NullString
+	ClaimedByUserID sql.NullString
+	ExpiresAt       int64
+	ConsumedAt      sql.NullInt64
+	RevokedAt       sql.NullInt64
+	CreatedAt       int64
+}
+
+type PlexCredential struct {
+	ID                 string
+	UserID             string
+	AccountTokenSealed []byte
+	TokenKind          string
+	VerifiedAt         int64
+	CreatedAt          int64
+	UpdatedAt          int64
+}
+
+type TenantUser struct {
+	ID   string
+	Role string
+}
+
+type User struct {
+	ID          string
+	PlexUuid    string
+	Username    string
+	DisplayName string
+	Email       sql.NullString
+	AvatarUrl   sql.NullString
+	Role        string
+	Status      string
+	LastLoginAt sql.NullInt64
+	DisabledAt  sql.NullInt64
+	CreatedAt   int64
+	UpdatedAt   int64
 }

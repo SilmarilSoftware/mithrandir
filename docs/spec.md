@@ -142,7 +142,8 @@ All state stays in one SQLite file. The POC's 25-table schema is the starting po
 
 - Goose versioned migrations from `0001`; the `schema_meta` epoch table goes away.
 - One timestamp convention for every column, instead of the POC's mix of `TEXT CURRENT_TIMESTAMP` and Unix integers. Proposal: UTC Unix milliseconds in `INTEGER` columns.
-- The tenancy predicate lives in one place (a view such as `active_libraries_for_user`, or one sqlc helper), with the POC's cross-tenant tests kept.
+- The tenancy predicate lives in one place, with the POC's cross-tenant tests kept. In SQL it is the `tenant_users` view (active users only), which every tenant query joins; in Go it is `store.Tenant`, the only caller that supplies a `user_id`. Later per-library scoping builds on it (a view such as `active_libraries_for_user`).
+- Every row has a text UUID primary key, including sessions and sign-in flows, whose token and state hashes are unique columns rather than keys. Sealed secrets are `BLOB` columns named `*_sealed`.
 - Item tables carry a media type so later libraries (shows, music) need no redesign, though v1 syncs movies only.
 
 ### Tables
