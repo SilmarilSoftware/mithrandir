@@ -8,9 +8,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
@@ -46,6 +48,10 @@ type Deps struct {
 	PlexSignIn *auth.PlexSignIn
 	// Connections discovers and connects the user's Plex servers.
 	Connections *connections.Service
+	// Clock tells the time for invitation expiry. Nil means time.Now.
+	Clock func() time.Time
+	// Random supplies invitation capabilities. Nil means crypto/rand.Reader.
+	Random io.Reader
 }
 
 // groups are the Huma APIs for each chi route group. They share one OpenAPI
@@ -157,6 +163,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	registerSetup(g.public, d)
 	registerPlexSignIn(g.public, d)
 	registerConnections(g.signedIn, d)
+	registerAdmin(g.admin, d)
 	return r, g
 }
 
