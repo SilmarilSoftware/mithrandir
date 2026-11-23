@@ -36,6 +36,7 @@ COPY --from=build --chown=65532:65532 /out/config /config
 # The server listens on :8080 by default, or on $PORT when a platform sets it.
 ENV MITHRANDIR_DATABASE_PATH=/config/mithrandir.db
 USER 65532:65532
-VOLUME /config
+# No VOLUME instruction: Railway rejects it, and homelab users mount /config
+# themselves (docker run -v ...:/config).
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/mithrandir"]
