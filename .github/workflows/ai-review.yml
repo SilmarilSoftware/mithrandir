@@ -127,6 +127,7 @@ jobs:
             ai-review-verdict.txt in the repository root. Write FAIL if there
             is any blocking finding.
           claude_args: >-
+            --model claude-sonnet-5-5
             --max-turns 40
             --allowedTools "Read,Grep,Glob,Write(ai-review-verdict.txt),mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh api:*)"
         env:
