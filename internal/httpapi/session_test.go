@@ -55,6 +55,7 @@ type authEnv struct {
 	plex     *fakeplex.Fake
 	plexURL  string
 	sealer   *seal.Sealer
+	catalog  *catalog.Service
 	mu       sync.Mutex
 	now      time.Time
 }
@@ -107,6 +108,7 @@ func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 	newPMS := func(baseURL, token string) (plex.PMS, error) {
 		return plex.NewPMSClient(baseURL, token, identity, plexSrv.Client())
 	}
+	e.catalog = &catalog.Service{Store: st, Sealer: sealer, NewPMS: newPMS}
 	r, g := build(Deps{
 		Ready:        func(context.Context) error { return nil },
 		NewID:        newID,
@@ -124,7 +126,7 @@ func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 		Connections: &connections.Service{
 			TV: tv, Sealer: sealer, Clock: e.clock, NewID: newID, NewPMS: newPMS,
 		},
-		Catalog: &catalog.Service{Store: st, Sealer: sealer, NewPMS: newPMS},
+		Catalog: e.catalog,
 	})
 	huma.Register(g.admin, huma.Operation{Method: http.MethodGet, Path: "/api/v1/test/admin"},
 		func(context.Context, *struct{}) (*struct{}, error) { return &struct{}{}, nil })

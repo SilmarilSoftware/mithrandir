@@ -238,6 +238,57 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/libraries': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The user's synced libraries, with item counts and sync state */
+		get: operations['listLibraries'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/libraries/{id}/items': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** A page of a library's items by title, optionally filtered by title */
+		get: operations['listLibraryItems'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/libraries/{id}/items/{itemId}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** One item of a library, with its people, genres, external IDs and collections */
+		get: operations['getLibraryItem'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/servers': {
 		parameters: {
 			query?: never;
@@ -347,6 +398,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
 	schemas: {
+		ActiveSync: {
+			connectionId: string;
+			job: components['schemas']['Job'];
+		};
 		AdminUser: {
 			/** Format: date-time */
 			createdAt: string;
@@ -489,6 +544,58 @@ export interface components {
 			readonly $schema?: string;
 			invitations: components['schemas']['Invitation'][] | null;
 		};
+		ItemDetail: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ItemDetail.json
+			 */
+			readonly $schema?: string;
+			cast: string[] | null;
+			/** @description Titles of the Plex collections the item is in */
+			collections: string[] | null;
+			directors: string[] | null;
+			genres: string[] | null;
+			/** @description External IDs, such as imdb://tt0013442 */
+			guids: string[] | null;
+			id: string;
+			libraryId: string;
+			/** @description The item's key on its Plex server */
+			ratingKey: string;
+			title: string;
+			/**
+			 * Format: int64
+			 * @description Release year, or 0 when unknown
+			 */
+			year: number;
+		};
+		ItemSummary: {
+			id: string;
+			title: string;
+			/**
+			 * Format: int64
+			 * @description Release year, or 0 when unknown
+			 */
+			year: number;
+		};
+		ItemsOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ItemsOutputBody.json
+			 */
+			readonly $schema?: string;
+			items: components['schemas']['ItemSummary'][] | null;
+			/** Format: int64 */
+			limit: number;
+			/** Format: int64 */
+			offset: number;
+			/**
+			 * Format: int64
+			 * @description Items matching the query in all
+			 */
+			total: number;
+		};
 		Job: {
 			/**
 			 * Format: int64
@@ -519,6 +626,40 @@ export interface components {
 			 * @example plex.sync
 			 */
 			type: string;
+		};
+		LibrariesOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/LibrariesOutputBody.json
+			 */
+			readonly $schema?: string;
+			libraries: components['schemas']['Library'][] | null;
+			/** @description Queued or running syncs, one per connection at most */
+			syncs: components['schemas']['ActiveSync'][] | null;
+		};
+		Library: {
+			connectionId: string;
+			id: string;
+			/**
+			 * Format: int64
+			 * @description Items the last sync saw
+			 */
+			itemCount: number;
+			/** @example movie */
+			mediaType: string;
+			serverName: string;
+			/**
+			 * @description syncing while a sync of its server is queued or running
+			 * @enum {string}
+			 */
+			syncState: 'never' | 'synced' | 'syncing';
+			/**
+			 * Format: date-time
+			 * @description When a sync of this library last finished, or null
+			 */
+			syncedAt: string | null;
+			title: string;
 		};
 		NewInvitationOutputBody: {
 			/**
@@ -1497,6 +1638,184 @@ export interface operations {
 			};
 			/** @description Internal Server Error */
 			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	listLibraries: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['LibrariesOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	listLibraryItems: {
+		parameters: {
+			query?: {
+				/** @description Only items whose title contains this, ignoring case */
+				q?: string;
+				offset?: number;
+				limit?: number;
+			};
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ItemsOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	getLibraryItem: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+				itemId: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ItemDetail'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
 				headers: {
 					[name: string]: unknown;
 				};

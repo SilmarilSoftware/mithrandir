@@ -201,13 +201,7 @@ func (t *Tenant) LibraryItems(ctx context.Context, libraryID string) ([]LibraryI
 	out := make([]LibraryItem, 0, len(rows))
 	byID := make(map[string]*LibraryItem, len(rows))
 	for _, r := range rows {
-		it := LibraryItem{ID: r.ID, LibraryID: r.LibraryID, CatalogItem: CatalogItem{
-			RatingKey: r.RatingKey, MediaType: r.MediaType, PlexGUID: r.PlexGuid, Title: r.Title, Year: int(r.Year),
-		}}
-		if r.DeletedAt.Valid {
-			it.DeletedAt = fromMillis(r.DeletedAt.Int64)
-		}
-		out = append(out, it)
+		out = append(out, itemFromRow(r))
 	}
 	for i := range out {
 		byID[out[i].ID] = &out[i]

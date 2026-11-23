@@ -161,10 +161,7 @@ func registerConnections(api huma.API, d Deps) {
 		}
 		out := &syncOutput{}
 		out.Body.Started = started
-		out.Body.Job = events.Job{
-			ID: run.ID, Type: run.Type, Status: string(run.Status), Attempts: run.Attempts,
-			ProgressDone: run.ProgressDone, ProgressTotal: run.ProgressTotal, Error: run.Error,
-		}
+		out.Body.Job = jobJSON(run)
 		return out, nil
 	})
 
@@ -212,6 +209,13 @@ func registerConnections(api huma.API, d Deps) {
 		}
 		return &connectionOutput{Body: connectionJSON(c)}, nil
 	})
+}
+
+func jobJSON(run store.JobRun) events.Job {
+	return events.Job{
+		ID: run.ID, Type: run.Type, Status: string(run.Status), Attempts: run.Attempts,
+		ProgressDone: run.ProgressDone, ProgressTotal: run.ProgressTotal, Error: run.Error,
+	}
 }
 
 // entitled returns the principal's connection if their access to its server

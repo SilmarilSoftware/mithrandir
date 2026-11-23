@@ -10,6 +10,27 @@ import (
 	"database/sql"
 )
 
+const countLiveLibraryItems = `-- name: CountLiveLibraryItems :one
+SELECT count(*)
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE i.library_id = ?1 AND i.user_id = ?2 AND i.deleted_at IS NULL
+    AND instr(lower(i.title), lower(?3)) > 0
+`
+
+type CountLiveLibraryItemsParams struct {
+	LibraryID string
+	UserID    string
+	Query     string
+}
+
+func (q *Queries) CountLiveLibraryItems(ctx context.Context, arg CountLiveLibraryItemsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countLiveLibraryItems, arg.LibraryID, arg.UserID, arg.Query)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteCollectionItems = `-- name: DeleteCollectionItems :exec
 DELETE FROM plex_collection_items WHERE collection_id = ?1 AND user_id = ?2
 `
@@ -71,6 +92,35 @@ func (q *Queries) DeleteUnseenCollections(ctx context.Context, arg DeleteUnseenC
 	return result.RowsAffected()
 }
 
+const getLibrary = `-- name: GetLibrary :one
+SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+WHERE l.id = ?1 AND l.user_id = ?2
+`
+
+type GetLibraryParams struct {
+	ID     string
+	UserID string
+}
+
+func (q *Queries) GetLibrary(ctx context.Context, arg GetLibraryParams) (Library, error) {
+	row := q.db.QueryRowContext(ctx, getLibrary, arg.ID, arg.UserID)
+	var i Library
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.ConnectionID,
+		&i.SectionKey,
+		&i.Title,
+		&i.MediaType,
+		&i.SyncedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getLibraryBySection = `-- name: GetLibraryBySection :one
 SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at
 FROM libraries l
@@ -95,6 +145,39 @@ func (q *Queries) GetLibraryBySection(ctx context.Context, arg GetLibraryBySecti
 		&i.Title,
 		&i.MediaType,
 		&i.SyncedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getLiveLibraryItem = `-- name: GetLiveLibraryItem :one
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE i.id = ?1 AND i.library_id = ?2 AND i.user_id = ?3 AND i.deleted_at IS NULL
+`
+
+type GetLiveLibraryItemParams struct {
+	ID        string
+	LibraryID string
+	UserID    string
+}
+
+func (q *Queries) GetLiveLibraryItem(ctx context.Context, arg GetLiveLibraryItemParams) (LibraryItem, error) {
+	row := q.db.QueryRowContext(ctx, getLiveLibraryItem, arg.ID, arg.LibraryID, arg.UserID)
+	var i LibraryItem
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.LibraryID,
+		&i.RatingKey,
+		&i.MediaType,
+		&i.PlexGuid,
+		&i.Title,
+		&i.Year,
+		&i.LastSyncID,
+		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -169,6 +252,115 @@ type InsertItemGUIDParams struct {
 func (q *Queries) InsertItemGUID(ctx context.Context, arg InsertItemGUIDParams) error {
 	_, err := q.db.ExecContext(ctx, insertItemGUID, arg.ItemID, arg.UserID, arg.Guid)
 	return err
+}
+
+const listItemCollectionTitles = `-- name: ListItemCollectionTitles :many
+SELECT c.title
+FROM plex_collection_items m
+JOIN plex_collections c ON c.id = m.collection_id AND c.user_id = m.user_id
+WHERE m.item_id = ?1 AND m.user_id = ?2
+ORDER BY c.title, c.id
+`
+
+type ListItemCollectionTitlesParams struct {
+	ItemID string
+	UserID string
+}
+
+func (q *Queries) ListItemCollectionTitles(ctx context.Context, arg ListItemCollectionTitlesParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listItemCollectionTitles, arg.ItemID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var title string
+		if err := rows.Scan(&title); err != nil {
+			return nil, err
+		}
+		items = append(items, title)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listItemFacets = `-- name: ListItemFacets :many
+SELECT kind, value FROM library_item_facets
+WHERE item_id = ?1 AND user_id = ?2
+ORDER BY kind, position
+`
+
+type ListItemFacetsParams struct {
+	ItemID string
+	UserID string
+}
+
+type ListItemFacetsRow struct {
+	Kind  string
+	Value string
+}
+
+func (q *Queries) ListItemFacets(ctx context.Context, arg ListItemFacetsParams) ([]ListItemFacetsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listItemFacets, arg.ItemID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListItemFacetsRow
+	for rows.Next() {
+		var i ListItemFacetsRow
+		if err := rows.Scan(&i.Kind, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listItemGUIDs = `-- name: ListItemGUIDs :many
+SELECT guid FROM library_item_guids
+WHERE item_id = ?1 AND user_id = ?2
+ORDER BY guid
+`
+
+type ListItemGUIDsParams struct {
+	ItemID string
+	UserID string
+}
+
+func (q *Queries) ListItemGUIDs(ctx context.Context, arg ListItemGUIDsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listItemGUIDs, arg.ItemID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var guid string
+		if err := rows.Scan(&guid); err != nil {
+			return nil, err
+		}
+		items = append(items, guid)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listLibraries = `-- name: ListLibraries :many
@@ -385,6 +577,63 @@ func (q *Queries) ListLibraryItems(ctx context.Context, arg ListLibraryItemsPara
 	return items, nil
 }
 
+const listLibrarySummaries = `-- name: ListLibrarySummaries :many
+SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at,
+    (SELECT count(*) FROM library_items i
+     WHERE i.library_id = l.id AND i.user_id = l.user_id AND i.deleted_at IS NULL) AS item_count
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+WHERE l.user_id = ?1
+ORDER BY l.title, l.id
+`
+
+type ListLibrarySummariesRow struct {
+	ID           string
+	UserID       string
+	ConnectionID string
+	SectionKey   string
+	Title        string
+	MediaType    string
+	SyncedAt     sql.NullInt64
+	CreatedAt    int64
+	UpdatedAt    int64
+	ItemCount    int64
+}
+
+func (q *Queries) ListLibrarySummaries(ctx context.Context, userID string) ([]ListLibrarySummariesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listLibrarySummaries, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLibrarySummariesRow
+	for rows.Next() {
+		var i ListLibrarySummariesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.ConnectionID,
+			&i.SectionKey,
+			&i.Title,
+			&i.MediaType,
+			&i.SyncedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ItemCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPlexCollections = `-- name: ListPlexCollections :many
 SELECT c.id, c.user_id, c.library_id, c.rating_key, c.title, c.subtype, c.last_sync_id, c.created_at, c.updated_at
 FROM plex_collections c
@@ -449,6 +698,68 @@ func (q *Queries) MarkLibrarySynced(ctx context.Context, arg MarkLibrarySyncedPa
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const searchLiveLibraryItems = `-- name: SearchLiveLibraryItems :many
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE i.library_id = ?1 AND i.user_id = ?2 AND i.deleted_at IS NULL
+    AND instr(lower(i.title), lower(?3)) > 0
+ORDER BY i.title, i.id
+LIMIT ?5 OFFSET ?4
+`
+
+type SearchLiveLibraryItemsParams struct {
+	LibraryID string
+	UserID    string
+	Query     string
+	Off       int64
+	Lim       int64
+}
+
+// Live items whose title contains @query, ignoring ASCII case, by title.
+// An empty query matches every item.
+func (q *Queries) SearchLiveLibraryItems(ctx context.Context, arg SearchLiveLibraryItemsParams) ([]LibraryItem, error) {
+	rows, err := q.db.QueryContext(ctx, searchLiveLibraryItems,
+		arg.LibraryID,
+		arg.UserID,
+		arg.Query,
+		arg.Off,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LibraryItem
+	for rows.Next() {
+		var i LibraryItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.LibraryID,
+			&i.RatingKey,
+			&i.MediaType,
+			&i.PlexGuid,
+			&i.Title,
+			&i.Year,
+			&i.LastSyncID,
+			&i.DeletedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const softDeleteUnseenItems = `-- name: SoftDeleteUnseenItems :execrows

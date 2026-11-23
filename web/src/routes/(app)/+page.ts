@@ -1,4 +1,4 @@
 import { redirect } from '@sveltejs/kit';
 
-// Servers is the home page until the library pages arrive.
-export const load = () => redirect(307, '/servers');
+// Libraries is the home page.
+export const load = () => redirect(307, '/libraries');

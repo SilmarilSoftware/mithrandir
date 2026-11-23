@@ -10,6 +10,7 @@
 	<header class="flex flex-wrap items-center gap-4 border-b border-neutral-200 px-4 py-3">
 		<a href={resolve('/')} class="text-lg font-semibold tracking-tight">Mithrandir</a>
 		<nav class="flex flex-1 gap-3 text-sm">
+			<a href={resolve('/libraries')} class="hover:underline">Libraries</a>
 			<a href={resolve('/servers')} class="hover:underline">Servers</a>
 			{#if data.user.role === 'admin'}
 				<a href={resolve('/admin/users')} class="hover:underline">Users</a>
