@@ -14,7 +14,7 @@ copy agents follow.
 | 3. Queue | Mike reads the drafts | Mike | The `ready` label, plus `p1` or `p2` |
 | 4. Watch | An issue is labelled or a pull request closes; hourly sweep as backup | A Claude task, with the `pick-next-issue` skill | One claimed issue: `ready` swapped for `in-progress` |
 | 5. Implement | An issue is claimed | The same session, with the `implement-issue` skill | A pull request with `Closes #N` |
-| 6. Review | Every push to a pull request | The `ai-review` workflow, a separate agent with a fresh context | Inline comments and a pass or fail check |
+| 6. Review | Every push to a pull request, or a `@claude review` comment | The `ai-review` workflow, a separate agent with a fresh context | Inline comments and a pass or fail check |
 | 7. Fix | A check fails or the reviewer comments | The implementing session | New commits until everything is green |
 | 8. Merge | All required checks are green | Mike | A squash merge |
 
