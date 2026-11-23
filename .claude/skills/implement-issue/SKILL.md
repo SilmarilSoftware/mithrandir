@@ -49,6 +49,17 @@ Run `make check`. Fix what fails. Never skip, delete or weaken a test.
    and the test layer.
 4. If the diff touches a protected path (see `AGENTS.md`), say so in the first
    line of the body and add the `needs-human` label to the pull request.
+5. Otherwise turn on auto-merge, but only if the `main` ruleset requires all
+   nine checks listed in `docs/factory.md`:
+
+   ```sh
+   gh api repos/SilmarilSoftware/mithrandir/rules/branches/main \
+     --jq '.[] | select(.type=="required_status_checks") | [.parameters.required_status_checks[].context]'
+   gh api -X PUT repos/SilmarilSoftware/mithrandir/pulls/<PR>/ccr/auto_merge -f merge_method=squash
+   ```
+
+   If a check is missing from the ruleset, leave auto-merge off and say so in
+   one comment on the pull request.
 
 ## 6. Stay with it
 
@@ -57,4 +68,4 @@ comments, fix the cause, push, and reply to each comment with what changed.
 Stop and add `needs-human`, with a comment explaining why, after three review
 rounds without a pass or three failed attempts at the same CI job.
 
-Never approve or merge. Mike merges.
+Never approve or merge by hand. Auto-merge, or Mike, merges.
