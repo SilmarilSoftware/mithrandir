@@ -1,0 +1,13 @@
+/bin/
+/dist/
+*.db
+*.db-shm
+*.db-wal
+node_modules/
+web/build/
+web/.svelte-kit/
+web/test-results/
+web/playwright-report/
+.env
+.env.*
+.DS_Store

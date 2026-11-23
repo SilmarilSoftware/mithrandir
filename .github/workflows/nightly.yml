@@ -1,0 +1,24 @@
+name: nightly
+
+# Drift checks against systems Mithrandir does not control. They never block a
+# merge. They need the homelab runner (label: homelab-gpu), so the schedule
+# stays off until that runner is registered. Until then, run it by hand.
+on:
+  workflow_dispatch:
+  # schedule:
+  #   - cron: "23 10 * * *"
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  plex-contract:
+    runs-on: [self-hosted, homelab-gpu]
+    steps:
+      - run: echo "Not built yet. Will replay fakeplex against a real plexinc/pms-docker container."
+
+  ai-eval:
+    runs-on: [self-hosted, homelab-gpu]
+    steps:
+      - run: echo "Not built yet. Will measure proposal precision and recall on the fixture libraries with pinned Ollama models."

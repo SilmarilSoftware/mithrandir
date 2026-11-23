@@ -1,0 +1,380 @@
+# Mithrandir — Rebuild Specification
+
+2026-11-22 · Mike
+
+## Summary
+
+Mithrandir is a self-hosted Plex assistant for homelab admins. It reads a Plex server's movie libraries, uses an AI model to propose collections and playlists, and writes to Plex only after a person approves. It ships as one Go binary in one Docker image, with an embedded web UI and a SQLite database.
+
+The proof of concept is complete. This document is the basis for the real implementation. It combines two earlier documents and turns their recommendations into decisions:
+
+- [Mithrandir POC — Technical Spec](https://claude.ai/artifact/813r7BgKe2Ub5u8cwAuahR): what the POC (SilmarilSoftware/mithrandir, commit `512f243`) does, and what went wrong.
+- [Mithrandir rebuild — Technology Analysis](https://claude.ai/artifact/AEwV9SUde51phcqRWp9Vio): which technology to keep or change. Every verdict in its scorecard is accepted.
+
+**What stays from the POC:** the product boundary (AI proposes, a person approves, only someone with the right Plex role writes), Plex-only sign-in, the security core, and the Go + SQLite + sqlc + SvelteKit stack.
+
+**What changes:** one candidate engine behind two entry points (auto-categorization and chat), role-based outputs (owners get collections, shared users get playlists), pluggable model providers through Genkit Go with native tool calling, background jobs with live streaming, a schema-first API, real migrations, the official Plex API, and a testing setup built around owned fakes.
+
+**Development platform:** the rebuild will be built with GitHub, Claude remote environments and Railway. How the work is broken down and how that setup works is out of scope here and follows approval of this document.
+
+Labels used below: **Decided** means Mike made the call on 22 Nov 2026. **Verify** means a fact that still needs checking against official docs before code depends on it.
+
+## Product
+
+**Who it is for (Decided).** Plex admins who self-host. They run Mithrandir next to Plex and a model server, usually on the same homelab box or NAS. Multi-user is in scope: the people the admin shares Plex with can sign in and use it too.
+
+**Two kinds of role.** Mithrandir has its own instance roles, and Plex decides what each person may write on each server. They are separate checks.
+
+| Role | Where it comes from | What it can do |
+| --- | --- | --- |
+| Instance admin | Mithrandir (first claimant, or invited as admin) | Invite and manage users, configure model providers and keys, view instance status |
+| Member | Mithrandir invitation | Connect the Plex servers they can reach and use them |
+| Plex server owner | Plex reports the user owns that server | Full collection experience: auto-categorize, chat, review, apply, update, delete collections |
+| Plex shared user | Plex reports the server is shared with them | Chat and suggestions, saved as their own Plex playlists that they create, edit and delete |
+
+**Two core features (Decided).** Both are first class and share one candidate engine and one staging path.
+
+1. **Auto-categorization.** After the first sync and index, a background job proposes collections for the whole library without being asked. It re-runs after later syncs and only proposes what is new or changed. Results land in the review queue.
+2. **Conversational builder (must have).** A chat scoped to one library. The model searches, filters and inspects the catalog with server-owned tools, then drafts a collection or playlist. The UI shows the draft with a Stage button; nothing is staged by parsing the user's words.
+
+**Role-based outputs (Decided).** Every proposal has a target: a **collection** (owner only, library-wide, visible to everyone with access to that library) or a **playlist** (personal, private to that user unless they share it in Plex). The target is set by the user's role on that server. Verify: the permission facts behind this come from Plex forum answers; confirm them against the official PMS API docs and a test shared account.
+
+**Product boundary (kept).** The AI proposes, a person reviews and edits, and only a user Plex currently allows to write that target can apply it. Mithrandir never writes to Plex on its own.
+
+## Features
+
+Each POC feature (F1 to F8 in the tech spec) carries forward with the changes listed. New features follow.
+
+### Carried from the POC
+
+| Feature | Keep from the POC | Change in the rebuild |
+| --- | --- | --- |
+| F1. Instance setup and membership | One-time setup link (single use, 30 min, in the URL fragment, rotated on restart); 24-hour admin invite links stored as hashes; disable and purge users; last admin cannot be removed | None beyond the new API contract |
+| F2. Plex sign-in and sessions | Plex PIN flow with `login`, `setup`, `member` kinds and validated `returnTo`; opaque `HttpOnly; Secure; SameSite=Lax` session cookie stored as a hash; 30-day idle and 90-day absolute expiry; CSRF token plus exact `Origin` check; Plex `401` revokes the credential and sessions | Keep PIN sign-in. Track Plex's JWT device auth and adopt it only when Plex requires it |
+| F3. Plex servers and sync | Discovery through plex.tv resources; identity check on each endpoint; endpoint preference (local direct, remote direct, relay); 15-minute entitlement revalidation that fails closed; one active sync per connection; soft delete of unseen items | Sync becomes a queued job with streamed progress; add scheduled sync; record the user's role (owner or shared) per connection; build on the official PMS API |
+| F4. Catalog browsing | Libraries with counts and index state; item list, search and detail | Fix the orphaned items page (app frame, search, paging) |
+| F5. Semantic index | Deterministic per-item document, content hash and model fingerprint, incremental re-embed, atomic publish, chat waits for a ready index, never auto-pull models | Embedding provider configured separately (default local); default model chosen by benchmark |
+| F6. Batch generation | Heuristic candidate discovery (existing collections, title roots and sequels, collection/label/studio buckets, shared tokens); 2 to 30 items per group; two-phase validation | Becomes **auto-categorization**: a background job using the shared candidate engine and native structured output |
+| F7. Collection chat agent | Library-scoped conversations, auto titles, server-owned tools, budgets, one AI request per user | Native tool calling; `create_collection_proposal` replaced by `draft_proposal` plus a Stage button; tokens streamed; works for playlists too |
+| F8. Review and apply | Review with search-to-add, remove, approve, reject, re-stage; edits blocked once apply starts; claim-then-apply with a durable remote result | Apply runs as a job; adds update, re-sync and delete for managed collections and playlists; adopt existing Plex collections by rating key; reconcile `apply_uncertain` automatically |
+
+The POC's prompt debug view stays as an admin-only diagnostic.
+
+### New in the rebuild
+
+- **Playlists for shared users:** create, edit and delete personal Plex playlists from proposals.
+- **Full lifecycle for managed outputs:** update membership, re-sync after library changes, and delete, for both collections and playlists Mithrandir created or adopted.
+- **Model provider settings:** admins add local or cloud providers, pick a model per role (chat, categorize, embed), and test the connection from the UI.
+- **Live progress:** one event stream per session shows sync, indexing, auto-categorization and chat progress without polling.
+- **Scheduled sync:** catalogs and embeddings refresh on an interval.
+- **Demo mode:** `mithrandir --demo` runs the whole app against bundled fake Plex and model servers, with no Plex server or GPU.
+- **Metrics:** a Prometheus `/metrics` endpoint and optional OpenTelemetry export.
+- **Design for more than movies:** the item model, documents and prompts are not movie-specific, though v1 ships movies only.
+
+## Technology decisions
+
+All scorecard verdicts from the technology analysis are accepted (Decided). The table states each one as the choice for the rebuild.
+
+| Area | Decision | Replaces in the POC |
+| --- | --- | --- |
+| Backend language | Go, `net/http` with `chi` for route groups and per-group middleware, `slog` | Same (kept) |
+| Database | SQLite through pure-Go `modernc.org/sqlite`, WAL, CGO off; one file in the `/config` volume | Same (kept) |
+| Query layer | `sqlc`, with the tenancy predicate centralized in one view or helper | Same, minus 65 pasted predicates |
+| Migrations | Versioned Goose migrations from `0001`; a shipped migration is never edited | Single baseline plus "schema epoch" wipe |
+| Vector search | `sqlite-vec` exact cosine scan over normal tables; pinned version; no ANN index | Same (kept) |
+| Embedding model | Swappable, configured separately from chat; default picked by benchmarking `qwen3-embedding:0.6b` against `embeddinggemma` on the eval set | `embeddinggemma` hard default |
+| LLM runtime interface | Chat-style APIs with native features (Ollama `/api/chat`, OpenAI-compatible, Anthropic, Gemini) | Ollama `/api/generate` only |
+| Model output | Native tool calling, plus JSON-schema structured output generated from Go types | JSON described in the prompt with `format: json` |
+| AI framework | Genkit Go, used thinly behind an internal interface Mithrandir owns | Hand-written Ollama adapter |
+| Plex integration | Typed client built on the official PMS API docs (Sep 2025), behind an interface | Reverse-engineered calls |
+| Background work | `goqite` persistent queue in SQLite with a jobs runner | Goroutines plus a sync-jobs table |
+| Live updates | Server-Sent Events, one stream per session | 2-second polling |
+| API contract | Huma generates OpenAPI 3.1 from Go handlers; `openapi-typescript` + `openapi-fetch` generate the browser client | Hand-mirrored Go and TS types |
+| Frontend | SvelteKit 2 / Svelte 5 static build embedded in the binary, Tailwind v4, shadcn-svelte | Same (kept) |
+| Auth | Plex PIN sign-in, opaque cookie sessions, standard-library crypto; watch Plex JWT device auth | Same (kept) |
+| CSP | SvelteKit's built-in hash-based CSP (`kit.csp`) | Per-response nonce from a custom HTML tokenizer |
+| Observability | `slog` with the OpenTelemetry bridge; OTLP export when configured; Prometheus `/metrics` | `slog` only |
+| Build and CI | Go `tool` directive for sqlc, goose and linters; `pnpm install --frozen-lockfile` everywhere; GoReleaser for multi-arch binaries and image; image built on every PR | Makefile with `@latest` tools, no image build in CI |
+| AI quality | Golden-set eval of proposal quality, run nightly and before model or prompt changes | None |
+
+**Deployment shape (Decided).** One binary in one Docker image for homelab self-hosting. SQLite and goqite, no Postgres or River. The model server (Ollama or any compatible server) stays an external service the admin points Mithrandir at; it is not bundled.
+
+**Rejected alternatives, for the record:** TypeScript on Bun or Node and Rust for the backend; Postgres, libSQL/Turso and pgvector for storage; React + Vite, HTMX and SolidJS for the frontend; Eino, Bifrost, LangChainGo, the LiteLLM proxy and a hand-rolled multi-SDK layer for AI. Reasons are in the technology analysis.
+
+## Architecture
+
+A modular monolith, as in the POC: one Go process serves the embedded UI and the API, runs jobs, and owns one SQLite file. plex.tv, the Plex Media Server and the model servers are the only outside systems, and each is reached at a configurable URL so tests can swap in a fake.
+
+![Rebuild architecture · one binary, three outside systems](images/architecture.png)
+
+Requests flow HTTP handler → domain core → store or outside adapter. Slow work is enqueued as a job and reports progress over SSE. There is no process-wide Plex client: each call resolves a client from the user's stored, verified connection.
+
+**Packages** (`internal/`, adapted from the POC):
+
+| Package | Responsibility |
+| --- | --- |
+| `app` | Wiring, startup, shutdown, demo mode |
+| `config` | YAML plus environment overrides, validation |
+| `httpapi` | chi router groups (public, signed in, tenant, admin), Huma operations, middleware, SSE |
+| `auth` | Plex PIN flow, sessions, CSRF, invitations, roles |
+| `plex` | Typed plex.tv and PMS clients from the official docs; endpoint verification and SSRF guard |
+| `connections` | Discovery, connect, entitlement freshness, owner or shared role per server |
+| `catalog` | Library sync and reconcile |
+| `index` | Documents, embeddings, atomic publish |
+| `candidates` | The one candidate engine: heuristics plus model validation, used by both features |
+| `proposals` | Proposal model, review, targets (collection or playlist), staging |
+| `chat` | Agent loop, tool registry, budgets |
+| `outputs` | Apply, update, re-sync, delete and adopt for collections and playlists; the claim-then-apply state machine |
+| `ai` | Mithrandir's provider interface and its Genkit implementation; provider settings |
+| `jobs` | goqite runner, job types, schedules, progress events |
+| `store` | sqlc queries, the central tenancy scope, migrations |
+| `web` | Embedded static UI |
+
+**Rules that keep it testable:** inject a clock, ID generator and randomness; keep the candidate engine, budgets and state machines as plain functions over data; let tests drain the job queue on demand.
+
+**Startup:** load and validate config, open SQLite, run Goose migrations, ensure the Plex client identifier, let goqite recover in-flight jobs (replacing the POC's hand-written reconcile), move abandoned apply claims to `apply_uncertain`, issue a setup link if there are no users, start schedules, then serve.
+
+## Data model
+
+All state stays in one SQLite file. The POC's 25-table schema is the starting point; its tenancy design carries over unchanged: text UUID keys, composite foreign keys such as `(id, user_id)` so a child row cannot point at another user's parent, and every query scoped to the signed-in user with a fresh, connected entitlement. Foreign or inaccessible IDs return 404, never 403.
+
+**Conventions (new):**
+
+- Goose versioned migrations from `0001`; the `schema_meta` epoch table goes away.
+- One timestamp convention for every column, instead of the POC's mix of `TEXT CURRENT_TIMESTAMP` and Unix integers. Proposal: UTC Unix milliseconds in `INTEGER` columns.
+- The tenancy predicate lives in one place (a view such as `active_libraries_for_user`, or one sqlc helper), with the POC's cross-tenant tests kept.
+- Item tables carry a media type so later libraries (shows, music) need no redesign, though v1 syncs movies only.
+
+### Tables
+
+| Area | Tables | Change from the POC |
+| --- | --- | --- |
+| Instance | `app_settings` | Kept: stable `X-Plex-Client-Identifier` |
+| Identity | `users`, `plex_credentials`, `auth_sessions`, `invitations`, `auth_flows` | Kept as designed |
+| Plex | `plex_connections` | Add the user's role on the server (`owner` or `shared`), refreshed with the entitlement |
+| Jobs | goqite's queue table, plus `job_runs` | New: `job_runs` keeps history, progress and errors per job for the UI; replaces `plex_connection_syncs` |
+| Catalog | `libraries`, `library_items`, `library_item_facets`, `library_item_guids`, `plex_collections`, `plex_collection_items` | Add media type; drop the unused per-item `raw_metadata` JSON |
+| Playlists | `plex_playlists`, `plex_playlist_items` | New: mirror of each user's own playlists, for adoption and re-sync |
+| Search | `library_item_embeddings`, `library_embedding_indexes` | Kept: model fingerprint, content hash, atomic `ready` publish |
+| Proposals | `proposal_runs`, `proposals`, `proposal_items`, `proposal_apply_results` | Renamed from `collection_*`; runs record their source (`auto` or `chat`); proposals record their target (`collection` or `playlist`) |
+| Chat | `chat_conversations`, `chat_messages`, `chat_proposals` | Messages store native tool calls and results |
+| Outputs | `managed_outputs` | Replaces `managed_collections`: kind (`collection` or `playlist`), owning user, Plex rating key, last proposal, last sync |
+| AI settings | `ai_providers`, `ai_role_models`, `ai_usage` | New: provider type, base URL, sealed API key, capability flags; model per role; tokens and latency per call |
+
+### Proposal lifecycle
+
+The POC's states stay: `staged`, `approved` and `rejected` move freely among themselves, and items can be edited only while `staged` or `approved`. Apply runs `approved → applying → apply_pending → applied`, or `applying → apply_uncertain`. The durable remote result (`proposal_apply_results`) means finishing an apply never creates a second collection or playlist.
+
+New in the rebuild: an `apply_uncertain` proposal is reconciled by a job that looks for the output in Plex by title and membership, instead of leaving the user to check by hand. Applied outputs become `managed_outputs` that can later be updated, re-synced or deleted.
+
+## AI layer
+
+This is the part of the POC that changes most. The POC described tools and output in prose and asked Ollama's `/api/generate` for `format: json`; the rebuild uses each provider's native tool calling and JSON-schema output.
+
+### One candidate engine, two entry points
+
+Auto-categorization and chat share the `candidates` and `proposals` packages, one set of schemas and one staging path.
+
+- **Auto-categorization job:** heuristic discovery (existing Plex collections, title roots and sequels, collection/label/studio buckets, shared title tokens; groups of 2 to 30) produces candidates; the `categorize` model validates and names them with structured output; results stage as one `auto` run. It runs after the first index and again after later syncs, and skips candidates that match an existing proposal or managed output.
+- **Chat turn job:** the agent loop runs with the tools below, streams tokens over SSE, and ends with a draft the user can stage.
+- **One set of proposal types** for both paths: `series`, `universe`, `actor`, `director`, `genre`, `decade`, `year`, `studio`, `label`, `plex_collection` (the POC's batch path accepted only two).
+
+### Chat tools
+
+| Tool | Purpose |
+| --- | --- |
+| `search_library` | Semantic search over the index |
+| `filter_library` | Metadata filters (actor, director, genre, collection, label, studio, year, year range) in scoped SQL |
+| `inspect_items` | Exact facts for known item IDs |
+| `suggest_candidates` | The shared heuristic engine, on demand |
+| `ask_user` | End the turn with a question |
+| `draft_proposal` | Produce a structured draft (title, type, items, explanation, target). It stages nothing; the UI shows it with a Stage button |
+
+Tool schemas are defined once in Go and generated for the provider. The POC's budgets stay (message size, calls per response, tool argument and result sizes, history and total prompt caps, one AI request per user) and are now enforced around Genkit calls. Catch errors inside each tool and return them to the model as a tool result.
+
+**Do not combine tools and a JSON-schema constraint in one request on small local models.** Testing reported in November 2026 found tool calls fail when both are set on Ollama. Run the loop with tools only and make a separate structured call for the final draft when the model needs it.
+
+### Model providers and Genkit
+
+**Goal (Decided):** an admin can plug in a local model or any major cloud provider (Anthropic, OpenAI, Google, OpenRouter) from the settings page, without a rebuild.
+
+**Framework (Decided): Genkit Go, used thinly.** Mithrandir owns a small `ai` interface with two capabilities, chat with tools and optional structured output, and embed, plus capability flags (tools, JSON-schema output, streaming, context size). Genkit implements it. The rest of the app never imports Genkit.
+
+- Use Genkit's stable generate, tool, structured output and embedder APIs. Skip flows, the dev UI and the preview agent APIs.
+- Pin the Genkit version and upgrade on purpose; plugin APIs have been deprecated in recent releases.
+- First implementation task: confirm the Ollama, OpenAI-compatible, Anthropic and Google GenAI plugins handle tools, structured output and embeddings for the models Mithrandir will recommend.
+
+| Plugin group | Covers |
+| --- | --- |
+| OpenAI-compatible (base URL) and Ollama | OpenAI, OpenRouter, Ollama, llama.cpp server, LM Studio, vLLM, LocalAI, Groq, Together AI, Fireworks, DeepInfra, Cerebras, Mistral, xAI, DeepSeek, Vercel AI Gateway, Cloudflare AI Gateway, Portkey, a LiteLLM proxy, Azure OpenAI |
+| Anthropic | Claude models, with native strict tool use and structured output |
+| Google GenAI | Gemini models, on the Gemini API or Vertex AI |
+
+AWS Bedrock is deferred until someone asks for it.
+
+**Provider presets.** Ship common hosts as presets in the settings dropdown (name, base URL, auth header, how to list models), so an admin picks "OpenRouter" and pastes a key. Presets are data, so adding a host is a config change. For OpenRouter, the model list reports price and support for tools and structured output, which can fill the capability flags and cost tracking. A **Test** button runs a tiny tool call and a schema call before any job uses the provider, because "OpenAI-compatible" support varies by host and model.
+
+**A model per role.** Three roles, each naming a provider and a model: `chat` (conversation and tools), `categorize` (bulk auto-categorization, where a cheaper or local model fits) and `embed`.
+
+**Embeddings stay local by default.** Anthropic has no embeddings endpoint, and cloud embeddings would send the whole library on every sync. The embedding provider is configured separately and defaults to local Ollama even when chat uses a cloud model. Changing the embedding model triggers an incremental re-embed through the stored fingerprint.
+
+**Keys, privacy and cost.** API keys are sealed with the deployment key like Plex tokens and never returned to the browser. The settings page says plainly that a cloud provider receives movie titles, summaries and chat text. Tokens and latency are logged per call in `ai_usage`, with an optional monthly token cap per provider.
+
+**Model choice.** No hard-coded model. Ship a recommended default per hardware tier, chosen with the eval set. The POC's `gemma4:latest` default should be re-tested; generation models were not benchmarked for this document.
+
+## Plex integration and security
+
+### Plex
+
+Build a typed client on the official Plex Media Server API documentation Plex published in September 2025 (developer.plex.tv), generated from its spec where one is available, and keep it behind an interface. Plex does not review or endorse third-party tools.
+
+**plex.tv (cloud):** PIN create and poll, current user, and resources (owned and shared servers with their connections and server tokens). Every call sends the `X-Plex-Client-Identifier`, product, version, platform and device headers from `app_settings`.
+
+**Plex Media Server:**
+
+- Read: `/identity` before trusting an endpoint; library sections; paged movies with GUIDs, cast and crew in the page (`includeGuids=1`, no per-movie requests); single-item metadata; existing collections and their items; the user's own playlists.
+- Write, owners: create, update membership, and delete collections. The POC only created them.
+- Write, shared users: create, update and delete their own playlists.
+- Verify: the exact collection update and delete calls and the playlist calls, and that a shared user's server token can manage their own playlists but not collections, against the official docs and a test shared account before building on them.
+
+**Freshness:** scheduled sync on an interval is the baseline. Plex webhooks need Plex Pass and a public endpoint, so they are optional. The PMS notification stream may allow reacting to library changes; verify it before relying on it.
+
+**Endpoint safety (kept):** the dialer rejects private and loopback addresses unless the host is a `*.plex.direct` name, which is how Plex issues certificates for LAN servers. This is the SSRF guard for Plex-advertised URIs.
+
+### Auth and security
+
+The POC's security core was its strongest part and carries over as designed:
+
+- Plex-only identity, the setup capability, admin invitations, opaque cookie sessions, CSRF token plus exact-origin checks.
+- AES-256-GCM sealing with associated data bound to each row, for Plex tokens, CSRF tokens, PIN codes and now model API keys, all under one deployment key that must be backed up with the database.
+- Capabilities and session tokens stored only as SHA-256 hashes.
+- Tenant scope enforced in SQL; 404 for foreign IDs.
+- Middleware: request ID, panic recovery, trusted-proxy real IP (only through configured proxy CIDRs), HSTS on HTTPS, no framing, JSON body cap, auth rate limit, one AI request per user.
+
+**Changes:** CSP comes from SvelteKit's hash-based `kit.csp` instead of a custom HTML tokenizer. Plex's newer JWT device auth (7-day tokens tied to a registered device key) is a security improvement, not new API access; adopt it when Plex requires it for third-party apps.
+
+**Role checks.** Applying, updating or deleting a collection requires Plex to currently report the user as the server owner (`server_owner_required` otherwise). Playlist actions act only on the user's own playlists with their own token.
+
+### Configuration
+
+YAML file with environment overrides, as in the POC. Required: the public URL and the deployment key. Kept settings: listener address, public URL, trusted proxies, database path (`/config/mithrandir.db` in Docker), migrate on start. New: sync interval, metrics and OTLP settings, demo mode, and a test-only setting that allows fake Plex endpoints on loopback, honored only when `MITHRANDIR_TEST_MODE=1` is also set. Model providers move from config into the admin UI, with an optional bootstrap provider from config so a fresh install can start categorizing without opening settings.
+
+## Jobs, API and frontend
+
+### Background jobs and streaming
+
+No slow work runs on the request path. In the POC, generation and chat held an HTTP request open for up to 10 minutes.
+
+| Job type | Started by |
+| --- | --- |
+| `plex.sync` | Connect, the manual Sync button, and the schedule |
+| `index.library` | A successful sync |
+| `proposals.categorize` | The first ready index, later syncs, or a manual run |
+| `chat.turn` | A chat message |
+| `output.apply` | Apply on an approved proposal |
+| `output.update`, `output.resync`, `output.delete` | Actions on a managed collection or playlist |
+| `output.reconcile` | A proposal left `apply_uncertain` |
+
+Jobs run on goqite (visibility timeouts, retries, priorities) and write progress to `job_runs`. One `GET /api/v1/events` Server-Sent Events stream per session pushes job progress and chat tokens, replacing 2-second polling. SSE works through reverse proxies and needs no library.
+
+### API contract
+
+Schema-first and generated. Handlers are Huma operations on chi route groups; Huma emits the OpenAPI 3.1 spec and validates input. The browser client is generated with `openapi-typescript` and `openapi-fetch` at build time. The spec is snapshotted in the repo and CI fails on stale generated files or an unreviewed spec diff.
+
+The POC's 33 routes carry over by area (session and Plex sign-in, Plex servers and connections, libraries and items, chats, proposal runs and proposals, admin invitations and users, health). Added up front, because their absence caused the POC's N+1 queries and "page through every run" detail page:
+
+- Single proposal run and single proposal, and a filtered proposal list.
+- The SSE events stream and job status.
+- Managed outputs: list, detail, update, re-sync, delete, adopt.
+- Admin model providers: list, create, update, delete, test, models per role, usage.
+- Stage a chat draft as a proposal.
+
+Access tiers stay as in the POC: public, signed in, signed in with a fresh entitlement for the library, owner only for collection writes, and admin.
+
+### Frontend
+
+SvelteKit 2 with Svelte 5 runes, Tailwind v4 and source-owned shadcn-svelte, built as a static SPA embedded in the binary. The POC's frontend problems were usage, not framework, so the rebuild sets rules instead:
+
+- Small components with narrow props (the POC had 14 to 21-prop components) and shared stores for API state.
+- No `$effect` as `onMount`; live state comes from the SSE stream, not intervals.
+- ESLint and Prettier (or Biome) in `web/`, with real unit tests.
+- Main screens: setup and sign-in, servers, library overview and items, chat workspace with draft cards and Stage, review queue, proposal detail, managed collections or playlists, admin users and invitations, admin model providers.
+
+## Testing, delivery and deployment
+
+### Testing strategy (Decided priority)
+
+The POC was hard to test in CI: its Playwright tests mocked the API inside the browser, so Go, SQLite, Plex and the model never ran together. The rebuild owns a fake for each outside system and runs the real binary against them on every pull request.
+
+- **fakeplex:** one Go package and small binary. Serves the plex.tv PIN, user and resources endpoints, and a PMS with `/identity`, sections, movies, collections and playlists, loaded from JSON fixtures. Records every write and can inject failures (timeout after a write, 401, 503) to test apply recovery. Built from the official API spec and recorded real responses.
+- **fakellm:** an OpenAI-compatible chat and embeddings server. Chat replies follow a per-test script ("call `search_library` with X, then `draft_proposal` with Y"); embeddings are deterministic so search results are stable.
+- **Demo mode** runs the full app on the same fakes.
+- **Recorded sessions:** when a real chat goes wrong, save its requests and responses as a fakellm script and add it as a regression test.
+
+| Layer | Covers | Runs against | When |
+| --- | --- | --- | --- |
+| Unit | Candidate engine, budgets, state machines, schema builders | Plain Go | Every PR |
+| Store | Every query, migrations from empty, tenancy isolation | Real temporary SQLite, in parallel | Every PR |
+| API | Each endpoint through the generated client; auth, CSRF, owner vs shared user | In-process server + fakeplex + fakellm | Every PR |
+| Workflow | First sync → index → auto-categorize → review → apply; chat → draft → stage; shared user → playlist; failures during apply | Same wiring, queue drained | Every PR |
+| End to end | One browser happy path per feature, no API mocking | Built binary + fakes, Playwright | Every PR |
+| Image smoke | Image starts, migrates `/config`, passes `/readyz`, completes one sync | Built image + fakes | Every PR |
+| Plex contract | fakeplex still matches real Plex | Real `plexinc/pms-docker` with tiny sample files | Nightly |
+| Provider contract | Each Genkit plugin against recorded responses; optional live calls when keys are set | Recordings, or live APIs | Every PR (recordings), nightly (live) |
+| AI eval | Proposal precision and recall on 3 to 5 fixture libraries; valid tool calls | Real Ollama with pinned models | Nightly or on demand; never blocks a PR |
+
+PR CI should stay under about 10 minutes. The nightly rows report drift in systems Mithrandir does not control; they do not block merges. Models do not run on GitHub-hosted runners (no GPU); the eval and live Plex jobs run on a self-hosted homelab runner. Verify which PMS endpoints work in the official container without a short-lived claim token before relying on the contract job.
+
+### Build and delivery
+
+- Go `tool` directive pins sqlc, goose and linters; `pnpm install --frozen-lockfile` everywhere, including Docker.
+- `golangci-lint` for Go; ESLint and Prettier (or Biome) for `web/`.
+- GoReleaser builds amd64 and arm64 binaries and a multi-arch image; the image is built on every PR.
+- One real `AGENTS.md` with commands and non-negotiables, plus short ADRs for real decisions, instead of the POC's 10,000 lines of agent plans next to blank `AGENTS.md` templates.
+
+### Deployment
+
+**Product (Decided):** one multi-arch Docker image (or the bare binary) run by the Plex admin, with a `/config` volume holding the SQLite file. Single node: no replicas against one SQLite file. The admin backs up `/config` together with the deployment key. Ollama or another model server runs separately.
+
+**Development platform (Decided):** GitHub for code, pull requests, CI and releases; Claude remote environments for implementation work; Railway in the delivery setup. How these fit together is planned after this document is approved.
+
+## Lessons, open items and sources
+
+### Lessons from the POC
+
+| POC problem | How the rebuild avoids it |
+| --- | --- |
+| Two proposal pipelines that disagreed on types and validation | One candidate engine and staging path behind both features |
+| Staging decided by parsing English ("Do not ever create a collection" passed) | The model drafts; the user presses Stage |
+| Create-only writes; `apply_uncertain` left to the user | Full lifecycle for outputs and an automatic reconcile job |
+| AI requests held open for up to 10 minutes | Jobs plus SSE |
+| Tools and output described in prose | Native tool calling and generated JSON schemas |
+| Tenancy predicate pasted about 65 times | One central scope |
+| Schema epoch wipes | Versioned migrations |
+| Hand-mirrored API types, N+1 lists, missing detail endpoints | Generated OpenAPI client and the endpoints listed above |
+| Custom HTML tokenizer for CSP | SvelteKit hash-based CSP |
+| No scheduled sync | Scheduled `plex.sync` |
+| Docs drifted from code; agent plans outweighed product docs | This document as the source, one `AGENTS.md`, short ADRs |
+| Unpinned tools, no image build in CI | Pinned tools, GoReleaser, image on every PR |
+| No test touched real Plex or a real model; no quality measure | Fakes on every PR, nightly contract tests and AI eval |
+
+### Open items
+
+None of these block approval; each is a task or a check early in the build.
+
+- **Railway's role.** Which part of the delivery setup runs on Railway (for example hosted demo-mode previews per pull request) is decided with the software factory plan. The product itself stays self-hosted.
+- **Verify Plex permissions** for collections and playlists, and the collection update/delete and playlist calls, against the official PMS docs and a test shared account.
+- **Confirm the Genkit plugins** handle tools, structured output and embeddings for the recommended models.
+- **Pick the default models** with the eval set: embeddings (`qwen3-embedding:0.6b` vs `embeddinggemma`) and a generation model per hardware tier.
+- **Shared catalog per server.** Two users on the same Plex server each store and embed a full copy of the library, as in the POC. That keeps tenancy simple and is fine at homelab scale; sharing one catalog per server is a later optimization.
+- **PMS change notifications** as a supplement to scheduled sync, if the official docs support it.
+
+### Sources
+
+- [Mithrandir POC — Technical Spec](https://claude.ai/artifact/813r7BgKe2Ub5u8cwAuahR), written from SilmarilSoftware/mithrandir at commit `512f243`.
+- [Mithrandir rebuild — Technology Analysis](https://claude.ai/artifact/AEwV9SUde51phcqRWp9Vio), including its option comparisons and source list (pages opened 22 Nov 2026).
+- [Plex Media Server API docs](https://developer.plex.tv/) and [Plex Pro Week '25: API Unlocked](https://www.plex.tv/blog/plex-pro-week-25-api-unlocked).
+- [Genkit Go model providers](https://genkit.dev/docs/go/integrations/model-providers/).
+- [goqite](https://pkg.go.dev/maragu.dev/goqite), [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs), [sqlite-vec releases](https://github.com/asg017/sqlite-vec/releases).
+- Plex permission findings: [forum 2024](https://forums.plex.tv/t/collections-or-playlists-for-shared-plex-users/888478), [forum 2025](https://forums.plex.tv/t/playlists-sharing-with-other-users-questions/919988).
+

@@ -1,0 +1,7 @@
+.git
+.github
+.claude
+bin
+dist
+docs
+web/node_modules

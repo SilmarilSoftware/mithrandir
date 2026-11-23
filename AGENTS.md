@@ -1,0 +1,89 @@
+# Mithrandir: rules for agents and people
+
+Mithrandir is a self-hosted Plex assistant. It reads a Plex server's libraries,
+uses an AI model to propose collections and playlists, and writes to Plex only
+after a person approves. It ships as one Go binary in one Docker image with an
+embedded SvelteKit UI and a SQLite database.
+
+- Product and technical source of truth: `docs/spec.md`.
+- How work moves from spec to merged code: `docs/factory.md`.
+- Decisions that are not in the spec: `docs/adr/`.
+- The proof of concept is `SilmarilSoftware/mithrandir-poc`. Read it for
+  reference only. Never copy code from it without checking it against the spec.
+
+## Commands
+
+Run everything through `make`. CI runs the same targets.
+
+| Command | What it does |
+| --- | --- |
+| `make check` | The gate before every pull request: format check, vet, lint, generated-code drift, tests |
+| `make fmt` | Format Go code |
+| `make lint` | `go vet` and golangci-lint |
+| `make test` | Go tests with the race detector |
+| `make gen` | Regenerate generated code (sqlc, OpenAPI client) and tidy modules |
+| `make build` | Build `bin/mithrandir` |
+| `make image` | Build the Docker image |
+| `make e2e` | Browser tests against the built binary and the fakes (arrives with the web app) |
+
+## Non-negotiables
+
+1. The AI proposes and a person approves. No code path writes to Plex without
+   an explicit user action, and only for a user Plex currently allows to write
+   that target.
+2. Every query is scoped to the signed-in user through the central tenancy
+   scope in `internal/store`. Foreign or inaccessible IDs return 404, never 403.
+3. Tests never call the network except to the owned fakes (`cmd/fakeplex`,
+   `cmd/fakellm`). No real Plex, no real model, no sleeping on wall-clock time.
+4. A shipped migration is never edited. Add a new one.
+5. Generated code is committed. Run `make gen` and commit the result; CI fails
+   on drift.
+6. Only `internal/ai` imports Genkit. The rest of the app uses Mithrandir's own
+   interface.
+7. Never skip, delete or weaken a test to get a green build. Fix the code, or
+   stop and ask.
+8. Secrets (Plex tokens, API keys) are sealed at rest and never logged or
+   returned to the browser.
+
+## How to work on an issue
+
+Follow `.claude/skills/implement-issue/SKILL.md`. In short:
+
+1. Read the issue and the spec section it links. If they conflict or the issue
+   is unclear, ask on the issue and add the `needs-human` label. Do not guess.
+2. Write the failing test first, at the layer the issue names.
+3. Implement the smallest change that passes. Stay inside the issue's scope.
+4. Run `make check` until it is green.
+5. Open one pull request per issue: branch `claude/<issue>-<slug>`, title in
+   Conventional Commits form, body from the template with `Closes #N`.
+6. If behaviour changed, update `docs/spec.md` in the same pull request. If you
+   made a technical choice the spec does not cover, add an ADR.
+
+## Layout
+
+| Path | Holds |
+| --- | --- |
+| `cmd/mithrandir` | The product binary |
+| `cmd/fakeplex`, `cmd/fakellm` | The owned fakes, as small binaries |
+| `internal/<package>` | App packages, as listed under Architecture in the spec |
+| `internal/store/migrations` | Goose migrations from `0001` |
+| `web/` | SvelteKit app, generated API client, Playwright tests |
+| `testdata/` | Fixture libraries, fakellm scripts, recorded sessions, eval sets |
+| `docs/` | Spec, factory guide, ADRs, feature specs in `docs/specs/` |
+
+Directories appear when the first issue that needs them lands.
+
+## Protected paths
+
+Changes under `.github/`, `internal/auth/`, shipped migrations, `Dockerfile`
+and `.goreleaser.yaml` always need Mike's own review. Say so at the top of the
+pull request body and add the `needs-human` label.
+
+## Style
+
+- Go: standard library first, `slog` for logs, errors wrapped with `%w`,
+  table-driven tests, no global state. Inject the clock, ID generator and
+  randomness.
+- Keep the candidate engine, budgets and state machines as plain functions
+  over data.
+- Pull requests stay under about 400 changed lines, generated code excluded.
