@@ -37,10 +37,19 @@ type Server struct {
 
 // Section is a library section.
 type Section struct {
-	Key    string  `json:"key"`
-	Title  string  `json:"title"`
-	Type   string  `json:"type"`
-	Movies []Movie `json:"movies"`
+	Key         string       `json:"key"`
+	Title       string       `json:"title"`
+	Type        string       `json:"type"`
+	Movies      []Movie      `json:"movies"`
+	Collections []Collection `json:"collections,omitempty"`
+}
+
+// Collection is an existing Plex collection in a section. Items are movie
+// rating keys.
+type Collection struct {
+	RatingKey string   `json:"ratingKey"`
+	Title     string   `json:"title"`
+	Items     []string `json:"items"`
 }
 
 // Movie is one item in a movie section.
@@ -51,6 +60,9 @@ type Movie struct {
 	Year      int      `json:"year"`
 	Director  string   `json:"director,omitempty"`
 	Genres    []string `json:"genres,omitempty"`
+	// GUIDs are external IDs such as "imdb://tt0013442".
+	GUIDs []string `json:"guids,omitempty"`
+	Cast  []string `json:"cast,omitempty"`
 }
 
 // LoadFile reads a fixture from a JSON file.
