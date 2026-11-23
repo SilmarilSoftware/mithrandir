@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -244,5 +245,27 @@ func TestSyncFailureKeepsTheCatalog(t *testing.T) {
 	_, items := e.library(t)
 	if len(live(items)) != 125 {
 		t.Errorf("live items after a failed sync = %d, want all 125 kept", len(live(items)))
+	}
+}
+
+func TestSyncThatEndsEarlyKeepsTheCatalog(t *testing.T) {
+	e := setup(t)
+	e.sync(t)
+
+	// Plex serves the first 40-movie page, then empty pages while still
+	// reporting 125 movies.
+	fake := fakeplex.New(e.fx, fakeplex.Options{})
+	fake.Fail("GET /library/sections/{key}/all", fakeplex.EndPagingEarly)
+	srv := httptest.NewServer(fake)
+	t.Cleanup(srv.Close)
+	e.plexURL = srv.URL
+
+	run := e.sync(t)
+	if run.Status != store.JobFailed || !strings.Contains(run.Error, "read 40 of 125 movies") {
+		t.Fatalf("sync run = %+v, want failed after reading 40 of 125 movies", run)
+	}
+	_, items := e.library(t)
+	if len(items) != 125 || len(live(items)) != 125 {
+		t.Errorf("items after a short sync = %d (%d live), want all 125 kept", len(items), len(live(items)))
 	}
 }

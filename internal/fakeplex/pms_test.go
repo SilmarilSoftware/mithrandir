@@ -68,3 +68,32 @@ func TestMoviePaging(t *testing.T) {
 		getJSON(t, http.MethodGet, srv.URL+path, "fake-server-token", http.StatusNotFound, nil)
 	}
 }
+
+func TestEndPagingEarly(t *testing.T) {
+	fx, err := LoadFile("../../testdata/fakeplex/library.json")
+	if err != nil {
+		t.Fatalf("LoadFile: %v", err)
+	}
+	f := New(fx, Options{})
+	f.Fail("GET /library/sections/{key}/all", EndPagingEarly)
+	srv := httptest.NewServer(f)
+	t.Cleanup(srv.Close)
+	total := len(fx.Sections[0].Movies)
+
+	var p struct {
+		MediaContainer struct{ Size, TotalSize, Offset int }
+	}
+	tests := []struct {
+		query    string
+		wantSize int
+	}{
+		{"?X-Plex-Container-Start=0&X-Plex-Container-Size=40", 40},
+		{"?X-Plex-Container-Start=40&X-Plex-Container-Size=40", 0},
+	}
+	for _, tt := range tests {
+		getJSON(t, http.MethodGet, srv.URL+"/library/sections/1/all"+tt.query, "fake-server-token", http.StatusOK, &p)
+		if mc := p.MediaContainer; mc.Size != tt.wantSize || mc.TotalSize != total {
+			t.Errorf("%s: size %d total %d, want size %d total %d", tt.query, mc.Size, mc.TotalSize, tt.wantSize, total)
+		}
+	}
+}
