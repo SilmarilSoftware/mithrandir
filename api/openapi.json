@@ -106,6 +106,39 @@
           "status"
         ],
         "type": "object"
+      },
+      "VersionOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/VersionOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "commit": {
+            "description": "Git commit the binary was built from",
+            "examples": [
+              "1a2b3c4"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "description": "Release version, or dev",
+            "examples": [
+              "v0.1.0"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "commit"
+        ],
+        "type": "object"
       }
     }
   },
@@ -115,6 +148,37 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/version": {
+      "get": {
+        "operationId": "getVersion",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The server's version and commit",
+        "tags": [
+          "meta"
+        ]
+      }
+    },
     "/healthz": {
       "get": {
         "operationId": "healthz",

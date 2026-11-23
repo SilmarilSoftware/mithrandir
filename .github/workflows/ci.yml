@@ -20,9 +20,19 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
       - run: make fmt-check
       # golangci-lint is pinned in go.mod and runs through go tool.
       - run: make lint
+      # Prettier, ESLint and svelte-check for web/.
+      - run: make web-check
 
   generated:
     runs-on: ubuntu-latest
@@ -31,6 +41,14 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
       - run: make gen-check
 
   go-test:

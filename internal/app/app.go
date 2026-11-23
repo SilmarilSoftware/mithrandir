@@ -19,6 +19,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/demo"
 	"github.com/SilmarilSoftware/mithrandir/internal/httpapi"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
+	"github.com/SilmarilSoftware/mithrandir/internal/web"
 )
 
 // Options carries the app's injected dependencies. Zero values get
@@ -129,6 +130,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		},
 		NewID:  opts.NewID,
 		Logger: log,
+		Web:    web.Handler(web.Dist()),
 	})
 
 	ln := opts.Listener
