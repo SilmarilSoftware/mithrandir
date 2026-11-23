@@ -12,7 +12,7 @@ copy agents follow.
 | 1. Spec | Mike has an idea | Mike and a Claude session | A pull request that adds `docs/specs/NNNN-feature.md` or edits `docs/spec.md` |
 | 2. Tickets | The spec pull request merges | Claude, with the `draft-issues` skill | Issues labelled `draft`, in a milestone, with `Blocked by #N` |
 | 3. Queue | Mike reads the drafts | Mike | The `ready` label, plus `p1` or `p2` |
-| 4. Watch | An issue is labelled or a pull request closes; hourly sweep as backup | A Claude task, with the `pick-next-issue` skill | One claimed issue: `ready` swapped for `in-progress` |
+| 4. Watch | An issue is labelled `ready`; an hourly sweep picks up slots freed by merges (the scheduled task takes one GitHub trigger) | A Claude task, with the `pick-next-issue` skill | One claimed issue: `ready` swapped for `in-progress` |
 | 5. Implement | An issue is claimed | The same session, with the `implement-issue` skill | A pull request with `Closes #N` |
 | 6. Review | Every push to a pull request, or a `@claude review` comment | The `ai-review` workflow, a separate agent with a fresh context | Inline comments and a pass or fail check |
 | 7. Fix | A check fails or the reviewer comments | The implementing session | New commits until everything is green |
