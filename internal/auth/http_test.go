@@ -23,6 +23,10 @@ func TestOrigin(t *testing.T) {
 		"https://Mithrandir.Example/app/": "https://mithrandir.example",
 		"https://m.example:8443":          "https://m.example:8443",
 		"http://127.0.0.1:8080":           "http://127.0.0.1:8080",
+		"https://m.example:443/":          "https://m.example",
+		"http://m.example:80":             "http://m.example",
+		"https://[::1]:443":               "https://[::1]",
+		"http://m.example:443":            "http://m.example:443",
 		"":                                "",
 		"not a url":                       "",
 	}

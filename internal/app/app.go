@@ -21,6 +21,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/config"
 	"github.com/SilmarilSoftware/mithrandir/internal/demo"
 	"github.com/SilmarilSoftware/mithrandir/internal/httpapi"
+	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 	"github.com/SilmarilSoftware/mithrandir/internal/web"
 )
@@ -85,6 +86,21 @@ func newSealer(cfg config.Config, random io.Reader) (*seal.Sealer, error) {
 	return seal.New(key, random)
 }
 
+// startJobs requeues jobs a previous process left running, then runs the
+// queue in the background until ctx is done or the returned function is
+// called. That function stops the runner and waits for it, so the database
+// is not closed under a running job, whichever way Run returns.
+func startJobs(ctx context.Context, st *store.Store, log *slog.Logger) (func(), error) {
+	runner := jobs.New(st, jobs.Options{Logger: log})
+	if _, err := runner.Recover(context.WithoutCancel(ctx)); err != nil {
+		return nil, err
+	}
+	jobsCtx, cancel := context.WithCancel(ctx)
+	stopped := make(chan struct{})
+	go func() { runner.Run(jobsCtx); close(stopped) }()
+	return func() { cancel(); <-stopped }, nil
+}
+
 // randomID returns 16 random bytes as hex.
 func randomID() string {
 	var b [16]byte
@@ -145,6 +161,11 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		log.Warn("database has pending migrations and migrate_on_start is off; /readyz will report 503")
 	} else {
 		migrated.Store(true)
+		stopJobs, err := startJobs(ctx, st, log)
+		if err != nil {
+			return err
+		}
+		defer stopJobs()
 	}
 
 	sealer, err := newSealer(cfg, opts.Random)

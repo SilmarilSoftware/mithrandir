@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/pressly/goose/v3"
+	"maragu.dev/goqite"
 	_ "modernc.org/sqlite" // pure-Go SQLite driver, registered as "sqlite"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
@@ -38,6 +39,7 @@ type Options struct {
 type Store struct {
 	db    *sql.DB
 	q     *db.Queries
+	queue *goqite.Queue
 	now   func() time.Time
 	newID func() string
 }
@@ -71,7 +73,7 @@ func Open(ctx context.Context, path string, opts Options) (*Store, error) {
 	if newID == nil {
 		newID = newUUID
 	}
-	return &Store{db: sqlDB, q: db.New(sqlDB), now: now, newID: newID}, nil
+	return &Store{db: sqlDB, q: db.New(sqlDB), queue: newJobQueue(sqlDB), now: now, newID: newID}, nil
 }
 
 // Close closes the database.

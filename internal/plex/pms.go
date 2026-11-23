@@ -1,0 +1,281 @@
+package plex
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+)
+
+// ErrNotFound means the server has no such section, item or collection.
+var ErrNotFound = errors.New("plex: not found")
+
+// ServerIdentity is what /identity reports. Check MachineIdentifier against
+// the server plex.tv advertised before trusting an endpoint.
+type ServerIdentity struct {
+	MachineIdentifier string
+	Version           string
+}
+
+// Section is a library section.
+type Section struct {
+	Key   string `json:"key"`
+	Title string `json:"title"`
+	Type  string `json:"type"`
+}
+
+// Movie is one movie with its external IDs, cast and crew.
+type Movie struct {
+	RatingKey string
+	GUID      string
+	Title     string
+	Year      int
+	// ExternalIDs are GUIDs such as "imdb://tt0013442" and "tmdb://653".
+	ExternalIDs []string
+	Directors   []string
+	Genres      []string
+	Cast        []string
+}
+
+// MoviePage is one page of a section's movies.
+type MoviePage struct {
+	Movies []Movie
+	Offset int
+	Total  int
+}
+
+// Collection is an existing collection in a section.
+type Collection struct {
+	RatingKey  string
+	Title      string
+	Subtype    string
+	ChildCount int
+}
+
+// PMS is the Plex Media Server read API Mithrandir uses. Writes arrive with
+// apply.
+type PMS interface {
+	Identity(ctx context.Context) (ServerIdentity, error)
+	Sections(ctx context.Context) ([]Section, error)
+	Movies(ctx context.Context, sectionKey string, start, size int) (MoviePage, error)
+	Item(ctx context.Context, ratingKey string) (Movie, error)
+	Collections(ctx context.Context, sectionKey string) ([]Collection, error)
+	CollectionItems(ctx context.Context, ratingKey string) ([]Movie, error)
+}
+
+// PMSClient reads one Plex Media Server with one server token.
+type PMSClient struct {
+	base  *url.URL
+	token string
+	id    Identity
+	hc    *http.Client
+}
+
+var _ PMS = (*PMSClient)(nil)
+
+// NewPMSClient returns a client for the server at baseURL. A nil hc dials
+// through a default Guard, so Plex-advertised URIs cannot reach internal
+// addresses.
+func NewPMSClient(baseURL, token string, id Identity, hc *http.Client) (*PMSClient, error) {
+	u, err := url.Parse(baseURL)
+	if err != nil {
+		return nil, errors.New("plex server URL: invalid")
+	}
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, errors.New("plex server URL must be an absolute http or https URL")
+	}
+	if hc == nil {
+		hc = NewGuardedHTTPClient(&Guard{})
+	}
+	return &PMSClient{base: u, token: token, id: id, hc: hc}, nil
+}
+
+type tagJSON struct {
+	Tag string `json:"tag"`
+}
+
+type metadataJSON struct {
+	RatingKey  string                `json:"ratingKey"`
+	GUID       string                `json:"guid"`
+	Type       string                `json:"type"`
+	Subtype    string                `json:"subtype"`
+	Title      string                `json:"title"`
+	Year       int                   `json:"year"`
+	ChildCount int                   `json:"childCount"`
+	Guids      []struct{ ID string } `json:"Guid"`
+	Director   []tagJSON             `json:"Director"`
+	Genre      []tagJSON             `json:"Genre"`
+	Role       []tagJSON             `json:"Role"`
+}
+
+func tags(in []tagJSON) []string {
+	out := make([]string, 0, len(in))
+	for _, t := range in {
+		out = append(out, t.Tag)
+	}
+	return out
+}
+
+func (m metadataJSON) movie() Movie {
+	ids := make([]string, 0, len(m.Guids))
+	for _, g := range m.Guids {
+		ids = append(ids, g.ID)
+	}
+	return Movie{
+		RatingKey: m.RatingKey, GUID: m.GUID, Title: m.Title, Year: m.Year,
+		ExternalIDs: ids, Directors: tags(m.Director), Genres: tags(m.Genre), Cast: tags(m.Role),
+	}
+}
+
+type containerJSON struct {
+	MediaContainer struct {
+		Size              int            `json:"size"`
+		TotalSize         *int           `json:"totalSize"`
+		Offset            int            `json:"offset"`
+		MachineIdentifier string         `json:"machineIdentifier"`
+		Version           string         `json:"version"`
+		Directory         []Section      `json:"Directory"`
+		Metadata          []metadataJSON `json:"Metadata"`
+	} `json:"MediaContainer"`
+}
+
+// keyPath builds a path from a numeric section or rating key, so a key from
+// elsewhere can never change the route.
+func keyPath(op, prefix, key, suffix string) (string, error) {
+	if key == "" || strings.Trim(key, "0123456789") != "" {
+		return "", fmt.Errorf("plex %s: key %q is not numeric", op, key)
+	}
+	return prefix + key + suffix, nil
+}
+
+func (c *PMSClient) get(ctx context.Context, op, path string, q url.Values) (containerJSON, error) {
+	var out containerJSON
+	err := doJSON(ctx, c.hc, c.base, c.id, op, http.MethodGet, path, q, c.token, &out)
+	var se *StatusError
+	if errors.As(err, &se) && se.Code == http.StatusNotFound {
+		return out, fmt.Errorf("plex %s: %w", op, ErrNotFound)
+	}
+	return out, err
+}
+
+// Identity reports the server's machine identifier and version.
+func (c *PMSClient) Identity(ctx context.Context) (ServerIdentity, error) {
+	out, err := c.get(ctx, "identity", "/identity", nil)
+	if err != nil {
+		return ServerIdentity{}, err
+	}
+	mc := out.MediaContainer
+	if mc.MachineIdentifier == "" {
+		return ServerIdentity{}, errors.New("plex identity: no machine identifier")
+	}
+	return ServerIdentity{MachineIdentifier: mc.MachineIdentifier, Version: mc.Version}, nil
+}
+
+// Sections lists the server's library sections.
+func (c *PMSClient) Sections(ctx context.Context) ([]Section, error) {
+	out, err := c.get(ctx, "sections", "/library/sections", nil)
+	if err != nil {
+		return nil, err
+	}
+	return append([]Section{}, out.MediaContainer.Directory...), nil
+}
+
+// Movies returns up to size movies of a section from offset start, with
+// external IDs, cast and crew in the page.
+func (c *PMSClient) Movies(ctx context.Context, sectionKey string, start, size int) (MoviePage, error) {
+	if start < 0 || size <= 0 {
+		return MoviePage{}, fmt.Errorf("plex movies: bad page start %d size %d", start, size)
+	}
+	q := url.Values{
+		"type":                   {"1"},
+		"includeGuids":           {"1"},
+		"X-Plex-Container-Start": {strconv.Itoa(start)},
+		"X-Plex-Container-Size":  {strconv.Itoa(size)},
+	}
+	path, err := keyPath("movies", "/library/sections/", sectionKey, "/all")
+	if err != nil {
+		return MoviePage{}, err
+	}
+	out, err := c.get(ctx, "movies", path, q)
+	if err != nil {
+		return MoviePage{}, err
+	}
+	mc := out.MediaContainer
+	page := MoviePage{Offset: mc.Offset, Movies: make([]Movie, 0, len(mc.Metadata))}
+	for _, m := range mc.Metadata {
+		page.Movies = append(page.Movies, m.movie())
+	}
+	if mc.TotalSize == nil {
+		return MoviePage{}, errors.New("plex movies: answer has no totalSize")
+	}
+	page.Total = *mc.TotalSize
+	return page, nil
+}
+
+// AllMovies reads every movie of a section, size at a time.
+func AllMovies(ctx context.Context, p PMS, sectionKey string, size int) ([]Movie, error) {
+	var all []Movie
+	for {
+		page, err := p.Movies(ctx, sectionKey, len(all), size)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, page.Movies...)
+		if len(page.Movies) == 0 || len(all) >= page.Total {
+			return all, nil
+		}
+	}
+}
+
+// Item returns one movie's metadata.
+func (c *PMSClient) Item(ctx context.Context, ratingKey string) (Movie, error) {
+	path, err := keyPath("item", "/library/metadata/", ratingKey, "")
+	if err != nil {
+		return Movie{}, err
+	}
+	out, err := c.get(ctx, "item", path, nil)
+	if err != nil {
+		return Movie{}, err
+	}
+	if len(out.MediaContainer.Metadata) == 0 {
+		return Movie{}, fmt.Errorf("plex item: %w", ErrNotFound)
+	}
+	return out.MediaContainer.Metadata[0].movie(), nil
+}
+
+// Collections lists a section's existing collections.
+func (c *PMSClient) Collections(ctx context.Context, sectionKey string) ([]Collection, error) {
+	path, err := keyPath("collections", "/library/sections/", sectionKey, "/collections")
+	if err != nil {
+		return nil, err
+	}
+	out, err := c.get(ctx, "collections", path, nil)
+	if err != nil {
+		return nil, err
+	}
+	cols := make([]Collection, 0, len(out.MediaContainer.Metadata))
+	for _, m := range out.MediaContainer.Metadata {
+		cols = append(cols, Collection{RatingKey: m.RatingKey, Title: m.Title, Subtype: m.Subtype, ChildCount: m.ChildCount})
+	}
+	return cols, nil
+}
+
+// CollectionItems lists the movies in a collection.
+func (c *PMSClient) CollectionItems(ctx context.Context, ratingKey string) ([]Movie, error) {
+	path, err := keyPath("collection items", "/library/collections/", ratingKey, "/children")
+	if err != nil {
+		return nil, err
+	}
+	out, err := c.get(ctx, "collection items", path, nil)
+	if err != nil {
+		return nil, err
+	}
+	movies := make([]Movie, 0, len(out.MediaContainer.Metadata))
+	for _, m := range out.MediaContainer.Metadata {
+		movies = append(movies, m.movie())
+	}
+	return movies, nil
+}

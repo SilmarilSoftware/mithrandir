@@ -126,7 +126,13 @@ func (s *Sessions) Authenticate(ctx context.Context, token string) (Principal, e
 		return Principal{}, fmt.Errorf("open csrf token: %w", err)
 	}
 	if now := s.Clock(); now.Sub(sess.LastSeenAt) >= touchEvery {
-		if err := t.TouchSession(ctx, sess.ID, now.Add(IdleTimeout)); err != nil {
+		err := t.TouchSession(ctx, sess.ID, now.Add(IdleTimeout))
+		if errors.Is(err, store.ErrNotFound) {
+			// Revoked between the lookup and the touch, such as a logout
+			// in another tab.
+			return Principal{}, ErrNoSession
+		}
+		if err != nil {
 			return Principal{}, fmt.Errorf("touch session: %w", err)
 		}
 	}

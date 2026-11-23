@@ -1,0 +1,165 @@
+package fakeplex
+
+import (
+	"net/http"
+	"strconv"
+)
+
+// The Plex Media Server read routes: paged movies, single items, and
+// existing collections with their items. They follow the PMS JSON shapes,
+// where every answer is wrapped in a MediaContainer.
+
+type tag struct {
+	Tag string `json:"tag"`
+}
+
+type guid struct {
+	ID string `json:"id"`
+}
+
+type metadataJSON struct {
+	RatingKey string `json:"ratingKey"`
+	Key       string `json:"key"`
+	GUID      string `json:"guid"`
+	Type      string `json:"type"`
+	Title     string `json:"title"`
+	Year      int    `json:"year,omitempty"`
+	Guids     []guid `json:"Guid,omitempty"`
+	Director  []tag  `json:"Director,omitempty"`
+	Genre     []tag  `json:"Genre,omitempty"`
+	Role      []tag  `json:"Role,omitempty"`
+}
+
+func movieJSON(m Movie, withGUIDs bool) metadataJSON {
+	out := metadataJSON{
+		RatingKey: m.RatingKey, Key: "/library/metadata/" + m.RatingKey,
+		GUID: m.GUID, Type: "movie", Title: m.Title, Year: m.Year,
+	}
+	if m.Director != "" {
+		out.Director = []tag{{m.Director}}
+	}
+	for _, g := range m.Genres {
+		out.Genre = append(out.Genre, tag{g})
+	}
+	for _, c := range m.Cast {
+		out.Role = append(out.Role, tag{c})
+	}
+	if withGUIDs {
+		for _, g := range m.GUIDs {
+			out.Guids = append(out.Guids, guid{g})
+		}
+	}
+	return out
+}
+
+func (f *Fake) section(key string) (Section, bool) {
+	for _, s := range f.fx.Sections {
+		if s.Key == key {
+			return s, true
+		}
+	}
+	return Section{}, false
+}
+
+func (f *Fake) movie(ratingKey string) (Movie, bool) {
+	for _, s := range f.fx.Sections {
+		for _, m := range s.Movies {
+			if m.RatingKey == ratingKey {
+				return m, true
+			}
+		}
+	}
+	return Movie{}, false
+}
+
+// containerParam reads a paging value from the query or, as Plex also
+// accepts, the header of the same name.
+func containerParam(r *http.Request, name string) (int, bool) {
+	v := r.URL.Query().Get(name)
+	if v == "" {
+		v = r.Header.Get(name)
+	}
+	n, err := strconv.Atoi(v)
+	return n, err == nil && n >= 0
+}
+
+func (f *Fake) movies(w http.ResponseWriter, r *http.Request) {
+	if !f.token(w, r, f.fx.Server.AccessToken) {
+		return
+	}
+	s, ok := f.section(r.PathValue("key"))
+	if !ok {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	total := len(s.Movies)
+	start, _ := containerParam(r, "X-Plex-Container-Start")
+	start = min(start, total)
+	end := total
+	if size, ok := containerParam(r, "X-Plex-Container-Size"); ok {
+		end = min(start+size, total)
+	}
+	withGUIDs := r.URL.Query().Get("includeGuids") == "1"
+	items := make([]metadataJSON, 0, end-start)
+	for _, m := range s.Movies[start:end] {
+		items = append(items, movieJSON(m, withGUIDs))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"MediaContainer": map[string]any{
+		"size": len(items), "totalSize": total, "offset": start, "Metadata": items,
+	}})
+}
+
+func (f *Fake) item(w http.ResponseWriter, r *http.Request) {
+	if !f.token(w, r, f.fx.Server.AccessToken) {
+		return
+	}
+	m, ok := f.movie(r.PathValue("id"))
+	if !ok {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"MediaContainer": map[string]any{
+		"size": 1, "Metadata": []metadataJSON{movieJSON(m, true)},
+	}})
+}
+
+func (f *Fake) collections(w http.ResponseWriter, r *http.Request) {
+	if !f.token(w, r, f.fx.Server.AccessToken) {
+		return
+	}
+	s, ok := f.section(r.PathValue("key"))
+	if !ok {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	items := make([]map[string]any, 0, len(s.Collections))
+	for _, c := range s.Collections {
+		items = append(items, map[string]any{
+			"ratingKey": c.RatingKey, "key": "/library/collections/" + c.RatingKey + "/children",
+			"type": "collection", "subtype": "movie", "title": c.Title, "childCount": len(c.Items),
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"MediaContainer": map[string]any{"size": len(items), "Metadata": items}})
+}
+
+func (f *Fake) collectionItems(w http.ResponseWriter, r *http.Request) {
+	if !f.token(w, r, f.fx.Server.AccessToken) {
+		return
+	}
+	for _, s := range f.fx.Sections {
+		for _, c := range s.Collections {
+			if c.RatingKey != r.PathValue("id") {
+				continue
+			}
+			items := make([]metadataJSON, 0, len(c.Items))
+			for _, key := range c.Items {
+				if m, ok := f.movie(key); ok {
+					items = append(items, movieJSON(m, true))
+				}
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"MediaContainer": map[string]any{"size": len(items), "Metadata": items}})
+			return
+		}
+	}
+	http.Error(w, "not found", http.StatusNotFound)
+}
