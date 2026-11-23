@@ -31,6 +31,24 @@ type Config struct {
 	// Demo runs the app against the bundled fakes. It needs no public URL
 	// or deployment key.
 	Demo bool `yaml:"demo"`
+	// Testing holds settings honored only when MITHRANDIR_TEST_MODE=1.
+	Testing Testing `yaml:"testing"`
+
+	testMode bool
+}
+
+// Testing holds test-only settings.
+type Testing struct {
+	// AllowLoopbackPlex lets Plex endpoints resolve to loopback, for tests
+	// that run fakeplex locally.
+	AllowLoopbackPlex bool `yaml:"allow_loopback_plex"`
+}
+
+// LoopbackPlexAllowed reports whether Plex endpoints on loopback are
+// accepted: always in demo mode, otherwise only when the test setting is on
+// and MITHRANDIR_TEST_MODE=1 is set.
+func (c Config) LoopbackPlexAllowed() bool {
+	return c.Demo || (c.testMode && c.Testing.AllowLoopbackPlex)
 }
 
 // Server holds the HTTP listener settings.
@@ -135,6 +153,10 @@ func applyEnv(cfg *Config, lookupEnv func(string) (string, bool)) error {
 		cfg.DeploymentKey = Secret(v)
 	}
 	boolean(&cfg.Demo, "MITHRANDIR_DEMO")
+	boolean(&cfg.Testing.AllowLoopbackPlex, "MITHRANDIR_TESTING_ALLOW_LOOPBACK_PLEX")
+	if v, ok := get("MITHRANDIR_TEST_MODE"); ok {
+		cfg.testMode = v == "1"
+	}
 	return errors.Join(errs...)
 }
 

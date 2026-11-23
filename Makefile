@@ -31,6 +31,7 @@ test:
 ## gen: regenerate generated code and tidy modules (tools pinned in go.mod)
 gen:
 	@if [ -f sqlc.yaml ]; then go tool sqlc generate; fi
+	go run ./internal/httpapi/cmd/openapi -o api/openapi.json
 	go mod tidy
 
 ## gen-check: fail when running gen changes a tracked file

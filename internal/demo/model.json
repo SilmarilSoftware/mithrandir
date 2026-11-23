@@ -1,0 +1,5 @@
+{
+  "models": ["demo-chat", "demo-embed"],
+  "embeddingDimensions": 8,
+  "steps": []
+}

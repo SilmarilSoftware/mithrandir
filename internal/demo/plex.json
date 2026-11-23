@@ -1,0 +1,239 @@
+{
+  "user": {
+    "id": 1001,
+    "uuid": "fake-user-0001",
+    "username": "demo-owner",
+    "title": "Demo Owner",
+    "authToken": "fake-account-token"
+  },
+  "server": {
+    "name": "Demo Plex Server",
+    "machineIdentifier": "fake-pms-0001",
+    "version": "1.41.0.0000-fake",
+    "accessToken": "fake-server-token",
+    "owned": true
+  },
+  "sections": [
+    {
+      "key": "1",
+      "title": "Movies",
+      "type": "movie",
+      "movies": [
+        {
+          "ratingKey": "100",
+          "guid": "plex://movie/fake-100",
+          "title": "Nosferatu",
+          "year": 1922,
+          "director": "F. W. Murnau",
+          "genres": [
+            "Horror"
+          ]
+        },
+        {
+          "ratingKey": "101",
+          "guid": "plex://movie/fake-101",
+          "title": "Sunrise: A Song of Two Humans",
+          "year": 1927,
+          "director": "F. W. Murnau",
+          "genres": [
+            "Drama",
+            "Romance"
+          ]
+        },
+        {
+          "ratingKey": "102",
+          "guid": "plex://movie/fake-102",
+          "title": "The General",
+          "year": 1926,
+          "director": "Buster Keaton",
+          "genres": [
+            "Comedy",
+            "Action"
+          ]
+        },
+        {
+          "ratingKey": "103",
+          "guid": "plex://movie/fake-103",
+          "title": "Sherlock Jr.",
+          "year": 1924,
+          "director": "Buster Keaton",
+          "genres": [
+            "Comedy"
+          ]
+        },
+        {
+          "ratingKey": "104",
+          "guid": "plex://movie/fake-104",
+          "title": "Steamboat Bill, Jr.",
+          "year": 1928,
+          "director": "Buster Keaton",
+          "genres": [
+            "Comedy"
+          ]
+        },
+        {
+          "ratingKey": "105",
+          "guid": "plex://movie/fake-105",
+          "title": "Metropolis",
+          "year": 1927,
+          "director": "Fritz Lang",
+          "genres": [
+            "Science Fiction",
+            "Drama"
+          ]
+        },
+        {
+          "ratingKey": "106",
+          "guid": "plex://movie/fake-106",
+          "title": "Dr. Mabuse the Gambler",
+          "year": 1922,
+          "director": "Fritz Lang",
+          "genres": [
+            "Crime",
+            "Thriller"
+          ]
+        },
+        {
+          "ratingKey": "107",
+          "guid": "plex://movie/fake-107",
+          "title": "The Kid",
+          "year": 1921,
+          "director": "Charlie Chaplin",
+          "genres": [
+            "Comedy",
+            "Drama"
+          ]
+        },
+        {
+          "ratingKey": "108",
+          "guid": "plex://movie/fake-108",
+          "title": "The Gold Rush",
+          "year": 1925,
+          "director": "Charlie Chaplin",
+          "genres": [
+            "Comedy",
+            "Adventure"
+          ]
+        },
+        {
+          "ratingKey": "109",
+          "guid": "plex://movie/fake-109",
+          "title": "The Phantom of the Opera",
+          "year": 1925,
+          "director": "Rupert Julian",
+          "genres": [
+            "Horror"
+          ]
+        },
+        {
+          "ratingKey": "110",
+          "guid": "plex://movie/fake-110",
+          "title": "The Cabinet of Dr. Caligari",
+          "year": 1920,
+          "director": "Robert Wiene",
+          "genres": [
+            "Horror",
+            "Mystery"
+          ]
+        },
+        {
+          "ratingKey": "111",
+          "guid": "plex://movie/fake-111",
+          "title": "Safety Last!",
+          "year": 1923,
+          "director": "Fred C. Newmeyer",
+          "genres": [
+            "Comedy"
+          ]
+        },
+        {
+          "ratingKey": "112",
+          "guid": "plex://movie/fake-112",
+          "title": "Battleship Potemkin",
+          "year": 1925,
+          "director": "Sergei Eisenstein",
+          "genres": [
+            "Drama",
+            "History"
+          ]
+        },
+        {
+          "ratingKey": "113",
+          "guid": "plex://movie/fake-113",
+          "title": "The Passion of Joan of Arc",
+          "year": 1928,
+          "director": "Carl Theodor Dreyer",
+          "genres": [
+            "Drama",
+            "History"
+          ]
+        },
+        {
+          "ratingKey": "114",
+          "guid": "plex://movie/fake-114",
+          "title": "Night of the Living Dead",
+          "year": 1968,
+          "director": "George A. Romero",
+          "genres": [
+            "Horror"
+          ]
+        },
+        {
+          "ratingKey": "115",
+          "guid": "plex://movie/fake-115",
+          "title": "His Girl Friday",
+          "year": 1940,
+          "director": "Howard Hawks",
+          "genres": [
+            "Comedy",
+            "Romance"
+          ]
+        },
+        {
+          "ratingKey": "116",
+          "guid": "plex://movie/fake-116",
+          "title": "Charade",
+          "year": 1963,
+          "director": "Stanley Donen",
+          "genres": [
+            "Mystery",
+            "Romance"
+          ]
+        },
+        {
+          "ratingKey": "117",
+          "guid": "plex://movie/fake-117",
+          "title": "Detour",
+          "year": 1945,
+          "director": "Edgar G. Ulmer",
+          "genres": [
+            "Crime",
+            "Thriller"
+          ]
+        },
+        {
+          "ratingKey": "118",
+          "guid": "plex://movie/fake-118",
+          "title": "The Little Shop of Horrors",
+          "year": 1960,
+          "director": "Roger Corman",
+          "genres": [
+            "Comedy",
+            "Horror"
+          ]
+        },
+        {
+          "ratingKey": "119",
+          "guid": "plex://movie/fake-119",
+          "title": "Plan 9 from Outer Space",
+          "year": 1957,
+          "director": "Ed Wood",
+          "genres": [
+            "Science Fiction",
+            "Horror"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -364,3 +364,39 @@ func TestSecretIsRedacted(t *testing.T) {
 		t.Errorf("Reveal() = %q, want the raw value", s.Reveal())
 	}
 }
+
+func TestLoopbackPlexAllowedOnlyInDemoOrTestMode(t *testing.T) {
+	base := map[string]string{
+		"MITHRANDIR_SERVER_PUBLIC_URL": "https://m.example.com",
+		"MITHRANDIR_DEPLOYMENT_KEY":    testKey,
+	}
+	tests := []struct {
+		name string
+		env  map[string]string
+		want bool
+	}{
+		{"default", nil, false},
+		{"demo mode", map[string]string{"MITHRANDIR_DEMO": "true"}, true},
+		{"test setting without test mode", map[string]string{"MITHRANDIR_TESTING_ALLOW_LOOPBACK_PLEX": "true"}, false},
+		{"test mode without the setting", map[string]string{"MITHRANDIR_TEST_MODE": "1"}, false},
+		{"test setting in test mode", map[string]string{"MITHRANDIR_TESTING_ALLOW_LOOPBACK_PLEX": "true", "MITHRANDIR_TEST_MODE": "1"}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env := map[string]string{}
+			for k, v := range base {
+				env[k] = v
+			}
+			for k, v := range tt.env {
+				env[k] = v
+			}
+			cfg, err := Load("", envMap(env))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := cfg.LoopbackPlexAllowed(); got != tt.want {
+				t.Errorf("LoopbackPlexAllowed() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

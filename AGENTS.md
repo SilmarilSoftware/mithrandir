@@ -21,7 +21,7 @@ Run everything through `make`. CI runs the same targets.
 | `make fmt` | Format Go code |
 | `make lint` | `go vet` and golangci-lint |
 | `make test` | Go tests with the race detector |
-| `make gen` | Regenerate generated code (sqlc, OpenAPI client) and tidy modules |
+| `make gen` | Regenerate generated code (sqlc, `api/openapi.json`, later the TypeScript client) and tidy modules |
 | `make migrate-check` | Run every migration from empty, down to zero, then up again |
 | `make build` | Build `bin/mithrandir` |
 | `make image` | Build the Docker image |
