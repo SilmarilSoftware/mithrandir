@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Starts the image in demo mode with a fresh /config volume and fails unless
 # /readyz answers 200 within 30 seconds, the UI is served, the database was
-# created at /config/mithrandir.db and the container runs as non-root.
+# created at /config/mithrandir.db, the container runs as non-root and it
+# listens on $PORT.
 set -euo pipefail
 
 image="${1:-mithrandir:dev}"
@@ -24,7 +25,9 @@ case "$user" in
 esac
 
 docker volume create "$volume" >/dev/null
-docker run -d --name "$name" -p "127.0.0.1:$port:8080" \
+# PORT is set the way Railway and similar platforms set it, so this also
+# proves the app listens on it.
+docker run -d --name "$name" -p "127.0.0.1:$port:9090" -e PORT=9090 \
   -v "$volume:/config" -e MITHRANDIR_DEMO=true "$image" >/dev/null
 
 ready=""

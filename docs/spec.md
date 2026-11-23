@@ -261,7 +261,7 @@ YAML file with environment overrides, as in the POC. Required: the public URL an
 
 | YAML key | Environment variable | Default |
 | --- | --- | --- |
-| `server.address` | `MITHRANDIR_SERVER_ADDRESS` | `:8080` |
+| `server.address` | `MITHRANDIR_SERVER_ADDRESS`, else `:$PORT` when `PORT` is set (for hosting platforms) | `:8080` |
 | `server.public_url` | `MITHRANDIR_SERVER_PUBLIC_URL` | none; required unless demo mode |
 | `server.trusted_proxies` | `MITHRANDIR_SERVER_TRUSTED_PROXIES` (comma-separated) | empty |
 | `database.path` | `MITHRANDIR_DATABASE_PATH` | `data/mithrandir.db` |
