@@ -43,7 +43,7 @@ Run `make check`. Fix what fails. Never skip, delete or weaken a test.
 
 ## 5. Open the pull request
 
-1. Branch: `claude/<N>-<short-slug>`. Never push to `main`.
+1. Branch: `mikecutalo/<N>-<short-slug>`. Never push to `main`.
 2. Title: Conventional Commits, for example `feat(catalog): sync movie sections`.
 3. Body: fill in `.github/PULL_REQUEST_TEMPLATE.md`, including `Closes #<N>`
    and the test layer.
