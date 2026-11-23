@@ -7,7 +7,7 @@ LDFLAGS := -s -w \
 	-X github.com/SilmarilSoftware/mithrandir/internal/version.Commit=$(COMMIT)
 IMAGE ?= mithrandir:dev
 
-.PHONY: check fmt fmt-check lint test gen gen-check migrate-check web web-deps web-check build image e2e clean
+.PHONY: check fmt fmt-check lint test gen gen-check migrate-check web web-deps web-check build image image-smoke image-multiarch e2e clean
 
 ## check: the gate before every pull request
 check: fmt-check lint web-check gen-check test migrate-check
@@ -66,6 +66,14 @@ build: web
 ## image: build the Docker image
 image:
 	docker build --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) -t $(IMAGE) .
+
+## image-smoke: start the image in demo mode and wait for /readyz
+image-smoke:
+	scripts/image-smoke.sh $(IMAGE)
+
+## image-multiarch: build the image for linux/amd64 and linux/arm64 (needs a buildx builder)
+image-multiarch:
+	docker buildx build --platform linux/amd64,linux/arm64 --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) .
 
 ## e2e: browser tests against the built binary and the fakes
 e2e:

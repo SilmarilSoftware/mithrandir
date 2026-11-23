@@ -1,20 +1,41 @@
 # syntax=docker/dockerfile:1
 
-FROM golang:1.27-alpine AS build
+# The web and Go stages run on the build machine's own platform and
+# cross-compile, so a multi-arch build needs no emulation.
+
+FROM --platform=$BUILDPLATFORM node:22-alpine AS web
+WORKDIR /src/web
+RUN corepack enable
+COPY web/package.json web/pnpm-lock.yaml web/.npmrc ./
+RUN pnpm install --frozen-lockfile
+COPY web/ ./
+COPY api/openapi.json /src/api/openapi.json
+RUN pnpm run build
+
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 WORKDIR /src
 COPY go.mod go.su[m] ./
 RUN go mod download
 COPY . .
+COPY --from=web /src/internal/web/dist ./internal/web/dist
 ARG VERSION=dev
 ARG COMMIT=none
-RUN CGO_ENABLED=0 go build -trimpath \
+ARG TARGETOS
+ARG TARGETARCH
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
     -ldflags "-s -w \
       -X github.com/SilmarilSoftware/mithrandir/internal/version.Version=${VERSION} \
       -X github.com/SilmarilSoftware/mithrandir/internal/version.Commit=${COMMIT}" \
-    -o /out/mithrandir ./cmd/mithrandir
+    -o /out/mithrandir ./cmd/mithrandir \
+ && mkdir -p /out/config
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/mithrandir /usr/local/bin/mithrandir
+# /config is owned by the nonroot user (65532) so a fresh volume is writable.
+COPY --from=build --chown=65532:65532 /out/config /config
+ENV MITHRANDIR_SERVER_ADDRESS=:8080 \
+    MITHRANDIR_DATABASE_PATH=/config/mithrandir.db
+USER 65532:65532
 VOLUME /config
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/mithrandir"]

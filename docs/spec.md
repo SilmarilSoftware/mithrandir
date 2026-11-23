@@ -349,6 +349,8 @@ PR CI should stay under about 10 minutes. The nightly rows report drift in syste
 
 **Product (Decided):** one multi-arch Docker image (or the bare binary) run by the Plex admin, with a `/config` volume holding the SQLite file. Single node: no replicas against one SQLite file. The admin backs up `/config` together with the deployment key. Ollama or another model server runs separately.
 
+The image (linux/amd64 and linux/arm64) is distroless, runs as the non-root user 65532, listens on 8080 and keeps its database at `/config/mithrandir.db` (`MITHRANDIR_DATABASE_PATH`). A bind-mounted `/config` must be writable by that user. `MITHRANDIR_DEMO=true` starts it against the built-in fakes.
+
 **Development platform (Decided):** GitHub for code, pull requests, CI and releases; Claude remote environments for implementation work; Railway in the delivery setup. How these fit together is planned after this document is approved.
 
 ## Lessons, open items and sources
