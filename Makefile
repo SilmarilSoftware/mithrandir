@@ -54,6 +54,8 @@ web-deps:
 ## web: build the SvelteKit app into internal/web/dist for embedding
 web: web-deps
 	cd web && pnpm run build
+	@# The build empties dist; keep the tracked placeholder go:embed needs.
+	touch internal/web/dist/.gitkeep
 
 ## web-check: Prettier, ESLint and svelte-check
 web-check: web-deps
