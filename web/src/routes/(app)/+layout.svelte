@@ -11,6 +11,9 @@
 		<a href={resolve('/')} class="text-lg font-semibold tracking-tight">Mithrandir</a>
 		<nav class="flex flex-1 gap-3 text-sm">
 			<a href={resolve('/servers')} class="hover:underline">Servers</a>
+			{#if data.user.role === 'admin'}
+				<a href={resolve('/admin/users')} class="hover:underline">Users</a>
+			{/if}
 		</nav>
 		<span class="text-sm text-neutral-600" data-testid="signed-in-user">
 			{data.user.displayName || data.user.username}

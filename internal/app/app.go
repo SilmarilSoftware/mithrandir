@@ -242,6 +242,8 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		Setup:        setup,
 		PlexSignIn:   signIn,
 		Connections:  conns,
+		Clock:        opts.Clock,
+		Random:       opts.Random,
 	})
 
 	ln := opts.Listener

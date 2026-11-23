@@ -27,6 +27,8 @@ type User struct {
 	Role                                Role
 	Disabled                            bool
 	CreatedAt, UpdatedAt                time.Time
+	// LastLoginAt is zero if the user has never signed in.
+	LastLoginAt time.Time
 }
 
 // NewUser is the input to CreateUser.
@@ -276,7 +278,15 @@ func userFromRow(r db.User) User {
 		ID: r.ID, PlexUUID: r.PlexUuid, Username: r.Username, DisplayName: r.DisplayName,
 		Email: r.Email.String, AvatarURL: r.AvatarUrl.String, Role: Role(r.Role), Disabled: r.Status == "disabled",
 		CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
+		LastLoginAt: nullMillis(r.LastLoginAt),
 	}
+}
+
+func nullMillis(v sql.NullInt64) time.Time {
+	if !v.Valid {
+		return time.Time{}
+	}
+	return fromMillis(v.Int64)
 }
 
 func sessionFromRow(r db.AuthSession) Session {
