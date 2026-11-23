@@ -54,3 +54,11 @@ RETURNING message_id;
 
 -- name: ListRunningJobRuns :many
 SELECT id, message_id FROM job_runs WHERE status = 'running' ORDER BY created_at, id;
+
+-- name: GetActiveTenantJobRun :one
+SELECT j.*
+FROM job_runs j
+JOIN tenant_users t ON t.id = j.user_id
+WHERE j.user_id = @user_id AND j.type = @type AND j.payload = @payload AND j.status IN ('queued', 'running')
+ORDER BY j.created_at, j.id
+LIMIT 1;

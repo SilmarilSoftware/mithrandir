@@ -1,0 +1,248 @@
+package catalog
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
+	"github.com/SilmarilSoftware/mithrandir/internal/connections"
+	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
+	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
+	"github.com/SilmarilSoftware/mithrandir/internal/plex"
+	"github.com/SilmarilSoftware/mithrandir/internal/store"
+)
+
+var t0 = time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC)
+
+type env struct {
+	st      *store.Store
+	tn      *store.Tenant
+	svc     *Service
+	runner  *jobs.Runner
+	conn    store.PlexConnection
+	fx      fakeplex.Fixture
+	plexURL string // the fake Plex the sync reads; a test may swap it
+}
+
+// setup connects a user to a fakeplex server serving the 125-movie library
+// and registers the sync on a runner with no backoff.
+func setup(t *testing.T) *env {
+	t.Helper()
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "m.db"), store.Options{Clock: func() time.Time { return t0 }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	u, err := st.CreateUser(ctx, store.NewUser{PlexUUID: "plex-a", Role: store.RoleAdmin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tn, err := st.Tenant(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealer, err := seal.New(make([]byte, seal.KeySize), zeros{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fx, err := fakeplex.LoadFile("../../testdata/fakeplex/library.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &env{st: st, tn: tn, fx: fx}
+	e.serve(t, fx)
+	token, err := sealer.Seal([]byte(fx.Server.AccessToken), connections.ServerTokenAD("conn-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.conn, err = tn.SavePlexConnection(ctx, store.PlexConnection{
+		ID: "conn-1", MachineIdentifier: fx.Server.MachineIdentifier, Role: store.PlexRoleOwner,
+		BaseURL: e.plexURL, EndpointKind: store.EndpointLocal, ServerTokenSealed: token, VerifiedAt: t0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.svc = &Service{
+		Store: st, Sealer: sealer, PageSize: 40,
+		NewPMS: func(_, token string) (plex.PMS, error) {
+			return plex.NewPMSClient(e.plexURL, token, plex.Identity{ClientIdentifier: "test"}, &http.Client{})
+		},
+	}
+	e.runner = jobs.New(st, jobs.Options{
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), MaxAttempts: 1,
+	})
+	e.runner.Register(SyncJobType, e.svc.Sync)
+	return e
+}
+
+type zeros struct{}
+
+func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }
+
+// serve points the sync at a fresh fake Plex serving fx.
+func (e *env) serve(t *testing.T, fx fakeplex.Fixture) {
+	srv := httptest.NewServer(fakeplex.New(fx, fakeplex.Options{}))
+	t.Cleanup(srv.Close)
+	e.plexURL = srv.URL
+}
+
+// sync starts a sync, drains the queue and returns the finished run.
+func (e *env) sync(t *testing.T) store.JobRun {
+	t.Helper()
+	ctx := context.Background()
+	run, started, err := e.svc.StartSync(ctx, e.tn, e.conn.ID)
+	if err != nil || !started {
+		t.Fatalf("StartSync = %v, %v", started, err)
+	}
+	if _, err := e.runner.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	run, err = e.tn.JobRun(ctx, run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return run
+}
+
+func (e *env) library(t *testing.T) (store.Library, []store.LibraryItem) {
+	t.Helper()
+	libs, err := e.tn.Libraries(context.Background())
+	if err != nil || len(libs) != 1 {
+		t.Fatalf("Libraries = %v, %v, want the one movie section", libs, err)
+	}
+	items, err := e.tn.LibraryItems(context.Background(), libs[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return libs[0], items
+}
+
+func live(items []store.LibraryItem) []store.LibraryItem {
+	return slices.DeleteFunc(slices.Clone(items), func(it store.LibraryItem) bool { return !it.DeletedAt.IsZero() })
+}
+
+func TestSyncReadsMoviesAndCollections(t *testing.T) {
+	e := setup(t)
+	run := e.sync(t)
+	if run.Status != store.JobSucceeded || run.ProgressDone != 125 || run.ProgressTotal != 125 {
+		t.Fatalf("sync run = %+v, want succeeded with 125/125", run)
+	}
+	lib, items := e.library(t)
+	if lib.SectionKey != "1" || lib.Title != "Movies" || lib.MediaType != "movie" || !lib.SyncedAt.Equal(t0) {
+		t.Errorf("library = %+v", lib)
+	}
+	if len(items) != 125 || len(live(items)) != 125 {
+		t.Fatalf("items = %d (%d live), want 125 live", len(items), len(live(items)))
+	}
+	i := slices.IndexFunc(items, func(it store.LibraryItem) bool { return it.RatingKey == "2000" })
+	if got := items[i]; got.Title != "The Silent Harbor" || got.Year != 1950 || got.PlexGUID != "plex://movie/fake-2000" ||
+		got.MediaType != "movie" || !slices.Equal(got.GUIDs, []string{"imdb://tt9002000", "tmdb://92000"}) ||
+		!slices.Equal(got.Directors, []string{"Ada Fixture"}) || !slices.Equal(got.Genres, []string{"Drama"}) ||
+		!slices.Equal(got.Cast, []string{"Fay Actor", "Ivo Support"}) {
+		t.Errorf("item 2000 = %+v", got)
+	}
+	cols, err := e.tn.PlexCollections(context.Background(), lib.ID)
+	if err != nil || len(cols) != 2 {
+		t.Fatalf("PlexCollections = %v, %v, want 2", cols, err)
+	}
+	if cols[1].Title != "Westerns" || !slices.Equal(cols[1].ItemRatingKeys, []string{"2004", "2012", "2020", "2028", "2036"}) {
+		t.Errorf("Westerns = %+v", cols[1])
+	}
+}
+
+func TestResyncSoftDeletesRemovedItems(t *testing.T) {
+	e := setup(t)
+	e.sync(t)
+
+	// Plex loses three movies, one of them in a collection, and the
+	// Westerns collection.
+	fx := e.fx
+	sec := fx.Sections[0]
+	gone := []string{"2000", "2001", "2124"}
+	sec.Movies = slices.DeleteFunc(slices.Clone(sec.Movies), func(m fakeplex.Movie) bool { return slices.Contains(gone, m.RatingKey) })
+	sec.Collections = slices.DeleteFunc(slices.Clone(sec.Collections), func(c fakeplex.Collection) bool { return c.Title == "Westerns" })
+	fx.Sections = append([]fakeplex.Section{sec}, fx.Sections[1:]...)
+	e.serve(t, fx)
+
+	if run := e.sync(t); run.Status != store.JobSucceeded || run.ProgressDone != 122 {
+		t.Fatalf("resync run = %+v, want succeeded with 122 read", run)
+	}
+	lib, items := e.library(t)
+	if len(items) != 125 || len(live(items)) != 122 {
+		t.Fatalf("items = %d (%d live), want 125 with 122 live", len(items), len(live(items)))
+	}
+	for _, it := range items {
+		if slices.Contains(gone, it.RatingKey) == it.DeletedAt.IsZero() {
+			t.Errorf("item %s deletedAt = %v", it.RatingKey, it.DeletedAt)
+		}
+	}
+	cols, _ := e.tn.PlexCollections(context.Background(), lib.ID)
+	if len(cols) != 1 || cols[0].Title != "Ada Fixture Retrospective" || !slices.Equal(cols[0].ItemRatingKeys, []string{"2005", "2120"}) {
+		t.Errorf("collections after resync = %+v, want the retrospective without the removed movie", cols)
+	}
+}
+
+func TestOneActiveSyncPerConnection(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	first, started, err := e.svc.StartSync(ctx, e.tn, e.conn.ID)
+	if err != nil || !started {
+		t.Fatalf("StartSync = %v, %v", started, err)
+	}
+	again, started, err := e.svc.StartSync(ctx, e.tn, e.conn.ID)
+	if err != nil || started || again.ID != first.ID {
+		t.Errorf("second StartSync = %s, %v, %v, want the queued run %s", again.ID, started, err, first.ID)
+	}
+	if n, _ := e.runner.Drain(ctx); n != 1 {
+		t.Errorf("Drain ran %d jobs, want 1", n)
+	}
+	if _, started, _ := e.svc.StartSync(ctx, e.tn, e.conn.ID); !started {
+		t.Error("StartSync after the sync finished did not queue a new one")
+	}
+
+	if _, _, err := e.svc.StartSync(ctx, e.tn, "no-such-connection"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("StartSync of an unknown connection = %v, want ErrNotFound", err)
+	}
+	other, err := e.st.CreateUser(ctx, store.NewUser{PlexUUID: "plex-b", Role: store.RoleMember})
+	if err != nil {
+		t.Fatal(err)
+	}
+	otn, _ := e.st.Tenant(ctx, other.ID)
+	if _, _, err := e.svc.StartSync(ctx, otn, e.conn.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("StartSync of another user's connection = %v, want ErrNotFound", err)
+	}
+}
+
+func TestSyncFailureKeepsTheCatalog(t *testing.T) {
+	e := setup(t)
+	e.sync(t)
+	fx := e.fx
+	sec := fx.Sections[0]
+	sec.Movies = sec.Movies[:10]
+	fx.Sections = []fakeplex.Section{sec}
+	fake := fakeplex.New(fx, fakeplex.Options{})
+	fake.Fail("GET /library/sections/{key}/collections", fakeplex.Unavailable)
+	srv := httptest.NewServer(fake)
+	t.Cleanup(srv.Close)
+	e.plexURL = srv.URL
+
+	if run := e.sync(t); run.Status != store.JobFailed {
+		t.Fatalf("sync run = %+v, want failed", run)
+	}
+	_, items := e.library(t)
+	if len(live(items)) != 125 {
+		t.Errorf("live items after a failed sync = %d, want all 125 kept", len(live(items)))
+	}
+}
