@@ -44,6 +44,17 @@ whose blockers are still open are skipped.
 - Protected paths (see `AGENTS.md`) always need Mike's review.
 - Agents never push to `main`, approve, or merge.
 
+## The AI review check
+
+- It runs on every push to a pull request that is not a draft. Commenting
+  `@claude review` runs it again on demand. A comment run posts findings but
+  does not update the check; push or re-run the check for that.
+- It passes only when the reviewer has no blocking finding.
+- A pull request that changes `.github/workflows/ai-review.yml` gets no AI
+  review. The check passes with a warning and Mike reviews it himself.
+- If the check fails with "newer on main", merge `main` into the branch. The
+  reviewer only runs from the workflow version that is on `main`.
+
 ## Branches and pull requests
 
 - `main` is always releasable. Squash merge only.
