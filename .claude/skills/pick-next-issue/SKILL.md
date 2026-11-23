@@ -8,7 +8,7 @@ description: Claim the next ready issue from the queue and implement it. Use whe
 All calls use `gh api` against `repos/SilmarilSoftware/mithrandir`.
 
 1. **Check the limit.** List open pull requests whose branch starts with
-   `claude/`. If two or more are open, end without doing anything.
+   `claude/`. If four or more are open, end without doing anything.
 2. **List the queue.** Get open issues labelled `ready`
    (`issues?labels=ready&state=open&per_page=100`). Ignore pull requests in
    the result. If the list is empty, end.
