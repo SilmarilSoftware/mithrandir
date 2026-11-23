@@ -22,9 +22,12 @@ permissions:
   issues: read
   id-token: write
 
+# One group per event type, so a comment on the pull request (including the
+# reviewer's own summary comment) never cancels a review started by a push.
+# Only a newer push cancels an in-progress push review.
 concurrency:
-  group: ai-review-${{ github.event.pull_request.number || github.event.issue.number }}
-  cancel-in-progress: true
+  group: ai-review-${{ github.event_name }}-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   ai-review:
