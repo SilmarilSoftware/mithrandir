@@ -318,3 +318,15 @@ func nonNil(b []byte) []byte {
 	}
 	return b
 }
+
+// ActiveJobRun returns this user's queued or running job of jobType with
+// payload, or ErrNotFound if there is none.
+func (t *Tenant) ActiveJobRun(ctx context.Context, jobType string, payload []byte) (JobRun, error) {
+	row, err := t.s.q.GetActiveTenantJobRun(ctx, db.GetActiveTenantJobRunParams{
+		UserID: nullString(t.userID), Type: jobType, Payload: nonNil(payload),
+	})
+	if err != nil {
+		return JobRun{}, notFound("active job run", err)
+	}
+	return jobRunFromRow(row), nil
+}

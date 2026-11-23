@@ -128,3 +128,59 @@ FROM plex_collection_items m
 JOIN library_items i ON i.id = m.item_id AND i.user_id = m.user_id
 WHERE i.library_id = @library_id AND m.user_id = @user_id
 ORDER BY m.collection_id, m.position;
+
+-- name: ListLibrarySummaries :many
+SELECT l.*,
+    (SELECT count(*) FROM library_items i
+     WHERE i.library_id = l.id AND i.user_id = l.user_id AND i.deleted_at IS NULL) AS item_count
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+WHERE l.user_id = @user_id
+ORDER BY l.title, l.id;
+
+-- name: GetLibrary :one
+SELECT l.*
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+WHERE l.id = @id AND l.user_id = @user_id;
+
+-- name: CountLiveLibraryItems :one
+SELECT count(*)
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NULL
+    AND instr(lower(i.title), lower(@query)) > 0;
+
+-- name: SearchLiveLibraryItems :many
+-- Live items whose title contains @query, ignoring ASCII case, by title.
+-- An empty query matches every item.
+SELECT i.*
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NULL
+    AND instr(lower(i.title), lower(@query)) > 0
+ORDER BY i.title, i.id
+LIMIT @lim OFFSET @off;
+
+-- name: GetLiveLibraryItem :one
+SELECT i.*
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE i.id = @id AND i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NULL;
+
+-- name: ListItemFacets :many
+SELECT kind, value FROM library_item_facets
+WHERE item_id = @item_id AND user_id = @user_id
+ORDER BY kind, position;
+
+-- name: ListItemGUIDs :many
+SELECT guid FROM library_item_guids
+WHERE item_id = @item_id AND user_id = @user_id
+ORDER BY guid;
+
+-- name: ListItemCollectionTitles :many
+SELECT c.title
+FROM plex_collection_items m
+JOIN plex_collections c ON c.id = m.collection_id AND c.user_id = m.user_id
+WHERE m.item_id = @item_id AND m.user_id = @user_id
+ORDER BY c.title, c.id;
