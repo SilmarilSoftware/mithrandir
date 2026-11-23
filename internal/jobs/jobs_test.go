@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
@@ -290,4 +291,46 @@ func TestRegisterTwicePanics(t *testing.T) {
 		}
 	}()
 	e.runner.Register("plex.sync", func(context.Context, *Job) error { return nil })
+}
+
+func TestEventsFollowRetriesAndFailures(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	broker := events.NewBroker()
+	e.runner.opts.Events = broker
+	sub := broker.Subscribe(e.tenant.UserID())
+	defer sub.Close()
+	e.runner.Register("plex.sync", func(context.Context, *Job) error { return errors.New("plex down") })
+
+	run := e.enqueue(t)
+	if _, err := e.st.EnqueueInstanceJob(ctx, "plex.sync", nil); err != nil {
+		t.Fatal(err)
+	}
+	e.drain(t)
+
+	// Three attempts: running, queued for retry, running, queued, running,
+	// failed. The instance job's attempts reach no one.
+	want := []struct {
+		status   string
+		attempts int
+	}{{"running", 1}, {"queued", 1}, {"running", 2}, {"queued", 2}, {"running", 3}, {"failed", 3}}
+	for i, w := range want {
+		select {
+		case ev := <-sub.Events():
+			got := ev.(events.Job)
+			if got.ID != run.ID || got.Status != w.status || got.Attempts != w.attempts {
+				t.Fatalf("event %d = %+v, want %s attempt %d of %s", i, got, w.status, w.attempts, run.ID)
+			}
+			if i > 0 && got.Error != "plex down" {
+				t.Errorf("event %d error = %q, want plex down", i, got.Error)
+			}
+		default:
+			t.Fatalf("event %d missing, want %s", i, w.status)
+		}
+	}
+	select {
+	case ev := <-sub.Events():
+		t.Fatalf("unexpected extra event %+v", ev)
+	default:
+	}
 }

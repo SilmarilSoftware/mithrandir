@@ -17,8 +17,10 @@ import (
 	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
+	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
 	"github.com/SilmarilSoftware/mithrandir/internal/config"
 	"github.com/SilmarilSoftware/mithrandir/internal/demo"
+	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/httpapi"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
@@ -31,7 +33,8 @@ type Options struct {
 	Clock  func() time.Time
 	NewID  func() string
 	Logger *slog.Logger
-	// Random supplies secret bytes. Nil means crypto/rand.Reader.
+	// Random supplies tokens, nonces and the demo deployment key. Nil means
+	// crypto/rand.Reader.
 	Random io.Reader
 	// Listener, if set, is used instead of listening on the configured address.
 	Listener net.Listener
@@ -70,12 +73,29 @@ func (o *Options) defaults() {
 	}
 }
 
+// newSealer uses the configured deployment key. Demo mode may run without
+// one; it then seals under a random key that lasts until the process exits.
+func newSealer(cfg config.Config, random io.Reader) (*seal.Sealer, error) {
+	if cfg.DeploymentKey != "" {
+		return seal.ParseKey(cfg.DeploymentKey.Reveal(), random)
+	}
+	if !cfg.Demo {
+		return nil, errors.New("deployment_key is required unless demo mode is on")
+	}
+	key := make([]byte, seal.KeySize)
+	defer clear(key)
+	if _, err := io.ReadFull(random, key); err != nil {
+		return nil, fmt.Errorf("demo deployment key: %w", err)
+	}
+	return seal.New(key, random)
+}
+
 // startJobs requeues jobs a previous process left running, then runs the
 // queue in the background until ctx is done or the returned function is
 // called. That function stops the runner and waits for it, so the database
 // is not closed under a running job, whichever way Run returns.
-func startJobs(ctx context.Context, st *store.Store, log *slog.Logger) (func(), error) {
-	runner := jobs.New(st, jobs.Options{Logger: log})
+func startJobs(ctx context.Context, st *store.Store, broker *events.Broker, log *slog.Logger) (func(), error) {
+	runner := jobs.New(st, jobs.Options{Logger: log, Events: broker})
 	if _, err := runner.Recover(context.WithoutCancel(ctx)); err != nil {
 		return nil, err
 	}
@@ -136,6 +156,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 			return err
 		}
 	}
+	broker := events.NewBroker()
 	var migrated atomic.Bool
 	pending, err := st.HasPendingMigrations(startCtx)
 	if err != nil {
@@ -145,11 +166,16 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		log.Warn("database has pending migrations and migrate_on_start is off; /readyz will report 503")
 	} else {
 		migrated.Store(true)
-		stopJobs, err := startJobs(ctx, st, log)
+		stopJobs, err := startJobs(ctx, st, broker, log)
 		if err != nil {
 			return err
 		}
 		defer stopJobs()
+	}
+
+	sealer, err := newSealer(cfg, opts.Random)
+	if err != nil {
+		return err
 	}
 
 	setup := &auth.Setup{Store: st, Clock: opts.Clock, Random: opts.Random}
@@ -163,7 +189,12 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		NewID:  opts.NewID,
 		Logger: log,
 		Web:    web.Handler(web.Dist()),
-		Setup:  setup,
+		Sessions: &auth.Sessions{
+			Store: st, Sealer: sealer, Clock: opts.Clock, NewID: opts.NewID, Random: opts.Random,
+		},
+		PublicOrigin: auth.Origin(cfg.Server.PublicURL),
+		Events:       broker,
+		Setup:        setup,
 	})
 
 	ln := opts.Listener
@@ -188,6 +219,9 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		}
 	}
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
+	// Shutdown does not cancel requests in flight; closing the broker ends
+	// the open event streams so draining does not wait on browser tabs.
+	srv.RegisterOnShutdown(broker.Close)
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
 	log.Info("serving", "addr", info.Addr)

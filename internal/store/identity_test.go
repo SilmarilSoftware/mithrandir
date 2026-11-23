@@ -145,6 +145,45 @@ func TestSessions(t *testing.T) {
 	}
 }
 
+func TestTouchSession(t *testing.T) {
+	t.Parallel()
+	s, now := openIdentity(t)
+	ctx := context.Background()
+	_, tn := mustUser(t, s, "plex-a", RoleMember)
+	_, other := mustUser(t, s, "plex-b", RoleMember)
+
+	sess, err := tn.CreateSession(ctx, NewSession{ID: "chosen-id", TokenHash: hash("tok"), CSRFSealed: []byte("c"), IdleExpiresAt: t0.Add(time.Hour), AbsoluteExpiresAt: t0.Add(2 * time.Hour)})
+	if err != nil || sess.ID != "chosen-id" || !sess.LastSeenAt.Equal(t0) {
+		t.Fatalf("CreateSession with an ID = %+v, %v", sess, err)
+	}
+
+	*now = t0.Add(30 * time.Minute)
+	if err := tn.TouchSession(ctx, sess.ID, now.Add(time.Hour)); err != nil {
+		t.Fatalf("TouchSession: %v", err)
+	}
+	got, _ := tn.Session(ctx, sess.ID)
+	if !got.LastSeenAt.Equal(*now) || !got.IdleExpiresAt.Equal(t0.Add(90*time.Minute)) {
+		t.Errorf("after touch = %+v, want last seen %v and idle expiry %v", got, *now, t0.Add(90*time.Minute))
+	}
+
+	if err := tn.TouchSession(ctx, sess.ID, t0.Add(5*time.Hour)); err != nil {
+		t.Fatalf("TouchSession past the absolute expiry: %v", err)
+	}
+	if got, _ := tn.Session(ctx, sess.ID); !got.IdleExpiresAt.Equal(got.AbsoluteExpiresAt) {
+		t.Errorf("idle expiry %v not capped at absolute %v", got.IdleExpiresAt, got.AbsoluteExpiresAt)
+	}
+
+	if err := other.TouchSession(ctx, sess.ID, t0.Add(time.Hour)); !errors.Is(err, ErrNotFound) {
+		t.Errorf("TouchSession on another user's session err = %v, want ErrNotFound", err)
+	}
+	if err := tn.RevokeSession(ctx, sess.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := tn.TouchSession(ctx, sess.ID, t0.Add(time.Hour)); !errors.Is(err, ErrNotFound) {
+		t.Errorf("TouchSession on a revoked session err = %v, want ErrNotFound", err)
+	}
+}
+
 func TestPlexCredential(t *testing.T) {
 	t.Parallel()
 	s, _ := openIdentity(t)

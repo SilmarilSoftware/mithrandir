@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
@@ -27,15 +28,16 @@ type Job struct {
 	// Attempt counts from 1.
 	Attempt int
 
-	st *store.Store
+	r *Runner
 }
 
 // Progress records how far the job has got, such as items synced out of
 // total. It also tells the queue the job is still alive.
 func (j *Job) Progress(ctx context.Context, done, total int64) error {
-	if err := j.st.ReportJobProgress(ctx, j.ID, done, total); err != nil {
+	if err := j.r.st.ReportJobProgress(ctx, j.ID, done, total); err != nil {
 		return fmt.Errorf("job %s progress: %w", j.ID, err)
 	}
+	j.r.publish(ctx, j.ID)
 	return nil
 }
 
@@ -67,6 +69,9 @@ type Options struct {
 	Backoff func(attempt int) time.Duration
 	// PollInterval is how often Run looks for ready jobs when idle. Default 1s.
 	PollInterval time.Duration
+	// Events, if set, receives the run's state each time a user's job
+	// starts, reports progress, is retried or finishes.
+	Events *events.Broker
 }
 
 // Runner runs jobs from the store's queue.
@@ -184,40 +189,65 @@ func (r *Runner) RunNext(ctx context.Context) (bool, error) {
 	switch {
 	case h == nil:
 		log.Error("no handler for job type")
-		return true, r.finish(wctx, run.ID, "no handler registered for job type "+run.Type)
+		return true, r.finish(wctx, run, "no handler registered for job type "+run.Type)
 	case run.Attempts > r.opts.MaxAttempts:
 		// Only reachable when a job keeps being cut off by restarts.
-		return true, r.finish(wctx, run.ID, fmt.Sprintf("gave up after %d attempts: %s", run.Attempts-1, run.Error))
+		return true, r.finish(wctx, run, fmt.Sprintf("gave up after %d attempts: %s", run.Attempts-1, run.Error))
 	}
 
-	job := &Job{ID: run.ID, Type: run.Type, UserID: run.UserID, Payload: run.Payload, Attempt: run.Attempts, st: r.st}
+	r.publishRun(run)
+	job := &Job{ID: run.ID, Type: run.Type, UserID: run.UserID, Payload: run.Payload, Attempt: run.Attempts, r: r}
 	herr := call(ctx, h, job)
 	var perm permanentError
 	switch {
 	case herr == nil:
 		log.Info("job succeeded")
-		return true, r.finish(wctx, run.ID, "")
+		return true, r.finish(wctx, run, "")
 	case ctx.Err() != nil:
 		log.Info("job interrupted by shutdown; it will be recovered on next start")
 		return true, ctx.Err()
 	case errors.As(herr, &perm) || run.Attempts >= r.opts.MaxAttempts:
 		log.Error("job failed", "err", herr)
-		return true, r.finish(wctx, run.ID, herr.Error())
+		return true, r.finish(wctx, run, herr.Error())
 	default:
 		delay := r.opts.Backoff(run.Attempts)
 		log.Warn("job attempt failed; retrying", "err", herr, "delay", delay)
 		if err := r.st.RetryJob(wctx, run.ID, herr.Error(), delay); err != nil {
 			return true, fmt.Errorf("retry job %s: %w", run.ID, err)
 		}
+		r.publish(wctx, run.ID)
 		return true, nil
 	}
 }
 
-func (r *Runner) finish(ctx context.Context, id, failure string) error {
-	if err := r.st.FinishJob(ctx, id, failure); err != nil {
-		return fmt.Errorf("finish job %s: %w", id, err)
+func (r *Runner) finish(ctx context.Context, run store.JobRun, failure string) error {
+	if err := r.st.FinishJob(ctx, run.ID, failure); err != nil {
+		return fmt.Errorf("finish job %s: %w", run.ID, err)
 	}
+	r.publish(ctx, run.ID)
 	return nil
+}
+
+// publish sends the run's current state to its owner's event streams. An
+// instance job, or a runner with no Events, publishes nothing. A failed
+// read only costs a live update, so it is logged, not returned.
+func (r *Runner) publish(ctx context.Context, id string) {
+	if r.opts.Events == nil {
+		return
+	}
+	run, err := r.st.JobRunByID(ctx, id)
+	if err != nil {
+		r.opts.Logger.Warn("read job run for event", "job_id", id, "err", err)
+		return
+	}
+	r.publishRun(run)
+}
+
+func (r *Runner) publishRun(run store.JobRun) {
+	r.opts.Events.Publish(run.UserID, events.Job{
+		ID: run.ID, Type: run.Type, Status: string(run.Status), Attempts: run.Attempts,
+		ProgressDone: run.ProgressDone, ProgressTotal: run.ProgressTotal, Error: run.Error,
+	})
 }
 
 // call runs h, turning a panic into an error so one bad job cannot stop the

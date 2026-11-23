@@ -36,6 +36,8 @@ func serveSetup(t *testing.T) (*httptest.Server, *auth.Setup, *time.Time) {
 		NewID:  func() string { return "req" },
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Setup:  setup,
+		// The check is an unsafe method, so it passes the same-origin check.
+		PublicOrigin: testOrigin,
 	}))
 	t.Cleanup(srv.Close)
 	return srv, setup, &now
@@ -44,7 +46,13 @@ func serveSetup(t *testing.T) (*httptest.Server, *auth.Setup, *time.Time) {
 func checkSetup(t *testing.T, srv *httptest.Server, capability string) (int, map[string]any) {
 	t.Helper()
 	b, _ := json.Marshal(map[string]string{"capability": capability})
-	resp, err := http.Post(srv.URL+"/api/v1/setup/check", "application/json", bytes.NewReader(b))
+	r, err := http.NewRequest(http.MethodPost, srv.URL+"/api/v1/setup/check", bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Origin", testOrigin)
+	resp, err := http.DefaultClient.Do(r)
 	if err != nil {
 		t.Fatal(err)
 	}

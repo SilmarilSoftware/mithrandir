@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -169,6 +170,18 @@ func TestDemoModeStartsTheFakesAndIsReady(t *testing.T) {
 	}
 }
 
+func TestSignedInRoutesNeedASession(t *testing.T) {
+	cfg := testConfig(t, true)
+	cfg.DeploymentKey = config.Secret(base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	base, stop := start(t, cfg)
+	if got := status(t, base+"/api/v1/auth/session"); got != http.StatusUnauthorized {
+		t.Errorf("GET /api/v1/auth/session signed out = %d, want 401", got)
+	}
+	if err := stop(); err != nil {
+		t.Errorf("Run = %v", err)
+	}
+}
+
 func TestStartupRecoversInterruptedJobs(t *testing.T) {
 	cfg := testConfig(t, true)
 	ctx := context.Background()
@@ -242,7 +255,13 @@ func checkSetupLink(t *testing.T, base, link string) int {
 		t.Fatalf("setup link %q has no capability in its fragment", link)
 	}
 	body, _ := json.Marshal(map[string]string{"capability": capability})
-	resp, err := client.Post(base+"/api/v1/setup/check", "application/json", bytes.NewReader(body))
+	r, err := http.NewRequest(http.MethodPost, base+"/api/v1/setup/check", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Origin", "https://mithrandir.example.com")
+	resp, err := client.Do(r)
 	if err != nil {
 		t.Fatal(err)
 	}

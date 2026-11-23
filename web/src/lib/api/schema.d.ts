@@ -4,6 +4,60 @@
  */
 
 export interface paths {
+	'/api/v1/auth/logout': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** End the current session and clear its cookie */
+		post: operations['logout'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/auth/session': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The signed-in user and the session's CSRF token */
+		get: operations['getSession'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/events': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Live events for the signed-in user, such as job progress
+		 * @description A Server-Sent Events stream. It starts with a ready event; a job event follows each time one of the user's jobs starts, reports progress, is retried or finishes. The stream holds no history, so after reconnecting the client reloads job state from the API.
+		 */
+		get: operations['streamEvents'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/setup/check': {
 		parameters: {
 			query?: never;
@@ -159,6 +213,62 @@ export interface components {
 			 */
 			status: string;
 		};
+		Job: {
+			/**
+			 * Format: int64
+			 * @description Attempts started so far
+			 */
+			attempts: number;
+			/** @description Why the last attempt failed */
+			error?: string;
+			/** @description Job run ID */
+			id: string;
+			/**
+			 * Format: int64
+			 * @description Units of work done
+			 */
+			progressDone: number;
+			/**
+			 * Format: int64
+			 * @description Units of work in total, or 0 when unknown
+			 */
+			progressTotal: number;
+			/**
+			 * @description Where the job is in its life
+			 * @enum {string}
+			 */
+			status: 'queued' | 'running' | 'succeeded' | 'failed';
+			/**
+			 * @description Job type
+			 * @example plex.sync
+			 */
+			type: string;
+		};
+		ReadyEvent: Record<string, never>;
+		SessionOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/SessionOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description Send as the X-CSRF-Token header on every POST, PUT, PATCH and DELETE */
+			csrfToken: string;
+			user: components['schemas']['SessionUser'];
+		};
+		SessionUser: {
+			/** @description Name to show */
+			displayName: string;
+			/** @description Mithrandir user ID */
+			id: string;
+			/**
+			 * @description Role in Mithrandir
+			 * @enum {string}
+			 */
+			role: 'admin' | 'member';
+			/** @description Plex username */
+			username: string;
+		};
 		VersionOutputBody: {
 			/**
 			 * Format: uri
@@ -186,6 +296,153 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+	logout: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description No Content */
+			204: {
+				headers: {
+					'Set-Cookie'?: string;
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	getSession: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['SessionOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	streamEvents: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'text/event-stream': (
+						| {
+								data: components['schemas']['Job'];
+								/**
+								 * @description The event name.
+								 * @constant
+								 */
+								event: 'job';
+								/** @description The event ID. */
+								id?: number | string;
+								/** @description The retry time in milliseconds. */
+								retry?: number;
+						  }
+						| {
+								data: components['schemas']['ReadyEvent'];
+								/**
+								 * @description The event name.
+								 * @constant
+								 */
+								event: 'ready';
+								/** @description The event ID. */
+								id?: number | string;
+								/** @description The retry time in milliseconds. */
+								retry?: number;
+						  }
+					)[];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
 	checkSetupLink: {
 		parameters: {
 			query?: never;

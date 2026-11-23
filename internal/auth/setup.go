@@ -1,4 +1,3 @@
-// Package auth signs people in and keeps them signed in.
 package auth
 
 import (
