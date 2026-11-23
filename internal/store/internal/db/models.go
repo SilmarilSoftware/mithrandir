@@ -40,6 +40,17 @@ type AuthSession struct {
 	CreatedAt         int64
 }
 
+type Goqite struct {
+	ID       string
+	Created  string
+	Updated  string
+	Queue    string
+	Body     []byte
+	Timeout  string
+	Received int64
+	Priority int64
+}
+
 type Invitation struct {
 	ID              string
 	CapabilityHash  []byte
@@ -51,6 +62,23 @@ type Invitation struct {
 	ConsumedAt      sql.NullInt64
 	RevokedAt       sql.NullInt64
 	CreatedAt       int64
+}
+
+type JobRun struct {
+	ID            string
+	UserID        sql.NullString
+	Type          string
+	Status        string
+	MessageID     string
+	Payload       []byte
+	Attempts      int64
+	ProgressDone  int64
+	ProgressTotal int64
+	Error         string
+	CreatedAt     int64
+	UpdatedAt     int64
+	StartedAt     sql.NullInt64
+	FinishedAt    sql.NullInt64
 }
 
 type PlexCredential struct {

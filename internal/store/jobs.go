@@ -1,0 +1,280 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"maragu.dev/goqite"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
+)
+
+// JobStatus is where a job run is in its life.
+type JobStatus string
+
+// Job statuses. queued and running are live; succeeded and failed are final.
+const (
+	JobQueued    JobStatus = "queued"
+	JobRunning   JobStatus = "running"
+	JobSucceeded JobStatus = "succeeded"
+	JobFailed    JobStatus = "failed"
+)
+
+const (
+	jobQueueName = "jobs"
+	// JobVisibility is how long a received job stays hidden from other
+	// receivers. Progress reports extend it, so a job that reports progress
+	// more often than this is never delivered twice.
+	JobVisibility = 5 * time.Minute
+	// The runner counts attempts in job_runs; goqite's own receive limit only
+	// stops a message that something keeps receiving and never finishes.
+	jobMaxReceive = 100
+)
+
+// JobRun is one background job and its recorded history. UserID is empty for
+// an instance job no user owns.
+type JobRun struct {
+	ID, UserID, Type      string
+	Status                JobStatus
+	Payload               []byte
+	Attempts              int
+	ProgressDone          int64
+	ProgressTotal         int64
+	Error                 string
+	CreatedAt, UpdatedAt  time.Time
+	StartedAt, FinishedAt time.Time // zero until set
+}
+
+func newJobQueue(sqlDB *sql.DB) *goqite.Queue {
+	return goqite.New(goqite.NewOpts{
+		DB: sqlDB, Name: jobQueueName, MaxReceive: jobMaxReceive, Timeout: JobVisibility,
+	})
+}
+
+// EnqueueJob records a queued job owned by this user and puts it on the queue,
+// in one transaction.
+func (t *Tenant) EnqueueJob(ctx context.Context, jobType string, payload []byte) (JobRun, error) {
+	return t.s.enqueueJob(ctx, jobType, func(q *db.Queries, id, messageID string) error {
+		n, err := q.CreateTenantJobRun(ctx, db.CreateTenantJobRunParams{
+			ID: id, Type: jobType, MessageID: messageID, Payload: nonNil(payload), Now: t.s.nowMillis(), UserID: t.userID,
+		})
+		return rowsOrNotFound("create job run", n, err)
+	})
+}
+
+// EnqueueInstanceJob records a queued job that no user owns, such as a
+// scheduled sweep, and puts it on the queue.
+func (s *Store) EnqueueInstanceJob(ctx context.Context, jobType string, payload []byte) (JobRun, error) {
+	return s.enqueueJob(ctx, jobType, func(q *db.Queries, id, messageID string) error {
+		err := q.CreateInstanceJobRun(ctx, db.CreateInstanceJobRunParams{
+			ID: id, Type: jobType, MessageID: messageID, Payload: nonNil(payload), Now: s.nowMillis(),
+		})
+		if err != nil {
+			return fmt.Errorf("create job run: %w", err)
+		}
+		return nil
+	})
+}
+
+func (s *Store) enqueueJob(ctx context.Context, jobType string, insert func(q *db.Queries, id, messageID string) error) (JobRun, error) {
+	if jobType == "" {
+		return JobRun{}, errors.New("enqueue job: empty type")
+	}
+	id := s.newID()
+	err := s.inTx(ctx, func(tx *sql.Tx, q *db.Queries) error {
+		msgID, err := s.queue.SendAndGetIDTx(ctx, tx, goqite.Message{Body: []byte(id)})
+		if err != nil {
+			return fmt.Errorf("enqueue job: %w", err)
+		}
+		return insert(q, id, string(msgID))
+	})
+	if err != nil {
+		return JobRun{}, err
+	}
+	return s.jobRun(ctx, id)
+}
+
+// JobRun returns one of this user's job runs.
+func (t *Tenant) JobRun(ctx context.Context, id string) (JobRun, error) {
+	row, err := t.s.q.GetTenantJobRun(ctx, db.GetTenantJobRunParams{ID: id, UserID: nullString(t.userID)})
+	if err != nil {
+		return JobRun{}, notFound("job run", err)
+	}
+	return jobRunFromRow(row), nil
+}
+
+// JobRuns returns this user's most recent job runs, newest first.
+func (t *Tenant) JobRuns(ctx context.Context, limit int) ([]JobRun, error) {
+	rows, err := t.s.q.ListTenantJobRuns(ctx, db.ListTenantJobRunsParams{UserID: nullString(t.userID), Lim: int64(limit)})
+	if err != nil {
+		return nil, fmt.Errorf("list job runs: %w", err)
+	}
+	runs := make([]JobRun, 0, len(rows))
+	for _, r := range rows {
+		runs = append(runs, jobRunFromRow(r))
+	}
+	return runs, nil
+}
+
+// The methods below are for the job runner in internal/jobs, which works on
+// runs of every owner by ID. Nothing on a request path calls them.
+
+// ReceiveJob takes the next job off the queue, marks its run running and
+// counts the attempt. ok is false when no job is ready.
+func (s *Store) ReceiveJob(ctx context.Context) (run JobRun, ok bool, err error) {
+	for {
+		msg, err := s.queue.Receive(ctx)
+		if err != nil {
+			return JobRun{}, false, fmt.Errorf("receive job: %w", err)
+		}
+		if msg == nil {
+			return JobRun{}, false, nil
+		}
+		row, err := s.q.StartJobRun(ctx, db.StartJobRunParams{
+			StartedAt: sql.NullInt64{Int64: s.nowMillis(), Valid: true}, ID: string(msg.Body),
+		})
+		if errors.Is(err, sql.ErrNoRows) {
+			// The run is gone or already final: drop the stray message.
+			if err := s.queue.Delete(ctx, msg.ID); err != nil {
+				return JobRun{}, false, fmt.Errorf("drop job message: %w", err)
+			}
+			continue
+		}
+		if err != nil {
+			return JobRun{}, false, fmt.Errorf("start job run: %w", err)
+		}
+		return jobRunFromRow(row), true, nil
+	}
+}
+
+// ReportJobProgress records a running job's progress and keeps it hidden
+// from other receivers for another JobVisibility.
+func (s *Store) ReportJobProgress(ctx context.Context, id string, done, total int64) error {
+	if done < 0 || total < 0 {
+		return fmt.Errorf("report job progress: negative progress %d/%d", done, total)
+	}
+	return s.inTx(ctx, func(tx *sql.Tx, q *db.Queries) error {
+		msgID, err := q.UpdateJobRunProgress(ctx, db.UpdateJobRunProgressParams{Done: done, Total: total, Now: s.nowMillis(), ID: id})
+		if err != nil {
+			return notFound("report job progress", err)
+		}
+		if err := s.queue.ExtendTx(ctx, tx, goqite.ID(msgID), JobVisibility); err != nil {
+			return fmt.Errorf("extend job: %w", err)
+		}
+		return nil
+	})
+}
+
+// FinishJob marks a run succeeded, or failed with the given error when
+// failure is not empty, and removes its message from the queue.
+func (s *Store) FinishJob(ctx context.Context, id, failure string) error {
+	status := JobSucceeded
+	if failure != "" {
+		status = JobFailed
+	}
+	return s.inTx(ctx, func(tx *sql.Tx, q *db.Queries) error {
+		msgID, err := q.FinishJobRun(ctx, db.FinishJobRunParams{
+			Status: string(status), Error: failure, FinishedAt: sql.NullInt64{Int64: s.nowMillis(), Valid: true}, ID: id,
+		})
+		if err != nil {
+			return notFound("finish job run", err)
+		}
+		if err := s.queue.DeleteTx(ctx, tx, goqite.ID(msgID)); err != nil {
+			return fmt.Errorf("delete job message: %w", err)
+		}
+		return nil
+	})
+}
+
+// RetryJob puts a running job back in the queue after delay, keeping the
+// error from the attempt that failed.
+func (s *Store) RetryJob(ctx context.Context, id, failure string, delay time.Duration) error {
+	return s.inTx(ctx, func(tx *sql.Tx, q *db.Queries) error {
+		return s.requeue(ctx, tx, q, id, failure, delay)
+	})
+}
+
+// RecoverJobs puts every job left running by a previous process back in the
+// queue, ready at once, and returns how many it found. Call it at startup,
+// before the runner starts.
+func (s *Store) RecoverJobs(ctx context.Context) (int, error) {
+	var n int
+	err := s.inTx(ctx, func(tx *sql.Tx, q *db.Queries) error {
+		rows, err := q.ListRunningJobRuns(ctx)
+		if err != nil {
+			return fmt.Errorf("list running jobs: %w", err)
+		}
+		for _, r := range rows {
+			if err := s.requeue(ctx, tx, q, r.ID, "interrupted by a restart", 0); err != nil {
+				return err
+			}
+		}
+		n = len(rows)
+		return nil
+	})
+	return n, err
+}
+
+func (s *Store) requeue(ctx context.Context, tx *sql.Tx, q *db.Queries, id, failure string, delay time.Duration) error {
+	msgID, err := q.RequeueJobRun(ctx, db.RequeueJobRunParams{Error: failure, Now: s.nowMillis(), ID: id})
+	if err != nil {
+		return notFound("requeue job run", err)
+	}
+	if err := s.queue.ExtendTx(ctx, tx, goqite.ID(msgID), delay); err != nil {
+		return fmt.Errorf("requeue job message: %w", err)
+	}
+	return nil
+}
+
+// JobRunByID returns any job run, whatever its owner. It is for the runner
+// and tests, never for a request.
+func (s *Store) JobRunByID(ctx context.Context, id string) (JobRun, error) { return s.jobRun(ctx, id) }
+
+func (s *Store) jobRun(ctx context.Context, id string) (JobRun, error) {
+	row, err := s.q.GetJobRun(ctx, id)
+	if err != nil {
+		return JobRun{}, notFound("job run", err)
+	}
+	return jobRunFromRow(row), nil
+}
+
+// inTx runs fn in one transaction, committing when it returns nil.
+func (s *Store) inTx(ctx context.Context, fn func(tx *sql.Tx, q *db.Queries) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+	if err := fn(tx, s.q.WithTx(tx)); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit: %w", err)
+	}
+	return nil
+}
+
+func jobRunFromRow(r db.JobRun) JobRun {
+	run := JobRun{
+		ID: r.ID, UserID: r.UserID.String, Type: r.Type, Status: JobStatus(r.Status), Payload: r.Payload,
+		Attempts: int(r.Attempts), ProgressDone: r.ProgressDone, ProgressTotal: r.ProgressTotal, Error: r.Error,
+		CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
+	}
+	if r.StartedAt.Valid {
+		run.StartedAt = fromMillis(r.StartedAt.Int64)
+	}
+	if r.FinishedAt.Valid {
+		run.FinishedAt = fromMillis(r.FinishedAt.Int64)
+	}
+	return run
+}
+
+func nonNil(b []byte) []byte {
+	if b == nil {
+		return []byte{}
+	}
+	return b
+}
