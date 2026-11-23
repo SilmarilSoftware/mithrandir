@@ -268,8 +268,9 @@ YAML file with environment overrides, as in the POC. Required: the public URL an
 | `database.migrate_on_start` | `MITHRANDIR_DATABASE_MIGRATE_ON_START` | `true` |
 | `deployment_key` | `MITHRANDIR_DEPLOYMENT_KEY` | none; required unless demo mode |
 | `demo` | `MITHRANDIR_DEMO` | `false` |
+| `testing.allow_loopback_plex` | `MITHRANDIR_TESTING_ALLOW_LOOPBACK_PLEX` | `false`; honored only with `MITHRANDIR_TEST_MODE=1` |
 
-Each environment variable is `MITHRANDIR_` plus the YAML path in upper case with dots as underscores; an empty variable leaves the setting alone. Startup fails, naming every bad field, on an unknown YAML key, a value that does not parse, a public URL that is not an HTTPS origin (plain HTTP only on loopback), a trusted proxy that is not an IP or CIDR, or a deployment key that is not base64 of 32 bytes. The deployment key is redacted wherever it is printed, logged or encoded, and never appears in error text.
+Demo mode (`--demo` or `demo: true`) starts in-process fakeplex and fakellm on loopback, needs no config file, accepts loopback Plex endpoints, and uses a temporary database unless `database.path` is set to something other than the default. Each environment variable is `MITHRANDIR_` plus the YAML path in upper case with dots as underscores; an empty variable leaves the setting alone. Startup fails, naming every bad field, on an unknown YAML key, a value that does not parse, a public URL that is not an HTTPS origin (plain HTTP only on loopback), a trusted proxy that is not an IP or CIDR, or a deployment key that is not base64 of 32 bytes. The deployment key is redacted wherever it is printed, logged or encoded, and never appears in error text.
 
 ## Jobs, API and frontend
 

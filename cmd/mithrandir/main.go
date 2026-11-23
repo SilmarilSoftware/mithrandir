@@ -29,6 +29,7 @@ func run(ctx context.Context, args []string, lookupEnv func(string) (string, boo
 	flags := flag.NewFlagSet("mithrandir", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	showVersion := flags.Bool("version", false, "print the version and exit")
+	demoMode := flags.Bool("demo", false, "run against bundled fake Plex and model servers; needs no config")
 	configPath := flags.String("config", "mithrandir.yaml", "config file; a missing file means defaults plus MITHRANDIR_* variables")
 	if err := flags.Parse(args); err != nil {
 		return 2
@@ -39,6 +40,15 @@ func run(ctx context.Context, args []string, lookupEnv func(string) (string, boo
 		return 0
 	}
 
+	if *demoMode {
+		next := lookupEnv
+		lookupEnv = func(k string) (string, bool) {
+			if k == "MITHRANDIR_DEMO" {
+				return "true", true
+			}
+			return next(k)
+		}
+	}
 	cfg, err := config.Load(*configPath, lookupEnv)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "mithrandir: invalid configuration:\n%v\n", err)

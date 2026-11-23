@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -40,7 +41,7 @@ func start(t *testing.T, cfg config.Config) (string, func() error) {
 			NewID:    func() string { return "id" },
 			Logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
 			Listener: ln,
-			OnServe:  func() { close(serving) },
+			OnServe:  func(Info) { close(serving) },
 		})
 	}()
 	select {
@@ -104,5 +105,55 @@ func TestNotReadyWhileMigrationsArePending(t *testing.T) {
 	}
 	if got := status(t, base+"/readyz"); got != http.StatusServiceUnavailable {
 		t.Errorf("GET /readyz = %d, want 503 with migrate-on-start off and an empty database", got)
+	}
+}
+
+func TestDemoModeStartsTheFakesAndIsReady(t *testing.T) {
+	t.Chdir(t.TempDir()) // the default database path must not be created
+	cfg := config.Defaults()
+	cfg.Demo = true
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	serving := make(chan Info, 1)
+	done := make(chan error, 1)
+	go func() {
+		done <- Run(ctx, cfg, Options{
+			Logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
+			Listener: ln,
+			OnServe:  func(info Info) { serving <- info },
+		})
+	}()
+	var info Info
+	select {
+	case info = <-serving:
+	case err := <-done:
+		cancel()
+		t.Fatalf("Run returned before serving: %v", err)
+	}
+
+	base := "http://" + ln.Addr().String()
+	if got := status(t, base+"/readyz"); got != http.StatusOK {
+		t.Errorf("GET /readyz in demo mode = %d, want 200", got)
+	}
+	if info.PlexURL == "" || info.ModelURL == "" {
+		t.Fatalf("Info = %+v, want the fake URLs", info)
+	}
+	if got := status(t, info.PlexURL+"/identity"); got != http.StatusOK {
+		t.Errorf("fake Plex /identity = %d", got)
+	}
+	if got := status(t, info.ModelURL+"/v1/models"); got != http.StatusOK {
+		t.Errorf("fake model server /v1/models = %d", got)
+	}
+
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if _, err := os.Stat(cfg.Database.Path); !os.IsNotExist(err) {
+		t.Errorf("demo mode created %s; want a temporary database", cfg.Database.Path)
 	}
 }

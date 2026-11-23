@@ -10,10 +10,13 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/config"
+	"github.com/SilmarilSoftware/mithrandir/internal/demo"
 	"github.com/SilmarilSoftware/mithrandir/internal/httpapi"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
@@ -29,7 +32,15 @@ type Options struct {
 	// ShutdownTimeout bounds draining in-flight requests. Zero means 10s.
 	ShutdownTimeout time.Duration
 	// OnServe, if set, is called once the server accepts connections.
-	OnServe func()
+	OnServe func(Info)
+}
+
+// Info describes the running app.
+type Info struct {
+	Addr string
+	// PlexURL and ModelURL are the in-process fakes in demo mode, else "".
+	PlexURL  string
+	ModelURL string
 }
 
 func (o *Options) defaults() {
@@ -63,6 +74,25 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	// Startup runs to completion even if a signal arrives, so a migration is
 	// never cut off halfway; shutdown starts once the server is up.
 	startCtx := context.WithoutCancel(ctx)
+
+	var info Info
+	if cfg.Demo {
+		fakes, err := demo.Start(startCtx)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = fakes.Close() }()
+		info.PlexURL, info.ModelURL = fakes.PlexURL, fakes.ModelURL
+		if cfg.Database.Path == config.Defaults().Database.Path {
+			dir, err := os.MkdirTemp("", "mithrandir-demo-")
+			if err != nil {
+				return fmt.Errorf("demo database: %w", err)
+			}
+			defer func() { _ = os.RemoveAll(dir) }()
+			cfg.Database.Path = filepath.Join(dir, "mithrandir.db")
+		}
+		log.Info("demo mode", "plex_url", info.PlexURL, "model_url", info.ModelURL, "database", cfg.Database.Path)
+	}
 
 	st, err := store.Open(startCtx, cfg.Database.Path, store.Options{Clock: opts.Clock})
 	if err != nil {
@@ -110,9 +140,10 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
-	log.Info("serving", "addr", ln.Addr().String())
+	info.Addr = ln.Addr().String()
+	log.Info("serving", "addr", info.Addr)
 	if opts.OnServe != nil {
-		opts.OnServe()
+		opts.OnServe(info)
 	}
 
 	select {
