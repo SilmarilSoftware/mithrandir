@@ -5,7 +5,9 @@
 
 FROM --platform=$BUILDPLATFORM node:26-alpine AS web
 WORKDIR /src/web
-RUN corepack enable
+# Node 25+ no longer bundles corepack, so install it before enabling it.
+# corepack then reads the pnpm version from package.json's packageManager.
+RUN npm install -g corepack@0.36.0 && corepack enable
 COPY web/package.json web/pnpm-lock.yaml web/.npmrc ./
 RUN pnpm install --frozen-lockfile
 COPY web/ ./
