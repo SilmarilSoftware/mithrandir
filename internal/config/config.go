@@ -1,0 +1,198 @@
+// Package config loads Mithrandir's settings from a YAML file with
+// environment overrides and validates them before anything starts.
+//
+// Every setting has an environment variable named after its YAML path:
+// MITHRANDIR_ followed by the path in upper case with dots as underscores,
+// so server.public_url becomes MITHRANDIR_SERVER_PUBLIC_URL. An empty
+// variable leaves the setting alone.
+package config
+
+import (
+	"bytes"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
+)
+
+// Config is the validated configuration.
+type Config struct {
+	Server   Server   `yaml:"server"`
+	Database Database `yaml:"database"`
+	// DeploymentKey seals secrets at rest. It is base64 of 32 bytes.
+	DeploymentKey Secret `yaml:"deployment_key"`
+	// Demo runs the app against the bundled fakes. It needs no public URL
+	// or deployment key.
+	Demo bool `yaml:"demo"`
+}
+
+// Server holds the HTTP listener settings.
+type Server struct {
+	Address string `yaml:"address"`
+	// PublicURL is the browser-visible origin, used for Plex callbacks.
+	PublicURL string `yaml:"public_url"`
+	// TrustedProxies are IPs or CIDRs of reverse proxies whose forwarding
+	// headers are believed.
+	TrustedProxies []string `yaml:"trusted_proxies"`
+}
+
+// Database holds the SQLite settings.
+type Database struct {
+	Path           string `yaml:"path"`
+	MigrateOnStart bool   `yaml:"migrate_on_start"`
+}
+
+// Defaults returns the configuration before the file and environment apply.
+func Defaults() Config {
+	return Config{
+		Server:   Server{Address: ":8080", TrustedProxies: []string{}},
+		Database: Database{Path: "data/mithrandir.db", MigrateOnStart: true},
+	}
+}
+
+// Load reads the YAML file at path, applies environment overrides through
+// lookupEnv (os.LookupEnv in production), and validates the result. An empty
+// path or a missing file means defaults plus environment only.
+func Load(path string, lookupEnv func(string) (string, bool)) (Config, error) {
+	cfg := Defaults()
+	if err := readFile(path, &cfg); err != nil {
+		return Config{}, err
+	}
+	if err := applyEnv(&cfg, lookupEnv); err != nil {
+		return Config{}, err
+	}
+	if cfg.Server.TrustedProxies == nil {
+		cfg.Server.TrustedProxies = []string{}
+	}
+	if err := cfg.validate(); err != nil {
+		return Config{}, err
+	}
+	return cfg, nil
+}
+
+func readFile(path string, cfg *Config) error {
+	if path == "" {
+		return nil
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read config: %w", err)
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(cfg); err != nil && !errors.Is(err, io.EOF) {
+		return fmt.Errorf("parse config %s: %w", path, err)
+	}
+	return nil
+}
+
+func applyEnv(cfg *Config, lookupEnv func(string) (string, bool)) error {
+	get := func(name string) (string, bool) {
+		v, ok := lookupEnv(name)
+		return v, ok && v != ""
+	}
+	str := func(dst *string, name string) {
+		if v, ok := get(name); ok {
+			*dst = v
+		}
+	}
+	var errs []error
+	boolean := func(dst *bool, name string) {
+		v, ok := get(name)
+		if !ok {
+			return
+		}
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %q is not true or false", name, v))
+			return
+		}
+		*dst = b
+	}
+
+	str(&cfg.Server.Address, "MITHRANDIR_SERVER_ADDRESS")
+	str(&cfg.Server.PublicURL, "MITHRANDIR_SERVER_PUBLIC_URL")
+	if v, ok := get("MITHRANDIR_SERVER_TRUSTED_PROXIES"); ok {
+		parts := strings.Split(v, ",")
+		for i := range parts {
+			parts[i] = strings.TrimSpace(parts[i])
+		}
+		cfg.Server.TrustedProxies = parts
+	}
+	str(&cfg.Database.Path, "MITHRANDIR_DATABASE_PATH")
+	boolean(&cfg.Database.MigrateOnStart, "MITHRANDIR_DATABASE_MIGRATE_ON_START")
+	if v, ok := get("MITHRANDIR_DEPLOYMENT_KEY"); ok {
+		cfg.DeploymentKey = Secret(v)
+	}
+	boolean(&cfg.Demo, "MITHRANDIR_DEMO")
+	return errors.Join(errs...)
+}
+
+func (c Config) validate() error {
+	var errs []error
+	if strings.TrimSpace(c.Server.Address) == "" {
+		errs = append(errs, errors.New("server.address (MITHRANDIR_SERVER_ADDRESS) must not be empty"))
+	}
+	if strings.TrimSpace(c.Server.PublicURL) == "" {
+		if !c.Demo {
+			errs = append(errs, errors.New("server.public_url (MITHRANDIR_SERVER_PUBLIC_URL) is required unless demo mode is on"))
+		}
+	} else if err := validatePublicURL(c.Server.PublicURL); err != nil {
+		errs = append(errs, fmt.Errorf("server.public_url: %w", err))
+	}
+	for _, p := range c.Server.TrustedProxies {
+		if net.ParseIP(p) != nil {
+			continue
+		}
+		if _, _, err := net.ParseCIDR(p); err != nil {
+			errs = append(errs, fmt.Errorf("server.trusted_proxies: %q is not an IP address or CIDR", p))
+		}
+	}
+	if strings.TrimSpace(c.Database.Path) == "" {
+		errs = append(errs, errors.New("database.path (MITHRANDIR_DATABASE_PATH) must not be empty"))
+	}
+	if c.DeploymentKey == "" {
+		if !c.Demo {
+			errs = append(errs, errors.New("deployment_key (MITHRANDIR_DEPLOYMENT_KEY) is required unless demo mode is on; generate one with `openssl rand -base64 32`"))
+		}
+	} else if !validKey(c.DeploymentKey) {
+		// Never include the value: this text reaches logs and the terminal.
+		errs = append(errs, errors.New("deployment_key (MITHRANDIR_DEPLOYMENT_KEY) must be standard base64 of exactly 32 bytes"))
+	}
+	return errors.Join(errs...)
+}
+
+func validatePublicURL(raw string) error {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Scheme == "" || u.Host == "" || u.Opaque != "" {
+		return errors.New("must be an absolute origin such as https://mithrandir.example.com")
+	}
+	if u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+		return errors.New("must be an origin only, with no credentials, path, query or fragment")
+	}
+	host := u.Hostname()
+	loopback := strings.EqualFold(host, "localhost")
+	if ip := net.ParseIP(host); ip != nil {
+		loopback = ip.IsLoopback()
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if allowed := scheme == "https" || (loopback && scheme == "http"); !allowed {
+		return errors.New("must use HTTPS, except plain HTTP on loopback for development")
+	}
+	return nil
+}
+
+func validKey(s Secret) bool {
+	b, err := base64.StdEncoding.DecodeString(strings.TrimSpace(s.Reveal()))
+	return err == nil && len(b) == 32
+}

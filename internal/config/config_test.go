@@ -1,0 +1,366 @@
+package config
+
+import (
+	"encoding/base64"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// testKey is a valid deployment key: base64 of 32 bytes.
+var testKey = base64.StdEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef"))
+
+func envMap(m map[string]string) func(string) (string, bool) {
+	return func(k string) (string, bool) {
+		v, ok := m[k]
+		return v, ok
+	}
+}
+
+func writeFile(t *testing.T, body string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "mithrandir.yaml")
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestLoad(t *testing.T) {
+	required := map[string]string{
+		"MITHRANDIR_SERVER_PUBLIC_URL": "https://mithrandir.example.com",
+		"MITHRANDIR_DEPLOYMENT_KEY":    testKey,
+	}
+	with := func(extra map[string]string) map[string]string {
+		m := map[string]string{}
+		for k, v := range required {
+			m[k] = v
+		}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return m
+	}
+
+	tests := []struct {
+		name string
+		file string // YAML body; empty means no file
+		env  map[string]string
+		want Config
+	}{
+		{
+			name: "defaults",
+			env:  required,
+			want: Config{
+				Server: Server{
+					Address:        ":8080",
+					PublicURL:      "https://mithrandir.example.com",
+					TrustedProxies: []string{},
+				},
+				Database:      Database{Path: "data/mithrandir.db", MigrateOnStart: true},
+				DeploymentKey: Secret(testKey),
+			},
+		},
+		{
+			name: "file values",
+			file: `
+server:
+  address: "127.0.0.1:9000"
+  public_url: "https://plex.example.org"
+  trusted_proxies: ["10.0.0.1", "192.168.0.0/16"]
+database:
+  path: "/config/mithrandir.db"
+  migrate_on_start: false
+deployment_key: "` + testKey + `"
+demo: true
+`,
+			want: Config{
+				Server: Server{
+					Address:        "127.0.0.1:9000",
+					PublicURL:      "https://plex.example.org",
+					TrustedProxies: []string{"10.0.0.1", "192.168.0.0/16"},
+				},
+				Database:      Database{Path: "/config/mithrandir.db", MigrateOnStart: false},
+				DeploymentKey: Secret(testKey),
+				Demo:          true,
+			},
+		},
+		{
+			name: "environment overrides file",
+			file: `
+server:
+  address: ":1111"
+  public_url: "https://from-file.example.com"
+  trusted_proxies: ["10.0.0.1"]
+database:
+  path: "file.db"
+  migrate_on_start: true
+deployment_key: "` + testKey + `"
+`,
+			env: map[string]string{
+				"MITHRANDIR_SERVER_ADDRESS":             ":2222",
+				"MITHRANDIR_SERVER_PUBLIC_URL":          "https://from-env.example.com",
+				"MITHRANDIR_SERVER_TRUSTED_PROXIES":     "172.16.0.0/12, 10.0.0.2",
+				"MITHRANDIR_DATABASE_PATH":              "env.db",
+				"MITHRANDIR_DATABASE_MIGRATE_ON_START":  "false",
+				"MITHRANDIR_DEMO":                       "true",
+				"MITHRANDIR_UNRELATED_SETTING_IS_FINE":  "x",
+				"MITHRANDIR_DEPLOYMENT_KEY_IS_NOT_THIS": "x",
+			},
+			want: Config{
+				Server: Server{
+					Address:        ":2222",
+					PublicURL:      "https://from-env.example.com",
+					TrustedProxies: []string{"172.16.0.0/12", "10.0.0.2"},
+				},
+				Database:      Database{Path: "env.db", MigrateOnStart: false},
+				DeploymentKey: Secret(testKey),
+				Demo:          true,
+			},
+		},
+		{
+			name: "empty environment value leaves the setting alone",
+			env:  with(map[string]string{"MITHRANDIR_SERVER_ADDRESS": ""}),
+			want: Config{
+				Server: Server{
+					Address:        ":8080",
+					PublicURL:      "https://mithrandir.example.com",
+					TrustedProxies: []string{},
+				},
+				Database:      Database{Path: "data/mithrandir.db", MigrateOnStart: true},
+				DeploymentKey: Secret(testKey),
+			},
+		},
+		{
+			name: "demo mode needs no public URL or deployment key",
+			env:  map[string]string{"MITHRANDIR_DEMO": "1"},
+			want: Config{
+				Server:   Server{Address: ":8080", TrustedProxies: []string{}},
+				Database: Database{Path: "data/mithrandir.db", MigrateOnStart: true},
+				Demo:     true,
+			},
+		},
+		{
+			name: "loopback public URL may use plain HTTP",
+			env:  with(map[string]string{"MITHRANDIR_SERVER_PUBLIC_URL": "http://127.0.0.1:8080"}),
+			want: Config{
+				Server: Server{
+					Address:        ":8080",
+					PublicURL:      "http://127.0.0.1:8080",
+					TrustedProxies: []string{},
+				},
+				Database:      Database{Path: "data/mithrandir.db", MigrateOnStart: true},
+				DeploymentKey: Secret(testKey),
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := ""
+			if tt.file != "" {
+				path = writeFile(t, tt.file)
+			}
+			got, err := Load(path, envMap(tt.env))
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("Load =\n%+v\nwant\n%+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestLoadMissingFileUsesDefaultsAndEnvironment(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "absent.yaml")
+	_, err := Load(path, envMap(map[string]string{
+		"MITHRANDIR_SERVER_PUBLIC_URL": "https://mithrandir.example.com",
+		"MITHRANDIR_DEPLOYMENT_KEY":    testKey,
+	}))
+	if err != nil {
+		t.Fatalf("Load with a missing file: %v", err)
+	}
+}
+
+func TestLoadValidationFailures(t *testing.T) {
+	// A key-shaped secret that must never be echoed back.
+	wrongLengthKey := base64.StdEncoding.EncodeToString([]byte("too-short-secret-value"))
+	const notBase64 = "not base64 at all: s3cr3t!"
+
+	tests := []struct {
+		name     string
+		file     string
+		env      map[string]string
+		wantErr  []string // each must appear in the error text
+		noSecret string   // must not appear in the error text
+	}{
+		{
+			name:    "missing public URL",
+			env:     map[string]string{"MITHRANDIR_DEPLOYMENT_KEY": testKey},
+			wantErr: []string{"server.public_url", "MITHRANDIR_SERVER_PUBLIC_URL"},
+		},
+		{
+			name:     "missing deployment key",
+			env:      map[string]string{"MITHRANDIR_SERVER_PUBLIC_URL": "https://m.example.com"},
+			wantErr:  []string{"deployment_key", "MITHRANDIR_DEPLOYMENT_KEY"},
+			noSecret: testKey,
+		},
+		{
+			name:    "missing both reports both",
+			wantErr: []string{"server.public_url", "deployment_key"},
+		},
+		{
+			name: "deployment key is not base64",
+			env: map[string]string{
+				"MITHRANDIR_SERVER_PUBLIC_URL": "https://m.example.com",
+				"MITHRANDIR_DEPLOYMENT_KEY":    notBase64,
+			},
+			wantErr:  []string{"deployment_key", "32 bytes"},
+			noSecret: notBase64,
+		},
+		{
+			name: "deployment key has the wrong length",
+			env: map[string]string{
+				"MITHRANDIR_SERVER_PUBLIC_URL": "https://m.example.com",
+				"MITHRANDIR_DEPLOYMENT_KEY":    wrongLengthKey,
+			},
+			wantErr:  []string{"deployment_key", "32 bytes"},
+			noSecret: wrongLengthKey,
+		},
+		{
+			name: "demo mode still checks a deployment key that is set",
+			env: map[string]string{
+				"MITHRANDIR_DEMO":           "true",
+				"MITHRANDIR_DEPLOYMENT_KEY": wrongLengthKey,
+			},
+			wantErr:  []string{"deployment_key"},
+			noSecret: wrongLengthKey,
+		},
+		{
+			name: "public URL is not HTTPS",
+			env: map[string]string{
+				"MITHRANDIR_SERVER_PUBLIC_URL": "http://mithrandir.example.com",
+				"MITHRANDIR_DEPLOYMENT_KEY":    testKey,
+			},
+			wantErr: []string{"server.public_url", "HTTPS"},
+		},
+		{
+			name: "public URL has a path",
+			env: map[string]string{
+				"MITHRANDIR_SERVER_PUBLIC_URL": "https://m.example.com/mithrandir",
+				"MITHRANDIR_DEPLOYMENT_KEY":    testKey,
+			},
+			wantErr: []string{"server.public_url", "origin"},
+		},
+		{
+			name: "public URL is relative",
+			env: map[string]string{
+				"MITHRANDIR_SERVER_PUBLIC_URL": "m.example.com",
+				"MITHRANDIR_DEPLOYMENT_KEY":    testKey,
+			},
+			wantErr: []string{"server.public_url", "origin"},
+		},
+		{
+			name: "trusted proxy is not an IP or CIDR",
+			env: map[string]string{
+				"MITHRANDIR_SERVER_PUBLIC_URL":      "https://m.example.com",
+				"MITHRANDIR_DEPLOYMENT_KEY":         testKey,
+				"MITHRANDIR_SERVER_TRUSTED_PROXIES": "10.0.0.1,proxy.local",
+			},
+			wantErr: []string{"server.trusted_proxies", "proxy.local"},
+		},
+		{
+			name:    "empty listener address",
+			file:    "server:\n  address: \"\"\n",
+			env:     map[string]string{"MITHRANDIR_DEMO": "true"},
+			wantErr: []string{"server.address"},
+		},
+		{
+			name:    "empty database path",
+			file:    "database:\n  path: \"\"\n",
+			env:     map[string]string{"MITHRANDIR_DEMO": "true"},
+			wantErr: []string{"database.path"},
+		},
+		{
+			name:    "bad boolean in environment",
+			env:     map[string]string{"MITHRANDIR_DEMO": "sometimes"},
+			wantErr: []string{"MITHRANDIR_DEMO", "sometimes"},
+		},
+		{
+			name:    "unknown key in file",
+			file:    "server:\n  listen: \":9000\"\n",
+			env:     map[string]string{"MITHRANDIR_DEMO": "true"},
+			wantErr: []string{"listen"},
+		},
+		{
+			name:    "malformed YAML",
+			file:    "server: [unclosed\n",
+			env:     map[string]string{"MITHRANDIR_DEMO": "true"},
+			wantErr: []string{"parse"},
+		},
+		{
+			name: "YAML error does not echo the deployment key",
+			file: "deployment_key: [\"" + notBase64 + "\"]\n",
+			env: map[string]string{
+				"MITHRANDIR_DEMO": "true",
+			},
+			wantErr:  []string{"parse"},
+			noSecret: notBase64,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := ""
+			if tt.file != "" {
+				path = writeFile(t, tt.file)
+			}
+			_, err := Load(path, envMap(tt.env))
+			if err == nil {
+				t.Fatal("Load succeeded, want an error")
+			}
+			for _, want := range tt.wantErr {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q does not mention %q", err, want)
+				}
+			}
+			if tt.noSecret != "" && strings.Contains(err.Error(), tt.noSecret) {
+				t.Errorf("error leaks the deployment key: %q", err)
+			}
+		})
+	}
+}
+
+func TestSecretIsRedacted(t *testing.T) {
+	const raw = "super-secret-deployment-key"
+	s := Secret(raw)
+	cfg := Config{DeploymentKey: s}
+
+	outputs := map[string]string{
+		"%v":       fmt.Sprintf("%v", s),
+		"%s":       fmt.Sprintf("%s", s),
+		"%q":       fmt.Sprintf("%q", s),
+		"%x":       fmt.Sprintf("%x", s),
+		"%#v":      fmt.Sprintf("%#v", s),
+		"%+v cfg":  fmt.Sprintf("%+v", cfg),
+		"%#v cfg":  fmt.Sprintf("%#v", cfg),
+		"String()": s.String(),
+	}
+	var logged strings.Builder
+	logger := slog.New(slog.NewJSONHandler(&logged, nil))
+	logger.Info("loaded", "key", s, "config", cfg)
+	outputs["slog"] = logged.String()
+
+	hexRaw := fmt.Sprintf("%x", raw)
+	for name, out := range outputs {
+		if strings.Contains(out, raw) || strings.Contains(out, hexRaw) {
+			t.Errorf("%s leaks the secret: %s", name, out)
+		}
+	}
+	if s.Reveal() != raw {
+		t.Errorf("Reveal() = %q, want the raw value", s.Reveal())
+	}
+}
