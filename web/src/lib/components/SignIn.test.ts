@@ -40,6 +40,23 @@ describe('SignIn', () => {
 		expect(seen.filter((r) => r.url.endsWith('/poll'))).toHaveLength(2);
 	});
 
+	it('opens a demo sign-in page given as a path on this site', async () => {
+		const popup = fakePopup();
+		stubApi({
+			'POST /api/v1/auth/plex/start': {
+				status: 201,
+				body: { authUrl: '/demo/plex/auth#?code=abc', expiresAt: '2026-11-23T20:00:00Z' }
+			},
+			'POST /api/v1/auth/plex/poll': { status: 200, body: { status: 'signedIn', returnTo: '/' } }
+		});
+		render(SignIn, { kind: 'login', pollMs: 0 });
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Sign in with Plex' }));
+
+		await waitFor(() => expect(goto).toHaveBeenCalled());
+		expect(popup.location.href).toBe(`${window.location.origin}/demo/plex/auth#?code=abc`);
+	});
+
 	it('claims a setup link with its capability', async () => {
 		fakePopup();
 		const seen = stubApi({

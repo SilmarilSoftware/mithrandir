@@ -31,11 +31,14 @@ type Fakes struct {
 	PlexURL string
 	// ModelURL is an OpenAI-compatible base URL.
 	ModelURL string
+	// PlexAuth is fake Plex's sign-in page, where the person picks a demo
+	// account to approve a PIN with. The app serves it on its own origin,
+	// since the fakes listen on loopback.
+	PlexAuth http.Handler
 	servers  []*http.Server
 }
 
-// Start serves fakeplex (PINs sign in on first poll) and fakellm on
-// loopback ports chosen by the OS.
+// Start serves fakeplex and fakellm on loopback ports chosen by the OS.
 func Start(_ context.Context) (*Fakes, error) {
 	fx, err := fakeplex.Load(bytes.NewReader(plexJSON))
 	if err != nil {
@@ -45,8 +48,9 @@ func Start(_ context.Context) (*Fakes, error) {
 	if err != nil {
 		return nil, fmt.Errorf("demo model script: %w", err)
 	}
-	f := &Fakes{}
-	if f.PlexURL, err = f.serve(fakeplex.New(fx, fakeplex.Options{AutoAuthorize: true})); err != nil {
+	plex := fakeplex.New(fx, fakeplex.Options{})
+	f := &Fakes{PlexAuth: plex.AuthPage()}
+	if f.PlexURL, err = f.serve(plex); err != nil {
 		return nil, err
 	}
 	if f.ModelURL, err = f.serve(fakellm.New(script)); err != nil {

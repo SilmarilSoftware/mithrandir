@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -324,11 +325,17 @@ func TestStartupIssuesSetupLinkUntilAUserExists(t *testing.T) {
 func postJSON(t *testing.T, url string, body any, cookies ...*http.Cookie) (int, []*http.Cookie) {
 	t.Helper()
 	b, _ := json.Marshal(body)
-	r, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(b))
+	return post(t, url, "application/json", b, nil, cookies...)
+}
+
+// post sends a same-origin POST and decodes a JSON answer into out, if set.
+func post(t *testing.T, url, contentType string, body []byte, out any, cookies ...*http.Cookie) (int, []*http.Cookie) {
+	t.Helper()
+	r, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Content-Type", contentType)
 	r.Header.Set("Origin", "https://mithrandir.example.com")
 	for _, c := range cookies {
 		r.AddCookie(c)
@@ -337,7 +344,12 @@ func postJSON(t *testing.T, url string, body any, cookies ...*http.Cookie) (int,
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
+	if out != nil {
+		if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+			t.Fatalf("decode %s: %v", url, err)
+		}
+	}
 	return resp.StatusCode, resp.Cookies()
 }
 
@@ -349,11 +361,25 @@ func TestDemoSignInClaimsTheSetupLink(t *testing.T) {
 	base := "http://" + info.Addr
 	_, capability, _ := strings.Cut(info.SetupLink, "#")
 
-	code, cookies := postJSON(t, base+"/api/v1/auth/plex/start", map[string]string{"kind": "setup", "capability": capability})
+	var started struct {
+		AuthURL string `json:"authUrl"`
+	}
+	b, _ := json.Marshal(map[string]string{"kind": "setup", "capability": capability})
+	code, cookies := post(t, base+"/api/v1/auth/plex/start", "application/json", b, &started)
 	if code != http.StatusCreated || len(cookies) != 1 {
 		t.Fatalf("start = %d with cookies %v, want 201 and the sign-in cookie", code, cookies)
 	}
-	// The demo plex.tv approves every PIN on its first poll.
+	// The person approves the PIN on the demo's fake Plex page, served by
+	// the app itself, as the demo owner.
+	page, fragment, _ := strings.Cut(started.AuthURL, "#?")
+	q, _ := url.ParseQuery(fragment)
+	if page != "/demo/plex/auth" || q.Get("code") == "" {
+		t.Fatalf("authUrl = %q, want the demo sign-in page with a code", started.AuthURL)
+	}
+	form := url.Values{"code": {q.Get("code")}, "account": {"fake-user-0001"}}
+	if code, _ := post(t, base+page, "application/x-www-form-urlencoded", []byte(form.Encode()), nil); code != http.StatusOK {
+		t.Fatalf("approve on the demo sign-in page = %d, want 200", code)
+	}
 	code, cookies = postJSON(t, base+"/api/v1/auth/plex/poll", struct{}{}, cookies[0])
 	if code != http.StatusOK {
 		t.Fatalf("poll = %d, want 200", code)

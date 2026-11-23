@@ -156,11 +156,13 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	startCtx := context.WithoutCancel(ctx)
 
 	var info Info
+	var demoFakes *demo.Fakes
 	if cfg.Demo {
 		fakes, err := demo.Start(startCtx)
 		if err != nil {
 			return err
 		}
+		demoFakes = fakes
 		defer func() { _ = fakes.Close() }()
 		info.PlexURL, info.ModelURL = fakes.PlexURL, fakes.ModelURL
 		if cfg.Database.Path == config.Defaults().Database.Path {
@@ -212,6 +214,9 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	if err != nil {
 		return err
 	}
+	if demoFakes != nil {
+		signIn.AuthURL = httpapi.DemoPlexAuthPath
+	}
 	// Demo mode's fake Plex listens on loopback, which the guard otherwise
 	// refuses.
 	pmsHTTP := plex.NewGuardedHTTPClient(&plex.Guard{AllowLoopback: cfg.Demo})
@@ -248,6 +253,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		Clock:        opts.Clock,
 		Random:       opts.Random,
 		Catalog:      cat,
+		DemoPlexAuth: demoPlexAuth(demoFakes),
 	})
 
 	ln := opts.Listener
@@ -294,4 +300,11 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		return fmt.Errorf("shutdown: %w", err)
 	}
 	return nil
+}
+
+func demoPlexAuth(f *demo.Fakes) http.Handler {
+	if f == nil {
+		return nil
+	}
+	return f.PlexAuth
 }

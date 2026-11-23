@@ -17,6 +17,9 @@ type Fixture struct {
 	// SharedServers are listed in resources as not owned. Each answers
 	// /identity under /servers/{machineIdentifier}; they serve no library.
 	SharedServers []Server `json:"sharedServers,omitempty"`
+	// Members are other plex.tv accounts the owner shares Server with. They
+	// sign in with their own token and see Server as not owned.
+	Members []User `json:"members,omitempty"`
 }
 
 // User is the plex.tv account.
@@ -104,6 +107,11 @@ func Load(r io.Reader) (Fixture, error) {
 	for i, sh := range fx.SharedServers {
 		if sh.MachineIdentifier == "" || sh.AccessToken == "" || sh.Owned {
 			errs = append(errs, fmt.Errorf("sharedServers[%d] needs a machineIdentifier and an accessToken, and is not owned", i))
+		}
+	}
+	for i, m := range fx.Members {
+		if m.AuthToken == "" || m.AuthToken == fx.User.AuthToken {
+			errs = append(errs, fmt.Errorf("members[%d] needs its own authToken", i))
 		}
 	}
 	if err := errors.Join(errs...); err != nil {

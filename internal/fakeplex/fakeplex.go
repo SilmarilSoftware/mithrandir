@@ -5,6 +5,7 @@
 package fakeplex
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -66,8 +67,9 @@ type Fake struct {
 }
 
 type pin struct {
-	code       string
-	authorized bool
+	code string
+	// token is the account token of whoever approved the PIN, or "".
+	token string
 }
 
 // New returns a Fake serving fx.
@@ -86,6 +88,9 @@ func New(fx Fixture, opts Options) *Fake {
 		"GET /library/sections/{key}/collections": f.collections,
 		"GET /library/metadata/{id}":              f.item,
 		"GET /library/collections/{id}/children":  f.collectionItems,
+
+		"GET /auth":  f.authPage,
+		"POST /auth": f.approve,
 	}
 	for pattern, h := range routes {
 		f.mux.Handle(pattern, f.wrap(pattern, h))
@@ -115,8 +120,8 @@ func (f *Fake) Writes() []Request {
 	return append([]Request(nil), f.writes...)
 }
 
-// AuthorizePIN marks a PIN as signed in, as if the user approved it on
-// plex.tv.
+// AuthorizePIN marks a PIN as signed in by the owner, as if they approved it
+// on plex.tv.
 func (f *Fake) AuthorizePIN(id int64) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -124,8 +129,21 @@ func (f *Fake) AuthorizePIN(id int64) error {
 	if !ok {
 		return fmt.Errorf("fakeplex: no PIN %d", id)
 	}
-	p.authorized = true
+	p.token = f.fx.User.AuthToken
 	return nil
+}
+
+// account returns the owner or member whose account token this is.
+func (f *Fake) account(token string) (User, bool) {
+	if token != "" && token == f.fx.User.AuthToken {
+		return f.fx.User, true
+	}
+	for _, m := range f.fx.Members {
+		if token == m.AuthToken {
+			return m, true
+		}
+	}
+	return User{}, false
 }
 
 func (f *Fake) wrap(pattern string, h http.HandlerFunc) http.Handler {
@@ -161,6 +179,8 @@ func (f *Fake) failing(pattern string, failure Failure) bool {
 
 func (f *Fake) record(pattern string, r *http.Request) {
 	body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	// The handler may read the body too.
+	r.Body = io.NopCloser(bytes.NewReader(body))
 	req := Request{Route: pattern, Method: r.Method, Path: r.URL.Path, Query: r.URL.Query(), Body: string(body)}
 	f.mu.Lock()
 	f.writes = append(f.writes, req)
@@ -192,14 +212,14 @@ func (f *Fake) getPIN(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	f.mu.Lock()
 	p, ok := f.pins[id]
-	if ok && f.opts.AutoAuthorize {
-		p.authorized = true
+	if ok && f.opts.AutoAuthorize && p.token == "" {
+		p.token = f.fx.User.AuthToken
 	}
 	var resp pinJSON
 	if ok {
 		resp = pinJSON{ID: id, Code: p.code, ExpiresIn: 1800}
-		if p.authorized {
-			token := f.fx.User.AuthToken
+		if p.token != "" {
+			token := p.token
 			resp.AuthToken = &token
 		}
 	}
@@ -212,14 +232,18 @@ func (f *Fake) getPIN(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *Fake) user(w http.ResponseWriter, r *http.Request) {
-	if !f.token(w, r, f.fx.User.AuthToken) {
+	u, ok := f.account(requestToken(r))
+	if !ok {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
-	writeJSON(w, http.StatusOK, f.fx.User)
+	writeJSON(w, http.StatusOK, u)
 }
 
 func (f *Fake) resources(w http.ResponseWriter, r *http.Request) {
-	if !f.token(w, r, f.fx.User.AuthToken) {
+	u, ok := f.account(requestToken(r))
+	if !ok {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
 	// Every connection points back at this fake, which also serves the PMS.
@@ -230,6 +254,13 @@ func (f *Fake) resources(w http.ResponseWriter, r *http.Request) {
 	root := scheme + "://" + r.Host
 	conn := func(uri string, local, relay bool) map[string]any {
 		return map[string]any{"protocol": scheme, "address": r.Host, "uri": uri, "local": local, "relay": relay}
+	}
+	if u.AuthToken != f.fx.User.AuthToken {
+		// A member sees only the owner's server, shared with them.
+		shared := f.fx.Server
+		shared.Owned = false
+		writeJSON(w, http.StatusOK, []map[string]any{resource(shared, conn(root, true, false))})
+		return
 	}
 	out := []map[string]any{resource(f.fx.Server, conn(root, true, false))}
 	for _, s := range f.fx.SharedServers {
@@ -288,15 +319,18 @@ func (f *Fake) sections(w http.ResponseWriter, r *http.Request) {
 
 // token checks X-Plex-Token (header or query) and answers 401 on mismatch.
 func (f *Fake) token(w http.ResponseWriter, r *http.Request, want string) bool {
-	got := r.Header.Get("X-Plex-Token")
-	if got == "" {
-		got = r.URL.Query().Get("X-Plex-Token")
-	}
-	if got != want {
+	if requestToken(r) != want {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return false
 	}
 	return true
+}
+
+func requestToken(r *http.Request) string {
+	if got := r.Header.Get("X-Plex-Token"); got != "" {
+		return got
+	}
+	return r.URL.Query().Get("X-Plex-Token")
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

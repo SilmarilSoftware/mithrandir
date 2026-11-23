@@ -235,5 +235,14 @@
         }
       ]
     }
+  ],
+  "members": [
+    {
+      "id": 1002,
+      "uuid": "fake-user-0002",
+      "username": "demo-friend",
+      "title": "Demo Friend",
+      "authToken": "fake-friend-token"
+    }
   ]
 }

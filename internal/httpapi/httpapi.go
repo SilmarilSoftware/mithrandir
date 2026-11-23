@@ -55,7 +55,13 @@ type Deps struct {
 	Random io.Reader
 	// Catalog syncs connected servers' libraries.
 	Catalog *catalog.Service
+	// DemoPlexAuth, in demo mode only, is the fake Plex sign-in page, served
+	// at DemoPlexAuthPath. Nil serves nothing there.
+	DemoPlexAuth http.Handler
 }
+
+// DemoPlexAuthPath is where demo mode serves the fake Plex sign-in page.
+const DemoPlexAuthPath = "/demo/plex/auth"
 
 // groups are the Huma APIs for each chi route group. They share one OpenAPI
 // document.
@@ -104,6 +110,9 @@ func build(d Deps) (*chi.Mux, *groups) {
 
 	if d.Web != nil {
 		r.NotFound(d.Web.ServeHTTP)
+	}
+	if d.DemoPlexAuth != nil {
+		r.Handle(DemoPlexAuthPath, d.DemoPlexAuth)
 	}
 
 	cfg := huma.DefaultConfig("Mithrandir API", version.Version)
