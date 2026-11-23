@@ -259,6 +259,18 @@ The POC's security core was its strongest part and carries over as designed:
 
 YAML file with environment overrides, as in the POC. Required: the public URL and the deployment key. Kept settings: listener address, public URL, trusted proxies, database path (`/config/mithrandir.db` in Docker), migrate on start. New: sync interval, metrics and OTLP settings, demo mode, and a test-only setting that allows fake Plex endpoints on loopback, honored only when `MITHRANDIR_TEST_MODE=1` is also set. Model providers move from config into the admin UI, with an optional bootstrap provider from config so a fresh install can start categorizing without opening settings.
 
+| YAML key | Environment variable | Default |
+| --- | --- | --- |
+| `server.address` | `MITHRANDIR_SERVER_ADDRESS` | `:8080` |
+| `server.public_url` | `MITHRANDIR_SERVER_PUBLIC_URL` | none; required unless demo mode |
+| `server.trusted_proxies` | `MITHRANDIR_SERVER_TRUSTED_PROXIES` (comma-separated) | empty |
+| `database.path` | `MITHRANDIR_DATABASE_PATH` | `data/mithrandir.db` |
+| `database.migrate_on_start` | `MITHRANDIR_DATABASE_MIGRATE_ON_START` | `true` |
+| `deployment_key` | `MITHRANDIR_DEPLOYMENT_KEY` | none; required unless demo mode |
+| `demo` | `MITHRANDIR_DEMO` | `false` |
+
+Each environment variable is `MITHRANDIR_` plus the YAML path in upper case with dots as underscores; an empty variable leaves the setting alone. Startup fails, naming every bad field, on an unknown YAML key, a value that does not parse, a public URL that is not an HTTPS origin (plain HTTP only on loopback), a trusted proxy that is not an IP or CIDR, or a deployment key that is not base64 of 32 bytes. The deployment key is redacted wherever it is printed, logged or encoded, and never appears in error text.
+
 ## Jobs, API and frontend
 
 ### Background jobs and streaming
