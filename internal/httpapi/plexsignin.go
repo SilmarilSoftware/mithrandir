@@ -1,0 +1,111 @@
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/auth"
+)
+
+type startSignInInput struct {
+	Body struct {
+		Kind       string `json:"kind" enum:"login,setup,member" doc:"login for an existing user, setup to claim the setup link, member to claim an invitation"`
+		Capability string `json:"capability,omitempty" maxLength:"128" doc:"The setup or invitation link's capability, from its URL fragment; required for setup and member"`
+		ReturnTo   string `json:"returnTo,omitempty" maxLength:"512" doc:"Path on this site to open after sign-in; defaults to /"`
+	}
+}
+
+type startSignInOutput struct {
+	SetCookie http.Cookie `header:"Set-Cookie"`
+	Body      struct {
+		AuthURL   string    `json:"authUrl" doc:"Open this plex.tv page so the person can approve the sign-in"`
+		ExpiresAt time.Time `json:"expiresAt" doc:"When the sign-in stops waiting for approval"`
+	}
+}
+
+type pollSignInInput struct {
+	State string `cookie:"mithrandir_signin" doc:"Set by the start operation"`
+}
+
+type pollSignInOutput struct {
+	Status    int
+	SetCookie []http.Cookie `header:"Set-Cookie"`
+	Body      struct {
+		Status   string `json:"status" enum:"pending,signedIn" doc:"pending until the person approves the PIN on plex.tv"`
+		ReturnTo string `json:"returnTo,omitempty" doc:"Where to go once signed in"`
+	}
+}
+
+// registerPlexSignIn adds the Plex PIN sign-in. Both operations are public
+// and unsafe, so the exact-origin check applies. The flow's state lives in
+// an HttpOnly cookie, so only the browser that started a sign-in can finish
+// it.
+func registerPlexSignIn(api huma.API, d Deps) {
+	huma.Register(api, huma.Operation{
+		OperationID:   "startPlexSignIn",
+		Method:        http.MethodPost,
+		Path:          "/api/v1/auth/plex/start",
+		Summary:       "Start signing in with a Plex PIN",
+		Tags:          []string{"auth"},
+		DefaultStatus: http.StatusCreated,
+		Errors:        []int{http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusBadGateway},
+	}, func(ctx context.Context, in *startSignInInput) (*startSignInOutput, error) {
+		pending, err := d.PlexSignIn.Start(ctx, auth.SignInRequest{
+			Kind: in.Body.Kind, Capability: in.Body.Capability, ReturnTo: in.Body.ReturnTo,
+		})
+		switch {
+		case errors.Is(err, auth.ErrInvalidInvitation):
+			return nil, huma.Error404NotFound("the link is invalid or expired")
+		case errors.Is(err, auth.ErrInvalidReturnTo):
+			return nil, huma.Error422UnprocessableEntity(err.Error())
+		case err != nil:
+			d.Logger.ErrorContext(ctx, "start plex sign-in", "err", err)
+			return nil, huma.Error502BadGateway("could not reach Plex")
+		}
+		out := &startSignInOutput{SetCookie: *auth.SignInCookie(pending.State, pending.ExpiresAt)}
+		out.Body.AuthURL, out.Body.ExpiresAt = pending.AuthURL, pending.ExpiresAt.UTC()
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "pollPlexSignIn",
+		Method:      http.MethodPost,
+		Path:        "/api/v1/auth/plex/poll",
+		Summary:     "Check a Plex sign-in, and finish it once the PIN is approved",
+		Description: "Answers 202 while the person has not approved the PIN yet. On 200 the session cookie is set.",
+		Tags:        []string{"auth"},
+		Errors:      []int{http.StatusForbidden, http.StatusNotFound, http.StatusBadGateway},
+	}, func(ctx context.Context, in *pollSignInInput) (*pollSignInOutput, error) {
+		done, err := d.PlexSignIn.Poll(ctx, in.State)
+		switch {
+		case errors.Is(err, auth.ErrNoSignIn), errors.Is(err, auth.ErrInvalidInvitation):
+			return nil, withClearedSignIn(huma.Error404NotFound("sign-in expired or was refused; start again"))
+		case errors.Is(err, auth.ErrNotAllowed):
+			return nil, withClearedSignIn(huma.Error403Forbidden("this Plex account has no access here; ask an admin for an invitation"))
+		case err != nil:
+			d.Logger.ErrorContext(ctx, "poll plex sign-in", "err", err)
+			return nil, huma.Error502BadGateway("could not finish signing in with Plex")
+		}
+		out := &pollSignInOutput{Status: http.StatusAccepted}
+		out.Body.Status = "pending"
+		if done != nil {
+			out.Status = http.StatusOK
+			out.SetCookie = []http.Cookie{
+				*auth.ClearedSignInCookie(),
+				*auth.SessionCookie(done.Session.Token, done.Session.Session.AbsoluteExpiresAt),
+			}
+			out.Body.Status, out.Body.ReturnTo = "signedIn", done.ReturnTo
+		}
+		return out, nil
+	})
+}
+
+// withClearedSignIn adds a header that removes the sign-in cookie to an
+// error that ends the sign-in.
+func withClearedSignIn(err huma.StatusError) error {
+	return huma.ErrorWithHeaders(err, http.Header{"Set-Cookie": {auth.ClearedSignInCookie().String()}})
+}

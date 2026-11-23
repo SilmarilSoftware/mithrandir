@@ -143,10 +143,16 @@ func (s *Store) InvitationByCapabilityHash(ctx context.Context, capabilityHash [
 	return invitationFromRow(row), nil
 }
 
-// CreateAuthFlow records a sign-in in progress. ID is ignored.
+// CreateAuthFlow records a sign-in in progress. f.ID may be set by a caller
+// that needs it first, such as to seal a value bound to the row; empty means
+// the store generates one.
 func (s *Store) CreateAuthFlow(ctx context.Context, f AuthFlow) (AuthFlow, error) {
+	id := f.ID
+	if id == "" {
+		id = s.newID()
+	}
 	row, err := s.q.CreateAuthFlow(ctx, db.CreateAuthFlowParams{
-		ID: s.newID(), StateHash: f.StateHash, Kind: f.Kind, InvitationID: nullString(f.InvitationID),
+		ID: id, StateHash: f.StateHash, Kind: f.Kind, InvitationID: nullString(f.InvitationID),
 		PlexPinID: f.PlexPinID, PlexPinCodeSealed: f.PlexPinCodeSealed, ReturnPath: f.ReturnPath,
 		ExpiresAt: f.ExpiresAt.UnixMilli(), Now: s.nowMillis(),
 	})
@@ -169,6 +175,59 @@ func (s *Store) AuthFlowByStateHash(ctx context.Context, stateHash []byte) (Auth
 func (s *Store) ConsumeAuthFlow(ctx context.Context, id string) error {
 	n, err := s.q.ConsumeAuthFlow(ctx, db.ConsumeAuthFlowParams{Now: sql.NullInt64{Int64: s.nowMillis(), Valid: true}, ID: id})
 	return rowsOrNotFound("consume auth flow", n, err)
+}
+
+// LiveMemberInvitation returns the member invitation for a capability hash
+// if it can still be claimed: not consumed, revoked or expired. Otherwise it
+// returns ErrNotFound.
+func (s *Store) LiveMemberInvitation(ctx context.Context, capabilityHash []byte) (Invitation, error) {
+	row, err := s.q.GetLiveMemberInvitation(ctx, db.GetLiveMemberInvitationParams{CapabilityHash: capabilityHash, Now: s.nowMillis()})
+	if err != nil {
+		return Invitation{}, notFound("live member invitation", err)
+	}
+	return invitationFromRow(row), nil
+}
+
+// ClaimInvitation consumes a live invitation of the given kind by ID and
+// creates its claimant with the invitation's role, in one transaction.
+// u.Role is ignored. It returns ErrNotFound if the invitation is unknown, of
+// another kind, consumed, revoked or expired, or, for a setup invitation, if
+// a user already exists.
+func (s *Store) ClaimInvitation(ctx context.Context, invitationID, kind string, u NewUser) (User, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return User{}, fmt.Errorf("claim invitation: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	q, now := s.q.WithTx(tx), s.nowMillis()
+	role, err := q.ConsumeInvitation(ctx, db.ConsumeInvitationParams{
+		Now: sql.NullInt64{Int64: now, Valid: true}, ID: invitationID, Kind: kind,
+	})
+	if err != nil {
+		return User{}, notFound("consume invitation", err)
+	}
+	row, err := q.CreateUser(ctx, db.CreateUserParams{
+		ID: s.newID(), PlexUuid: u.PlexUUID, Username: u.Username, DisplayName: u.DisplayName,
+		Email: nullString(u.Email), AvatarUrl: nullString(u.AvatarURL), Role: role, Now: now,
+	})
+	if err != nil {
+		return User{}, fmt.Errorf("create invited user: %w", err)
+	}
+	if err := q.SetInvitationClaimedBy(ctx, db.SetInvitationClaimedByParams{UserID: sql.NullString{String: row.ID, Valid: true}, ID: invitationID}); err != nil {
+		return User{}, fmt.Errorf("record claimant: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return User{}, fmt.Errorf("claim invitation: %w", err)
+	}
+	return userFromRow(row), nil
+}
+
+// RecordLogin sets a user's last sign-in time to now.
+func (s *Store) RecordLogin(ctx context.Context, userID string) error {
+	if err := s.q.RecordUserLogin(ctx, db.RecordUserLoginParams{Now: sql.NullInt64{Int64: s.nowMillis(), Valid: true}, ID: userID}); err != nil {
+		return fmt.Errorf("record login: %w", err)
+	}
+	return nil
 }
 
 func (s *Store) createInvitation(ctx context.Context, kind string, role Role, createdBy string, capabilityHash []byte, expiresAt time.Time) (Invitation, error) {

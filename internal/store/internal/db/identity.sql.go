@@ -28,6 +28,30 @@ func (q *Queries) ConsumeAuthFlow(ctx context.Context, arg ConsumeAuthFlowParams
 	return result.RowsAffected()
 }
 
+const consumeInvitation = `-- name: ConsumeInvitation :one
+UPDATE invitations SET consumed_at = ?1
+WHERE invitations.id = ?2
+  AND invitations.kind = ?3
+  AND invitations.consumed_at IS NULL
+  AND invitations.revoked_at IS NULL
+  AND invitations.expires_at > ?1
+  AND (invitations.kind <> 'setup' OR NOT EXISTS (SELECT 1 FROM users))
+RETURNING granted_role
+`
+
+type ConsumeInvitationParams struct {
+	Now  sql.NullInt64
+	ID   string
+	Kind string
+}
+
+func (q *Queries) ConsumeInvitation(ctx context.Context, arg ConsumeInvitationParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, consumeInvitation, arg.Now, arg.ID, arg.Kind)
+	var granted_role string
+	err := row.Scan(&granted_role)
+	return granted_role, err
+}
+
 const consumeSetupInvitation = `-- name: ConsumeSetupInvitation :one
 UPDATE invitations SET consumed_at = ?1
 WHERE capability_hash = ?2
@@ -320,6 +344,38 @@ func (q *Queries) GetLiveAuthFlowByStateHash(ctx context.Context, arg GetLiveAut
 	return i, err
 }
 
+const getLiveMemberInvitation = `-- name: GetLiveMemberInvitation :one
+SELECT id, capability_hash, kind, granted_role, created_by_user_id, claimed_by_user_id, expires_at, consumed_at, revoked_at, created_at FROM invitations
+WHERE capability_hash = ?1
+  AND kind = 'member'
+  AND consumed_at IS NULL
+  AND revoked_at IS NULL
+  AND expires_at > ?2
+`
+
+type GetLiveMemberInvitationParams struct {
+	CapabilityHash []byte
+	Now            int64
+}
+
+func (q *Queries) GetLiveMemberInvitation(ctx context.Context, arg GetLiveMemberInvitationParams) (Invitation, error) {
+	row := q.db.QueryRowContext(ctx, getLiveMemberInvitation, arg.CapabilityHash, arg.Now)
+	var i Invitation
+	err := row.Scan(
+		&i.ID,
+		&i.CapabilityHash,
+		&i.Kind,
+		&i.GrantedRole,
+		&i.CreatedByUserID,
+		&i.ClaimedByUserID,
+		&i.ExpiresAt,
+		&i.ConsumedAt,
+		&i.RevokedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getLiveSessionByTokenHash = `-- name: GetLiveSessionByTokenHash :one
 SELECT s.id, s.user_id, s.token_hash, s.csrf_sealed, s.last_seen_at, s.idle_expires_at, s.absolute_expires_at, s.revoked_at, s.created_at
 FROM auth_sessions s
@@ -496,6 +552,20 @@ func (q *Queries) HasUsers(ctx context.Context) (bool, error) {
 	var has_users bool
 	err := row.Scan(&has_users)
 	return has_users, err
+}
+
+const recordUserLogin = `-- name: RecordUserLogin :exec
+UPDATE users SET last_login_at = ?1, updated_at = ?1 WHERE id = ?2
+`
+
+type RecordUserLoginParams struct {
+	Now sql.NullInt64
+	ID  string
+}
+
+func (q *Queries) RecordUserLogin(ctx context.Context, arg RecordUserLoginParams) error {
+	_, err := q.db.ExecContext(ctx, recordUserLogin, arg.Now, arg.ID)
+	return err
 }
 
 const revokeInvitation = `-- name: RevokeInvitation :execrows

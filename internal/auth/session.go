@@ -152,9 +152,11 @@ func (p Principal) ValidCSRF(got string) bool {
 	return got != "" && subtle.ConstantTimeCompare([]byte(got), []byte(p.CSRFToken)) == 1
 }
 
-func (s *Sessions) randomToken() (string, error) {
+func (s *Sessions) randomToken() (string, error) { return randomToken(s.Random) }
+
+func randomToken(random io.Reader) (string, error) {
 	b := make([]byte, tokenBytes)
-	if _, err := io.ReadFull(s.Random, b); err != nil {
+	if _, err := io.ReadFull(random, b); err != nil {
 		return "", fmt.Errorf("read random token: %w", err)
 	}
 	return base64.RawURLEncoding.EncodeToString(b), nil
