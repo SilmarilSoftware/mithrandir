@@ -17,6 +17,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
+	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/version"
 )
 
@@ -35,6 +36,9 @@ type Deps struct {
 	// PublicOrigin is the only Origin allowed on unsafe requests, from
 	// server.public_url. Empty (demo mode) allows the request's own host.
 	PublicOrigin string
+	// Events feeds each session's live event stream. Nil ends every stream
+	// at once.
+	Events *events.Broker
 }
 
 // groups are the Huma APIs for each chi route group. They share one OpenAPI
@@ -142,6 +146,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 		return out, nil
 	})
 	registerSession(g.signedIn, d)
+	registerEvents(g.signedIn, d)
 	return r, g
 }
 

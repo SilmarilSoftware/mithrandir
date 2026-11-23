@@ -17,6 +17,7 @@ import (
 
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
+	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
@@ -45,6 +46,7 @@ type authEnv struct {
 	srv      *httptest.Server
 	st       *store.Store
 	sessions *auth.Sessions
+	events   *events.Broker
 	mu       sync.Mutex
 	now      time.Time
 }
@@ -78,12 +80,14 @@ func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 	}
 	e.st = st
 	e.sessions = &auth.Sessions{Store: st, Sealer: sealer, Clock: e.clock, NewID: newID, Random: rnd}
+	e.events = events.NewBroker()
 
 	r, g := build(Deps{
 		Ready:        func(context.Context) error { return nil },
 		NewID:        newID,
 		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Sessions:     e.sessions,
+		Events:       e.events,
 		PublicOrigin: publicOrigin,
 	})
 	huma.Register(g.admin, huma.Operation{Method: http.MethodGet, Path: "/api/v1/test/admin"},

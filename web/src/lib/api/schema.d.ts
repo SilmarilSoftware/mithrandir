@@ -38,6 +38,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/events': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Live events for the signed-in user, such as job progress
+		 * @description A Server-Sent Events stream. It starts with a ready event; a job event follows each time one of the user's jobs starts, reports progress, is retried or finishes. The stream holds no history, so after reconnecting the client reloads job state from the API.
+		 */
+		get: operations['streamEvents'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/version': {
 		parameters: {
 			query?: never;
@@ -153,6 +173,38 @@ export interface components {
 			 */
 			status: string;
 		};
+		Job: {
+			/**
+			 * Format: int64
+			 * @description Attempts started so far
+			 */
+			attempts: number;
+			/** @description Why the last attempt failed */
+			error?: string;
+			/** @description Job run ID */
+			id: string;
+			/**
+			 * Format: int64
+			 * @description Units of work done
+			 */
+			progressDone: number;
+			/**
+			 * Format: int64
+			 * @description Units of work in total, or 0 when unknown
+			 */
+			progressTotal: number;
+			/**
+			 * @description Where the job is in its life
+			 * @enum {string}
+			 */
+			status: 'queued' | 'running' | 'succeeded' | 'failed';
+			/**
+			 * @description Job type
+			 * @example plex.sync
+			 */
+			type: string;
+		};
+		ReadyEvent: Record<string, never>;
 		SessionOutputBody: {
 			/**
 			 * Format: uri
@@ -266,6 +318,69 @@ export interface operations {
 				};
 				content: {
 					'application/json': components['schemas']['SessionOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	streamEvents: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'text/event-stream': (
+						| {
+								data: components['schemas']['Job'];
+								/**
+								 * @description The event name.
+								 * @constant
+								 */
+								event: 'job';
+								/** @description The event ID. */
+								id?: number | string;
+								/** @description The retry time in milliseconds. */
+								retry?: number;
+						  }
+						| {
+								data: components['schemas']['ReadyEvent'];
+								/**
+								 * @description The event name.
+								 * @constant
+								 */
+								event: 'ready';
+								/** @description The event ID. */
+								id?: number | string;
+								/** @description The retry time in milliseconds. */
+								retry?: number;
+						  }
+					)[];
 				};
 			};
 			/** @description Unauthorized */

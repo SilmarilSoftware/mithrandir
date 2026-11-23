@@ -20,6 +20,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
 	"github.com/SilmarilSoftware/mithrandir/internal/config"
 	"github.com/SilmarilSoftware/mithrandir/internal/demo"
+	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/httpapi"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
@@ -90,8 +91,8 @@ func newSealer(cfg config.Config, random io.Reader) (*seal.Sealer, error) {
 // queue in the background until ctx is done or the returned function is
 // called. That function stops the runner and waits for it, so the database
 // is not closed under a running job, whichever way Run returns.
-func startJobs(ctx context.Context, st *store.Store, log *slog.Logger) (func(), error) {
-	runner := jobs.New(st, jobs.Options{Logger: log})
+func startJobs(ctx context.Context, st *store.Store, broker *events.Broker, log *slog.Logger) (func(), error) {
+	runner := jobs.New(st, jobs.Options{Logger: log, Events: broker})
 	if _, err := runner.Recover(context.WithoutCancel(ctx)); err != nil {
 		return nil, err
 	}
@@ -152,6 +153,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 			return err
 		}
 	}
+	broker := events.NewBroker()
 	var migrated atomic.Bool
 	pending, err := st.HasPendingMigrations(startCtx)
 	if err != nil {
@@ -161,7 +163,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		log.Warn("database has pending migrations and migrate_on_start is off; /readyz will report 503")
 	} else {
 		migrated.Store(true)
-		stopJobs, err := startJobs(ctx, st, log)
+		stopJobs, err := startJobs(ctx, st, broker, log)
 		if err != nil {
 			return err
 		}
@@ -187,6 +189,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 			Store: st, Sealer: sealer, Clock: opts.Clock, NewID: opts.NewID, Random: opts.Random,
 		},
 		PublicOrigin: auth.Origin(cfg.Server.PublicURL),
+		Events:       broker,
 	})
 
 	ln := opts.Listener
