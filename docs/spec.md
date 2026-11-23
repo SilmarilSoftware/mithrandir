@@ -316,6 +316,8 @@ SvelteKit 2 with Svelte 5 runes, Tailwind v4 and source-owned shadcn-svelte, bui
 - Small components with narrow props (the POC had 14 to 21-prop components) and shared stores for API state.
 - No `$effect` as `onMount`; live state comes from the SSE stream, not intervals.
 - ESLint and Prettier (or Biome) in `web/`, with real unit tests.
+- Unit and component tests use Vitest with Testing Library in jsdom (`pnpm run test`, part of `make web-check`); they stub `fetch` at the edge and never reach a network.
+- Sign-in routes: `/signin?returnTo=…` (kind `login`), `/setup#<capability>` (kind `setup`) and `/invite#<capability>` (kind `member`); the capability stays in the fragment so it never reaches server logs. Pages under the app frame send signed-out people to `/signin` with a `returnTo` back to where they were.
 - Main screens: setup and sign-in, servers, library overview and items, chat workspace with draft cards and Stage, review queue, proposal detail, managed collections or playlists, admin users and invitations, admin model providers.
 
 ## Testing, delivery and deployment
