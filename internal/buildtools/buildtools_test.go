@@ -61,6 +61,7 @@ func TestGoModPinsDeveloperTools(t *testing.T) {
 		{"sqlc", "github.com/sqlc-dev/sqlc/cmd/sqlc"},
 		{"goose", "github.com/pressly/goose/v3/cmd/goose"},
 		{"golangci-lint", "github.com/golangci/golangci-lint/v2/cmd/golangci-lint"},
+		{"govulncheck", "golang.org/x/vuln/cmd/govulncheck"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -89,12 +90,18 @@ func TestMakefileRunsToolsThroughGoTool(t *testing.T) {
 	}
 }
 
-func TestCIUsesMakeLint(t *testing.T) {
+func TestCIUsesPinnedTools(t *testing.T) {
 	ci := readRepoFile(t, filepath.Join(".github", "workflows", "ci.yml"))
 	if !strings.Contains(ci, "make lint") {
 		t.Error("ci.yml does not run make lint")
 	}
 	if strings.Contains(ci, "golangci-lint-action") {
 		t.Error("ci.yml still uses golangci-lint-action; lint must run through make lint")
+	}
+	if !strings.Contains(ci, "go tool govulncheck") {
+		t.Error("ci.yml does not run govulncheck through go tool")
+	}
+	if strings.Contains(ci, "govulncheck@") {
+		t.Error("ci.yml runs an unpinned govulncheck@version; use go tool govulncheck")
 	}
 }

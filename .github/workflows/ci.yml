@@ -58,7 +58,8 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+      # govulncheck is pinned in go.mod and runs through go tool.
+      - run: go tool govulncheck ./...
 
   # The jobs below are placeholders so the required check names exist from day
   # one. Each is filled in by the milestone 1 issue that adds what it tests.

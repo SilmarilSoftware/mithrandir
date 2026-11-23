@@ -12,10 +12,13 @@ image was already on Go 1.27.
 ## Decision
 
 `go.mod` sets `go 1.27.0` and `toolchain go1.27.4`, matching the Docker build
-image. sqlc, goose and golangci-lint are `tool` dependencies and run through
-`go tool`. golangci-lint moves from v2.5.0 to v2.15.0, the current release,
-so it supports the Go version it lints; the lint rules are unchanged. CI's lint job runs
-`make lint` instead of the golangci-lint action. A guard test in
+image. sqlc, goose, golangci-lint and govulncheck are `tool` dependencies and
+run through `go tool`. Two tools move to current releases so they support the
+Go version they analyse: golangci-lint from v2.5.0 to v2.15.0 (lint rules
+unchanged) and govulncheck from v1.1.4 to v1.10.0, because v1.1.4 panics on the
+Go 1.27 standard library. CI's lint job runs `make lint` instead of the
+golangci-lint action, and the security job runs `go tool govulncheck`. A guard
+test in
 `internal/buildtools` fails if these pins or the `go tool` calls go missing.
 
 ## Consequences
