@@ -1,0 +1,50 @@
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/auth"
+)
+
+type checkSetupInput struct {
+	Body struct {
+		Capability string `json:"capability" maxLength:"128" doc:"The capability from the setup link's URL fragment"`
+	}
+}
+
+type checkSetupOutput struct {
+	Body struct {
+		ExpiresAt time.Time `json:"expiresAt" doc:"When the setup link stops working"`
+	}
+}
+
+// registerSetup adds the setup-link check. The capability goes in the body,
+// never the URL, so it stays out of access logs. Every invalid link, whatever
+// the reason, is a 404.
+func registerSetup(api huma.API, d Deps) {
+	huma.Register(api, huma.Operation{
+		OperationID: "checkSetupLink",
+		Method:      http.MethodPost,
+		Path:        "/api/v1/setup/check",
+		Summary:     "Check that a setup link can still be claimed",
+		Tags:        []string{"setup"},
+		Errors:      []int{http.StatusNotFound},
+	}, func(ctx context.Context, in *checkSetupInput) (*checkSetupOutput, error) {
+		exp, err := d.Setup.Check(ctx, in.Body.Capability)
+		if errors.Is(err, auth.ErrInvalidSetupLink) {
+			return nil, huma.Error404NotFound("setup link is invalid or expired")
+		}
+		if err != nil {
+			d.Logger.ErrorContext(ctx, "check setup link", "err", err)
+			return nil, huma.Error500InternalServerError("internal error")
+		}
+		out := &checkSetupOutput{}
+		out.Body.ExpiresAt = exp.UTC()
+		return out, nil
+	})
+}

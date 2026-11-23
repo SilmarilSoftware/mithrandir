@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 	"github.com/SilmarilSoftware/mithrandir/internal/config"
 	"github.com/SilmarilSoftware/mithrandir/internal/demo"
 	"github.com/SilmarilSoftware/mithrandir/internal/httpapi"
@@ -29,6 +31,8 @@ type Options struct {
 	Clock  func() time.Time
 	NewID  func() string
 	Logger *slog.Logger
+	// Random supplies secret bytes. Nil means crypto/rand.Reader.
+	Random io.Reader
 	// Listener, if set, is used instead of listening on the configured address.
 	Listener net.Listener
 	// ShutdownTimeout bounds draining in-flight requests. Zero means 10s.
@@ -43,6 +47,9 @@ type Info struct {
 	// PlexURL and ModelURL are the in-process fakes in demo mode, else "".
 	PlexURL  string
 	ModelURL string
+	// SetupLink is the one-time link that makes the first admin, issued at
+	// startup when there are no users, else "".
+	SetupLink string
 }
 
 func (o *Options) defaults() {
@@ -54,6 +61,9 @@ func (o *Options) defaults() {
 	}
 	if o.Logger == nil {
 		o.Logger = slog.Default()
+	}
+	if o.Random == nil {
+		o.Random = rand.Reader
 	}
 	if o.ShutdownTimeout == 0 {
 		o.ShutdownTimeout = 10 * time.Second
@@ -142,6 +152,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		defer stopJobs()
 	}
 
+	setup := &auth.Setup{Store: st, Clock: opts.Clock, Random: opts.Random}
 	handler := httpapi.New(httpapi.Deps{
 		Ready: func(ctx context.Context) error {
 			if !migrated.Load() {
@@ -152,6 +163,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		NewID:  opts.NewID,
 		Logger: log,
 		Web:    web.Handler(web.Dist()),
+		Setup:  setup,
 	})
 
 	ln := opts.Listener
@@ -160,10 +172,24 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 			return fmt.Errorf("listen: %w", err)
 		}
 	}
+	info.Addr = ln.Addr().String()
+	if migrated.Load() {
+		publicURL := cfg.Server.PublicURL
+		if publicURL == "" {
+			publicURL = "http://" + info.Addr
+		}
+		if info.SetupLink, err = setup.IssueLink(startCtx, publicURL); err != nil {
+			_ = ln.Close()
+			return fmt.Errorf("issue setup link: %w", err)
+		}
+		if info.SetupLink != "" {
+			log.Warn("no users yet: open the setup link within 30 minutes to become the admin; restarting issues a new one",
+				"setup_link", info.SetupLink)
+		}
+	}
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
-	info.Addr = ln.Addr().String()
 	log.Info("serving", "addr", info.Addr)
 	if opts.OnServe != nil {
 		opts.OnServe(info)

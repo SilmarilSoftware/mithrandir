@@ -15,6 +15,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
 
+	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 	"github.com/SilmarilSoftware/mithrandir/internal/version"
 )
 
@@ -28,6 +29,8 @@ type Deps struct {
 	// Web serves every path no API route matches: the embedded UI. Nil
 	// means 404.
 	Web http.Handler
+	// Setup checks setup links.
+	Setup *auth.Setup
 }
 
 type versionOutput struct {
@@ -113,5 +116,6 @@ func build(d Deps) (http.Handler, huma.API) {
 		out.Body.Version, out.Body.Commit = version.Version, version.Commit
 		return out, nil
 	})
+	registerSetup(api, d)
 	return r, api
 }

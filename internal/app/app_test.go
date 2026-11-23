@@ -1,13 +1,16 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,29 +31,37 @@ func testConfig(t *testing.T, migrate bool) config.Config {
 // function that stops it and returns Run's error.
 func start(t *testing.T, cfg config.Config) (string, func() error) {
 	t.Helper()
+	info, stop := startWith(t, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	return "http://" + info.Addr, stop
+}
+
+// startWith is start with a chosen logger, returning the app's Info.
+func startWith(t *testing.T, cfg config.Config, log *slog.Logger) (Info, func() error) {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	serving := make(chan struct{})
+	serving := make(chan Info, 1)
 	done := make(chan error, 1)
 	go func() {
 		done <- Run(ctx, cfg, Options{
 			Clock:    func() time.Time { return time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC) },
 			NewID:    func() string { return "id" },
-			Logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
+			Logger:   log,
 			Listener: ln,
-			OnServe:  func(Info) { close(serving) },
+			OnServe:  func(i Info) { serving <- i },
 		})
 	}()
+	var info Info
 	select {
-	case <-serving:
+	case info = <-serving:
 	case err := <-done:
 		cancel()
 		t.Fatalf("Run returned before serving: %v", err)
 	}
-	return "http://" + ln.Addr().String(), func() error { cancel(); return <-done }
+	return info, func() error { cancel(); return <-done }
 }
 
 // client opens a fresh connection per request, so shutdown never waits on a
@@ -221,5 +232,70 @@ func TestRunReturnsWhenServingFails(t *testing.T) {
 		}
 	case <-time.After(30 * time.Second):
 		t.Fatal("Run did not return after Serve failed; the job runner kept it alive")
+	}
+}
+
+func checkSetupLink(t *testing.T, base, link string) int {
+	t.Helper()
+	_, capability, ok := strings.Cut(link, "#")
+	if !ok || capability == "" {
+		t.Fatalf("setup link %q has no capability in its fragment", link)
+	}
+	body, _ := json.Marshal(map[string]string{"capability": capability})
+	resp, err := client.Post(base+"/api/v1/setup/check", "application/json", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode
+}
+
+func TestStartupIssuesSetupLinkUntilAUserExists(t *testing.T) {
+	cfg := testConfig(t, true)
+	cfg.Server.PublicURL = "https://mithrandir.example.com"
+	var logs bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&logs, nil))
+
+	info, stop := startWith(t, cfg, log)
+	first := info.SetupLink
+	if !strings.HasPrefix(first, "https://mithrandir.example.com/setup#") {
+		t.Fatalf("SetupLink = %q, want one under the public URL", first)
+	}
+	if n := strings.Count(logs.String(), "setup_link="); n != 1 {
+		t.Errorf("setup link logged %d times, want once:\n%s", n, logs.String())
+	}
+	if got := checkSetupLink(t, "http://"+info.Addr, first); got != http.StatusOK {
+		t.Errorf("check fresh link = %d, want 200", got)
+	}
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+
+	// A restart rotates the link.
+	info, stop = startWith(t, cfg, log)
+	if info.SetupLink == "" || info.SetupLink == first {
+		t.Fatalf("SetupLink after restart = %q, want a new link", info.SetupLink)
+	}
+	if got := checkSetupLink(t, "http://"+info.Addr, first); got != http.StatusNotFound {
+		t.Errorf("check rotated-out link = %d, want 404", got)
+	}
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Once a user exists, startup issues no link.
+	st, err := store.Open(context.Background(), cfg.Database.Path, store.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateUser(context.Background(), store.NewUser{PlexUUID: "plex-a", Role: store.RoleAdmin}); err != nil {
+		t.Fatal(err)
+	}
+	_ = st.Close()
+	logs.Reset()
+	info, stop = startWith(t, cfg, log)
+	defer func() { _ = stop() }()
+	if info.SetupLink != "" || strings.Contains(logs.String(), "setup_link=") {
+		t.Errorf("SetupLink with a user = %q, logs:\n%s", info.SetupLink, logs.String())
 	}
 }
