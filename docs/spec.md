@@ -252,6 +252,8 @@ The POC's security core was its strongest part and carries over as designed:
 - Tenant scope enforced in SQL; 404 for foreign IDs.
 - Middleware: request ID, panic recovery, trusted-proxy real IP (only through configured proxy CIDRs), HSTS on HTTPS, no framing, JSON body cap, auth rate limit, one AI request per user.
 
+**Sessions.** The cookie is `mithrandir_session`. A request moves the idle expiry forward (at most one write a minute) but never past the absolute expiry. Routes sit in three chi groups: public, signed in, and admin, where anyone but an admin gets 404. `GET /api/v1/auth/session` returns the signed-in user and the session's CSRF token, which the browser sends as `X-CSRF-Token` on every unsafe method; `POST /api/v1/auth/logout` revokes the session and clears the cookie. Every unsafe request needs an `Origin` exactly equal to `server.public_url`'s origin; in demo mode without a public URL, the request's own host.
+
 **Changes:** CSP comes from SvelteKit's hash-based `kit.csp` instead of a custom HTML tokenizer. Plex's newer JWT device auth (7-day tokens tied to a registered device key) is a security improvement, not new API access; adopt it when Plex requires it for third-party apps.
 
 **Role checks.** Applying, updating or deleting a collection requires Plex to currently report the user as the server owner (`server_owner_required` otherwise). Playlist actions act only on the user's own playlists with their own token.

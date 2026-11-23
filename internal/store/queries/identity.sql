@@ -61,6 +61,13 @@ WHERE s.token_hash = @token_hash
   AND s.idle_expires_at > @now
   AND s.absolute_expires_at > @now;
 
+-- name: TouchSession :execrows
+UPDATE auth_sessions SET last_seen_at = @now, idle_expires_at = MIN(CAST(@idle_expires_at AS INTEGER), absolute_expires_at)
+WHERE auth_sessions.id = @id
+  AND auth_sessions.user_id = @user_id
+  AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = @user_id)
+  AND auth_sessions.revoked_at IS NULL;
+
 -- name: RevokeSession :execrows
 UPDATE auth_sessions SET revoked_at = @now
 WHERE auth_sessions.id = @id

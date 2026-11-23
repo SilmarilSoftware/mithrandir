@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/base64"
 	"io"
 	"log/slog"
 	"net"
@@ -155,5 +156,17 @@ func TestDemoModeStartsTheFakesAndIsReady(t *testing.T) {
 	}
 	if _, err := os.Stat(cfg.Database.Path); !os.IsNotExist(err) {
 		t.Errorf("demo mode created %s; want a temporary database", cfg.Database.Path)
+	}
+}
+
+func TestSignedInRoutesNeedASession(t *testing.T) {
+	cfg := testConfig(t, true)
+	cfg.DeploymentKey = config.Secret(base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	base, stop := start(t, cfg)
+	if got := status(t, base+"/api/v1/auth/session"); got != http.StatusUnauthorized {
+		t.Errorf("GET /api/v1/auth/session signed out = %d, want 401", got)
+	}
+	if err := stop(); err != nil {
+		t.Errorf("Run = %v", err)
 	}
 }

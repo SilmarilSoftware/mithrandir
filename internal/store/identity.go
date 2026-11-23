@@ -43,14 +43,17 @@ type PlexCredential struct {
 
 // Session is a signed-in browser session. Only the token's hash is stored.
 type Session struct {
-	ID, UserID                       string
-	TokenHash, CSRFSealed            []byte
-	IdleExpiresAt, AbsoluteExpiresAt time.Time
-	Revoked                          bool
+	ID, UserID                                   string
+	TokenHash, CSRFSealed                        []byte
+	LastSeenAt, IdleExpiresAt, AbsoluteExpiresAt time.Time
+	Revoked                                      bool
 }
 
-// NewSession is the input to Tenant.CreateSession.
+// NewSession is the input to Tenant.CreateSession. ID may be set by a caller
+// that needs it first, such as to seal a value bound to the row; empty means
+// the store generates one.
 type NewSession struct {
+	ID                               string
 	TokenHash, CSRFSealed            []byte
 	IdleExpiresAt, AbsoluteExpiresAt time.Time
 }
@@ -220,7 +223,7 @@ func userFromRow(r db.User) User {
 func sessionFromRow(r db.AuthSession) Session {
 	return Session{
 		ID: r.ID, UserID: r.UserID, TokenHash: r.TokenHash, CSRFSealed: r.CsrfSealed,
-		IdleExpiresAt: fromMillis(r.IdleExpiresAt), AbsoluteExpiresAt: fromMillis(r.AbsoluteExpiresAt), Revoked: r.RevokedAt.Valid,
+		LastSeenAt: fromMillis(r.LastSeenAt), IdleExpiresAt: fromMillis(r.IdleExpiresAt), AbsoluteExpiresAt: fromMillis(r.AbsoluteExpiresAt), Revoked: r.RevokedAt.Valid,
 	}
 }
 
