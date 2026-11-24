@@ -12,12 +12,13 @@ WHERE pi.proposal_id = @proposal_id AND pi.user_id = @user_id AND i.deleted_at I
 ORDER BY pi.position;
 
 -- name: InsertApplyResult :execrows
--- The durable remote result: only for a proposal that is still applying.
+-- The durable remote result: only for a proposal still in @from_state,
+-- applying after a write or apply_uncertain after a reconcile found it.
 INSERT INTO proposal_apply_results (proposal_id, user_id, rating_key, created_at, updated_at)
 SELECT p.id, p.user_id, @rating_key, @now, @now
 FROM proposals p
 JOIN tenant_users t ON t.id = p.user_id
-WHERE p.id = @proposal_id AND p.user_id = @user_id AND p.state = 'applying';
+WHERE p.id = @proposal_id AND p.user_id = @user_id AND p.state = @from_state;
 
 -- name: GetApplyResult :one
 SELECT r.*
@@ -41,3 +42,18 @@ FROM managed_outputs m
 JOIN tenant_users t ON t.id = m.user_id
 WHERE m.user_id = @user_id
 ORDER BY m.created_at, m.id;
+
+-- name: AbandonApplyClaims :exec
+-- At startup no apply is running, so every claim left applying was cut off
+-- and may or may not have reached Plex. Instance-wide, like job recovery.
+UPDATE proposals SET state = 'apply_uncertain', updated_at = @now
+WHERE proposals.state = 'applying'
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = proposals.user_id);
+
+-- name: ListUncertainProposals :many
+-- Every live user's apply_uncertain proposals, for startup to reconcile.
+SELECT p.id, p.user_id
+FROM proposals p
+JOIN tenant_users t ON t.id = p.user_id
+WHERE p.state = 'apply_uncertain'
+ORDER BY p.created_at, p.id;

@@ -12,7 +12,9 @@ type State string
 
 // The lifecycle states. Staged, approved and rejected move freely among
 // themselves. Apply runs approved -> applying -> apply_pending -> applied, or
-// applying -> apply_uncertain when the remote result is not known.
+// applying -> apply_uncertain when the remote result is not known. A
+// reconcile then moves apply_uncertain to apply_pending if Plex has the
+// output, or back to approved if it does not.
 const (
 	Staged         State = "staged"
 	Approved       State = "approved"
@@ -36,6 +38,8 @@ var transitions = map[State][]State{
 	Rejected:     {Staged, Approved},
 	Applying:     {ApplyPending, ApplyUncertain},
 	ApplyPending: {Applied},
+	// Only the reconcile job makes these moves; see CanReview.
+	ApplyUncertain: {ApplyPending, Approved},
 }
 
 // CanTransition reports whether a proposal in from may move to to.
@@ -56,6 +60,11 @@ func Transition(from, to State) (State, error) {
 	}
 	return to, nil
 }
+
+// CanReview reports whether a person may approve, reject or re-stage a
+// proposal in state s. The apply states belong to the apply and reconcile
+// jobs.
+func CanReview(s State) bool { return s == Staged || s == Approved || s == Rejected }
 
 // CanEditItems reports whether a proposal's items may change in state s.
 func CanEditItems(s State) bool { return s == Staged || s == Approved }
