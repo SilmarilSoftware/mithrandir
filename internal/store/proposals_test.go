@@ -1,0 +1,233 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+)
+
+// mustLibraryItems saves a library on a new connection with one item per
+// title and returns the library and its item IDs in title order.
+func mustLibraryItems(t *testing.T, tn *Tenant, connID string, titles ...string) (Library, []string) {
+	t.Helper()
+	ctx := context.Background()
+	conn := mustConnection(t, tn, connID)
+	lib, err := tn.SaveLibrary(ctx, conn.ID, "1", "Movies", "movie")
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := make([]CatalogItem, 0, len(titles))
+	for i, title := range titles {
+		items = append(items, CatalogItem{RatingKey: string(rune('a' + i)), MediaType: "movie", Title: title})
+	}
+	if err := tn.SaveLibraryItems(ctx, lib.ID, "sync-1", items); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := tn.LibraryItems(ctx, lib.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]string, 0, len(stored))
+	for _, it := range stored {
+		ids = append(ids, it.ID)
+	}
+	return lib, ids
+}
+
+func TestProposalRunsAndProposals(t *testing.T) {
+	ctx := context.Background()
+	s, now := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	lib, items := mustLibraryItems(t, tn, "conn-a", "Alpha", "Beta", "Gamma")
+
+	first, err := tn.CreateProposalRun(ctx, lib.ID, "auto")
+	if err != nil || first.LibraryID != lib.ID || first.Source != "auto" || !first.CreatedAt.Equal(t0) {
+		t.Fatalf("CreateProposalRun = %+v, %v", first, err)
+	}
+	*now = now.Add(time.Minute)
+	second, err := tn.CreateProposalRun(ctx, lib.ID, "chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs, err := tn.ProposalRuns(ctx, lib.ID)
+	if err != nil || len(runs) != 2 || runs[0].ID != second.ID || runs[1].ID != first.ID {
+		t.Fatalf("ProposalRuns = %+v, %v, want newest first", runs, err)
+	}
+	if _, err := tn.CreateProposalRun(ctx, lib.ID, "manual"); err == nil {
+		t.Error("CreateProposalRun with an unknown source succeeded")
+	}
+
+	p, err := tn.CreateProposal(ctx, NewProposal{
+		RunID: first.ID, Type: "series", Title: "The Alphas", Explanation: "A sequel pair",
+		Target: "collection", ItemIDs: []string{items[2], items[0]},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.State != "staged" || p.RunID != first.ID || p.Title != "The Alphas" || p.Explanation != "A sequel pair" ||
+		p.Type != "series" || p.Target != "collection" || !slices.Equal(p.ItemIDs, []string{items[2], items[0]}) {
+		t.Errorf("CreateProposal = %+v", p)
+	}
+	q, err := tn.CreateProposal(ctx, NewProposal{RunID: first.ID, Type: "genre", Title: "Empty", Target: "playlist"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, np := range map[string]NewProposal{
+		"unknown type":   {RunID: first.ID, Type: "mood", Title: "X", Target: "collection"},
+		"unknown target": {RunID: first.ID, Type: "genre", Title: "X", Target: "shelf"},
+		"empty title":    {RunID: first.ID, Type: "genre", Target: "collection"},
+	} {
+		if _, err := tn.CreateProposal(ctx, np); err == nil {
+			t.Errorf("CreateProposal with %s succeeded", name)
+		}
+	}
+	got, err := tn.Proposals(ctx, first.ID)
+	if err != nil || len(got) != 2 || got[0].ID != p.ID || got[1].ID != q.ID ||
+		!slices.Equal(got[0].ItemIDs, p.ItemIDs) || len(got[1].ItemIDs) != 0 {
+		t.Fatalf("Proposals = %+v, %v", got, err)
+	}
+	if got, err := tn.Proposals(ctx, second.ID); err != nil || len(got) != 0 {
+		t.Errorf("Proposals of an empty run = %+v, %v", got, err)
+	}
+}
+
+func TestProposalItemsMustComeFromTheRunsLibrary(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	lib, items := mustLibraryItems(t, tn, "conn-a", "Alpha")
+	_, otherItems := mustLibraryItems(t, tn, "conn-b", "Elsewhere")
+	run, err := tn.CreateProposalRun(ctx, lib.ID, "auto")
+	if err != nil {
+		t.Fatal(err)
+	}
+	np := NewProposal{RunID: run.ID, Type: "genre", Title: "Mixed", Target: "collection", ItemIDs: []string{items[0], otherItems[0]}}
+	if _, err := tn.CreateProposal(ctx, np); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("CreateProposal with another library's item = %v, want ErrNotFound", err)
+	}
+	if got, _ := tn.Proposals(ctx, run.ID); len(got) != 0 {
+		t.Errorf("a failed CreateProposal left %+v", got)
+	}
+}
+
+func TestProposalStateAndItemEdits(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	lib, items := mustLibraryItems(t, tn, "conn-a", "Alpha", "Beta", "Gamma")
+	run, err := tn.CreateProposalRun(ctx, lib.ID, "auto")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := tn.CreateProposal(ctx, NewProposal{RunID: run.ID, Type: "genre", Title: "G", Target: "collection", ItemIDs: items[:1]})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Staged and approved proposals take item edits.
+	if err := tn.SetProposalItems(ctx, p.ID, []string{items[1], items[0]}); err != nil {
+		t.Fatalf("SetProposalItems while staged = %v", err)
+	}
+	if err := tn.SetProposalState(ctx, p.ID, "staged", "approved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tn.SetProposalItems(ctx, p.ID, []string{items[2]}); err != nil {
+		t.Fatalf("SetProposalItems while approved = %v", err)
+	}
+	if got, _ := tn.Proposal(ctx, p.ID); got.State != "approved" || !slices.Equal(got.ItemIDs, []string{items[2]}) {
+		t.Errorf("Proposal = %+v", got)
+	}
+
+	// The state is a compare-and-swap.
+	if err := tn.SetProposalState(ctx, p.ID, "staged", "rejected"); !errors.Is(err, ErrStateChanged) {
+		t.Errorf("SetProposalState from a stale state = %v, want ErrStateChanged", err)
+	}
+	if err := tn.SetProposalState(ctx, p.ID, "approved", "nonsense"); err == nil {
+		t.Error("SetProposalState to an unknown state succeeded")
+	}
+
+	// Rejected and applying proposals do not, and a failed edit changes nothing.
+	for _, step := range [][2]string{{"approved", "rejected"}, {"rejected", "approved"}, {"approved", "applying"}} {
+		if err := tn.SetProposalState(ctx, p.ID, step[0], step[1]); err != nil {
+			t.Fatal(err)
+		}
+		if step[1] == "approved" {
+			continue
+		}
+		if err := tn.SetProposalItems(ctx, p.ID, items); !errors.Is(err, ErrNotEditable) {
+			t.Errorf("SetProposalItems while %s = %v, want ErrNotEditable", step[1], err)
+		}
+	}
+	if got, _ := tn.Proposal(ctx, p.ID); !slices.Equal(got.ItemIDs, []string{items[2]}) {
+		t.Errorf("items after refused edits = %v", got.ItemIDs)
+	}
+	if err := tn.SetProposalItems(ctx, "missing", nil); !errors.Is(err, ErrNotFound) {
+		t.Errorf("SetProposalItems on a missing proposal = %v, want ErrNotFound", err)
+	}
+	if err := tn.SetProposalState(ctx, "missing", "staged", "approved"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("SetProposalState on a missing proposal = %v, want ErrNotFound", err)
+	}
+}
+
+func TestProposalsAreScopedToTheirOwner(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, a := mustUser(t, s, "plex-a", RoleAdmin)
+	_, b := mustUser(t, s, "plex-b", RoleMember)
+	libA, itemsA := mustLibraryItems(t, a, "conn-a", "Alpha")
+	libB, itemsB := mustLibraryItems(t, b, "conn-b", "Beta")
+	runA, err := a.CreateProposalRun(ctx, libA.ID, "auto")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pA, err := a.CreateProposal(ctx, NewProposal{RunID: runA.ID, Type: "genre", Title: "A", Target: "collection", ItemIDs: itemsA})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runB, err := b.CreateProposalRun(ctx, libB.ID, "chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pB, err := b.CreateProposal(ctx, NewProposal{RunID: runB.ID, Type: "genre", Title: "B", Target: "playlist", ItemIDs: itemsB})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := b.CreateProposalRun(ctx, libA.ID, "auto"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("CreateProposalRun in a foreign library = %v, want ErrNotFound", err)
+	}
+	if _, err := b.ProposalRun(ctx, runA.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("ProposalRun of a foreign run = %v, want ErrNotFound", err)
+	}
+	if runs, _ := b.ProposalRuns(ctx, libA.ID); len(runs) != 0 {
+		t.Errorf("ProposalRuns of a foreign library = %v, want none", runs)
+	}
+	if _, err := b.CreateProposal(ctx, NewProposal{RunID: runA.ID, Type: "genre", Title: "X", Target: "playlist"}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("CreateProposal in a foreign run = %v, want ErrNotFound", err)
+	}
+	if _, err := b.Proposal(ctx, pA.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Proposal of a foreign proposal = %v, want ErrNotFound", err)
+	}
+	if got, _ := b.Proposals(ctx, runA.ID); len(got) != 0 {
+		t.Errorf("Proposals of a foreign run = %v, want none", got)
+	}
+	if err := b.SetProposalState(ctx, pA.ID, "staged", "rejected"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("SetProposalState on a foreign proposal = %v, want ErrNotFound", err)
+	}
+	if err := b.SetProposalItems(ctx, pA.ID, nil); !errors.Is(err, ErrNotFound) {
+		t.Errorf("SetProposalItems on a foreign proposal = %v, want ErrNotFound", err)
+	}
+	if err := b.SetProposalItems(ctx, pB.ID, itemsA); !errors.Is(err, ErrNotFound) {
+		t.Errorf("SetProposalItems with a foreign item = %v, want ErrNotFound", err)
+	}
+
+	got, err := a.Proposal(ctx, pA.ID)
+	if err != nil || got.State != "staged" || !slices.Equal(got.ItemIDs, itemsA) {
+		t.Errorf("owner's proposal after the other user's attempts = %+v, %v", got, err)
+	}
+	if got, _ := b.Proposal(ctx, pB.ID); !slices.Equal(got.ItemIDs, itemsB) {
+		t.Errorf("other user's proposal after a refused edit = %+v", got)
+	}
+}

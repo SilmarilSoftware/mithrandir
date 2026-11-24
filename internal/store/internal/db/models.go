@@ -122,6 +122,19 @@ type LibraryItemGuid struct {
 	Guid   string
 }
 
+type ManagedOutput struct {
+	ID             string
+	UserID         string
+	LibraryID      string
+	Kind           string
+	RatingKey      string
+	Title          string
+	LastProposalID sql.NullString
+	LastSyncedAt   sql.NullInt64
+	CreatedAt      int64
+	UpdatedAt      int64
+}
+
 type PlexCollection struct {
 	ID         string
 	UserID     string
@@ -163,6 +176,43 @@ type PlexCredential struct {
 	VerifiedAt         int64
 	CreatedAt          int64
 	UpdatedAt          int64
+}
+
+type Proposal struct {
+	ID          string
+	UserID      string
+	RunID       string
+	Type        string
+	Title       string
+	Explanation string
+	Target      string
+	State       string
+	CreatedAt   int64
+	UpdatedAt   int64
+}
+
+type ProposalApplyResult struct {
+	ProposalID string
+	UserID     string
+	RatingKey  string
+	CreatedAt  int64
+	UpdatedAt  int64
+}
+
+type ProposalItem struct {
+	ProposalID string
+	ItemID     string
+	UserID     string
+	Position   int64
+}
+
+type ProposalRun struct {
+	ID        string
+	UserID    string
+	LibraryID string
+	Source    string
+	CreatedAt int64
+	UpdatedAt int64
 }
 
 type TenantUser struct {

@@ -1,0 +1,203 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
+)
+
+var (
+	// ErrStateChanged means a proposal is no longer in the state the caller
+	// expected, because another request moved it first.
+	ErrStateChanged = errors.New("proposal state changed")
+	// ErrNotEditable means a proposal's items cannot change in its state.
+	ErrNotEditable = errors.New("proposal items cannot be edited in this state")
+)
+
+// ProposalRun is one batch of proposals for a library, from auto-categorization
+// or chat.
+type ProposalRun struct {
+	ID, LibraryID, Source string
+	CreatedAt, UpdatedAt  time.Time
+}
+
+// NewProposal is a proposal to stage in a run. Its items are library item IDs
+// of the run's library, in order.
+type NewProposal struct {
+	RunID, Type, Title, Explanation, Target string
+	ItemIDs                                 []string
+}
+
+// Proposal is a stored proposal. The proposals package owns the lifecycle
+// rules for State.
+type Proposal struct {
+	ID, RunID, Type, Title, Explanation, Target, State string
+	ItemIDs                                            []string
+	CreatedAt, UpdatedAt                               time.Time
+}
+
+// CreateProposalRun starts a run of the given source in one of the user's
+// libraries.
+func (t *Tenant) CreateProposalRun(ctx context.Context, libraryID, source string) (ProposalRun, error) {
+	id := t.s.newID()
+	n, err := t.s.q.CreateProposalRun(ctx, db.CreateProposalRunParams{
+		ID: id, Source: source, Now: t.s.nowMillis(), LibraryID: libraryID, UserID: t.userID,
+	})
+	if err := rowsOrNotFound("create proposal run", n, err); err != nil {
+		return ProposalRun{}, err
+	}
+	return t.ProposalRun(ctx, id)
+}
+
+// ProposalRun returns one of the user's runs.
+func (t *Tenant) ProposalRun(ctx context.Context, id string) (ProposalRun, error) {
+	row, err := t.s.q.GetProposalRun(ctx, db.GetProposalRunParams{ID: id, UserID: t.userID})
+	if err != nil {
+		return ProposalRun{}, notFound("proposal run", err)
+	}
+	return proposalRunFromRow(row), nil
+}
+
+// ProposalRuns lists a library's runs, newest first. A foreign library has
+// none.
+func (t *Tenant) ProposalRuns(ctx context.Context, libraryID string) ([]ProposalRun, error) {
+	rows, err := t.s.q.ListProposalRuns(ctx, db.ListProposalRunsParams{LibraryID: libraryID, UserID: t.userID})
+	if err != nil {
+		return nil, fmt.Errorf("list proposal runs: %w", err)
+	}
+	out := make([]ProposalRun, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, proposalRunFromRow(r))
+	}
+	return out, nil
+}
+
+// CreateProposal stages a proposal with its items in one transaction. Every
+// item must belong to the run's library.
+func (t *Tenant) CreateProposal(ctx context.Context, np NewProposal) (Proposal, error) {
+	id := t.s.newID()
+	err := t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		n, err := q.CreateProposal(ctx, db.CreateProposalParams{
+			ID: id, Type: np.Type, Title: np.Title, Explanation: np.Explanation, Target: np.Target,
+			Now: t.s.nowMillis(), RunID: np.RunID, UserID: t.userID,
+		})
+		if err := rowsOrNotFound("create proposal", n, err); err != nil {
+			return err
+		}
+		return t.insertProposalItems(ctx, q, id, np.ItemIDs)
+	})
+	if err != nil {
+		return Proposal{}, err
+	}
+	return t.Proposal(ctx, id)
+}
+
+// Proposal returns one of the user's proposals with its item IDs.
+func (t *Tenant) Proposal(ctx context.Context, id string) (Proposal, error) {
+	row, err := t.s.q.GetProposal(ctx, db.GetProposalParams{ID: id, UserID: t.userID})
+	if err != nil {
+		return Proposal{}, notFound("proposal", err)
+	}
+	items, err := t.s.q.ListItemIDsOfProposal(ctx, db.ListItemIDsOfProposalParams{ProposalID: id, UserID: t.userID})
+	if err != nil {
+		return Proposal{}, fmt.Errorf("list proposal items: %w", err)
+	}
+	p := proposalFromRow(row)
+	p.ItemIDs = items
+	return p, nil
+}
+
+// Proposals lists a run's proposals, oldest first, with their item IDs. A
+// foreign run has none.
+func (t *Tenant) Proposals(ctx context.Context, runID string) ([]Proposal, error) {
+	rows, err := t.s.q.ListProposals(ctx, db.ListProposalsParams{RunID: runID, UserID: t.userID})
+	if err != nil {
+		return nil, fmt.Errorf("list proposals: %w", err)
+	}
+	items, err := t.s.q.ListProposalItemIDs(ctx, db.ListProposalItemIDsParams{RunID: runID, UserID: t.userID})
+	if err != nil {
+		return nil, fmt.Errorf("list proposal items: %w", err)
+	}
+	byProposal := make(map[string][]string)
+	for _, it := range items {
+		byProposal[it.ProposalID] = append(byProposal[it.ProposalID], it.ItemID)
+	}
+	out := make([]Proposal, 0, len(rows))
+	for _, r := range rows {
+		p := proposalFromRow(r)
+		p.ItemIDs = byProposal[p.ID]
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+// SetProposalState moves a proposal from one state to another, only if it is
+// still in from; otherwise it returns ErrStateChanged. The caller checks the
+// move against the lifecycle in the proposals package first.
+func (t *Tenant) SetProposalState(ctx context.Context, id, from, to string) error {
+	n, err := t.s.q.SetProposalState(ctx, db.SetProposalStateParams{
+		ToState: to, Now: t.s.nowMillis(), ID: id, UserID: t.userID, FromState: from,
+	})
+	if err != nil {
+		return fmt.Errorf("set proposal state: %w", err)
+	}
+	if n == 0 {
+		if _, err := t.Proposal(ctx, id); err != nil {
+			return err
+		}
+		return ErrStateChanged
+	}
+	return nil
+}
+
+// SetProposalItems replaces a proposal's items, in order, in one transaction.
+// It returns ErrNotEditable unless the proposal is staged or approved, and
+// ErrNotFound if any item is not in the run's library.
+func (t *Tenant) SetProposalItems(ctx context.Context, id string, itemIDs []string) error {
+	return t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		n, err := q.TouchEditableProposal(ctx, db.TouchEditableProposalParams{Now: t.s.nowMillis(), ID: id, UserID: t.userID})
+		if err != nil {
+			return fmt.Errorf("edit proposal: %w", err)
+		}
+		if n == 0 {
+			if _, err := q.GetProposal(ctx, db.GetProposalParams{ID: id, UserID: t.userID}); err != nil {
+				return notFound("proposal", err)
+			}
+			return ErrNotEditable
+		}
+		if err := q.DeleteProposalItems(ctx, db.DeleteProposalItemsParams{ProposalID: id, UserID: t.userID}); err != nil {
+			return fmt.Errorf("clear proposal items: %w", err)
+		}
+		return t.insertProposalItems(ctx, q, id, itemIDs)
+	})
+}
+
+func (t *Tenant) insertProposalItems(ctx context.Context, q *db.Queries, proposalID string, itemIDs []string) error {
+	for i, itemID := range itemIDs {
+		n, err := q.InsertProposalItem(ctx, db.InsertProposalItemParams{
+			Position: int64(i), ProposalID: proposalID, UserID: t.userID, ItemID: itemID,
+		})
+		if err := rowsOrNotFound("save proposal item", n, err); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func proposalRunFromRow(r db.ProposalRun) ProposalRun {
+	return ProposalRun{
+		ID: r.ID, LibraryID: r.LibraryID, Source: r.Source,
+		CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
+	}
+}
+
+func proposalFromRow(r db.Proposal) Proposal {
+	return Proposal{
+		ID: r.ID, RunID: r.RunID, Type: r.Type, Title: r.Title, Explanation: r.Explanation,
+		Target: r.Target, State: r.State, CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
+	}
+}
