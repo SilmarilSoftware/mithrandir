@@ -7,16 +7,18 @@ import (
 
 func TestTransitions(t *testing.T) {
 	allowed := map[[2]State]bool{
-		{Staged, Approved}:         true,
-		{Staged, Rejected}:         true,
-		{Approved, Staged}:         true,
-		{Approved, Rejected}:       true,
-		{Rejected, Staged}:         true,
-		{Rejected, Approved}:       true,
-		{Approved, Applying}:       true,
-		{Applying, ApplyPending}:   true,
-		{Applying, ApplyUncertain}: true,
-		{ApplyPending, Applied}:    true,
+		{Staged, Approved}:             true,
+		{Staged, Rejected}:             true,
+		{Approved, Staged}:             true,
+		{Approved, Rejected}:           true,
+		{Rejected, Staged}:             true,
+		{Rejected, Approved}:           true,
+		{Approved, Applying}:           true,
+		{Applying, ApplyPending}:       true,
+		{Applying, ApplyUncertain}:     true,
+		{ApplyPending, Applied}:        true,
+		{ApplyUncertain, ApplyPending}: true,
+		{ApplyUncertain, Approved}:     true,
 	}
 	// Every pair of states, including a state to itself, is checked.
 	for _, from := range States {
@@ -52,6 +54,15 @@ func TestCanEditItems(t *testing.T) {
 		want := s == Staged || s == Approved
 		if got := CanEditItems(s); got != want {
 			t.Errorf("CanEditItems(%s) = %v, want %v", s, got, want)
+		}
+	}
+}
+
+func TestCanReview(t *testing.T) {
+	for _, s := range States {
+		want := s == Staged || s == Approved || s == Rejected
+		if got := CanReview(s); got != want {
+			t.Errorf("CanReview(%s) = %v, want %v", s, got, want)
 		}
 	}
 }

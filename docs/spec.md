@@ -166,7 +166,7 @@ All state stays in one SQLite file. The POC's 25-table schema is the starting po
 
 The POC's states stay: `staged`, `approved` and `rejected` move freely among themselves, and items can be edited only while `staged` or `approved`. The state machine is a plain function in the `proposals` package; the store changes a state only as a compare-and-swap from the state the caller read. Apply runs `approved → applying → apply_pending → applied`, or `applying → apply_uncertain`. The durable remote result (`proposal_apply_results`) means finishing an apply never creates a second collection or playlist.
 
-New in the rebuild: an `apply_uncertain` proposal is reconciled by a job that looks for the output in Plex by title and membership, instead of leaving the user to check by hand. Applied outputs become `managed_outputs` that can later be updated, re-synced or deleted.
+New in the rebuild: an `apply_uncertain` proposal is reconciled by a job that looks for the output in Plex by title and membership, instead of leaving the user to check by hand. The `output.reconcile` job is queued when an apply ends uncertain and, at startup, for every `apply_uncertain` proposal (after claims left `applying` move there). It only reads Plex: a collection in the run's library with the proposal's title and exactly its items moves the proposal `apply_uncertain → apply_pending → applied` with a managed output; otherwise it goes back to `approved` and can be applied again. If Plex cannot be read, the job retries and the proposal stays `apply_uncertain`. Only these jobs move a proposal out of the apply states: approve, reject and re-stage answer 409 for them. Applied outputs become `managed_outputs` that can later be updated, re-synced or deleted.
 
 ## AI layer
 

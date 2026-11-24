@@ -231,7 +231,8 @@ func registerProposals(api huma.API, d Deps) {
 		if err != nil {
 			return nil, err
 		}
-		if _, err := proposals.Transition(proposals.State(pr.State), proposals.State(in.Body.State)); err != nil {
+		from := proposals.State(pr.State)
+		if _, err := proposals.Transition(from, proposals.State(in.Body.State)); err != nil || !proposals.CanReview(from) {
 			return nil, huma.Error409Conflict("a " + pr.State + " proposal cannot become " + in.Body.State)
 		}
 		err = p.Tenant.SetProposalState(ctx, pr.ID, pr.State, in.Body.State)
