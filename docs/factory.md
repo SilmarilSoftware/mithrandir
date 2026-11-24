@@ -104,6 +104,8 @@ paging consistent, the server's identity matching its plex.tv resource), not
 library contents. Without a token it runs against fakeplex, as part of
 `make test` on every pull request. With a token it runs against real plex.tv
 and Mike's server. It only reads, and it redacts every token it reports.
+`TestContractPlexWrites` checks collection create, add, remove and delete,
+and always runs against fakeplex, even with a token set.
 
 To set it up for `nightly.yml`:
 

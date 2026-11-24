@@ -234,9 +234,9 @@ Build a typed client on the official Plex Media Server API documentation Plex pu
 **Plex Media Server:**
 
 - Read: `/identity` before trusting an endpoint; library sections; paged movies with GUIDs, cast and crew in the page (`includeGuids=1`, no per-movie requests); single-item metadata; existing collections and their items; the user's own playlists.
-- Write, owners: create, update membership, and delete collections. The POC only created them.
+- Write, owners: create, update membership, and delete collections. The POC only created them. Verified calls: `POST /library/collections` (`type`, `title`, `smart=0`, `sectionId`, `uri=server://{machineIdentifier}/com.plexapp.plugins.library/library/metadata/{keys}`), `PUT /library/collections/{id}/items?uri=` to add, `PUT /library/collections/{id}/items/{itemId}` to remove one item, and `DELETE /library/metadata/{id}` to delete. That delete also removes a movie and its files, so the client reads the item first and refuses anything but a collection.
 - Write, shared users: create, update and delete their own playlists.
-- Verify: the exact collection update and delete calls and the playlist calls, and that a shared user's server token can manage their own playlists but not collections, against the official docs and a test shared account before building on them.
+- Verify: the playlist calls against the official docs; then, on a disposable test server and a test shared account, the collection writes, the playlist calls, and that a shared user's server token can manage their own playlists but not collections, before building on them.
 
 **Freshness:** scheduled sync on an interval is the baseline. Plex webhooks need Plex Pass and a public endpoint, so they are optional. The PMS notification stream may allow reacting to library changes; verify it before relying on it.
 

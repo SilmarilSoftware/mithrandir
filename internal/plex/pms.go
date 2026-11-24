@@ -55,8 +55,8 @@ type Collection struct {
 	ChildCount int
 }
 
-// PMS is the Plex Media Server read API Mithrandir uses. Writes arrive with
-// apply.
+// PMS is the Plex Media Server read API Mithrandir uses. Collection writes
+// are CollectionWriter.
 type PMS interface {
 	Identity(ctx context.Context) (ServerIdentity, error)
 	Sections(ctx context.Context) ([]Section, error)

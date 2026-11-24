@@ -215,7 +215,8 @@ func (c *TVClient) do(ctx context.Context, op, method, path string, q url.Values
 	return doJSON(ctx, c.hc, c.base, c.id, op, method, path, q, token, out)
 }
 
-// doJSON sends one request to base+path and decodes a JSON answer into out.
+// doJSON sends one request to base+path and decodes a JSON answer into out,
+// or discards the answer when out is nil.
 // Tokens go in a header and never into error text.
 func doJSON(ctx context.Context, hc *http.Client, base *url.URL, id Identity, op, method, path string, q url.Values, token string, out any) error {
 	u := base.JoinPath(path)
@@ -245,6 +246,10 @@ func doJSON(ctx context.Context, hc *http.Client, base *url.URL, id Identity, op
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxBody))
 		return &StatusError{Op: op, Code: resp.StatusCode}
+	}
+	if out == nil {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxBody))
+		return nil
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(out); err != nil {
 		return fmt.Errorf("plex %s: decode: %w", op, err)

@@ -20,6 +20,13 @@ func newPMS(t *testing.T, token string) (*PMSClient, *fakeplex.Fake, fakeplex.Fi
 		t.Fatalf("LoadFile: %v", err)
 	}
 	fake := fakeplex.New(fx, fakeplex.Options{})
+	c := newPMSFor(t, fake, token)
+	return c, fake, fx, c.base.String()
+}
+
+// newPMSFor serves fake and returns a client for it.
+func newPMSFor(t *testing.T, fake *fakeplex.Fake, token string) *PMSClient {
+	t.Helper()
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)
 	hc := NewGuardedHTTPClient(&Guard{AllowLoopback: true})
@@ -27,7 +34,7 @@ func newPMS(t *testing.T, token string) (*PMSClient, *fakeplex.Fake, fakeplex.Fi
 	if err != nil {
 		t.Fatalf("NewPMSClient: %v", err)
 	}
-	return c, fake, fx, srv.URL
+	return c
 }
 
 func TestPMSReads(t *testing.T) {

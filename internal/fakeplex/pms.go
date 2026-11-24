@@ -2,11 +2,12 @@ package fakeplex
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 )
 
 // The Plex Media Server read routes: paged movies, single items, and
-// existing collections with their items. They follow the PMS JSON shapes,
+// collections with their items. They follow the PMS JSON shapes,
 // where every answer is wrapped in a MediaContainer.
 
 type tag struct {
@@ -116,32 +117,43 @@ func (f *Fake) item(w http.ResponseWriter, r *http.Request) {
 	if !f.token(w, r, f.fx.Server.AccessToken) {
 		return
 	}
-	m, ok := f.movie(r.PathValue("id"))
+	if m, ok := f.movie(r.PathValue("id")); ok {
+		writeJSON(w, http.StatusOK, map[string]any{"MediaContainer": map[string]any{
+			"size": 1, "Metadata": []metadataJSON{movieJSON(m, true)},
+		}})
+		return
+	}
+	f.mu.Lock()
+	c, ok := f.cols[r.PathValue("id")]
+	var out map[string]any
+	if ok {
+		out = collectionJSON(c)
+	}
+	f.mu.Unlock()
 	if !ok {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"MediaContainer": map[string]any{
-		"size": 1, "Metadata": []metadataJSON{movieJSON(m, true)},
-	}})
+	writeCollection(w, out)
 }
 
 func (f *Fake) collections(w http.ResponseWriter, r *http.Request) {
 	if !f.token(w, r, f.fx.Server.AccessToken) {
 		return
 	}
-	s, ok := f.section(r.PathValue("key"))
-	if !ok {
+	key := r.PathValue("key")
+	if _, ok := f.section(key); !ok {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	items := make([]map[string]any, 0, len(s.Collections))
-	for _, c := range s.Collections {
-		items = append(items, map[string]any{
-			"ratingKey": c.RatingKey, "key": "/library/collections/" + c.RatingKey + "/children",
-			"type": "collection", "subtype": "movie", "title": c.Title, "childCount": len(c.Items),
-		})
+	f.mu.Lock()
+	items := []map[string]any{}
+	for _, k := range f.colOrder {
+		if c := f.cols[k]; c.section == key {
+			items = append(items, collectionJSON(c))
+		}
 	}
+	f.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{"MediaContainer": map[string]any{"size": len(items), "Metadata": items}})
 }
 
@@ -149,20 +161,22 @@ func (f *Fake) collectionItems(w http.ResponseWriter, r *http.Request) {
 	if !f.token(w, r, f.fx.Server.AccessToken) {
 		return
 	}
-	for _, s := range f.fx.Sections {
-		for _, c := range s.Collections {
-			if c.RatingKey != r.PathValue("id") {
-				continue
-			}
-			items := make([]metadataJSON, 0, len(c.Items))
-			for _, key := range c.Items {
-				if m, ok := f.movie(key); ok {
-					items = append(items, movieJSON(m, true))
-				}
-			}
-			writeJSON(w, http.StatusOK, map[string]any{"MediaContainer": map[string]any{"size": len(items), "Metadata": items}})
-			return
+	f.mu.Lock()
+	c, ok := f.cols[r.PathValue("id")]
+	var keys []string
+	if ok {
+		keys = slices.Clone(c.items)
+	}
+	f.mu.Unlock()
+	if !ok {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	items := make([]metadataJSON, 0, len(keys))
+	for _, key := range keys {
+		if m, ok := f.movie(key); ok {
+			items = append(items, movieJSON(m, true))
 		}
 	}
-	http.Error(w, "not found", http.StatusNotFound)
+	writeJSON(w, http.StatusOK, map[string]any{"MediaContainer": map[string]any{"size": len(items), "Metadata": items}})
 }

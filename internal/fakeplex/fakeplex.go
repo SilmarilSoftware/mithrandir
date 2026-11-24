@@ -64,6 +64,9 @@ type Fake struct {
 	failures map[string]Failure
 	pins     map[int64]*pin
 	nextPIN  int64
+	cols     map[string]*collection
+	colOrder []string
+	nextCol  int
 }
 
 type pin struct {
@@ -89,9 +92,15 @@ func New(fx Fixture, opts Options) *Fake {
 		"GET /library/metadata/{id}":              f.item,
 		"GET /library/collections/{id}/children":  f.collectionItems,
 
+		"POST /library/collections":                  f.createCollection,
+		"PUT /library/collections/{id}/items":        f.addToCollection,
+		"PUT /library/collections/{id}/items/{item}": f.removeFromCollection,
+		"DELETE /library/metadata/{id}":              f.deleteMetadata,
+
 		"GET /auth":  f.authPage,
 		"POST /auth": f.approve,
 	}
+	f.initCollections()
 	for pattern, h := range routes {
 		f.mux.Handle(pattern, f.wrap(pattern, h))
 	}
@@ -163,12 +172,20 @@ func (f *Fake) wrap(pattern string, h http.HandlerFunc) http.Handler {
 			f.record(pattern, r)
 		}
 		if failure == TimeoutAfterWrite {
+			h(discard{}, r)
 			<-r.Context().Done()
 			return
 		}
 		h(w, r)
 	})
 }
+
+// discard is a ResponseWriter that drops the answer.
+type discard struct{}
+
+func (discard) Header() http.Header         { return http.Header{} }
+func (discard) Write(b []byte) (int, error) { return len(b), nil }
+func (discard) WriteHeader(int)             {}
 
 // failing reports whether failure is injected on the route pattern.
 func (f *Fake) failing(pattern string, failure Failure) bool {
