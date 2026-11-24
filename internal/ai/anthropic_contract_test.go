@@ -1,0 +1,260 @@
+package ai_test
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/ai"
+)
+
+// The Anthropic contract suite runs the provider against recorded Anthropic
+// API responses in testdata/providers/anthropic on every test run. With
+// MITHRANDIR_CONTRACT_ANTHROPIC_KEY set it calls the live API instead, and
+// with MITHRANDIR_CONTRACT_RECORD=1 as well it rewrites the recordings. The
+// assertions hold for any reasonable model reply, so the same checks run in
+// both modes. `make contract-providers` runs only the contract suites.
+const (
+	envAnthropicKey   = "MITHRANDIR_CONTRACT_ANTHROPIC_KEY"
+	envAnthropicModel = "MITHRANDIR_CONTRACT_ANTHROPIC_MODEL"
+	envContractRecord = "MITHRANDIR_CONTRACT_RECORD"
+
+	recordedAnthropicModel = "claude-haiku-4-5"
+)
+
+type anthropicTarget struct {
+	provider *ai.Provider
+	model    string
+	// replay is nil against the live API.
+	replay *replayer
+}
+
+// sent returns the request bodies the provider sent, or nil when live.
+func (a anthropicTarget) sent() []map[string]any {
+	if a.replay == nil {
+		return nil
+	}
+	return a.replay.requests()
+}
+
+// newAnthropicTarget points the provider at the recording for the running
+// test, or at the live API when a key is set. key overrides the live key,
+// for the authentication test.
+func newAnthropicTarget(t *testing.T, key string) anthropicTarget {
+	t.Helper()
+	path := filepath.Join("..", "..", "testdata", "providers", "anthropic", strings.TrimPrefix(t.Name(), "TestContractAnthropic")+".json")
+	cfg := ai.AnthropicConfig{APIKey: "test-key"}
+	target := anthropicTarget{model: recordedAnthropicModel}
+	if live := os.Getenv(envAnthropicKey); live != "" {
+		cfg.APIKey = live
+		if m := os.Getenv(envAnthropicModel); m != "" {
+			target.model = m
+		}
+		if os.Getenv(envContractRecord) == "1" {
+			cfg.HTTPClient = &http.Client{Transport: newLiveRecorder(t, path)}
+		}
+	} else {
+		target.replay = newReplayer(t, path, "X-Api-Key")
+		cfg.HTTPClient = &http.Client{Transport: target.replay}
+	}
+	if key != "" {
+		cfg.APIKey = key
+	}
+	p, err := ai.NewAnthropic(context.Background(), cfg)
+	if err != nil {
+		t.Fatalf("NewAnthropic: %v", err)
+	}
+	target.provider = p
+	return target
+}
+
+func TestContractAnthropicChat(t *testing.T) {
+	a := newAnthropicTarget(t, "")
+	m := a.provider.Model(a.model, ai.Capabilities{Tools: true, JSONSchema: true})
+	resp, err := m.Chat(context.Background(), ai.Request{
+		System:   "You are terse.",
+		Messages: []ai.Message{{Role: ai.RoleUser, Text: "Reply with exactly the word pong and nothing else."}},
+	})
+	if err != nil {
+		t.Fatalf("Chat: %v", err)
+	}
+	if !strings.Contains(strings.ToLower(resp.Text), "pong") {
+		t.Errorf("Text = %q, want it to contain pong", resp.Text)
+	}
+	if resp.Usage.InputTokens == 0 || resp.Usage.OutputTokens == 0 {
+		t.Errorf("Usage = %+v, want both counts", resp.Usage)
+	}
+	if len(resp.Messages) != 1 || resp.Messages[0].Role != ai.RoleAssistant || resp.Messages[0].Text != resp.Text {
+		t.Errorf("Messages = %+v, want the one assistant reply", resp.Messages)
+	}
+	if sent := a.sent(); sent != nil {
+		body := sent[0]
+		if body["model"] != a.model {
+			t.Errorf("model = %v, want %s", body["model"], a.model)
+		}
+		if body["max_tokens"] == nil {
+			t.Error("request has no max_tokens, which the API requires")
+		}
+		sys, _ := body["system"].([]any)
+		if len(sys) != 1 || sys[0].(map[string]any)["text"] != "You are terse." {
+			t.Errorf("system = %v, want the system prompt", body["system"])
+		}
+	}
+}
+
+func TestContractAnthropicStream(t *testing.T) {
+	a := newAnthropicTarget(t, "")
+	m := a.provider.Model(a.model, ai.Capabilities{Streaming: true})
+	var chunks []string
+	resp, err := m.Chat(context.Background(), ai.Request{
+		Messages: []ai.Message{{Role: ai.RoleUser, Text: "Count from 1 to 5, separated by spaces, and nothing else."}},
+		OnText:   func(c string) error { chunks = append(chunks, c); return nil },
+	})
+	if err != nil {
+		t.Fatalf("Chat: %v", err)
+	}
+	if got := strings.Join(chunks, ""); got != resp.Text {
+		t.Errorf("streamed %q, reply %q; want the same text", got, resp.Text)
+	}
+	if !strings.Contains(resp.Text, "1") || !strings.Contains(resp.Text, "5") {
+		t.Errorf("Text = %q, want 1 to 5", resp.Text)
+	}
+	if sent := a.sent(); sent != nil {
+		if sent[0]["stream"] != true {
+			t.Errorf("stream = %v, want true", sent[0]["stream"])
+		}
+		if len(chunks) < 2 {
+			t.Errorf("got %d chunks, want the recording's several", len(chunks))
+		}
+	}
+}
+
+type movieQuery struct {
+	Title string `json:"title"`
+}
+
+func TestContractAnthropicTools(t *testing.T) {
+	a := newAnthropicTarget(t, "")
+	m := a.provider.Model(a.model, ai.Capabilities{Tools: true, JSONSchema: true})
+	var asked []string
+	lookup := ai.NewTool("lookup_movie", "Look up a movie in the library by title.", func(_ context.Context, in movieQuery) (any, error) {
+		asked = append(asked, in.Title)
+		return map[string]any{"title": "The General", "year": 1926, "director": "Buster Keaton"}, nil
+	})
+	resp, err := m.Chat(context.Background(), ai.Request{
+		Messages: []ai.Message{{Role: ai.RoleUser, Text: "Use the lookup_movie tool to find who directed The General, then answer with the director's name."}},
+		Tools:    []ai.Tool{lookup},
+	})
+	if err != nil {
+		t.Fatalf("Chat: %v", err)
+	}
+	if len(asked) == 0 || !strings.Contains(strings.ToLower(asked[0]), "general") {
+		t.Fatalf("tool asked for %q, want The General", asked)
+	}
+	if !strings.Contains(resp.Text, "Keaton") {
+		t.Errorf("Text = %q, want the director from the tool result", resp.Text)
+	}
+	if n := len(resp.Messages); n < 3 ||
+		len(resp.Messages[0].ToolCalls) == 0 ||
+		len(resp.Messages[1].ToolResults) == 0 ||
+		resp.Messages[n-1].Role != ai.RoleAssistant {
+		t.Errorf("Messages = %+v, want tool call, tool result, reply", resp.Messages)
+	}
+	if sent := a.sent(); sent != nil {
+		if len(sent) != 2 {
+			t.Fatalf("sent %d requests, want 2", len(sent))
+		}
+		tools, _ := sent[0]["tools"].([]any)
+		if len(tools) != 1 || tools[0].(map[string]any)["name"] != "lookup_movie" {
+			t.Errorf("tools = %v, want lookup_movie", sent[0]["tools"])
+		}
+		msgs, _ := sent[1]["messages"].([]any)
+		last, _ := msgs[len(msgs)-1].(map[string]any)
+		content, _ := last["content"].([]any)
+		if last["role"] != "user" || len(content) == 0 || content[0].(map[string]any)["type"] != "tool_result" {
+			t.Errorf("last message = %v, want a user turn with the tool result", last)
+		}
+	}
+}
+
+type film struct {
+	Title string `json:"title"`
+	Year  int    `json:"year"`
+}
+
+// TestContractAnthropicStructured uses Anthropic's native structured output.
+func TestContractAnthropicStructured(t *testing.T) {
+	a := newAnthropicTarget(t, "")
+	m := a.provider.Model(a.model, ai.Capabilities{Tools: true, JSONSchema: true})
+	got, _, err := ai.Structured[film](context.Background(), m, ai.Request{
+		Messages: []ai.Message{{Role: ai.RoleUser, Text: "Give the title and release year of the 1999 film The Matrix."}},
+	})
+	if err != nil {
+		t.Fatalf("Structured: %v", err)
+	}
+	if got.Year != 1999 || !strings.Contains(got.Title, "Matrix") {
+		t.Errorf("got %+v, want The Matrix, 1999", got)
+	}
+	if sent := a.sent(); sent != nil {
+		oc, _ := sent[0]["output_config"].(map[string]any)
+		format, _ := oc["format"].(map[string]any)
+		if format["schema"] == nil {
+			t.Errorf("output_config = %v, want a JSON schema", sent[0]["output_config"])
+		}
+	}
+}
+
+// TestContractAnthropicStructuredPrompt covers a model configured without
+// JSONSchema: the schema goes in the prompt and the reply is parsed.
+func TestContractAnthropicStructuredPrompt(t *testing.T) {
+	a := newAnthropicTarget(t, "")
+	m := a.provider.Model(a.model, ai.Capabilities{})
+	got, _, err := ai.Structured[film](context.Background(), m, ai.Request{
+		Messages: []ai.Message{{Role: ai.RoleUser, Text: "Give the title and release year of the 1999 film The Matrix."}},
+	})
+	if err != nil {
+		t.Fatalf("Structured: %v", err)
+	}
+	if got.Year != 1999 || !strings.Contains(got.Title, "Matrix") {
+		t.Errorf("got %+v, want The Matrix, 1999", got)
+	}
+	if sent := a.sent(); sent != nil {
+		if sent[0]["output_config"] != nil {
+			t.Errorf("output_config = %v, want none", sent[0]["output_config"])
+		}
+	}
+}
+
+func TestContractAnthropicBadKey(t *testing.T) {
+	const key = "sk-ant-not-a-real-key"
+	a := newAnthropicTarget(t, key)
+	_, err := a.provider.Model(a.model, ai.Capabilities{}).Chat(context.Background(), ai.Request{
+		Messages: []ai.Message{{Role: ai.RoleUser, Text: "Hello"}},
+	})
+	if err == nil {
+		t.Fatal("Chat with a bad key succeeded")
+	}
+	if strings.Contains(err.Error(), key) {
+		t.Errorf("error %q contains the key", err)
+	}
+}
+
+func TestNewAnthropicNeedsKey(t *testing.T) {
+	if _, err := ai.NewAnthropic(context.Background(), ai.AnthropicConfig{}); err == nil {
+		t.Error("NewAnthropic without a key succeeded")
+	}
+}
+
+func TestAnthropicEmbedIsUnsupported(t *testing.T) {
+	p, err := ai.NewAnthropic(context.Background(), ai.AnthropicConfig{APIKey: "test-key", BaseURL: "http://127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Embedder("any").Embed(context.Background(), []string{"x"}); !errors.Is(err, ai.ErrEmbeddingsUnsupported) {
+		t.Errorf("Embed error = %v, want ErrEmbeddingsUnsupported", err)
+	}
+}
