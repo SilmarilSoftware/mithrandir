@@ -33,6 +33,12 @@ APIs used:
   schema is generated from its Go input type.
 - `plugins/compat_oai.OpenAICompatible` with `NewModel` and `NewEmbedder` for
   every OpenAI-compatible base URL.
+- `plugins/anthropic.Anthropic` for Claude models, with `APIKey`, `BaseURL`,
+  `Opts` (only `option.WithHTTPClient`, for recorded tests) and `Models`, which
+  carries the caller's stated capabilities for each model before
+  `genkit.LookupModel` resolves it. Anthropic has no embeddings, so its
+  embedders return `ai.ErrEmbeddingsUnsupported`. The provider always sets the
+  key and base URL itself, so `ANTHROPIC_*` environment variables never apply.
 
 Not used: flows, prompts and dotprompt files, the dev UI and reflection server
 (off unless `GENKIT_ENV=dev`), retrievers, evaluators, resumable tools and

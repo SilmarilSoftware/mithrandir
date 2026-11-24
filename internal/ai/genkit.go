@@ -29,13 +29,25 @@ type OpenAICompatibleConfig struct {
 // Provider is one configured model host. Its models and embedders share a
 // Genkit instance of their own.
 type Provider struct {
-	g      *genkit.Genkit
-	plugin *compat_oai.OpenAICompatible
+	g *genkit.Genkit
+	// defineModel builds a model action with the stated capabilities and
+	// registers it with g. defineEmbedder does the same for an embedder, and
+	// is nil for a host without embeddings.
+	defineModel    func(name string, caps Capabilities) *gai.ModelAction
+	defineEmbedder func(name string) *gai.EmbedderAction
 
 	mu        sync.Mutex
 	models    map[string]*gai.ModelAction
 	embedders map[string]*gai.EmbedderAction
 }
+
+func newProvider(g *genkit.Genkit) *Provider {
+	return &Provider{g: g, models: map[string]*gai.ModelAction{}, embedders: map[string]*gai.EmbedderAction{}}
+}
+
+// ErrEmbeddingsUnsupported is returned by Embed on a provider whose host has
+// no embeddings endpoint, such as Anthropic.
+var ErrEmbeddingsUnsupported = errors.New("ai: this provider does not support embeddings")
 
 // NewOpenAICompatible returns a provider for an OpenAI-compatible host.
 func NewOpenAICompatible(ctx context.Context, cfg OpenAICompatibleConfig) (*Provider, error) {
@@ -52,13 +64,39 @@ func NewOpenAICompatible(ctx context.Context, cfg OpenAICompatibleConfig) (*Prov
 		// ignore it.
 		plugin.APIKey = "none"
 	}
-	g := genkit.Init(ctx, genkit.WithPlugins(plugin))
-	return &Provider{
-		g:         g,
-		plugin:    plugin,
-		models:    map[string]*gai.ModelAction{},
-		embedders: map[string]*gai.EmbedderAction{},
-	}, nil
+	p := newProvider(genkit.Init(ctx, genkit.WithPlugins(plugin)))
+	p.defineModel = func(name string, caps Capabilities) *gai.ModelAction {
+		m := plugin.NewModel(name, gai.ModelOptions{
+			Label:    plugin.Provider + " " + name,
+			Supports: modelSupports(caps),
+		})
+		genkit.RegisterAction(p.g, m)
+		return m
+	}
+	p.defineEmbedder = func(name string) *gai.EmbedderAction {
+		e := plugin.NewEmbedder(name, &gai.EmbedderOptions{Label: plugin.Provider + " " + name})
+		genkit.RegisterAction(p.g, e)
+		return e
+	}
+	return p, nil
+}
+
+// modelSupports tells Genkit what a model can do from the capabilities the
+// caller stated. A model with JSONSchema is constrained natively on requests
+// without tools; one without gets the schema as prompt instructions.
+func modelSupports(caps Capabilities) *gai.ModelSupports {
+	constrained := gai.ConstrainedSupportNone
+	if caps.JSONSchema {
+		constrained = gai.ConstrainedSupportNoTools
+	}
+	return &gai.ModelSupports{
+		Multiturn:   true,
+		SystemRole:  true,
+		Tools:       caps.Tools,
+		ToolChoice:  caps.Tools,
+		Output:      []string{"text", "json"},
+		Constrained: constrained,
+	}
 }
 
 // Model returns the named chat model with the stated capabilities.
@@ -67,33 +105,23 @@ func (p *Provider) Model(name string, caps Capabilities) Model {
 	defer p.mu.Unlock()
 	m, ok := p.models[name]
 	if !ok {
-		constrained := gai.ConstrainedSupportNone
-		if caps.JSONSchema {
-			constrained = gai.ConstrainedSupportNoTools
-		}
-		m = p.plugin.NewModel(name, gai.ModelOptions{
-			Label: p.plugin.Provider + " " + name,
-			Supports: &gai.ModelSupports{
-				Multiturn:   true,
-				SystemRole:  true,
-				Tools:       caps.Tools,
-				Constrained: constrained,
-			},
-		})
-		genkit.RegisterAction(p.g, m)
+		m = p.defineModel(name, caps)
 		p.models[name] = m
 	}
 	return &genkitModel{g: p.g, model: m, caps: caps}
 }
 
-// Embedder returns the named embedding model.
+// Embedder returns the named embedding model. On a provider without
+// embeddings, its Embed returns ErrEmbeddingsUnsupported.
 func (p *Provider) Embedder(name string) Embedder {
+	if p.defineEmbedder == nil {
+		return unsupportedEmbedder{}
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	e, ok := p.embedders[name]
 	if !ok {
-		e = p.plugin.NewEmbedder(name, &gai.EmbedderOptions{Label: p.plugin.Provider + " " + name})
-		genkit.RegisterAction(p.g, e)
+		e = p.defineEmbedder(name)
 		p.embedders[name] = e
 	}
 	return &genkitEmbedder{g: p.g, embedder: e}
@@ -189,6 +217,12 @@ func genkitTool(t Tool) gai.Tool {
 		}
 		return t.call(tc, raw), nil
 	}, gai.WithInputSchema(core.InferSchemaMap(t.input)))
+}
+
+type unsupportedEmbedder struct{}
+
+func (unsupportedEmbedder) Embed(context.Context, []string) ([][]float32, error) {
+	return nil, ErrEmbeddingsUnsupported
 }
 
 type genkitEmbedder struct {

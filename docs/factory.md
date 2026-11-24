@@ -130,6 +130,23 @@ Start the command with a space, or read the token from a file, so it stays out
 of your shell history. Without the variable, `make contract-plex` runs the
 suite against fakeplex.
 
+### Provider contract suites
+
+`make contract-providers` runs the model provider contract tests in
+`internal/ai`. Without keys they replay the recorded API responses in
+`testdata/providers/<provider>/`, with no network. With a key they call the
+live API, and the same assertions hold for any reasonable reply:
+
+```sh
+ MITHRANDIR_CONTRACT_ANTHROPIC_KEY=... make contract-providers
+```
+
+`MITHRANDIR_CONTRACT_ANTHROPIC_MODEL` picks the model (default
+`claude-haiku-4-5`). Add `MITHRANDIR_CONTRACT_RECORD=1` to rewrite the
+recordings from the live run; they store paths and bodies only, never headers,
+so no key reaches the repository. The leading space keeps the key out of shell
+history.
+
 ### Railway
 
 `.railway/railway.ts` declares the Railway project in Railway's Infrastructure

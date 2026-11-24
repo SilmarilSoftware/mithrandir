@@ -9,7 +9,7 @@ IMAGE ?= mithrandir:dev
 # Extra docker buildx flags, such as the layer cache CI passes.
 BUILDX_FLAGS ?=
 
-.PHONY: check fmt fmt-check lint test contract-plex gen gen-check migrate-check web web-deps web-check build image image-smoke image-multiarch e2e clean
+.PHONY: check fmt fmt-check lint test contract-plex contract-providers gen gen-check migrate-check web web-deps web-check build image image-smoke image-multiarch e2e clean
 
 ## check: the gate before every pull request
 check: fmt-check lint web-check gen-check test migrate-check
@@ -33,6 +33,10 @@ test:
 ## contract-plex: the read-only Plex contract suite; fakeplex unless MITHRANDIR_CONTRACT_PLEX_TOKEN is set
 contract-plex:
 	go test -race -count=1 -run '^TestContract' -v ./internal/plex/
+
+## contract-providers: the model provider contract suites; recordings unless a provider key is set
+contract-providers:
+	go test -race -count=1 -run '^TestContract' -v ./internal/ai/
 
 ## gen: regenerate generated code and tidy modules (tools pinned in go.mod)
 gen:
