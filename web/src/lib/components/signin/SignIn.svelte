@@ -3,6 +3,12 @@
 	import { goto } from '$app/navigation';
 	import { api } from '$lib/api/client';
 	import type { SignInKind } from '$lib/signin';
+	import ErrorState from '../shell/ErrorState.svelte';
+	import Button from '../ui/Button.svelte';
+	import Card from '../ui/Card.svelte';
+	import LinkProblem from './LinkProblem.svelte';
+	import PlexWaiting from './PlexWaiting.svelte';
+	import { deadLinkHelp, headings, intros } from './copy';
 
 	let {
 		kind,
@@ -11,18 +17,9 @@
 		pollMs = 2000
 	}: { kind: SignInKind; capability?: string; returnTo?: string; pollMs?: number } = $props();
 
-	const headings: Record<SignInKind, string> = {
-		login: 'Sign in',
-		setup: 'Set up Mithrandir',
-		member: 'Accept your invitation'
-	};
-	const intros: Record<SignInKind, string> = {
-		login: 'Sign in with the Plex account you use on your server.',
-		setup: 'Sign in with your Plex account to become this instance’s admin.',
-		member: 'Sign in with your Plex account to join this Mithrandir.'
-	};
-
-	let busy = $state(false);
+	// ready: the sign-in button. waiting: a Plex PIN is out for approval.
+	// deadLink: the server no longer accepts this setup or invitation link.
+	let phase = $state<'ready' | 'waiting' | 'deadLink'>('ready');
 	let failure = $state('');
 	let authUrl = $state('');
 	let stopped = false;
@@ -35,11 +32,11 @@
 	function fail(message: string, popup: Window | null) {
 		popup?.close();
 		failure = message;
-		busy = false;
+		phase = 'ready';
 	}
 
 	async function signIn() {
-		busy = true;
+		phase = 'waiting';
 		failure = '';
 		authUrl = '';
 		// Open the window inside the click so popup blockers allow it, then
@@ -49,13 +46,12 @@
 			body: { kind, ...(capability ? { capability } : {}), returnTo }
 		});
 		if (!started.data) {
-			const status = started.response.status;
-			return fail(
-				status === 404
-					? 'This link has expired or was already used. Ask for a new one.'
-					: 'Mithrandir could not start a Plex sign-in. Try again.',
-				popup
-			);
+			if (started.response.status === 404 && kind !== 'login') {
+				popup?.close();
+				phase = 'deadLink';
+				return;
+			}
+			return fail('Mithrandir could not start a Plex sign-in. Try again.', popup);
 		}
 		// Demo mode answers with a path on this site; the blank popup has no
 		// base URL of its own to resolve it against.
@@ -87,35 +83,18 @@
 	}
 </script>
 
-<section class="flex w-full max-w-sm flex-col gap-4">
-	<h2 class="text-2xl font-semibold">{headings[kind]}</h2>
+<Card title={headings[kind]} description={linkMissing ? undefined : intros[kind]}>
 	{#if linkMissing}
-		<p role="alert" class="text-red-700">
-			This link is incomplete. Open the whole link you were given.
-		</p>
+		<LinkProblem
+			title="This link is incomplete."
+			help="Open the whole link you were given, including the part after #."
+		/>
+	{:else if phase === 'deadLink' && kind !== 'login'}
+		<LinkProblem title="This link has expired or was already used." help={deadLinkHelp[kind]} />
+	{:else if phase === 'waiting'}
+		<PlexWaiting {authUrl} />
 	{:else}
-		<p class="text-neutral-600">{intros[kind]}</p>
-		<button
-			type="button"
-			class="rounded bg-amber-500 px-4 py-2 font-medium text-black hover:bg-amber-400 disabled:opacity-60"
-			disabled={busy}
-			onclick={signIn}
-		>
-			Sign in with Plex
-		</button>
-		{#if busy}
-			<p class="text-sm text-neutral-600" aria-live="polite">
-				Waiting for you to approve the sign-in on Plex…
-			</p>
-			{#if authUrl}
-				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- plex.tv, not an app route -->
-				<a class="text-sm underline" href={authUrl} target="_blank" rel="noopener noreferrer">
-					Open Plex to approve
-				</a>
-			{/if}
-		{/if}
-		{#if failure}
-			<p role="alert" class="text-red-700">{failure}</p>
-		{/if}
+		{#if failure}<ErrorState message={failure} />{/if}
+		<Button class="w-full" onclick={signIn}>Sign in with Plex</Button>
 	{/if}
-</section>
+</Card>
