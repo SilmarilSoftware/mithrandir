@@ -20,22 +20,24 @@ type modelCapabilities struct {
 }
 
 type modelProvider struct {
-	ID           string            `json:"id"`
-	Type         string            `json:"type" enum:"openai_compatible,ollama,anthropic,google"`
-	Name         string            `json:"name"`
-	BaseURL      string            `json:"baseUrl" doc:"Empty for a cloud provider's default endpoint"`
-	APIKeySet    bool              `json:"apiKeySet" doc:"Whether a key is stored. The key itself is never returned."`
-	Capabilities modelCapabilities `json:"capabilities"`
-	CreatedAt    time.Time         `json:"createdAt"`
-	UpdatedAt    time.Time         `json:"updatedAt"`
+	ID              string            `json:"id"`
+	Type            string            `json:"type" enum:"openai_compatible,ollama,anthropic,google"`
+	Name            string            `json:"name"`
+	BaseURL         string            `json:"baseUrl" doc:"Empty for a cloud provider's default endpoint"`
+	APIKeySet       bool              `json:"apiKeySet" doc:"Whether a key is stored. The key itself is never returned."`
+	Capabilities    modelCapabilities `json:"capabilities"`
+	MonthlyTokenCap int64             `json:"monthlyTokenCap" doc:"Calls are refused once the provider uses this many tokens in a calendar month (UTC); 0 means no cap"`
+	CreatedAt       time.Time         `json:"createdAt"`
+	UpdatedAt       time.Time         `json:"updatedAt"`
 }
 
 type modelProviderBody struct {
-	Type         string            `json:"type" enum:"openai_compatible,ollama,anthropic,google"`
-	Name         string            `json:"name" minLength:"1" maxLength:"100"`
-	BaseURL      string            `json:"baseUrl,omitempty" maxLength:"2048" doc:"Required for openai_compatible and ollama"`
-	APIKey       *string           `json:"apiKey,omitempty" maxLength:"4096" doc:"Write-only. Omit to keep the stored key; an empty string removes it."`
-	Capabilities modelCapabilities `json:"capabilities,omitempty"`
+	Type            string            `json:"type" enum:"openai_compatible,ollama,anthropic,google"`
+	Name            string            `json:"name" minLength:"1" maxLength:"100"`
+	BaseURL         string            `json:"baseUrl,omitempty" maxLength:"2048" doc:"Required for openai_compatible and ollama"`
+	APIKey          *string           `json:"apiKey,omitempty" maxLength:"4096" doc:"Write-only. Omit to keep the stored key; an empty string removes it."`
+	Capabilities    modelCapabilities `json:"capabilities,omitempty"`
+	MonthlyTokenCap *int64            `json:"monthlyTokenCap,omitempty" minimum:"0" doc:"Tokens per calendar month (UTC) before calls are refused; 0 means no cap. Omit to keep the stored cap (none on create)."`
 }
 
 type modelProviderOutput struct{ Body modelProvider }
@@ -71,6 +73,7 @@ var modelRoles = []string{ai.ModelRoleChat, ai.ModelRoleCategorize, ai.ModelRole
 // registerAdminAI adds the admin's model provider settings.
 func registerAdminAI(api huma.API, d Deps) {
 	registerProviderChecks(api, d)
+	registerModelUsage(api, d)
 	tags := []string{"admin"}
 	errs := []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound}
 
@@ -265,7 +268,7 @@ func registerProviderChecks(api huma.API, d Deps) {
 		// Tools are always tried: the test is how an admin learns whether to
 		// turn the flag on. The schema check follows the stored flag.
 		caps := ai.Capabilities{Tools: true, JSONSchema: p.JSONSchema, ContextTokens: p.ContextTokens}
-		res := ai.TestModel(ctx, host.Model(in.Body.Model, caps))
+		res := ai.TestModel(ctx, d.AISettings.Metered(host.Model(in.Body.Model, caps), p, ai.ModelRoleTest, in.Body.Model))
 		out := &testModelProviderOutput{}
 		out.Body.Model = in.Body.Model
 		out.Body.Tools = capabilityCheck(res.Tools)
@@ -303,7 +306,7 @@ func registerProviderChecks(api huma.API, d Deps) {
 func (b modelProviderBody) settings() ai.ProviderSettings {
 	c := b.Capabilities
 	return ai.ProviderSettings{
-		Type: b.Type, Name: b.Name, BaseURL: b.BaseURL, APIKey: b.APIKey,
+		Type: b.Type, Name: b.Name, BaseURL: b.BaseURL, APIKey: b.APIKey, MonthlyTokenCap: b.MonthlyTokenCap,
 		Caps: ai.Capabilities{Tools: c.Tools, JSONSchema: c.JSONSchema, Streaming: c.Streaming, ContextTokens: c.ContextTokens},
 	}
 }
@@ -311,7 +314,7 @@ func (b modelProviderBody) settings() ai.ProviderSettings {
 func toModelProvider(p store.AIProvider) modelProvider {
 	return modelProvider{
 		ID: p.ID, Type: p.Type, Name: p.Name, BaseURL: p.BaseURL, APIKeySet: len(p.APIKeySealed) > 0,
-		Capabilities: modelCapabilities{Tools: p.Tools, JSONSchema: p.JSONSchema, Streaming: p.Streaming, ContextTokens: p.ContextTokens},
-		CreatedAt:    p.CreatedAt, UpdatedAt: p.UpdatedAt,
+		Capabilities:    modelCapabilities{Tools: p.Tools, JSONSchema: p.JSONSchema, Streaming: p.Streaming, ContextTokens: p.ContextTokens},
+		MonthlyTokenCap: p.MonthlyTokenCap, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
 	}
 }

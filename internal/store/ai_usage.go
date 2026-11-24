@@ -1,0 +1,93 @@
+package store
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
+)
+
+// AIUsage is one model call: who served it, for which role, the tokens it
+// used and how long it took. OK is false for a call that failed.
+type AIUsage struct {
+	ProviderID   string
+	Role         string
+	Model        string
+	InputTokens  int
+	OutputTokens int
+	Latency      time.Duration
+	OK           bool
+}
+
+// AITokenBudget is a provider's monthly cap and what it used since a time.
+type AITokenBudget struct {
+	Cap  int64
+	Used int64
+}
+
+// AIProviderUsage sums a provider's calls over a period.
+type AIProviderUsage struct {
+	ProviderID      string
+	ProviderName    string
+	MonthlyTokenCap int64
+	Calls           int64
+	FailedCalls     int64
+	InputTokens     int64
+	OutputTokens    int64
+	Latency         time.Duration
+}
+
+// RecordAIUsage stores one model call at the store's current time. Model
+// calls run in jobs with no signed-in user, so this is instance-level.
+func (s *Store) RecordAIUsage(ctx context.Context, u AIUsage) error {
+	err := s.q.RecordAIUsage(ctx, db.RecordAIUsageParams{
+		ProviderID: u.ProviderID, Role: u.Role, Model: u.Model,
+		InputTokens: int64(u.InputTokens), OutputTokens: int64(u.OutputTokens),
+		LatencyMs: u.Latency.Milliseconds(), Ok: boolInt(u.OK), CreatedAt: s.nowMillis(),
+	})
+	if err != nil {
+		return fmt.Errorf("record ai usage: %w", err)
+	}
+	return nil
+}
+
+// AITokenBudget returns the provider's cap and the tokens it used since
+// since. An unknown provider is ErrNotFound.
+func (s *Store) AITokenBudget(ctx context.Context, providerID string, since time.Time) (AITokenBudget, error) {
+	r, err := s.q.AIProviderTokenBudget(ctx, db.AIProviderTokenBudgetParams{ProviderID: providerID, Since: since.UnixMilli()})
+	if err != nil {
+		return AITokenBudget{}, notFound("ai provider", err)
+	}
+	return AITokenBudget{Cap: r.MonthlyTokenCap, Used: r.UsedTokens}, nil
+}
+
+// AIRoleProvider returns the provider and model picked for role, for the
+// jobs that call it. A role with no model picked is ErrNotFound.
+func (s *Store) AIRoleProvider(ctx context.Context, role string) (AIProvider, string, error) {
+	r, err := s.q.AIRoleProvider(ctx, role)
+	if err != nil {
+		return AIProvider{}, "", notFound("ai role model", err)
+	}
+	return aiProviderFromRow(r.AiProvider), r.Model, nil
+}
+
+// AIUsageByProvider sums usage per provider for calls in [since, until),
+// with every provider listed, by name.
+func (a *Admin) AIUsageByProvider(ctx context.Context, since, until time.Time) ([]AIProviderUsage, error) {
+	rows, err := a.t.s.q.AdminAIUsageByProvider(ctx, db.AdminAIUsageByProviderParams{
+		Since: since.UnixMilli(), Until: until.UnixMilli(), AdminID: a.t.userID,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("ai usage by provider: %w", err)
+	}
+	out := make([]AIProviderUsage, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, AIProviderUsage{
+			ProviderID: r.ProviderID, ProviderName: r.ProviderName, MonthlyTokenCap: r.MonthlyTokenCap,
+			Calls: r.Calls, FailedCalls: r.FailedCalls, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens,
+			Latency: time.Duration(r.LatencyMs) * time.Millisecond,
+		})
+	}
+	return out, nil
+}

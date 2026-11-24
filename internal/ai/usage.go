@@ -1,0 +1,153 @@
+package ai
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/store"
+)
+
+// ModelRoleTest marks the calls an admin's provider test makes, so they are
+// counted apart from the work roles.
+const ModelRoleTest = "test"
+
+// ErrTokenCap is returned, before any request is sent, by a metered model
+// whose provider has used its monthly token cap.
+var ErrTokenCap = errors.New("ai: the provider's monthly token cap is reached")
+
+// UsageStore records model calls and reports a provider's token budget.
+// *store.Store implements it.
+type UsageStore interface {
+	RecordAIUsage(ctx context.Context, u store.AIUsage) error
+	AITokenBudget(ctx context.Context, providerID string, since time.Time) (store.AITokenBudget, error)
+	AIRoleProvider(ctx context.Context, role string) (store.AIProvider, string, error)
+}
+
+// RoleModel connects to the provider picked for role (chat or categorize)
+// and returns its model, metered. A role with no model picked is
+// store.ErrNotFound.
+func (s *Settings) RoleModel(ctx context.Context, role string) (Model, error) {
+	p, name, err := s.Usage.AIRoleProvider(ctx, role)
+	if err != nil {
+		return nil, err
+	}
+	host, err := s.Connect(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	caps := Capabilities{Tools: p.Tools, JSONSchema: p.JSONSchema, Streaming: p.Streaming, ContextTokens: p.ContextTokens}
+	return s.Metered(host.Model(name, caps), p, role, name), nil
+}
+
+// RoleEmbedder is RoleModel for the embed role.
+func (s *Settings) RoleEmbedder(ctx context.Context) (Embedder, error) {
+	p, name, err := s.Usage.AIRoleProvider(ctx, ModelRoleEmbed)
+	if err != nil {
+		return nil, err
+	}
+	host, err := s.Connect(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	return s.MeteredEmbedder(host.Embedder(name), p, name), nil
+}
+
+// Metered wraps m so that every call is refused with ErrTokenCap once p has
+// used its monthly token cap, and otherwise recorded in ai_usage with its
+// tokens and latency, whether it succeeds or not.
+func (s *Settings) Metered(m Model, p store.AIProvider, role, model string) Model {
+	return &meteredModel{inner: m, meter: s.meter(p, role, model)}
+}
+
+// MeteredEmbedder is Metered for an embedder. Hosts do not report tokens
+// for embeddings, so only latency is recorded.
+func (s *Settings) MeteredEmbedder(e Embedder, p store.AIProvider, model string) Embedder {
+	return &meteredEmbedder{inner: e, meter: s.meter(p, ModelRoleEmbed, model)}
+}
+
+func (s *Settings) meter(p store.AIProvider, role, model string) meter {
+	now := s.Clock
+	if now == nil {
+		now = time.Now
+	}
+	log := s.Logger
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	return meter{usage: s.Usage, now: now, log: log, provider: p, role: role, model: model}
+}
+
+type meter struct {
+	usage    UsageStore
+	now      func() time.Time
+	log      *slog.Logger
+	provider store.AIProvider
+	role     string
+	model    string
+}
+
+// check refuses the call when the provider's cap for this calendar month
+// (UTC) is used up.
+func (m meter) check(ctx context.Context) error {
+	now := m.now().UTC()
+	b, err := m.usage.AITokenBudget(ctx, m.provider.ID, time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		return fmt.Errorf("ai: check token budget: %w", err)
+	}
+	if b.Cap > 0 && b.Used >= b.Cap {
+		return fmt.Errorf("%w: %s used %d of its %d tokens this month", ErrTokenCap, m.provider.Name, b.Used, b.Cap)
+	}
+	return nil
+}
+
+// record stores the call even when ctx was cancelled. A failure to record
+// is logged rather than returned, so it never loses a reply.
+func (m meter) record(ctx context.Context, start time.Time, u Usage, callErr error) {
+	err := m.usage.RecordAIUsage(context.WithoutCancel(ctx), store.AIUsage{
+		ProviderID: m.provider.ID, Role: m.role, Model: m.model,
+		InputTokens: max(u.InputTokens, 0), OutputTokens: max(u.OutputTokens, 0),
+		Latency: max(m.now().Sub(start), 0), OK: callErr == nil,
+	})
+	if err != nil {
+		m.log.WarnContext(ctx, "record ai usage", "provider", m.provider.ID, "role", m.role, "error", err)
+	}
+}
+
+type meteredModel struct {
+	inner Model
+	meter meter
+}
+
+func (m *meteredModel) Capabilities() Capabilities { return m.inner.Capabilities() }
+
+func (m *meteredModel) Chat(ctx context.Context, req Request) (*Response, error) {
+	if err := m.meter.check(ctx); err != nil {
+		return nil, err
+	}
+	start := m.meter.now()
+	resp, err := m.inner.Chat(ctx, req)
+	var u Usage
+	if resp != nil {
+		u = resp.Usage
+	}
+	m.meter.record(ctx, start, u, err)
+	return resp, err
+}
+
+type meteredEmbedder struct {
+	inner Embedder
+	meter meter
+}
+
+func (e *meteredEmbedder) Embed(ctx context.Context, texts []string) ([][]float32, error) {
+	if err := e.meter.check(ctx); err != nil {
+		return nil, err
+	}
+	start := e.meter.now()
+	out, err := e.inner.Embed(ctx, texts)
+	e.meter.record(ctx, start, Usage{}, err)
+	return out, err
+}

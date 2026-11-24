@@ -1,0 +1,143 @@
+package ai
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/store"
+)
+
+type fakeUsage struct {
+	budget  store.AITokenBudget
+	since   time.Time
+	records []store.AIUsage
+}
+
+func (f *fakeUsage) RecordAIUsage(_ context.Context, u store.AIUsage) error {
+	f.records = append(f.records, u)
+	return nil
+}
+
+func (f *fakeUsage) AITokenBudget(_ context.Context, _ string, since time.Time) (store.AITokenBudget, error) {
+	f.since = since
+	return f.budget, nil
+}
+
+func (f *fakeUsage) AIRoleProvider(context.Context, string) (store.AIProvider, string, error) {
+	return store.AIProvider{}, "", store.ErrNotFound
+}
+
+// slowModel advances the clock by took on every call.
+type slowModel struct {
+	now   *time.Time
+	took  time.Duration
+	usage Usage
+	err   error
+	calls int
+}
+
+func (m *slowModel) Capabilities() Capabilities { return Capabilities{Tools: true} }
+
+func (m *slowModel) Chat(context.Context, Request) (*Response, error) {
+	m.calls++
+	*m.now = m.now.Add(m.took)
+	if m.err != nil {
+		return nil, m.err
+	}
+	return &Response{Text: "ok", Usage: m.usage}, nil
+}
+
+func (m *slowModel) Embed(context.Context, []string) ([][]float32, error) {
+	m.calls++
+	*m.now = m.now.Add(m.took)
+	return [][]float32{{1}}, m.err
+}
+
+func TestMeteredModel(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 11, 24, 3, 0, 0, 0, time.FixedZone("EST", -5*3600))
+	p := store.AIProvider{ID: "prov-1", Name: "Claude"}
+	tests := []struct {
+		name      string
+		budget    store.AITokenBudget
+		inner     *slowModel
+		wantErr   error
+		wantCalls int
+		want      []store.AIUsage
+	}{
+		{
+			name:  "records a call",
+			inner: &slowModel{took: 1500 * time.Millisecond, usage: Usage{InputTokens: 120, OutputTokens: 30}}, wantCalls: 1,
+			want: []store.AIUsage{{ProviderID: "prov-1", Role: "chat", Model: "claude-x", InputTokens: 120, OutputTokens: 30, Latency: 1500 * time.Millisecond, OK: true}},
+		},
+		{
+			name:   "records a failed call",
+			budget: store.AITokenBudget{Cap: 1000, Used: 999},
+			inner:  &slowModel{took: time.Second, err: ErrHost}, wantErr: ErrHost, wantCalls: 1,
+			want: []store.AIUsage{{ProviderID: "prov-1", Role: "chat", Model: "claude-x", Latency: time.Second}},
+		},
+		{
+			name:   "refuses once the cap is used",
+			budget: store.AITokenBudget{Cap: 1000, Used: 1000},
+			inner:  &slowModel{}, wantErr: ErrTokenCap,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			clock := now
+			tc.inner.now = &clock
+			u := &fakeUsage{budget: tc.budget}
+			s := &Settings{Usage: u, Clock: func() time.Time { return clock }}
+			m := s.Metered(tc.inner, p, ModelRoleChat, "claude-x")
+			if m.Capabilities() != tc.inner.Capabilities() {
+				t.Error("Metered changed the model's capabilities")
+			}
+			_, err := m.Chat(ctx, Request{Messages: []Message{{Role: RoleUser, Text: "hi"}}})
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("Chat error = %v, want %v", err, tc.wantErr)
+			}
+			if tc.inner.calls != tc.wantCalls {
+				t.Errorf("inner calls = %d, want %d", tc.inner.calls, tc.wantCalls)
+			}
+			if len(u.records) != len(tc.want) || (len(tc.want) > 0 && u.records[0] != tc.want[0]) {
+				t.Errorf("records = %+v, want %+v", u.records, tc.want)
+			}
+			// The cap counts the calendar month in UTC: 03:00 EST on the 24th is
+			// 08:00 UTC, still November.
+			if want := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC); !u.since.Equal(want) {
+				t.Errorf("budget since = %v, want %v", u.since, want)
+			}
+		})
+	}
+}
+
+func TestMeteredEmbedder(t *testing.T) {
+	clock := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	inner := &slowModel{now: &clock, took: 40 * time.Millisecond}
+	u := &fakeUsage{}
+	s := &Settings{Usage: u, Clock: func() time.Time { return clock }}
+	e := s.MeteredEmbedder(inner, store.AIProvider{ID: "prov-1"}, "nomic")
+	if _, err := e.Embed(context.Background(), []string{"a"}); err != nil {
+		t.Fatal(err)
+	}
+	want := store.AIUsage{ProviderID: "prov-1", Role: "embed", Model: "nomic", Latency: 40 * time.Millisecond, OK: true}
+	if len(u.records) != 1 || u.records[0] != want {
+		t.Errorf("records = %+v, want %+v", u.records, want)
+	}
+	u.budget = store.AITokenBudget{Cap: 5, Used: 9}
+	if _, err := e.Embed(context.Background(), []string{"a"}); !errors.Is(err, ErrTokenCap) || inner.calls != 1 {
+		t.Errorf("Embed over the cap = %v after %d calls, want ErrTokenCap and no new call", err, inner.calls)
+	}
+}
+
+func TestRoleModelWithNothingPicked(t *testing.T) {
+	s := &Settings{Usage: &fakeUsage{}}
+	if _, err := s.RoleModel(context.Background(), ModelRoleChat); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("RoleModel = %v, want store.ErrNotFound", err)
+	}
+	if _, err := s.RoleEmbedder(context.Background()); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("RoleEmbedder = %v, want store.ErrNotFound", err)
+	}
+}

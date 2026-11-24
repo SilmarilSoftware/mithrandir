@@ -1,0 +1,35 @@
+-- AI usage queries. Model calls run in jobs with no signed-in user, so
+-- recording and the cap check are instance-level; reading usage back is for
+-- admins only.
+
+-- name: RecordAIUsage :exec
+INSERT INTO ai_usage (provider_id, role, model, input_tokens, output_tokens, latency_ms, ok, created_at)
+VALUES (@provider_id, @role, @model, @input_tokens, @output_tokens, @latency_ms, @ok, @created_at);
+
+-- name: AIProviderTokenBudget :one
+-- The provider's cap and the tokens it used since @since.
+SELECT p.monthly_token_cap,
+       CAST(COALESCE((SELECT SUM(u.input_tokens + u.output_tokens) FROM ai_usage u
+                      WHERE u.provider_id = p.id AND u.created_at >= @since), 0) AS INTEGER) AS used_tokens
+FROM ai_providers p
+WHERE p.id = @provider_id;
+
+-- name: AIRoleProvider :one
+-- The provider and model picked for a role, for the jobs that call it.
+SELECT sqlc.embed(p), r.model
+FROM ai_role_models r
+JOIN ai_providers p ON p.id = r.provider_id
+WHERE r.role = @role;
+
+-- name: AdminAIUsageByProvider :many
+SELECT p.id AS provider_id, p.name AS provider_name, p.monthly_token_cap,
+       CAST(COUNT(u.id) AS INTEGER) AS calls,
+       CAST(COALESCE(SUM(1 - u.ok), 0) AS INTEGER) AS failed_calls,
+       CAST(COALESCE(SUM(u.input_tokens), 0) AS INTEGER) AS input_tokens,
+       CAST(COALESCE(SUM(u.output_tokens), 0) AS INTEGER) AS output_tokens,
+       CAST(COALESCE(SUM(u.latency_ms), 0) AS INTEGER) AS latency_ms
+FROM ai_providers p
+LEFT JOIN ai_usage u ON u.provider_id = p.id AND u.created_at >= @since AND u.created_at < @until
+WHERE EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = @admin_id AND a.role = 'admin')
+GROUP BY p.id
+ORDER BY p.name, p.id;
