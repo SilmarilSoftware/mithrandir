@@ -1,0 +1,64 @@
+import type { components } from '$lib/api/schema';
+
+export type ProposalSummary = components['schemas']['ProposalSummary'];
+export type ProposalDetail = components['schemas']['ProposalDetail'];
+export type ProposalState = ProposalSummary['state'];
+export type Tone = 'neutral' | 'accent' | 'success' | 'danger';
+
+/** Every state, in the order the queue shows them. */
+export const states: ProposalState[] = [
+	'staged',
+	'approved',
+	'rejected',
+	'applying',
+	'apply_pending',
+	'applied',
+	'apply_uncertain'
+];
+
+export const stateLabel: Record<ProposalState, string> = {
+	staged: 'Staged',
+	approved: 'Approved',
+	rejected: 'Rejected',
+	applying: 'Applying',
+	apply_pending: 'Apply pending',
+	applied: 'Applied',
+	apply_uncertain: 'Apply uncertain'
+};
+
+export const stateTone: Record<ProposalState, Tone> = {
+	staged: 'accent',
+	approved: 'success',
+	rejected: 'neutral',
+	applying: 'neutral',
+	apply_pending: 'neutral',
+	applied: 'success',
+	apply_uncertain: 'danger'
+};
+
+/** How many proposals are in each state. */
+export function countByState(list: { state: ProposalState }[]): Record<ProposalState, number> {
+	const counts = Object.fromEntries(states.map((s) => [s, 0])) as Record<ProposalState, number>;
+	for (const p of list) counts[p.state]++;
+	return counts;
+}
+
+export type Move = { to: 'approved' | 'rejected' | 'staged'; label: string };
+
+const approve: Move = { to: 'approved', label: 'Approve' };
+const reject: Move = { to: 'rejected', label: 'Reject' };
+const restage: Move = { to: 'staged', label: 'Re-stage' };
+
+/** The review moves the lifecycle allows from a state (mirrors internal/proposals). */
+export function moves(state: ProposalState): Move[] {
+	switch (state) {
+		case 'staged':
+			return [approve, reject];
+		case 'approved':
+			return [restage, reject];
+		case 'rejected':
+			return [approve, restage];
+		default:
+			return [];
+	}
+}
