@@ -221,14 +221,54 @@ type testModelProviderOutput struct {
 
 type providerModelsOutput struct {
 	Body struct {
-		Listable bool     `json:"listable" doc:"False when the host cannot list its models; type a model name instead"`
-		Models   []string `json:"models"`
+		Listable     bool                         `json:"listable" doc:"False when the host cannot list its models; type a model name instead"`
+		Models       []string                     `json:"models"`
+		Capabilities map[string]modelCapabilities `json:"capabilities,omitempty" doc:"What each model supports, by model name, for hosts that report it (such as OpenRouter). Use it to fill the provider's capability flags."`
 	}
 }
 
-// registerProviderChecks adds the Test button and the model list.
+type modelProviderPreset struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Type        string `json:"type" enum:"openai_compatible,ollama,anthropic,google"`
+	BaseURL     string `json:"baseUrl" doc:"Empty for a cloud provider's default endpoint"`
+	AuthHeader  string `json:"authHeader" doc:"How the host takes the API key, such as 'Authorization: Bearer'; empty when it takes none"`
+	ModelList   string `json:"modelList" enum:"openai,ollama,anthropic,none" doc:"How the host lists its models; none means type a model name"`
+	KeyRequired bool   `json:"keyRequired"`
+	Supported   bool   `json:"supported" doc:"False for a host Mithrandir cannot call yet"`
+	Note        string `json:"note,omitempty"`
+}
+
+type modelProviderPresetsOutput struct {
+	Body struct {
+		Presets []modelProviderPreset `json:"presets" doc:"In display order"`
+	}
+}
+
+// registerProviderChecks adds the presets, the Test button and the model list.
 func registerProviderChecks(api huma.API, d Deps) {
 	tags := []string{"admin"}
+
+	huma.Register(api, huma.Operation{
+		OperationID: "listModelProviderPresets", Method: http.MethodGet, Path: "/api/v1/admin/model-provider-presets",
+		Summary:     "Common hosts to fill in a new provider",
+		Description: "Pick one, add an API key where it needs one, and save it as a provider.",
+		Tags:        tags, Errors: []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
+	}, func(ctx context.Context, _ *struct{}) (*modelProviderPresetsOutput, error) {
+		if _, err := adminScope(ctx); err != nil {
+			return nil, scopeError(ctx, d, err)
+		}
+		ps, err := ai.Presets()
+		if err != nil {
+			return nil, internalError(ctx, d, "list provider presets", err)
+		}
+		out := &modelProviderPresetsOutput{}
+		out.Body.Presets = make([]modelProviderPreset, 0, len(ps))
+		for _, p := range ps {
+			out.Body.Presets = append(out.Body.Presets, modelProviderPreset(p))
+		}
+		return out, nil
+	})
 	provider := func(ctx context.Context, id string) (store.AIProvider, error) {
 		a, err := adminScope(ctx)
 		if err != nil {
@@ -286,7 +326,7 @@ func registerProviderChecks(api huma.API, d Deps) {
 		}
 		out := &providerModelsOutput{}
 		out.Body.Models = []string{}
-		names, err := d.AISettings.ListModels(ctx, p)
+		models, err := d.AISettings.ListModels(ctx, p)
 		switch {
 		case errors.Is(err, ai.ErrListUnsupported):
 			return out, nil
@@ -295,7 +335,16 @@ func registerProviderChecks(api huma.API, d Deps) {
 		case err != nil:
 			return nil, internalError(ctx, d, "list provider models", err)
 		}
-		out.Body.Listable, out.Body.Models = true, names
+		out.Body.Listable = true
+		for _, m := range models {
+			out.Body.Models = append(out.Body.Models, m.Name)
+			if c := m.Caps; c != nil {
+				if out.Body.Capabilities == nil {
+					out.Body.Capabilities = map[string]modelCapabilities{}
+				}
+				out.Body.Capabilities[m.Name] = modelCapabilities{Tools: c.Tools, JSONSchema: c.JSONSchema, Streaming: c.Streaming, ContextTokens: c.ContextTokens}
+			}
+		}
 		return out, nil
 	})
 }

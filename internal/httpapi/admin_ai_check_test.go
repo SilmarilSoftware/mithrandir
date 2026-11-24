@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"sync"
 	"testing"
 
@@ -129,6 +130,9 @@ func TestListProviderModels(t *testing.T) {
 		if code != http.StatusOK || out["listable"] != true || string(got) != `["llama3.2","qwen3:8b"]` {
 			t.Errorf("%s models = %d %v", tc.name, code, out)
 		}
+		if c, ok := out["capabilities"].(map[string]any); ok && len(c) != 0 {
+			t.Errorf("%s reported capabilities %v for a host that reports none", tc.name, c)
+		}
 		if a := auths(); len(a) == 0 || a[len(a)-1] != tc.wantAuth {
 			t.Errorf("%s: host got credentials %q, want %q", tc.name, a, tc.wantAuth)
 		}
@@ -166,5 +170,74 @@ func TestProviderCheckRoutesHiddenFromMembers(t *testing.T) {
 		if code, out := e.send(t, s.who, "POST", "/api/v1/admin/model-providers/"+s.path+"/test", `{"model":"m"}`); code != http.StatusNotFound {
 			t.Errorf("test %s = %d %v, want 404", s.path, code, out)
 		}
+	}
+}
+
+func TestModelProviderPresets(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnv(t, testOrigin)
+	admin := e.signIn(t, "plex-admin", store.RoleAdmin)
+	member := e.signIn(t, "plex-member", store.RoleMember)
+	const path = "/api/v1/admin/model-provider-presets"
+
+	code, out := e.send(t, admin, "GET", path, "")
+	if code != http.StatusOK {
+		t.Fatalf("presets = %d %v", code, out)
+	}
+	byID := map[string]map[string]any{}
+	for _, p := range out["presets"].([]any) {
+		p := p.(map[string]any)
+		byID[p["id"].(string)] = p
+	}
+	for id, want := range map[string]map[string]any{
+		"openai":     {"type": "openai_compatible", "baseUrl": "https://api.openai.com/v1", "authHeader": "Authorization: Bearer", "modelList": "openai", "supported": true},
+		"openrouter": {"type": "openai_compatible", "baseUrl": "https://openrouter.ai/api/v1", "authHeader": "Authorization: Bearer", "modelList": "openai", "supported": true},
+		"google":     {"type": "google", "modelList": "none", "supported": false},
+	} {
+		for k, v := range want {
+			if byID[id][k] != v {
+				t.Errorf("preset %s %s = %v, want %v", id, k, byID[id][k], v)
+			}
+		}
+	}
+
+	// A preset fills in a provider an admin can save with just a key.
+	or := byID["openrouter"]
+	body, _ := json.Marshal(map[string]any{"type": or["type"], "name": or["name"], "baseUrl": or["baseUrl"], "apiKey": testAPIKey})
+	e.createProvider(t, admin, string(body))
+
+	if code, out := e.send(t, member, "GET", path, ""); code != http.StatusNotFound {
+		t.Errorf("member presets = %d %v, want 404", code, out)
+	}
+}
+
+func TestListProviderModelsReportedCapabilities(t *testing.T) {
+	t.Parallel()
+	recorded, err := os.ReadFile("../../testdata/providers/openrouter/models.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/models" || r.Header.Get("Authorization") != "Bearer "+testAPIKey {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write(recorded)
+	}))
+	t.Cleanup(host.Close)
+	e := newAuthEnv(t, testOrigin)
+	admin := e.signIn(t, "plex-admin", store.RoleAdmin)
+	id := e.createProvider(t, admin, `{"type":"openai_compatible","name":"OpenRouter","baseUrl":"`+host.URL+`/api/v1","apiKey":"`+testAPIKey+`"}`)
+
+	code, out := e.send(t, admin, "GET", "/api/v1/admin/model-providers/"+id+"/models", "")
+	if code != http.StatusOK || out["listable"] != true {
+		t.Fatalf("models = %d %v", code, out)
+	}
+	got, _ := json.Marshal(out["capabilities"])
+	const want = `{"meta-llama/llama-3.2-3b-instruct":{"contextTokens":131072,"jsonSchema":false,"streaming":false,"tools":true},` +
+		`"qwen/qwen3-8b":{"contextTokens":40960,"jsonSchema":true,"streaming":false,"tools":true},` +
+		`"sao10k/l3-euryale-70b":{"contextTokens":8192,"jsonSchema":false,"streaming":false,"tools":false}}`
+	if string(got) != want {
+		t.Errorf("capabilities = %s\nwant %s", got, want)
 	}
 }
