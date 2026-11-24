@@ -57,7 +57,9 @@
 				popup
 			);
 		}
-		authUrl = started.data.authUrl;
+		// Demo mode answers with a path on this site; the blank popup has no
+		// base URL of its own to resolve it against.
+		authUrl = new URL(started.data.authUrl, window.location.href).href;
 		if (popup) popup.location.href = authUrl;
 
 		while (!stopped) {

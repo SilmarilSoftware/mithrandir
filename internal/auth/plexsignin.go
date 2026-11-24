@@ -71,6 +71,9 @@ type PlexSignIn struct {
 	NewID    func() string
 	// Random supplies state bytes; crypto/rand.Reader outside tests.
 	Random io.Reader
+	// AuthURL is where the person approves the PIN. Empty means
+	// PlexAuthURL; demo mode points it at the fake Plex sign-in page.
+	AuthURL string
 }
 
 // SignInRequest starts a sign-in. Capability is the setup or invitation
@@ -141,7 +144,11 @@ func (p *PlexSignIn) Start(ctx context.Context, r SignInRequest) (PendingSignIn,
 		"code":                     {pin.Code},
 		"context[device][product]": {p.Identity.Product},
 	}
-	return PendingSignIn{State: state, AuthURL: PlexAuthURL + "#?" + q.Encode(), ExpiresAt: flow.ExpiresAt}, nil
+	authURL := p.AuthURL
+	if authURL == "" {
+		authURL = PlexAuthURL
+	}
+	return PendingSignIn{State: state, AuthURL: authURL + "#?" + q.Encode(), ExpiresAt: flow.ExpiresAt}, nil
 }
 
 func (p *PlexSignIn) liveInvitation(ctx context.Context, kind, capability string) (store.Invitation, error) {

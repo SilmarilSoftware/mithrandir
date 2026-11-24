@@ -78,6 +78,7 @@ func TestLoadFixture(t *testing.T) {
 		{"unknown field", `{"user":{},"server":{},"surprise":1}`},
 		{"no user token", `{"user":{"id":1},"server":{"machineIdentifier":"m","accessToken":"s"}}`},
 		{"no server identity", `{"user":{"id":1,"authToken":"a"},"server":{}}`},
+		{"member shares the owner's token", `{"user":{"authToken":"a"},"server":{"machineIdentifier":"m","accessToken":"s"},"members":[{"authToken":"a"}]}`},
 	}
 	for _, tt := range bad {
 		t.Run(tt.name, func(t *testing.T) {

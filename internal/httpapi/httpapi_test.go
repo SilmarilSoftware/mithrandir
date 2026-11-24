@@ -119,3 +119,31 @@ func TestUnknownPathsGoToTheWebHandler(t *testing.T) {
 		t.Errorf("API route was shadowed by the web handler: %v", body)
 	}
 }
+
+func TestDemoPlexAuthIsServedOnlyInDemoMode(t *testing.T) {
+	web := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"web":true}`)) })
+	demo := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"demo":true}`)) })
+	tests := []struct {
+		name string
+		page http.Handler
+		want string
+	}{
+		{"demo mode", demo, "demo"},
+		{"otherwise the web app", nil, "web"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(New(Deps{
+				Ready:        func(context.Context) error { return nil },
+				NewID:        func() string { return "id" },
+				Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+				Web:          web,
+				DemoPlexAuth: tt.page,
+			}))
+			t.Cleanup(srv.Close)
+			if _, _, body := get(t, srv.URL+DemoPlexAuthPath); body[tt.want] != true {
+				t.Errorf("GET %s = %v, want the %s handler", DemoPlexAuthPath, body, tt.want)
+			}
+		})
+	}
+}
