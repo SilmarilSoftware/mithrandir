@@ -128,7 +128,12 @@ jobs:
           path: web/test-results/
           retention-days: 7
 
+  # Replays the recorded provider responses in testdata/providers against each
+  # Genkit plugin. No provider key reaches this job, so it never calls the
+  # network; nightly.yml runs the same suites live.
   provider-contract:
     runs-on: ubuntu-latest
     steps:
-      - run: echo "No model providers yet. This job will replay recorded provider responses against each Genkit plugin."
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-go
+      - run: make contract-providers

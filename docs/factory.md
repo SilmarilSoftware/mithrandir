@@ -149,6 +149,22 @@ recordings from the live run; they store paths and bodies only, never headers,
 so no key reaches the repository. The leading space keeps the key out of shell
 history.
 
+The `provider-contract` job in `ci.yml` runs `make contract-providers` on every
+pull request with no keys, so it only replays the recordings. The
+`provider-contract` job in `nightly.yml` runs on a GitHub-hosted runner and
+calls each provider live whose secret is set (Settings, Secrets and variables,
+Actions):
+
+| Name | Kind | Purpose |
+| --- | --- | --- |
+| `MITHRANDIR_CONTRACT_ANTHROPIC_KEY` | Secret | Anthropic API key; without it the job replays the recordings and warns |
+| `MITHRANDIR_CONTRACT_ANTHROPIC_MODEL` | Variable, optional | Model to call instead of the default |
+
+On failure it opens one issue titled "Nightly provider contract failed",
+labelled `provider-contract`, or comments on the one already open. The
+nightly schedule is off until the homelab runner is registered, so start it
+from the Actions tab (Run workflow) in the meantime.
+
 ### Railway
 
 `.railway/railway.ts` declares the Railway project in Railway's Infrastructure

@@ -1,8 +1,9 @@
 name: nightly
 
 # Drift checks against systems Mithrandir does not control. They never block a
-# merge. They need the homelab runner (label: homelab-gpu), so the schedule
-# stays off until that runner is registered. Until then, run it by hand.
+# merge. The Plex and eval jobs need the homelab runner (label: homelab-gpu),
+# so the schedule stays off until that runner is registered. Until then, run it
+# by hand.
 on:
   workflow_dispatch:
   # schedule:
@@ -55,6 +56,50 @@ jobs:
               await github.rest.issues.create({
                 ...context.repo, title, labels: ["plex-contract", "area/plex"],
                 body: `The nightly Plex contract suite failed against the real server: ${run}\n\nfakeplex or the Plex clients may have drifted from real Plex. Close this issue once it passes again.`,
+              });
+            }
+
+  # The model provider contract suites against the live APIs, so drift between
+  # the recordings and the real providers shows up here. Each provider runs
+  # live only when its key secret is set; without it the suite replays its
+  # recordings. Setup is in docs/factory.md under "Provider contract suites".
+  provider-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # GitHub masks secrets in logs; recordings never store headers.
+      MITHRANDIR_CONTRACT_ANTHROPIC_KEY: ${{ secrets.MITHRANDIR_CONTRACT_ANTHROPIC_KEY }}
+      MITHRANDIR_CONTRACT_ANTHROPIC_MODEL: ${{ vars.MITHRANDIR_CONTRACT_ANTHROPIC_MODEL }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-go
+      - name: Report which providers run live
+        run: |
+          if [ -n "$MITHRANDIR_CONTRACT_ANTHROPIC_KEY" ]; then
+            echo "Anthropic: live"
+          else
+            echo "::warning::MITHRANDIR_CONTRACT_ANTHROPIC_KEY is not set, so Anthropic replays its recordings. See docs/factory.md."
+          fi
+      - run: make contract-providers
+      - name: Open or update the drift issue
+        if: failure()
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const title = "Nightly provider contract failed";
+            const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const { data: open } = await github.rest.issues.listForRepo({
+              ...context.repo, state: "open", labels: "provider-contract", per_page: 100,
+            });
+            const existing = open.find((i) => i.title === title && !i.pull_request);
+            if (existing) {
+              await github.rest.issues.createComment({
+                ...context.repo, issue_number: existing.number, body: `Failed again: ${run}`,
+              });
+            } else {
+              await github.rest.issues.create({
+                ...context.repo, title, labels: ["provider-contract", "area/ai"],
+                body: `The nightly provider contract suites failed against the live APIs: ${run}\n\nA provider API or the Genkit plugin may have drifted from the recordings in testdata/providers. Close this issue once it passes again.`,
               });
             }
 
