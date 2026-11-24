@@ -348,3 +348,97 @@ func checkCollections(ctx context.Context, c checker, p *PMSClient, key string) 
 		checkMovie(c, "collection "+cols[i].RatingKey, m)
 	}
 }
+
+// TestContractPlexWrites checks the collection writes end to end through
+// plex.tv discovery, the way apply will use them. It always runs against
+// fakeplex, never real Plex, even when the contract token is set: writing to
+// a real library needs a disposable test server first.
+func TestContractPlexWrites(t *testing.T) {
+	target := fakeTarget(t)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	r := &redactor{}
+	r.add(target.token)
+	c := checker{t: t, r: r}
+
+	tv, err := NewTVClient(target.tvURL, testIdentity, nil)
+	if err != nil {
+		c.fatalf("NewTVClient: %v", err)
+	}
+	server := checkTV(ctx, c, tv, target)
+	r.add(server.AccessToken)
+	pms := connect(ctx, c, server, target.guard)
+	checkCollectionWrites(ctx, c, pms)
+}
+
+// checkCollectionWrites creates a collection from a section's first movies,
+// changes its membership and deletes it, checking each step through the
+// read calls. It leaves the section's collections as it found them.
+func checkCollectionWrites(ctx context.Context, c checker, p *PMSClient) {
+	c.t.Helper()
+	sections, err := p.Sections(ctx)
+	if err != nil {
+		c.fatalf("Sections: %v", err)
+	}
+	i := slices.IndexFunc(sections, func(s Section) bool { return s.Type == "movie" })
+	if i < 0 {
+		c.fatalf("no movie section")
+	}
+	key := sections[i].Key
+	page, err := p.Movies(ctx, key, 0, 3)
+	if err != nil || len(page.Movies) < 3 {
+		c.fatalf("Movies(%s) = %d movies, %v; need 3", key, len(page.Movies), err)
+	}
+	a, b, d := page.Movies[0].RatingKey, page.Movies[1].RatingKey, page.Movies[2].RatingKey
+	before, err := p.Collections(ctx, key)
+	if err != nil {
+		c.fatalf("Collections: %v", err)
+	}
+
+	members := func(col string, want ...string) {
+		c.t.Helper()
+		items, err := p.CollectionItems(ctx, col)
+		if err != nil {
+			c.fatalf("CollectionItems(%s): %v", col, err)
+		}
+		got := make([]string, 0, len(items))
+		for _, m := range items {
+			got = append(got, m.RatingKey)
+		}
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			c.errorf("collection %s holds %v; want %v", col, got, want)
+		}
+	}
+
+	col, err := p.CreateCollection(ctx, key, "Mithrandir contract check", []string{a, b})
+	if err != nil {
+		c.fatalf("CreateCollection: %v", err)
+	}
+	if !numeric(col.RatingKey) || col.Title != "Mithrandir contract check" {
+		c.errorf("CreateCollection() = %+v", col)
+	}
+	members(col.RatingKey, a, b)
+	if err := p.AddToCollection(ctx, col.RatingKey, []string{d}); err != nil {
+		c.fatalf("AddToCollection: %v", err)
+	}
+	members(col.RatingKey, a, b, d)
+	if err := p.RemoveFromCollection(ctx, col.RatingKey, a); err != nil {
+		c.fatalf("RemoveFromCollection: %v", err)
+	}
+	members(col.RatingKey, b, d)
+	if err := p.DeleteCollection(ctx, a); !errors.Is(err, ErrNotCollection) {
+		c.errorf("DeleteCollection(movie %s) error = %v; want ErrNotCollection", a, err)
+	}
+	if err := p.DeleteCollection(ctx, col.RatingKey); err != nil {
+		c.fatalf("DeleteCollection: %v", err)
+	}
+	after, err := p.Collections(ctx, key)
+	if err != nil || !slices.Equal(after, before) {
+		c.errorf("Collections after delete = %+v, %v; want %+v", after, err, before)
+	}
+	if _, err := p.Item(ctx, a); err != nil {
+		c.errorf("Item(%s) after the collection was deleted: %v", a, err)
+	}
+}

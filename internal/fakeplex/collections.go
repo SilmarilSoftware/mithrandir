@@ -1,0 +1,169 @@
+package fakeplex
+
+import (
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// The PMS collection write routes, as the official PMS API reference
+// documents them (see internal/plex/collections.go): create, add items,
+// remove an item, and delete through the metadata route. Collections are
+// mutable state, guarded by Fake.mu; movies and sections never change.
+
+type collection struct {
+	ratingKey string
+	section   string
+	title     string
+	items     []string
+}
+
+// initCollections copies the fixture's collections into the Fake's own
+// state and picks the next free rating key.
+func (f *Fake) initCollections() {
+	f.cols = map[string]*collection{}
+	highest := 0
+	note := func(key string) {
+		if n, err := strconv.Atoi(key); err == nil && n > highest {
+			highest = n
+		}
+	}
+	for _, s := range f.fx.Sections {
+		for _, m := range s.Movies {
+			note(m.RatingKey)
+		}
+		for _, c := range s.Collections {
+			note(c.RatingKey)
+			f.cols[c.RatingKey] = &collection{ratingKey: c.RatingKey, section: s.Key, title: c.Title, items: slices.Clone(c.Items)}
+			f.colOrder = append(f.colOrder, c.RatingKey)
+		}
+	}
+	f.nextCol = highest + 1
+}
+
+// collectionJSON is a collection's metadata. The caller holds f.mu.
+func collectionJSON(c *collection) map[string]any {
+	return map[string]any{
+		"ratingKey": c.ratingKey, "key": "/library/collections/" + c.ratingKey + "/children",
+		"type": "collection", "subtype": "movie", "title": c.title, "childCount": len(c.items),
+	}
+}
+
+func writeCollection(w http.ResponseWriter, c map[string]any) {
+	writeJSON(w, http.StatusOK, map[string]any{"MediaContainer": map[string]any{"size": 1, "Metadata": []map[string]any{c}}})
+}
+
+// itemsFromURI reads a server://{machineIdentifier}/com.plexapp.plugins.library/library/metadata/{keys}
+// URI and returns its keys if each is a movie in section.
+func (f *Fake) itemsFromURI(uri, section string) ([]string, bool) {
+	prefix := "server://" + f.fx.Server.MachineIdentifier + "/com.plexapp.plugins.library/library/metadata/"
+	rest, ok := strings.CutPrefix(uri, prefix)
+	if !ok || rest == "" {
+		return nil, false
+	}
+	s, _ := f.section(section)
+	keys := strings.Split(rest, ",")
+	for _, k := range keys {
+		if !slices.ContainsFunc(s.Movies, func(m Movie) bool { return m.RatingKey == k }) {
+			return nil, false
+		}
+	}
+	return keys, true
+}
+
+func (f *Fake) createCollection(w http.ResponseWriter, r *http.Request) {
+	if !f.token(w, r, f.fx.Server.AccessToken) {
+		return
+	}
+	q := r.URL.Query()
+	section := q.Get("sectionId")
+	s, ok := f.section(section)
+	title := strings.TrimSpace(q.Get("title"))
+	items, itemsOK := f.itemsFromURI(q.Get("uri"), section)
+	if !ok || s.Type != "movie" || title == "" || q.Get("type") != "1" || q.Get("smart") == "1" || !itemsOK {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	f.mu.Lock()
+	c := &collection{ratingKey: strconv.Itoa(f.nextCol), section: section, title: title}
+	f.nextCol++
+	for _, k := range items {
+		if !slices.Contains(c.items, k) {
+			c.items = append(c.items, k)
+		}
+	}
+	f.cols[c.ratingKey] = c
+	f.colOrder = append(f.colOrder, c.ratingKey)
+	out := collectionJSON(c)
+	f.mu.Unlock()
+	writeCollection(w, out)
+}
+
+func (f *Fake) addToCollection(w http.ResponseWriter, r *http.Request) {
+	if !f.token(w, r, f.fx.Server.AccessToken) {
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, ok := f.cols[r.PathValue("id")]
+	if !ok {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	items, ok := f.itemsFromURI(r.URL.Query().Get("uri"), c.section)
+	if !ok {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	for _, k := range items {
+		if !slices.Contains(c.items, k) {
+			c.items = append(c.items, k)
+		}
+	}
+	writeCollection(w, collectionJSON(c))
+}
+
+func (f *Fake) removeFromCollection(w http.ResponseWriter, r *http.Request) {
+	if !f.token(w, r, f.fx.Server.AccessToken) {
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, ok := f.cols[r.PathValue("id")]
+	if !ok {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	i := slices.Index(c.items, r.PathValue("item"))
+	if i < 0 {
+		// Plex answers 400 when the item is not in the collection.
+		http.Error(w, "item not found", http.StatusBadRequest)
+		return
+	}
+	c.items = slices.Delete(c.items, i, i+1)
+	writeCollection(w, collectionJSON(c))
+}
+
+// deleteMetadata deletes a collection. Real Plex would delete a movie and
+// its files through the same route; the fake refuses, so a client that
+// sends a movie key here fails loudly.
+func (f *Fake) deleteMetadata(w http.ResponseWriter, r *http.Request) {
+	if !f.token(w, r, f.fx.Server.AccessToken) {
+		return
+	}
+	id := r.PathValue("id")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.cols[id]; !ok {
+		if _, isMovie := f.movie(id); isMovie {
+			http.Error(w, "fakeplex refuses to delete a movie", http.StatusBadRequest)
+			return
+		}
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	delete(f.cols, id)
+	f.colOrder = slices.DeleteFunc(f.colOrder, func(k string) bool { return k == id })
+	w.WriteHeader(http.StatusOK)
+}
