@@ -39,7 +39,9 @@
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
-		const body: ProviderBody = { type, name, baseUrl, capabilities: caps };
+		// Input binds through `...rest`, so Svelte does not coerce number fields.
+		const capabilities = { ...caps, contextTokens: Number(caps.contextTokens) || 0 };
+		const body: ProviderBody = { type, name, baseUrl, capabilities };
 		if (removeKey) body.apiKey = '';
 		else if (apiKey) body.apiKey = apiKey;
 		saving = true;

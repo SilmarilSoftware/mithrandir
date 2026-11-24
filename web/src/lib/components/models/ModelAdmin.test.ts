@@ -79,6 +79,9 @@ describe('ModelAdmin', () => {
 			target: { value: 'http://lab:11434' }
 		});
 		await fireEvent.input(dialog().getByLabelText(/API key/), { target: { value: 'sk-1' } });
+		await fireEvent.input(dialog().getByLabelText(/Context window/), {
+			target: { value: '8192' }
+		});
 		await fireEvent.click(dialog().getByRole('button', { name: 'Save provider' }));
 
 		expect(await screen.findByRole('listitem', { name: 'Lab' })).toBeInTheDocument();
@@ -86,7 +89,8 @@ describe('ModelAdmin', () => {
 			type: 'ollama',
 			name: 'Lab',
 			baseUrl: 'http://lab:11434',
-			apiKey: 'sk-1'
+			apiKey: 'sk-1',
+			capabilities: { contextTokens: 8192 }
 		});
 		expect(seen.find((r) => r.method === 'POST')!.headers.get('X-CSRF-Token')).toBe('tok');
 	});
