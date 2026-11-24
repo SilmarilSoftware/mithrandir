@@ -12,7 +12,12 @@
 	const nav = $derived([
 		{ href: resolve('/libraries'), label: 'Libraries' },
 		{ href: resolve('/servers'), label: 'Servers' },
-		...(data.user.role === 'admin' ? [{ href: resolve('/admin/users'), label: 'Users' }] : [])
+		...(data.user.role === 'admin'
+			? [
+					{ href: resolve('/admin/users'), label: 'Users' },
+					{ href: resolve('/admin/models'), label: 'Models' }
+				]
+			: [])
 	]);
 </script>
 
