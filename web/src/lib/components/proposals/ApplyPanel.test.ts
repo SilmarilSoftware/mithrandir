@@ -151,6 +151,28 @@ describe('Apply from the proposal page', () => {
 		);
 	});
 
+	it("does not take another proposal's apply job for the one it follows", async () => {
+		stubApi({
+			[getRoute]: [
+				{ status: 200, body: detail({ state: 'applying', editable: false }) },
+				{ status: 200, body: detail({ state: 'applied', editable: false, plexUrl }) }
+			]
+		});
+		render(ProposalView, { proposal: detail({ state: 'applying', editable: false }) });
+		const stream = FakeEventSource.last!;
+		stream.send('job', job({ id: 'other', status: 'succeeded' }));
+		await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
+		expect(screen.getByRole('status', { name: 'Apply progress' })).toBeInTheDocument();
+		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+		expect(stream.closed).toBe(false);
+
+		stream.send('job', job({ id: 'mine', status: 'succeeded' }));
+		expect(await screen.findByRole('link', { name: 'Open in Plex' })).toHaveAttribute(
+			'href',
+			plexUrl
+		);
+	});
+
 	it('links an applied proposal to Plex', () => {
 		stubApi({});
 		render(ProposalView, { proposal: detail({ state: 'applied', editable: false, plexUrl }) });

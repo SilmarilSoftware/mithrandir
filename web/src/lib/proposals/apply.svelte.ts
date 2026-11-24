@@ -83,7 +83,11 @@ export class ApplyTracker {
 	private onjob(job: Job) {
 		if (job.type !== applyJobType) return;
 		if (this.phase === 'starting') this.early[job.id] = job;
-		else if (this.phase === 'running' && (!this.job || this.job.id === job.id)) this.track(job);
+		else if (this.phase !== 'running') return;
+		else if (this.job?.id === job.id) this.track(job);
+		// Following an apply started elsewhere: its job ID is unknown and a
+		// job names no proposal, so any apply that ends only prompts a check.
+		else if (!this.job && finished(job)) void this.check();
 	}
 
 	private track(job: Job) {
