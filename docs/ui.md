@@ -51,6 +51,9 @@ account area, content, footer; a sidebar on desktop and a Menu button on
 phones), `PageHeader` (title, description, actions), `BackLink` (a link to the
 parent page), and `EmptyState`,
 `LoadingState` and `ErrorState` for the three states every data page has.
+`AuthLayout` frames the signed-out pages (`/signin`, `/setup`, `/invite`): the
+name, one narrow column and a footer. The sign-in flow's own pieces live in
+`web/src/lib/components/signin`, with its wording in `copy.ts`.
 
 ## Conventions
 

@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { html } from '$lib/testing/snippet';
 import AppShell from './AppShell.svelte';
+import AuthLayout from './AuthLayout.svelte';
 import BackLink from './BackLink.svelte';
 import EmptyState from './EmptyState.svelte';
 import ErrorState from './ErrorState.svelte';
@@ -87,5 +88,17 @@ describe('BackLink', () => {
 	it('links back to the parent page', () => {
 		render(BackLink, { href: '/libraries', label: 'Libraries' });
 		expect(screen.getByRole('link', { name: '← Libraries' })).toHaveAttribute('href', '/libraries');
+	});
+});
+
+describe('AuthLayout', () => {
+	it('shows the name, the page and the footer', () => {
+		render(AuthLayout, {
+			children: html('<p>sign-in card</p>'),
+			footer: html('<p>Server 1.0</p>')
+		});
+		expect(screen.getByRole('heading', { level: 1, name: 'Mithrandir' })).toBeInTheDocument();
+		expect(screen.getByRole('main')).toHaveTextContent('sign-in card');
+		expect(screen.getByRole('contentinfo')).toHaveTextContent('Server 1.0');
 	});
 });

@@ -10,6 +10,19 @@ import (
 	"database/sql"
 )
 
+const abandonApplyClaims = `-- name: AbandonApplyClaims :exec
+UPDATE proposals SET state = 'apply_uncertain', updated_at = ?1
+WHERE proposals.state = 'applying'
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = proposals.user_id)
+`
+
+// At startup no apply is running, so every claim left applying was cut off
+// and may or may not have reached Plex. Instance-wide, like job recovery.
+func (q *Queries) AbandonApplyClaims(ctx context.Context, now int64) error {
+	_, err := q.db.ExecContext(ctx, abandonApplyClaims, now)
+	return err
+}
+
 const getApplyResult = `-- name: GetApplyResult :one
 SELECT r.proposal_id, r.user_id, r.rating_key, r.created_at, r.updated_at
 FROM proposal_apply_results r
@@ -40,7 +53,7 @@ INSERT INTO proposal_apply_results (proposal_id, user_id, rating_key, created_at
 SELECT p.id, p.user_id, ?1, ?2, ?2
 FROM proposals p
 JOIN tenant_users t ON t.id = p.user_id
-WHERE p.id = ?3 AND p.user_id = ?4 AND p.state = 'applying'
+WHERE p.id = ?3 AND p.user_id = ?4 AND p.state = ?5
 `
 
 type InsertApplyResultParams struct {
@@ -48,15 +61,18 @@ type InsertApplyResultParams struct {
 	Now        int64
 	ProposalID string
 	UserID     string
+	FromState  string
 }
 
-// The durable remote result: only for a proposal that is still applying.
+// The durable remote result: only for a proposal still in @from_state,
+// applying after a write or apply_uncertain after a reconcile found it.
 func (q *Queries) InsertApplyResult(ctx context.Context, arg InsertApplyResultParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, insertApplyResult,
 		arg.RatingKey,
 		arg.Now,
 		arg.ProposalID,
 		arg.UserID,
+		arg.FromState,
 	)
 	if err != nil {
 		return 0, err
@@ -169,6 +185,43 @@ func (q *Queries) ListProposalRatingKeys(ctx context.Context, arg ListProposalRa
 			return nil, err
 		}
 		items = append(items, rating_key)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUncertainProposals = `-- name: ListUncertainProposals :many
+SELECT p.id, p.user_id
+FROM proposals p
+JOIN tenant_users t ON t.id = p.user_id
+WHERE p.state = 'apply_uncertain'
+ORDER BY p.created_at, p.id
+`
+
+type ListUncertainProposalsRow struct {
+	ID     string
+	UserID string
+}
+
+// Every live user's apply_uncertain proposals, for startup to reconcile.
+func (q *Queries) ListUncertainProposals(ctx context.Context) ([]ListUncertainProposalsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listUncertainProposals)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUncertainProposalsRow
+	for rows.Next() {
+		var i ListUncertainProposalsRow
+		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

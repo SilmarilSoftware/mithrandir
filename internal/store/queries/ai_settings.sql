@@ -15,15 +15,16 @@ WHERE p.id = @id
   AND EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = @admin_id AND a.role = 'admin');
 
 -- name: AdminCreateAIProvider :execrows
-INSERT INTO ai_providers (id, type, name, base_url, api_key_sealed, supports_tools, supports_json_schema, supports_streaming, context_tokens, created_at, updated_at)
-SELECT @id, @type, @name, @base_url, @api_key_sealed, @supports_tools, @supports_json_schema, @supports_streaming, @context_tokens, @now, @now
+INSERT INTO ai_providers (id, type, name, base_url, api_key_sealed, supports_tools, supports_json_schema, supports_streaming, context_tokens, monthly_token_cap, created_at, updated_at)
+SELECT @id, @type, @name, @base_url, @api_key_sealed, @supports_tools, @supports_json_schema, @supports_streaming, @context_tokens, @monthly_token_cap, @now, @now
 WHERE EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = @admin_id AND a.role = 'admin');
 
 -- name: AdminUpdateAIProvider :execrows
 UPDATE ai_providers
 SET type = @type, name = @name, base_url = @base_url, api_key_sealed = @api_key_sealed,
     supports_tools = @supports_tools, supports_json_schema = @supports_json_schema,
-    supports_streaming = @supports_streaming, context_tokens = @context_tokens, updated_at = @now
+    supports_streaming = @supports_streaming, context_tokens = @context_tokens,
+    monthly_token_cap = @monthly_token_cap, updated_at = @now
 WHERE ai_providers.id = @id
   AND EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = @admin_id AND a.role = 'admin');
 
@@ -52,8 +53,8 @@ ON CONFLICT (role) DO UPDATE SET
     updated_at = excluded.updated_at;
 
 -- name: BootstrapAIProvider :execrows
-INSERT INTO ai_providers (id, type, name, base_url, api_key_sealed, supports_tools, supports_json_schema, supports_streaming, context_tokens, created_at, updated_at)
-SELECT @id, @type, @name, @base_url, @api_key_sealed, @supports_tools, @supports_json_schema, @supports_streaming, @context_tokens, @now, @now
+INSERT INTO ai_providers (id, type, name, base_url, api_key_sealed, supports_tools, supports_json_schema, supports_streaming, context_tokens, monthly_token_cap, created_at, updated_at)
+SELECT @id, @type, @name, @base_url, @api_key_sealed, @supports_tools, @supports_json_schema, @supports_streaming, @context_tokens, @monthly_token_cap, @now, @now
 WHERE NOT EXISTS (SELECT 1 FROM ai_providers);
 
 -- name: BootstrapAIRoleModel :exec

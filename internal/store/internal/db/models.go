@@ -20,6 +20,7 @@ type AiProvider struct {
 	ContextTokens      int64
 	CreatedAt          int64
 	UpdatedAt          int64
+	MonthlyTokenCap    int64
 }
 
 type AiRoleModel struct {
@@ -27,6 +28,18 @@ type AiRoleModel struct {
 	ProviderID string
 	Model      string
 	UpdatedAt  int64
+}
+
+type AiUsage struct {
+	ID           int64
+	ProviderID   string
+	Role         string
+	Model        string
+	InputTokens  int64
+	OutputTokens int64
+	LatencyMs    int64
+	Ok           int64
+	CreatedAt    int64
 }
 
 type AppSetting struct {

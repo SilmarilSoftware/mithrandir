@@ -1,0 +1,55 @@
+[
+  {
+    "id": "openai",
+    "name": "OpenAI",
+    "type": "openai_compatible",
+    "baseUrl": "https://api.openai.com/v1",
+    "authHeader": "Authorization: Bearer",
+    "modelList": "openai",
+    "keyRequired": true,
+    "supported": true
+  },
+  {
+    "id": "openrouter",
+    "name": "OpenRouter",
+    "type": "openai_compatible",
+    "baseUrl": "https://openrouter.ai/api/v1",
+    "authHeader": "Authorization: Bearer",
+    "modelList": "openai",
+    "keyRequired": true,
+    "supported": true,
+    "note": "The model list reports tool and structured output support for each model."
+  },
+  {
+    "id": "anthropic",
+    "name": "Anthropic",
+    "type": "anthropic",
+    "baseUrl": "",
+    "authHeader": "X-Api-Key",
+    "modelList": "anthropic",
+    "keyRequired": true,
+    "supported": true
+  },
+  {
+    "id": "ollama",
+    "name": "Ollama",
+    "type": "ollama",
+    "baseUrl": "http://localhost:11434",
+    "authHeader": "",
+    "modelList": "ollama",
+    "keyRequired": false,
+    "supported": true,
+    "note": "Change the base URL to wherever Ollama listens, for example http://ollama:11434 in Docker Compose."
+  },
+  {
+    "id": "google",
+    "name": "Google Gemini",
+    "type": "google",
+    "baseUrl": "",
+    "authHeader": "X-Goog-Api-Key",
+    "modelList": "none",
+    "keyRequired": true,
+    "supported": false,
+    "note": "Not supported yet: Gemini models arrive in a later release."
+  }
+]

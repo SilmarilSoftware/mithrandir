@@ -20,22 +20,24 @@ type modelCapabilities struct {
 }
 
 type modelProvider struct {
-	ID           string            `json:"id"`
-	Type         string            `json:"type" enum:"openai_compatible,ollama,anthropic,google"`
-	Name         string            `json:"name"`
-	BaseURL      string            `json:"baseUrl" doc:"Empty for a cloud provider's default endpoint"`
-	APIKeySet    bool              `json:"apiKeySet" doc:"Whether a key is stored. The key itself is never returned."`
-	Capabilities modelCapabilities `json:"capabilities"`
-	CreatedAt    time.Time         `json:"createdAt"`
-	UpdatedAt    time.Time         `json:"updatedAt"`
+	ID              string            `json:"id"`
+	Type            string            `json:"type" enum:"openai_compatible,ollama,anthropic,google"`
+	Name            string            `json:"name"`
+	BaseURL         string            `json:"baseUrl" doc:"Empty for a cloud provider's default endpoint"`
+	APIKeySet       bool              `json:"apiKeySet" doc:"Whether a key is stored. The key itself is never returned."`
+	Capabilities    modelCapabilities `json:"capabilities"`
+	MonthlyTokenCap int64             `json:"monthlyTokenCap" doc:"Calls are refused once the provider uses this many tokens in a calendar month (UTC); 0 means no cap"`
+	CreatedAt       time.Time         `json:"createdAt"`
+	UpdatedAt       time.Time         `json:"updatedAt"`
 }
 
 type modelProviderBody struct {
-	Type         string            `json:"type" enum:"openai_compatible,ollama,anthropic,google"`
-	Name         string            `json:"name" minLength:"1" maxLength:"100"`
-	BaseURL      string            `json:"baseUrl,omitempty" maxLength:"2048" doc:"Required for openai_compatible and ollama"`
-	APIKey       *string           `json:"apiKey,omitempty" maxLength:"4096" doc:"Write-only. Omit to keep the stored key; an empty string removes it."`
-	Capabilities modelCapabilities `json:"capabilities,omitempty"`
+	Type            string            `json:"type" enum:"openai_compatible,ollama,anthropic,google"`
+	Name            string            `json:"name" minLength:"1" maxLength:"100"`
+	BaseURL         string            `json:"baseUrl,omitempty" maxLength:"2048" doc:"Required for openai_compatible and ollama"`
+	APIKey          *string           `json:"apiKey,omitempty" maxLength:"4096" doc:"Write-only. Omit to keep the stored key; an empty string removes it."`
+	Capabilities    modelCapabilities `json:"capabilities,omitempty"`
+	MonthlyTokenCap *int64            `json:"monthlyTokenCap,omitempty" minimum:"0" doc:"Tokens per calendar month (UTC) before calls are refused; 0 means no cap. Omit to keep the stored cap (none on create)."`
 }
 
 type modelProviderOutput struct{ Body modelProvider }
@@ -71,6 +73,7 @@ var modelRoles = []string{ai.ModelRoleChat, ai.ModelRoleCategorize, ai.ModelRole
 // registerAdminAI adds the admin's model provider settings.
 func registerAdminAI(api huma.API, d Deps) {
 	registerProviderChecks(api, d)
+	registerModelUsage(api, d)
 	tags := []string{"admin"}
 	errs := []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound}
 
@@ -221,14 +224,54 @@ type testModelProviderOutput struct {
 
 type providerModelsOutput struct {
 	Body struct {
-		Listable bool     `json:"listable" doc:"False when the host cannot list its models; type a model name instead"`
-		Models   []string `json:"models"`
+		Listable     bool                         `json:"listable" doc:"False when the host cannot list its models; type a model name instead"`
+		Models       []string                     `json:"models"`
+		Capabilities map[string]modelCapabilities `json:"capabilities,omitempty" doc:"What each model supports, by model name, for hosts that report it (such as OpenRouter). Use it to fill the provider's capability flags."`
 	}
 }
 
-// registerProviderChecks adds the Test button and the model list.
+type modelProviderPreset struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Type        string `json:"type" enum:"openai_compatible,ollama,anthropic,google"`
+	BaseURL     string `json:"baseUrl" doc:"Empty for a cloud provider's default endpoint"`
+	AuthHeader  string `json:"authHeader" doc:"How the host takes the API key, such as 'Authorization: Bearer'; empty when it takes none"`
+	ModelList   string `json:"modelList" enum:"openai,ollama,anthropic,none" doc:"How the host lists its models; none means type a model name"`
+	KeyRequired bool   `json:"keyRequired"`
+	Supported   bool   `json:"supported" doc:"False for a host Mithrandir cannot call yet"`
+	Note        string `json:"note,omitempty"`
+}
+
+type modelProviderPresetsOutput struct {
+	Body struct {
+		Presets []modelProviderPreset `json:"presets" doc:"In display order"`
+	}
+}
+
+// registerProviderChecks adds the presets, the Test button and the model list.
 func registerProviderChecks(api huma.API, d Deps) {
 	tags := []string{"admin"}
+
+	huma.Register(api, huma.Operation{
+		OperationID: "listModelProviderPresets", Method: http.MethodGet, Path: "/api/v1/admin/model-provider-presets",
+		Summary:     "Common hosts to fill in a new provider",
+		Description: "Pick one, add an API key where it needs one, and save it as a provider.",
+		Tags:        tags, Errors: []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
+	}, func(ctx context.Context, _ *struct{}) (*modelProviderPresetsOutput, error) {
+		if _, err := adminScope(ctx); err != nil {
+			return nil, scopeError(ctx, d, err)
+		}
+		ps, err := ai.Presets()
+		if err != nil {
+			return nil, internalError(ctx, d, "list provider presets", err)
+		}
+		out := &modelProviderPresetsOutput{}
+		out.Body.Presets = make([]modelProviderPreset, 0, len(ps))
+		for _, p := range ps {
+			out.Body.Presets = append(out.Body.Presets, modelProviderPreset(p))
+		}
+		return out, nil
+	})
 	provider := func(ctx context.Context, id string) (store.AIProvider, error) {
 		a, err := adminScope(ctx)
 		if err != nil {
@@ -265,7 +308,7 @@ func registerProviderChecks(api huma.API, d Deps) {
 		// Tools are always tried: the test is how an admin learns whether to
 		// turn the flag on. The schema check follows the stored flag.
 		caps := ai.Capabilities{Tools: true, JSONSchema: p.JSONSchema, ContextTokens: p.ContextTokens}
-		res := ai.TestModel(ctx, host.Model(in.Body.Model, caps))
+		res := ai.TestModel(ctx, d.AISettings.Metered(host.Model(in.Body.Model, caps), p, ai.ModelRoleTest, in.Body.Model))
 		out := &testModelProviderOutput{}
 		out.Body.Model = in.Body.Model
 		out.Body.Tools = capabilityCheck(res.Tools)
@@ -286,7 +329,7 @@ func registerProviderChecks(api huma.API, d Deps) {
 		}
 		out := &providerModelsOutput{}
 		out.Body.Models = []string{}
-		names, err := d.AISettings.ListModels(ctx, p)
+		models, err := d.AISettings.ListModels(ctx, p)
 		switch {
 		case errors.Is(err, ai.ErrListUnsupported):
 			return out, nil
@@ -295,7 +338,16 @@ func registerProviderChecks(api huma.API, d Deps) {
 		case err != nil:
 			return nil, internalError(ctx, d, "list provider models", err)
 		}
-		out.Body.Listable, out.Body.Models = true, names
+		out.Body.Listable = true
+		for _, m := range models {
+			out.Body.Models = append(out.Body.Models, m.Name)
+			if c := m.Caps; c != nil {
+				if out.Body.Capabilities == nil {
+					out.Body.Capabilities = map[string]modelCapabilities{}
+				}
+				out.Body.Capabilities[m.Name] = modelCapabilities{Tools: c.Tools, JSONSchema: c.JSONSchema, Streaming: c.Streaming, ContextTokens: c.ContextTokens}
+			}
+		}
 		return out, nil
 	})
 }
@@ -303,7 +355,7 @@ func registerProviderChecks(api huma.API, d Deps) {
 func (b modelProviderBody) settings() ai.ProviderSettings {
 	c := b.Capabilities
 	return ai.ProviderSettings{
-		Type: b.Type, Name: b.Name, BaseURL: b.BaseURL, APIKey: b.APIKey,
+		Type: b.Type, Name: b.Name, BaseURL: b.BaseURL, APIKey: b.APIKey, MonthlyTokenCap: b.MonthlyTokenCap,
 		Caps: ai.Capabilities{Tools: c.Tools, JSONSchema: c.JSONSchema, Streaming: c.Streaming, ContextTokens: c.ContextTokens},
 	}
 }
@@ -311,7 +363,7 @@ func (b modelProviderBody) settings() ai.ProviderSettings {
 func toModelProvider(p store.AIProvider) modelProvider {
 	return modelProvider{
 		ID: p.ID, Type: p.Type, Name: p.Name, BaseURL: p.BaseURL, APIKeySet: len(p.APIKeySealed) > 0,
-		Capabilities: modelCapabilities{Tools: p.Tools, JSONSchema: p.JSONSchema, Streaming: p.Streaming, ContextTokens: p.ContextTokens},
-		CreatedAt:    p.CreatedAt, UpdatedAt: p.UpdatedAt,
+		Capabilities:    modelCapabilities{Tools: p.Tools, JSONSchema: p.JSONSchema, Streaming: p.Streaming, ContextTokens: p.ContextTokens},
+		MonthlyTokenCap: p.MonthlyTokenCap, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
 	}
 }

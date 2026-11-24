@@ -74,4 +74,12 @@ test('a shared user joins through an invitation and sees the server as shared', 
 		'Shared with you'
 	);
 	await friend.context().close();
+
+	// The owner disables the friend, confirming in a dialog.
+	await page.reload();
+	const member = page.getByRole('listitem', { name: 'demo-friend' });
+	await expect(member).toContainText('Member');
+	await member.getByRole('button', { name: 'Disable' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Disable user' }).click();
+	await expect(member).toContainText('Disabled');
 });

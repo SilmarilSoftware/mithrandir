@@ -4,6 +4,8 @@
 // the proposal (approved -> applying), writes once, records the durable
 // remote result (apply_pending), then records the managed output (applied).
 // A retry resumes from the recorded state and never writes a second time.
+// An apply whose result is not known is left apply_uncertain and settled by
+// a reconcile job, which only reads Plex.
 package outputs
 
 import (
@@ -117,21 +119,11 @@ func (s *Service) Apply(ctx context.Context, j *jobs.Job) error {
 }
 
 func (s *Service) claimAndWrite(ctx context.Context, tn *store.Tenant, pr store.Proposal) error {
-	run, err := tn.ProposalRun(ctx, pr.RunID)
+	lib, conn, pms, err := s.client(ctx, tn, pr)
 	if err != nil {
-		return permanentIfNotFound("apply run", err)
+		return err
 	}
-	lib, err := tn.Library(ctx, run.LibraryID)
-	if err != nil {
-		return permanentIfNotFound("apply library", err)
-	}
-	conn, err := s.Connections.Entitled(ctx, tn, lib.ConnectionID)
-	switch {
-	case errors.Is(err, connections.ErrCheckFailed):
-		return err // Plex may answer on the next attempt.
-	case err != nil:
-		return jobs.Permanent(fmt.Errorf("check plex access: %w", err))
-	case conn.Role != store.PlexRoleOwner:
+	if conn.Role != store.PlexRoleOwner {
 		return jobs.Permanent(ErrServerOwnerRequired)
 	}
 	keys, err := tn.ProposalRatingKeys(ctx, pr.ID)
@@ -140,14 +132,6 @@ func (s *Service) claimAndWrite(ctx context.Context, tn *store.Tenant, pr store.
 	}
 	if len(keys) == 0 {
 		return jobs.Permanent(ErrNoItems)
-	}
-	token, err := s.Sealer.Open(conn.ServerTokenSealed, connections.ServerTokenAD(conn.ID))
-	if err != nil {
-		return jobs.Permanent(fmt.Errorf("open server token: %w", err))
-	}
-	pms, err := s.NewPMS(conn.BaseURL, string(token))
-	if err != nil {
-		return jobs.Permanent(fmt.Errorf("plex client: %w", err))
 	}
 	writer, ok := pms.(plex.CollectionWriter)
 	if !ok {
@@ -170,6 +154,39 @@ func (s *Service) claimAndWrite(ctx context.Context, tn *store.Tenant, pr store.
 	return finish(ctx, tn, pr.ID)
 }
 
+// client returns the library a proposal's run belongs to, the user's
+// connection to its server with freshly checked access, and a Plex client
+// for that server.
+func (s *Service) client(ctx context.Context, tn *store.Tenant, pr store.Proposal) (store.Library, store.PlexConnection, plex.PMS, error) {
+	fail := func(err error) (store.Library, store.PlexConnection, plex.PMS, error) {
+		return store.Library{}, store.PlexConnection{}, nil, err
+	}
+	run, err := tn.ProposalRun(ctx, pr.RunID)
+	if err != nil {
+		return fail(permanentIfNotFound("proposal run", err))
+	}
+	lib, err := tn.Library(ctx, run.LibraryID)
+	if err != nil {
+		return fail(permanentIfNotFound("library", err))
+	}
+	conn, err := s.Connections.Entitled(ctx, tn, lib.ConnectionID)
+	switch {
+	case errors.Is(err, connections.ErrCheckFailed):
+		return fail(err) // Plex may answer on the next attempt.
+	case err != nil:
+		return fail(jobs.Permanent(fmt.Errorf("check plex access: %w", err)))
+	}
+	token, err := s.Sealer.Open(conn.ServerTokenSealed, connections.ServerTokenAD(conn.ID))
+	if err != nil {
+		return fail(jobs.Permanent(fmt.Errorf("open server token: %w", err)))
+	}
+	pms, err := s.NewPMS(conn.BaseURL, string(token))
+	if err != nil {
+		return fail(jobs.Permanent(fmt.Errorf("plex client: %w", err)))
+	}
+	return lib, conn, pms, nil
+}
+
 func finish(ctx context.Context, tn *store.Tenant, proposalID string) error {
 	if err := tn.FinishApply(ctx, proposalID); err != nil {
 		return fmt.Errorf("finish apply: %w", err)
@@ -181,9 +198,14 @@ func finish(ctx context.Context, tn *store.Tenant, proposalID string) error {
 // for good. It runs even if ctx was cancelled, so a lost answer still
 // leaves the proposal in a state that says so.
 func (s *Service) uncertain(ctx context.Context, tn *store.Tenant, proposalID string, cause error) error {
-	err := tn.SetProposalState(context.WithoutCancel(ctx), proposalID, string(proposals.Applying), string(proposals.ApplyUncertain))
+	ctx = context.WithoutCancel(ctx)
+	err := tn.SetProposalState(ctx, proposalID, string(proposals.Applying), string(proposals.ApplyUncertain))
 	if err != nil {
 		return fmt.Errorf("%w: %w; mark apply uncertain: %w", ErrUncertain, cause, err)
+	}
+	// If queueing fails, the next startup queues the reconcile instead.
+	if err := s.queueReconcile(ctx, tn, proposalID); err != nil {
+		return jobs.Permanent(fmt.Errorf("%w: %w; %w", ErrUncertain, cause, err))
 	}
 	return jobs.Permanent(fmt.Errorf("%w: %w", ErrUncertain, cause))
 }

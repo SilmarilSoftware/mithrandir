@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
@@ -43,6 +45,9 @@ type ProviderSettings struct {
 	// APIKey nil keeps the stored key (none on create); "" removes it.
 	APIKey *string
 	Caps   Capabilities
+	// MonthlyTokenCap refuses calls once reached in a calendar month (UTC).
+	// Zero means no cap; nil keeps the stored cap (none on create).
+	MonthlyTokenCap *int64
 }
 
 // Settings stores model provider settings, sealing API keys on the way in.
@@ -53,6 +58,12 @@ type Settings struct {
 	// HTTPClient, when set, sends model list requests and Anthropic calls.
 	// Nil means http.DefaultClient.
 	HTTPClient *http.Client
+	// Usage records every metered call and holds the token caps.
+	Usage UsageStore
+	// Clock times calls and picks the month for the cap. Nil means time.Now.
+	Clock func() time.Time
+	// Logger reports usage that could not be recorded. Nil discards it.
+	Logger *slog.Logger
 }
 
 // CreateProvider validates and adds a provider.
@@ -79,6 +90,9 @@ func (s *Settings) UpdateProvider(ctx context.Context, a *store.Admin, id string
 		return store.AIProvider{}, err
 	}
 	p.APIKeySealed = old.APIKeySealed
+	if in.MonthlyTokenCap == nil {
+		p.MonthlyTokenCap = old.MonthlyTokenCap
+	}
 	if err := s.sealKey(&p, in.APIKey); err != nil {
 		return store.AIProvider{}, err
 	}
@@ -122,11 +136,22 @@ func (in ProviderSettings) provider(id string) (store.AIProvider, error) {
 			return store.AIProvider{}, fmt.Errorf("%w: the base URL must be an http or https URL without credentials", ErrInvalidSettings)
 		}
 	}
+	if in.MonthlyTokenCap != nil && *in.MonthlyTokenCap < 0 {
+		return store.AIProvider{}, fmt.Errorf("%w: the monthly token cap cannot be negative", ErrInvalidSettings)
+	}
 	if in.Caps.ContextTokens < 0 {
 		return store.AIProvider{}, fmt.Errorf("%w: the context size cannot be negative", ErrInvalidSettings)
 	}
 	return store.AIProvider{
 		ID: id, Type: in.Type, Name: name, BaseURL: in.BaseURL,
 		Tools: in.Caps.Tools, JSONSchema: in.Caps.JSONSchema, Streaming: in.Caps.Streaming, ContextTokens: in.Caps.ContextTokens,
+		MonthlyTokenCap: capOrZero(in.MonthlyTokenCap),
 	}, nil
+}
+
+func capOrZero(c *int64) int64 {
+	if c == nil {
+		return 0
+	}
+	return *c
 }

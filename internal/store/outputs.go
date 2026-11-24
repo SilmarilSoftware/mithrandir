@@ -31,9 +31,19 @@ func (t *Tenant) ProposalRatingKeys(ctx context.Context, proposalID string) ([]s
 // apply_pending, in one transaction. A proposal that is no longer applying
 // is ErrStateChanged.
 func (t *Tenant) RecordApplyResult(ctx context.Context, proposalID, ratingKey string) error {
+	return t.recordResult(ctx, proposalID, ratingKey, "applying")
+}
+
+// RecordReconciledResult is RecordApplyResult for an apply_uncertain
+// proposal whose output a reconcile found in Plex.
+func (t *Tenant) RecordReconciledResult(ctx context.Context, proposalID, ratingKey string) error {
+	return t.recordResult(ctx, proposalID, ratingKey, "apply_uncertain")
+}
+
+func (t *Tenant) recordResult(ctx context.Context, proposalID, ratingKey, from string) error {
 	return t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
 		n, err := q.InsertApplyResult(ctx, db.InsertApplyResultParams{
-			RatingKey: ratingKey, Now: t.s.nowMillis(), ProposalID: proposalID, UserID: t.userID,
+			RatingKey: ratingKey, Now: t.s.nowMillis(), ProposalID: proposalID, UserID: t.userID, FromState: from,
 		})
 		if err != nil {
 			return fmt.Errorf("record apply result: %w", err)
@@ -41,8 +51,32 @@ func (t *Tenant) RecordApplyResult(ctx context.Context, proposalID, ratingKey st
 		if n == 0 {
 			return ErrStateChanged
 		}
-		return setState(ctx, q, t, proposalID, "applying", "apply_pending")
+		return setState(ctx, q, t, proposalID, from, "apply_pending")
 	})
+}
+
+// ProposalRef names one user's proposal.
+type ProposalRef struct{ UserID, ProposalID string }
+
+// AbandonApplyClaims moves every proposal left applying to apply_uncertain
+// and returns every apply_uncertain proposal, in one transaction. It spans
+// all users, so call it only at startup, before the job runner starts.
+func (s *Store) AbandonApplyClaims(ctx context.Context) ([]ProposalRef, error) {
+	var refs []ProposalRef
+	err := s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		if err := q.AbandonApplyClaims(ctx, s.nowMillis()); err != nil {
+			return fmt.Errorf("abandon apply claims: %w", err)
+		}
+		rows, err := q.ListUncertainProposals(ctx)
+		if err != nil {
+			return fmt.Errorf("list uncertain proposals: %w", err)
+		}
+		for _, r := range rows {
+			refs = append(refs, ProposalRef{UserID: r.UserID, ProposalID: r.ID})
+		}
+		return nil
+	})
+	return refs, err
 }
 
 // ApplyResult returns the rating key recorded for a proposal's apply, or

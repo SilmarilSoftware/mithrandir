@@ -24,8 +24,11 @@ type AIProvider struct {
 	JSONSchema    bool
 	Streaming     bool
 	ContextTokens int
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	// MonthlyTokenCap refuses calls once the provider has used this many
+	// tokens in the calendar month (UTC). Zero means no cap.
+	MonthlyTokenCap int64
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // AIRoleModel is the provider and model picked for one role.
@@ -68,7 +71,7 @@ func (a *Admin) CreateAIProvider(ctx context.Context, p AIProvider) (AIProvider,
 	n, err := a.t.s.q.AdminCreateAIProvider(ctx, db.AdminCreateAIProviderParams{
 		ID: r.ID, Type: r.Type, Name: r.Name, BaseUrl: r.BaseUrl, ApiKeySealed: r.ApiKeySealed,
 		SupportsTools: r.SupportsTools, SupportsJsonSchema: r.SupportsJsonSchema, SupportsStreaming: r.SupportsStreaming,
-		ContextTokens: r.ContextTokens, Now: r.Now, AdminID: a.t.userID,
+		ContextTokens: r.ContextTokens, MonthlyTokenCap: r.MonthlyTokenCap, Now: r.Now, AdminID: a.t.userID,
 	})
 	if err := rowsOrNotFound("create ai provider", n, err); err != nil {
 		return AIProvider{}, err
@@ -82,7 +85,7 @@ func (a *Admin) UpdateAIProvider(ctx context.Context, p AIProvider) (AIProvider,
 	n, err := a.t.s.q.AdminUpdateAIProvider(ctx, db.AdminUpdateAIProviderParams{
 		Type: r.Type, Name: r.Name, BaseUrl: r.BaseUrl, ApiKeySealed: r.ApiKeySealed,
 		SupportsTools: r.SupportsTools, SupportsJsonSchema: r.SupportsJsonSchema, SupportsStreaming: r.SupportsStreaming,
-		ContextTokens: r.ContextTokens, Now: r.Now, ID: r.ID, AdminID: a.t.userID,
+		ContextTokens: r.ContextTokens, MonthlyTokenCap: r.MonthlyTokenCap, Now: r.Now, ID: r.ID, AdminID: a.t.userID,
 	})
 	if err := rowsOrNotFound("update ai provider", n, err); err != nil {
 		return AIProvider{}, err
@@ -155,7 +158,7 @@ func aiProviderParams(p AIProvider, now int64) db.BootstrapAIProviderParams {
 	return db.BootstrapAIProviderParams{
 		ID: p.ID, Type: p.Type, Name: p.Name, BaseUrl: p.BaseURL, ApiKeySealed: p.APIKeySealed,
 		SupportsTools: boolInt(p.Tools), SupportsJsonSchema: boolInt(p.JSONSchema), SupportsStreaming: boolInt(p.Streaming),
-		ContextTokens: int64(p.ContextTokens), Now: now,
+		ContextTokens: int64(p.ContextTokens), MonthlyTokenCap: p.MonthlyTokenCap, Now: now,
 	}
 }
 
@@ -163,7 +166,7 @@ func aiProviderFromRow(r db.AiProvider) AIProvider {
 	return AIProvider{
 		ID: r.ID, Type: r.Type, Name: r.Name, BaseURL: r.BaseUrl, APIKeySealed: r.ApiKeySealed,
 		Tools: r.SupportsTools == 1, JSONSchema: r.SupportsJsonSchema == 1, Streaming: r.SupportsStreaming == 1,
-		ContextTokens: int(r.ContextTokens), CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
+		ContextTokens: int(r.ContextTokens), MonthlyTokenCap: r.MonthlyTokenCap, CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
 	}
 }
 
