@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/SilmarilSoftware/mithrandir/internal/ai"
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
 	"github.com/SilmarilSoftware/mithrandir/internal/catalog"
@@ -208,6 +209,12 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		return err
 	}
 
+	if demoFakes != nil && migrated.Load() {
+		if err := seedDemoModels(startCtx, st, info.ModelURL, opts.NewID()); err != nil {
+			return err
+		}
+	}
+
 	setup := &auth.Setup{Store: st, Clock: opts.Clock, Random: opts.Random}
 	sessions := &auth.Sessions{Store: st, Sealer: sealer, Clock: opts.Clock, NewID: opts.NewID, Random: opts.Random}
 	signIn, err := plexSignIn(startCtx, st, migrated.Load(), info.PlexURL, sessions, opts)
@@ -253,6 +260,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		Clock:        opts.Clock,
 		Random:       opts.Random,
 		Catalog:      cat,
+		AISettings:   &ai.Settings{Sealer: sealer, NewID: opts.NewID},
 		DemoPlexAuth: demoPlexAuth(demoFakes),
 	})
 
@@ -298,6 +306,19 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("shutdown: %w", err)
+	}
+	return nil
+}
+
+// seedDemoModels points every model role at the demo's fake model server,
+// unless an admin already configured a provider.
+func seedDemoModels(ctx context.Context, st *store.Store, modelURL, id string) error {
+	_, err := st.BootstrapAIProvider(ctx, store.AIProvider{
+		ID: id, Type: ai.TypeOpenAICompatible, Name: "Demo model", BaseURL: modelURL + "/v1",
+		Tools: true, JSONSchema: true, Streaming: true,
+	}, map[string]string{ai.ModelRoleChat: "demo-chat", ai.ModelRoleCategorize: "demo-chat", ai.ModelRoleEmbed: "demo-embed"})
+	if err != nil {
+		return fmt.Errorf("seed demo models: %w", err)
 	}
 	return nil
 }
