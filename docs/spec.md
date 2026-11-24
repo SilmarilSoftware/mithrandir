@@ -329,7 +329,7 @@ SvelteKit 2 with Svelte 5 runes, Tailwind v4 and source-owned shadcn-svelte, bui
 The POC was hard to test in CI: its Playwright tests mocked the API inside the browser, so Go, SQLite, Plex and the model never ran together. The rebuild owns a fake for each outside system and runs the real binary against them on every pull request.
 
 - **fakeplex:** one Go package and small binary. Serves the plex.tv PIN, user and resources endpoints, and a PMS with `/identity`, sections, movies, collections and playlists, loaded from JSON fixtures. Records every write and can inject failures (timeout after a write, 401, 503) to test apply recovery. Built from the official API spec and recorded real responses.
-- **fakellm:** an OpenAI-compatible chat and embeddings server. Chat replies follow a per-test script ("call `search_library` with X, then `draft_proposal` with Y"); embeddings are deterministic so search results are stable.
+- **fakellm:** a chat and embeddings server that speaks the OpenAI-compatible API (`/v1`) and Ollama's native API (`/api/chat`, `/api/embed`). Chat replies follow a per-test script ("call `search_library` with X, then `draft_proposal` with Y"); embeddings are deterministic so search results are stable.
 - **Demo mode** runs the full app on the same fakes.
 - **Recorded sessions:** when a real chat goes wrong, save its requests and responses as a fakellm script and add it as a regression test.
 

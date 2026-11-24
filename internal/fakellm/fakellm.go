@@ -1,6 +1,8 @@
-// Package fakellm is an owned fake of an OpenAI-compatible model server, for
-// tests and demo mode. Chat replies follow a script, one step per request;
-// embeddings are derived from the input text so search results are stable.
+// Package fakellm is an owned fake of a model server, for tests and demo
+// mode. It speaks the OpenAI-compatible API under /v1 and Ollama's native API
+// under /api. Chat replies on either follow the same script, one step per
+// request; embeddings are derived from the input text so search results are
+// stable.
 package fakellm
 
 import (
@@ -32,6 +34,8 @@ func New(script Script) *Fake {
 	f.mux.HandleFunc("POST /v1/chat/completions", f.chat)
 	f.mux.HandleFunc("POST /v1/embeddings", f.embeddings)
 	f.mux.HandleFunc("GET /v1/models", f.models)
+	f.mux.HandleFunc("POST /api/chat", f.ollamaChat)
+	f.mux.HandleFunc("POST /api/embed", f.ollamaEmbed)
 	return f
 }
 
@@ -75,26 +79,9 @@ func (f *Fake) chat(w http.ResponseWriter, r *http.Request) {
 		f.fail(w, http.StatusBadRequest, fmt.Errorf("fakellm: bad chat request: %w", err))
 		return
 	}
-	f.mu.Lock()
-	n := f.next
-	if n < len(f.script.Steps) {
-		f.next++
-	}
-	f.mu.Unlock()
-	if n >= len(f.script.Steps) {
-		f.fail(w, http.StatusInternalServerError, fmt.Errorf("fakellm: chat request %d for model %q but no step left in the script", n+1, req.Model))
+	n, step, ok := f.nextStep(w, req)
+	if !ok {
 		return
-	}
-	step := f.script.Steps[n]
-	if e := step.Expect.Model; e != "" && e != req.Model {
-		f.fail(w, http.StatusInternalServerError, fmt.Errorf("fakellm: step %d expected model %q, got model %q", n+1, e, req.Model))
-		return
-	}
-	if e := step.Expect.LastUserContains; e != "" {
-		if last := lastUser(req.Messages); !strings.Contains(last, e) {
-			f.fail(w, http.StatusInternalServerError, fmt.Errorf("fakellm: step %d expected the last user message to contain %q, got %q", n+1, e, last))
-			return
-		}
 	}
 	id := fmt.Sprintf("chatcmpl-fake-%d", n+1)
 	if req.Stream {
@@ -106,6 +93,33 @@ func (f *Fake) chat(w http.ResponseWriter, r *http.Request) {
 		"choices": []map[string]any{{"index": 0, "message": assistant(step.Reply), "finish_reason": finish(step.Reply)}},
 		"usage":   map[string]int{"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
 	})
+}
+
+// nextStep takes the next script step and checks req against it. When the
+// request does not match, it answers with an error and reports false.
+func (f *Fake) nextStep(w http.ResponseWriter, req chatRequest) (int, Step, bool) {
+	f.mu.Lock()
+	n := f.next
+	if n < len(f.script.Steps) {
+		f.next++
+	}
+	f.mu.Unlock()
+	if n >= len(f.script.Steps) {
+		f.fail(w, http.StatusInternalServerError, fmt.Errorf("fakellm: chat request %d for model %q but no step left in the script", n+1, req.Model))
+		return n, Step{}, false
+	}
+	step := f.script.Steps[n]
+	if e := step.Expect.Model; e != "" && e != req.Model {
+		f.fail(w, http.StatusInternalServerError, fmt.Errorf("fakellm: step %d expected model %q, got model %q", n+1, e, req.Model))
+		return n, Step{}, false
+	}
+	if e := step.Expect.LastUserContains; e != "" {
+		if last := lastUser(req.Messages); !strings.Contains(last, e) {
+			f.fail(w, http.StatusInternalServerError, fmt.Errorf("fakellm: step %d expected the last user message to contain %q, got %q", n+1, e, last))
+			return n, Step{}, false
+		}
+	}
+	return n, step, true
 }
 
 // lastUser returns the text of the last user message, whether its content
@@ -194,24 +208,42 @@ func streamReply(w http.ResponseWriter, id, model string, reply Reply) {
 }
 
 func (f *Fake) embeddings(w http.ResponseWriter, r *http.Request) {
+	model, inputs, dims, ok := f.embedRequest(w, r)
+	if !ok {
+		return
+	}
+	data := make([]map[string]any, len(inputs))
+	for i, text := range inputs {
+		data[i] = map[string]any{"object": "embedding", "index": i, "embedding": Embed(text, dims)}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"object": "list", "data": data, "model": model,
+		"usage": map[string]int{"prompt_tokens": len(inputs), "total_tokens": len(inputs)},
+	})
+}
+
+// embedRequest decodes an embeddings request, which has the same shape in
+// both APIs, and returns its model, its texts and the vector length. When
+// the request is bad, it answers with an error and reports false.
+func (f *Fake) embedRequest(w http.ResponseWriter, r *http.Request) (string, []string, int, bool) {
 	var req struct {
 		Model string          `json:"model"`
 		Input json.RawMessage `json:"input"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		f.fail(w, http.StatusBadRequest, fmt.Errorf("fakellm: bad embeddings request: %w", err))
-		return
+		return "", nil, 0, false
 	}
 	if !slices.Contains(f.script.Models, req.Model) {
 		f.fail(w, http.StatusNotFound, fmt.Errorf("fakellm: embeddings for unknown model %q", req.Model))
-		return
+		return "", nil, 0, false
 	}
 	var inputs []string
 	if err := json.Unmarshal(req.Input, &inputs); err != nil {
 		var one string
 		if err := json.Unmarshal(req.Input, &one); err != nil {
 			f.fail(w, http.StatusBadRequest, errors.New("fakellm: embeddings input must be a string or a list of strings"))
-			return
+			return "", nil, 0, false
 		}
 		inputs = []string{one}
 	}
@@ -219,14 +251,7 @@ func (f *Fake) embeddings(w http.ResponseWriter, r *http.Request) {
 	if dims <= 0 {
 		dims = 8
 	}
-	data := make([]map[string]any, len(inputs))
-	for i, text := range inputs {
-		data[i] = map[string]any{"object": "embedding", "index": i, "embedding": Embed(text, dims)}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"object": "list", "data": data, "model": req.Model,
-		"usage": map[string]int{"prompt_tokens": len(inputs), "total_tokens": len(inputs)},
-	})
+	return req.Model, inputs, dims, true
 }
 
 // Embed returns the deterministic unit vector the fake serves for text.

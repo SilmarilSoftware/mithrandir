@@ -28,14 +28,15 @@ func (r *recorder) chats() []map[string]any {
 	return append([]map[string]any(nil), r.bodies...)
 }
 
-// newProvider starts fakellm with script and returns a provider for it.
-func newProvider(t *testing.T, script fakellm.Script) (*ai.Provider, *recorder) {
+// startFake starts fakellm with script and records the body of every
+// request whose path ends in chatPath.
+func startFake(t *testing.T, script fakellm.Script, chatPath string) (string, *recorder) {
 	t.Helper()
 	fake := fakellm.New(script)
 	rec := &recorder{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
-		if strings.HasSuffix(r.URL.Path, "/chat/completions") {
+		if strings.HasSuffix(r.URL.Path, chatPath) {
 			var m map[string]any
 			_ = json.Unmarshal(b, &m)
 			rec.mu.Lock()
@@ -51,7 +52,15 @@ func newProvider(t *testing.T, script fakellm.Script) (*ai.Provider, *recorder) 
 			t.Error(err)
 		}
 	})
-	p, err := ai.NewOpenAICompatible(context.Background(), ai.OpenAICompatibleConfig{Name: "fake", BaseURL: srv.URL + "/v1"})
+	return srv.URL, rec
+}
+
+// newProvider starts fakellm with script and returns an OpenAI-compatible
+// provider for it.
+func newProvider(t *testing.T, script fakellm.Script) (*ai.Provider, *recorder) {
+	t.Helper()
+	url, rec := startFake(t, script, "/chat/completions")
+	p, err := ai.NewOpenAICompatible(context.Background(), ai.OpenAICompatibleConfig{Name: "fake", BaseURL: url + "/v1"})
 	if err != nil {
 		t.Fatal(err)
 	}
