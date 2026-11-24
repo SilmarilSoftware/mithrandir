@@ -126,3 +126,24 @@ func TestOllamaEmbed(t *testing.T) {
 		t.Errorf("unknown model: status %d, want 404", got.status)
 	}
 }
+
+func TestOllamaTags(t *testing.T) {
+	_, srv := start(t, Script{Models: []string{"a", "b"}})
+	resp, err := srv.Client().Get(srv.URL + "/api/tags")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var r struct {
+		Models []struct {
+			Name  string `json:"name"`
+			Model string `json:"model"`
+		} `json:"models"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Models) != 2 || r.Models[0].Name != "a" || r.Models[1].Model != "b" {
+		t.Errorf("tags = %+v", r.Models)
+	}
+}
