@@ -64,9 +64,16 @@ func (s *Settings) openKey(p store.AIProvider) (string, error) {
 // listTimeout bounds one model list request.
 const listTimeout = 30 * time.Second
 
-// ListModels returns the names of the models p's host serves, sorted. A host
-// that cannot list is ErrListUnsupported; a failed request wraps ErrHost.
-func (s *Settings) ListModels(ctx context.Context, p store.AIProvider) ([]string, error) {
+// ModelInfo is one model a host serves. Caps is set only when the host
+// reports what the model supports, as OpenRouter does.
+type ModelInfo struct {
+	Name string
+	Caps *Capabilities
+}
+
+// ListModels returns the models p's host serves, sorted by name. A host that
+// cannot list is ErrListUnsupported; a failed request wraps ErrHost.
+func (s *Settings) ListModels(ctx context.Context, p store.AIProvider) ([]ModelInfo, error) {
 	key, err := s.openKey(p)
 	if err != nil {
 		return nil, err
@@ -75,7 +82,7 @@ func (s *Settings) ListModels(ctx context.Context, p store.AIProvider) ([]string
 	var (
 		url    string
 		header = http.Header{}
-		decode func([]byte) ([]string, error)
+		decode func([]byte) ([]ModelInfo, error)
 	)
 	bearer := func() {
 		if key != "" {
@@ -122,38 +129,50 @@ func (s *Settings) ListModels(ctx context.Context, p store.AIProvider) ([]string
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%w: the host answered %s", ErrHost, resp.Status)
 	}
-	names, err := decode(body)
+	models, err := decode(body)
 	if err != nil {
 		return nil, fmt.Errorf("%w: unreadable model list: %w", ErrHost, err)
 	}
-	slices.Sort(names)
-	return slices.Compact(names), nil
+	slices.SortStableFunc(models, func(a, b ModelInfo) int { return strings.Compare(a.Name, b.Name) })
+	return slices.CompactFunc(models, func(a, b ModelInfo) bool { return a.Name == b.Name }), nil
 }
 
 // ErrHost wraps a failed request to a provider's host.
 var ErrHost = errors.New("ai: the provider's host failed")
 
 // decodeIDList reads the {"data": [{"id": ...}]} list OpenAI and Anthropic
-// both serve.
-func decodeIDList(body []byte) ([]string, error) {
+// both serve. OpenRouter adds supported_parameters and context_length to each
+// entry; where they are present they become the model's capabilities.
+func decodeIDList(body []byte) ([]ModelInfo, error) {
 	var v struct {
 		Data []struct {
-			ID string `json:"id"`
+			ID                  string    `json:"id"`
+			ContextLength       int       `json:"context_length"`
+			SupportedParameters *[]string `json:"supported_parameters"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(body, &v); err != nil {
 		return nil, err
 	}
-	names := make([]string, 0, len(v.Data))
+	models := make([]ModelInfo, 0, len(v.Data))
 	for _, m := range v.Data {
-		if m.ID != "" {
-			names = append(names, m.ID)
+		if m.ID == "" {
+			continue
 		}
+		info := ModelInfo{Name: m.ID}
+		if params := m.SupportedParameters; params != nil {
+			info.Caps = &Capabilities{
+				Tools:         slices.Contains(*params, "tools"),
+				JSONSchema:    slices.Contains(*params, "structured_outputs"),
+				ContextTokens: max(m.ContextLength, 0),
+			}
+		}
+		models = append(models, info)
 	}
-	return names, nil
+	return models, nil
 }
 
-func decodeOllamaTags(body []byte) ([]string, error) {
+func decodeOllamaTags(body []byte) ([]ModelInfo, error) {
 	var v struct {
 		Models []struct {
 			Name string `json:"name"`
@@ -162,13 +181,13 @@ func decodeOllamaTags(body []byte) ([]string, error) {
 	if err := json.Unmarshal(body, &v); err != nil {
 		return nil, err
 	}
-	names := make([]string, 0, len(v.Models))
+	models := make([]ModelInfo, 0, len(v.Models))
 	for _, m := range v.Models {
 		if m.Name != "" {
-			names = append(names, m.Name)
+			models = append(models, ModelInfo{Name: m.Name})
 		}
 	}
-	return names, nil
+	return models, nil
 }
 
 // CheckResult is the outcome of one capability check. Error is a readable

@@ -39,6 +39,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/admin/model-provider-presets': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Common hosts to fill in a new provider
+		 * @description Pick one, add an API key where it needs one, and save it as a provider.
+		 */
+		get: operations['listModelProviderPresets'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/admin/model-providers': {
 		parameters: {
 			query?: never;
@@ -945,6 +965,35 @@ export interface components {
 			/** @enum {string} */
 			type: 'openai_compatible' | 'ollama' | 'anthropic' | 'google';
 		};
+		ModelProviderPreset: {
+			/** @description How the host takes the API key, such as 'Authorization: Bearer'; empty when it takes none */
+			authHeader: string;
+			/** @description Empty for a cloud provider's default endpoint */
+			baseUrl: string;
+			id: string;
+			keyRequired: boolean;
+			/**
+			 * @description How the host lists its models; none means type a model name
+			 * @enum {string}
+			 */
+			modelList: 'openai' | 'ollama' | 'anthropic' | 'none';
+			name: string;
+			note?: string;
+			/** @description False for a host Mithrandir cannot call yet */
+			supported: boolean;
+			/** @enum {string} */
+			type: 'openai_compatible' | 'ollama' | 'anthropic' | 'google';
+		};
+		ModelProviderPresetsOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ModelProviderPresetsOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description In display order */
+			presets: components['schemas']['ModelProviderPreset'][] | null;
+		};
 		ModelProvidersOutputBody: {
 			/**
 			 * Format: uri
@@ -1094,6 +1143,10 @@ export interface components {
 			 * @example https://example.com/api/v1/schemas/ProviderModelsOutputBody.json
 			 */
 			readonly $schema?: string;
+			/** @description What each model supports, by model name, for hosts that report it (such as OpenRouter). Use it to fill the provider's capability flags. */
+			capabilities?: {
+				[key: string]: components['schemas']['ModelCapabilities'];
+			};
 			/** @description False when the host cannot list its models; type a model name instead */
 			listable: boolean;
 			models: string[] | null;
@@ -1428,6 +1481,62 @@ export interface operations {
 			};
 			/** @description Unprocessable Entity */
 			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	listModelProviderPresets: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ModelProviderPresetsOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
 				headers: {
 					[name: string]: unknown;
 				};
