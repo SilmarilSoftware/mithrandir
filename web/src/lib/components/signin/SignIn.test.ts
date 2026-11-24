@@ -92,6 +92,7 @@ describe('SignIn', () => {
 		render(SignIn, { kind: 'setup', capability: '' });
 		expect(screen.getByRole('alert')).toHaveTextContent('This link is incomplete');
 		expect(screen.queryByRole('button', { name: 'Sign in with Plex' })).toBeNull();
+		expect(screen.getByRole('link', { name: 'Go to sign in' })).toHaveAttribute('href', '/signin');
 	});
 
 	it('explains a used or expired link', async () => {
@@ -106,8 +107,53 @@ describe('SignIn', () => {
 		expect(await screen.findByRole('alert')).toHaveTextContent(
 			'This link has expired or was already used'
 		);
+		expect(screen.getByRole('alert')).toHaveTextContent('restart it and open the new setup link');
 		expect(popup.close).toHaveBeenCalled();
 		expect(goto).not.toHaveBeenCalled();
+		// Trying the same link again cannot work, so the page offers sign-in instead.
+		expect(screen.queryByRole('button', { name: 'Sign in with Plex' })).toBeNull();
+		expect(screen.getByRole('link', { name: 'Go to sign in' })).toHaveAttribute('href', '/signin');
+	});
+
+	it('tells a member with a used invitation to ask their admin', async () => {
+		fakePopup();
+		stubApi({
+			'POST /api/v1/auth/plex/start': { status: 404, body: { detail: 'no such link' } }
+		});
+		render(SignIn, { kind: 'member', capability: 'old', pollMs: 0 });
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Sign in with Plex' }));
+
+		expect(await screen.findByRole('alert')).toHaveTextContent(
+			'Ask your admin for a new invitation'
+		);
+	});
+
+	it('shows that it is waiting for approval on Plex', async () => {
+		fakePopup();
+		stubApi({
+			'POST /api/v1/auth/plex/start': started,
+			'POST /api/v1/auth/plex/poll': { status: 202, body: { status: 'pending' } }
+		});
+		render(SignIn, { kind: 'login', pollMs: 60_000 });
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Sign in with Plex' }));
+
+		expect(await screen.findByRole('status')).toHaveTextContent(
+			'Waiting for you to approve the sign-in on Plex'
+		);
+		expect(screen.queryByRole('button', { name: 'Sign in with Plex' })).toBeNull();
+	});
+
+	it('lets the person try again when the sign-in cannot start', async () => {
+		fakePopup();
+		stubApi({ 'POST /api/v1/auth/plex/start': { status: 500, body: { detail: 'boom' } } });
+		render(SignIn, { kind: 'login', pollMs: 0 });
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Sign in with Plex' }));
+
+		expect(await screen.findByRole('alert')).toHaveTextContent('could not start a Plex sign-in');
+		expect(screen.getByRole('button', { name: 'Sign in with Plex' })).toBeEnabled();
 	});
 
 	it('explains a Plex account with no Mithrandir user', async () => {
