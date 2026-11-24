@@ -9,12 +9,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/SilmarilSoftware/mithrandir/internal/ai"
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
 	"github.com/SilmarilSoftware/mithrandir/internal/catalog"
@@ -126,7 +128,8 @@ func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 		Connections: &connections.Service{
 			TV: tv, Sealer: sealer, Clock: e.clock, NewID: newID, NewPMS: newPMS,
 		},
-		Catalog: e.catalog,
+		Catalog:    e.catalog,
+		AISettings: &ai.Settings{Sealer: sealer, NewID: newID},
 	})
 	huma.Register(g.admin, huma.Operation{Method: http.MethodGet, Path: "/api/v1/test/admin"},
 		func(context.Context, *struct{}) (*struct{}, error) { return &struct{}{}, nil })
@@ -156,6 +159,8 @@ func (e *authEnv) signIn(t *testing.T, plexUUID string, role store.Role) auth.St
 
 type req struct {
 	method, path, token, origin, csrf string
+	// body, when set, is sent as JSON.
+	body string
 }
 
 type result struct {
@@ -167,9 +172,12 @@ func (r result) Cookies() []*http.Cookie { return r.cookies }
 
 func (e *authEnv) do(t *testing.T, rq req) (result, map[string]any) {
 	t.Helper()
-	r, err := http.NewRequest(rq.method, e.srv.URL+rq.path, nil)
+	r, err := http.NewRequest(rq.method, e.srv.URL+rq.path, strings.NewReader(rq.body))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if rq.body != "" {
+		r.Header.Set("Content-Type", "application/json")
 	}
 	if rq.token != "" {
 		r.AddCookie(&http.Cookie{Name: auth.CookieName, Value: rq.token})

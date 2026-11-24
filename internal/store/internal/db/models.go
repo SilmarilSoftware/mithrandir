@@ -8,6 +8,27 @@ import (
 	"database/sql"
 )
 
+type AiProvider struct {
+	ID                 string
+	Type               string
+	Name               string
+	BaseUrl            string
+	ApiKeySealed       []byte
+	SupportsTools      int64
+	SupportsJsonSchema int64
+	SupportsStreaming  int64
+	ContextTokens      int64
+	CreatedAt          int64
+	UpdatedAt          int64
+}
+
+type AiRoleModel struct {
+	Role       string
+	ProviderID string
+	Model      string
+	UpdatedAt  int64
+}
+
 type AppSetting struct {
 	ID                   int64
 	PlexClientIdentifier string
