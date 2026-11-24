@@ -13,6 +13,7 @@ const ollama: Provider = {
 	baseUrl: 'http://ollama:11434',
 	apiKeySet: false,
 	capabilities: caps,
+	monthlyTokenCap: 0,
 	createdAt: '2026-11-24T10:00:00Z',
 	updatedAt: '2026-11-24T10:00:00Z'
 };

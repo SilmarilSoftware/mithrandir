@@ -268,7 +268,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		Random:       opts.Random,
 		Catalog:      cat,
 		Outputs:      outs,
-		AISettings:   &ai.Settings{Sealer: sealer, NewID: opts.NewID},
+		AISettings:   &ai.Settings{Sealer: sealer, NewID: opts.NewID, Usage: st, Clock: opts.Clock, Logger: log},
 		DemoPlexAuth: demoPlexAuth(demoFakes),
 	})
 

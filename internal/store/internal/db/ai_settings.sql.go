@@ -10,9 +10,9 @@ import (
 )
 
 const adminCreateAIProvider = `-- name: AdminCreateAIProvider :execrows
-INSERT INTO ai_providers (id, type, name, base_url, api_key_sealed, supports_tools, supports_json_schema, supports_streaming, context_tokens, created_at, updated_at)
-SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10
-WHERE EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = ?11 AND a.role = 'admin')
+INSERT INTO ai_providers (id, type, name, base_url, api_key_sealed, supports_tools, supports_json_schema, supports_streaming, context_tokens, monthly_token_cap, created_at, updated_at)
+SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11
+WHERE EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = ?12 AND a.role = 'admin')
 `
 
 type AdminCreateAIProviderParams struct {
@@ -25,6 +25,7 @@ type AdminCreateAIProviderParams struct {
 	SupportsJsonSchema int64
 	SupportsStreaming  int64
 	ContextTokens      int64
+	MonthlyTokenCap    int64
 	Now                int64
 	AdminID            string
 }
@@ -40,6 +41,7 @@ func (q *Queries) AdminCreateAIProvider(ctx context.Context, arg AdminCreateAIPr
 		arg.SupportsJsonSchema,
 		arg.SupportsStreaming,
 		arg.ContextTokens,
+		arg.MonthlyTokenCap,
 		arg.Now,
 		arg.AdminID,
 	)
@@ -71,7 +73,7 @@ func (q *Queries) AdminDeleteAIProvider(ctx context.Context, arg AdminDeleteAIPr
 }
 
 const adminGetAIProvider = `-- name: AdminGetAIProvider :one
-SELECT p.id, p.type, p.name, p.base_url, p.api_key_sealed, p.supports_tools, p.supports_json_schema, p.supports_streaming, p.context_tokens, p.created_at, p.updated_at
+SELECT p.id, p.type, p.name, p.base_url, p.api_key_sealed, p.supports_tools, p.supports_json_schema, p.supports_streaming, p.context_tokens, p.created_at, p.updated_at, p.monthly_token_cap
 FROM ai_providers p
 WHERE p.id = ?1
   AND EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = ?2 AND a.role = 'admin')
@@ -97,13 +99,14 @@ func (q *Queries) AdminGetAIProvider(ctx context.Context, arg AdminGetAIProvider
 		&i.ContextTokens,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MonthlyTokenCap,
 	)
 	return i, err
 }
 
 const adminListAIProviders = `-- name: AdminListAIProviders :many
 
-SELECT p.id, p.type, p.name, p.base_url, p.api_key_sealed, p.supports_tools, p.supports_json_schema, p.supports_streaming, p.context_tokens, p.created_at, p.updated_at
+SELECT p.id, p.type, p.name, p.base_url, p.api_key_sealed, p.supports_tools, p.supports_json_schema, p.supports_streaming, p.context_tokens, p.created_at, p.updated_at, p.monthly_token_cap
 FROM ai_providers p
 WHERE EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = ?1 AND a.role = 'admin')
 ORDER BY p.name, p.id
@@ -133,6 +136,7 @@ func (q *Queries) AdminListAIProviders(ctx context.Context, adminID string) ([]A
 			&i.ContextTokens,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.MonthlyTokenCap,
 		); err != nil {
 			return nil, err
 		}
@@ -220,9 +224,10 @@ const adminUpdateAIProvider = `-- name: AdminUpdateAIProvider :execrows
 UPDATE ai_providers
 SET type = ?1, name = ?2, base_url = ?3, api_key_sealed = ?4,
     supports_tools = ?5, supports_json_schema = ?6,
-    supports_streaming = ?7, context_tokens = ?8, updated_at = ?9
-WHERE ai_providers.id = ?10
-  AND EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = ?11 AND a.role = 'admin')
+    supports_streaming = ?7, context_tokens = ?8,
+    monthly_token_cap = ?9, updated_at = ?10
+WHERE ai_providers.id = ?11
+  AND EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = ?12 AND a.role = 'admin')
 `
 
 type AdminUpdateAIProviderParams struct {
@@ -234,6 +239,7 @@ type AdminUpdateAIProviderParams struct {
 	SupportsJsonSchema int64
 	SupportsStreaming  int64
 	ContextTokens      int64
+	MonthlyTokenCap    int64
 	Now                int64
 	ID                 string
 	AdminID            string
@@ -249,6 +255,7 @@ func (q *Queries) AdminUpdateAIProvider(ctx context.Context, arg AdminUpdateAIPr
 		arg.SupportsJsonSchema,
 		arg.SupportsStreaming,
 		arg.ContextTokens,
+		arg.MonthlyTokenCap,
 		arg.Now,
 		arg.ID,
 		arg.AdminID,
@@ -260,8 +267,8 @@ func (q *Queries) AdminUpdateAIProvider(ctx context.Context, arg AdminUpdateAIPr
 }
 
 const bootstrapAIProvider = `-- name: BootstrapAIProvider :execrows
-INSERT INTO ai_providers (id, type, name, base_url, api_key_sealed, supports_tools, supports_json_schema, supports_streaming, context_tokens, created_at, updated_at)
-SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10
+INSERT INTO ai_providers (id, type, name, base_url, api_key_sealed, supports_tools, supports_json_schema, supports_streaming, context_tokens, monthly_token_cap, created_at, updated_at)
+SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11
 WHERE NOT EXISTS (SELECT 1 FROM ai_providers)
 `
 
@@ -275,6 +282,7 @@ type BootstrapAIProviderParams struct {
 	SupportsJsonSchema int64
 	SupportsStreaming  int64
 	ContextTokens      int64
+	MonthlyTokenCap    int64
 	Now                int64
 }
 
@@ -289,6 +297,7 @@ func (q *Queries) BootstrapAIProvider(ctx context.Context, arg BootstrapAIProvid
 		arg.SupportsJsonSchema,
 		arg.SupportsStreaming,
 		arg.ContextTokens,
+		arg.MonthlyTokenCap,
 		arg.Now,
 	)
 	if err != nil {

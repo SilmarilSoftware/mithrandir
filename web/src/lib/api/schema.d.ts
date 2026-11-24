@@ -166,6 +166,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/admin/model-usage': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Tokens and latency per model provider
+		 * @description Sums every model call per provider over a period: provider tests, chat, categorization and embeddings.
+		 */
+		get: operations['getModelUsage'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/admin/users': {
 		parameters: {
 			query?: never;
@@ -943,6 +963,11 @@ export interface components {
 			/** Format: date-time */
 			createdAt: string;
 			id: string;
+			/**
+			 * Format: int64
+			 * @description Calls are refused once the provider uses this many tokens in a calendar month (UTC); 0 means no cap
+			 */
+			monthlyTokenCap: number;
 			name: string;
 			/** @enum {string} */
 			type: 'openai_compatible' | 'ollama' | 'anthropic' | 'google';
@@ -961,6 +986,11 @@ export interface components {
 			/** @description Required for openai_compatible and ollama */
 			baseUrl?: string;
 			capabilities?: components['schemas']['ModelCapabilities'];
+			/**
+			 * Format: int64
+			 * @description Tokens per calendar month (UTC) before calls are refused; 0 means no cap. Omit to keep the stored cap (none on create).
+			 */
+			monthlyTokenCap?: number;
 			name: string;
 			/** @enum {string} */
 			type: 'openai_compatible' | 'ollama' | 'anthropic' | 'google';
@@ -1019,6 +1049,20 @@ export interface components {
 			readonly $schema?: string;
 			/** @description Every role, in a fixed order */
 			roles: components['schemas']['ModelRole'][] | null;
+		};
+		ModelUsageOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ModelUsageOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description Every configured provider, by name, with zeros when it made no calls */
+			providers: components['schemas']['ProviderUsage'][] | null;
+			/** Format: date-time */
+			since: string;
+			/** Format: date-time */
+			until: string;
 		};
 		NewInvitationOutputBody: {
 			/**
@@ -1150,6 +1194,28 @@ export interface components {
 			/** @description False when the host cannot list its models; type a model name instead */
 			listable: boolean;
 			models: string[] | null;
+		};
+		ProviderUsage: {
+			/** Format: int64 */
+			calls: number;
+			/** Format: int64 */
+			failedCalls: number;
+			/** Format: int64 */
+			inputTokens: number;
+			/**
+			 * Format: int64
+			 * @description Total time spent in calls
+			 */
+			latencyMs: number;
+			/**
+			 * Format: int64
+			 * @description 0 means no cap
+			 */
+			monthlyTokenCap: number;
+			/** Format: int64 */
+			outputTokens: number;
+			providerId: string;
+			providerName: string;
 		};
 		ReadyEvent: Record<string, never>;
 		Server: {
@@ -2049,6 +2115,76 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content?: never;
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	getModelUsage: {
+		parameters: {
+			query?: {
+				/** @description Start of the period, inclusive (RFC 3339). Defaults with until to the current calendar month in UTC. */
+				since?: string;
+				/** @description End of the period, exclusive (RFC 3339) */
+				until?: string;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ModelUsageOutputBody'];
+				};
 			};
 			/** @description Unauthorized */
 			401: {

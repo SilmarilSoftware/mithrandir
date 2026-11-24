@@ -142,7 +142,7 @@ func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 		Connections: conns,
 		Catalog:     e.catalog,
 		Outputs:     e.outputs,
-		AISettings:  &ai.Settings{Sealer: sealer, NewID: newID},
+		AISettings:  &ai.Settings{Sealer: sealer, NewID: newID, Usage: st, Clock: e.clock},
 	})
 	huma.Register(g.admin, huma.Operation{Method: http.MethodGet, Path: "/api/v1/test/admin"},
 		func(context.Context, *struct{}) (*struct{}, error) { return &struct{}{}, nil })
