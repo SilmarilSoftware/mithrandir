@@ -1,0 +1,26 @@
+import type { ProposalDetail, ProposalSummary } from '$lib/proposals/states';
+
+export const summary = (over: Partial<ProposalSummary> = {}): ProposalSummary => ({
+	id: 'p1',
+	runId: 'r1',
+	libraryId: 'l1',
+	type: 'series',
+	title: 'Alien',
+	explanation: 'The Alien films.',
+	target: 'collection',
+	state: 'staged',
+	editable: true,
+	itemCount: 2,
+	createdAt: '2026-11-24T05:00:00Z',
+	updatedAt: '2026-11-24T05:00:00Z',
+	...over
+});
+
+export const detail = (over: Partial<ProposalDetail> = {}): ProposalDetail => ({
+	...summary(),
+	items: [
+		{ id: 'i1', title: 'Alien', year: 1979 },
+		{ id: 'i2', title: 'Aliens', year: 1986 }
+	],
+	...over
+});

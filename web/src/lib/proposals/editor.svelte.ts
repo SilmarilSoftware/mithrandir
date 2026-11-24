@@ -1,0 +1,71 @@
+import { api, problemDetail } from '$lib/api/client';
+import { toast } from '$lib/components/ui/toast.svelte';
+import type { ProposalDetail } from './states';
+
+type Item = ProposalDetail['items'] extends (infer T)[] | null ? T : never;
+type Result = { data?: ProposalDetail; error?: unknown };
+
+/** One proposal under review. Every edit saves at once; the API's answer replaces the local copy. */
+export class ProposalEditor {
+	proposal = $state() as ProposalDetail;
+	busy = $state(false);
+
+	constructor(proposal: ProposalDetail) {
+		this.proposal = proposal;
+	}
+
+	get items(): Item[] {
+		return this.proposal.items ?? [];
+	}
+
+	rename(title: string): Promise<boolean> {
+		return this.edit({ title }, 'Renamed.');
+	}
+
+	remove(itemId: string): Promise<boolean> {
+		return this.edit({ itemIds: this.items.filter((i) => i.id !== itemId).map((i) => i.id) });
+	}
+
+	add(item: Item): Promise<boolean> {
+		if (this.items.some((i) => i.id === item.id)) return Promise.resolve(true);
+		return this.edit({ itemIds: [...this.items.map((i) => i.id), item.id] });
+	}
+
+	setState(state: 'approved' | 'rejected' | 'staged'): Promise<boolean> {
+		return this.save(
+			api.POST('/api/v1/proposals/{id}/state', {
+				params: { path: { id: this.proposal.id } },
+				body: { state }
+			})
+		);
+	}
+
+	private edit(body: { title?: string; itemIds?: string[] }, done?: string): Promise<boolean> {
+		return this.save(
+			api.PATCH('/api/v1/proposals/{id}', { params: { path: { id: this.proposal.id } }, body }),
+			done
+		);
+	}
+
+	// A refused change (for example 409 when someone else moved the proposal
+	// first) shows the API's reason and reloads, so the page shows what is true.
+	private async save(call: Promise<Result>, done?: string): Promise<boolean> {
+		this.busy = true;
+		try {
+			const { data, error } = await call;
+			if (data) {
+				this.proposal = data;
+				if (done) toast(done, 'success');
+				return true;
+			}
+			toast(problemDetail(error, 'Could not save the change.'), 'danger');
+			const fresh = await api.GET('/api/v1/proposals/{id}', {
+				params: { path: { id: this.proposal.id } }
+			});
+			if (fresh.data) this.proposal = fresh.data;
+			return false;
+		} finally {
+			this.busy = false;
+		}
+	}
+}

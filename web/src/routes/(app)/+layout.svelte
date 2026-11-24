@@ -11,6 +11,7 @@
 
 	const nav = $derived([
 		{ href: resolve('/libraries'), label: 'Libraries' },
+		{ href: resolve('/proposals'), label: 'Review' },
 		{ href: resolve('/servers'), label: 'Servers' },
 		...(data.user.role === 'admin' ? [{ href: resolve('/admin/users'), label: 'Users' }] : [])
 	]);
