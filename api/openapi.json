@@ -1093,6 +1093,11 @@
           "libraryId": {
             "type": "string"
           },
+          "plexUrl": {
+            "description": "Where to open the collection or playlist in Plex Web, once applied",
+            "format": "uri",
+            "type": "string"
+          },
           "runId": {
             "type": "string"
           },

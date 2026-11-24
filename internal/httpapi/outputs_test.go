@@ -71,8 +71,12 @@ func TestApplyCreatesTheCollectionOnce(t *testing.T) {
 	if status, _ := e.review(t, r.s, "POST", path+"/apply", nil); status != http.StatusConflict {
 		t.Errorf("apply a staged proposal = %d, want 409", status)
 	}
-	if status, _ := e.review(t, r.s, "POST", path+"/state", map[string]any{"state": "approved"}); status != http.StatusOK {
+	status, approved := e.review(t, r.s, "POST", path+"/state", map[string]any{"state": "approved"})
+	if status != http.StatusOK {
 		t.Fatalf("approve = %d", status)
+	}
+	if _, ok := approved["plexUrl"]; ok {
+		t.Errorf("approved proposal has plexUrl %v, want none before applying", approved["plexUrl"])
 	}
 	status, body := e.review(t, r.s, "POST", path+"/apply", nil)
 	if status != http.StatusAccepted || body["started"] != true {
@@ -102,6 +106,10 @@ func TestApplyCreatesTheCollectionOnce(t *testing.T) {
 	}
 	if key, err := r.tn.ApplyResult(ctx, r.collection); err != nil || key != o.RatingKey {
 		t.Errorf("ApplyResult = %q, %v; want %q", key, err, o.RatingKey)
+	}
+	want := "https://app.plex.tv/desktop/#!/server/" + ownedServer + "/details?key=%2Flibrary%2Fmetadata%2F" + o.RatingKey
+	if _, got := e.review(t, r.s, "GET", path, nil); got["plexUrl"] != want {
+		t.Errorf("applied proposal plexUrl = %v, want %s", got["plexUrl"], want)
 	}
 	writes := e.plex.Writes()
 	if e.creates() != 1 || len(writes) != 1 || writes[0].Query.Get("title") != "A collection" ||

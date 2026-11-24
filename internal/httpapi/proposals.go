@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -32,7 +33,8 @@ type ProposalSummary struct {
 
 type proposalDetail struct {
 	ProposalSummary
-	Items []itemSummary `json:"items" doc:"The proposal's items, in order"`
+	Items   []itemSummary `json:"items" doc:"The proposal's items, in order"`
+	PlexURL string        `json:"plexUrl,omitempty" format:"uri" doc:"Where to open the collection or playlist in Plex Web, once applied"`
 }
 
 type proposalOutput struct {
@@ -304,7 +306,39 @@ func proposalDetailOutput(ctx context.Context, d Deps, tn *store.Tenant, pr stor
 	for _, it := range items {
 		out.Body.Items = append(out.Body.Items, itemSummary{ID: it.ID, Title: it.Title, Year: it.Year})
 	}
+	if pr.State == string(proposals.Applied) {
+		u, err := appliedURL(ctx, tn, pr.ID, libraryID)
+		if err != nil {
+			d.Logger.ErrorContext(ctx, "applied proposal link", "err", err)
+			return nil, huma.Error500InternalServerError("")
+		}
+		out.Body.PlexURL = u
+	}
 	return out, nil
+}
+
+// appliedURL links to an applied proposal's output in Plex Web, from the
+// rating key its apply recorded and the server's machine identifier.
+func appliedURL(ctx context.Context, tn *store.Tenant, proposalID, libraryID string) (string, error) {
+	key, err := tn.ApplyResult(ctx, proposalID)
+	if err != nil {
+		return "", err
+	}
+	lib, err := tn.Library(ctx, libraryID)
+	if err != nil {
+		return "", err
+	}
+	conn, err := tn.PlexConnection(ctx, lib.ConnectionID)
+	if err != nil {
+		return "", err
+	}
+	return plexWebURL(conn.MachineIdentifier, key), nil
+}
+
+// plexWebURL is the Plex Web page of one metadata item on a server.
+func plexWebURL(machineID, ratingKey string) string {
+	return "https://app.plex.tv/desktop/#!/server/" + url.PathEscape(machineID) +
+		"/details?key=" + url.QueryEscape("/library/metadata/"+ratingKey)
 }
 
 func toProposalJSON(pr store.Proposal, libraryID string, itemCount int64) ProposalSummary {
