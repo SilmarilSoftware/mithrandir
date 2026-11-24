@@ -49,7 +49,8 @@ type Options struct {
 	// AutoAuthorize marks every PIN as signed in on its first poll, for demo
 	// mode. Otherwise a test calls AuthorizePIN.
 	AutoAuthorize bool
-	// OnWrite, if set, is called after each write is recorded.
+	// OnWrite, if set, is called after each write is recorded (with
+	// TimeoutAfterWrite, once the work is done too).
 	OnWrite func(Request)
 }
 
@@ -168,16 +169,27 @@ func (f *Fake) wrap(pattern string, h http.HandlerFunc) http.Handler {
 			http.Error(w, "unavailable", http.StatusServiceUnavailable)
 			return
 		}
+		var req *Request
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			f.record(pattern, r)
+			req = f.record(pattern, r)
 		}
 		if failure == TimeoutAfterWrite {
 			h(discard{}, r)
+			// Only now is the work done: a test that cancels from OnWrite
+			// must find the write applied.
+			f.notify(req)
 			<-r.Context().Done()
 			return
 		}
+		f.notify(req)
 		h(w, r)
 	})
+}
+
+func (f *Fake) notify(req *Request) {
+	if req != nil && f.opts.OnWrite != nil {
+		f.opts.OnWrite(*req)
+	}
 }
 
 // discard is a ResponseWriter that drops the answer.
@@ -194,7 +206,7 @@ func (f *Fake) failing(pattern string, failure Failure) bool {
 	return f.failures[pattern] == failure
 }
 
-func (f *Fake) record(pattern string, r *http.Request) {
+func (f *Fake) record(pattern string, r *http.Request) *Request {
 	body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	// The handler may read the body too.
 	r.Body = io.NopCloser(bytes.NewReader(body))
@@ -202,9 +214,7 @@ func (f *Fake) record(pattern string, r *http.Request) {
 	f.mu.Lock()
 	f.writes = append(f.writes, req)
 	f.mu.Unlock()
-	if f.opts.OnWrite != nil {
-		f.opts.OnWrite(req)
-	}
+	return &req
 }
 
 // pinJSON is the plex.tv PIN wire shape.
