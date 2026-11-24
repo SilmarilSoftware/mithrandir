@@ -10,7 +10,7 @@
 	});
 </script>
 
-<p class="text-sm text-neutral-500" data-testid="server-version">
+<p class="text-sm text-muted-fg" data-testid="server-version">
 	{#if version}
 		Server {version}
 	{:else if failed}

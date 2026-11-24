@@ -1,1 +1,79 @@
 @import 'tailwindcss';
+
+/*
+ * Design tokens: the only place colors, type, radius and shadows are defined.
+ * Components use the Tailwind utilities these generate (bg-surface,
+ * text-muted-fg, rounded-lg, …), never raw palette colors. docs/ui.md lists
+ * them. Dark mode follows the system setting.
+ */
+:root {
+	--bg: oklch(0.985 0.004 260);
+	--fg: oklch(0.22 0.02 260);
+	--surface: oklch(1 0 0);
+	--muted: oklch(0.955 0.006 260);
+	--muted-fg: oklch(0.5 0.02 260);
+	--border: oklch(0.91 0.008 260);
+	--primary: oklch(0.52 0.17 275);
+	--primary-fg: oklch(0.99 0 0);
+	--accent: oklch(0.95 0.03 275);
+	--accent-fg: oklch(0.35 0.14 275);
+	--success: oklch(0.55 0.13 155);
+	--success-soft: oklch(0.95 0.05 155);
+	--danger: oklch(0.56 0.2 25);
+	--danger-soft: oklch(0.96 0.03 25);
+	--ring: oklch(0.6 0.17 275);
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--bg: oklch(0.17 0.012 260);
+		--fg: oklch(0.94 0.008 260);
+		--surface: oklch(0.21 0.014 260);
+		--muted: oklch(0.26 0.014 260);
+		--muted-fg: oklch(0.7 0.015 260);
+		--border: oklch(0.3 0.014 260);
+		--primary: oklch(0.68 0.15 275);
+		--primary-fg: oklch(0.16 0.02 275);
+		--accent: oklch(0.3 0.06 275);
+		--accent-fg: oklch(0.88 0.06 275);
+		--success: oklch(0.72 0.13 155);
+		--success-soft: oklch(0.3 0.05 155);
+		--danger: oklch(0.7 0.16 25);
+		--danger-soft: oklch(0.3 0.06 25);
+		--ring: oklch(0.7 0.15 275);
+	}
+}
+
+@theme inline {
+	--color-bg: var(--bg);
+	--color-fg: var(--fg);
+	--color-surface: var(--surface);
+	--color-muted: var(--muted);
+	--color-muted-fg: var(--muted-fg);
+	--color-border: var(--border);
+	--color-primary: var(--primary);
+	--color-primary-fg: var(--primary-fg);
+	--color-accent: var(--accent);
+	--color-accent-fg: var(--accent-fg);
+	--color-success: var(--success);
+	--color-success-soft: var(--success-soft);
+	--color-danger: var(--danger);
+	--color-danger-soft: var(--danger-soft);
+	--color-ring: var(--ring);
+	--font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+	--radius-sm: 0.375rem;
+	--radius-md: 0.5rem;
+	--radius-lg: 0.75rem;
+}
+
+@layer base {
+	* {
+		border-color: var(--color-border);
+	}
+	body {
+		@apply bg-bg font-sans text-fg antialiased;
+	}
+	:focus-visible {
+		@apply outline-2 outline-offset-2 outline-ring;
+	}
+}

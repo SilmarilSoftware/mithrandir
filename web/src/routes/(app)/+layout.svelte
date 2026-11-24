@@ -1,34 +1,29 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { signOut } from '$lib/auth';
 	import ServerVersion from '$lib/components/ServerVersion.svelte';
+	import AppShell from '$lib/components/shell/AppShell.svelte';
+	import Button from '$lib/components/ui/Button.svelte';
+	import Toaster from '$lib/components/ui/Toaster.svelte';
 
 	let { data, children } = $props();
+
+	const nav = $derived([
+		{ href: resolve('/libraries'), label: 'Libraries' },
+		{ href: resolve('/servers'), label: 'Servers' },
+		...(data.user.role === 'admin' ? [{ href: resolve('/admin/users'), label: 'Users' }] : [])
+	]);
 </script>
 
-<div class="flex min-h-screen flex-col">
-	<header class="flex flex-wrap items-center gap-4 border-b border-neutral-200 px-4 py-3">
-		<a href={resolve('/')} class="text-lg font-semibold tracking-tight">Mithrandir</a>
-		<nav class="flex flex-1 gap-3 text-sm">
-			<a href={resolve('/libraries')} class="hover:underline">Libraries</a>
-			<a href={resolve('/servers')} class="hover:underline">Servers</a>
-			{#if data.user.role === 'admin'}
-				<a href={resolve('/admin/users')} class="hover:underline">Users</a>
-			{/if}
-		</nav>
-		<span class="text-sm text-neutral-600" data-testid="signed-in-user">
+<AppShell {nav} current={page.url.pathname}>
+	{#snippet account()}
+		<span class="truncate text-sm font-medium" data-testid="signed-in-user">
 			{data.user.displayName || data.user.username}
 		</span>
-		<button
-			type="button"
-			class="rounded border border-neutral-300 px-3 py-1 text-sm hover:bg-neutral-100"
-			onclick={signOut}
-		>
-			Sign out
-		</button>
-	</header>
-	<main class="flex-1 p-4">
-		{@render children()}
-	</main>
-	<footer class="px-4 py-2"><ServerVersion /></footer>
-</div>
+		<Button variant="outline" size="sm" onclick={signOut}>Sign out</Button>
+	{/snippet}
+	{#snippet footer()}<ServerVersion />{/snippet}
+	{@render children()}
+</AppShell>
+<Toaster />
