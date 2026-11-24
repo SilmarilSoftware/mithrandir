@@ -1,6 +1,9 @@
 package buildtools
 
 import (
+	"go/parser"
+	"go/token"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -103,5 +106,41 @@ func TestCIUsesPinnedTools(t *testing.T) {
 	}
 	if strings.Contains(ci, "govulncheck@") {
 		t.Error("ci.yml runs an unpinned govulncheck@version; use go tool govulncheck")
+	}
+}
+
+// TestOnlyInternalAIImportsGenkit enforces the boundary in AGENTS.md: the rest
+// of the app uses Mithrandir's own ai interface, never Genkit directly.
+func TestOnlyInternalAIImportsGenkit(t *testing.T) {
+	root := filepath.Join("..", "..")
+	allowed := filepath.Join(root, "internal", "ai") + string(filepath.Separator)
+	fset := token.NewFileSet()
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			switch d.Name() {
+			case ".git", "node_modules", "web":
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") || strings.HasPrefix(path, allowed) {
+			return nil
+		}
+		f, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+		if err != nil {
+			return err
+		}
+		for _, imp := range f.Imports {
+			if strings.HasPrefix(strings.Trim(imp.Path.Value, `"`), "github.com/firebase/genkit") {
+				t.Errorf("%s imports %s; only internal/ai may import Genkit", path, imp.Path.Value)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

@@ -1,0 +1,284 @@
+package ai
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+
+	gai "github.com/firebase/genkit/go/ai"
+	"github.com/firebase/genkit/go/core"
+	"github.com/firebase/genkit/go/genkit"
+	"github.com/firebase/genkit/go/plugins/compat_oai"
+	"github.com/firebase/genkit/go/plugins/middleware"
+)
+
+// OpenAICompatibleConfig points at any host that speaks the OpenAI chat
+// completions and embeddings API: OpenAI, OpenRouter, llama.cpp, LM Studio,
+// vLLM, Ollama's /v1 and others (see the spec's plugin table).
+type OpenAICompatibleConfig struct {
+	// Name identifies the provider, lowercase, such as "openrouter".
+	Name    string
+	BaseURL string
+	// APIKey may be empty for local hosts that need none.
+	APIKey string
+}
+
+// Provider is one configured model host. Its models and embedders share a
+// Genkit instance of their own.
+type Provider struct {
+	g      *genkit.Genkit
+	plugin *compat_oai.OpenAICompatible
+
+	mu        sync.Mutex
+	models    map[string]*gai.ModelAction
+	embedders map[string]*gai.EmbedderAction
+}
+
+// NewOpenAICompatible returns a provider for an OpenAI-compatible host.
+func NewOpenAICompatible(ctx context.Context, cfg OpenAICompatibleConfig) (*Provider, error) {
+	if cfg.Name == "" || cfg.BaseURL == "" {
+		return nil, errors.New("ai: provider needs a name and a base URL")
+	}
+	plugin := &compat_oai.OpenAICompatible{
+		Provider: cfg.Name,
+		BaseURL:  strings.TrimSuffix(cfg.BaseURL, "/"),
+		APIKey:   cfg.APIKey,
+	}
+	if plugin.APIKey == "" {
+		// The OpenAI client refuses to build without a key; local hosts
+		// ignore it.
+		plugin.APIKey = "none"
+	}
+	g := genkit.Init(ctx, genkit.WithPlugins(plugin))
+	return &Provider{
+		g:         g,
+		plugin:    plugin,
+		models:    map[string]*gai.ModelAction{},
+		embedders: map[string]*gai.EmbedderAction{},
+	}, nil
+}
+
+// Model returns the named chat model with the stated capabilities.
+func (p *Provider) Model(name string, caps Capabilities) Model {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	m, ok := p.models[name]
+	if !ok {
+		constrained := gai.ConstrainedSupportNone
+		if caps.JSONSchema {
+			constrained = gai.ConstrainedSupportNoTools
+		}
+		m = p.plugin.NewModel(name, gai.ModelOptions{
+			Label: p.plugin.Provider + " " + name,
+			Supports: &gai.ModelSupports{
+				Multiturn:   true,
+				SystemRole:  true,
+				Tools:       caps.Tools,
+				Constrained: constrained,
+			},
+		})
+		genkit.RegisterAction(p.g, m)
+		p.models[name] = m
+	}
+	return &genkitModel{g: p.g, model: m, caps: caps}
+}
+
+// Embedder returns the named embedding model.
+func (p *Provider) Embedder(name string) Embedder {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	e, ok := p.embedders[name]
+	if !ok {
+		e = p.plugin.NewEmbedder(name, &gai.EmbedderOptions{Label: p.plugin.Provider + " " + name})
+		genkit.RegisterAction(p.g, e)
+		p.embedders[name] = e
+	}
+	return &genkitEmbedder{g: p.g, embedder: e}
+}
+
+type genkitModel struct {
+	g     *genkit.Genkit
+	model *gai.ModelAction
+	caps  Capabilities
+}
+
+func (m *genkitModel) Capabilities() Capabilities { return m.caps }
+
+func (m *genkitModel) Chat(ctx context.Context, req Request) (*Response, error) {
+	if len(req.Tools) > 0 && req.Output != nil {
+		return nil, ErrToolsWithSchema
+	}
+	if len(req.Tools) > 0 && !m.caps.Tools {
+		return nil, errors.New("ai: model does not support tools")
+	}
+	msgs, err := toGenkit(req.Messages)
+	if err != nil {
+		return nil, err
+	}
+	opts := []gai.GenerateOption{gai.WithModel(m.model), gai.WithMessages(msgs...)}
+	if req.System != "" {
+		opts = append(opts, gai.WithSystem("%s", req.System))
+	}
+	if len(req.Tools) > 0 {
+		refs := make([]gai.ToolRef, len(req.Tools))
+		for i, t := range req.Tools {
+			refs[i] = genkitTool(t)
+		}
+		turns := req.MaxToolTurns
+		if turns <= 0 {
+			turns = DefaultMaxToolTurns
+		}
+		// SoftToolErrors also answers calls whose input fails the schema
+		// and calls to tools that do not exist.
+		opts = append(opts, gai.WithTools(refs...), gai.WithMaxTurns(turns), gai.WithUse(&middleware.SoftToolErrors{}))
+	}
+	if req.Output != nil {
+		opts = append(opts, gai.WithOutputType(req.Output))
+	}
+	streamed := req.OnText != nil && m.caps.Streaming
+	if streamed {
+		opts = append(opts, gai.WithStreaming(func(_ context.Context, c *gai.ModelResponseChunk) error {
+			if t := c.Text(); t != "" {
+				return req.OnText(t)
+			}
+			return nil
+		}))
+	}
+	resp, err := genkit.Generate(ctx, m.g, opts...)
+	if err != nil {
+		return nil, fmt.Errorf("ai: generate: %w", err)
+	}
+	out := &Response{Text: resp.Text()}
+	if resp.Usage != nil {
+		out.Usage = Usage{InputTokens: resp.Usage.InputTokens, OutputTokens: resp.Usage.OutputTokens}
+	}
+	var hist []*gai.Message
+	for _, h := range resp.History() {
+		if h.Role != gai.RoleSystem {
+			hist = append(hist, h)
+		}
+	}
+	if len(hist) > len(msgs) {
+		if out.Messages, err = fromGenkit(hist[len(msgs):]); err != nil {
+			return nil, err
+		}
+	}
+	if req.Output != nil {
+		if err := resp.Output(req.Output); err != nil {
+			return nil, fmt.Errorf("ai: structured output: %w", err)
+		}
+	}
+	if req.OnText != nil && !streamed && out.Text != "" {
+		if err := req.OnText(out.Text); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// genkitTool wraps t so that Genkit sees its generated input schema and
+// every failure comes back to the model as a result.
+func genkitTool(t Tool) gai.Tool {
+	return gai.NewTool(t.Name, t.Description, func(tc *gai.ToolContext, input any) (any, error) {
+		raw, err := json.Marshal(input)
+		if err != nil {
+			return toolError(fmt.Errorf("invalid input for %s: %w", t.Name, err)), nil
+		}
+		return t.call(tc, raw), nil
+	}, gai.WithInputSchema(core.InferSchemaMap(t.input)))
+}
+
+type genkitEmbedder struct {
+	g        *genkit.Genkit
+	embedder *gai.EmbedderAction
+}
+
+func (e *genkitEmbedder) Embed(ctx context.Context, texts []string) ([][]float32, error) {
+	if len(texts) == 0 {
+		return nil, nil
+	}
+	resp, err := genkit.Embed(ctx, e.g, gai.WithEmbedder(e.embedder), gai.WithTextDocs(texts...))
+	if err != nil {
+		return nil, fmt.Errorf("ai: embed: %w", err)
+	}
+	if len(resp.Embeddings) != len(texts) {
+		return nil, fmt.Errorf("ai: embed: got %d vectors for %d texts", len(resp.Embeddings), len(texts))
+	}
+	out := make([][]float32, len(resp.Embeddings))
+	for i, v := range resp.Embeddings {
+		out[i] = v.Embedding
+	}
+	return out, nil
+}
+
+func toGenkit(msgs []Message) ([]*gai.Message, error) {
+	out := make([]*gai.Message, 0, len(msgs))
+	for _, m := range msgs {
+		var parts []*gai.Part
+		if m.Text != "" {
+			parts = append(parts, gai.NewTextPart(m.Text))
+		}
+		for _, c := range m.ToolCalls {
+			var in any
+			if err := json.Unmarshal(c.Input, &in); err != nil {
+				return nil, fmt.Errorf("ai: tool call %s input: %w", c.Name, err)
+			}
+			parts = append(parts, gai.NewToolRequestPart(&gai.ToolRequest{Ref: c.ID, Name: c.Name, Input: in}))
+		}
+		for _, r := range m.ToolResults {
+			var res any
+			if err := json.Unmarshal(r.Output, &res); err != nil {
+				return nil, fmt.Errorf("ai: tool result %s output: %w", r.Name, err)
+			}
+			parts = append(parts, gai.NewToolResponsePart(&gai.ToolResponse{Ref: r.ID, Name: r.Name, Output: res}))
+		}
+		role := gai.RoleUser
+		switch m.Role {
+		case RoleAssistant:
+			role = gai.RoleModel
+		case RoleTool:
+			role = gai.RoleTool
+		case RoleUser:
+		default:
+			return nil, fmt.Errorf("ai: unknown message role %q", m.Role)
+		}
+		out = append(out, &gai.Message{Role: role, Content: parts})
+	}
+	return out, nil
+}
+
+func fromGenkit(msgs []*gai.Message) ([]Message, error) {
+	out := make([]Message, 0, len(msgs))
+	for _, gm := range msgs {
+		m := Message{Role: RoleUser}
+		switch gm.Role {
+		case gai.RoleModel:
+			m.Role = RoleAssistant
+		case gai.RoleTool:
+			m.Role = RoleTool
+		}
+		for _, p := range gm.Content {
+			switch {
+			case p.IsToolRequest():
+				in, err := json.Marshal(p.ToolRequest.Input)
+				if err != nil {
+					return nil, err
+				}
+				m.ToolCalls = append(m.ToolCalls, ToolCall{ID: p.ToolRequest.Ref, Name: p.ToolRequest.Name, Input: in})
+			case p.IsToolResponse():
+				res, err := json.Marshal(p.ToolResponse.Output)
+				if err != nil {
+					return nil, err
+				}
+				m.ToolResults = append(m.ToolResults, ToolResult{ID: p.ToolResponse.Ref, Name: p.ToolResponse.Name, Output: res})
+			case p.IsText():
+				m.Text += p.Text
+			}
+		}
+		out = append(out, m)
+	}
+	return out, nil
+}
