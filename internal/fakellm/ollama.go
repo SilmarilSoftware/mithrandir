@@ -87,3 +87,12 @@ func (f *Fake) ollamaEmbed(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"model": model, "embeddings": vecs, "prompt_eval_count": len(inputs)})
 }
+
+// ollamaTags lists the script's models, as GET /api/tags does.
+func (f *Fake) ollamaTags(w http.ResponseWriter, _ *http.Request) {
+	models := make([]map[string]any, len(f.script.Models))
+	for i, m := range f.script.Models {
+		models[i] = map[string]any{"name": m, "model": m, "modified_at": ollamaTime, "size": 0}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"models": models})
+}

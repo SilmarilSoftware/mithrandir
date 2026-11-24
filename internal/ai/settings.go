@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 
@@ -45,11 +46,13 @@ type ProviderSettings struct {
 }
 
 // Settings stores model provider settings, sealing API keys on the way in.
-// Keys are never opened here: only the code that builds a provider for a
-// call opens them.
+// Keys are opened only by Connect and ListModels, which call the host.
 type Settings struct {
 	Sealer *seal.Sealer
 	NewID  func() string
+	// HTTPClient, when set, sends model list requests and Anthropic calls.
+	// Nil means http.DefaultClient.
+	HTTPClient *http.Client
 }
 
 // CreateProvider validates and adds a provider.

@@ -36,6 +36,7 @@ func New(script Script) *Fake {
 	f.mux.HandleFunc("GET /v1/models", f.models)
 	f.mux.HandleFunc("POST /api/chat", f.ollamaChat)
 	f.mux.HandleFunc("POST /api/embed", f.ollamaEmbed)
+	f.mux.HandleFunc("GET /api/tags", f.ollamaTags)
 	return f
 }
 
