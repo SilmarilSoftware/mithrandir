@@ -213,6 +213,8 @@ Tool schemas are defined once in Go and generated for the provider. The POC's bu
 
 AWS Bedrock is deferred until someone asks for it.
 
+**Provider settings (Decided):** a provider row has a type (`openai_compatible`, `ollama`, `anthropic` or `google`), a name, a base URL (required for the first two), capability flags and an optional API key. Each role (`chat`, `categorize`, `embed`) points at one provider and a model name. API keys are write-only: they are sealed with the deployment key, bound to their provider row, never logged, and the API only says whether one is set; an update without a key keeps it and an empty key removes it. A provider picked for a role cannot be deleted (409) until the role moves. Demo mode seeds one keyless provider at the bundled fakellm for every role, and only on an instance with no provider yet.
+
 **Provider presets.** Ship common hosts as presets in the settings dropdown (name, base URL, auth header, how to list models), so an admin picks "OpenRouter" and pastes a key. Presets are data, so adding a host is a config change. For OpenRouter, the model list reports price and support for tools and structured output, which can fill the capability flags and cost tracking. A **Test** button runs a tiny tool call and a schema call before any job uses the provider, because "OpenAI-compatible" support varies by host and model.
 
 **A model per role.** Three roles, each naming a provider and a model: `chat` (conversation and tools), `categorize` (bulk auto-categorization, where a cheaper or local model fits) and `embed`.

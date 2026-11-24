@@ -18,6 +18,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
 
+	"github.com/SilmarilSoftware/mithrandir/internal/ai"
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 	"github.com/SilmarilSoftware/mithrandir/internal/catalog"
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
@@ -55,6 +56,8 @@ type Deps struct {
 	Random io.Reader
 	// Catalog syncs connected servers' libraries.
 	Catalog *catalog.Service
+	// AISettings stores model provider settings.
+	AISettings *ai.Settings
 	// DemoPlexAuth, in demo mode only, is the fake Plex sign-in page, served
 	// at DemoPlexAuthPath. Nil serves nothing there.
 	DemoPlexAuth http.Handler
@@ -178,6 +181,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	registerLibraries(g.signedIn, d)
 	registerProposals(g.signedIn, d)
 	registerAdmin(g.admin, d)
+	registerAdminAI(g.admin, d)
 	return r, g
 }
 

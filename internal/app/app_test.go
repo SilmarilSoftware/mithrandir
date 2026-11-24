@@ -392,3 +392,42 @@ func TestDemoSignInClaimsTheSetupLink(t *testing.T) {
 		t.Errorf("poll set cookies %v, want a session", cookies)
 	}
 }
+
+func TestDemoModeSeedsTheFakeModelForEveryRole(t *testing.T) {
+	cfg := testConfig(t, true)
+	info, stop := startWith(t, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err := stop(); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	ctx := context.Background()
+	st, err := store.Open(ctx, cfg.Database.Path, store.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	u, err := st.CreateUser(ctx, store.NewUser{PlexUUID: "plex-admin", Username: "admin", Role: store.RoleAdmin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tn, err := st.Tenant(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := tn.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	providers, err := a.AIProviders(ctx)
+	if err != nil || len(providers) != 1 || providers[0].BaseURL != info.ModelURL+"/v1" || providers[0].APIKeySealed != nil {
+		t.Fatalf("AIProviders = %+v, %v; want one keyless provider at the fake model server", providers, err)
+	}
+	roles, err := a.AIRoleModels(ctx)
+	if err != nil || len(roles) != 3 {
+		t.Fatalf("AIRoleModels = %+v, %v; want all three roles", roles, err)
+	}
+	for _, r := range roles {
+		if r.ProviderID != providers[0].ID {
+			t.Errorf("role %s uses provider %s, want %s", r.Role, r.ProviderID, providers[0].ID)
+		}
+	}
+}

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -71,7 +72,14 @@ func (e *authEnv) newReviewer(t *testing.T, plexUUID, accountToken string) revie
 
 func (e *authEnv) review(t *testing.T, s auth.Started, method, path string, body any) (int, map[string]any) {
 	t.Helper()
-	rq := req{method: method, path: path, token: s.Token, body: body}
+	rq := req{method: method, path: path, token: s.Token}
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rq.body = string(b)
+	}
 	if method != http.MethodGet {
 		rq.origin, rq.csrf = testOrigin, s.CSRFToken
 	}

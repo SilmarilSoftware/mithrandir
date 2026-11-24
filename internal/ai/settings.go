@@ -1,0 +1,129 @@
+package ai
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
+	"github.com/SilmarilSoftware/mithrandir/internal/store"
+)
+
+// Provider types an admin can configure (see the spec's plugin table).
+const (
+	TypeOpenAICompatible = "openai_compatible"
+	TypeOllama           = "ollama"
+	TypeAnthropic        = "anthropic"
+	TypeGoogle           = "google"
+)
+
+// Model roles: each has its own provider and model.
+const (
+	ModelRoleChat       = "chat"
+	ModelRoleCategorize = "categorize"
+	ModelRoleEmbed      = "embed"
+)
+
+// ErrInvalidSettings wraps every validation failure of provider settings.
+var ErrInvalidSettings = errors.New("ai: invalid provider settings")
+
+// APIKeyAD binds a sealed API key to its provider row.
+func APIKeyAD(providerID string) seal.AD {
+	return seal.AD{Table: "ai_providers", Column: "api_key_sealed", ID: providerID}
+}
+
+// ProviderSettings are what an admin enters for a provider.
+type ProviderSettings struct {
+	Type    string
+	Name    string
+	BaseURL string
+	// APIKey nil keeps the stored key (none on create); "" removes it.
+	APIKey *string
+	Caps   Capabilities
+}
+
+// Settings stores model provider settings, sealing API keys on the way in.
+// Keys are never opened here: only the code that builds a provider for a
+// call opens them.
+type Settings struct {
+	Sealer *seal.Sealer
+	NewID  func() string
+}
+
+// CreateProvider validates and adds a provider.
+func (s *Settings) CreateProvider(ctx context.Context, a *store.Admin, in ProviderSettings) (store.AIProvider, error) {
+	p, err := in.provider(s.NewID())
+	if err != nil {
+		return store.AIProvider{}, err
+	}
+	if err := s.sealKey(&p, in.APIKey); err != nil {
+		return store.AIProvider{}, err
+	}
+	return a.CreateAIProvider(ctx, p)
+}
+
+// UpdateProvider validates and replaces a provider's settings, keeping its
+// key unless in.APIKey is set. An unknown provider is store.ErrNotFound.
+func (s *Settings) UpdateProvider(ctx context.Context, a *store.Admin, id string, in ProviderSettings) (store.AIProvider, error) {
+	p, err := in.provider(id)
+	if err != nil {
+		return store.AIProvider{}, err
+	}
+	old, err := a.AIProvider(ctx, id)
+	if err != nil {
+		return store.AIProvider{}, err
+	}
+	p.APIKeySealed = old.APIKeySealed
+	if err := s.sealKey(&p, in.APIKey); err != nil {
+		return store.AIProvider{}, err
+	}
+	return a.UpdateAIProvider(ctx, p)
+}
+
+func (s *Settings) sealKey(p *store.AIProvider, key *string) error {
+	switch {
+	case key == nil:
+		return nil
+	case *key == "":
+		p.APIKeySealed = nil
+		return nil
+	}
+	sealed, err := s.Sealer.Seal([]byte(*key), APIKeyAD(p.ID))
+	if err != nil {
+		return fmt.Errorf("seal api key: %w", err)
+	}
+	p.APIKeySealed = sealed
+	return nil
+}
+
+// provider checks the settings and returns them as a row without a key.
+func (in ProviderSettings) provider(id string) (store.AIProvider, error) {
+	name := strings.TrimSpace(in.Name)
+	if name == "" {
+		return store.AIProvider{}, fmt.Errorf("%w: a name is required", ErrInvalidSettings)
+	}
+	switch in.Type {
+	case TypeOpenAICompatible, TypeOllama:
+		if in.BaseURL == "" {
+			return store.AIProvider{}, fmt.Errorf("%w: a %s provider needs a base URL", ErrInvalidSettings, in.Type)
+		}
+	case TypeAnthropic, TypeGoogle:
+	default:
+		return store.AIProvider{}, fmt.Errorf("%w: unknown provider type %q", ErrInvalidSettings, in.Type)
+	}
+	if in.BaseURL != "" {
+		u, err := url.Parse(in.BaseURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
+			return store.AIProvider{}, fmt.Errorf("%w: the base URL must be an http or https URL without credentials", ErrInvalidSettings)
+		}
+	}
+	if in.Caps.ContextTokens < 0 {
+		return store.AIProvider{}, fmt.Errorf("%w: the context size cannot be negative", ErrInvalidSettings)
+	}
+	return store.AIProvider{
+		ID: id, Type: in.Type, Name: name, BaseURL: in.BaseURL,
+		Tools: in.Caps.Tools, JSONSchema: in.Caps.JSONSchema, Streaming: in.Caps.Streaming, ContextTokens: in.Caps.ContextTokens,
+	}, nil
+}
