@@ -113,7 +113,7 @@ func registerLibraries(api huma.API, d Deps) {
 		Tags:        tags,
 		Errors:      []int{http.StatusUnauthorized, http.StatusNotFound, http.StatusBadGateway},
 	}, func(ctx context.Context, in *itemsInput) (*itemsOutput, error) {
-		p, err := libraryAccess(ctx, d, in.ID)
+		p, _, err := libraryAccess(ctx, d, in.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -139,7 +139,7 @@ func registerLibraries(api huma.API, d Deps) {
 		Tags:        tags,
 		Errors:      []int{http.StatusUnauthorized, http.StatusNotFound, http.StatusBadGateway},
 	}, func(ctx context.Context, in *itemInput) (*itemOutput, error) {
-		p, err := libraryAccess(ctx, d, in.LibraryID)
+		p, _, err := libraryAccess(ctx, d, in.LibraryID)
 		if err != nil {
 			return nil, err
 		}
@@ -201,25 +201,27 @@ func listLibraries(ctx context.Context, tn *store.Tenant) (*librariesOutput, err
 	return out, nil
 }
 
-// libraryAccess returns the principal if the library is theirs and their
-// access to its server is fresh. A foreign library is 404.
-func libraryAccess(ctx context.Context, d Deps, libraryID string) (auth.Principal, error) {
+// libraryAccess returns the principal and the library's server connection
+// if the library is theirs and their access to its server is fresh. A
+// foreign library is 404.
+func libraryAccess(ctx context.Context, d Deps, libraryID string) (auth.Principal, store.PlexConnection, error) {
 	p, ok := auth.PrincipalFrom(ctx)
 	if !ok {
-		return p, huma.Error401Unauthorized("sign in to continue")
+		return p, store.PlexConnection{}, huma.Error401Unauthorized("sign in to continue")
 	}
 	lib, err := p.Tenant.Library(ctx, libraryID)
 	if errors.Is(err, store.ErrNotFound) {
-		return p, huma.Error404NotFound("no such library")
+		return p, store.PlexConnection{}, huma.Error404NotFound("no such library")
 	}
 	if err != nil {
 		d.Logger.ErrorContext(ctx, "get library", "err", err)
-		return p, huma.Error500InternalServerError("")
+		return p, store.PlexConnection{}, huma.Error500InternalServerError("")
 	}
-	if _, err := entitled(ctx, d, p, lib.ConnectionID); err != nil {
-		return p, err
+	conn, err := entitled(ctx, d, p, lib.ConnectionID)
+	if err != nil {
+		return p, store.PlexConnection{}, err
 	}
-	return p, nil
+	return p, conn, nil
 }
 
 func nonNilStrings(s []string) []string {

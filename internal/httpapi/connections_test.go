@@ -26,13 +26,20 @@ const (
 // after a real Plex sign-in.
 func (e *authEnv) signInWithPlex(t *testing.T, plexUUID string) auth.Started {
 	t.Helper()
+	return e.signInWithPlexToken(t, plexUUID, fakeAccountToken)
+}
+
+// signInWithPlexToken is signInWithPlex for the Plex account with this
+// token, such as a friend the server is shared with.
+func (e *authEnv) signInWithPlexToken(t *testing.T, plexUUID, accountToken string) auth.Started {
+	t.Helper()
 	ctx := context.Background()
 	s := e.signIn(t, plexUUID, store.RoleMember)
 	tn, err := e.st.Tenant(ctx, s.Session.UserID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sealed, err := e.sealer.Seal([]byte(fakeAccountToken), auth.PlexTokenAD(s.Session.UserID))
+	sealed, err := e.sealer.Seal([]byte(accountToken), auth.PlexTokenAD(s.Session.UserID))
 	if err != nil {
 		t.Fatal(err)
 	}
