@@ -231,3 +231,96 @@ func TestProposalsAreScopedToTheirOwner(t *testing.T) {
 		t.Errorf("other user's proposal after a refused edit = %+v", got)
 	}
 }
+
+func TestLibraryProposalsAndEdits(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	lib, items := mustLibraryItems(t, tn, "conn-a", "Alpha", "Beta", "Gamma")
+	other, otherItems := mustLibraryItems(t, tn, "conn-b", "Delta")
+	run, err := tn.CreateProposalRun(ctx, lib.ID, "auto")
+	if err != nil {
+		t.Fatal(err)
+	}
+	col, err := tn.CreateProposal(ctx, NewProposal{RunID: run.ID, Type: "series", Title: "Col", Target: "collection", ItemIDs: items[:2]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pl, err := tn.CreateProposal(ctx, NewProposal{RunID: run.ID, Type: "genre", Title: "Pl", Target: "playlist", ItemIDs: items[2:]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tn.SetProposalState(ctx, pl.ID, "staged", "rejected"); err != nil {
+		t.Fatal(err)
+	}
+
+	ids := func(f ProposalFilter, libID string) []string {
+		t.Helper()
+		if f.Limit == 0 {
+			f.Limit = 50
+		}
+		got, err := tn.LibraryProposals(ctx, libID, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := []string{}
+		for _, p := range got {
+			out = append(out, p.ID)
+		}
+		return out
+	}
+	tests := []struct {
+		name string
+		lib  string
+		f    ProposalFilter
+		want []string
+	}{
+		{"all", lib.ID, ProposalFilter{}, []string{col.ID, pl.ID}},
+		{"by state", lib.ID, ProposalFilter{State: "rejected"}, []string{pl.ID}},
+		{"by target", lib.ID, ProposalFilter{Target: "collection"}, []string{col.ID}},
+		{"by run", lib.ID, ProposalFilter{RunID: run.ID}, []string{col.ID, pl.ID}},
+		{"by unknown run", lib.ID, ProposalFilter{RunID: "nope"}, []string{}},
+		{"paged", lib.ID, ProposalFilter{Offset: 1, Limit: 1}, []string{pl.ID}},
+		{"other library", other.ID, ProposalFilter{}, []string{}},
+	}
+	for _, tt := range tests {
+		if got := ids(tt.f, tt.lib); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: LibraryProposals = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+	if got, _ := tn.LibraryProposals(ctx, lib.ID, ProposalFilter{Target: "collection", Limit: 5}); len(got) != 1 || got[0].ItemCount != 2 {
+		t.Errorf("LibraryProposals item count = %+v, want 2", got)
+	}
+
+	title := "Renamed"
+	if err := tn.EditProposal(ctx, col.ID, ProposalEdit{Title: &title, ItemIDs: []string{items[2], items[0]}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := tn.ProposalItems(ctx, col.ID)
+	if err != nil || len(got) != 2 || got[0].Title != "Gamma" || got[1].Title != "Alpha" {
+		t.Errorf("ProposalItems after edit = %+v, %v, want Gamma, Alpha", got, err)
+	}
+	if p, _ := tn.Proposal(ctx, col.ID); p.Title != "Renamed" {
+		t.Errorf("title after edit = %q", p.Title)
+	}
+	// A failed edit changes nothing.
+	bad := "Bad"
+	if err := tn.EditProposal(ctx, col.ID, ProposalEdit{Title: &bad, ItemIDs: otherItems}); !errors.Is(err, ErrUnknownItem) {
+		t.Errorf("edit with another library's item = %v, want ErrUnknownItem", err)
+	}
+	if p, _ := tn.Proposal(ctx, col.ID); p.Title != "Renamed" || !slices.Equal(p.ItemIDs, []string{items[2], items[0]}) {
+		t.Errorf("after failed edit = %+v, want it unchanged", p)
+	}
+	if err := tn.SetProposalState(ctx, col.ID, "staged", "approved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tn.SetProposalState(ctx, col.ID, "approved", "applying"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tn.EditProposal(ctx, col.ID, ProposalEdit{Title: &bad}); !errors.Is(err, ErrNotEditable) {
+		t.Errorf("rename while applying = %v, want ErrNotEditable", err)
+	}
+	if err := tn.EditProposal(ctx, "nope", ProposalEdit{Title: &bad}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("edit unknown proposal = %v, want ErrNotFound", err)
+	}
+}

@@ -1,0 +1,328 @@
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/auth"
+	"github.com/SilmarilSoftware/mithrandir/internal/proposals"
+	"github.com/SilmarilSoftware/mithrandir/internal/store"
+)
+
+// ProposalSummary is a proposal without its items. It is exported only so
+// that Huma documents the fields it adds to proposalDetail by embedding.
+type ProposalSummary struct {
+	ID          string    `json:"id"`
+	RunID       string    `json:"runId"`
+	LibraryID   string    `json:"libraryId"`
+	Type        string    `json:"type" example:"series"`
+	Title       string    `json:"title"`
+	Explanation string    `json:"explanation"`
+	Target      string    `json:"target" enum:"collection,playlist"`
+	State       string    `json:"state" enum:"staged,approved,rejected,applying,apply_pending,applied,apply_uncertain"`
+	Editable    bool      `json:"editable" doc:"Whether the title and items can change: only while staged or approved"`
+	ItemCount   int64     `json:"itemCount"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+}
+
+type proposalDetail struct {
+	ProposalSummary
+	Items []itemSummary `json:"items" doc:"The proposal's items, in order"`
+}
+
+type proposalOutput struct {
+	Body proposalDetail
+}
+
+type proposalIDInput struct {
+	ID string `path:"id" maxLength:"64"`
+}
+
+type listProposalsInput struct {
+	LibraryID string `path:"id" maxLength:"64"`
+	State     string `query:"state" enum:"staged,approved,rejected,applying,apply_pending,applied,apply_uncertain" doc:"Only proposals in this state"`
+	Target    string `query:"target" enum:"collection,playlist" doc:"Only proposals with this target"`
+	RunID     string `query:"runId" maxLength:"64" doc:"Only proposals of this run"`
+	Offset    int    `query:"offset" minimum:"0" default:"0"`
+	Limit     int    `query:"limit" minimum:"1" maximum:"200" default:"50"`
+}
+
+type listProposalsOutput struct {
+	Body struct {
+		Proposals []ProposalSummary `json:"proposals" doc:"Newest first"`
+		Offset    int               `json:"offset"`
+		Limit     int               `json:"limit"`
+	}
+}
+
+type proposalRunOutput struct {
+	Body struct {
+		ID        string            `json:"id"`
+		LibraryID string            `json:"libraryId"`
+		Source    string            `json:"source" enum:"auto,chat"`
+		CreatedAt time.Time         `json:"createdAt"`
+		Proposals []ProposalSummary `json:"proposals" doc:"Oldest first"`
+	}
+}
+
+type editProposalInput struct {
+	ID   string `path:"id" maxLength:"64"`
+	Body struct {
+		Title   *string  `json:"title,omitempty" minLength:"1" maxLength:"200" doc:"A new title"`
+		ItemIDs []string `json:"itemIds,omitempty" minItems:"1" maxItems:"1000" doc:"The full new item list, in order; items come from the library's catalog search. Repeats are dropped"`
+	}
+}
+
+type setProposalStateInput struct {
+	ID   string `path:"id" maxLength:"64"`
+	Body struct {
+		State string `json:"state" enum:"approved,rejected,staged" doc:"approved to approve, rejected to reject, staged to re-stage"`
+	}
+}
+
+// registerProposals adds proposal review: list, inspect, edit, approve,
+// reject and re-stage. Every route checks the user's access to the
+// library's server; collection proposals exist only for a user Plex
+// currently reports as the server owner, and are 404 for anyone else.
+func registerProposals(api huma.API, d Deps) {
+	tags := []string{"proposals"}
+	errs := []int{http.StatusUnauthorized, http.StatusNotFound, http.StatusBadGateway}
+	huma.Register(api, huma.Operation{
+		OperationID: "listProposals",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/libraries/{id}/proposals",
+		Summary:     "A page of a library's proposals, optionally filtered by state, target or run",
+		Tags:        tags,
+		Errors:      errs,
+	}, func(ctx context.Context, in *listProposalsInput) (*listProposalsOutput, error) {
+		p, conn, err := libraryAccess(ctx, d, in.LibraryID)
+		if err != nil {
+			return nil, err
+		}
+		out := &listProposalsOutput{}
+		out.Body.Offset, out.Body.Limit = in.Offset, in.Limit
+		out.Body.Proposals = []ProposalSummary{}
+		// Only the server owner sees collection proposals.
+		target := in.Target
+		if conn.Role != store.PlexRoleOwner {
+			if target == string(proposals.TargetCollection) {
+				return out, nil
+			}
+			target = string(proposals.TargetPlaylist)
+		}
+		list, err := p.Tenant.LibraryProposals(ctx, in.LibraryID, store.ProposalFilter{
+			State: in.State, Target: target, RunID: in.RunID, Offset: in.Offset, Limit: in.Limit,
+		})
+		if err != nil {
+			d.Logger.ErrorContext(ctx, "list proposals", "err", err)
+			return nil, huma.Error500InternalServerError("")
+		}
+		for _, s := range list {
+			out.Body.Proposals = append(out.Body.Proposals, toProposalJSON(s.Proposal, in.LibraryID, s.ItemCount))
+		}
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "getProposalRun",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/proposal-runs/{id}",
+		Summary:     "One proposal run with its proposals",
+		Tags:        tags,
+		Errors:      errs,
+	}, func(ctx context.Context, in *proposalIDInput) (*proposalRunOutput, error) {
+		p, ok := auth.PrincipalFrom(ctx)
+		if !ok {
+			return nil, huma.Error401Unauthorized("sign in to continue")
+		}
+		run, err := p.Tenant.ProposalRun(ctx, in.ID)
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, huma.Error404NotFound("no such proposal run")
+		}
+		if err != nil {
+			d.Logger.ErrorContext(ctx, "get proposal run", "err", err)
+			return nil, huma.Error500InternalServerError("")
+		}
+		_, conn, err := libraryAccess(ctx, d, run.LibraryID)
+		if err != nil {
+			return nil, err
+		}
+		list, err := p.Tenant.Proposals(ctx, run.ID)
+		if err != nil {
+			d.Logger.ErrorContext(ctx, "list run proposals", "err", err)
+			return nil, huma.Error500InternalServerError("")
+		}
+		out := &proposalRunOutput{}
+		out.Body.ID, out.Body.LibraryID, out.Body.Source, out.Body.CreatedAt = run.ID, run.LibraryID, run.Source, run.CreatedAt
+		out.Body.Proposals = []ProposalSummary{}
+		for _, pr := range list {
+			if visible(pr, conn) {
+				out.Body.Proposals = append(out.Body.Proposals, toProposalJSON(pr, run.LibraryID, int64(len(pr.ItemIDs))))
+			}
+		}
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "getProposal",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/proposals/{id}",
+		Summary:     "One proposal with its items",
+		Tags:        tags,
+		Errors:      errs,
+	}, func(ctx context.Context, in *proposalIDInput) (*proposalOutput, error) {
+		p, pr, libID, err := proposalAccess(ctx, d, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		return proposalDetailOutput(ctx, d, p.Tenant, pr, libID)
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "editProposal",
+		Method:      http.MethodPatch,
+		Path:        "/api/v1/proposals/{id}",
+		Summary:     "Rename a proposal or replace its items, while it is staged or approved",
+		Tags:        tags,
+		Errors:      append(errs, http.StatusConflict, http.StatusUnprocessableEntity),
+	}, func(ctx context.Context, in *editProposalInput) (*proposalOutput, error) {
+		p, _, libID, err := proposalAccess(ctx, d, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		edit := store.ProposalEdit{Title: in.Body.Title}
+		if in.Body.ItemIDs != nil {
+			edit.ItemIDs = dedupe(in.Body.ItemIDs)
+		}
+		err = p.Tenant.EditProposal(ctx, in.ID, edit)
+		switch {
+		case errors.Is(err, store.ErrNotEditable):
+			return nil, huma.Error409Conflict("this proposal can no longer be edited")
+		case errors.Is(err, store.ErrUnknownItem):
+			return nil, huma.Error422UnprocessableEntity("an item is not in this proposal's library")
+		case errors.Is(err, store.ErrNotFound):
+			return nil, huma.Error404NotFound("no such proposal")
+		case err != nil:
+			d.Logger.ErrorContext(ctx, "edit proposal", "err", err)
+			return nil, huma.Error500InternalServerError("")
+		}
+		pr, err := p.Tenant.Proposal(ctx, in.ID)
+		if err != nil {
+			d.Logger.ErrorContext(ctx, "get proposal", "err", err)
+			return nil, huma.Error500InternalServerError("")
+		}
+		return proposalDetailOutput(ctx, d, p.Tenant, pr, libID)
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "setProposalState",
+		Method:      http.MethodPost,
+		Path:        "/api/v1/proposals/{id}/state",
+		Summary:     "Approve, reject or re-stage a proposal",
+		Tags:        tags,
+		Errors:      append(errs, http.StatusConflict),
+	}, func(ctx context.Context, in *setProposalStateInput) (*proposalOutput, error) {
+		p, pr, libID, err := proposalAccess(ctx, d, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := proposals.Transition(proposals.State(pr.State), proposals.State(in.Body.State)); err != nil {
+			return nil, huma.Error409Conflict("a " + pr.State + " proposal cannot become " + in.Body.State)
+		}
+		err = p.Tenant.SetProposalState(ctx, pr.ID, pr.State, in.Body.State)
+		switch {
+		case errors.Is(err, store.ErrStateChanged):
+			return nil, huma.Error409Conflict("the proposal changed; reload it and try again")
+		case errors.Is(err, store.ErrNotFound):
+			return nil, huma.Error404NotFound("no such proposal")
+		case err != nil:
+			d.Logger.ErrorContext(ctx, "set proposal state", "err", err)
+			return nil, huma.Error500InternalServerError("")
+		}
+		pr, err = p.Tenant.Proposal(ctx, pr.ID)
+		if err != nil {
+			d.Logger.ErrorContext(ctx, "get proposal", "err", err)
+			return nil, huma.Error500InternalServerError("")
+		}
+		return proposalDetailOutput(ctx, d, p.Tenant, pr, libID)
+	})
+}
+
+// proposalAccess returns one of the user's proposals and its library ID if
+// they may see it: their access to the library's server is fresh, and a
+// collection proposal needs Plex to report them as the server owner.
+// Anything else is 404.
+func proposalAccess(ctx context.Context, d Deps, id string) (auth.Principal, store.Proposal, string, error) {
+	p, ok := auth.PrincipalFrom(ctx)
+	if !ok {
+		return p, store.Proposal{}, "", huma.Error401Unauthorized("sign in to continue")
+	}
+	pr, err := p.Tenant.Proposal(ctx, id)
+	var run store.ProposalRun
+	if err == nil {
+		run, err = p.Tenant.ProposalRun(ctx, pr.RunID)
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		return p, store.Proposal{}, "", huma.Error404NotFound("no such proposal")
+	}
+	if err != nil {
+		d.Logger.ErrorContext(ctx, "get proposal", "err", err)
+		return p, store.Proposal{}, "", huma.Error500InternalServerError("")
+	}
+	_, conn, err := libraryAccess(ctx, d, run.LibraryID)
+	if err != nil {
+		return p, store.Proposal{}, "", err
+	}
+	if !visible(pr, conn) {
+		return p, store.Proposal{}, "", huma.Error404NotFound("no such proposal")
+	}
+	return p, pr, run.LibraryID, nil
+}
+
+// visible reports whether the user may see a proposal on this server:
+// collections are for the server owner only.
+func visible(pr store.Proposal, conn store.PlexConnection) bool {
+	return pr.Target != string(proposals.TargetCollection) || conn.Role == store.PlexRoleOwner
+}
+
+func proposalDetailOutput(ctx context.Context, d Deps, tn *store.Tenant, pr store.Proposal, libraryID string) (*proposalOutput, error) {
+	items, err := tn.ProposalItems(ctx, pr.ID)
+	if err != nil {
+		d.Logger.ErrorContext(ctx, "list proposal items", "err", err)
+		return nil, huma.Error500InternalServerError("")
+	}
+	out := &proposalOutput{Body: proposalDetail{
+		ProposalSummary: toProposalJSON(pr, libraryID, int64(len(items))),
+		Items:           make([]itemSummary, 0, len(items)),
+	}}
+	for _, it := range items {
+		out.Body.Items = append(out.Body.Items, itemSummary{ID: it.ID, Title: it.Title, Year: it.Year})
+	}
+	return out, nil
+}
+
+func toProposalJSON(pr store.Proposal, libraryID string, itemCount int64) ProposalSummary {
+	return ProposalSummary{
+		ID: pr.ID, RunID: pr.RunID, LibraryID: libraryID, Type: pr.Type, Title: pr.Title, Explanation: pr.Explanation,
+		Target: pr.Target, State: pr.State, Editable: proposals.CanEditItems(proposals.State(pr.State)),
+		ItemCount: itemCount, CreatedAt: pr.CreatedAt, UpdatedAt: pr.UpdatedAt,
+	}
+}
+
+// dedupe drops repeated strings, keeping the first of each.
+func dedupe(in []string) []string {
+	seen := make(map[string]bool, len(in))
+	out := make([]string, 0, len(in))
+	for _, s := range in {
+		if !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	return out
+}

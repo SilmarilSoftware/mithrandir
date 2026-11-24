@@ -215,6 +215,88 @@ func (q *Queries) ListItemIDsOfProposal(ctx context.Context, arg ListItemIDsOfPr
 	return items, nil
 }
 
+const listLibraryProposals = `-- name: ListLibraryProposals :many
+SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count
+FROM proposals p
+JOIN tenant_users t ON t.id = p.user_id
+JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
+WHERE r.library_id = ?1 AND p.user_id = ?2
+    AND (CAST(?3 AS TEXT) = '' OR p.state = ?3)
+    AND (CAST(?4 AS TEXT) = '' OR p.target = ?4)
+    AND (CAST(?5 AS TEXT) = '' OR p.run_id = ?5)
+ORDER BY p.created_at DESC, p.id
+LIMIT ?7 OFFSET ?6
+`
+
+type ListLibraryProposalsParams struct {
+	LibraryID string
+	UserID    string
+	State     string
+	Target    string
+	RunID     string
+	Off       int64
+	Lim       int64
+}
+
+type ListLibraryProposalsRow struct {
+	ID          string
+	UserID      string
+	RunID       string
+	Type        string
+	Title       string
+	Explanation string
+	Target      string
+	State       string
+	CreatedAt   int64
+	UpdatedAt   int64
+	ItemCount   int64
+}
+
+// A library's proposals, newest first, with their item counts. An empty
+// @state, @target or @run_id matches every value.
+func (q *Queries) ListLibraryProposals(ctx context.Context, arg ListLibraryProposalsParams) ([]ListLibraryProposalsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listLibraryProposals,
+		arg.LibraryID,
+		arg.UserID,
+		arg.State,
+		arg.Target,
+		arg.RunID,
+		arg.Off,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLibraryProposalsRow
+	for rows.Next() {
+		var i ListLibraryProposalsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.RunID,
+			&i.Type,
+			&i.Title,
+			&i.Explanation,
+			&i.Target,
+			&i.State,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ItemCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProposalItemIDs = `-- name: ListProposalItemIDs :many
 SELECT pi.proposal_id, pi.item_id
 FROM proposal_items pi
@@ -244,6 +326,49 @@ func (q *Queries) ListProposalItemIDs(ctx context.Context, arg ListProposalItemI
 	for rows.Next() {
 		var i ListProposalItemIDsRow
 		if err := rows.Scan(&i.ProposalID, &i.ItemID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProposalItemSummaries = `-- name: ListProposalItemSummaries :many
+SELECT i.id, i.title, i.year
+FROM proposal_items pi
+JOIN tenant_users t ON t.id = pi.user_id
+JOIN library_items i ON i.id = pi.item_id AND i.user_id = pi.user_id
+WHERE pi.proposal_id = ?1 AND pi.user_id = ?2
+ORDER BY pi.position
+`
+
+type ListProposalItemSummariesParams struct {
+	ProposalID string
+	UserID     string
+}
+
+type ListProposalItemSummariesRow struct {
+	ID    string
+	Title string
+	Year  int64
+}
+
+func (q *Queries) ListProposalItemSummaries(ctx context.Context, arg ListProposalItemSummariesParams) ([]ListProposalItemSummariesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listProposalItemSummaries, arg.ProposalID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProposalItemSummariesRow
+	for rows.Next() {
+		var i ListProposalItemSummariesRow
+		if err := rows.Scan(&i.ID, &i.Title, &i.Year); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -345,6 +470,33 @@ func (q *Queries) ListProposals(ctx context.Context, arg ListProposalsParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const setEditableProposalTitle = `-- name: SetEditableProposalTitle :execrows
+UPDATE proposals SET title = ?1, updated_at = ?2
+WHERE proposals.id = ?3 AND proposals.user_id = ?4 AND proposals.state IN ('staged', 'approved')
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = proposals.user_id)
+`
+
+type SetEditableProposalTitleParams struct {
+	Title  string
+	Now    int64
+	ID     string
+	UserID string
+}
+
+// Like TouchEditableProposal, and renames the proposal.
+func (q *Queries) SetEditableProposalTitle(ctx context.Context, arg SetEditableProposalTitleParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setEditableProposalTitle,
+		arg.Title,
+		arg.Now,
+		arg.ID,
+		arg.UserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const setProposalState = `-- name: SetProposalState :execrows
