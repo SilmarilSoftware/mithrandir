@@ -1,0 +1,170 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"testing"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/auth"
+	"github.com/SilmarilSoftware/mithrandir/internal/fakellm"
+	"github.com/SilmarilSoftware/mithrandir/internal/store"
+)
+
+// startFakeLLM serves script and records the Authorization header of every
+// request. The test fails if the script is not used up exactly.
+func startFakeLLM(t *testing.T, script fakellm.Script) (url string, auths func() []string) {
+	t.Helper()
+	f := fakellm.New(script)
+	var mu sync.Mutex
+	var seen []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		seen = append(seen, r.Header.Get("Authorization")+r.Header.Get("X-Api-Key"))
+		mu.Unlock()
+		f.ServeHTTP(w, r)
+	}))
+	t.Cleanup(func() {
+		srv.Close()
+		if err := f.AssertDone(); err != nil {
+			t.Error(err)
+		}
+	})
+	return srv.URL, func() []string { mu.Lock(); defer mu.Unlock(); return append([]string(nil), seen...) }
+}
+
+func toolCall(name, args string) fakellm.Step {
+	return fakellm.Step{Reply: fakellm.Reply{ToolCalls: []fakellm.ToolCall{{Name: name, Arguments: json.RawMessage(args)}}}}
+}
+
+func textReply(text string) fakellm.Step { return fakellm.Step{Reply: fakellm.Reply{Text: text}} }
+
+func (e *authEnv) createProvider(t *testing.T, s auth.Started, body string) string {
+	t.Helper()
+	code, p := e.send(t, s, "POST", "/api/v1/admin/model-providers", body)
+	if code != http.StatusCreated {
+		t.Fatalf("create provider = %d %v", code, p)
+	}
+	return p["id"].(string)
+}
+
+func TestTestModelProvider(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name       string
+		steps      []fakellm.Step
+		jsonSchema bool
+		wantTools  bool
+		wantSchema bool
+	}{
+		{
+			name:  "passes both checks",
+			steps: []fakellm.Step{toolCall("add", `{"a":2,"b":3}`), textReply("It is 5."), textReply(`{"sum":5}`)},
+			// The host enforces the schema natively.
+			jsonSchema: true, wantTools: true, wantSchema: true,
+		},
+		{
+			name:      "fails the tool call",
+			steps:     []fakellm.Step{textReply("2 plus 3 is 5."), textReply(`{"sum":5}`)},
+			wantTools: false, wantSchema: true,
+		},
+		{
+			name:      "fails the schema call",
+			steps:     []fakellm.Step{toolCall("add", `{"a":2,"b":3}`), textReply("5"), textReply("The answer is five.")},
+			wantTools: true, wantSchema: false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			for i := range tc.steps {
+				tc.steps[i].Expect.Model = "fake-chat"
+			}
+			url, auths := startFakeLLM(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: tc.steps})
+			e := newAuthEnv(t, testOrigin)
+			admin := e.signIn(t, "plex-admin", store.RoleAdmin)
+			caps := `{"tools":false,"jsonSchema":false,"streaming":false,"contextTokens":0}`
+			if tc.jsonSchema {
+				caps = `{"tools":false,"jsonSchema":true,"streaming":false,"contextTokens":0}`
+			}
+			id := e.createProvider(t, admin, `{"type":"openai_compatible","name":"Fake","baseUrl":"`+url+`/v1","apiKey":"`+testAPIKey+`","capabilities":`+caps+`}`)
+
+			code, out := e.send(t, admin, "POST", "/api/v1/admin/model-providers/"+id+"/test", `{"model":"fake-chat"}`)
+			if code != http.StatusOK {
+				t.Fatalf("test = %d %v", code, out)
+			}
+			for key, want := range map[string]bool{"tools": tc.wantTools, "structuredOutput": tc.wantSchema} {
+				r := out[key].(map[string]any)
+				if r["ok"] != want {
+					t.Errorf("%s = %v, want ok %v", key, r, want)
+				}
+				if msg, _ := r["error"].(string); want == (msg != "") {
+					t.Errorf("%s error = %q, want a reason only when it fails", key, msg)
+				}
+			}
+			for _, a := range auths() {
+				if a != "Bearer "+testAPIKey {
+					t.Errorf("host got Authorization %q, want the stored key", a)
+				}
+			}
+		})
+	}
+}
+
+func TestListProviderModels(t *testing.T) {
+	t.Parallel()
+	url, auths := startFakeLLM(t, fakellm.Script{Models: []string{"qwen3:8b", "llama3.2"}})
+	e := newAuthEnv(t, testOrigin)
+	admin := e.signIn(t, "plex-admin", store.RoleAdmin)
+	const base = "/api/v1/admin/model-providers/"
+
+	for _, tc := range []struct{ name, body, wantAuth string }{
+		{"openai compatible", `{"type":"openai_compatible","name":"OAI","baseUrl":"` + url + `/v1","apiKey":"` + testAPIKey + `"}`, "Bearer " + testAPIKey},
+		{"ollama", `{"type":"ollama","name":"Ollama","baseUrl":"` + url + `"}`, ""},
+		{"anthropic", `{"type":"anthropic","name":"Claude","baseUrl":"` + url + `","apiKey":"` + testAPIKey + `"}`, testAPIKey},
+	} {
+		id := e.createProvider(t, admin, tc.body)
+		code, out := e.send(t, admin, "GET", base+id+"/models", "")
+		got, _ := json.Marshal(out["models"])
+		if code != http.StatusOK || out["listable"] != true || string(got) != `["llama3.2","qwen3:8b"]` {
+			t.Errorf("%s models = %d %v", tc.name, code, out)
+		}
+		if a := auths(); len(a) == 0 || a[len(a)-1] != tc.wantAuth {
+			t.Errorf("%s: host got credentials %q, want %q", tc.name, a, tc.wantAuth)
+		}
+	}
+
+	google := e.createProvider(t, admin, `{"type":"google","name":"Gemini"}`)
+	if code, out := e.send(t, admin, "GET", base+google+"/models", ""); code != http.StatusOK || out["listable"] != false || len(out["models"].([]any)) != 0 {
+		t.Errorf("google models = %d %v, want an empty unlistable list", code, out)
+	}
+	if code, out := e.send(t, admin, "POST", base+google+"/test", `{"model":"gemini-2.5-flash"}`); code != http.StatusUnprocessableEntity {
+		t.Errorf("test google = %d %v, want 422 until it is supported", code, out)
+	}
+
+	down := httptest.NewServer(http.NotFoundHandler())
+	down.Close()
+	gone := e.createProvider(t, admin, `{"type":"ollama","name":"Gone","baseUrl":"`+down.URL+`"}`)
+	if code, out := e.send(t, admin, "GET", base+gone+"/models", ""); code != http.StatusBadGateway {
+		t.Errorf("models from a host that is down = %d %v, want 502", code, out)
+	}
+}
+
+func TestProviderCheckRoutesHiddenFromMembers(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnv(t, testOrigin)
+	admin := e.signIn(t, "plex-admin", store.RoleAdmin)
+	member := e.signIn(t, "plex-member", store.RoleMember)
+	id := e.createProvider(t, admin, `{"type":"ollama","name":"Ollama","baseUrl":"http://ollama.invalid:11434"}`)
+	for _, s := range []struct {
+		who  auth.Started
+		path string
+	}{{member, id}, {admin, "missing"}} {
+		if code, out := e.send(t, s.who, "GET", "/api/v1/admin/model-providers/"+s.path+"/models", ""); code != http.StatusNotFound {
+			t.Errorf("models %s = %d %v, want 404", s.path, code, out)
+		}
+		if code, out := e.send(t, s.who, "POST", "/api/v1/admin/model-providers/"+s.path+"/test", `{"model":"m"}`); code != http.StatusNotFound {
+			t.Errorf("test %s = %d %v, want 404", s.path, code, out)
+		}
+	}
+}

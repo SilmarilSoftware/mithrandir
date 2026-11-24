@@ -70,6 +70,7 @@ var modelRoles = []string{ai.ModelRoleChat, ai.ModelRoleCategorize, ai.ModelRole
 
 // registerAdminAI adds the admin's model provider settings.
 func registerAdminAI(api huma.API, d Deps) {
+	registerProviderChecks(api, d)
 	tags := []string{"admin"}
 	errs := []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound}
 
@@ -195,6 +196,107 @@ func registerAdminAI(api huma.API, d Deps) {
 			return nil, internalError(ctx, d, "set model role", err)
 		}
 		return nil, nil
+	})
+}
+
+type capabilityCheck struct {
+	OK    bool   `json:"ok"`
+	Error string `json:"error,omitempty" doc:"Why the check failed"`
+}
+
+type testModelProviderInput struct {
+	ID   string `path:"id" maxLength:"64"`
+	Body struct {
+		Model string `json:"model" minLength:"1" maxLength:"200" doc:"The model to test"`
+	}
+}
+
+type testModelProviderOutput struct {
+	Body struct {
+		Model            string          `json:"model"`
+		Tools            capabilityCheck `json:"tools" doc:"A tiny tool call"`
+		StructuredOutput capabilityCheck `json:"structuredOutput" doc:"A tiny JSON schema call"`
+	}
+}
+
+type providerModelsOutput struct {
+	Body struct {
+		Listable bool     `json:"listable" doc:"False when the host cannot list its models; type a model name instead"`
+		Models   []string `json:"models"`
+	}
+}
+
+// registerProviderChecks adds the Test button and the model list.
+func registerProviderChecks(api huma.API, d Deps) {
+	tags := []string{"admin"}
+	provider := func(ctx context.Context, id string) (store.AIProvider, error) {
+		a, err := adminScope(ctx)
+		if err != nil {
+			return store.AIProvider{}, scopeError(ctx, d, err)
+		}
+		p, err := a.AIProvider(ctx, id)
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			return p, huma.Error404NotFound("no such model provider")
+		case err != nil:
+			return p, internalError(ctx, d, "load model provider", err)
+		}
+		return p, nil
+	}
+
+	huma.Register(api, huma.Operation{
+		OperationID: "testModelProvider", Method: http.MethodPost, Path: "/api/v1/admin/model-providers/{id}/test",
+		Summary:     "Test a model's tool calling and structured output",
+		Description: "Runs a tiny tool call and a tiny schema call against the model and reports which passed. A failed check is a result, not an error.",
+		Tags:        tags,
+		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity},
+	}, func(ctx context.Context, in *testModelProviderInput) (*testModelProviderOutput, error) {
+		p, err := provider(ctx, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		host, err := d.AISettings.Connect(ctx, p)
+		switch {
+		case errors.Is(err, ai.ErrInvalidSettings), errors.Is(err, ai.ErrTypeUnsupported):
+			return nil, huma.Error422UnprocessableEntity(err.Error())
+		case err != nil:
+			return nil, internalError(ctx, d, "connect model provider", err)
+		}
+		// Tools are always tried: the test is how an admin learns whether to
+		// turn the flag on. The schema check follows the stored flag.
+		caps := ai.Capabilities{Tools: true, JSONSchema: p.JSONSchema, ContextTokens: p.ContextTokens}
+		res := ai.TestModel(ctx, host.Model(in.Body.Model, caps))
+		out := &testModelProviderOutput{}
+		out.Body.Model = in.Body.Model
+		out.Body.Tools = capabilityCheck(res.Tools)
+		out.Body.StructuredOutput = capabilityCheck(res.Structured)
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "listProviderModels", Method: http.MethodGet, Path: "/api/v1/admin/model-providers/{id}/models",
+		Summary: "Models the provider's host serves", Tags: tags,
+		Errors: []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusBadGateway},
+	}, func(ctx context.Context, in *struct {
+		ID string `path:"id" maxLength:"64"`
+	}) (*providerModelsOutput, error) {
+		p, err := provider(ctx, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		out := &providerModelsOutput{}
+		out.Body.Models = []string{}
+		names, err := d.AISettings.ListModels(ctx, p)
+		switch {
+		case errors.Is(err, ai.ErrListUnsupported):
+			return out, nil
+		case errors.Is(err, ai.ErrHost):
+			return nil, huma.Error502BadGateway(err.Error())
+		case err != nil:
+			return nil, internalError(ctx, d, "list provider models", err)
+		}
+		out.Body.Listable, out.Body.Models = true, names
+		return out, nil
 	})
 }
 
