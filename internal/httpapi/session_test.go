@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -156,6 +157,8 @@ func (e *authEnv) signIn(t *testing.T, plexUUID string, role store.Role) auth.St
 
 type req struct {
 	method, path, token, origin, csrf string
+	// body, when set, is sent as JSON.
+	body any
 }
 
 type result struct {
@@ -167,9 +170,20 @@ func (r result) Cookies() []*http.Cookie { return r.cookies }
 
 func (e *authEnv) do(t *testing.T, rq req) (result, map[string]any) {
 	t.Helper()
-	r, err := http.NewRequest(rq.method, e.srv.URL+rq.path, nil)
+	var reqBody io.Reader
+	if rq.body != nil {
+		b, err := json.Marshal(rq.body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reqBody = bytes.NewReader(b)
+	}
+	r, err := http.NewRequest(rq.method, e.srv.URL+rq.path, reqBody)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if rq.body != nil {
+		r.Header.Set("Content-Type", "application/json")
 	}
 	if rq.token != "" {
 		r.AddCookie(&http.Cookie{Name: auth.CookieName, Value: rq.token})

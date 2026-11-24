@@ -16,6 +16,9 @@ var (
 	ErrStateChanged = errors.New("proposal state changed")
 	// ErrNotEditable means a proposal's items cannot change in its state.
 	ErrNotEditable = errors.New("proposal items cannot be edited in this state")
+	// ErrUnknownItem means an edit named an item that is not in the
+	// proposal run's library.
+	ErrUnknownItem = errors.New("item is not in the proposal's library")
 )
 
 // ProposalRun is one batch of proposals for a library, from auto-categorization
@@ -200,4 +203,99 @@ func proposalFromRow(r db.Proposal) Proposal {
 		ID: r.ID, RunID: r.RunID, Type: r.Type, Title: r.Title, Explanation: r.Explanation,
 		Target: r.Target, State: r.State, CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
 	}
+}
+
+// ProposalFilter narrows LibraryProposals. Empty fields match every value.
+type ProposalFilter struct {
+	State, Target, RunID string
+	Offset, Limit        int
+}
+
+// ProposalSummary is a proposal in a list: no item IDs, only their count.
+type ProposalSummary struct {
+	Proposal
+	ItemCount int64
+}
+
+// LibraryProposals lists a library's proposals, newest first. A foreign
+// library has none.
+func (t *Tenant) LibraryProposals(ctx context.Context, libraryID string, f ProposalFilter) ([]ProposalSummary, error) {
+	rows, err := t.s.q.ListLibraryProposals(ctx, db.ListLibraryProposalsParams{
+		LibraryID: libraryID, UserID: t.userID, State: f.State, Target: f.Target, RunID: f.RunID,
+		Off: int64(f.Offset), Lim: int64(f.Limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list library proposals: %w", err)
+	}
+	out := make([]ProposalSummary, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, ProposalSummary{ItemCount: r.ItemCount, Proposal: proposalFromRow(db.Proposal{
+			ID: r.ID, UserID: r.UserID, RunID: r.RunID, Type: r.Type, Title: r.Title, Explanation: r.Explanation,
+			Target: r.Target, State: r.State, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		})})
+	}
+	return out, nil
+}
+
+// ProposalItem is an item of a proposal, for review.
+type ProposalItem struct {
+	ID, Title string
+	Year      int
+}
+
+// ProposalItems returns a proposal's items in order. A foreign proposal has
+// none.
+func (t *Tenant) ProposalItems(ctx context.Context, proposalID string) ([]ProposalItem, error) {
+	rows, err := t.s.q.ListProposalItemSummaries(ctx, db.ListProposalItemSummariesParams{ProposalID: proposalID, UserID: t.userID})
+	if err != nil {
+		return nil, fmt.Errorf("list proposal items: %w", err)
+	}
+	out := make([]ProposalItem, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, ProposalItem{ID: r.ID, Title: r.Title, Year: int(r.Year)})
+	}
+	return out, nil
+}
+
+// ProposalEdit changes a proposal under review. A nil field stays as it is.
+type ProposalEdit struct {
+	Title   *string
+	ItemIDs []string
+}
+
+// EditProposal renames a proposal and replaces its items, in one
+// transaction. Like SetProposalItems, it returns ErrNotEditable unless the
+// proposal is staged or approved, and ErrUnknownItem if an item is not in
+// the run's library.
+func (t *Tenant) EditProposal(ctx context.Context, id string, e ProposalEdit) error {
+	return t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		var n int64
+		var err error
+		if e.Title != nil {
+			n, err = q.SetEditableProposalTitle(ctx, db.SetEditableProposalTitleParams{Title: *e.Title, Now: t.s.nowMillis(), ID: id, UserID: t.userID})
+		} else {
+			n, err = q.TouchEditableProposal(ctx, db.TouchEditableProposalParams{Now: t.s.nowMillis(), ID: id, UserID: t.userID})
+		}
+		if err != nil {
+			return fmt.Errorf("edit proposal: %w", err)
+		}
+		if n == 0 {
+			if _, err := q.GetProposal(ctx, db.GetProposalParams{ID: id, UserID: t.userID}); err != nil {
+				return notFound("proposal", err)
+			}
+			return ErrNotEditable
+		}
+		if e.ItemIDs == nil {
+			return nil
+		}
+		if err := q.DeleteProposalItems(ctx, db.DeleteProposalItemsParams{ProposalID: id, UserID: t.userID}); err != nil {
+			return fmt.Errorf("clear proposal items: %w", err)
+		}
+		if err := t.insertProposalItems(ctx, q, id, e.ItemIDs); errors.Is(err, ErrNotFound) {
+			return ErrUnknownItem
+		} else if err != nil {
+			return err
+		}
+		return nil
+	})
 }

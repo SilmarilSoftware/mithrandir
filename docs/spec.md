@@ -301,7 +301,7 @@ Schema-first and generated. Handlers are Huma operations on chi route groups; Hu
 
 The POC's 33 routes carry over by area (session and Plex sign-in, Plex servers and connections, libraries and items, chats, proposal runs and proposals, admin invitations and users, health). Added up front, because their absence caused the POC's N+1 queries and "page through every run" detail page:
 
-- Single proposal run and single proposal, and a filtered proposal list.
+- Single proposal run and single proposal, and a filtered proposal list. Review routes: `GET /api/v1/libraries/{id}/proposals` (filter by state, target or run; paged), `GET /api/v1/proposal-runs/{id}`, `GET /api/v1/proposals/{id}` with its items, `PATCH /api/v1/proposals/{id}` (new title and/or the full ordered item list; 409 once apply has started, 422 for an item outside the library) and `POST /api/v1/proposals/{id}/state` to approve, reject or re-stage (409 when the lifecycle refuses the move or another request moved it first). A collection proposal is visible only while Plex reports the user as the server owner; for anyone else it is 404 and left out of lists.
 - The SSE events stream and job status.
 - Managed outputs: list, detail, update, re-sync, delete, adopt.
 - Admin model providers: list, create, update, delete, test, models per role, usage.

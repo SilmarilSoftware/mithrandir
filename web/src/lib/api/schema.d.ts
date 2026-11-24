@@ -289,6 +289,75 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/libraries/{id}/proposals': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** A page of a library's proposals, optionally filtered by state, target or run */
+		get: operations['listProposals'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/proposal-runs/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** One proposal run with its proposals */
+		get: operations['getProposalRun'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/proposals/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** One proposal with its items */
+		get: operations['getProposal'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		/** Rename a proposal or replace its items, while it is staged or approved */
+		patch: operations['editProposal'];
+		trace?: never;
+	};
+	'/api/v1/proposals/{id}/state': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Approve, reject or re-stage a proposal */
+		post: operations['setProposalState'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/servers': {
 		parameters: {
 			query?: never;
@@ -469,6 +538,18 @@ export interface components {
 			 */
 			readonly $schema?: string;
 			connections: components['schemas']['Connection'][] | null;
+		};
+		EditProposalInputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/EditProposalInputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description The full new item list, in order; items come from the library's catalog search. Repeats are dropped */
+			itemIds?: string[] | null;
+			/** @description A new title */
+			title?: string;
 		};
 		ErrorDetail: {
 			/** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
@@ -661,6 +742,20 @@ export interface components {
 			syncedAt: string | null;
 			title: string;
 		};
+		ListProposalsOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ListProposalsOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** Format: int64 */
+			limit: number;
+			/** Format: int64 */
+			offset: number;
+			/** @description Newest first */
+			proposals: components['schemas']['ProposalSummary'][] | null;
+		};
 		NewInvitationOutputBody: {
 			/**
 			 * Format: uri
@@ -691,6 +786,86 @@ export interface components {
 			 * @enum {string}
 			 */
 			status: 'pending' | 'signedIn';
+		};
+		ProposalDetail: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ProposalDetail.json
+			 */
+			readonly $schema?: string;
+			/** Format: date-time */
+			createdAt: string;
+			/** @description Whether the title and items can change: only while staged or approved */
+			editable: boolean;
+			explanation: string;
+			id: string;
+			/** Format: int64 */
+			itemCount: number;
+			/** @description The proposal's items, in order */
+			items: components['schemas']['ItemSummary'][] | null;
+			libraryId: string;
+			runId: string;
+			/** @enum {string} */
+			state:
+				| 'staged'
+				| 'approved'
+				| 'rejected'
+				| 'applying'
+				| 'apply_pending'
+				| 'applied'
+				| 'apply_uncertain';
+			/** @enum {string} */
+			target: 'collection' | 'playlist';
+			title: string;
+			/** @example series */
+			type: string;
+			/** Format: date-time */
+			updatedAt: string;
+		};
+		ProposalRunOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ProposalRunOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** Format: date-time */
+			createdAt: string;
+			id: string;
+			libraryId: string;
+			/** @description Oldest first */
+			proposals: components['schemas']['ProposalSummary'][] | null;
+			/** @enum {string} */
+			source: 'auto' | 'chat';
+		};
+		ProposalSummary: {
+			/** Format: date-time */
+			createdAt: string;
+			/** @description Whether the title and items can change: only while staged or approved */
+			editable: boolean;
+			explanation: string;
+			id: string;
+			/** Format: int64 */
+			itemCount: number;
+			libraryId: string;
+			runId: string;
+			/** @enum {string} */
+			state:
+				| 'staged'
+				| 'approved'
+				| 'rejected'
+				| 'applying'
+				| 'apply_pending'
+				| 'applied'
+				| 'apply_uncertain';
+			/** @enum {string} */
+			target: 'collection' | 'playlist';
+			title: string;
+			/** @example series */
+			type: string;
+			/** Format: date-time */
+			updatedAt: string;
 		};
 		ReadyEvent: Record<string, never>;
 		Server: {
@@ -737,6 +912,19 @@ export interface components {
 			role: 'admin' | 'member';
 			/** @description Plex username */
 			username: string;
+		};
+		SetProposalStateInputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/SetProposalStateInputBody.json
+			 */
+			readonly $schema?: string;
+			/**
+			 * @description approved to approve, rejected to reject, staged to re-stage
+			 * @enum {string}
+			 */
+			state: 'approved' | 'rejected' | 'staged';
 		};
 		StartSignInInputBody: {
 			/**
@@ -1789,6 +1977,383 @@ export interface operations {
 			};
 			/** @description Not Found */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	listProposals: {
+		parameters: {
+			query?: {
+				/** @description Only proposals in this state */
+				state?:
+					| 'staged'
+					| 'approved'
+					| 'rejected'
+					| 'applying'
+					| 'apply_pending'
+					| 'applied'
+					| 'apply_uncertain';
+				/** @description Only proposals with this target */
+				target?: 'collection' | 'playlist';
+				/** @description Only proposals of this run */
+				runId?: string;
+				offset?: number;
+				limit?: number;
+			};
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ListProposalsOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	getProposalRun: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ProposalRunOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	getProposal: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ProposalDetail'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	editProposal: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['EditProposalInputBody'];
+			};
+		};
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ProposalDetail'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	setProposalState: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['SetProposalStateInputBody'];
+			};
+		};
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ProposalDetail'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Conflict */
+			409: {
 				headers: {
 					[name: string]: unknown;
 				};

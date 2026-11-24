@@ -176,6 +176,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	registerPlexSignIn(g.public, d)
 	registerConnections(g.signedIn, d)
 	registerLibraries(g.signedIn, d)
+	registerProposals(g.signedIn, d)
 	registerAdmin(g.admin, d)
 	return r, g
 }

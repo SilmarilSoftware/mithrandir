@@ -80,3 +80,31 @@ FROM proposal_items pi
 JOIN tenant_users t ON t.id = pi.user_id
 WHERE pi.proposal_id = @proposal_id AND pi.user_id = @user_id
 ORDER BY pi.position;
+
+-- name: SetEditableProposalTitle :execrows
+-- Like TouchEditableProposal, and renames the proposal.
+UPDATE proposals SET title = @title, updated_at = @now
+WHERE proposals.id = @id AND proposals.user_id = @user_id AND proposals.state IN ('staged', 'approved')
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = proposals.user_id);
+
+-- name: ListLibraryProposals :many
+-- A library's proposals, newest first, with their item counts. An empty
+-- @state, @target or @run_id matches every value.
+SELECT p.*, (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count
+FROM proposals p
+JOIN tenant_users t ON t.id = p.user_id
+JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
+WHERE r.library_id = @library_id AND p.user_id = @user_id
+    AND (CAST(@state AS TEXT) = '' OR p.state = @state)
+    AND (CAST(@target AS TEXT) = '' OR p.target = @target)
+    AND (CAST(@run_id AS TEXT) = '' OR p.run_id = @run_id)
+ORDER BY p.created_at DESC, p.id
+LIMIT @lim OFFSET @off;
+
+-- name: ListProposalItemSummaries :many
+SELECT i.id, i.title, i.year
+FROM proposal_items pi
+JOIN tenant_users t ON t.id = pi.user_id
+JOIN library_items i ON i.id = pi.item_id AND i.user_id = pi.user_id
+WHERE pi.proposal_id = @proposal_id AND pi.user_id = @user_id
+ORDER BY pi.position;
