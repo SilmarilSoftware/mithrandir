@@ -157,14 +157,14 @@ All state stays in one SQLite file. The POC's 25-table schema is the starting po
 | Catalog | `libraries`, `library_items`, `library_item_facets`, `library_item_guids`, `plex_collections`, `plex_collection_items` | Add media type; drop the unused per-item `raw_metadata` JSON |
 | Playlists | `plex_playlists`, `plex_playlist_items` | New: mirror of each user's own playlists, for adoption and re-sync |
 | Search | `library_item_embeddings`, `library_embedding_indexes` | Kept: model fingerprint, content hash, atomic `ready` publish |
-| Proposals | `proposal_runs`, `proposals`, `proposal_items`, `proposal_apply_results` | Renamed from `collection_*`; runs record their source (`auto` or `chat`); proposals record their target (`collection` or `playlist`) |
+| Proposals | `proposal_runs`, `proposals`, `proposal_items`, `proposal_apply_results` | Renamed from `collection_*`; runs belong to one library and record their source (`auto` or `chat`); proposals record their target (`collection` or `playlist`); items must come from the run's library |
 | Chat | `chat_conversations`, `chat_messages`, `chat_proposals` | Messages store native tool calls and results |
-| Outputs | `managed_outputs` | Replaces `managed_collections`: kind (`collection` or `playlist`), owning user, Plex rating key, last proposal, last sync |
+| Outputs | `managed_outputs` | Replaces `managed_collections`: kind (`collection` or `playlist`), owning user, library, Plex rating key, last proposal, last sync |
 | AI settings | `ai_providers`, `ai_role_models`, `ai_usage` | New: provider type, base URL, sealed API key, capability flags; model per role; tokens and latency per call |
 
 ### Proposal lifecycle
 
-The POC's states stay: `staged`, `approved` and `rejected` move freely among themselves, and items can be edited only while `staged` or `approved`. Apply runs `approved → applying → apply_pending → applied`, or `applying → apply_uncertain`. The durable remote result (`proposal_apply_results`) means finishing an apply never creates a second collection or playlist.
+The POC's states stay: `staged`, `approved` and `rejected` move freely among themselves, and items can be edited only while `staged` or `approved`. The state machine is a plain function in the `proposals` package; the store changes a state only as a compare-and-swap from the state the caller read. Apply runs `approved → applying → apply_pending → applied`, or `applying → apply_uncertain`. The durable remote result (`proposal_apply_results`) means finishing an apply never creates a second collection or playlist.
 
 New in the rebuild: an `apply_uncertain` proposal is reconciled by a job that looks for the output in Plex by title and membership, instead of leaving the user to check by hand. Applied outputs become `managed_outputs` that can later be updated, re-synced or deleted.
 

@@ -1,0 +1,82 @@
+-- Proposal queries. Every query joins tenant_users and filters by @user_id;
+-- child rows reach their parent through the composite (id, user_id) keys.
+
+-- name: CreateProposalRun :execrows
+INSERT INTO proposal_runs (id, user_id, library_id, source, created_at, updated_at)
+SELECT @id, l.user_id, l.id, @source, @now, @now
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+WHERE l.id = @library_id AND l.user_id = @user_id;
+
+-- name: GetProposalRun :one
+SELECT r.*
+FROM proposal_runs r
+JOIN tenant_users t ON t.id = r.user_id
+WHERE r.id = @id AND r.user_id = @user_id;
+
+-- name: ListProposalRuns :many
+SELECT r.*
+FROM proposal_runs r
+JOIN tenant_users t ON t.id = r.user_id
+WHERE r.library_id = @library_id AND r.user_id = @user_id
+ORDER BY r.created_at DESC, r.id;
+
+-- name: CreateProposal :execrows
+INSERT INTO proposals (id, user_id, run_id, type, title, explanation, target, state, created_at, updated_at)
+SELECT @id, r.user_id, r.id, @type, @title, @explanation, @target, 'staged', @now, @now
+FROM proposal_runs r
+JOIN tenant_users t ON t.id = r.user_id
+WHERE r.id = @run_id AND r.user_id = @user_id;
+
+-- name: GetProposal :one
+SELECT p.*
+FROM proposals p
+JOIN tenant_users t ON t.id = p.user_id
+WHERE p.id = @id AND p.user_id = @user_id;
+
+-- name: ListProposals :many
+SELECT p.*
+FROM proposals p
+JOIN tenant_users t ON t.id = p.user_id
+WHERE p.run_id = @run_id AND p.user_id = @user_id
+ORDER BY p.created_at, p.id;
+
+-- name: SetProposalState :execrows
+-- A compare-and-swap: it changes the state only if it is still @from_state.
+UPDATE proposals SET state = @to_state, updated_at = @now
+WHERE proposals.id = @id AND proposals.user_id = @user_id AND proposals.state = @from_state
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = proposals.user_id);
+
+-- name: TouchEditableProposal :execrows
+-- Items can change only while a proposal is staged or approved.
+UPDATE proposals SET updated_at = @now
+WHERE proposals.id = @id AND proposals.user_id = @user_id AND proposals.state IN ('staged', 'approved')
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = proposals.user_id);
+
+-- name: DeleteProposalItems :exec
+DELETE FROM proposal_items WHERE proposal_id = @proposal_id AND user_id = @user_id;
+
+-- name: InsertProposalItem :execrows
+-- The item must be one of the user's items in the run's library.
+INSERT INTO proposal_items (proposal_id, item_id, user_id, position)
+SELECT p.id, i.id, p.user_id, @position
+FROM proposals p
+JOIN tenant_users t ON t.id = p.user_id
+JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
+JOIN library_items i ON i.library_id = r.library_id AND i.user_id = p.user_id
+WHERE p.id = @proposal_id AND p.user_id = @user_id AND i.id = @item_id;
+
+-- name: ListProposalItemIDs :many
+SELECT pi.proposal_id, pi.item_id
+FROM proposal_items pi
+JOIN tenant_users t ON t.id = pi.user_id
+JOIN proposals p ON p.id = pi.proposal_id AND p.user_id = pi.user_id
+WHERE p.run_id = @run_id AND pi.user_id = @user_id
+ORDER BY pi.proposal_id, pi.position;
+
+-- name: ListItemIDsOfProposal :many
+SELECT pi.item_id
+FROM proposal_items pi
+JOIN tenant_users t ON t.id = pi.user_id
+WHERE pi.proposal_id = @proposal_id AND pi.user_id = @user_id
+ORDER BY pi.position;
