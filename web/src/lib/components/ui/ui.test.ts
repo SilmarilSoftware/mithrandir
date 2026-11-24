@@ -5,9 +5,11 @@ import Badge from './Badge.svelte';
 import Button from './Button.svelte';
 import Card from './Card.svelte';
 import Dialog from './Dialog.svelte';
+import Field from './Field.svelte';
 import Input from './Input.svelte';
 import List from './List.svelte';
 import ListItem from './ListItem.svelte';
+import Select from './Select.svelte';
 import Toaster from './Toaster.svelte';
 import { toast, toasts } from './toast.svelte';
 
@@ -126,5 +128,26 @@ describe('toasts', () => {
 		toast('Saved');
 		await fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
 		expect(screen.queryByText('Saved')).not.toBeInTheDocument();
+	});
+});
+
+describe('Field', () => {
+	it('names its control with the label and shows a hint', () => {
+		render(Field, { label: 'Name', hint: 'Shown in lists.', children: html('<input />') });
+		expect(screen.getByLabelText('Name')).toBeInTheDocument();
+		expect(screen.getByText('Shown in lists.')).toBeInTheDocument();
+	});
+});
+
+describe('Select', () => {
+	it('renders its options and takes select attributes', () => {
+		render(Select, {
+			'aria-label': 'Type',
+			disabled: true,
+			children: html('<option value="a">A</option>')
+		});
+		const select = screen.getByRole('combobox', { name: 'Type' });
+		expect(select).toBeDisabled();
+		expect(within(select).getByRole('option', { name: 'A' })).toBeInTheDocument();
 	});
 });

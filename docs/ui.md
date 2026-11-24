@@ -37,6 +37,8 @@ behaviour is hard (the dialog's focus trap and Escape handling).
 | --- | --- |
 | `Button` | `variant` (primary, secondary, outline, ghost, danger), `size` (sm, md, icon), any button attribute |
 | `Input` | bindable `value`, any input attribute |
+| `Select` | bindable `value`, `<option>` children, any select attribute |
+| `Field` | `label` (wraps and names the control), `hint` |
 | `Badge` | `tone` (neutral, accent, success, danger) |
 | `Card` | `title`, `description`, `footer` snippet |
 | `List`, `ListItem` | `label` (the row's accessible name), `actions` snippet |
