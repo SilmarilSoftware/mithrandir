@@ -101,7 +101,7 @@ func (p *Provider) Embedder(name string) Embedder {
 
 type genkitModel struct {
 	g     *genkit.Genkit
-	model *gai.ModelAction
+	model gai.Model
 	caps  Capabilities
 }
 
@@ -193,7 +193,7 @@ func genkitTool(t Tool) gai.Tool {
 
 type genkitEmbedder struct {
 	g        *genkit.Genkit
-	embedder *gai.EmbedderAction
+	embedder gai.Embedder
 }
 
 func (e *genkitEmbedder) Embed(ctx context.Context, texts []string) ([][]float32, error) {

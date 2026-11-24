@@ -1,5 +1,6 @@
-// Command fakellm serves the owned fake of an OpenAI-compatible model server
-// from a JSON script, for end-to-end tests and local development.
+// Command fakellm serves the owned fake of a model server (the
+// OpenAI-compatible API and Ollama's native API) from a JSON script, for
+// end-to-end tests and local development.
 package main
 
 import (
