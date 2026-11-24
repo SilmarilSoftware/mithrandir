@@ -23,6 +23,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
+	"github.com/SilmarilSoftware/mithrandir/internal/outputs"
 	"github.com/SilmarilSoftware/mithrandir/internal/plex"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
@@ -58,8 +59,12 @@ type authEnv struct {
 	plexURL  string
 	sealer   *seal.Sealer
 	catalog  *catalog.Service
-	mu       sync.Mutex
-	now      time.Time
+	outputs  *outputs.Service
+	// plexTransport carries the outputs service's requests to the fake
+	// Plex; a test may wrap it to fail a request.
+	plexTransport http.RoundTripper
+	mu            sync.Mutex
+	now           time.Time
 }
 
 func (e *authEnv) clock() time.Time { e.mu.Lock(); defer e.mu.Unlock(); return e.now }
@@ -111,6 +116,15 @@ func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 		return plex.NewPMSClient(baseURL, token, identity, plexSrv.Client())
 	}
 	e.catalog = &catalog.Service{Store: st, Sealer: sealer, NewPMS: newPMS}
+	e.plexTransport = plexSrv.Client().Transport
+	conns := &connections.Service{TV: tv, Sealer: sealer, Clock: e.clock, NewID: newID, NewPMS: newPMS}
+	e.outputs = &outputs.Service{
+		Store: st, Sealer: sealer, Connections: conns,
+		NewPMS: func(baseURL, token string) (plex.PMS, error) {
+			rt := roundTripFunc(func(r *http.Request) (*http.Response, error) { return e.plexTransport.RoundTrip(r) })
+			return plex.NewPMSClient(baseURL, token, identity, &http.Client{Transport: rt})
+		},
+	}
 	r, g := build(Deps{
 		Ready:        func(context.Context) error { return nil },
 		NewID:        newID,
@@ -125,11 +139,10 @@ func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 			Store: st, Sealer: sealer, Sessions: e.sessions, TV: tv, Identity: identity,
 			Clock: e.clock, NewID: newID, Random: rnd,
 		},
-		Connections: &connections.Service{
-			TV: tv, Sealer: sealer, Clock: e.clock, NewID: newID, NewPMS: newPMS,
-		},
-		Catalog:    e.catalog,
-		AISettings: &ai.Settings{Sealer: sealer, NewID: newID},
+		Connections: conns,
+		Catalog:     e.catalog,
+		Outputs:     e.outputs,
+		AISettings:  &ai.Settings{Sealer: sealer, NewID: newID},
 	})
 	huma.Register(g.admin, huma.Operation{Method: http.MethodGet, Path: "/api/v1/test/admin"},
 		func(context.Context, *struct{}) (*struct{}, error) { return &struct{}{}, nil })

@@ -26,6 +26,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/httpapi"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
+	"github.com/SilmarilSoftware/mithrandir/internal/outputs"
 	"github.com/SilmarilSoftware/mithrandir/internal/plex"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 	"github.com/SilmarilSoftware/mithrandir/internal/version"
@@ -234,6 +235,8 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	runner := jobs.New(st, jobs.Options{Logger: log, Events: broker})
 	cat := &catalog.Service{Store: st, Sealer: sealer, NewPMS: newPMS, Wake: runner.Wake}
 	runner.Register(catalog.SyncJobType, cat.Sync)
+	outs := &outputs.Service{Store: st, Sealer: sealer, Connections: conns, NewPMS: newPMS, Wake: runner.Wake}
+	runner.Register(outputs.ApplyJobType, outs.Apply)
 	if migrated.Load() {
 		stopJobs, err := startJobs(ctx, runner)
 		if err != nil {
@@ -260,6 +263,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		Clock:        opts.Clock,
 		Random:       opts.Random,
 		Catalog:      cat,
+		Outputs:      outs,
 		AISettings:   &ai.Settings{Sealer: sealer, NewID: opts.NewID},
 		DemoPlexAuth: demoPlexAuth(demoFakes),
 	})

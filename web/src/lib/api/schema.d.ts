@@ -448,6 +448,23 @@ export interface paths {
 		patch: operations['editProposal'];
 		trace?: never;
 	};
+	'/api/v1/proposals/{id}/apply': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/** Apply an approved collection proposal: queue the job that creates the collection in Plex */
+		post: operations['applyProposal'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/proposals/{id}/state': {
 		parameters: {
 			query?: never;
@@ -594,6 +611,17 @@ export interface components {
 			status: 'active' | 'disabled';
 			/** @description Plex username */
 			username: string;
+		};
+		ApplyOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ApplyOutputBody.json
+			 */
+			readonly $schema?: string;
+			job: components['schemas']['Job'];
+			/** @description False when an apply of this proposal was already queued or running */
+			started: boolean;
 		};
 		CapabilityCheck: {
 			/** @description Why the check failed */
@@ -3025,6 +3053,82 @@ export interface operations {
 				};
 				content: {
 					'application/json': components['schemas']['ProposalDetail'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	applyProposal: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Accepted */
+			202: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ApplyOutputBody'];
 				};
 			};
 			/** @description Unauthorized */

@@ -23,6 +23,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/catalog"
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
+	"github.com/SilmarilSoftware/mithrandir/internal/outputs"
 	"github.com/SilmarilSoftware/mithrandir/internal/version"
 )
 
@@ -56,6 +57,8 @@ type Deps struct {
 	Random io.Reader
 	// Catalog syncs connected servers' libraries.
 	Catalog *catalog.Service
+	// Outputs applies approved proposals to Plex.
+	Outputs *outputs.Service
 	// AISettings stores model provider settings.
 	AISettings *ai.Settings
 	// DemoPlexAuth, in demo mode only, is the fake Plex sign-in page, served
@@ -180,6 +183,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	registerConnections(g.signedIn, d)
 	registerLibraries(g.signedIn, d)
 	registerProposals(g.signedIn, d)
+	registerApply(g.signedIn, d)
 	registerAdmin(g.admin, d)
 	registerAdminAI(g.admin, d)
 	return r, g
