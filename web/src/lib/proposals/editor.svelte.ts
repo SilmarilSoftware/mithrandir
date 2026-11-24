@@ -40,6 +40,14 @@ export class ProposalEditor {
 		);
 	}
 
+	/** Replaces the local copy with the API's current one. */
+	async reload(): Promise<void> {
+		const fresh = await api.GET('/api/v1/proposals/{id}', {
+			params: { path: { id: this.proposal.id } }
+		});
+		if (fresh.data) this.proposal = fresh.data;
+	}
+
 	private edit(body: { title?: string; itemIds?: string[] }, done?: string): Promise<boolean> {
 		return this.save(
 			() =>
@@ -63,10 +71,7 @@ export class ProposalEditor {
 				return true;
 			}
 			toast(problemDetail(error, 'Could not save the change.'), 'danger');
-			const fresh = await api.GET('/api/v1/proposals/{id}', {
-				params: { path: { id: this.proposal.id } }
-			});
-			if (fresh.data) this.proposal = fresh.data;
+			await this.reload();
 			return false;
 		} finally {
 			this.busy = false;

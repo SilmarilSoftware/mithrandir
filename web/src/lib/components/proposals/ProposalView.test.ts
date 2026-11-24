@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeEventSource } from '$lib/testing/eventsource';
 import { stubApi, type Reply } from '$lib/testing/fetch';
 import ProposalView from './ProposalView.svelte';
 import { detail } from './fixtures';
@@ -7,6 +8,8 @@ import { detail } from './fixtures';
 const patch = 'PATCH /api/v1/proposals/p1';
 const bodyOf = async (r: Request) => JSON.parse(await r.text());
 
+// An apply under way follows the event stream.
+beforeEach(() => vi.stubGlobal('EventSource', FakeEventSource));
 afterEach(() => vi.unstubAllGlobals());
 
 describe('ProposalView', () => {

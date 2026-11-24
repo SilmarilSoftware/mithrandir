@@ -1,9 +1,12 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
+	import { ApplyTracker } from '$lib/proposals/apply.svelte';
 	import { ProposalEditor } from '$lib/proposals/editor.svelte';
 	import { moves, type ProposalDetail } from '$lib/proposals/states';
 	import PageHeader from '../shell/PageHeader.svelte';
 	import Button from '../ui/Button.svelte';
 	import Card from '../ui/Card.svelte';
+	import ApplyPanel from './ApplyPanel.svelte';
 	import ItemGrid from './ItemGrid.svelte';
 	import ItemSearch from './ItemSearch.svelte';
 	import StateBadge from './StateBadge.svelte';
@@ -13,7 +16,10 @@
 
 	// svelte-ignore state_referenced_locally
 	const editor = new ProposalEditor(proposal);
+	const apply = new ApplyTracker(editor);
+	onDestroy(() => apply.close());
 	const p = $derived(editor.proposal);
+	const busy = $derived(editor.busy || apply.active);
 	const ids = $derived(editor.items.map((i) => i.id));
 </script>
 
@@ -22,7 +28,7 @@
 		{#each moves(p.state) as move (move.to)}
 			<Button
 				variant={move.to === 'approved' ? 'primary' : 'outline'}
-				disabled={editor.busy}
+				disabled={busy}
 				onclick={() => editor.setState(move.to)}
 			>
 				{move.label}
@@ -37,15 +43,17 @@
 		<span>{p.itemCount} items · {p.type} · {p.target}</span>
 	</div>
 
+	<ApplyPanel proposal={p} {apply} disabled={busy} />
+
 	{#if p.editable}
 		<Card title="Edit">
 			{#key p.title}
-				<TitleForm title={p.title} disabled={editor.busy} onsave={(t) => editor.rename(t)} />
+				<TitleForm title={p.title} disabled={busy} onsave={(t) => editor.rename(t)} />
 			{/key}
 			<ItemSearch
 				libraryId={p.libraryId}
 				exclude={ids}
-				disabled={editor.busy}
+				disabled={busy}
 				onadd={(item) => void editor.add(item)}
 			/>
 		</Card>
@@ -56,7 +64,7 @@
 	<ItemGrid
 		items={editor.items}
 		editable={p.editable}
-		disabled={editor.busy}
+		disabled={busy}
 		onremove={(id) => void editor.remove(id)}
 	/>
 </div>

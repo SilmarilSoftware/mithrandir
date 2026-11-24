@@ -1,0 +1,122 @@
+import { api, problemDetail } from '$lib/api/client';
+import { toast } from '$lib/components/ui/toast.svelte';
+import { subscribeJobs, type Job } from '$lib/events';
+import type { ProposalEditor } from './editor.svelte';
+
+export const applyJobType = 'output.apply';
+
+/** How an apply ended, read from the proposal once its job is over. */
+export type ApplyOutcome = 'applied' | 'uncertain' | 'failed';
+
+const finished = (job: Job) => job.status === 'succeeded' || job.status === 'failed';
+
+/**
+ * Applies one approved collection proposal and follows its job over the
+ * event stream until it ends. The proposal itself is the source of truth:
+ * when the job ends the editor reloads it, and its state says how it went.
+ */
+export class ApplyTracker {
+	phase = $state<'idle' | 'starting' | 'running'>('idle');
+	job = $state<Job>();
+	outcome = $state<ApplyOutcome>();
+	error = $state<string>();
+
+	private stop: (() => void) | undefined;
+	// Events that arrive while the apply request is in flight, by job ID, so
+	// a job that finishes before the request answers is not missed.
+	private early: Record<string, Job> = {};
+	private finishing = false;
+
+	constructor(private editor: ProposalEditor) {
+		// An apply already under way when the page opened: follow it.
+		const state = editor.proposal.state;
+		if (state === 'applying' || state === 'apply_pending') this.follow();
+	}
+
+	get active(): boolean {
+		return this.phase !== 'idle';
+	}
+
+	async start(): Promise<void> {
+		if (this.active || this.editor.busy) return;
+		this.phase = 'starting';
+		this.outcome = this.error = this.job = undefined;
+		this.early = {};
+		this.listen();
+		const { data, error } = await api.POST('/api/v1/proposals/{id}/apply', {
+			params: { path: { id: this.editor.proposal.id } }
+		});
+		if (!data) {
+			toast(problemDetail(error, 'Could not start the apply.'), 'danger');
+			this.close();
+			await this.editor.reload();
+			return;
+		}
+		this.phase = 'running';
+		const job = this.early[data.job.id] ?? data.job;
+		this.early = {};
+		this.track(job);
+	}
+
+	/** Closes the event stream; for use as an $effect cleanup. */
+	close(): void {
+		this.stop?.();
+		this.stop = undefined;
+		this.phase = 'idle';
+	}
+
+	private follow() {
+		this.phase = 'running';
+		this.listen();
+	}
+
+	private listen() {
+		this.stop?.();
+		this.stop = subscribeJobs(
+			(job) => this.onjob(job),
+			// The stream holds no history: after a (re)connect, check whether
+			// the apply ended while nobody was listening.
+			() => void this.check()
+		);
+	}
+
+	private onjob(job: Job) {
+		if (job.type !== applyJobType) return;
+		if (this.phase === 'starting') this.early[job.id] = job;
+		else if (this.phase === 'running' && (!this.job || this.job.id === job.id)) this.track(job);
+	}
+
+	private track(job: Job) {
+		this.job = job;
+		if (finished(job)) void this.finish();
+	}
+
+	private async check() {
+		if (this.phase !== 'running') return;
+		await this.editor.reload();
+		const state = this.editor.proposal.state;
+		if (state === 'applied' || state === 'apply_uncertain') await this.finish(false);
+	}
+
+	private async finish(reload = true) {
+		if (this.phase !== 'running' || this.finishing) return;
+		this.finishing = true;
+		const job = this.job;
+		this.stop?.();
+		this.stop = undefined;
+		if (reload) await this.editor.reload();
+		this.finishing = false;
+		this.phase = 'idle';
+		const state = this.editor.proposal.state;
+		if (state === 'applied') {
+			this.outcome = 'applied';
+			toast('Applied to Plex.', 'success');
+		} else if (state === 'apply_uncertain') {
+			this.outcome = 'uncertain';
+			this.error = job?.error;
+		} else {
+			this.outcome = 'failed';
+			this.error = job?.error;
+		}
+	}
+}

@@ -1020,6 +1020,11 @@ export interface components {
 			/** @description The proposal's items, in order */
 			items: components['schemas']['ItemSummary'][] | null;
 			libraryId: string;
+			/**
+			 * Format: uri
+			 * @description Where to open the collection or playlist in Plex Web, once applied
+			 */
+			plexUrl?: string;
 			runId: string;
 			/** @enum {string} */
 			state:
