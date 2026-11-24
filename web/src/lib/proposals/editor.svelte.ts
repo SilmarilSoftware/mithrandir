@@ -32,7 +32,7 @@ export class ProposalEditor {
 	}
 
 	setState(state: 'approved' | 'rejected' | 'staged'): Promise<boolean> {
-		return this.save(
+		return this.save(() =>
 			api.POST('/api/v1/proposals/{id}/state', {
 				params: { path: { id: this.proposal.id } },
 				body: { state }
@@ -42,17 +42,21 @@ export class ProposalEditor {
 
 	private edit(body: { title?: string; itemIds?: string[] }, done?: string): Promise<boolean> {
 		return this.save(
-			api.PATCH('/api/v1/proposals/{id}', { params: { path: { id: this.proposal.id } }, body }),
+			() =>
+				api.PATCH('/api/v1/proposals/{id}', { params: { path: { id: this.proposal.id } }, body }),
 			done
 		);
 	}
 
 	// A refused change (for example 409 when someone else moved the proposal
 	// first) shows the API's reason and reloads, so the page shows what is true.
-	private async save(call: Promise<Result>, done?: string): Promise<boolean> {
+	private async save(call: () => Promise<Result>, done?: string): Promise<boolean> {
+		// One change at a time: a second edit built while the first is in
+		// flight would carry a stale item list and undo the first.
+		if (this.busy) return false;
 		this.busy = true;
 		try {
-			const { data, error } = await call;
+			const { data, error } = await call();
 			if (data) {
 				this.proposal = data;
 				if (done) toast(done, 'success');

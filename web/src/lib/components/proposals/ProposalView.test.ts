@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { stubApi } from '$lib/testing/fetch';
+import { stubApi, type Reply } from '$lib/testing/fetch';
 import ProposalView from './ProposalView.svelte';
 import { detail } from './fixtures';
 
@@ -32,6 +32,25 @@ describe('ProposalView', () => {
 		await vi.waitFor(() =>
 			expect(screen.queryByRole('listitem', { name: 'Aliens' })).not.toBeInTheDocument()
 		);
+	});
+
+	it('takes one edit at a time, so a quick second remove cannot undo the first', async () => {
+		let answer: (r: Reply) => void = () => {};
+		const seen = stubApi({
+			[patch]: () => new Promise<Reply>((resolve) => (answer = resolve))
+		});
+		render(ProposalView, { proposal: detail() });
+		await fireEvent.click(screen.getByRole('button', { name: 'Remove Aliens' }));
+		const other = screen.getByRole('button', { name: 'Remove Alien' });
+		expect(other).toBeDisabled();
+		await fireEvent.click(other);
+		expect(seen).toHaveLength(1);
+
+		answer({ status: 200, body: detail({ items: [{ id: 'i1', title: 'Alien', year: 1979 }] }) });
+		await vi.waitFor(() =>
+			expect(screen.getByRole('button', { name: 'Remove Alien' })).toBeEnabled()
+		);
+		expect(screen.queryByRole('listitem', { name: 'Aliens' })).not.toBeInTheDocument();
 	});
 
 	it('searches the library and adds a title', async () => {

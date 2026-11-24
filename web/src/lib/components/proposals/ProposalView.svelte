@@ -53,5 +53,10 @@
 		<p class="text-sm text-muted-fg">This proposal can no longer be edited.</p>
 	{/if}
 
-	<ItemGrid items={editor.items} editable={p.editable} onremove={(id) => void editor.remove(id)} />
+	<ItemGrid
+		items={editor.items}
+		editable={p.editable}
+		disabled={editor.busy}
+		onremove={(id) => void editor.remove(id)}
+	/>
 </div>

@@ -8,8 +8,15 @@
 	let {
 		items,
 		editable,
+		disabled = false,
 		onremove
-	}: { items: Item[]; editable: boolean; onremove: (id: string) => void } = $props();
+	}: {
+		items: Item[];
+		editable: boolean;
+		/** True while a save is in flight, so edits cannot race each other. */
+		disabled?: boolean;
+		onremove: (id: string) => void;
+	} = $props();
 </script>
 
 <ul aria-label="Titles" class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
@@ -24,6 +31,7 @@
 						size="sm"
 						variant="ghost"
 						class="h-7 px-2"
+						{disabled}
 						aria-label={`Remove ${item.title}`}
 						onclick={() => onremove(item.id)}
 					>
