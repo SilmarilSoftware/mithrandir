@@ -1,6 +1,11 @@
 <script lang="ts">
 	import { api, problemDetail } from '$lib/api/client';
 	import type { components } from '$lib/api/schema';
+	import EmptyState from '../shell/EmptyState.svelte';
+	import Badge from '../ui/Badge.svelte';
+	import Button from '../ui/Button.svelte';
+	import List from '../ui/List.svelte';
+	import ListItem from '../ui/ListItem.svelte';
 
 	type Server = components['schemas']['Server'];
 
@@ -25,40 +30,34 @@
 </script>
 
 {#if servers.length === 0}
-	<p class="text-neutral-600">
-		No Plex servers were found for your account. Servers you own or that are shared with you appear
-		here.
-	</p>
+	<EmptyState title="No Plex servers found">
+		Servers you own or that are shared with your Plex account appear here.
+	</EmptyState>
 {:else}
-	<ul class="flex flex-col gap-3">
+	<List label="Servers">
 		{#each servers as server (server.machineIdentifier)}
 			{@const id = server.machineIdentifier}
 			{@const isConnected = connected[id] || server.connectionId !== null}
-			<li
-				aria-label={server.name}
-				class="flex flex-wrap items-center gap-3 rounded border border-neutral-200 p-4"
-			>
-				<div class="flex min-w-0 flex-1 flex-col">
-					<span class="truncate font-medium">{server.name}</span>
-					<span class="text-sm text-neutral-600">
-						{server.role === 'owner' ? 'Owner' : 'Shared with you'}
-					</span>
-				</div>
-				{#if isConnected}
-					<span class="rounded bg-green-100 px-2 py-1 text-sm text-green-800">Connected</span>
-				{/if}
-				<button
-					type="button"
-					class="rounded border border-neutral-300 px-3 py-1 text-sm hover:bg-neutral-100 disabled:opacity-60"
-					disabled={busy[id]}
-					onclick={() => connect(server)}
-				>
-					{isConnected ? 'Refresh' : 'Connect'}
-				</button>
+			<ListItem label={server.name}>
+				<span class="truncate font-medium">{server.name}</span>
+				<span class="text-sm text-muted-fg">
+					{server.role === 'owner' ? 'Owner' : 'Shared with you'}
+				</span>
 				{#if failures[id]}
-					<p role="alert" class="w-full text-sm text-red-700">{failures[id]}</p>
+					<p role="alert" class="text-sm text-danger">{failures[id]}</p>
 				{/if}
-			</li>
+				{#snippet actions()}
+					{#if isConnected}<Badge tone="success">Connected</Badge>{/if}
+					<Button
+						variant={isConnected ? 'outline' : 'primary'}
+						size="sm"
+						disabled={busy[id]}
+						onclick={() => connect(server)}
+					>
+						{isConnected ? 'Refresh' : 'Connect'}
+					</Button>
+				{/snippet}
+			</ListItem>
 		{/each}
-	</ul>
+	</List>
 {/if}

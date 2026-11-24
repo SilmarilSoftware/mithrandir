@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { html } from '$lib/testing/snippet';
 import AppShell from './AppShell.svelte';
 import AuthLayout from './AuthLayout.svelte';
+import BackLink from './BackLink.svelte';
 import EmptyState from './EmptyState.svelte';
 import ErrorState from './ErrorState.svelte';
 import LoadingState from './LoadingState.svelte';
@@ -80,6 +81,13 @@ describe('page states', () => {
 	it('has no retry button without a handler', () => {
 		render(ErrorState, { message: 'Gone.' });
 		expect(screen.queryByRole('button')).not.toBeInTheDocument();
+	});
+});
+
+describe('BackLink', () => {
+	it('links back to the parent page', () => {
+		render(BackLink, { href: '/libraries', label: 'Libraries' });
+		expect(screen.getByRole('link', { name: '← Libraries' })).toHaveAttribute('href', '/libraries');
 	});
 });
 

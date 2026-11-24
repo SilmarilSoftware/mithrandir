@@ -1,25 +1,9 @@
 import { render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setSession } from '$lib/session.svelte';
+import { FakeEventSource } from '$lib/testing/eventsource';
 import { stubApi } from '$lib/testing/fetch';
 import LibraryList from './LibraryList.svelte';
-
-// FakeEventSource stands in for the browser's EventSource so a test can
-// send events down the stream.
-class FakeEventSource extends EventTarget {
-	static last: FakeEventSource | undefined;
-	closed = false;
-	constructor(public url: string) {
-		super();
-		FakeEventSource.last = this;
-	}
-	close() {
-		this.closed = true;
-	}
-	send(type: string, data: unknown) {
-		this.dispatchEvent(new MessageEvent(type, { data: JSON.stringify(data) }));
-	}
-}
 
 const movies = {
 	id: 'l1',
@@ -82,6 +66,10 @@ describe('LibraryList', () => {
 
 		stream.send('job', job('running', 40));
 		expect(await screen.findByText('Syncing: 40 of 125 movies')).toBeInTheDocument();
+		expect(screen.getByRole('progressbar', { name: 'Sync progress' })).toHaveAttribute(
+			'aria-valuenow',
+			'40'
+		);
 		expect(seen).toHaveLength(0);
 
 		stream.send('job', job('succeeded', 125));

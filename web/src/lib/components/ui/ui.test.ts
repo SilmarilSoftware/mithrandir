@@ -9,6 +9,7 @@ import Field from './Field.svelte';
 import Input from './Input.svelte';
 import List from './List.svelte';
 import ListItem from './ListItem.svelte';
+import Progress from './Progress.svelte';
 import Select from './Select.svelte';
 import Toaster from './Toaster.svelte';
 import { toast, toasts } from './toast.svelte';
@@ -149,5 +150,20 @@ describe('Select', () => {
 		const select = screen.getByRole('combobox', { name: 'Type' });
 		expect(select).toBeDisabled();
 		expect(within(select).getByRole('option', { name: 'A' })).toBeInTheDocument();
+	});
+});
+
+describe('Progress', () => {
+	it('is a named progress bar with its value and range', () => {
+		render(Progress, { label: 'Sync progress', value: 40, max: 125 });
+		const bar = screen.getByRole('progressbar', { name: 'Sync progress' });
+		expect(bar).toHaveAttribute('aria-valuenow', '40');
+		expect(bar).toHaveAttribute('aria-valuemax', '125');
+		expect(bar.firstElementChild).toHaveStyle({ width: '32%' });
+	});
+
+	it('shows an empty bar when the total is unknown', () => {
+		render(Progress, { label: 'Sync progress', value: 0, max: 0 });
+		expect(screen.getByRole('progressbar').firstElementChild).toHaveStyle({ width: '0%' });
 	});
 });
