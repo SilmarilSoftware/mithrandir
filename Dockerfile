@@ -24,11 +24,17 @@ ARG VERSION=dev
 ARG COMMIT=none
 ARG TARGETOS
 ARG TARGETARCH
+# The build cache is deleted in the same step, so this layer holds only the
+# binary. Otherwise every main push exported about 450 MB of build cache that
+# no later build can reuse (the COPY above changes on every commit) to the
+# Actions cache. A cache mount would also work, but Railway requires its own
+# id prefix on cache mounts.
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
     -ldflags "-s -w \
       -X github.com/SilmarilSoftware/mithrandir/internal/version.Version=${VERSION} \
       -X github.com/SilmarilSoftware/mithrandir/internal/version.Commit=${COMMIT}" \
     -o /out/mithrandir ./cmd/mithrandir \
+ && go clean -cache \
  && mkdir -p /out/config
 
 FROM gcr.io/distroless/static-debian12:nonroot
