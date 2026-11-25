@@ -18,10 +18,23 @@ runs:
         go-version-file: go.mod
         cache: false
     # The key changes only with the Go version or go.sum, so it holds the
-    # compiled dependencies and tools, which is where the time goes. A pull
-    # request reads the cache main saved; it saves its own only when it
-    # changes go.sum.
-    - uses: actions/cache@v5
+    # compiled dependencies and tools, which is where the time goes. Only runs
+    # on main save it. Pull requests only read it: a cache a pull request saves
+    # is visible to that pull request alone, so a go.sum change (a Dependabot
+    # update, say) would store about 2 GB across the jobs that nothing else
+    # can reuse.
+    - if: github.ref == 'refs/heads/main'
+      uses: actions/cache@v5
+      with:
+        path: |
+          ~/go/pkg/mod
+          ~/.cache/go-build
+          ${{ inputs.extra-paths }}
+        key: go-${{ runner.os }}-${{ github.job }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+        restore-keys: |
+          go-${{ runner.os }}-${{ github.job }}-${{ steps.go.outputs.go-version }}-
+    - if: github.ref != 'refs/heads/main'
+      uses: actions/cache/restore@v5
       with:
         path: |
           ~/go/pkg/mod
