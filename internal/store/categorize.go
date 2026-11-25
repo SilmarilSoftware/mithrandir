@@ -102,9 +102,11 @@ func (t *Tenant) CategorizeProgress(ctx context.Context, libraryID string) (judg
 
 // StageCategorizeRun turns the job's kept results into one auto proposal run
 // of collection proposals, in judging order, and deletes the library's
-// results, all in one transaction. With nothing kept it creates no run and
-// returns a zero ProposalRun.
-func (t *Tenant) StageCategorizeRun(ctx context.Context, libraryID, jobID string) (ProposalRun, int, error) {
+// results, all in one transaction. check sees each kept result first: it
+// returns the result to stage, possibly with fewer items, or false to leave
+// it out. With nothing staged it creates no run and returns a zero
+// ProposalRun.
+func (t *Tenant) StageCategorizeRun(ctx context.Context, libraryID, jobID string, check func(CategorizeResult) (CategorizeResult, bool)) (ProposalRun, int, error) {
 	var runID string
 	staged := 0
 	err := t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
@@ -115,6 +117,10 @@ func (t *Tenant) StageCategorizeRun(ctx context.Context, libraryID, jobID string
 		now := t.s.nowMillis()
 		for _, r := range results {
 			if r.Outcome != CategorizeKept || r.LibraryID != libraryID {
+				continue
+			}
+			r, ok := check(r)
+			if !ok {
 				continue
 			}
 			if runID == "" {

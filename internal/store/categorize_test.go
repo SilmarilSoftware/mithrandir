@@ -50,7 +50,8 @@ func TestCategorizeResultsStageOneRun(t *testing.T) {
 		t.Errorf("another user sees %d results", len(got))
 	}
 
-	run, staged, err := tn.StageCategorizeRun(ctx, lib.ID, "job-2")
+	all := func(r CategorizeResult) (CategorizeResult, bool) { return r, true }
+	run, staged, err := tn.StageCategorizeRun(ctx, lib.ID, "job-2", all)
 	if err != nil || staged != 2 || run.Source != "auto" || run.LibraryID != lib.ID {
 		t.Fatalf("StageCategorizeRun = %+v, %d, %v", run, staged, err)
 	}
@@ -83,7 +84,7 @@ func TestCategorizeResultsStageOneRun(t *testing.T) {
 	if err := save(tn, CategorizeResult{JobID: "job-3", GroupKey: "g", Outcome: CategorizeSkipped}); err != nil {
 		t.Fatal(err)
 	}
-	if run, staged, err := tn.StageCategorizeRun(ctx, lib.ID, "job-3"); err != nil || staged != 0 || run.ID != "" {
+	if run, staged, err := tn.StageCategorizeRun(ctx, lib.ID, "job-3", all); err != nil || staged != 0 || run.ID != "" {
 		t.Errorf("StageCategorizeRun with nothing kept = %+v, %d, %v", run, staged, err)
 	}
 	if runs, _ := tn.ProposalRuns(ctx, lib.ID); len(runs) != 1 {

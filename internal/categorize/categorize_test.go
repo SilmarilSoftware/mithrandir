@@ -216,9 +216,6 @@ func (e *env) staged(t *testing.T) []string {
 	}
 	var out []string
 	for _, r := range runs {
-		if r.Source != "auto" {
-			t.Errorf("run source = %s", r.Source)
-		}
 		ps, err := e.tn.Proposals(ctx, r.ID)
 		if err != nil {
 			t.Fatal(err)
@@ -401,6 +398,27 @@ func TestFailedRunStagesNothingAndARerunContinues(t *testing.T) {
 		t.Errorf("saved results = %d judged, %d kept; want 3 and 2", judged, kept)
 	}
 
+	// Meanwhile the user makes their own Harbor Watch proposal, so the saved
+	// Harbor Watch result no longer applies.
+	mine, err := e.tn.CreateProposalRun(ctx, lib.ID, "chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := e.tn.CategorizeResults(ctx, runs[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range saved {
+		if r.GroupKey != "series:harbor watch" {
+			continue
+		}
+		if _, err := e.tn.CreateProposal(ctx, store.NewProposal{
+			RunID: mine.ID, Type: "series", Title: "My Harbor Watch", Target: "collection", ItemIDs: r.ItemIDs,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	// Run categorization again: it continues from the saved results.
 	e.fail = nil
 	run, started, err := e.svc.Start(ctx, e.tn, lib.ID)
@@ -408,14 +426,14 @@ func TestFailedRunStagesNothingAndARerunContinues(t *testing.T) {
 		t.Fatalf("Start = %v, %v", started, err)
 	}
 	e.drain(t)
-	if run, _ = e.tn.JobRun(ctx, run.ID); run.Status != store.JobSucceeded || run.ProgressDone != 7 {
-		t.Errorf("rerun = %+v", run)
+	if run, _ = e.tn.JobRun(ctx, run.ID); run.Status != store.JobSucceeded || run.ProgressDone != 6 || run.ProgressTotal != 6 {
+		t.Errorf("rerun = %+v, want 6 of 6 groups judged", run)
 	}
 	want := []string{
 		"Dev Sample [director] Crossing, Glimmerfall",
 		"Glimmerfall [universe] Glimmerfall, Return to Glimmerfall",
-		"Harbor Watch [series] Harbor Watch, Harbor Watch 2, Harbor Watch III, Harbor Watch: The Reckoning",
 		"Moon Lantern [plex_collection] The Moon Lantern, The Moon Lantern Part II, The Moon Lantern Part III",
+		"My Harbor Watch [series] Harbor Watch, Harbor Watch 2, Harbor Watch III, Harbor Watch: The Reckoning",
 	}
 	if got := e.staged(t); !slices.Equal(got, want) {
 		t.Errorf("staged:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -424,6 +442,27 @@ func TestFailedRunStagesNothingAndARerunContinues(t *testing.T) {
 		t.Error(err)
 	}
 	e.checkRequests(t)
+}
+
+func TestCurrentStagesOnlyResultsThatStillApply(t *testing.T) {
+	check := current([]candidates.Group{{Key: "series:a", Items: []string{"1", "2", "3"}}})
+	tests := []struct {
+		name string
+		in   store.CategorizeResult
+		want []string
+		ok   bool
+	}{
+		{"still a candidate", store.CategorizeResult{GroupKey: "series:a", ItemIDs: []string{"3", "1"}}, []string{"3", "1"}, true},
+		{"group gone", store.CategorizeResult{GroupKey: "series:b", ItemIDs: []string{"1", "2"}}, nil, false},
+		{"an item gone", store.CategorizeResult{GroupKey: "series:a", ItemIDs: []string{"1", "9", "2"}}, []string{"1", "2"}, true},
+		{"too few left", store.CategorizeResult{GroupKey: "series:a", ItemIDs: []string{"1", "9"}}, nil, false},
+	}
+	for _, tt := range tests {
+		got, ok := check(tt.in)
+		if ok != tt.ok || (ok && !slices.Equal(got.ItemIDs, tt.want)) {
+			t.Errorf("%s: current = %v, %v; want %v, %v", tt.name, got.ItemIDs, ok, tt.want, tt.ok)
+		}
+	}
 }
 
 func TestOnlyAnOwnerWithACategorizeModelIsCategorized(t *testing.T) {

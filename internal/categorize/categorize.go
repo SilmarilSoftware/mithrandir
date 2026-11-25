@@ -215,8 +215,38 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 			return err
 		}
 	}
-	_, _, err = tn.StageCategorizeRun(ctx, libraryID, j.ID)
+	_, _, err = tn.StageCategorizeRun(ctx, libraryID, j.ID, current(groups))
 	return err
+}
+
+// current checks a kept result against the groups found in this run before
+// it is staged. A result saved by an earlier, failed run may be stale: its
+// group may now match a proposal, or a sync may have removed some of its
+// items. Only a result whose group is still a candidate is staged, with the
+// items that are still in that group, and only if at least MinItems remain.
+func current(groups []candidates.Group) func(store.CategorizeResult) (store.CategorizeResult, bool) {
+	members := make(map[string]map[string]bool, len(groups))
+	for _, g := range groups {
+		in := make(map[string]bool, len(g.Items))
+		for _, id := range g.Items {
+			in[id] = true
+		}
+		members[g.Key] = in
+	}
+	return func(r store.CategorizeResult) (store.CategorizeResult, bool) {
+		in, ok := members[r.GroupKey]
+		if !ok {
+			return r, false
+		}
+		var items []string
+		for _, id := range r.ItemIDs {
+			if in[id] {
+				items = append(items, id)
+			}
+		}
+		r.ItemIDs = items
+		return r, len(items) >= candidates.MinItems
+	}
 }
 
 func (s *Service) model(ctx context.Context) (ai.Model, error) {
