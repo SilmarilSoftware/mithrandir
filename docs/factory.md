@@ -9,6 +9,7 @@ copy agents follow.
 
 | Stage | Starts when | Who | Produces |
 | --- | --- | --- | --- |
+| 0. Backlog | Anyone has an idea that is not planned yet | Whoever has it; Claude files it | An issue labelled `backlog`, with no milestone (see Backlog) |
 | 1. Spec | Mike has an idea | Mike and a Claude session | A pull request that adds `docs/specs/NNNN-feature.md` or edits `docs/spec.md` |
 | 2. Tickets | The spec pull request merges | Claude, with the `draft-issues` skill | Issues labelled `draft`, in a milestone, with `Blocked by #N` |
 | 3. Queue | Mike reads the drafts | Mike | The `ready` label, plus `p1` or `p2` |
@@ -24,7 +25,8 @@ State labels drive the loop. An issue carries at most one of them.
 
 | Label | Meaning |
 | --- | --- |
-| `draft` | Written by an agent, not yet accepted by Mike |
+| `backlog` | An idea worth keeping, not planned for any milestone. Never in a milestone, never claimed |
+| `draft` | Planned for a milestone, written by an agent, not yet accepted by Mike |
 | `ready` | Queued for an agent |
 | `in-progress` | Claimed; a pull request is coming or open |
 | `needs-human` | An agent stopped and needs Mike |
@@ -34,6 +36,34 @@ Other labels: `type/feature`, `type/bug`, `type/chore`; `area/<package>`;
 
 Queue order: earliest milestone, then `p1` before `p2`, then oldest. Issues
 whose blockers are still open are skipped.
+
+## Backlog
+
+The backlog is the GitHub issues labelled `backlog`. It is the only place a
+deferred idea lives: not PR comments, chat or session notes.
+
+**Intake.** Anything worth doing later becomes a backlog issue in the same
+session that finds it:
+
+- an idea from Mike in chat;
+- something a pull request leaves out ("not in this PR", "follow-up", "later");
+  the PR body links the new issue;
+- a non-blocking `ai-review` note that the pull request does not fix;
+- a gap found while working on something else.
+
+A backlog issue is short: the goal in a sentence or two, why it matters, where
+it came from (a link), and anything already known. It gets one `type/*` and one
+`area/*` label, and no milestone or size. Search the open backlog first and add
+to an existing issue instead of filing a duplicate.
+
+**Not backlog.** A bug that blocks a milestone's sign-off goes into that
+milestone as `draft`. Work Mike asks for now goes through the normal loop.
+
+**Triage.** When a milestone closes, and before the next one is planned,
+Claude lists every backlog issue with a one-line recommendation (promote to the
+next milestone, keep, or close) and Mike decides. A promoted issue is rewritten
+to the full issue template by `draft-issues`, swaps `backlog` for `draft`, and
+joins the milestone. A closed one gets a one-line reason.
 
 ## Limits
 

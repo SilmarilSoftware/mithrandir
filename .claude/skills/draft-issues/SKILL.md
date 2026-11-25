@@ -6,7 +6,12 @@ description: Turn a merged spec or a milestone of the spec into draft GitHub iss
 # Draft issues from a spec
 
 1. Read the spec section or `docs/specs/NNNN-feature.md` you were given, and
-   the open and closed issues, so you do not duplicate work.
+   the open and closed issues, so you do not duplicate work. Include the open
+   `backlog` issues: one that fits the milestone is promoted (rewritten to the
+   template, `backlog` swapped for `draft`, put in the milestone) rather than
+   duplicated. When planning a new milestone, list the whole backlog for Mike
+   with a recommendation each (promote, keep or close); see Backlog in
+   `docs/factory.md`.
 2. Cut the work into vertical slices: each slice is user-visible behaviour
    that goes through store, API, UI and tests. Do not plan one layer at a time.
 3. Split each slice into issues one session can finish in one pull request of
