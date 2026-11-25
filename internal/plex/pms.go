@@ -38,6 +38,11 @@ type Movie struct {
 	Directors   []string
 	Genres      []string
 	Cast        []string
+	// Studio and Summary are empty when Plex has none. Labels are the
+	// movie's Plex labels.
+	Studio  string
+	Summary string
+	Labels  []string
 }
 
 // MoviePage is one page of a section's movies.
@@ -104,11 +109,14 @@ type metadataJSON struct {
 	Subtype    string                `json:"subtype"`
 	Title      string                `json:"title"`
 	Year       int                   `json:"year"`
+	Studio     string                `json:"studio"`
+	Summary    string                `json:"summary"`
 	ChildCount int                   `json:"childCount"`
 	Guids      []struct{ ID string } `json:"Guid"`
 	Director   []tagJSON             `json:"Director"`
 	Genre      []tagJSON             `json:"Genre"`
 	Role       []tagJSON             `json:"Role"`
+	Label      []tagJSON             `json:"Label"`
 }
 
 func tags(in []tagJSON) []string {
@@ -127,6 +135,7 @@ func (m metadataJSON) movie() Movie {
 	return Movie{
 		RatingKey: m.RatingKey, GUID: m.GUID, Title: m.Title, Year: m.Year,
 		ExternalIDs: ids, Directors: tags(m.Director), Genres: tags(m.Genre), Cast: tags(m.Role),
+		Studio: m.Studio, Summary: m.Summary, Labels: tags(m.Label),
 	}
 }
 
@@ -184,7 +193,7 @@ func (c *PMSClient) Sections(ctx context.Context) ([]Section, error) {
 }
 
 // Movies returns up to size movies of a section from offset start, with
-// external IDs, cast and crew in the page.
+// external IDs, cast and crew, studio, labels and summary in the page.
 func (c *PMSClient) Movies(ctx context.Context, sectionKey string, start, size int) (MoviePage, error) {
 	if start < 0 || size <= 0 {
 		return MoviePage{}, fmt.Errorf("plex movies: bad page start %d size %d", start, size)

@@ -20,8 +20,46 @@ type Library struct {
 type CatalogItem struct {
 	RatingKey, MediaType, PlexGUID, Title string
 	Year                                  int
+	// Studio and Summary are empty when Plex has none.
+	Studio, Summary string
 	// GUIDs are external IDs such as "imdb://tt0013442".
 	GUIDs, Directors, Genres, Cast []string
+	// Labels are the item's Plex labels.
+	Labels []string
+}
+
+// Facet kinds stored in library_item_facets.
+const (
+	facetDirector = "director"
+	facetGenre    = "genre"
+	facetActor    = "actor"
+	facetStudio   = "studio"
+	facetLabel    = "label"
+)
+
+// facets returns the item's facet values by kind. The studio is a facet
+// with at most one value.
+func (it CatalogItem) facets() map[string][]string {
+	return map[string][]string{
+		facetDirector: it.Directors, facetGenre: it.Genres, facetActor: it.Cast,
+		facetStudio: {it.Studio}, facetLabel: it.Labels,
+	}
+}
+
+// addFacet appends one stored facet value to the item.
+func (it *CatalogItem) addFacet(kind, value string) {
+	switch kind {
+	case facetDirector:
+		it.Directors = append(it.Directors, value)
+	case facetGenre:
+		it.Genres = append(it.Genres, value)
+	case facetActor:
+		it.Cast = append(it.Cast, value)
+	case facetStudio:
+		it.Studio = value
+	case facetLabel:
+		it.Labels = append(it.Labels, value)
+	}
 }
 
 // LibraryItem is a stored item. DeletedAt is set once a finished sync no
@@ -84,7 +122,7 @@ func (t *Tenant) SaveLibraryItems(ctx context.Context, libraryID, syncID string,
 		for _, it := range items {
 			id, err := q.UpsertLibraryItem(ctx, db.UpsertLibraryItemParams{
 				ID: t.s.newID(), RatingKey: it.RatingKey, MediaType: it.MediaType, PlexGuid: it.PlexGUID,
-				Title: it.Title, Year: int64(it.Year), SyncID: syncID, Now: t.s.nowMillis(),
+				Title: it.Title, Year: int64(it.Year), Summary: it.Summary, SyncID: syncID, Now: t.s.nowMillis(),
 				LibraryID: libraryID, UserID: t.userID,
 			})
 			if err != nil {
@@ -102,7 +140,7 @@ func (t *Tenant) replaceItemDetails(ctx context.Context, q *db.Queries, itemID s
 	if err := q.DeleteItemFacets(ctx, db.DeleteItemFacetsParams{ItemID: itemID, UserID: t.userID}); err != nil {
 		return fmt.Errorf("clear item facets: %w", err)
 	}
-	for kind, values := range map[string][]string{"director": it.Directors, "genre": it.Genres, "actor": it.Cast} {
+	for kind, values := range it.facets() {
 		for i, v := range values {
 			if v == "" {
 				continue
@@ -207,15 +245,7 @@ func (t *Tenant) LibraryItems(ctx context.Context, libraryID string) ([]LibraryI
 		byID[out[i].ID] = &out[i]
 	}
 	for _, f := range facets {
-		it := byID[f.ItemID]
-		switch f.Kind {
-		case "director":
-			it.Directors = append(it.Directors, f.Value)
-		case "genre":
-			it.Genres = append(it.Genres, f.Value)
-		case "actor":
-			it.Cast = append(it.Cast, f.Value)
-		}
+		byID[f.ItemID].addFacet(f.Kind, f.Value)
 	}
 	for _, g := range guids {
 		byID[g.ItemID].GUIDs = append(byID[g.ItemID].GUIDs, g.Guid)

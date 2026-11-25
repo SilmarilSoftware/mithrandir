@@ -25,16 +25,20 @@ type metadataJSON struct {
 	Type      string `json:"type"`
 	Title     string `json:"title"`
 	Year      int    `json:"year,omitempty"`
+	Studio    string `json:"studio,omitempty"`
+	Summary   string `json:"summary,omitempty"`
 	Guids     []guid `json:"Guid,omitempty"`
 	Director  []tag  `json:"Director,omitempty"`
 	Genre     []tag  `json:"Genre,omitempty"`
 	Role      []tag  `json:"Role,omitempty"`
+	Label     []tag  `json:"Label,omitempty"`
 }
 
 func movieJSON(m Movie, withGUIDs bool) metadataJSON {
 	out := metadataJSON{
 		RatingKey: m.RatingKey, Key: "/library/metadata/" + m.RatingKey,
 		GUID: m.GUID, Type: "movie", Title: m.Title, Year: m.Year,
+		Studio: m.Studio, Summary: m.Summary,
 	}
 	if m.Director != "" {
 		out.Director = []tag{{m.Director}}
@@ -44,6 +48,9 @@ func movieJSON(m Movie, withGUIDs bool) metadataJSON {
 	}
 	for _, c := range m.Cast {
 		out.Role = append(out.Role, tag{c})
+	}
+	for _, l := range m.Labels {
+		out.Label = append(out.Label, tag{l})
 	}
 	if withGUIDs {
 		for _, g := range m.GUIDs {

@@ -83,6 +83,10 @@
 		title="Models per role"
 		description="Chat talks with you, Categorize builds proposals in bulk, Embed indexes your library."
 	>
+		<p class="text-sm text-muted-fg">
+			Categorize works with models that have a 4k-token context window, and judges better with about
+			6k to 8k.
+		</p>
 		{#each settings.roles as role (role.role)}
 			<RolePicker {settings} {role} />
 		{/each}

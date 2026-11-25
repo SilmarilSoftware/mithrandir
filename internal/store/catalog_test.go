@@ -148,3 +148,58 @@ func TestEnqueueJobOnce(t *testing.T) {
 		t.Errorf("EnqueueJobOnce after finish = %s, %v, %v, want a new run", next.ID, created, err)
 	}
 }
+
+func TestCatalogKeepsStudioLabelsAndSummary(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, a := mustUser(t, s, "plex-a", RoleAdmin)
+	_, b := mustUser(t, s, "plex-b", RoleMember)
+	lib, err := a.SaveLibrary(ctx, mustConnection(t, a, "conn-a").ID, "1", "Movies", "movie")
+	if err != nil {
+		t.Fatal(err)
+	}
+	alpha := CatalogItem{RatingKey: "10", MediaType: "movie", Title: "Alpha", Studio: "Harbor Pictures",
+		Labels: []string{"Favorites", "Restored"}, Summary: "A harbor at night.", Genres: []string{"Drama"}}
+	beta := CatalogItem{RatingKey: "11", MediaType: "movie", Title: "Beta"}
+	if err := a.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{alpha, beta}); err != nil {
+		t.Fatal(err)
+	}
+	items, err := a.LibraryItems(ctx, lib.ID)
+	if err != nil || len(items) != 2 {
+		t.Fatalf("LibraryItems = %v, %v", items, err)
+	}
+	if got := items[0]; got.Studio != alpha.Studio || got.Summary != alpha.Summary ||
+		!slices.Equal(got.Labels, alpha.Labels) || !slices.Equal(got.Genres, alpha.Genres) {
+		t.Errorf("Alpha = %+v", got)
+	}
+	if got := items[1]; got.Studio != "" || got.Summary != "" || got.Labels != nil {
+		t.Errorf("Beta = %+v, want no studio, labels or summary", got)
+	}
+	detail, err := a.Item(ctx, lib.ID, items[0].ID)
+	if err != nil || detail.Studio != alpha.Studio || detail.Summary != alpha.Summary || !slices.Equal(detail.Labels, alpha.Labels) {
+		t.Errorf("Item = %+v, %v", detail, err)
+	}
+
+	// A re-sync changes the studio and summary, drops a label and gives
+	// Beta a studio.
+	alpha.Studio, alpha.Summary, alpha.Labels = "Northlight Films", "", []string{"Restored"}
+	beta.Studio = "Stubworks"
+	if err := a.SaveLibraryItems(ctx, lib.ID, "sync-2", []CatalogItem{alpha, beta}); err != nil {
+		t.Fatal(err)
+	}
+	items, _ = a.LibraryItems(ctx, lib.ID)
+	if got := items[0]; got.Studio != "Northlight Films" || got.Summary != "" || !slices.Equal(got.Labels, []string{"Restored"}) {
+		t.Errorf("Alpha after re-sync = %+v", got)
+	}
+	if items[1].Studio != "Stubworks" {
+		t.Errorf("Beta after re-sync = %+v, want studio Stubworks", items[1])
+	}
+
+	// Another user sees none of it.
+	if got, _ := b.LibraryItems(ctx, lib.ID); len(got) != 0 {
+		t.Errorf("other user's LibraryItems = %v, want none", got)
+	}
+	if _, err := b.Item(ctx, lib.ID, items[0].ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("other user's Item = %v, want ErrNotFound", err)
+	}
+}

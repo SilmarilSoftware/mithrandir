@@ -86,14 +86,7 @@ func (t *Tenant) Item(ctx context.Context, libraryID, id string) (ItemDetail, er
 		return ItemDetail{}, fmt.Errorf("list item facets: %w", err)
 	}
 	for _, f := range facets {
-		switch f.Kind {
-		case "director":
-			d.Directors = append(d.Directors, f.Value)
-		case "genre":
-			d.Genres = append(d.Genres, f.Value)
-		case "actor":
-			d.Cast = append(d.Cast, f.Value)
-		}
+		d.addFacet(f.Kind, f.Value)
 	}
 	if d.GUIDs, err = t.s.q.ListItemGUIDs(ctx, db.ListItemGUIDsParams{ItemID: id, UserID: t.userID}); err != nil {
 		return ItemDetail{}, fmt.Errorf("list item guids: %w", err)
@@ -107,6 +100,7 @@ func (t *Tenant) Item(ctx context.Context, libraryID, id string) (ItemDetail, er
 func itemFromRow(r db.LibraryItem) LibraryItem {
 	it := LibraryItem{ID: r.ID, LibraryID: r.LibraryID, CatalogItem: CatalogItem{
 		RatingKey: r.RatingKey, MediaType: r.MediaType, PlexGUID: r.PlexGuid, Title: r.Title, Year: int(r.Year),
+		Summary: r.Summary,
 	}}
 	if r.DeletedAt.Valid {
 		it.DeletedAt = fromMillis(r.DeletedAt.Int64)
