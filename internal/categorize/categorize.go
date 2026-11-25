@@ -313,7 +313,7 @@ func libraryInput(ctx context.Context, tn *store.Tenant, libraryID string) (cand
 		return in, err
 	}
 	for _, p := range existing {
-		in.Existing = append(in.Existing, candidates.Existing{Type: proposals.Type(p.Type), Items: p.ItemIDs})
+		in.Existing = append(in.Existing, candidates.Existing{Items: p.ItemIDs})
 	}
 	return in, nil
 }

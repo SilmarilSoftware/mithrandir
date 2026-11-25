@@ -232,6 +232,17 @@
             "Science Fiction",
             "Horror"
           ]
+        },
+        {
+          "ratingKey": "120",
+          "guid": "plex://movie/fake-120",
+          "title": "The Circus",
+          "year": 1928,
+          "director": "Charlie Chaplin",
+          "genres": [
+            "Comedy",
+            "Romance"
+          ]
         }
       ]
     }

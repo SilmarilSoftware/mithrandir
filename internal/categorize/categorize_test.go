@@ -296,46 +296,44 @@ func (e *env) checkRequests(t *testing.T) {
 }
 
 const (
-	moon    = "Plex collection 'Moon Lantern Saga'"
 	harbor  = "title root 'harbor watch'"
-	cross   = "title root 'crossing'"
+	glimmer = "title root 'glimmerfall'"
 	dev     = "directed by Dev Sample"
 	eli     = "directed by Eli Double"
-	ivo     = "feature Ivo Support"
-	glimmer = "'glimmerfall' in the title"
+	tide    = "from the studio Tidewater Films"
+	rewatch = "Plex label 'Rewatch'"
 	dropped = `{"keep": false, "members": [], "title": "", "type": "series", "reason": "A coincidence."}`
 )
 
 func TestSyncCategorizesAndStagesValidAnswers(t *testing.T) {
 	e := setup(t, store.PlexRoleOwner,
-		answer(moon, `{"keep": true, "members": [1, 2, 3], "title": "The Moon Lantern Saga", "type": "plex_collection", "reason": "The three films."}`),
 		// An unknown alias, then a valid retry.
 		answer(harbor, `{"keep": true, "members": [1, 2, 5], "title": "Harbor Watch", "type": "series", "reason": "Sequels."}`),
 		answer("member 5 is not a number from the list", `{"keep": true, "members": [1, 2, 3, 4], "title": "Harbor Watch", "type": "series", "reason": "Sequels."}`),
 		// A repeat, twice: skipped.
-		answer(cross, `{"keep": true, "members": [1, 1], "title": "Crossing", "type": "series", "reason": "Same title."}`),
-		answer("member 1 is listed twice", `{"keep": true, "members": [2, 2], "title": "Crossing", "type": "series", "reason": "Same title."}`),
+		answer(glimmer, `{"keep": true, "members": [1, 1], "title": "Glimmerfall", "type": "series", "reason": "Same title."}`),
+		answer("member 1 is listed twice", `{"keep": true, "members": [2, 2], "title": "Glimmerfall", "type": "series", "reason": "Same title."}`),
 		// A bad type, then a drop.
 		answer(dev, `{"keep": true, "members": [1, 2], "title": "Dev Sample", "type": "franchise", "reason": "One director."}`),
 		answer(`type "franchise"`, dropped),
 		// Broken JSON, twice: skipped.
-		answer(eli, `Sure! These two belong together.`),
+		answer(eli, `Sure! These three belong together.`),
 		answer("not JSON in the requested format", `{"keep": true,`),
-		answer(ivo, `{"keep": true, "members": [2, 1], "title": "  Ivo Support  ", "type": "actor", "reason": "Same lead."}`),
-		answer(glimmer, dropped),
+		answer(tide, `{"keep": true, "members": [3, 1, 2], "title": "  Tidewater Films  ", "type": "studio", "reason": "One studio."}`),
+		answer(rewatch, dropped),
 		// The later sync.
-		answer(cross, dropped), answer(dev, dropped), answer(eli, dropped), answer(glimmer, dropped),
+		answer(glimmer, dropped), answer(dev, dropped), answer(eli, dropped), answer(rewatch, dropped),
 	)
 	e.sync(t)
 
+	// The Moon Lantern films are already a Plex collection: never judged.
 	runs := e.categorizeRuns(t)
-	if len(runs) != 1 || runs[0].Status != store.JobSucceeded || runs[0].ProgressDone != 7 || runs[0].ProgressTotal != 7 {
-		t.Fatalf("categorize runs = %+v, want one that judged 7 of 7 groups", runs)
+	if len(runs) != 1 || runs[0].Status != store.JobSucceeded || runs[0].ProgressDone != 6 || runs[0].ProgressTotal != 6 {
+		t.Fatalf("categorize runs = %+v, want one that judged 6 of 6 groups", runs)
 	}
 	want := []string{
 		"Harbor Watch [series] Harbor Watch, Harbor Watch 2, Harbor Watch III, Harbor Watch: The Reckoning",
-		"Ivo Support [actor] Harbor Watch, Crossing",
-		"The Moon Lantern Saga [plex_collection] The Moon Lantern, The Moon Lantern Part II, The Moon Lantern Part III",
+		"Tidewater Films [studio] Salt Road, Low Tide, Night Ferry",
 	}
 	if got := e.staged(t); !slices.Equal(got, want) {
 		t.Errorf("staged:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -349,8 +347,8 @@ func TestSyncCategorizesAndStagesValidAnswers(t *testing.T) {
 	if runs := e.categorizeRuns(t); len(runs) != 2 || runs[1].Status != store.JobSucceeded || runs[1].ProgressTotal != 4 {
 		t.Errorf("categorize runs after the second sync = %+v, want a second that judged 4 groups", runs)
 	}
-	if got := e.staged(t); len(got) != 3 {
-		t.Errorf("staged after the second sync = %v, want the same 3", got)
+	if got := e.staged(t); len(got) != 2 {
+		t.Errorf("staged after the second sync = %v, want the same 2", got)
 	}
 	if err := e.llm.AssertDone(); err != nil {
 		t.Error(err)
@@ -361,13 +359,12 @@ func TestSyncCategorizesAndStagesValidAnswers(t *testing.T) {
 func TestFailedRunStagesNothingAndARerunContinues(t *testing.T) {
 	ctx := context.Background()
 	e := setup(t, store.PlexRoleOwner,
-		answer(moon, `{"keep": true, "members": [1, 2, 3], "title": "Moon Lantern", "type": "plex_collection", "reason": "Saga."}`),
 		answer(harbor, `{"keep": true, "members": [1, 2, 3, 4], "title": "Harbor Watch", "type": "series", "reason": "Sequels."}`),
-		answer(cross, dropped),
+		answer(glimmer, `{"keep": true, "members": [1, 2], "title": "Glimmerfall", "type": "series", "reason": "One world."}`),
+		answer(dev, dropped),
 		// The rerun.
-		answer(dev, `{"keep": true, "members": [1, 2], "title": "Dev Sample", "type": "director", "reason": "One director."}`),
-		answer(eli, dropped), answer(ivo, dropped),
-		answer(glimmer, `{"keep": true, "members": [1, 2], "title": "Glimmerfall", "type": "universe", "reason": "One world."}`),
+		answer(eli, `{"keep": true, "members": [1, 2, 3], "title": "Eli Double", "type": "director", "reason": "One director."}`),
+		answer(tide, dropped), answer(rewatch, dropped),
 	)
 	// The model host goes away after three calls.
 	var failed []string
@@ -383,12 +380,12 @@ func TestFailedRunStagesNothingAndARerunContinues(t *testing.T) {
 
 	runs := e.categorizeRuns(t)
 	if len(runs) != 1 || runs[0].Status != store.JobFailed || runs[0].Attempts != 2 ||
-		!strings.Contains(runs[0].Error, "judge group director:dev sample") || !strings.Contains(runs[0].Error, "connection refused") {
+		!strings.Contains(runs[0].Error, "judge group director:eli double") || !strings.Contains(runs[0].Error, "connection refused") {
 		t.Fatalf("categorize runs = %+v, want one failed with a readable error after 2 attempts", runs)
 	}
 	// The second attempt resumed at the fourth group instead of starting over.
-	if len(failed) != 2 || !strings.Contains(failed[0], dev) || !strings.Contains(failed[1], dev) {
-		t.Errorf("failed calls = %q, want two for the Dev Sample group", failed)
+	if len(failed) != 2 || !strings.Contains(failed[0], eli) || !strings.Contains(failed[1], eli) {
+		t.Errorf("failed calls = %q, want two for the Eli Double group", failed)
 	}
 	if got := e.staged(t); len(got) != 0 {
 		t.Errorf("a failed run staged %v", got)
@@ -426,13 +423,12 @@ func TestFailedRunStagesNothingAndARerunContinues(t *testing.T) {
 		t.Fatalf("Start = %v, %v", started, err)
 	}
 	e.drain(t)
-	if run, _ = e.tn.JobRun(ctx, run.ID); run.Status != store.JobSucceeded || run.ProgressDone != 6 || run.ProgressTotal != 6 {
-		t.Errorf("rerun = %+v, want 6 of 6 groups judged", run)
+	if run, _ = e.tn.JobRun(ctx, run.ID); run.Status != store.JobSucceeded || run.ProgressDone != 5 || run.ProgressTotal != 5 {
+		t.Errorf("rerun = %+v, want 5 of 5 groups judged", run)
 	}
 	want := []string{
-		"Dev Sample [director] Crossing, Glimmerfall",
-		"Glimmerfall [universe] Glimmerfall, Return to Glimmerfall",
-		"Moon Lantern [plex_collection] The Moon Lantern, The Moon Lantern Part II, The Moon Lantern Part III",
+		"Eli Double [director] Crossing, Return to Glimmerfall, Night Ferry",
+		"Glimmerfall [series] Glimmerfall, Glimmerfall 2",
 		"My Harbor Watch [series] Harbor Watch, Harbor Watch 2, Harbor Watch III, Harbor Watch: The Reckoning",
 	}
 	if got := e.staged(t); !slices.Equal(got, want) {

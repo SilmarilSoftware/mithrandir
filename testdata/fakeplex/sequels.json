@@ -18,8 +18,12 @@
        {"ratingKey": "3021", "guid": "plex://movie/fake-3021", "title": "Return to Glimmerfall", "year": 2014, "director": "Eli Double", "genres": ["Science Fiction"], "cast": ["Mo Newcomer"]},
        {"ratingKey": "3030", "guid": "plex://movie/fake-3030", "title": "Crossing", "year": 1996, "director": "Dev Sample", "genres": ["Drama"], "cast": ["Ivo Support"]},
        {"ratingKey": "3031", "guid": "plex://movie/fake-3031", "title": "Crossing", "year": 2011, "director": "Eli Double", "genres": ["Drama"], "cast": ["Pat Lone"]},
-       {"ratingKey": "3040", "guid": "plex://movie/fake-3040", "title": "1917 Nights", "year": 2019, "genres": ["War"]},
-       {"ratingKey": "3041", "guid": "plex://movie/fake-3041", "title": "2", "year": 2020}
+       {"ratingKey": "3022", "guid": "plex://movie/fake-3022", "title": "Glimmerfall 2", "year": 2012, "director": "Dev Sample", "genres": ["Science Fiction"], "cast": ["Hana Lead"]},
+       {"ratingKey": "3040", "guid": "plex://movie/fake-3040", "title": "1917 Nights", "year": 2019, "genres": ["War"], "labels": ["Rewatch"]},
+       {"ratingKey": "3041", "guid": "plex://movie/fake-3041", "title": "2", "year": 2020, "labels": ["Rewatch"]},
+       {"ratingKey": "3050", "guid": "plex://movie/fake-3050", "title": "Low Tide", "year": 2005, "director": "Dev Sample", "genres": ["Drama"], "studio": "Tidewater Films"},
+       {"ratingKey": "3051", "guid": "plex://movie/fake-3051", "title": "Night Ferry", "year": 2016, "director": "Eli Double", "genres": ["Thriller"], "studio": "Tidewater Films"},
+       {"ratingKey": "3052", "guid": "plex://movie/fake-3052", "title": "Salt Road", "year": 2018, "genres": ["Drama"], "studio": "Tidewater Films"}
      ]
     }
   ]

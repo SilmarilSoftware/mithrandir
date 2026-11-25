@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -22,7 +23,7 @@ func fixtureLibrary(t *testing.T, name string) Library {
 	sec := fx.Sections[0]
 	var lib Library
 	for _, m := range sec.Movies {
-		it := Item{ID: m.RatingKey, Title: m.Title, Year: m.Year, Genres: m.Genres, Actors: m.Cast}
+		it := Item{ID: m.RatingKey, Title: m.Title, Year: m.Year, Genres: m.Genres, Actors: m.Cast, Studio: m.Studio, Labels: m.Labels}
 		if m.Director != "" {
 			it.Directors = []string{m.Director}
 		}
@@ -35,25 +36,24 @@ func fixtureLibrary(t *testing.T, name string) Library {
 }
 
 func TestDiscoverSequels(t *testing.T) {
-	// Groups that repeat a stronger one are gone: the Moon Lantern series
-	// and Cora Mock (the collection), Ada Fixture, Ben Stub, Kai Cameo and
-	// Action in the 1990s (Harbor Watch).
+	// The Moon Lantern films are already a Plex collection, so neither the
+	// series nor their director is proposed. The two films called Crossing
+	// are not a series, and Glimmerfall does not gather "Return to
+	// Glimmerfall", whose title starts another way.
 	got := Discover(fixtureLibrary(t, "sequels.json"))
 	want := []Group{
-		{Key: "collection:9101", Type: proposals.TypePlexCollection, Score: 1003, Items: []string{"3010", "3011", "3012"},
-			Evidence: "All 3 are in the Plex collection 'Moon Lantern Saga'"},
 		{Key: "series:harbor watch", Type: proposals.TypeSeries, Score: 904, Items: []string{"3000", "3001", "3002", "3003"},
 			Evidence: "All 4 share the title root 'harbor watch'"},
-		{Key: "series:crossing", Type: proposals.TypeSeries, Score: 802, Items: []string{"3030", "3031"},
-			Evidence: "All 2 share the title root 'crossing'"},
-		{Key: "director:dev sample", Type: proposals.TypeDirector, Score: 702, Items: []string{"3030", "3020"},
-			Evidence: "All 2 were directed by Dev Sample"},
-		{Key: "director:eli double", Type: proposals.TypeDirector, Score: 702, Items: []string{"3031", "3021"},
-			Evidence: "All 2 were directed by Eli Double"},
-		{Key: "actor:ivo support", Type: proposals.TypeActor, Score: 502, Items: []string{"3030", "3000"},
-			Evidence: "All 2 feature Ivo Support"},
-		{Key: "token:glimmerfall", Type: proposals.TypeUniverse, Score: 402, Items: []string{"3020", "3021"},
-			Evidence: "All 2 have the word 'glimmerfall' in the title"},
+		{Key: "series:glimmerfall", Type: proposals.TypeSeries, Score: 902, Items: []string{"3020", "3022"},
+			Evidence: "All 2 share the title root 'glimmerfall'"},
+		{Key: "director:dev sample", Type: proposals.TypeDirector, Score: 704, Items: []string{"3030", "3050", "3020", "3022"},
+			Evidence: "All 4 were directed by Dev Sample"},
+		{Key: "director:eli double", Type: proposals.TypeDirector, Score: 703, Items: []string{"3031", "3021", "3051"},
+			Evidence: "All 3 were directed by Eli Double"},
+		{Key: "studio:tidewater films", Type: proposals.TypeStudio, Score: 703, Items: []string{"3050", "3051", "3052"},
+			Evidence: "All 3 are from the studio Tidewater Films"},
+		{Key: "label:rewatch", Type: proposals.TypeLabel, Score: 602, Items: []string{"3040", "3041"},
+			Evidence: "All 2 have the Plex label 'Rewatch'"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("Discover:\n%s\nwant:\n%s", dump(got), dump(want))
@@ -98,60 +98,47 @@ func TestDiscoverLibraryFixture(t *testing.T) {
 				t.Errorf("%s (%d) sorted before %s (%d)", p.Key, p.Score, g.Key, g.Score)
 			}
 		}
-		for _, h := range got[:i] {
-			if n := shared(g.Items, h.Items); float64(n) > 0.8*float64(min(len(g.Items), len(h.Items))) {
-				t.Errorf("%s overlaps %s on %d items", g.Key, h.Key, n)
+		for _, c := range lib.Collections {
+			if n := shared(g.Items, c.Items); float64(n) >= 0.8*float64(max(len(g.Items), len(c.Items))) {
+				t.Errorf("%s repeats the Plex collection %s", g.Key, c.Title)
 			}
 		}
 	}
-	if got[0].Key != "collection:9001" || len(got[0].Items) != 5 {
-		t.Errorf("first group = %s %v, want the Westerns collection", got[0].Key, got[0].Items)
-	}
 }
 
-func shared(a, b []string) int {
-	n := 0
-	for _, id := range a {
-		if slices.Contains(b, id) {
-			n++
-		}
-	}
-	return n
-}
+// film makes an item whose ID is its title.
+func film(title string, year int) Item { return Item{ID: title, Title: title, Year: year} }
 
-// items makes n items for one director, with years from years in turn.
-func items(n int, years ...int) []Item {
-	out := make([]Item, n)
-	for i := range out {
-		out[i] = Item{ID: fmt.Sprintf("i%03d", i), Title: fmt.Sprintf("Title %03d", i), Year: years[i%len(years)],
-			Directors: []string{"Pat Prolific"}, Genres: []string{"Drama"}}
-	}
-	return out
-}
-
-func TestDiscoverSplitsLargeBuckets(t *testing.T) {
+func TestSeriesByTitle(t *testing.T) {
 	tests := []struct {
 		name   string
-		items  []Item
-		prefix string
-		want   map[string]int // key -> size
+		titles []string
+		want   map[string][]string // key -> titles
 	}{
-		{"small bucket stays whole", items(30, 1980, 1991), "director:", map[string]int{"director:pat prolific": 30}},
-		{"by decade, part under 2 dropped", items(33, 1980, 1981, 1990, 1991, 1980, 1981, 1990, 1991, 1980, 1981, 1990, 1991, 1980, 1981, 1990, 1991, 1980, 1981, 1990, 1991, 1980, 1981, 1990, 1991, 1980, 1981, 1990, 1991, 1980, 1981, 1990, 1991, 2005), "director:",
-			map[string]int{"director:pat prolific/1980s": 16, "director:pat prolific/1990s": 16}},
-		{"then by year", items(40, 1984, 1985), "director:", map[string]int{"director:pat prolific/1980s/1984": 20, "director:pat prolific/1980s/1985": 20}},
-		{"then in equal parts", items(65, 1984), "director:", map[string]int{
-			"director:pat prolific/1980s/1984/1": 21, "director:pat prolific/1980s/1984/2": 22, "director:pat prolific/1980s/1984/3": 22}},
-		{"genre buckets are already one decade", items(40, 1984, 1985), "genre:", map[string]int{"genre:drama/1980s/1984": 20, "genre:drama/1980s/1985": 20}},
+		{"numbers and subtitles", []string{"Alien", "Alien 3", "Alien: Resurrection", "Aliens"},
+			map[string][]string{"series:alien": {"Alien", "Alien 3", "Alien: Resurrection"}}},
+		{"a bare title gathers every title that starts with it", []string{"Batman", "Batman Returns", "Batman Begins", "The Lego Batman Movie"},
+			map[string][]string{"series:batman": {"Batman", "Batman Returns", "Batman Begins"}}},
+		{"without a bare title the second word splits", []string{"Iron Man", "Iron Man 2", "Iron Monkey", "Ice Age", "Ice Age: The Meltdown", "The Ice Road"},
+			map[string][]string{"series:iron man": {"Iron Man", "Iron Man 2"}, "series:ice age": {"Ice Age", "Ice Age: The Meltdown"}}},
+		{"common words and articles are skipped", []string{"The Lord of the Rings: The Two Towers", "Lord of the Rings", "Harry Potter and the Goblet of Fire", "Harry Potter and the Chamber of Secrets"},
+			map[string][]string{"series:lord rings": {"The Lord of the Rings: The Two Towers", "Lord of the Rings"},
+				"series:harry potter": {"Harry Potter and the Goblet of Fire", "Harry Potter and the Chamber of Secrets"}}},
+		{"a shared word later in the title is not a series", []string{"Castle in the Sky", "Howl's Moving Castle", "The Wind Rises", "Gone with the Wind"}, map[string][]string{}},
+		{"a film and its remake are not a series", []string{"Aladdin", "Aladdin"}, map[string][]string{}},
+		{"a leading numeral is a word", []string{"X-Men", "X-Men: Apocalypse", "Men in Black", "Men in Black II"},
+			map[string][]string{"series:x men": {"X-Men", "X-Men: Apocalypse"}, "series:men black": {"Men in Black", "Men in Black II"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := map[string]int{}
-			for _, b := range buckets(Library{Items: tt.items}) {
-				for _, g := range split(b) {
-					if strings.HasPrefix(g.Key, tt.prefix) {
-						got[g.Key] = len(g.Items)
-					}
+			var lib Library
+			for i, title := range tt.titles {
+				lib.Items = append(lib.Items, Item{ID: fmt.Sprintf("%s#%d", title, i), Title: title, Year: 2000 + i})
+			}
+			got := map[string][]string{}
+			for _, g := range Discover(lib) {
+				for _, id := range g.Items {
+					got[g.Key] = append(got[g.Key], strings.SplitN(id, "#", 2)[0])
 				}
 			}
 			if !reflect.DeepEqual(got, tt.want) {
@@ -161,51 +148,96 @@ func TestDiscoverSplitsLargeBuckets(t *testing.T) {
 	}
 }
 
-func TestDiscoverStudioAndLabelBuckets(t *testing.T) {
-	lib := Library{Items: []Item{
-		{ID: "a", Title: "One", Year: 1990, Studio: "Pinewood Fake", Labels: []string{"Favourites"}},
-		{ID: "b", Title: "Two", Year: 2000, Studio: "Pinewood Fake", Labels: []string{"Favourites", "Rewatch"}},
-		{ID: "c", Title: "Three", Year: 2010, Labels: []string{"Rewatch"}},
-	}}
-	var got []string
-	for _, g := range Discover(lib) {
-		got = append(got, fmt.Sprintf("%s %s %v", g.Key, g.Type, g.Items))
+// by gives n films one director, studio or label. Their titles are distinct
+// three-letter codes counted from from, so no two share a title root.
+func by(n, from int, set func(*Item)) []Item {
+	out := make([]Item, n)
+	for i := range out {
+		c := from + i
+		out[i] = film(string([]rune{rune('a' + c/676), rune('a' + c/26%26), rune('a' + c%26)}), 1990+i)
+		set(&out[i])
 	}
-	want := []string{
-		"studio:pinewood fake studio [a b]",
-		"label:rewatch label [b c]",
+	return out
+}
+
+func TestDiscoverFacetGroups(t *testing.T) {
+	director := func(name string) func(*Item) { return func(it *Item) { it.Directors = []string{name} } }
+	studio := func(name string) func(*Item) { return func(it *Item) { it.Studio = name } }
+	label := func(name string) func(*Item) { return func(it *Item) { it.Labels = []string{name} } }
+	filler := by(800, 100, func(*Item) {})
+	franchise := []Item{film("Star Quest", 1990), film("Star Quest II", 1992), film("Star Quest: Home", 1994)}
+	for i := range franchise {
+		franchise[i].Directors = []string{"One Trick"}
 	}
-	// label:favourites has the same items as the studio group and is dropped.
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %q, want %q", got, want)
+	tests := []struct {
+		name  string
+		items []Item
+		want  []string
+	}{
+		{"three films make a director group, two do not", slices.Concat(by(3, 0, director("Ann Three")), by(2, 3, director("Bo Two"))), []string{"director:ann three 3"}},
+		{"studios follow the same rule", slices.Concat(by(3, 0, studio("Pinewood Fake")), by(2, 3, studio("Tiny"))), []string{"studio:pinewood fake 3"}},
+		{"two films make a label group", by(2, 0, label("Rewatch")), []string{"label:rewatch 2"}},
+		{"a large library asks for one film in 200", slices.Concat(by(3, 0, director("Ann Three")), by(4, 3, director("Cy Four")), filler), []string{"director:cy four 4"}},
+		{"a bucket over 30 is too broad, not cut into parts", slices.Concat(by(31, 0, studio("Major")), by(30, 31, studio("Still Fits"))), []string{"studio:still fits 30"}},
+		{"a director whose films are one franchise is only the series", franchise, []string{"series:star quest 3"}},
 	}
-	lib.Items = []Item{{ID: "a", Title: "One", Year: 1990}, {ID: "b", Title: "Two", Year: 2000}}
-	if got := Discover(lib); len(got) != 0 {
-		t.Fatalf("without studio or labels got %s", dump(got))
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got []string
+			for _, g := range Discover(Library{Items: tt.items}) {
+				got = append(got, fmt.Sprintf("%s %d", g.Key, len(g.Items)))
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("got %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 
-func TestDiscoverOverlapAndExisting(t *testing.T) {
-	five := []string{"1", "2", "3", "4", "5"}
-	lib := func(existing ...Existing) Library {
-		var its []Item
-		for _, id := range five {
-			its = append(its, Item{ID: id, Title: "T" + id, Directors: []string{"Dee"}})
-		}
-		// Actor X is in four of the five films: 4 of 4 shared with the
-		// director group, so it is dropped. Actor Y shares 2 of 4.
-		for _, i := range []int{0, 1, 2, 3} {
-			its[i].Actors = []string{"X"}
-		}
-		its[3].Actors = append(its[3].Actors, "Y")
-		its = append(its, Item{ID: "6", Title: "Other", Actors: []string{"Y"}}, Item{ID: "7", Title: "Else", Actors: []string{"Y"}})
-		its[4].Actors = []string{"Y"}
-		return Library{Items: its, Existing: existing}
-	}
-	keys := func(gs []Group) []string {
+func TestDropOverlaps(t *testing.T) {
+	ids := func(from, to int) []string {
 		var out []string
-		for _, g := range gs {
-			out = append(out, g.Key)
+		for i := from; i < to; i++ {
+			out = append(out, strconv.Itoa(i))
+		}
+		return out
+	}
+	series := Group{Key: "series", Type: proposals.TypeSeries, Items: ids(0, 2)}
+	tests := []struct {
+		name   string
+		groups []Group // strongest first
+		want   []string
+	}{
+		{"a director keeps their group when two of their films are a series",
+			[]Group{series, {Key: "director", Type: proposals.TypeDirector, Items: ids(0, 10)}}, []string{"series", "director"}},
+		{"a director whose films are nearly all one series is dropped",
+			[]Group{{Key: "series", Type: proposals.TypeSeries, Items: ids(0, 6)}, {Key: "director", Type: proposals.TypeDirector, Items: ids(1, 6)}}, []string{"series"}},
+		{"a director inside a studio is a different way to browse",
+			[]Group{{Key: "studio", Type: proposals.TypeStudio, Items: ids(0, 13)}, {Key: "director", Type: proposals.TypeDirector, Items: ids(0, 9)}}, []string{"studio", "director"}},
+		{"two groups of nearly the same items keep the stronger",
+			[]Group{{Key: "studio", Type: proposals.TypeStudio, Items: ids(0, 6)}, {Key: "label", Type: proposals.TypeLabel, Items: ids(0, 5)}}, []string{"studio"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got []string
+			for _, g := range dropOverlaps(tt.groups) {
+				got = append(got, g.Key)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestDiscoverSkipsWhatTheLibraryHas(t *testing.T) {
+	park := []Item{film("Dino Park", 1993), film("Dino Park II", 1997), film("Dino Park III", 2001)}
+	world := []Item{film("Dino World", 2015), film("Dino World: Fallen", 2018), film("Dino World: Reborn", 2025)}
+	maker := by(5, 0, func(it *Item) { it.Directors = []string{"Dee"} })
+	ids := func(items ...Item) []string {
+		var out []string
+		for _, it := range items {
+			out = append(out, it.ID)
 		}
 		return out
 	}
@@ -214,14 +246,29 @@ func TestDiscoverOverlapAndExisting(t *testing.T) {
 		lib  Library
 		want []string
 	}{
-		{"weaker overlapping group dropped", lib(), []string{"director:dee", "actor:y"}},
-		{"existing of the same type skipped", lib(Existing{Type: proposals.TypeDirector, Items: five[:4]}), []string{"actor:y"}},
-		{"existing under 80% kept", lib(Existing{Type: proposals.TypeDirector, Items: five[:3]}), []string{"director:dee", "actor:y"}},
-		{"existing of another type kept", lib(Existing{Type: proposals.TypeSeries, Items: five}), []string{"director:dee", "actor:y"}},
+		{"nothing existing", Library{Items: slices.Concat(park, world, maker)}, []string{"series:dino park", "series:dino world", "director:dee"}},
+		{"a Plex collection with the same films", Library{Items: park,
+			Collections: []Collection{{Title: "Prehistoric", Items: ids(park...)}}}, nil},
+		{"a series inside a broader Plex collection", Library{Items: slices.Concat(park, world),
+			Collections: []Collection{{Title: "Monster Movies", Items: ids(slices.Concat(park, world, maker)...)}}}, nil},
+		{"a series half inside a collection named for it", Library{Items: slices.Concat(park, world),
+			Collections: []Collection{{Title: "Dino Park", Items: ids(park[0], park[1], park[2], world[0], world[1])}}}, nil},
+		{"a series half inside an unrelated collection", Library{Items: world,
+			Collections: []Collection{{Title: "Favourites", Items: ids(world[0], world[1], maker[0], maker[1], maker[2])}}}, []string{"series:dino world"}},
+		{"a director inside a broader Plex collection", Library{Items: maker,
+			Collections: []Collection{{Title: "Favourites", Items: ids(slices.Concat(maker, park)...)}}}, []string{"director:dee"}},
+		{"a proposal or output with the same films, whatever its type", Library{Items: maker,
+			Existing: []Existing{{Items: ids(maker[:4]...)}}}, nil},
+		{"a proposal with under 80% of the films", Library{Items: maker,
+			Existing: []Existing{{Items: ids(maker[:3]...)}}}, []string{"director:dee"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := keys(Discover(tt.lib)); !reflect.DeepEqual(got, tt.want) {
+			var got []string
+			for _, g := range Discover(tt.lib) {
+				got = append(got, g.Key)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("got %v, want %v", got, tt.want)
 			}
 		})
