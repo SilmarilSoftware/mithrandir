@@ -1,0 +1,451 @@
+package categorize
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/ai"
+	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
+	"github.com/SilmarilSoftware/mithrandir/internal/candidates"
+	"github.com/SilmarilSoftware/mithrandir/internal/catalog"
+	"github.com/SilmarilSoftware/mithrandir/internal/connections"
+	"github.com/SilmarilSoftware/mithrandir/internal/fakellm"
+	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
+	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
+	"github.com/SilmarilSoftware/mithrandir/internal/plex"
+	"github.com/SilmarilSoftware/mithrandir/internal/store"
+)
+
+var t0 = time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
+
+type env struct {
+	st     *store.Store
+	tn     *store.Tenant
+	conn   store.PlexConnection
+	cat    *catalog.Service
+	svc    *Service
+	runner *jobs.Runner
+	llm    *fakellm.Fake
+
+	mu sync.Mutex
+	// fail, when set, fails a model call before it reaches fakellm.
+	fail func(req ai.Request) error
+}
+
+type zeros struct{}
+
+func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }
+
+// setup connects a user to fakeplex serving the sequels fixture, points the
+// categorize role at fakellm following steps, and wires sync and
+// categorization on one runner, as the app does. A failed attempt is
+// retried once at once.
+func setup(t *testing.T, role store.PlexRole, steps ...fakellm.Step) *env {
+	t.Helper()
+	return setupRoles(t, role, map[string]string{ai.ModelRoleCategorize: "judge"}, steps...)
+}
+
+// setupRoles is setup with the model roles picked.
+func setupRoles(t *testing.T, role store.PlexRole, roles map[string]string, steps ...fakellm.Step) *env {
+	t.Helper()
+	ctx := context.Background()
+	// Each reading of the clock is a second later, so job runs sort by age.
+	var tick sync.Mutex
+	now := t0
+	clock := func() time.Time { tick.Lock(); defer tick.Unlock(); now = now.Add(time.Second); return now }
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "m.db"), store.Options{Clock: clock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	u, err := st.CreateUser(ctx, store.NewUser{PlexUUID: "plex-a", Role: store.RoleAdmin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &env{st: st}
+	if e.tn, err = st.Tenant(ctx, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	sealer, err := seal.New(make([]byte, seal.KeySize), zeros{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fx, err := fakeplex.LoadFile("../../testdata/fakeplex/sequels.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plexSrv := httptest.NewServer(fakeplex.New(fx, fakeplex.Options{}))
+	t.Cleanup(plexSrv.Close)
+	token, err := sealer.Seal([]byte(fx.Server.AccessToken), connections.ServerTokenAD("conn-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.conn, err = e.tn.SavePlexConnection(ctx, store.PlexConnection{
+		ID: "conn-1", MachineIdentifier: fx.Server.MachineIdentifier, Role: role,
+		BaseURL: plexSrv.URL, EndpointKind: store.EndpointLocal, ServerTokenSealed: token, VerifiedAt: t0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	e.llm = fakellm.New(fakellm.Script{Models: []string{"judge"}, Steps: steps})
+	llmSrv := httptest.NewServer(e.llm)
+	t.Cleanup(llmSrv.Close)
+	// No native schema output: the schema rides in the prompt, the larger case.
+	if _, err := st.BootstrapAIProvider(ctx, store.AIProvider{
+		ID: "prov-1", Type: ai.TypeOpenAICompatible, Name: "Fake", BaseURL: llmSrv.URL + "/v1",
+	}, roles); err != nil {
+		t.Fatal(err)
+	}
+	settings := &ai.Settings{Sealer: sealer, NewID: func() string { return "id" }, Usage: st, Clock: func() time.Time { return t0 }}
+
+	e.runner = jobs.New(st, jobs.Options{
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), MaxAttempts: 2,
+		Backoff: func(int) time.Duration { return 0 },
+	})
+	e.svc = &Service{Store: st, Wake: e.runner.Wake, Model: func(ctx context.Context) (ai.Model, error) {
+		m, err := settings.RoleModel(ctx, ai.ModelRoleCategorize)
+		if err != nil {
+			return nil, err
+		}
+		return flaky{Model: m, e: e}, nil
+	}}
+	e.cat = &catalog.Service{
+		Store: st, Sealer: sealer, AfterSync: e.svc.AfterSync,
+		NewPMS: func(_, token string) (plex.PMS, error) {
+			return plex.NewPMSClient(plexSrv.URL, token, plex.Identity{ClientIdentifier: "test"}, &http.Client{})
+		},
+	}
+	e.runner.Register(catalog.SyncJobType, e.cat.Sync)
+	e.runner.Register(JobType, e.svc.Run)
+	return e
+}
+
+type flaky struct {
+	ai.Model
+	e *env
+}
+
+func (m flaky) Chat(ctx context.Context, req ai.Request) (*ai.Response, error) {
+	m.e.mu.Lock()
+	fail := m.e.fail
+	m.e.mu.Unlock()
+	if fail != nil {
+		if err := fail(req); err != nil {
+			return nil, err
+		}
+	}
+	return m.Model.Chat(ctx, req)
+}
+
+// sync syncs the connection and drains the queue, which runs the
+// categorization the sync queues.
+func (e *env) sync(t *testing.T) {
+	t.Helper()
+	ctx := context.Background()
+	if _, _, err := e.cat.StartSync(ctx, e.tn, e.conn.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.drain(t)
+}
+
+func (e *env) drain(t *testing.T) {
+	t.Helper()
+	if _, err := e.runner.Drain(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (e *env) library(t *testing.T) store.Library {
+	t.Helper()
+	libs, err := e.tn.Libraries(context.Background())
+	if err != nil || len(libs) != 1 {
+		t.Fatalf("Libraries = %v, %v", libs, err)
+	}
+	return libs[0]
+}
+
+// categorizeRuns lists the categorize job runs, oldest first.
+func (e *env) categorizeRuns(t *testing.T) []store.JobRun {
+	t.Helper()
+	runs, err := e.tn.JobRuns(context.Background(), 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []store.JobRun
+	for _, r := range runs {
+		if r.Type == JobType {
+			out = append(out, r)
+		}
+	}
+	slices.Reverse(out)
+	return out
+}
+
+// staged returns the library's proposals as "title [type] item titles".
+func (e *env) staged(t *testing.T) []string {
+	t.Helper()
+	ctx := context.Background()
+	lib := e.library(t)
+	runs, err := e.tn.ProposalRuns(ctx, lib.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, err := e.tn.LibraryItems(ctx, lib.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	titles := map[string]string{}
+	for _, it := range items {
+		titles[it.ID] = it.Title
+	}
+	var out []string
+	for _, r := range runs {
+		if r.Source != "auto" {
+			t.Errorf("run source = %s", r.Source)
+		}
+		ps, err := e.tn.Proposals(ctx, r.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range ps {
+			if p.State != "staged" || p.Target != "collection" {
+				t.Errorf("proposal %s is %s %s", p.Title, p.State, p.Target)
+			}
+			names := make([]string, len(p.ItemIDs))
+			for i, id := range p.ItemIDs {
+				names[i] = titles[id]
+			}
+			out = append(out, p.Title+" ["+p.Type+"] "+strings.Join(names, ", "))
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func answer(evidence, text string) fakellm.Step {
+	return fakellm.Step{Expect: fakellm.Expect{LastUserContains: evidence}, Reply: fakellm.Reply{Text: text}}
+}
+
+var cardLine = regexp.MustCompile(`(?m)^\d+ \| (.+? \(\d{4}\))`)
+
+// checkRequests asserts that every request fakellm received fits the budget
+// for the default window and that its cards are all items of the one group
+// whose evidence it carries.
+func (e *env) checkRequests(t *testing.T) {
+	t.Helper()
+	ctx := context.Background()
+	lib := e.library(t)
+	in, err := libraryInput(ctx, e.tn, lib.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.Existing = nil // the groups as the first run saw them
+	names := map[string]string{}
+	for _, it := range in.Items {
+		names[it.ID] = it.Title + " (" + strconv.Itoa(it.Year) + ")"
+	}
+	groups := candidates.Discover(in)
+	for i, req := range e.llm.Requests() {
+		var all, user strings.Builder
+		for _, m := range req.Messages {
+			all.WriteString(m.Text + "\n")
+			if m.Role == "user" {
+				user.WriteString(m.Text)
+			}
+		}
+		var g *candidates.Group
+		for k := range groups {
+			if strings.Contains(user.String(), groups[k].Evidence+".") {
+				g = &groups[k]
+			}
+		}
+		if g == nil {
+			t.Errorf("request %d carries no group's evidence: %q", i+1, user.String())
+			continue
+		}
+		var cards strings.Builder
+		for _, m := range cardLine.FindAllStringSubmatch(user.String(), -1) {
+			cards.WriteString(m[0] + "\n")
+			found := false
+			for _, id := range g.Items {
+				found = found || names[id] == m[1]
+			}
+			if !found {
+				t.Errorf("request %d for %s shows %q, which is not in the group", i+1, g.Key, m[1])
+			}
+		}
+		b := candidates.NewBudget(0, candidates.EstimateTokens(systemPrompt+"\n"+g.Evidence+".")+answerTokens)
+		total, rest := candidates.EstimateTokens(all.String()), candidates.EstimateTokens(all.String())-candidates.EstimateTokens(cards.String())
+		if total > b.Window-b.Reserve-b.Margin || rest > b.Fixed+b.Retry {
+			t.Errorf("request %d for %s is %d tokens, %d besides its cards; budget %+v", i+1, g.Key, total, rest, b)
+		}
+	}
+}
+
+const (
+	moon    = "Plex collection 'Moon Lantern Saga'"
+	harbor  = "title root 'harbor watch'"
+	cross   = "title root 'crossing'"
+	dev     = "directed by Dev Sample"
+	eli     = "directed by Eli Double"
+	ivo     = "feature Ivo Support"
+	glimmer = "'glimmerfall' in the title"
+	dropped = `{"keep": false, "members": [], "title": "", "type": "series", "reason": "A coincidence."}`
+)
+
+func TestSyncCategorizesAndStagesValidAnswers(t *testing.T) {
+	e := setup(t, store.PlexRoleOwner,
+		answer(moon, `{"keep": true, "members": [1, 2, 3], "title": "The Moon Lantern Saga", "type": "plex_collection", "reason": "The three films."}`),
+		// An unknown alias, then a valid retry.
+		answer(harbor, `{"keep": true, "members": [1, 2, 5], "title": "Harbor Watch", "type": "series", "reason": "Sequels."}`),
+		answer("member 5 is not a number from the list", `{"keep": true, "members": [1, 2, 3, 4], "title": "Harbor Watch", "type": "series", "reason": "Sequels."}`),
+		// A repeat, twice: skipped.
+		answer(cross, `{"keep": true, "members": [1, 1], "title": "Crossing", "type": "series", "reason": "Same title."}`),
+		answer("member 1 is listed twice", `{"keep": true, "members": [2, 2], "title": "Crossing", "type": "series", "reason": "Same title."}`),
+		// A bad type, then a drop.
+		answer(dev, `{"keep": true, "members": [1, 2], "title": "Dev Sample", "type": "franchise", "reason": "One director."}`),
+		answer(`type "franchise"`, dropped),
+		// Broken JSON, twice: skipped.
+		answer(eli, `Sure! These two belong together.`),
+		answer("not JSON in the requested format", `{"keep": true,`),
+		answer(ivo, `{"keep": true, "members": [2, 1], "title": "  Ivo Support  ", "type": "actor", "reason": "Same lead."}`),
+		answer(glimmer, dropped),
+		// The later sync.
+		answer(cross, dropped), answer(dev, dropped), answer(eli, dropped), answer(glimmer, dropped),
+	)
+	e.sync(t)
+
+	runs := e.categorizeRuns(t)
+	if len(runs) != 1 || runs[0].Status != store.JobSucceeded || runs[0].ProgressDone != 7 || runs[0].ProgressTotal != 7 {
+		t.Fatalf("categorize runs = %+v, want one that judged 7 of 7 groups", runs)
+	}
+	want := []string{
+		"Harbor Watch [series] Harbor Watch, Harbor Watch 2, Harbor Watch III, Harbor Watch: The Reckoning",
+		"Ivo Support [actor] Harbor Watch, Crossing",
+		"The Moon Lantern Saga [plex_collection] The Moon Lantern, The Moon Lantern Part II, The Moon Lantern Part III",
+	}
+	if got := e.staged(t); !slices.Equal(got, want) {
+		t.Errorf("staged:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if judged, _, _ := e.tn.CategorizeProgress(context.Background(), e.library(t).ID); judged != 0 {
+		t.Errorf("%d work rows left after staging", judged)
+	}
+
+	// A later sync judges only the groups no proposal covers yet.
+	e.sync(t)
+	if runs := e.categorizeRuns(t); len(runs) != 2 || runs[1].Status != store.JobSucceeded || runs[1].ProgressTotal != 4 {
+		t.Errorf("categorize runs after the second sync = %+v, want a second that judged 4 groups", runs)
+	}
+	if got := e.staged(t); len(got) != 3 {
+		t.Errorf("staged after the second sync = %v, want the same 3", got)
+	}
+	if err := e.llm.AssertDone(); err != nil {
+		t.Error(err)
+	}
+	e.checkRequests(t)
+}
+
+func TestFailedRunStagesNothingAndARerunContinues(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, store.PlexRoleOwner,
+		answer(moon, `{"keep": true, "members": [1, 2, 3], "title": "Moon Lantern", "type": "plex_collection", "reason": "Saga."}`),
+		answer(harbor, `{"keep": true, "members": [1, 2, 3, 4], "title": "Harbor Watch", "type": "series", "reason": "Sequels."}`),
+		answer(cross, dropped),
+		// The rerun.
+		answer(dev, `{"keep": true, "members": [1, 2], "title": "Dev Sample", "type": "director", "reason": "One director."}`),
+		answer(eli, dropped), answer(ivo, dropped),
+		answer(glimmer, `{"keep": true, "members": [1, 2], "title": "Glimmerfall", "type": "universe", "reason": "One world."}`),
+	)
+	// The model host goes away after three calls.
+	var failed []string
+	calls := 0
+	e.fail = func(req ai.Request) error {
+		if calls++; calls <= 3 {
+			return nil
+		}
+		failed = append(failed, req.Messages[0].Text)
+		return errors.New("connection refused")
+	}
+	e.sync(t)
+
+	runs := e.categorizeRuns(t)
+	if len(runs) != 1 || runs[0].Status != store.JobFailed || runs[0].Attempts != 2 ||
+		!strings.Contains(runs[0].Error, "judge group director:dev sample") || !strings.Contains(runs[0].Error, "connection refused") {
+		t.Fatalf("categorize runs = %+v, want one failed with a readable error after 2 attempts", runs)
+	}
+	// The second attempt resumed at the fourth group instead of starting over.
+	if len(failed) != 2 || !strings.Contains(failed[0], dev) || !strings.Contains(failed[1], dev) {
+		t.Errorf("failed calls = %q, want two for the Dev Sample group", failed)
+	}
+	if got := e.staged(t); len(got) != 0 {
+		t.Errorf("a failed run staged %v", got)
+	}
+	lib := e.library(t)
+	if judged, kept, _ := e.tn.CategorizeProgress(ctx, lib.ID); judged != 3 || kept != 2 {
+		t.Errorf("saved results = %d judged, %d kept; want 3 and 2", judged, kept)
+	}
+
+	// Run categorization again: it continues from the saved results.
+	e.fail = nil
+	run, started, err := e.svc.Start(ctx, e.tn, lib.ID)
+	if err != nil || !started {
+		t.Fatalf("Start = %v, %v", started, err)
+	}
+	e.drain(t)
+	if run, _ = e.tn.JobRun(ctx, run.ID); run.Status != store.JobSucceeded || run.ProgressDone != 7 {
+		t.Errorf("rerun = %+v", run)
+	}
+	want := []string{
+		"Dev Sample [director] Crossing, Glimmerfall",
+		"Glimmerfall [universe] Glimmerfall, Return to Glimmerfall",
+		"Harbor Watch [series] Harbor Watch, Harbor Watch 2, Harbor Watch III, Harbor Watch: The Reckoning",
+		"Moon Lantern [plex_collection] The Moon Lantern, The Moon Lantern Part II, The Moon Lantern Part III",
+	}
+	if got := e.staged(t); !slices.Equal(got, want) {
+		t.Errorf("staged:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if err := e.llm.AssertDone(); err != nil {
+		t.Error(err)
+	}
+	e.checkRequests(t)
+}
+
+func TestOnlyAnOwnerWithACategorizeModelIsCategorized(t *testing.T) {
+	ctx := context.Background()
+	shared := setup(t, store.PlexRoleShared)
+	shared.sync(t)
+	if runs := shared.categorizeRuns(t); len(runs) != 0 {
+		t.Errorf("a shared user's sync queued %+v", runs)
+	}
+	if _, _, err := shared.svc.Start(ctx, shared.tn, shared.library(t).ID); !errors.Is(err, ErrServerOwnerRequired) {
+		t.Errorf("Start for a shared user = %v, want ErrServerOwnerRequired", err)
+	}
+
+	owner := setupRoles(t, store.PlexRoleOwner, map[string]string{ai.ModelRoleChat: "judge"})
+	owner.sync(t)
+	if runs := owner.categorizeRuns(t); len(runs) != 0 {
+		t.Errorf("a sync with no categorize model queued %+v", runs)
+	}
+	if _, _, err := owner.svc.Start(ctx, owner.tn, owner.library(t).ID); !errors.Is(err, ErrNoModel) {
+		t.Errorf("Start with no model = %v, want ErrNoModel", err)
+	}
+	if _, _, err := owner.svc.Start(ctx, owner.tn, "no-such-library"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("Start for an unknown library = %v, want ErrNotFound", err)
+	}
+}

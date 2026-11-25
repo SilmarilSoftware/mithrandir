@@ -106,6 +106,11 @@ type Embedder interface {
 	Embed(ctx context.Context, texts []string) ([][]float32, error)
 }
 
+// ErrInvalidOutput wraps the error of a structured call whose reply is not
+// JSON matching the requested type. The call reached the model, so retrying
+// it with the error in the prompt can help, unlike a transport failure.
+var ErrInvalidOutput = errors.New("ai: the reply does not match the output schema")
+
 // ErrToolsWithSchema is returned for a request that sets both Tools and
 // Output.
 var ErrToolsWithSchema = errors.New("ai: a request cannot combine tools and structured output")

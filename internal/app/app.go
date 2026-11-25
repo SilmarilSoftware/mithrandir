@@ -20,6 +20,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
 	"github.com/SilmarilSoftware/mithrandir/internal/catalog"
+	"github.com/SilmarilSoftware/mithrandir/internal/categorize"
 	"github.com/SilmarilSoftware/mithrandir/internal/config"
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
 	"github.com/SilmarilSoftware/mithrandir/internal/demo"
@@ -233,7 +234,12 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	}
 	conns := &connections.Service{TV: signIn.TV, Sealer: sealer, Clock: opts.Clock, NewID: opts.NewID, NewPMS: newPMS}
 	runner := jobs.New(st, jobs.Options{Logger: log, Events: broker})
-	cat := &catalog.Service{Store: st, Sealer: sealer, NewPMS: newPMS, Wake: runner.Wake}
+	aiSettings := &ai.Settings{Sealer: sealer, NewID: opts.NewID, Usage: st, Clock: opts.Clock, Logger: log}
+	categorizer := &categorize.Service{Store: st, Wake: runner.Wake, Model: func(ctx context.Context) (ai.Model, error) {
+		return aiSettings.RoleModel(ctx, ai.ModelRoleCategorize)
+	}}
+	runner.Register(categorize.JobType, categorizer.Run)
+	cat := &catalog.Service{Store: st, Sealer: sealer, NewPMS: newPMS, Wake: runner.Wake, AfterSync: categorizer.AfterSync}
 	runner.Register(catalog.SyncJobType, cat.Sync)
 	outs := &outputs.Service{Store: st, Sealer: sealer, Connections: conns, NewPMS: newPMS, Wake: runner.Wake}
 	runner.Register(outputs.ApplyJobType, outs.Apply)
@@ -268,7 +274,8 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		Random:       opts.Random,
 		Catalog:      cat,
 		Outputs:      outs,
-		AISettings:   &ai.Settings{Sealer: sealer, NewID: opts.NewID, Usage: st, Clock: opts.Clock, Logger: log},
+		Categorize:   categorizer,
+		AISettings:   aiSettings,
 		DemoPlexAuth: demoPlexAuth(demoFakes),
 	})
 

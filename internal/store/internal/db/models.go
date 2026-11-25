@@ -74,6 +74,20 @@ type AuthSession struct {
 	CreatedAt         int64
 }
 
+type CategorizeResult struct {
+	JobID     string
+	GroupKey  string
+	UserID    string
+	LibraryID string
+	Position  int64
+	Outcome   string
+	Type      string
+	Title     string
+	Reason    string
+	ItemIds   string
+	CreatedAt int64
+}
+
 type Goqite struct {
 	ID       string
 	Created  string

@@ -108,3 +108,13 @@ JOIN tenant_users t ON t.id = pi.user_id
 JOIN library_items i ON i.id = pi.item_id AND i.user_id = pi.user_id
 WHERE pi.proposal_id = @proposal_id AND pi.user_id = @user_id
 ORDER BY pi.position;
+
+-- name: ListLibraryProposalItems :many
+-- Every proposal of a library with its items, whatever its state.
+SELECT p.id, p.type, pi.item_id
+FROM proposals p
+JOIN tenant_users t ON t.id = p.user_id
+JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
+JOIN proposal_items pi ON pi.proposal_id = p.id AND pi.user_id = p.user_id
+WHERE r.library_id = @library_id AND p.user_id = @user_id
+ORDER BY p.id, pi.position;

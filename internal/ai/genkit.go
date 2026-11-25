@@ -10,6 +10,7 @@ import (
 
 	gai "github.com/firebase/genkit/go/ai"
 	"github.com/firebase/genkit/go/core"
+	"github.com/firebase/genkit/go/core/status"
 	"github.com/firebase/genkit/go/genkit"
 	"github.com/firebase/genkit/go/plugins/compat_oai"
 	"github.com/firebase/genkit/go/plugins/middleware"
@@ -176,6 +177,9 @@ func (m *genkitModel) Chat(ctx context.Context, req Request) (*Response, error) 
 		}))
 	}
 	resp, err := genkit.Generate(ctx, m.g, opts...)
+	if errors.Is(err, status.ErrInvalidOutput) {
+		return nil, fmt.Errorf("%w: %w", ErrInvalidOutput, err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("ai: generate: %w", err)
 	}
@@ -196,7 +200,7 @@ func (m *genkitModel) Chat(ctx context.Context, req Request) (*Response, error) 
 	}
 	if req.Output != nil {
 		if err := resp.Output(req.Output); err != nil {
-			return nil, fmt.Errorf("ai: structured output: %w", err)
+			return nil, fmt.Errorf("%w: %w", ErrInvalidOutput, err)
 		}
 	}
 	if req.OnText != nil && !streamed && out.Text != "" {

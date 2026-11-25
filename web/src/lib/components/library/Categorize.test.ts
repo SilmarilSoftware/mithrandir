@@ -1,0 +1,107 @@
+import { fireEvent, render, screen } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeEventSource } from '$lib/testing/eventsource';
+import { stubApi } from '$lib/testing/fetch';
+import Categorize from './Categorize.svelte';
+
+const path = '/api/v1/libraries/l1/categorize';
+const job = (status: string, progressDone = 0, progressTotal = 0, error?: string) => ({
+	id: 'j1',
+	type: 'proposals.categorize',
+	status,
+	attempts: 1,
+	progressDone,
+	progressTotal,
+	error
+});
+const state = (body: Record<string, unknown> = {}) => ({
+	status: 200,
+	body: { available: true, judged: 0, kept: 0, ...body }
+});
+
+beforeEach(() => vi.stubGlobal('EventSource', FakeEventSource));
+afterEach(() => vi.unstubAllGlobals());
+
+describe('Categorize', () => {
+	it('runs a categorization and follows its progress to the review queue', async () => {
+		const seen = stubApi({
+			[`GET ${path}`]: [
+				state(),
+				state({ job: job('queued') }),
+				state({ job: job('running', 3, 7), judged: 3, kept: 2 }),
+				state()
+			],
+			[`POST ${path}`]: { status: 202, body: { job: job('queued'), started: true } }
+		});
+		render(Categorize, { libraryId: 'l1' });
+		const button = await screen.findByRole('button', { name: 'Run categorization' });
+		await vi.waitFor(() => expect(button).toBeEnabled());
+
+		await fireEvent.click(button);
+		expect(await screen.findByText('Waiting to start.')).toBeInTheDocument();
+		expect(button).toBeDisabled();
+		expect(seen.filter((r) => r.method === 'POST')).toHaveLength(1);
+
+		const stream = FakeEventSource.last!;
+		stream.send('job', job('running', 3, 7));
+		expect(await screen.findByText('3 of 7 groups judged · 2 kept')).toBeInTheDocument();
+		expect(screen.getByRole('progressbar', { name: 'Categorization progress' })).toHaveAttribute(
+			'aria-valuenow',
+			'3'
+		);
+
+		stream.send('job', job('succeeded', 7, 7));
+		const link = await screen.findByRole('link', { name: 'Open the review queue' });
+		expect(link).toHaveAttribute('href', '/proposals?library=l1');
+		expect(button).toBeEnabled();
+	});
+
+	it('says why it cannot run', async () => {
+		stubApi({
+			[`GET ${path}`]: state({
+				available: false,
+				unavailable: 'only the server owner can auto-categorize its libraries'
+			})
+		});
+		render(Categorize, { libraryId: 'l1' });
+		expect(
+			await screen.findByText('only the server owner can auto-categorize its libraries')
+		).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Run categorization' })).toBeDisabled();
+	});
+
+	it('reports a failed run, and that running again continues it', async () => {
+		stubApi({
+			[`GET ${path}`]: [state({ job: job('running', 3, 7), judged: 3 }), state({ judged: 3 })]
+		});
+		render(Categorize, { libraryId: 'l1' });
+		expect(await screen.findByText(/3 of 7 groups judged/)).toBeInTheDocument();
+		FakeEventSource.last!.send('job', job('failed', 3, 7, 'judge group x: connection refused'));
+		expect(await screen.findByRole('alert')).toHaveTextContent(
+			'Categorization stopped: judge group x: connection refused. Run it again to continue where it stopped.'
+		);
+	});
+
+	it('mentions a run that stopped before this page opened', async () => {
+		stubApi({ [`GET ${path}`]: state({ judged: 4, kept: 1 }) });
+		render(Categorize, { libraryId: 'l1' });
+		expect(
+			await screen.findByText('A run stopped after 4 groups. Running again continues from there.')
+		).toBeInTheDocument();
+	});
+
+	it('shows why a run could not start', async () => {
+		stubApi({
+			[`GET ${path}`]: state(),
+			[`POST ${path}`]: {
+				status: 409,
+				body: { detail: 'no model is picked for categorization; pick one in the model settings' }
+			}
+		});
+		render(Categorize, { libraryId: 'l1' });
+		const button = await screen.findByRole('button', { name: 'Run categorization' });
+		await vi.waitFor(() => expect(button).toBeEnabled());
+		await fireEvent.click(button);
+		expect(await screen.findByRole('alert')).toHaveTextContent('pick one in the model settings');
+	});
+});

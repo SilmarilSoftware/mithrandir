@@ -15,6 +15,10 @@ type Script struct {
 	// EmbeddingDimensions is the length of each embedding vector. Zero means 8.
 	EmbeddingDimensions int    `json:"embeddingDimensions,omitempty"`
 	Steps               []Step `json:"steps"`
+	// Fallback, when set, answers every chat request after the steps are
+	// used up, whatever it asks. Demo mode uses it so background jobs end
+	// cleanly; tests leave it unset so extra requests fail.
+	Fallback *Reply `json:"fallback,omitempty"`
 }
 
 // Step is one expected chat request and its reply.
@@ -66,6 +70,9 @@ func Load(r io.Reader) (Script, error) {
 	var errs []error
 	if len(s.Models) == 0 {
 		errs = append(errs, errors.New("models must list at least one model"))
+	}
+	if fb := s.Fallback; fb != nil && (fb.Text != "") == (len(fb.ToolCalls) > 0) {
+		errs = append(errs, errors.New("fallback: reply needs exactly one of text or toolCalls"))
 	}
 	for i, st := range s.Steps {
 		hasText, hasCalls := st.Reply.Text != "", len(st.Reply.ToolCalls) > 0

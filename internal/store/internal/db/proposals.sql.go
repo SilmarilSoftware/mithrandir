@@ -215,6 +215,51 @@ func (q *Queries) ListItemIDsOfProposal(ctx context.Context, arg ListItemIDsOfPr
 	return items, nil
 }
 
+const listLibraryProposalItems = `-- name: ListLibraryProposalItems :many
+SELECT p.id, p.type, pi.item_id
+FROM proposals p
+JOIN tenant_users t ON t.id = p.user_id
+JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
+JOIN proposal_items pi ON pi.proposal_id = p.id AND pi.user_id = p.user_id
+WHERE r.library_id = ?1 AND p.user_id = ?2
+ORDER BY p.id, pi.position
+`
+
+type ListLibraryProposalItemsParams struct {
+	LibraryID string
+	UserID    string
+}
+
+type ListLibraryProposalItemsRow struct {
+	ID     string
+	Type   string
+	ItemID string
+}
+
+// Every proposal of a library with its items, whatever its state.
+func (q *Queries) ListLibraryProposalItems(ctx context.Context, arg ListLibraryProposalItemsParams) ([]ListLibraryProposalItemsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listLibraryProposalItems, arg.LibraryID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLibraryProposalItemsRow
+	for rows.Next() {
+		var i ListLibraryProposalItemsRow
+		if err := rows.Scan(&i.ID, &i.Type, &i.ItemID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLibraryProposals = `-- name: ListLibraryProposals :many
 SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count
 FROM proposals p
