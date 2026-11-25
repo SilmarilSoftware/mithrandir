@@ -9,7 +9,7 @@ copy agents follow.
 
 | Stage | Starts when | Who | Produces |
 | --- | --- | --- | --- |
-| 0. Backlog | Anyone has an idea that is not planned yet | Whoever has it; Claude files it | An issue labelled `backlog`, with no milestone (see Backlog) |
+| 0. Ideas and backlog | Anyone has an idea, or work is left for later | Whoever has it; Claude files it | An issue labelled `idea` or `backlog`, with no milestone (see Ideas and backlog) |
 | 1. Spec | Mike has an idea | Mike and a Claude session | A pull request that adds `docs/specs/NNNN-feature.md` or edits `docs/spec.md` |
 | 2. Tickets | The spec pull request merges | Claude, with the `draft-issues` skill | Issues labelled `draft`, in a milestone, with `Blocked by #N` |
 | 3. Queue | Mike reads the drafts | Mike | The `ready` label, plus `p1` or `p2` |
@@ -25,7 +25,8 @@ State labels drive the loop. An issue carries at most one of them.
 
 | Label | Meaning |
 | --- | --- |
-| `backlog` | An idea worth keeping, not planned for any milestone. Never in a milestone, never claimed |
+| `idea` | A product idea not yet decided on. A sentence is enough. Never in a milestone, never claimed |
+| `backlog` | Work we intend to do, not planned for any milestone yet. Never in a milestone, never claimed |
 | `draft` | Planned for a milestone, written by an agent, not yet accepted by Mike |
 | `ready` | Queued for an agent |
 | `in-progress` | Claimed; a pull request is coming or open |
@@ -37,33 +38,46 @@ Other labels: `type/feature`, `type/bug`, `type/chore`; `area/<package>`;
 Queue order: earliest milestone, then `p1` before `p2`, then oldest. Issues
 whose blockers are still open are skipped.
 
-## Backlog
+## Ideas and backlog
 
-The backlog is the GitHub issues labelled `backlog`. It is the only place a
-deferred idea lives: not PR comments, chat or session notes.
+Two buckets hold everything not planned for a milestone. Both are GitHub
+issues with no milestone, and agents never claim them. Nothing deferred lives
+only in PR comments, chat or session notes.
 
-**Intake.** Anything worth doing later becomes a backlog issue in the same
-session that finds it:
+| Label | Holds | Example |
+| --- | --- | --- |
+| `idea` | A "what if we..." that Mike has not decided to build. Rough is fine | Estimate the cost before a full categorization run |
+| `backlog` | Work we intend to do, scoped well enough to plan | Show real posters through an image proxy |
 
-- an idea from Mike in chat;
-- something a pull request leaves out ("not in this PR", "follow-up", "later");
-  the PR body links the new issue;
-- a non-blocking `ai-review` note that the pull request does not fix;
-- a gap found while working on something else.
+**Intake.** File it in the same session that finds it:
 
-A backlog issue is short: the goal in a sentence or two, why it matters, where
-it came from (a link), and anything already known. It gets one `type/*` and one
-`area/*` label, and no milestone or size. Search the open backlog first and add
-to an existing issue instead of filing a duplicate.
+- an idea from Mike in chat becomes an `idea`, unless he says it should be
+  done, then `backlog`;
+- something a pull request leaves out ("not in this PR", "follow-up", "later")
+  becomes `backlog`, and the PR body links it;
+- a non-blocking `ai-review` note that the pull request does not fix becomes
+  `backlog`;
+- a gap found while working on something else becomes `backlog`.
 
-**Not backlog.** A bug that blocks a milestone's sign-off goes into that
-milestone as `draft`. Work Mike asks for now goes through the normal loop.
+An `idea` can be one or two sentences plus where it came from. A `backlog`
+issue says the goal, why it matters, where it came from (a link), and anything
+already known. Both get one `type/*` and one `area/*` label, and no milestone or
+size. Search both buckets first and add to an existing issue instead of filing
+a duplicate.
+
+**Not here.** A bug that blocks a milestone's sign-off goes into that milestone
+as `draft`. Work Mike asks for now goes through the normal loop.
 
 **Triage.** When a milestone closes, and before the next one is planned,
-Claude lists every backlog issue with a one-line recommendation (promote to the
-next milestone, keep, or close) and Mike decides. A promoted issue is rewritten
-to the full issue template by `draft-issues`, swaps `backlog` for `draft`, and
-joins the milestone. A closed one gets a one-line reason.
+Claude lists every `idea` and `backlog` issue with a one-line recommendation
+and Mike decides:
+
+- an `idea` can become `backlog`, stay an idea, or be closed;
+- a `backlog` issue can join the next milestone, stay, or be closed.
+
+An issue that joins a milestone is rewritten to the full issue template by
+`draft-issues`, swaps its label for `draft`, and gets the milestone. A closed
+one gets a one-line reason.
 
 ## Limits
 

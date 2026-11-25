@@ -9,8 +9,8 @@ description: Turn a merged spec or a milestone of the spec into draft GitHub iss
    the open and closed issues, so you do not duplicate work. Include the open
    `backlog` issues: one that fits the milestone is promoted (rewritten to the
    template, `backlog` swapped for `draft`, put in the milestone) rather than
-   duplicated. When planning a new milestone, list the whole backlog for Mike
-   with a recommendation each (promote, keep or close); see Backlog in
+   duplicated. When planning a new milestone, list every `idea` and `backlog`
+   issue for Mike with a recommendation each; see Ideas and backlog in
    `docs/factory.md`.
 2. Cut the work into vertical slices: each slice is user-visible behaviour
    that goes through store, API, UI and tests. Do not plan one layer at a time.
