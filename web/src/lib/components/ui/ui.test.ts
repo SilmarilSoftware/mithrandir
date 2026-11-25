@@ -107,6 +107,13 @@ describe('Dialog', () => {
 		await fireEvent.keyDown(document.activeElement ?? dialog, { key: 'Escape' });
 		await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 	});
+
+	it('has a close button', async () => {
+		render(Dialog, { open: true, title: 'Test Claude' });
+		const dialog = await screen.findByRole('dialog', { name: 'Test Claude' });
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+		await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+	});
 });
 
 describe('toasts', () => {

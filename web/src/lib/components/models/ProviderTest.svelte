@@ -1,8 +1,7 @@
 <script lang="ts">
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
-	import Field from '$lib/components/ui/Field.svelte';
-	import Input from '$lib/components/ui/Input.svelte';
+	import ModelPicker from './ModelPicker.svelte';
 	import type { ModelSettings, Provider, TestResult } from './settings.svelte';
 
 	let { settings, provider }: { settings: ModelSettings; provider: Provider } = $props();
@@ -11,7 +10,6 @@
 	let result = $state<TestResult | null>(null);
 	let failure = $state('');
 	let running = $state(false);
-	const listId = $derived(`models-${provider.id}`);
 
 	async function run(event: SubmitEvent) {
 		event.preventDefault();
@@ -26,14 +24,12 @@
 </script>
 
 <form class="flex flex-col gap-3" onsubmit={run}>
-	<Field label="Model" hint="A tiny tool call and a JSON schema call, sent to this model.">
-		<Input bind:value={model} required list={listId} />
-	</Field>
-	{#await settings.models(provider.id) then list}
-		<datalist id={listId}>
-			{#each list.models ?? [] as m (m)}<option value={m}></option>{/each}
-		</datalist>
-	{/await}
+	<ModelPicker
+		{settings}
+		providerId={provider.id}
+		bind:value={model}
+		hint="A tiny tool call and a JSON schema call, sent to this model."
+	/>
 	<div><Button type="submit" disabled={running}>{running ? 'Testing…' : 'Run test'}</Button></div>
 </form>
 {#if failure}<p role="alert" class="text-sm text-danger">{failure}</p>{/if}

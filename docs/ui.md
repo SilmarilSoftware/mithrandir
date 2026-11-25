@@ -43,7 +43,7 @@ behaviour is hard (the dialog's focus trap and Escape handling).
 | `Card` | `title`, `description`, `footer` snippet |
 | `List`, `ListItem` | `label` (the row's accessible name), `actions` snippet |
 | `Progress` | `label`, `value`, `max` (a named progress bar) |
-| `Dialog` | bindable `open`, `title`, `description`, `footer` snippet |
+| `Dialog` | bindable `open`, `title`, `description`, `footer` snippet; closes with its X button, Escape or a click outside |
 | `Toaster`, `toast()` | `toast(message, tone)` from `toast.svelte.ts`; the app layout renders one `Toaster` |
 
 The shell lives in `web/src/lib/components/shell`: `AppShell` (navigation,

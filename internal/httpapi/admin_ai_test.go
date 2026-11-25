@@ -128,6 +128,13 @@ func TestModelProvidersAndRoles(t *testing.T) {
 	if code, _ := e.send(t, admin, "PUT", "/api/v1/admin/model-roles/embed", `{"providerId":"missing","model":"e"}`); code != http.StatusNotFound {
 		t.Errorf("set role to an unknown provider = %d, want 404", code)
 	}
+	_, claude := e.send(t, admin, "POST", base, `{"type":"anthropic","name":"Claude","apiKey":"k"}`)
+	if code, out := e.send(t, admin, "PUT", "/api/v1/admin/model-roles/embed", `{"providerId":"`+claude["id"].(string)+`","model":"claude-opus"}`); code != http.StatusUnprocessableEntity {
+		t.Errorf("set embed to Anthropic = %d %v, want 422: it has no embedding models", code, out)
+	}
+	if code, _ := e.send(t, admin, "DELETE", base+"/"+claude["id"].(string), ""); code != http.StatusNoContent {
+		t.Errorf("delete the Anthropic provider = %d, want 204", code)
+	}
 	if code, _ := e.send(t, admin, "PUT", "/api/v1/admin/model-roles/vision", `{"providerId":"`+id+`","model":"m"}`); code != http.StatusUnprocessableEntity {
 		t.Errorf("set unknown role = %d, want 422", code)
 	}

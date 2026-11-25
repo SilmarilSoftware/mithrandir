@@ -7,7 +7,13 @@
     "authHeader": "Authorization: Bearer",
     "modelList": "openai",
     "keyRequired": true,
-    "supported": true
+    "supported": true,
+    "capabilities": {
+      "tools": true,
+      "jsonSchema": true,
+      "streaming": true,
+      "contextTokens": 128000
+    }
   },
   {
     "id": "openrouter",
@@ -18,17 +24,29 @@
     "modelList": "openai",
     "keyRequired": true,
     "supported": true,
-    "note": "The model list reports tool and structured output support for each model."
+    "capabilities": {
+      "tools": true,
+      "jsonSchema": false,
+      "streaming": true,
+      "contextTokens": 0
+    },
+    "note": "The model list reports tool and structured output support and the context window for each model."
   },
   {
     "id": "anthropic",
     "name": "Anthropic",
     "type": "anthropic",
-    "baseUrl": "",
+    "baseUrl": "https://api.anthropic.com",
     "authHeader": "X-Api-Key",
     "modelList": "anthropic",
     "keyRequired": true,
-    "supported": true
+    "supported": true,
+    "capabilities": {
+      "tools": true,
+      "jsonSchema": true,
+      "streaming": true,
+      "contextTokens": 200000
+    }
   },
   {
     "id": "ollama",
@@ -39,17 +57,29 @@
     "modelList": "ollama",
     "keyRequired": false,
     "supported": true,
+    "capabilities": {
+      "tools": true,
+      "jsonSchema": false,
+      "streaming": false,
+      "contextTokens": 0
+    },
     "note": "Change the base URL to wherever Ollama listens, for example http://ollama:11434 in Docker Compose."
   },
   {
     "id": "google",
     "name": "Google Gemini",
     "type": "google",
-    "baseUrl": "",
+    "baseUrl": "https://generativelanguage.googleapis.com",
     "authHeader": "X-Goog-Api-Key",
     "modelList": "none",
     "keyRequired": true,
     "supported": false,
+    "capabilities": {
+      "tools": true,
+      "jsonSchema": true,
+      "streaming": true,
+      "contextTokens": 1000000
+    },
     "note": "Not supported yet: Gemini models arrive in a later release."
   }
 ]

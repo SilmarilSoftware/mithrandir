@@ -147,10 +147,9 @@ describe('SetupFlow', () => {
 			await fireEvent.change(form.getByLabelText('Provider'), {
 				target: { value: 'p1' }
 			});
-			await fireEvent.input(form.getByLabelText('Model'), {
+			await fireEvent.change(await form.findByRole('combobox', { name: 'Model' }), {
 				target: { value: model }
 			});
-			await fireEvent.click(form.getByRole('button', { name: 'Save' }));
 		}
 
 		expect(await screen.findByRole('heading', { name: "You're all set" })).toBeInTheDocument();

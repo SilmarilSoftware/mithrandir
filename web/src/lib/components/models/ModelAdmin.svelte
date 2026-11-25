@@ -81,7 +81,7 @@
 
 	<Card
 		title="Models per role"
-		description="Chat talks with you, Categorize builds proposals in bulk, Embed indexes your library."
+		description="Chat talks with you, Categorize builds proposals in bulk, Embed indexes your library. A pick saves at once."
 	>
 		<p class="text-sm text-muted-fg">
 			Categorize works with models that have a 4k-token context window, and judges better with about
