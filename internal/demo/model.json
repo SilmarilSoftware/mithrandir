@@ -1,5 +1,8 @@
 {
   "models": ["demo-chat", "demo-embed"],
   "embeddingDimensions": 8,
-  "steps": []
+  "steps": [],
+  "fallback": {
+    "text": "{\"keep\": false, \"members\": [], \"title\": \"\", \"type\": \"series\", \"reason\": \"The demo model judges every group and keeps none.\"}"
+  }
 }

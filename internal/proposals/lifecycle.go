@@ -104,3 +104,8 @@ const (
 	TypeLabel          Type = "label"
 	TypePlexCollection Type = "plex_collection"
 )
+
+// Types lists every proposal type.
+var Types = []Type{
+	TypeSeries, TypeUniverse, TypeActor, TypeDirector, TypeGenre, TypeDecade, TypeYear, TypeStudio, TypeLabel, TypePlexCollection,
+}

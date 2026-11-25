@@ -23,9 +23,29 @@ type Fake struct {
 	script Script
 	mux    *http.ServeMux
 
-	mu   sync.Mutex
-	next int
-	errs []error
+	mu       sync.Mutex
+	next     int
+	errs     []error
+	requests []Request
+}
+
+// Request is a chat request the fake received: its model and the text of
+// each message, system prompt included.
+type Request struct {
+	Model    string
+	Messages []RequestMessage
+}
+
+// RequestMessage is one message of a Request.
+type RequestMessage struct {
+	Role, Text string
+}
+
+// Requests returns the chat requests received so far, in order.
+func (f *Fake) Requests() []Request {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.requests)
 }
 
 // New returns a Fake that follows script.
@@ -96,15 +116,25 @@ func (f *Fake) chat(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// nextStep takes the next script step and checks req against it. When the
-// request does not match, it answers with an error and reports false.
+// nextStep records req, takes the next script step and checks req against
+// it. When the steps are used up it answers with the script's fallback, if
+// it has one. When the request does not match, it answers with an error and
+// reports false.
 func (f *Fake) nextStep(w http.ResponseWriter, req chatRequest) (int, Step, bool) {
+	rec := Request{Model: req.Model}
+	for _, m := range req.Messages {
+		rec.Messages = append(rec.Messages, RequestMessage{Role: m.Role, Text: text(m.Content)})
+	}
 	f.mu.Lock()
+	f.requests = append(f.requests, rec)
 	n := f.next
 	if n < len(f.script.Steps) {
 		f.next++
 	}
 	f.mu.Unlock()
+	if n >= len(f.script.Steps) && f.script.Fallback != nil {
+		return n, Step{Reply: *f.script.Fallback}, true
+	}
 	if n >= len(f.script.Steps) {
 		f.fail(w, http.StatusInternalServerError, fmt.Errorf("fakellm: chat request %d for model %q but no step left in the script", n+1, req.Model))
 		return n, Step{}, false
@@ -123,29 +153,33 @@ func (f *Fake) nextStep(w http.ResponseWriter, req chatRequest) (int, Step, bool
 	return n, step, true
 }
 
-// lastUser returns the text of the last user message, whether its content
-// is a string or a list of parts.
+// lastUser returns the text of the last user message.
 func lastUser(msgs []message) string {
 	for i := len(msgs) - 1; i >= 0; i-- {
-		if msgs[i].Role != "user" {
-			continue
+		if msgs[i].Role == "user" {
+			return text(msgs[i].Content)
 		}
-		var s string
-		if json.Unmarshal(msgs[i].Content, &s) == nil {
-			return s
-		}
-		var parts []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		}
-		_ = json.Unmarshal(msgs[i].Content, &parts)
-		var b strings.Builder
-		for _, p := range parts {
-			b.WriteString(p.Text)
-		}
-		return b.String()
 	}
 	return ""
+}
+
+// text returns a message's text, whether its content is a string or a list
+// of parts.
+func text(content json.RawMessage) string {
+	var s string
+	if json.Unmarshal(content, &s) == nil {
+		return s
+	}
+	var parts []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	_ = json.Unmarshal(content, &parts)
+	var b strings.Builder
+	for _, p := range parts {
+		b.WriteString(p.Text)
+	}
+	return b.String()
 }
 
 func toolCalls(reply Reply) []map[string]any {

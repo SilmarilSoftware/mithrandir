@@ -34,7 +34,7 @@ Labels used below: **Decided** means Mike made the call on 22 Nov 2026. **Verify
 
 **Two core features (Decided).** Both are first class and share one candidate engine and one staging path.
 
-1. **Auto-categorization.** After the first sync and index, a background job proposes collections for the whole library without being asked. It re-runs after later syncs and only proposes what is new or changed. Results land in the review queue.
+1. **Auto-categorization.** After the first sync, a background job proposes collections for the whole library without being asked (once the semantic index exists, after the first ready index instead). It re-runs after later syncs and only proposes what is new or changed, and a Run categorization button on the library page starts it by hand. It runs only for a server Plex reports the user as owning, with a categorize model picked. Results land in the review queue.
 2. **Conversational builder (must have).** A chat scoped to one library. The model searches, filters and inspects the catalog with server-owned tools, then drafts a collection or playlist. The UI shows the draft with a Stage button; nothing is staged by parsing the user's words.
 
 **Role-based outputs (Decided).** Every proposal has a target: a **collection** (owner only, library-wide, visible to everyone with access to that library) or a **playlist** (personal, private to that user unless they share it in Plex). The target is set by the user's role on that server. Verify: the permission facts behind this come from Plex forum answers; confirm them against the official PMS API docs and a test shared account.
@@ -123,6 +123,7 @@ Requests flow HTTP handler → domain core → store or outside adapter. Slow wo
 | `index` | Documents, embeddings, atomic publish |
 | `candidates` | The one candidate engine: heuristics plus model validation, used by both features |
 | `proposals` | Proposal model, review, targets (collection or playlist), staging |
+| `categorize` | The `proposals.categorize` job: one model call per candidate group, validation and retry, the work table, staging the `auto` run |
 | `chat` | Agent loop, tool registry, budgets |
 | `outputs` | Apply, update, re-sync, delete and adopt for collections and playlists; the claim-then-apply state machine |
 | `ai` | Mithrandir's provider interface and its Genkit implementation; provider settings |
@@ -157,7 +158,7 @@ All state stays in one SQLite file. The POC's 25-table schema is the starting po
 | Catalog | `libraries`, `library_items`, `library_item_facets`, `library_item_guids`, `plex_collections`, `plex_collection_items` | Add media type and the item summary; facets are director, genre, actor, studio and Plex label; drop the unused per-item `raw_metadata` JSON |
 | Playlists | `plex_playlists`, `plex_playlist_items` | New: mirror of each user's own playlists, for adoption and re-sync |
 | Search | `library_item_embeddings`, `library_embedding_indexes` | Kept: model fingerprint, content hash, atomic `ready` publish |
-| Proposals | `proposal_runs`, `proposals`, `proposal_items`, `proposal_apply_results` | Renamed from `collection_*`; runs belong to one library and record their source (`auto` or `chat`); proposals record their target (`collection` or `playlist`); items must come from the run's library |
+| Proposals | `proposal_runs`, `proposals`, `proposal_items`, `proposal_apply_results`, `categorize_results` | Renamed from `collection_*`; runs belong to one library and record their source (`auto` or `chat`); proposals record their target (`collection` or `playlist`); items must come from the run's library. New: `categorize_results` is auto-categorization's work table, one row per judged group, cleared when the run stages |
 | Chat | `chat_conversations`, `chat_messages`, `chat_proposals` | Messages store native tool calls and results |
 | Outputs | `managed_outputs` | Replaces `managed_collections`: kind (`collection` or `playlist`), owning user, library, Plex rating key, last proposal, last sync |
 | AI settings | `ai_providers`, `ai_role_models`, `ai_usage` | New: provider type, base URL, sealed API key, capability flags; model per role; tokens and latency per call |
@@ -287,13 +288,15 @@ No slow work runs on the request path. In the POC, generation and chat held an H
 | --- | --- |
 | `plex.sync` | Connect, the manual Sync button, and the schedule |
 | `index.library` | A successful sync |
-| `proposals.categorize` | The first ready index, later syncs, or a manual run |
+| `proposals.categorize` | Each successful sync of a server the user owns, while a categorize model is picked (the first ready index once the semantic index exists), or the Run button |
 | `chat.turn` | A chat message |
 | `output.apply` | Apply on an approved proposal |
 | `output.update`, `output.resync`, `output.delete` | Actions on a managed collection or playlist |
 | `output.reconcile` | A proposal left `apply_uncertain` |
 
 A `plex.sync` job reads every movie section of one connection, page by page with GUIDs, cast and crew, studio, labels and summary in the page, then records the section's existing collections. Items it no longer sees are soft-deleted only after every page has been read, so a failed sync leaves the catalog as it was. A section whose listing ends before the total Plex reported fails the sync instead of being finished, so a broken read never soft-deletes movies that are still there. `POST /api/v1/connections/{id}/sync` queues one; while a sync of that connection is queued or running it returns that job with `started: false` instead of queueing another.
+
+A `proposals.categorize` job judges one library (details in `docs/specs/agent-context.md`). It saves each judged group to `categorize_results` as the answer arrives, keyed by job run and group key; a recovered job skips the groups it saved, and a new run of the library first takes over the rows a failed run left, so it continues where that one stopped. Progress is groups judged out of groups found. A call that still fails after the provider's retries fails the attempt, and the job runner's retries and final failure apply; nothing is staged until the last group is judged. `GET /api/v1/libraries/{id}/categorize` says whether the user can run one (server owner, categorize model picked; otherwise a readable reason), the queued or running job, and how many groups are judged and kept; `POST` queues one (409 with the reason when the user cannot) and, like sync, returns the active job with `started: false` instead of queueing another.
 
 Jobs run on goqite (visibility timeouts, retries, priorities) and write progress to `job_runs`. One `GET /api/v1/events` Server-Sent Events stream per session pushes job progress and chat tokens, replacing 2-second polling. SSE works through reverse proxies and needs no library. Each stream opens with a `ready` event once it is subscribed, then sends a `job` event (id, type, status, attempts, progress, last error) whenever one of the user's own jobs starts, reports progress, is retried or finishes; instance jobs reach no stream. The stream keeps no history: a client that falls behind is disconnected, and after reconnecting it reloads job state from the API. Idle streams send a comment every 25 seconds so proxies keep them open.
 

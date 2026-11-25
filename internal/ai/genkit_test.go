@@ -218,6 +218,20 @@ func TestStructuredOutput(t *testing.T) {
 	}
 }
 
+func TestStructuredOutputThatDoesNotParseIsInvalidOutput(t *testing.T) {
+	for _, caps := range []ai.Capabilities{allCaps, {Tools: true}} {
+		p, _ := newProvider(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{
+			step("Name this group", fakellm.Reply{Text: "Sure! Here is a name: Silent Comedy Greats"}),
+		}})
+		_, _, err := ai.Structured[draft](context.Background(), p.Model("fake-chat", caps), ai.Request{
+			Messages: []ai.Message{{Role: ai.RoleUser, Text: "Name this group"}},
+		})
+		if !errors.Is(err, ai.ErrInvalidOutput) {
+			t.Errorf("schema enforced %v: err = %v, want ErrInvalidOutput", caps.JSONSchema, err)
+		}
+	}
+}
+
 func TestToolsAndStructuredOutputAreNotCombined(t *testing.T) {
 	p, _ := newProvider(t, fakellm.Script{Models: []string{"fake-chat"}})
 	tool := ai.NewTool("search_library", "Search", func(context.Context, searchInput) (any, error) { return nil, nil })

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -20,6 +21,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
 	"github.com/SilmarilSoftware/mithrandir/internal/catalog"
+	"github.com/SilmarilSoftware/mithrandir/internal/categorize"
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
@@ -50,16 +52,17 @@ func (c *counter) Read(p []byte) (int, error) {
 }
 
 type authEnv struct {
-	srv      *httptest.Server
-	st       *store.Store
-	sessions *auth.Sessions
-	events   *events.Broker
-	setup    *auth.Setup
-	plex     *fakeplex.Fake
-	plexURL  string
-	sealer   *seal.Sealer
-	catalog  *catalog.Service
-	outputs  *outputs.Service
+	srv        *httptest.Server
+	st         *store.Store
+	sessions   *auth.Sessions
+	events     *events.Broker
+	setup      *auth.Setup
+	plex       *fakeplex.Fake
+	plexURL    string
+	sealer     *seal.Sealer
+	catalog    *catalog.Service
+	outputs    *outputs.Service
+	categorize *categorize.Service
 	// plexTransport carries the outputs service's requests to the fake
 	// Plex; a test may wrap it to fail a request.
 	plexTransport http.RoundTripper
@@ -115,7 +118,11 @@ func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 	newPMS := func(baseURL, token string) (plex.PMS, error) {
 		return plex.NewPMSClient(baseURL, token, identity, plexSrv.Client())
 	}
-	e.catalog = &catalog.Service{Store: st, Sealer: sealer, NewPMS: newPMS}
+	// Categorization is only queued here; its job runs in its own package's tests.
+	e.categorize = &categorize.Service{Store: st, Model: func(context.Context) (ai.Model, error) {
+		return nil, errors.New("no model in API tests")
+	}}
+	e.catalog = &catalog.Service{Store: st, Sealer: sealer, NewPMS: newPMS, AfterSync: e.categorize.AfterSync}
 	e.plexTransport = plexSrv.Client().Transport
 	conns := &connections.Service{TV: tv, Sealer: sealer, Clock: e.clock, NewID: newID, NewPMS: newPMS}
 	e.outputs = &outputs.Service{
@@ -142,6 +149,7 @@ func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 		Connections: conns,
 		Catalog:     e.catalog,
 		Outputs:     e.outputs,
+		Categorize:  e.categorize,
 		AISettings:  &ai.Settings{Sealer: sealer, NewID: newID, Usage: st, Clock: e.clock},
 	})
 	huma.Register(g.admin, huma.Operation{Method: http.MethodGet, Path: "/api/v1/test/admin"},

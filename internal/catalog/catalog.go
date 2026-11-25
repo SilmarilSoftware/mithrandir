@@ -42,6 +42,9 @@ type Service struct {
 	Wake func()
 	// PageSize is the movies read per request. Zero means DefaultPageSize.
 	PageSize int
+	// AfterSync, if set, runs once every section of a connection synced,
+	// such as queueing auto-categorization. Its error fails the attempt.
+	AfterSync func(ctx context.Context, tn *store.Tenant, connectionID string) error
 }
 
 // StartSync queues a sync of one of the user's connections. If a sync of it
@@ -91,6 +94,11 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 		}
 		if err := s.syncSection(ctx, tn, pms, conn.ID, sec, j.ID, p); err != nil {
 			return fmt.Errorf("sync section %s: %w", sec.Key, err)
+		}
+	}
+	if s.AfterSync != nil {
+		if err := s.AfterSync(ctx, tn, conn.ID); err != nil {
+			return fmt.Errorf("after sync: %w", err)
 		}
 	}
 	return nil

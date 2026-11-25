@@ -107,6 +107,7 @@ func TestLoadScript(t *testing.T) {
 		{"no models", `{"steps":[]}`},
 		{"step with no reply", `{"models":["m"],"steps":[{"reply":{}}]}`},
 		{"step with text and tool calls", `{"models":["m"],"steps":[{"reply":{"text":"a","toolCalls":[{"name":"x"}]}}]}`},
+		{"empty fallback", `{"models":["m"],"steps":[],"fallback":{}}`},
 	}
 	for _, tt := range bad {
 		t.Run(tt.name, func(t *testing.T) {
@@ -148,6 +149,26 @@ func TestChatFollowsTheScript(t *testing.T) {
 
 	if err := f.AssertDone(); err != nil {
 		t.Errorf("AssertDone after the whole script: %v", err)
+	}
+	reqs := f.Requests()
+	if len(reqs) != 3 || reqs[0].Model != "fake-chat" || len(reqs[0].Messages) != 2 ||
+		reqs[0].Messages[0] != (RequestMessage{Role: "system", Text: "be brief"}) ||
+		reqs[0].Messages[1] != (RequestMessage{Role: "user", Text: "find silent comedies"}) {
+		t.Errorf("Requests = %+v", reqs)
+	}
+}
+
+func TestFallbackAnswersAfterTheSteps(t *testing.T) {
+	f, srv := start(t, Script{Models: []string{"m"}, Fallback: &Reply{Text: "no comment"}})
+	for range 2 {
+		var c completion
+		postDecode(t, srv.URL+"/v1/chat/completions", chat("m", "anything", false), &c)
+		if msg := c.Choices[0].Message; msg.Content == nil || *msg.Content != "no comment" {
+			t.Fatalf("reply = %+v", c)
+		}
+	}
+	if err := f.AssertDone(); err != nil {
+		t.Errorf("AssertDone: %v", err)
 	}
 }
 

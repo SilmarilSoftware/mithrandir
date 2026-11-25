@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import Categorize from '$lib/components/library/Categorize.svelte';
 	import ItemList from '$lib/components/library/ItemList.svelte';
 	import BackLink from '$lib/components/shell/BackLink.svelte';
 	import ErrorState from '$lib/components/shell/ErrorState.svelte';
@@ -13,5 +14,8 @@
 {#if data.failure}
 	<ErrorState message={data.failure} />
 {:else}
-	<ItemList libraryId={data.id} q={data.q} page={data.page} />
+	<div class="flex flex-col gap-6">
+		<Categorize libraryId={data.id} />
+		<ItemList libraryId={data.id} q={data.q} page={data.page} />
+	</div>
 {/if}

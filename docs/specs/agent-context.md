@@ -218,7 +218,8 @@ harder; it can be added later behind the same budget function.
   2,000-movie library can mean a few hundred groups (an estimate until #93
   runs on a real library).
 - Calls run one at a time for local providers and up to 4 at a time for cloud
-  providers.
+  providers. The first version of the job (#94) runs every call one at a time;
+  cloud concurrency is a follow-up.
 - Each call's tokens and latency go to `ai_usage`, as for every other call.
 - Later syncs only judge new or changed groups, because groups matching existing
   proposals or outputs are skipped in step 1.

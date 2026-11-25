@@ -1,0 +1,120 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import { api, problemDetail } from '$lib/api/client';
+	import type { components } from '$lib/api/schema';
+	import { subscribeJobs, type Job } from '$lib/events';
+	import ErrorState from '../shell/ErrorState.svelte';
+	import Button from '../ui/Button.svelte';
+	import Card from '../ui/Card.svelte';
+	import Progress from '../ui/Progress.svelte';
+
+	type Status = components['schemas']['CategorizeStatusOutputBody'];
+
+	let { libraryId }: { libraryId: string } = $props();
+
+	let status = $state<Status | null>(null);
+	let failure = $state('');
+	let finished = $state<Job | null>(null);
+	let starting = $state(false);
+	// The job this card last saw running, so its end is reported even when a
+	// reload already shows no job.
+	let followed = '';
+
+	// Only the newest load lands, so a slow answer never overwrites a newer one.
+	let loads = 0;
+	async function load() {
+		const n = ++loads;
+		const { data, error } = await api.GET('/api/v1/libraries/{id}/categorize', {
+			params: { path: { id: libraryId } }
+		});
+		if (n !== loads) return;
+		if (data) {
+			[status, failure] = [data, ''];
+			if (data.job) followed = data.job.id;
+		} else failure = problemDetail(error, 'Could not load auto-categorization.');
+	}
+
+	async function run() {
+		starting = true;
+		finished = null;
+		const { data, error } = await api.POST('/api/v1/libraries/{id}/categorize', {
+			params: { path: { id: libraryId } }
+		});
+		starting = false;
+		if (!data) {
+			failure = problemDetail(error, 'Could not start auto-categorization.');
+			return;
+		}
+		failure = '';
+		followed = data.job.id;
+		if (status) status = { ...status, job: data.job };
+		void load();
+	}
+
+	// Any categorize job may be this library's, such as one a sync queued, so
+	// each event reloads the counts. The job this card follows reports how it
+	// ended.
+	function onjob(job: Job) {
+		if (job.type !== 'proposals.categorize') return;
+		if (job.id === followed && (job.status === 'succeeded' || job.status === 'failed')) {
+			finished = job;
+		}
+		void load();
+	}
+
+	$effect(() => {
+		void load();
+		return subscribeJobs(onjob, () => void load());
+	});
+
+	const job = $derived(status?.job);
+	const reviewHref = $derived(`${resolve('/proposals')}?library=${encodeURIComponent(libraryId)}`);
+</script>
+
+<Card
+	title="Auto-categorize"
+	description="Mithrandir finds groups in this library, such as series, directors and actors, asks your categorize model about each one, and stages the good ones for review. Nothing changes in Plex until you approve and apply."
+>
+	{#if failure}
+		<ErrorState message={failure} onretry={() => void load()} />
+	{/if}
+
+	{#if status && !status.available}
+		<p class="text-sm text-muted-fg">{status.unavailable}</p>
+	{:else if job}
+		<div role="status" class="flex flex-col gap-2 text-sm">
+			{#if job.status === 'queued'}
+				<span>Waiting to start.</span>
+			{:else if job.progressTotal > 0}
+				<span>
+					{job.progressDone} of {job.progressTotal} groups judged · {status?.kept ?? 0} kept
+				</span>
+				<Progress
+					label="Categorization progress"
+					value={job.progressDone}
+					max={job.progressTotal}
+				/>
+			{:else}
+				<span>Finding groups…</span>
+			{/if}
+		</div>
+	{:else if finished?.status === 'succeeded'}
+		<p role="status" class="text-sm">Done. New proposals are waiting for your review.</p>
+		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- builds on a resolved path -->
+		<a href={reviewHref} class="text-sm underline">Open the review queue</a>
+	{:else if finished?.status === 'failed'}
+		<ErrorState
+			message={`Categorization stopped: ${finished.error || 'unknown error'}. Run it again to continue where it stopped.`}
+		/>
+	{:else if status && status.judged > 0}
+		<p class="text-sm text-muted-fg">
+			A run stopped after {status.judged} groups. Running again continues from there.
+		</p>
+	{/if}
+
+	{#snippet footer()}
+		<Button onclick={run} disabled={!status?.available || !!job || starting}>
+			Run categorization
+		</Button>
+	{/snippet}
+</Card>
