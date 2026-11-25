@@ -78,6 +78,21 @@ GitHub auto-merge (squash) when both of these hold:
   arm64 build runs only on main, so an arm64-only break shows up after merge,
   on main's `ci` run, not on the pull request.
 - Runs on main are never cancelled by a newer merge.
+- A pull request runs only the jobs its files need. The `changes` job feeds
+  the diff to `scripts/ci-changes.sh`, and each job runs or is skipped on
+  its answer:
+
+  | Changed | Jobs that run |
+  | --- | --- |
+  | Go code, `internal/`, `cmd/`, `testdata/`, `api/` | `lint` (Go half), `generated`, `go-test`, `security`, `provider-contract`, `image`, `e2e` |
+  | `web/` | `lint` (web half), `generated`, `image`, `e2e` |
+  | `internal/store/migrations/` | the Go jobs and `migrations` |
+  | `ci.yml`, `.github/actions/`, `Makefile`, `go.mod`, `go.sum`, `Dockerfile`, `.dockerignore`, or any file the script does not know | everything |
+  | `docs/`, Markdown, `.claude/`, other workflows, `.goreleaser.yaml`, `.railway/` | nothing but `ai-review` |
+
+  GitHub counts a job skipped this way as a passing required check. If the
+  `changes` job fails, every job runs. Pushes to `main` always run
+  everything. When a new kind of file appears, add it to the script.
 
 ## Branches and pull requests
 
