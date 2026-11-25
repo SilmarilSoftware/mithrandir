@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { setSession } from '$lib/session.svelte';
 import { stubApi } from '$lib/testing/fetch';
 import ServerList from './ServerList.svelte';
@@ -42,12 +42,14 @@ describe('ServerList', () => {
 				}
 			}
 		});
-		render(ServerList, { servers });
+		const onconnect = vi.fn();
+		render(ServerList, { servers, onconnect });
 
 		await fireEvent.click(row('Basement').getByRole('button', { name: 'Connect' }));
 
 		expect(await row('Basement').findByText('Connected')).toBeInTheDocument();
 		expect(seen[0].headers.get('X-CSRF-Token')).toBe('tok');
+		expect(onconnect).toHaveBeenCalledWith(servers[0], 'c1');
 	});
 
 	it('shows why a connect failed on that server', async () => {

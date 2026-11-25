@@ -1,0 +1,64 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import ProviderForm from '../models/ProviderForm.svelte';
+	import RolePicker from '../models/RolePicker.svelte';
+	import { typeLabel, type ModelSettings } from '../models/settings.svelte';
+	import Badge from '../ui/Badge.svelte';
+	import Button from '../ui/Button.svelte';
+	import Dialog from '../ui/Dialog.svelte';
+
+	let { settings }: { settings: ModelSettings } = $props();
+
+	let adding = $state(false);
+</script>
+
+<p class="text-sm">
+	A language model suggests collections and answers when you chat about your library. A local server
+	such as Ollama keeps everything on your network. A cloud provider (Anthropic, Google, OpenAI,
+	OpenRouter) receives your movie titles, summaries and chat text.
+</p>
+
+<div class="flex flex-col gap-2">
+	<h4 class="text-sm font-medium">1. Add where your models run</h4>
+	{#if settings.providers.length > 0}
+		<ul aria-label="Providers" class="flex flex-wrap gap-2">
+			{#each settings.providers as p (p.id)}
+				<li class="flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm">
+					{p.name}
+					<Badge>{typeLabel(p.type)}</Badge>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+	<div>
+		<Button
+			variant={settings.providers.length > 0 ? 'outline' : 'primary'}
+			size="sm"
+			onclick={() => (adding = true)}
+		>
+			{settings.providers.length > 0 ? 'Add another provider' : 'Add a provider'}
+		</Button>
+	</div>
+</div>
+
+{#if settings.providers.length > 0}
+	<div class="flex flex-col gap-3">
+		<h4 class="text-sm font-medium">2. Pick a model for each job</h4>
+		<p class="text-sm text-muted-fg">
+			Chat talks with you, Categorize builds collection ideas in bulk, and Embed indexes your
+			library for search. Embed needs an embedding model, such as nomic-embed-text on Ollama.
+		</p>
+		{#each settings.roles as role (role.role)}
+			<RolePicker {settings} {role} />
+		{/each}
+	</div>
+{/if}
+
+<p class="text-sm text-muted-fg">
+	To test a model's tool calling first, or change these later, open
+	<a href={resolve('/admin/models')} class="underline">Models</a>.
+</p>
+
+<Dialog bind:open={adding} title="Add provider">
+	<ProviderForm {settings} ondone={() => (adding = false)} />
+</Dialog>

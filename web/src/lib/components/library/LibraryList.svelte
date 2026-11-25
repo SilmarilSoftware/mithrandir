@@ -57,7 +57,8 @@
 	{#if libs.length === 0}
 		{#if active.length === 0}
 			<EmptyState title="No libraries yet">
-				<a href={resolve('/servers')} class="underline">Connect a Plex server</a> to sync its movie libraries.
+				<a href={resolve('/welcome')} class="underline">Finish setting up</a> to connect a Plex server
+				and sync its movies.
 			</EmptyState>
 		{/if}
 	{:else}

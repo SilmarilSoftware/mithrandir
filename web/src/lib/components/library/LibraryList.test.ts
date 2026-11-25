@@ -40,12 +40,12 @@ describe('LibraryList', () => {
 		expect(row.getByText(/^Synced /)).toBeInTheDocument();
 	});
 
-	it('points to the servers page when there is nothing yet', () => {
+	it('points to setup when there is nothing yet', () => {
 		stubApi({});
 		render(LibraryList, { libraries: [], syncs: [] });
-		expect(screen.getByRole('link', { name: 'Connect a Plex server' })).toHaveAttribute(
+		expect(screen.getByRole('link', { name: 'Finish setting up' })).toHaveAttribute(
 			'href',
-			'/servers'
+			'/welcome'
 		);
 	});
 

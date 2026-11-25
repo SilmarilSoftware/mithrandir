@@ -55,6 +55,13 @@ parent page), and `EmptyState`,
 name, one narrow column and a footer. The sign-in flow's own pieces live in
 `web/src/lib/components/signin`, with its wording in `copy.ts`.
 
+First-time setup (`/welcome`) lives in `web/src/lib/components/onboarding`:
+`SetupStep` is one collapsible step, and each step's content is its own
+component. Which steps exist and whether each is done is a plain function in
+`web/src/lib/onboarding/steps.ts`; the page's live state (servers, syncs,
+model settings) is the `SetupFlow` class next to it. To add a step, add it to
+`setupSteps` and give it a content component.
+
 ## Conventions
 
 - A page is a `PageHeader` plus components. No styling decisions in page

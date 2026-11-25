@@ -9,7 +9,14 @@
 
 	type Server = components['schemas']['Server'];
 
-	let { servers }: { servers: Server[] } = $props();
+	let {
+		servers,
+		onconnect
+	}: {
+		servers: Server[];
+		/** Called after a server connects, with the new connection's ID. */
+		onconnect?: (server: Server, connectionId: string) => void;
+	} = $props();
 
 	// Per-server connect state, keyed by machine identifier.
 	let connected = $state<Record<string, boolean>>({});
@@ -24,8 +31,10 @@
 			params: { path: { machineIdentifier: id } }
 		});
 		busy[id] = false;
-		if (data) connected[id] = true;
-		else failures[id] = problemDetail(error, 'Could not connect to this server.');
+		if (data) {
+			connected[id] = true;
+			onconnect?.(server, data.id);
+		} else failures[id] = problemDetail(error, 'Could not connect to this server.');
 	}
 </script>
 
