@@ -97,6 +97,22 @@ describe('Apply from the proposal page', () => {
 		expect(await screen.findByRole('link', { name: 'Open in Plex' })).toBeInTheDocument();
 	});
 
+	it('catches a job that ends before the event stream subscribes', async () => {
+		// The stream connects while the apply request is in flight, after the
+		// job already ended, so no job event ever arrives.
+		let answer: (r: Reply) => void = () => {};
+		stubApi({
+			[applyRoute]: () => new Promise<Reply>((resolve) => (answer = resolve)),
+			[getRoute]: { status: 200, body: detail({ state: 'applied', editable: false, plexUrl }) }
+		});
+		render(ProposalView, { proposal: detail({ state: 'approved' }) });
+		await confirmApply();
+		await vi.waitFor(() => expect(FakeEventSource.last).toBeDefined());
+		FakeEventSource.last!.send('ready', {});
+		answer(started);
+		expect(await screen.findByRole('link', { name: 'Open in Plex' })).toBeInTheDocument();
+	});
+
 	it('says when Plex did not confirm the write', async () => {
 		stubApi({
 			[applyRoute]: started,

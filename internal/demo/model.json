@@ -1,8 +1,21 @@
 {
   "models": ["demo-chat", "demo-embed"],
   "embeddingDimensions": 8,
-  "steps": [],
+  "steps": [
+    {
+      "expect": { "model": "demo-chat", "lastUserContains": "directed by Buster Keaton" },
+      "reply": {
+        "text": "{\"keep\": true, \"members\": [1, 2, 3], \"title\": \"Buster Keaton Comedies\", \"type\": \"director\", \"reason\": \"Keaton's own silent features, stunts and all.\"}"
+      }
+    },
+    {
+      "expect": { "model": "demo-chat", "lastUserContains": "directed by Charlie Chaplin" },
+      "reply": {
+        "text": "{\"keep\": true, \"members\": [1, 2], \"title\": \"Chaplin's Tramp\", \"type\": \"director\", \"reason\": \"Chaplin's two features with the Tramp.\"}"
+      }
+    }
+  ],
   "fallback": {
-    "text": "{\"keep\": false, \"members\": [], \"title\": \"\", \"type\": \"series\", \"reason\": \"The demo model judges every group and keeps none.\"}"
+    "text": "{\"keep\": false, \"members\": [], \"title\": \"\", \"type\": \"series\", \"reason\": \"The demo model keeps only its first two groups.\"}"
   }
 }

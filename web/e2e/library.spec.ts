@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { serverLog } from '../playwright.config';
 
-// The whole milestone in a real browser: the built binary in demo mode with
-// its in-process fake Plex. Nothing is mocked or intercepted. The tests share
+// Sign-in, sync, categorization, review and apply in a real browser: the
+// built binary in demo mode with its in-process fake Plex and fake model.
+// Nothing is mocked or intercepted. The tests share
 // one server, whose setup link works once, so they run in order.
 test.describe.configure({ mode: 'serial' });
 
@@ -14,6 +15,41 @@ function setupLink(): string {
 		return (JSON.parse(line) as { setup_link: string }).setup_link;
 	}
 	throw new Error(`no setup link in ${serverLog}`);
+}
+
+/** The demo's fake Plex, from the line the server logged at startup. */
+function demoPlexURL(): string {
+	for (const line of readFileSync(serverLog, 'utf8').split('\n')) {
+		if (!line.includes('plex_url')) continue;
+		return (JSON.parse(line) as { plex_url: string }).plex_url;
+	}
+	throw new Error(`no Plex URL in ${serverLog}`);
+}
+
+/** Reads fake Plex's server API directly, as the server owner. */
+async function plexGet<T>(request: APIRequestContext, path: string): Promise<T> {
+	const res = await request.get(`${demoPlexURL()}${path}`, {
+		headers: { Accept: 'application/json', 'X-Plex-Token': 'fake-server-token' }
+	});
+	expect(res.ok()).toBe(true);
+	return ((await res.json()) as { MediaContainer: T }).MediaContainer;
+}
+
+/** Each collection in the demo's movie section with its titles, as Plex holds them. */
+async function plexCollections(request: APIRequestContext) {
+	const { Metadata } = await plexGet<{ Metadata: { ratingKey: string; title: string }[] }>(
+		request,
+		'/library/sections/1/collections'
+	);
+	return Promise.all(
+		Metadata.map(async (c) => {
+			const children = await plexGet<{ Metadata: { title: string }[] }>(
+				request,
+				`/library/collections/${c.ratingKey}/children`
+			);
+			return { title: c.title, items: children.Metadata.map((m) => m.title) };
+		})
+	);
 }
 
 /** Clicks Sign in with Plex and approves as account on fake Plex's page. */
@@ -59,14 +95,70 @@ test('the owner claims setup, is guided through connecting and syncing, and find
 	await expect(page.getByRole('heading', { name: /Sherlock Jr\./ })).toBeVisible();
 });
 
-test('a shared user joins through an invitation and sees the server as shared', async ({
+test('categorization stages proposals; the owner edits, approves and applies one to Plex', async ({
+	page,
+	request
+}) => {
+	await page.goto('/signin');
+	await signInWithPlex(page, 'Demo Owner');
+	await expect(page).toHaveURL(/\/libraries$/);
+
+	// The first sync queued a categorization run, and the demo model kept two
+	// groups. The queue reloads when the run finishes.
+	await page.getByRole('link', { name: 'Review' }).click();
+	const staged = page.getByRole('list', { name: 'Proposals' }).getByRole('listitem');
+	await expect(staged).toHaveCount(2);
+	await expect(page.getByRole('button', { name: 'Staged 2' })).toBeVisible();
+	await staged.getByRole('link', { name: 'Buster Keaton Comedies' }).click();
+
+	// Edit: rename it and drop one film.
+	await expect(page.getByRole('heading', { name: 'Buster Keaton Comedies' })).toBeVisible();
+	const titles = page.getByRole('list', { name: 'Titles' }).getByRole('listitem');
+	await expect(titles).toHaveCount(3);
+	await page.getByRole('textbox', { name: 'Title' }).fill('Keaton at His Best');
+	await page.getByRole('button', { name: 'Rename' }).click();
+	await expect(page.getByRole('heading', { name: 'Keaton at His Best' })).toBeVisible();
+	await page.getByRole('button', { name: 'Remove Steamboat Bill, Jr.' }).click();
+	await expect(titles).toHaveCount(2);
+	await expect(page.getByText('2 items · director · collection')).toBeVisible();
+
+	// Approve, then apply after confirming.
+	await page.getByRole('button', { name: 'Approve' }).click();
+	await expect(page.getByText('Approved', { exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Apply to Plex' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Apply', exact: true }).click();
+	await expect(page.getByText('This collection is in Plex.')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Open in Plex' })).toBeVisible();
+
+	// Fake Plex holds exactly that one collection, with the edited title and
+	// the two films left.
+	expect(await plexCollections(request)).toEqual([
+		{ title: 'Keaton at His Best', items: ['Sherlock Jr.', 'The General'] }
+	]);
+
+	// The other proposal is still waiting for review.
+	await page.getByRole('link', { name: '← Review' }).click();
+	await expect(page.getByRole('button', { name: 'Staged 1' })).toBeVisible();
+	await expect(staged).toHaveCount(1);
+	await expect(staged).toContainText("Chaplin's Tramp");
+	await page.getByRole('button', { name: 'Applied 1' }).click();
+	await expect(staged).toHaveCount(1);
+	await expect(staged).toContainText('Keaton at His Best');
+});
+
+test('a shared user joins through an invitation and sees no collection proposals', async ({
 	page,
 	browser
 }) => {
 	await page.goto('/signin');
 	await signInWithPlex(page, 'Demo Owner');
-	// Setup is done, so signing in again goes straight to the libraries.
 	await expect(page).toHaveURL(/\/libraries$/);
+	await page.getByRole('link', { name: 'Review' }).click();
+	const ownersProposal = page.getByRole('link', { name: "Chaplin's Tramp" });
+	await expect(ownersProposal).toBeVisible();
+	const proposalPath = (await ownersProposal.getAttribute('href')) ?? '';
+	expect(proposalPath).toMatch(/^\/proposals\/.+/);
+
 	await page.getByRole('link', { name: 'Users' }).click();
 	await page.getByRole('button', { name: 'Create invitation link' }).click();
 	const invitation = (await page.getByTestId('invitation-link').textContent()) ?? '';
@@ -80,14 +172,30 @@ test('a shared user joins through an invitation and sees the server as shared', 
 	await expect(friend.getByTestId('signed-in-user')).toHaveText('Demo Friend');
 	await expect(friend.getByRole('link', { name: 'Users' })).toHaveCount(0);
 
+	// They connect the shared server and sync the same library.
 	await friend.getByRole('link', { name: 'Servers' }).click();
-	await expect(friend.getByRole('listitem', { name: 'Demo Plex Server' })).toContainText(
-		'Shared with you'
-	);
-	await friend.context().close();
+	const server = friend.getByRole('listitem', { name: 'Demo Plex Server' });
+	await expect(server).toContainText('Shared with you');
+	await server.getByRole('button', { name: 'Connect' }).click();
+	await friend.getByRole('link', { name: 'Libraries' }).click();
+	await expect(friend.getByRole('listitem', { name: 'Movies' })).toContainText('Synced');
 
-	// The owner disables the friend, confirming in a dialog.
-	await page.reload();
+	// Collections are the owner's: the friend's queue is empty, and the
+	// owner's proposal is not found.
+	await friend.getByRole('link', { name: 'Review' }).click();
+	await expect(friend.getByRole('button', { name: 'Staged 0' })).toBeVisible();
+	await expect(friend.getByText('Nothing here')).toBeVisible();
+	await friend.goto(proposalPath);
+	await expect(friend.getByRole('heading', { name: "Chaplin's Tramp" })).toHaveCount(0);
+	await expect(friend.getByRole('alert')).toBeVisible();
+	await friend.context().close();
+});
+
+test('the owner disables a shared user', async ({ page }) => {
+	await page.goto('/signin');
+	await signInWithPlex(page, 'Demo Owner');
+	await expect(page).toHaveURL(/\/libraries$/);
+	await page.getByRole('link', { name: 'Users' }).click();
 	const member = page.getByRole('listitem', { name: 'demo-friend' });
 	await expect(member).toContainText('Member');
 	await member.getByRole('button', { name: 'Disable' }).click();

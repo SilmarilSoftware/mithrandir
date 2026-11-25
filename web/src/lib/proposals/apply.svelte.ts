@@ -25,6 +25,10 @@ export class ApplyTracker {
 	// Events that arrive while the apply request is in flight, by job ID, so
 	// a job that finishes before the request answers is not missed.
 	private early: Record<string, Job> = {};
+	// The stream subscribed while the apply request was in flight. A job
+	// that ended before then sent its events to nobody, so check once the
+	// request answers.
+	private readyEarly = false;
 	private finishing = false;
 
 	constructor(private editor: ProposalEditor) {
@@ -42,6 +46,7 @@ export class ApplyTracker {
 		this.phase = 'starting';
 		this.outcome = this.error = this.job = undefined;
 		this.early = {};
+		this.readyEarly = false;
 		this.listen();
 		const { data, error } = await api.POST('/api/v1/proposals/{id}/apply', {
 			params: { path: { id: this.editor.proposal.id } }
@@ -56,6 +61,7 @@ export class ApplyTracker {
 		const job = this.early[data.job.id] ?? data.job;
 		this.early = {};
 		this.track(job);
+		if (this.readyEarly && !finished(job)) void this.check();
 	}
 
 	/** Closes the event stream; for use as an $effect cleanup. */
@@ -76,8 +82,13 @@ export class ApplyTracker {
 			(job) => this.onjob(job),
 			// The stream holds no history: after a (re)connect, check whether
 			// the apply ended while nobody was listening.
-			() => void this.check()
+			() => this.onready()
 		);
+	}
+
+	private onready() {
+		if (this.phase === 'starting') this.readyEarly = true;
+		else void this.check();
 	}
 
 	private onjob(job: Job) {
