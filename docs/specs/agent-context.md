@@ -174,9 +174,12 @@ English and needs no tokenizer per provider.
 
 ### Card tiers
 
-The budget picks the richest card that lets the whole group fit:
+Each tier has a minimum window. The job uses the richest tier whose minimum the
+window meets, and the budget fallback below still applies. The minimums leave
+headroom, because summaries vary in length and a 4k window with 30 summary cards
+would have almost none:
 
-| Tier | Card adds | About tokens per card | Used from |
+| Tier | Card adds | About tokens per card | Minimum window |
 | --- | --- | --- | --- |
 | Basic | title, year, genres, director, 2 actors | 35 | any window |
 | Summary | plus the first 25 words of the summary | 70 | about 6k |
