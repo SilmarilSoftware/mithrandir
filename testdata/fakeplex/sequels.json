@@ -1,0 +1,26 @@
+{
+  "user": {"id": 1003, "uuid": "fake-user-0003", "username": "sequels-owner", "title": "Sequels Owner", "authToken": "fake-account-token"},
+  "server": {"name": "Sequels Plex Server", "machineIdentifier": "fake-pms-0003", "version": "1.41.0.0000-fake", "accessToken": "fake-server-token", "owned": true},
+  "sections": [
+    {"key": "1", "title": "Movies", "type": "movie",
+     "collections": [
+       {"ratingKey": "9101", "title": "Moon Lantern Saga", "items": ["3010", "3011", "3012"]}
+     ],
+     "movies": [
+       {"ratingKey": "3000", "guid": "plex://movie/fake-3000", "title": "Harbor Watch", "year": 1988, "director": "Ada Fixture", "genres": ["Action", "Thriller"], "cast": ["Fay Actor", "Ivo Support", "Jo Extra"]},
+       {"ratingKey": "3001", "guid": "plex://movie/fake-3001", "title": "Harbor Watch 2", "year": 1990, "director": "Ada Fixture", "genres": ["Action"], "cast": ["Fay Actor", "Jo Extra"]},
+       {"ratingKey": "3002", "guid": "plex://movie/fake-3002", "title": "Harbor Watch III", "year": 1993, "director": "Ben Stub", "genres": ["Action"], "cast": ["Fay Actor", "Kai Cameo"]},
+       {"ratingKey": "3003", "guid": "plex://movie/fake-3003", "title": "Harbor Watch: The Reckoning", "year": 1999, "director": "Ben Stub", "genres": ["Action", "Crime"], "cast": ["Kai Cameo", "Fay Actor"]},
+       {"ratingKey": "3010", "guid": "plex://movie/fake-3010", "title": "The Moon Lantern", "year": 2001, "director": "Cora Mock", "genres": ["Fantasy", "Adventure"], "cast": ["Lia Star", "Gus Player"]},
+       {"ratingKey": "3011", "guid": "plex://movie/fake-3011", "title": "The Moon Lantern Part II", "year": 2002, "director": "Cora Mock", "genres": ["Fantasy", "Adventure"], "cast": ["Lia Star", "Gus Player"]},
+       {"ratingKey": "3012", "guid": "plex://movie/fake-3012", "title": "The Moon Lantern Part III", "year": 2003, "director": "Cora Mock", "genres": ["Fantasy", "Adventure"], "cast": ["Lia Star", "Gus Player"]},
+       {"ratingKey": "3020", "guid": "plex://movie/fake-3020", "title": "Glimmerfall", "year": 2010, "director": "Dev Sample", "genres": ["Science Fiction"], "cast": ["Hana Lead"]},
+       {"ratingKey": "3021", "guid": "plex://movie/fake-3021", "title": "Return to Glimmerfall", "year": 2014, "director": "Eli Double", "genres": ["Science Fiction"], "cast": ["Mo Newcomer"]},
+       {"ratingKey": "3030", "guid": "plex://movie/fake-3030", "title": "Crossing", "year": 1996, "director": "Dev Sample", "genres": ["Drama"], "cast": ["Ivo Support"]},
+       {"ratingKey": "3031", "guid": "plex://movie/fake-3031", "title": "Crossing", "year": 2011, "director": "Eli Double", "genres": ["Drama"], "cast": ["Pat Lone"]},
+       {"ratingKey": "3040", "guid": "plex://movie/fake-3040", "title": "1917 Nights", "year": 2019, "genres": ["War"]},
+       {"ratingKey": "3041", "guid": "plex://movie/fake-3041", "title": "2", "year": 2020}
+     ]
+    }
+  ]
+}
