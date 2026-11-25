@@ -192,6 +192,8 @@ func TestModelProviderPresets(t *testing.T) {
 	for id, want := range map[string]map[string]any{
 		"openai":     {"type": "openai_compatible", "baseUrl": "https://api.openai.com/v1", "authHeader": "Authorization: Bearer", "modelList": "openai", "supported": true},
 		"openrouter": {"type": "openai_compatible", "baseUrl": "https://openrouter.ai/api/v1", "authHeader": "Authorization: Bearer", "modelList": "openai", "supported": true},
+		"anthropic":  {"type": "anthropic", "baseUrl": "https://api.anthropic.com", "authHeader": "X-Api-Key", "modelList": "anthropic", "keyRequired": true, "supported": true},
+		"ollama":     {"type": "ollama", "keyRequired": false, "supported": true},
 		"google":     {"type": "google", "modelList": "none", "supported": false},
 	} {
 		for k, v := range want {
@@ -199,6 +201,11 @@ func TestModelProviderPresets(t *testing.T) {
 				t.Errorf("preset %s %s = %v, want %v", id, k, byID[id][k], v)
 			}
 		}
+	}
+
+	// Each preset carries the capability flags to fill in.
+	if caps, ok := byID["anthropic"]["capabilities"].(map[string]any); !ok || caps["tools"] != true || caps["contextTokens"] != float64(200000) {
+		t.Errorf("anthropic capabilities = %v, want tools and a 200k context", byID["anthropic"]["capabilities"])
 	}
 
 	// A preset fills in a provider an admin can save with just a key.

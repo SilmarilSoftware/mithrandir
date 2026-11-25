@@ -6,7 +6,10 @@ export type ProviderBody = components['schemas']['ModelProviderBody'];
 export type ProviderType = Provider['type'];
 export type Role = components['schemas']['ModelRole'];
 export type TestResult = components['schemas']['TestModelProviderOutputBody'];
-export type ModelList = components['schemas']['ProviderModelsOutputBody'];
+// The host's models; error says why they could not be listed.
+export type ModelList = components['schemas']['ProviderModelsOutputBody'] & { error?: string };
+export type Preset = components['schemas']['ModelProviderPreset'];
+export type Capabilities = Provider['capabilities'];
 
 export const providerTypes: { value: ProviderType; label: string; needsUrl: boolean }[] = [
 	{ value: 'ollama', label: 'Ollama', needsUrl: true },
@@ -23,6 +26,54 @@ export const roleLabels: Record<Role['role'], string> = {
 
 export const typeLabel = (t: ProviderType) => providerTypes.find((p) => p.value === t)?.label ?? t;
 
+// Any other server that speaks the OpenAI API, after the shipped presets.
+export const customPreset: Preset = {
+	id: 'custom',
+	name: 'Other OpenAI-compatible server',
+	type: 'openai_compatible',
+	baseUrl: '',
+	authHeader: 'Authorization: Bearer',
+	modelList: 'openai',
+	keyRequired: false,
+	supported: true,
+	capabilities: { tools: true, jsonSchema: false, streaming: false, contextTokens: 0 },
+	note: 'LM Studio, vLLM, llama.cpp, LiteLLM or any server that speaks the OpenAI API.'
+};
+
+// The preset a stored provider was most likely made from: the one with its
+// type and base URL, else the only preset of its type, else the custom one.
+export function presetFor(p: Pick<Provider, 'type' | 'baseUrl'>, presets: Preset[]): Preset {
+	const trim = (u: string) => u.replace(/\/+$/, '');
+	const sameType = presets.filter((x) => x.type === p.type);
+	return (
+		sameType.find((x) => trim(x.baseUrl) === trim(p.baseUrl)) ??
+		(sameType.length === 1 && p.type !== 'openai_compatible' ? sameType[0] : customPreset)
+	);
+}
+
+// Whether a model name looks like an embedding model (nomic-embed-text,
+// text-embedding-3-small, all-minilm, bge-m3). Only used to sort the list.
+export const isEmbedding = (model: string) => /embed|minilm|(^|[/:-])bge|(^|[/-])e5-/i.test(model);
+
+// Whether a provider type can serve the Embed role. Anthropic has no
+// embedding models (the server refuses the pick too).
+export const canEmbed = (t: ProviderType) => t !== 'anthropic';
+
+// "200k" for a context window; '' when unknown.
+export const contextLabel = (tokens: number) =>
+	tokens <= 0 ? '' : tokens >= 1000 ? `${Math.round(tokens / 1000)}k` : `${tokens}`;
+
+// A readable list of what a model supports, such as "tool calling, 200k context".
+export function capabilitySummary(c: Capabilities): string {
+	const parts = [
+		c.tools && 'tool calling',
+		c.jsonSchema && 'JSON schema output',
+		c.streaming && 'streaming',
+		c.contextTokens > 0 && `${contextLabel(c.contextTokens)} context`
+	].filter(Boolean);
+	return parts.length ? parts.join(', ') : 'nothing reported';
+}
+
 // Result of an action: the error message to show, or '' on success.
 type Outcome = Promise<string>;
 
@@ -33,6 +84,7 @@ export class ModelSettings {
 	roles = $state<Role[]>([]);
 	// A plain cache, not state: nothing renders from it directly.
 	private modelLists: Record<string, Promise<ModelList>> = {};
+	private presetList?: Promise<Preset[]>;
 
 	constructor(providers: Provider[], roles: Role[]) {
 		this.providers = providers;
@@ -72,12 +124,29 @@ export class ModelSettings {
 		return data ?? problemDetail(error, 'Could not run the test.');
 	}
 
+	// The shipped presets plus the custom one, fetched once. If they cannot be
+	// loaded the form still offers every provider type through the custom one.
+	presets(): Promise<Preset[]> {
+		this.presetList ??= api
+			.GET('/api/v1/admin/model-provider-presets')
+			.then(({ data }) => [...(data?.presets ?? []), customPreset]);
+		return this.presetList;
+	}
+
 	// The host's models, fetched once per provider. A failure reads as "not
-	// listable", so the admin can still type a model name.
+	// listable" with the reason, so the admin can still type a model name.
 	models(id: string): Promise<ModelList> {
 		this.modelLists[id] ??= api
 			.GET('/api/v1/admin/model-providers/{id}/models', { params: { path: { id } } })
-			.then(({ data }) => data ?? { listable: false, models: [] });
+			.then(({ data, error }) => {
+				if (data) return data;
+				delete this.modelLists[id];
+				return {
+					listable: false,
+					models: [],
+					error: problemDetail(error, 'The provider did not answer.')
+				};
+			});
 		return this.modelLists[id];
 	}
 

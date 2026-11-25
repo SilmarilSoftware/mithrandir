@@ -29,6 +29,10 @@ const (
 	ModelRoleEmbed      = "embed"
 )
 
+// CanEmbed reports whether a provider type serves embedding models.
+// Anthropic has none.
+func CanEmbed(providerType string) bool { return providerType != TypeAnthropic }
+
 // ErrInvalidSettings wraps every validation failure of provider settings.
 var ErrInvalidSettings = errors.New("ai: invalid provider settings")
 

@@ -31,9 +31,56 @@ const roles: Role[] = [
 	{ role: 'embed', providerId: 'p1', model: 'nomic-embed-text' }
 ];
 const models = { status: 200, body: { listable: true, models: ['llama3', 'nomic-embed-text'] } };
+const preset = {
+	authHeader: 'Authorization: Bearer',
+	modelList: 'openai',
+	keyRequired: true,
+	supported: true,
+	capabilities: { tools: true, jsonSchema: true, streaming: true, contextTokens: 128000 }
+};
+const presets = [
+	{
+		...preset,
+		id: 'openai',
+		name: 'OpenAI',
+		type: 'openai_compatible',
+		baseUrl: 'https://api.openai.com/v1'
+	},
+	{
+		...preset,
+		id: 'anthropic',
+		name: 'Anthropic',
+		type: 'anthropic',
+		baseUrl: 'https://api.anthropic.com',
+		authHeader: 'X-Api-Key',
+		modelList: 'anthropic',
+		capabilities: { ...preset.capabilities, contextTokens: 200000 }
+	},
+	{
+		...preset,
+		id: 'ollama',
+		name: 'Ollama',
+		type: 'ollama',
+		baseUrl: 'http://localhost:11434',
+		authHeader: '',
+		modelList: 'ollama',
+		keyRequired: false,
+		capabilities: caps,
+		note: 'Change the base URL to wherever Ollama listens.'
+	},
+	{
+		...preset,
+		id: 'google',
+		name: 'Google Gemini',
+		type: 'google',
+		baseUrl: 'https://g',
+		supported: false
+	}
+];
 const listing = {
 	'GET /api/v1/admin/model-providers/p1/models': models,
-	'GET /api/v1/admin/model-providers/p2/models': models
+	'GET /api/v1/admin/model-providers/p2/models': models,
+	'GET /api/v1/admin/model-provider-presets': { status: 200, body: { presets } }
 };
 const json = async (r: Request) => JSON.parse(await r.text());
 
@@ -70,9 +117,8 @@ describe('ModelAdmin', () => {
 		expect(row('Claude').getByText('Key stored')).toBeInTheDocument();
 	});
 
-	it('adds a provider', async () => {
+	it('adds a provider from a preset', async () => {
 		const seen = stubApi({
-			...listing,
 			...listing,
 			'POST /api/v1/admin/model-providers': {
 				status: 201,
@@ -83,6 +129,17 @@ describe('ModelAdmin', () => {
 		expect(screen.getByText('No providers yet')).toBeInTheDocument();
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Add provider' }));
+		expect(dialog().queryByLabelText('Name')).toBeNull();
+		const pick = dialog().getByLabelText('Provider');
+		await within(pick).findByRole('option', { name: 'Ollama' });
+		expect(
+			within(pick).getByRole('option', { name: 'Google Gemini (coming later)' })
+		).toBeDisabled();
+		await fireEvent.change(pick, { target: { value: 'ollama' } });
+
+		expect(dialog().getByLabelText('Name')).toHaveValue('Ollama');
+		expect(dialog().getByLabelText(/Base URL/)).toHaveValue('http://localhost:11434');
+		expect(dialog().getByText('Optional for local servers.')).toBeInTheDocument();
 		await fireEvent.input(dialog().getByLabelText('Name'), { target: { value: 'Lab' } });
 		await fireEvent.input(dialog().getByLabelText(/Base URL/), {
 			target: { value: 'http://lab:11434' }
@@ -104,6 +161,32 @@ describe('ModelAdmin', () => {
 		expect(seen.find((r) => r.method === 'POST')!.headers.get('X-CSRF-Token')).toBe('tok');
 	});
 
+	it('fills in a cloud preset and asks for its key', async () => {
+		stubApi({ ...listing });
+		renderPage([]);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Add provider' }));
+		const pick = dialog().getByLabelText('Provider');
+		await within(pick).findByRole('option', { name: 'Anthropic' });
+		await fireEvent.change(pick, { target: { value: 'anthropic' } });
+
+		expect(dialog().getByLabelText('Name')).toHaveValue('Anthropic');
+		expect(dialog().getByLabelText(/Base URL/)).toHaveValue('https://api.anthropic.com');
+		expect(dialog().getByLabelText(/API key/)).toBeRequired();
+		expect(dialog().getByText('Anthropic needs an API key.')).toBeInTheDocument();
+		expect(dialog().getByLabelText(/Context window/)).toHaveValue(200000);
+		expect(
+			dialog().getByText('tool calling, JSON schema output, streaming, 200k context')
+		).toBeInTheDocument();
+
+		// Switching host replaces the name it filled in, but not one the admin typed.
+		await fireEvent.change(pick, { target: { value: 'openai' } });
+		expect(dialog().getByLabelText('Name')).toHaveValue('OpenAI');
+		await fireEvent.input(dialog().getByLabelText('Name'), { target: { value: 'Work' } });
+		await fireEvent.change(pick, { target: { value: 'anthropic' } });
+		expect(dialog().getByLabelText('Name')).toHaveValue('Work');
+	});
+
 	it('edits a provider without sending a key unless one is typed', async () => {
 		const seen = stubApi({
 			...listing,
@@ -115,6 +198,9 @@ describe('ModelAdmin', () => {
 		await fireEvent.click(row('Claude').getByRole('button', { name: 'Edit' }));
 		const key = dialog().getByLabelText(/API key/);
 		expect(key).toHaveValue('');
+		await expect.poll(() => dialog().getByLabelText('Provider')).toHaveValue('anthropic');
+		expect(dialog().getByLabelText(/Base URL/)).toHaveValue('https://api.anthropic.com');
+		expect(key).not.toBeRequired();
 		expect(dialog().getByText('A key is stored. Leave empty to keep it.')).toBeInTheDocument();
 		await fireEvent.input(dialog().getByLabelText('Name'), { target: { value: 'Claude 2' } });
 		await fireEvent.click(dialog().getByRole('button', { name: 'Save provider' }));
@@ -126,16 +212,15 @@ describe('ModelAdmin', () => {
 	it('removes a stored key with an empty key', async () => {
 		const seen = stubApi({
 			...listing,
-			...listing,
-			'PUT /api/v1/admin/model-providers/p2': { status: 200, body: { ...claude, apiKeySet: false } }
+			'PUT /api/v1/admin/model-providers/p1': { status: 200, body: { ...ollama, apiKeySet: false } }
 		});
-		renderPage();
+		renderPage([{ ...ollama, apiKeySet: true }, claude]);
 
-		await fireEvent.click(row('Claude').getByRole('button', { name: 'Edit' }));
+		await fireEvent.click(row('Home Ollama').getByRole('button', { name: 'Edit' }));
 		await fireEvent.click(dialog().getByLabelText('Remove the stored key'));
 		await fireEvent.click(dialog().getByRole('button', { name: 'Save provider' }));
 
-		await screen.findByRole('listitem', { name: 'Claude' });
+		await expect.poll(() => row('Home Ollama').queryByText('Key stored')).toBeNull();
 		expect(await json(seen.find((r) => r.method === 'PUT')!)).toMatchObject({ apiKey: '' });
 	});
 
@@ -155,7 +240,8 @@ describe('ModelAdmin', () => {
 		renderPage();
 
 		await fireEvent.click(row('Home Ollama').getByRole('button', { name: 'Test' }));
-		await fireEvent.input(dialog().getByLabelText('Model'), { target: { value: 'llama3' } });
+		const model = await dialog().findByRole('combobox', { name: 'Model' });
+		await fireEvent.change(model, { target: { value: 'llama3' } });
 		await fireEvent.click(dialog().getByRole('button', { name: 'Run test' }));
 
 		const results = within(await screen.findByRole('list', { name: 'Test results' }));
@@ -189,26 +275,78 @@ describe('ModelAdmin', () => {
 		await expect.poll(() => screen.queryByRole('listitem', { name: 'Home Ollama' })).toBeNull();
 	});
 
-	it('assigns a provider and model to a role', async () => {
+	it('saves a role as soon as a model is picked from the list', async () => {
 		const seen = stubApi({
-			...listing,
 			...listing,
 			'PUT /api/v1/admin/model-roles/categorize': { status: 204 }
 		});
 		renderPage();
 
 		const form = within(screen.getByRole('form', { name: 'Categorize role' }));
+		expect(form.queryByRole('button', { name: 'Save' })).toBeNull();
 		await fireEvent.change(form.getByLabelText('Provider'), { target: { value: 'p1' } });
-		await fireEvent.input(form.getByLabelText('Model'), { target: { value: 'llama3' } });
-		await fireEvent.click(form.getByRole('button', { name: 'Save' }));
+		expect(form.getByText('Pick a model to save.')).toBeInTheDocument();
+		const model = await form.findByRole('combobox', { name: 'Model' });
+		// Chat models come before embedding models for every role but Embed.
+		expect(
+			within(model)
+				.getAllByRole('group')
+				.map((g) => g.getAttribute('label'))
+		).toEqual(['Chat models', 'Embedding models']);
+		await fireEvent.change(model, { target: { value: 'llama3' } });
 
-		await expect.poll(() => seen.some((r) => r.method === 'PUT')).toBe(true);
+		expect(await form.findByText('✓ Saved. Categorize now uses llama3.')).toBeInTheDocument();
 		expect(await json(seen.find((r) => r.method === 'PUT')!)).toEqual({
 			providerId: 'p1',
 			model: 'llama3'
 		});
+		// A stored model the host no longer lists stays picked.
+		const chat = within(screen.getByRole('form', { name: 'Chat role' }));
+		const listed = await chat.findByRole('combobox', { name: 'Model' });
+		expect(listed).toHaveValue('claude-sonnet');
 		expect(
-			within(screen.getByRole('form', { name: 'Chat role' })).getByLabelText('Model')
-		).toHaveValue('claude-sonnet');
+			within(listed).getByRole('option', { name: 'claude-sonnet (not listed)' })
+		).toBeInTheDocument();
+	});
+
+	it('says why a provider could not list its models and takes a typed name', async () => {
+		const seen = stubApi({
+			...listing,
+			'GET /api/v1/admin/model-providers/p2/models': {
+				status: 502,
+				body: { detail: 'the host answered 401 Unauthorized.' }
+			},
+			'PUT /api/v1/admin/model-roles/chat': { status: 204 }
+		});
+		renderPage();
+
+		const form = within(screen.getByRole('form', { name: 'Chat role' }));
+		expect(
+			await form.findByText(
+				'Could not list models: the host answered 401 Unauthorized. Type a model name.'
+			)
+		).toBeInTheDocument();
+		const model = form.getByLabelText('Model');
+		await fireEvent.input(model, { target: { value: 'claude-opus' } });
+		await fireEvent.change(model);
+		expect(await form.findByText('✓ Saved. Chat now uses claude-opus.')).toBeInTheDocument();
+		expect(await json(seen.find((r) => r.method === 'PUT')!)).toEqual({
+			providerId: 'p2',
+			model: 'claude-opus'
+		});
+	});
+
+	it('keeps Anthropic out of the Embed role', async () => {
+		stubApi({ ...listing });
+		render(ModelAdmin, {
+			providers: [ollama, claude],
+			roles: [...roles.slice(0, 2), { role: 'embed', providerId: 'p2', model: 'claude-opus' }]
+		});
+
+		const form = within(screen.getByRole('form', { name: 'Embed role' }));
+		expect(form.getByRole('option', { name: 'Claude (no embedding models)' })).toBeDisabled();
+		expect(
+			form.getByText('Anthropic has no embedding models. Pick Ollama or OpenAI for Embed.')
+		).toBeInTheDocument();
 	});
 });

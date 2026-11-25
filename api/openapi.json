@@ -990,6 +990,10 @@
             "description": "Empty for a cloud provider's default endpoint",
             "type": "string"
           },
+          "capabilities": {
+            "$ref": "#/components/schemas/ModelCapabilities",
+            "description": "What the host's models typically support, to fill a new provider's flags; a context of 0 means it varies by model"
+          },
           "id": {
             "type": "string"
           },
@@ -1034,7 +1038,8 @@
           "authHeader",
           "modelList",
           "keyRequired",
-          "supported"
+          "supported",
+          "capabilities"
         ],
         "type": "object"
       },

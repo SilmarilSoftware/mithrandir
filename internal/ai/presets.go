@@ -29,8 +29,20 @@ type Preset struct {
 	ModelList   string `json:"modelList"`
 	KeyRequired bool   `json:"keyRequired"`
 	// Supported is false for a host Mithrandir cannot call yet.
-	Supported bool   `json:"supported"`
-	Note      string `json:"note,omitempty"`
+	Supported bool `json:"supported"`
+	// Capabilities are what the host's current models typically support,
+	// filled into a new provider's flags. Zero context means it varies by
+	// model.
+	Capabilities PresetCapabilities `json:"capabilities"`
+	Note         string             `json:"note,omitempty"`
+}
+
+// PresetCapabilities are a preset's default capability flags.
+type PresetCapabilities struct {
+	Tools         bool `json:"tools"`
+	JSONSchema    bool `json:"jsonSchema"`
+	Streaming     bool `json:"streaming"`
+	ContextTokens int  `json:"contextTokens"`
 }
 
 //go:embed presets.json

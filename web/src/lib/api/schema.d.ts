@@ -1053,6 +1053,8 @@ export interface components {
 			authHeader: string;
 			/** @description Empty for a cloud provider's default endpoint */
 			baseUrl: string;
+			/** @description What the host's models typically support, to fill a new provider's flags; a context of 0 means it varies by model */
+			capabilities: components['schemas']['ModelCapabilities'];
 			id: string;
 			keyRequired: boolean;
 			/**

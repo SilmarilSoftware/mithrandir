@@ -186,11 +186,22 @@ func registerAdminAI(api huma.API, d Deps) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "setModelRole", Method: http.MethodPut, Path: "/api/v1/admin/model-roles/{role}",
-		Summary: "Pick the provider and model for a role", Tags: tags, DefaultStatus: http.StatusNoContent, Errors: errs,
+		Summary: "Pick the provider and model for a role", Tags: tags, DefaultStatus: http.StatusNoContent,
+		Errors: append(errs, http.StatusUnprocessableEntity),
 	}, func(ctx context.Context, in *setModelRoleInput) (*struct{}, error) {
 		a, err := adminScope(ctx)
 		if err != nil {
 			return nil, scopeError(ctx, d, err)
+		}
+		if in.Role == ai.ModelRoleEmbed {
+			switch p, err := a.AIProvider(ctx, in.Body.ProviderID); {
+			case errors.Is(err, store.ErrNotFound):
+				return nil, huma.Error404NotFound("no such model provider")
+			case err != nil:
+				return nil, internalError(ctx, d, "load model provider", err)
+			case !ai.CanEmbed(p.Type):
+				return nil, huma.Error422UnprocessableEntity(p.Name + " has no embedding models; pick another provider for Embed")
+			}
 		}
 		switch err := a.SetAIRoleModel(ctx, store.AIRoleModel{Role: in.Role, ProviderID: in.Body.ProviderID, Model: in.Body.Model}); {
 		case errors.Is(err, store.ErrNotFound):
@@ -231,15 +242,16 @@ type providerModelsOutput struct {
 }
 
 type modelProviderPreset struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Type        string `json:"type" enum:"openai_compatible,ollama,anthropic,google"`
-	BaseURL     string `json:"baseUrl" doc:"Empty for a cloud provider's default endpoint"`
-	AuthHeader  string `json:"authHeader" doc:"How the host takes the API key, such as 'Authorization: Bearer'; empty when it takes none"`
-	ModelList   string `json:"modelList" enum:"openai,ollama,anthropic,none" doc:"How the host lists its models; none means type a model name"`
-	KeyRequired bool   `json:"keyRequired"`
-	Supported   bool   `json:"supported" doc:"False for a host Mithrandir cannot call yet"`
-	Note        string `json:"note,omitempty"`
+	ID           string            `json:"id"`
+	Name         string            `json:"name"`
+	Type         string            `json:"type" enum:"openai_compatible,ollama,anthropic,google"`
+	BaseURL      string            `json:"baseUrl" doc:"Empty for a cloud provider's default endpoint"`
+	AuthHeader   string            `json:"authHeader" doc:"How the host takes the API key, such as 'Authorization: Bearer'; empty when it takes none"`
+	ModelList    string            `json:"modelList" enum:"openai,ollama,anthropic,none" doc:"How the host lists its models; none means type a model name"`
+	KeyRequired  bool              `json:"keyRequired"`
+	Supported    bool              `json:"supported" doc:"False for a host Mithrandir cannot call yet"`
+	Capabilities modelCapabilities `json:"capabilities" doc:"What the host's models typically support, to fill a new provider's flags; a context of 0 means it varies by model"`
+	Note         string            `json:"note,omitempty"`
 }
 
 type modelProviderPresetsOutput struct {
@@ -268,7 +280,12 @@ func registerProviderChecks(api huma.API, d Deps) {
 		out := &modelProviderPresetsOutput{}
 		out.Body.Presets = make([]modelProviderPreset, 0, len(ps))
 		for _, p := range ps {
-			out.Body.Presets = append(out.Body.Presets, modelProviderPreset(p))
+			c := p.Capabilities
+			out.Body.Presets = append(out.Body.Presets, modelProviderPreset{
+				ID: p.ID, Name: p.Name, Type: p.Type, BaseURL: p.BaseURL, AuthHeader: p.AuthHeader,
+				ModelList: p.ModelList, KeyRequired: p.KeyRequired, Supported: p.Supported, Note: p.Note,
+				Capabilities: modelCapabilities{Tools: c.Tools, JSONSchema: c.JSONSchema, Streaming: c.Streaming, ContextTokens: c.ContextTokens},
+			})
 		}
 		return out, nil
 	})

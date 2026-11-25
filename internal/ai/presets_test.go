@@ -48,6 +48,15 @@ func TestPresets(t *testing.T) {
 		if p.ModelList != listFor[p.Type] {
 			t.Errorf("preset %s lists models by %q, want %q", p.ID, p.ModelList, listFor[p.Type])
 		}
+		if p.BaseURL == "" {
+			t.Errorf("preset %s has no base URL to fill in", p.ID)
+		}
+		if p.KeyRequired != (p.AuthHeader != "" && p.Type != TypeOllama) {
+			t.Errorf("preset %s keyRequired = %v; cloud hosts need a key, local servers do not", p.ID, p.KeyRequired)
+		}
+		if c := p.Capabilities; c.ContextTokens < 0 || (p.Type == TypeAnthropic && (!c.Tools || c.ContextTokens == 0)) {
+			t.Errorf("preset %s capabilities %+v are not sensible defaults", p.ID, c)
+		}
 		if p.Supported == (p.Type == TypeGoogle) {
 			t.Errorf("preset %s supported = %v; only Google is not supported yet", p.ID, p.Supported)
 		}
