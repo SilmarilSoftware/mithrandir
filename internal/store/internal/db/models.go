@@ -88,6 +88,15 @@ type CategorizeResult struct {
 	CreatedAt int64
 }
 
+type CategorizeVerdict struct {
+	LibraryID string
+	UserID    string
+	GroupKey  string
+	Outcome   string
+	ItemIds   string
+	JudgedAt  int64
+}
+
 type Goqite struct {
 	ID       string
 	Created  string

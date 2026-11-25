@@ -715,9 +715,19 @@ export interface components {
 			judged: number;
 			/**
 			 * Format: int64
+			 * @description Groups that earlier runs judged and remember
+			 */
+			judgedBefore: number;
+			/**
+			 * Format: int64
 			 * @description Of those, the groups kept as proposals
 			 */
 			kept: number;
+			/**
+			 * Format: int64
+			 * @description Groups no run has judged yet, or that gained an item since: what the next runs judge, one batch each
+			 */
+			remaining: number;
 			/** @description Why not, when available is false */
 			unavailable?: string;
 		};

@@ -301,3 +301,24 @@ func TestTitleRoot(t *testing.T) {
 		}
 	}
 }
+
+func TestUnjudged(t *testing.T) {
+	groups := []Group{
+		{Key: "series:a", Items: []string{"1", "2"}},
+		{Key: "director:b", Items: []string{"3", "4", "5"}},
+		{Key: "studio:c", Items: []string{"6", "7"}},
+		{Key: "label:d", Items: []string{"8", "9"}},
+	}
+	judged := map[string][]string{
+		"series:a":   {"2", "1"},      // the same items: judged
+		"director:b": {"3", "4"},      // gained 5 since: judge again
+		"label:d":    {"8", "9", "0"}, // lost an item since: still judged
+		"series:z":   {"1"},           // no longer a group
+	}
+	if got := Unjudged(groups, judged); !reflect.DeepEqual(got, []int{1, 2}) {
+		t.Errorf("Unjudged = %v, want [1 2]", got)
+	}
+	if got := Unjudged(groups, nil); !reflect.DeepEqual(got, []int{0, 1, 2, 3}) {
+		t.Errorf("Unjudged with nothing judged = %v, want every group", got)
+	}
+}

@@ -22,6 +22,11 @@ import (
 // JobType is the job type of a categorization. Its payload is the library ID.
 const JobType = "proposals.categorize"
 
+// DefaultBatchSize is how many groups a run judges, at most. A large
+// library is judged a batch at a time, strongest groups first, so a run
+// stays short on a local model and the review queue stays small.
+const DefaultBatchSize = 25
+
 var (
 	// ErrServerOwnerRequired means Plex does not report the user as the
 	// server owner. Categorization proposes collections, which only the
@@ -39,6 +44,9 @@ type Service struct {
 	Model func(ctx context.Context) (ai.Model, error)
 	// Wake, if set, tells the job runner a job was queued.
 	Wake func()
+	// BatchSize is how many groups a run judges, at most. Zero means
+	// DefaultBatchSize.
+	BatchSize int
 }
 
 // Start queues a categorization of one of the user's libraries. If one is
@@ -64,6 +72,10 @@ type Status struct {
 	// Judged and Kept count the groups judged so far by a running job, or
 	// by a run that failed and that the next run continues.
 	Judged, Kept int64
+	// JudgedBefore counts the groups earlier runs judged and remember.
+	// Remaining counts the groups found now that no run has judged, or that
+	// gained an item since: what the next runs would judge.
+	JudgedBefore, Remaining int
 }
 
 // Status reports a library's categorization. A foreign library is
@@ -85,13 +97,27 @@ func (s *Service) Status(ctx context.Context, tn *store.Tenant, libraryID string
 	case !errors.Is(err, store.ErrNotFound):
 		return st, err
 	}
-	st.Judged, st.Kept, err = tn.CategorizeProgress(ctx, libraryID)
-	return st, err
+	if st.Judged, st.Kept, err = tn.CategorizeProgress(ctx, libraryID); err != nil {
+		return st, err
+	}
+	in, err := libraryInput(ctx, tn, libraryID)
+	if err != nil {
+		return st, err
+	}
+	verdicts, err := tn.CategorizeVerdicts(ctx, libraryID)
+	if err != nil {
+		return st, err
+	}
+	st.JudgedBefore, st.Remaining = len(verdicts), len(candidates.Unjudged(candidates.Discover(in), verdicts))
+	return st, nil
 }
 
 // AfterSync queues a categorization of each synced library of a connection
 // that just synced, when Plex reports the user as its owner and a categorize
-// model is picked. Otherwise it does nothing.
+// model is picked. Otherwise it does nothing. A library with proposals from
+// an earlier run still waiting for review is left alone, so syncs do not
+// fill the review queue while nobody is looking: the next batch is the
+// user's to ask for.
 func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID string) error {
 	err := s.ready(ctx, tn, connectionID)
 	if errors.Is(err, ErrServerOwnerRequired) || errors.Is(err, ErrNoModel) {
@@ -106,6 +132,13 @@ func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID 
 	}
 	for _, l := range libs {
 		if l.ConnectionID != connectionID || l.SyncedAt.IsZero() {
+			continue
+		}
+		waiting, err := tn.AutoProposalsInReview(ctx, l.ID)
+		if err != nil {
+			return err
+		}
+		if waiting > 0 {
 			continue
 		}
 		if _, _, err := s.enqueue(ctx, tn, l.ID); err != nil {
@@ -143,9 +176,11 @@ func (s *Service) enqueue(ctx context.Context, tn *store.Tenant, libraryID strin
 	return run, started, nil
 }
 
-// Run is the job handler for JobType. Progress counts groups judged out of
-// the groups found. It first takes over the results of an earlier failed
-// run of the library, and skips every group that has a result.
+// Run is the job handler for JobType. It judges one batch: the strongest
+// groups that no run has judged yet, or that gained an item since they were
+// judged. Progress counts groups judged out of the batch. It first takes
+// over the results of an earlier failed run of the library, which count
+// toward the batch, and skips every group that has a result.
 func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 	tn, err := s.Store.Tenant(ctx, j.UserID)
 	if err != nil {
@@ -179,13 +214,27 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 	for _, r := range saved {
 		done[r.GroupKey] = true
 	}
+	verdicts, err := tn.CategorizeVerdicts(ctx, libraryID)
+	if err != nil {
+		return err
+	}
 	judged := 0
 	for _, g := range groups {
 		if done[g.Key] {
 			judged++
 		}
 	}
-	total := int64(len(groups))
+	size := s.BatchSize
+	if size <= 0 {
+		size = DefaultBatchSize
+	}
+	batch := map[int]bool{}
+	for _, i := range candidates.Unjudged(groups, verdicts) {
+		if !done[groups[i].Key] && judged+len(batch) < size {
+			batch[i] = true
+		}
+	}
+	total := int64(judged + len(batch))
 	if err := j.Progress(ctx, int64(judged), total); err != nil {
 		return err
 	}
@@ -195,7 +244,7 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 	}
 	var model ai.Model
 	for i, g := range groups {
-		if done[g.Key] {
+		if !batch[i] {
 			continue
 		}
 		if model == nil {
@@ -207,7 +256,7 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 		if err != nil {
 			return err
 		}
-		res.JobID, res.LibraryID, res.Position = j.ID, libraryID, i
+		res.JobID, res.LibraryID, res.Position, res.GroupItemIDs = j.ID, libraryID, i, g.Items
 		if err := tn.SaveCategorizeResult(ctx, res); err != nil {
 			return err
 		}

@@ -6,6 +6,8 @@ recommended answer to each decision below was accepted.
 Step 1 (discover) was revised later the same day, after the first run against
 a real library produced 41 proposals from 84 films, most of them duplicates.
 The revision and the data behind it are in "What the first real run showed".
+Decision 4 was revised with it: a run judges one batch, and verdicts are
+remembered (see "Batches and remembered verdicts").
 
 This document decides how auto-categorization calls a model without putting the
 library into a prompt, so it works on a small local model with a 4k to 8k
@@ -39,6 +41,9 @@ Each was accepted as recommended.
    a large library means many small calls, not a large one. Progress streams over SSE and the job resumes after a restart.
    Later runs judge only new or changed groups. Cloud spend is bounded by the
    provider's monthly token cap, which already exists. *Recommended.*
+   **Revised on 2026-11-25:** discovery still reads every item, but a run
+   judges at most 25 groups, strongest first, and the next run judges the
+   next 25. See "Batches and remembered verdicts".
 5. **No embeddings in this milestone.** Discovery is plain SQL over facets and
    titles, which already reads the whole library. Embeddings arrive with the
    semantic index and chat. *Recommended.*
@@ -223,6 +228,29 @@ A transport failure that survives the provider's retries fails the job with a
 readable error and stages nothing; its saved rows stay, so running it again
 continues where it stopped. Dropped groups do not fail the job.
 
+### Batches and remembered verdicts
+
+Revised on 2026-11-25. A library of 1,025 films has 136 groups after the new
+discovery rules. Judging them all in one run puts about 100 proposals in the
+review queue at once and is a long run on a local model.
+
+- **A run judges one batch.** Of the groups that need a verdict, a run judges
+  the 25 strongest. Running again judges the next 25. The library page says
+  how many groups are left and offers the next batch.
+- **Verdicts are remembered.** When a group is judged, its key, the outcome
+  and the items it had are saved in `categorize_verdicts`, and stay after the
+  run stages. A group needs a verdict when it has none, or when it has an
+  item that was not in it when it was judged. So a dropped or skipped group
+  is not paid for again on every sync, and a series that gains a film gets
+  another look.
+- **A sync does not pile up proposals.** The run a sync queues is left out
+  for a library that has proposals from auto-categorization waiting for
+  review. The next batch is the user's to ask for.
+
+A verdict is the opinion of the model that gave it. After a change of
+categorize model the remembered verdicts still stand; an action to judge a
+library again from the start is a follow-up.
+
 ## Context budget
 
 The budget is a plain function of the model's capabilities, computed before any
@@ -280,15 +308,15 @@ harder; it can be added later behind the same budget function.
 
 ## Cost and run size
 
-- A run makes one call per group (decision 4), plus at most one retry each. A
-  2,000-movie library can mean a few hundred groups (an estimate until #93
-  runs on a real library).
+- A run makes one call per group in its batch of 25, plus at most one retry
+  each. A library of 1,025 films has 136 groups, so six runs judge it all.
 - Calls run one at a time for local providers and up to 4 at a time for cloud
   providers. The first version of the job (#94) runs every call one at a time;
   cloud concurrency is a follow-up.
 - Each call's tokens and latency go to `ai_usage`, as for every other call.
-- Later syncs only judge new or changed groups, because groups matching existing
-  proposals or outputs are skipped in step 1.
+- Later runs only judge new or changed groups: groups matching existing
+  proposals or outputs are skipped in step 1, and the rest have a remembered
+  verdict.
 
 ## What the first real run showed
 
@@ -341,7 +369,8 @@ On 2026-11-25 the first version ran on a real library of 84 anime films with
   live in the `candidates` package.
 - #94: one call per group with the answer schema above, validation with one
   retry, the work table that saves results as they arrive and lets the job
-  resume, and staging in one transaction at the end. No cap on groups per run.
+  resume, and staging in one transaction at the end. No cap on groups per run
+  (revised: a batch of 25 per run, with remembered verdicts).
 - A new small issue for decision 2 (studio, labels and summaries in the catalog
   sync), which turns on the summary card tiers.
 - The settings page notes that categorization works on 4k and judges better

@@ -161,8 +161,18 @@
             "format": "int64",
             "type": "integer"
           },
+          "judgedBefore": {
+            "description": "Groups that earlier runs judged and remember",
+            "format": "int64",
+            "type": "integer"
+          },
           "kept": {
             "description": "Of those, the groups kept as proposals",
+            "format": "int64",
+            "type": "integer"
+          },
+          "remaining": {
+            "description": "Groups no run has judged yet, or that gained an item since: what the next runs judge, one batch each",
             "format": "int64",
             "type": "integer"
           },
@@ -174,7 +184,9 @@
         "required": [
           "available",
           "judged",
-          "kept"
+          "kept",
+          "judgedBefore",
+          "remaining"
         ],
         "type": "object"
       },

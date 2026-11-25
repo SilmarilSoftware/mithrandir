@@ -32,8 +32,12 @@ func TestCategorizeRoutes(t *testing.T) {
 		map[string]string{ai.ModelRoleCategorize: "small"}); err != nil {
 		t.Fatal(err)
 	}
-	if status, body := e.review(t, r.s, "GET", path, nil); status != http.StatusOK || body["available"] != true || body["unavailable"] != nil {
+	status, body = e.review(t, r.s, "GET", path, nil)
+	if status != http.StatusOK || body["available"] != true || body["unavailable"] != nil {
 		t.Errorf("GET with a model = %d %v", status, body)
+	}
+	if _, ok := body["remaining"].(float64); !ok || body["judgedBefore"] != float64(0) {
+		t.Errorf("GET with a model = %v, want remaining and judgedBefore counts", body)
 	}
 	status, body = e.review(t, r.s, "POST", path, nil)
 	job, _ := body["job"].(map[string]any)
