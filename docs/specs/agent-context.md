@@ -1,6 +1,7 @@
 # Agent context strategy
 
-Status: **Draft, waiting for Mike's sign-off** (issue #92)
+Status: **Approved** by Mike on 2026-11-25 (issue #92, PR #118). The
+recommended answer to each decision below was accepted.
 
 This document decides how auto-categorization calls a model without putting the
 library into a prompt, so it works on a small local model with a 4k to 8k
@@ -8,10 +9,9 @@ context window as well as on a cloud model. Chat uses the same budget rules in a
 later milestone. The candidate engine (#93) and the categorize job (#94) follow
 this document.
 
-## Decisions for Mike
+## Decisions
 
-Each has a recommendation. The rest of the document assumes the recommended
-answer.
+Each was accepted as recommended.
 
 1. **The model judges and names groups; it never adds items.** In this
    milestone the model sees one group and may keep it, drop it, remove items
