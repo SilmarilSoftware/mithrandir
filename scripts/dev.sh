@@ -3,19 +3,73 @@
 # the Vite dev server on http://localhost:5173, which reloads the UI on every
 # save and proxies the API to Go. Ctrl-C stops both.
 #
+#   scripts/dev.sh        the real setup against your own Plex. Settings come
+#                         from .env, created on first run with a new deployment
+#                         key; the database is data/dev.db and survives restarts
 #   scripts/dev.sh demo   bundled fake Plex and model, fresh database each run
-#   scripts/dev.sh plex   your real Plex, with settings from .env (created on
-#                         first run with a new deployment key)
+#   scripts/dev.sh reset  delete the real setup's database so the next run
+#                         starts at the setup link again
 #
-# Use `make dev` and `make dev-plex` rather than calling this directly.
-# Written for the bash 3.2 that ships with macOS.
+# Use `make dev`, `make dev-demo` and `make dev-reset` rather than calling this
+# directly. Written for the bash 3.2 that ships with macOS.
 set -euo pipefail
 
-mode="${1:-demo}"
+mode="${1:-real}"
 web_url="http://localhost:5173"
 api_addr="127.0.0.1:8080"
+dev_db="data/dev.db"
 
 cd "$(dirname "$0")/.."
+
+# load_env writes .env on first use, then exports everything it sets.
+load_env() {
+  if [ ! -f .env ]; then
+    local key
+    if command -v openssl >/dev/null 2>&1; then
+      key="$(openssl rand -base64 32)"
+    else
+      key="$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
+    fi
+    (
+      umask 077
+      {
+        echo "# Settings for \`make dev\`. Never commit this file: the deployment key seals"
+        echo "# the Plex tokens and API keys stored in the database, and losing it makes"
+        echo "# them unreadable. Every MITHRANDIR_* setting can go here; see"
+        echo "# internal/config/config.go."
+        echo "MITHRANDIR_DEPLOYMENT_KEY=$key"
+        echo "MITHRANDIR_SERVER_PUBLIC_URL=$web_url"
+        echo "MITHRANDIR_DATABASE_PATH=$dev_db"
+      } >.env
+    )
+    echo "make dev: created .env with a new deployment key."
+  fi
+  set -a
+  # shellcheck disable=SC1091
+  . ./.env
+  set +a
+  export MITHRANDIR_DATABASE_PATH="${MITHRANDIR_DATABASE_PATH:-$dev_db}"
+}
+
+case "$mode" in
+  real)
+    load_env
+    ;;
+  demo)
+    export MITHRANDIR_DEMO=true
+    ;;
+  reset)
+    load_env
+    db="$MITHRANDIR_DATABASE_PATH"
+    rm -f "$db" "$db-shm" "$db-wal"
+    echo "make dev-reset: deleted $db. The next \`make dev\` starts at a new setup link."
+    exit 0
+    ;;
+  *)
+    echo "usage: $0 [real|demo|reset]" >&2
+    exit 2
+    ;;
+esac
 
 need() {
   if ! command -v "$1" >/dev/null 2>&1; then
@@ -27,40 +81,6 @@ need go "Install the Go version named in go.mod."
 need node "Install Node 22 or newer."
 need pnpm "Run \`corepack enable\` (it comes with Node) to get the pinned pnpm."
 need curl "Install curl."
-
-case "$mode" in
-  demo)
-    export MITHRANDIR_DEMO=true
-    ;;
-  plex)
-    if [ ! -f .env ]; then
-      if command -v openssl >/dev/null 2>&1; then
-        key="$(openssl rand -base64 32)"
-      else
-        key="$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
-      fi
-      umask 077
-      cat >.env <<EOF
-# Settings for \`make dev-plex\`. Never commit this file: the deployment key
-# seals the Plex tokens and API keys stored in the database, and losing it
-# makes them unreadable. Every MITHRANDIR_* setting can go here; see
-# internal/config/config.go.
-MITHRANDIR_DEPLOYMENT_KEY=$key
-MITHRANDIR_SERVER_PUBLIC_URL=$web_url
-MITHRANDIR_DATABASE_PATH=data/dev.db
-EOF
-      echo "make dev-plex: created .env with a new deployment key."
-    fi
-    set -a
-    # shellcheck disable=SC1091
-    . ./.env
-    set +a
-    ;;
-  *)
-    echo "usage: $0 demo|plex" >&2
-    exit 2
-    ;;
-esac
 
 # The browser talks to Vite, so that is the origin the server must expect on
 # writes and use in the setup link.
