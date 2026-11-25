@@ -19,25 +19,34 @@ answer.
    engine (facet queries), not by the model. *Recommended.* The alternative,
    letting the model search the catalog with tools, needs a reliable tool loop
    on small models and belongs with chat.
-2. **Studio and labels.** The spec lists studio and label buckets, but the sync
-   stores only title, year, genres, directors and actors today. *Recommended:*
-   a small follow-up issue adds studio and Plex labels to the catalog sync, and
-   #93 uses them when they exist. Until it lands, the engine runs without those
-   two buckets.
-3. **Defaults when the provider does not report a context size:** assume 4,096
-   tokens, and propose at most 40 groups per run. *Recommended*, both
-   configurable later.
-4. **No embeddings in this milestone.** Discovery is plain SQL over facets and
-   titles. Embeddings arrive with the semantic index and chat. *Recommended.*
+2. **Studio, labels and summaries.** The spec lists studio and label buckets,
+   but the sync stores only title, year, genres, directors and actors today.
+   *Recommended:* a small follow-up issue adds studio, Plex labels and the
+   summary to the catalog sync, and #93 uses them when they exist. Until it
+   lands, the engine runs without those buckets and cards carry no summary.
+3. **Works on 4k, better with 6k to 8k or more.** When the provider does not report
+   a context size, assume 4,096 tokens. Every group fits a 4k window, so a
+   bigger window does not change which groups are found. It improves how well
+   they are judged: from about 6k the cards carry a short summary, which is what lets
+   the model tell a real franchise or theme from a coincidence (see "Card
+   tiers"). The settings page says so. *Recommended.*
+4. **Every candidate is judged; no cap per run.** The first run covers the whole
+   library: discovery reads every item, and every group it finds is judged, so
+   a large library means many small calls, not a large one. Progress streams over SSE and the job resumes after a restart.
+   Later runs judge only new or changed groups. Cloud spend is bounded by the
+   provider's monthly token cap, which already exists. *Recommended.*
+5. **No embeddings in this milestone.** Discovery is plain SQL over facets and
+   titles, which already reads the whole library. Embeddings arrive with the
+   semantic index and chat. *Recommended.*
 
 ## The pipeline
 
 ```
 catalog (SQLite)
   -> 1. discover   deterministic, no model     -> candidate groups with evidence
-  -> 2. rank/trim  deterministic               -> at most N groups that fit the budget
+  -> 2. rank/fit   deterministic               -> groups in order, each fitted to the budget
   -> 3. judge      one model call per group    -> keep/drop, members, title, type
-  -> 4. validate   deterministic               -> valid results only
+  -> 4. validate   deterministic               -> valid results only, saved as they arrive
   -> 5. stage      one transaction             -> one `auto` proposal run
 ```
 
@@ -69,12 +78,13 @@ Rules:
   least 80% of the same items) are skipped.
 - Output is deterministic: sorted by evidence strength, then by a stable key.
 
-### 2. Rank and trim
+### 2. Rank and fit
 
 Each group gets a score from its evidence: an existing Plex collection or a
 numbered series scores highest, then director and studio, then actor, then genre
-and decade. The engine keeps the top N groups (decision 3), and only groups whose
-prompt fits the budget below.
+and decade. Groups are judged in score order, so the strongest proposals appear
+first in the progress view. Every group is fitted to the budget below before its
+call.
 
 ### 3. Judge (one model call per group)
 
@@ -91,8 +101,8 @@ avoids the known failure of tools plus a JSON schema on small local models.
 - The alias is the item's position in this prompt (1 to 30). The job maps it back
   to the item ID, so the model never copies UUIDs and cannot invent a valid one.
 - Fields in order of value: title, year, up to 3 genres, first director, up to 2
-  lead actors. No summaries, no GUIDs, no ratings.
-- A card is about 20 to 30 tokens, so 30 items is under 1,000 tokens.
+  lead actors, and from about 6k a summary (see "Card tiers"). No GUIDs, no ratings.
+- A basic card is about 20 to 35 tokens, so 30 items is about 1,000 tokens.
 
 **Prompt.** A fixed system prompt (the task, the list of proposal types, the
 output rules), then the group's evidence in one line ("All 6 share the title root
@@ -125,12 +135,25 @@ An invalid answer is retried once, with the validation error added to the
 prompt. If the retry is also invalid, the group is dropped and the job records it
 as skipped with the reason. Invalid output is never staged.
 
-### 5. Stage
+### 5. Save as you go, stage at the end
 
-All valid results are staged together as one `auto` run in one transaction at
-the end of the job. A transport failure that survives the provider's retries
-fails the job with a readable error, and nothing is staged. Dropped groups do not
-fail the job.
+Results are not held in memory. Each validated result (or skip, with its reason)
+is written to SQLite as soon as its call returns, in a work table keyed by the
+job run and the group's stable key (a new migration in #94). This gives three
+things:
+
+- **Resume.** If the process restarts mid-run, goqite recovers the job and it
+  skips every group that already has a row, so finished calls are never paid for
+  twice.
+- **Progress.** The progress view counts rows, so it shows "120 of 340 groups
+  judged, 85 kept" without extra state.
+- **All or nothing for the reviewer.** The review queue never shows a half-built
+  run. When the last group is judged, one transaction creates the `auto`
+  proposal run and its proposals from the work table, then deletes the rows.
+
+A transport failure that survives the provider's retries fails the job with a
+readable error and stages nothing; its saved rows stay, so running it again
+continues where it stopped. Dropped groups do not fail the job.
 
 ## Context budget
 
@@ -142,20 +165,39 @@ window   = Capabilities.ContextTokens, or 4,096 if unknown
 reserve  = max(512, 20% of window)        // the answer
 margin   = 10% of window                  // token estimates are rough
 fixed    = system prompt + evidence line   // measured, about 400 tokens
-items    = window - reserve - margin - fixed
+retry    = 150                            // room for a validation error on retry
+items    = window - reserve - margin - fixed - retry
 ```
 
 Tokens are estimated as characters divided by 3, which overestimates for
 English and needs no tokenizer per provider.
 
-| Window | Items budget | Cards that fit (about 30 tokens each) |
-| --- | --- | --- |
-| 4,096 | about 2,450 | all 30 |
-| 2,048 | about 930 | about 30 |
-| 32,000+ | large | all 30 |
+### Card tiers
 
-When a group does not fit, the job degrades in this order: drop the actor field
-from every card, then drop genres, then shorten the group to the first items that
+The budget picks the richest card that lets the whole group fit:
+
+| Tier | Card adds | About tokens per card | Used from |
+| --- | --- | --- | --- |
+| Basic | title, year, genres, director, 2 actors | 35 | any window |
+| Summary | plus the first 25 words of the summary | 70 | about 6k |
+| Full | plus a 60-word summary and up to 4 actors | 130 | 8k |
+
+| Window | Items budget | Tier for a group of 30 |
+| --- | --- | --- |
+| 2,048 | about 780 | basic, fallback below may trim |
+| 4,096 | about 2,300 | basic |
+| 6,144 | about 3,700 | summary |
+| 8,192+ | about 5,000+ | full |
+
+Why this matters: title, year and people are enough to judge a numbered series
+or a director's films, which are most of the strong candidates. Summaries are
+what let the model judge the weaker ones, such as a shared title token ("Star"
+in unrelated films) or a genre group that should be a theme ("heist films"), and
+write a better name and reason. So a bigger window raises quality on those
+groups; it does not find more groups. Summary tiers need decision 2.
+
+When a group does not fit even as basic cards, the job degrades in this order:
+drop the actor field, then genres, then shorten the group to the first items that
 fit (by year for series, by billing for actor groups) and judge only those; the
 items left out are not staged. A group that still does not fit is skipped. With a
 4k window none of this triggers for groups of 30, so it is a safety net for very
@@ -167,7 +209,9 @@ harder; it can be added later behind the same budget function.
 
 ## Cost and run size
 
-- A run makes at most N calls (decision 3), plus at most one retry each.
+- A run makes one call per group (decision 4), plus at most one retry each. A
+  2,000-movie library can mean a few hundred groups (an estimate until #93
+  runs on a real library).
 - Calls run one at a time for local providers and up to 4 at a time for cloud
   providers.
 - Each call's tokens and latency go to `ai_usage`, as for every other call.
@@ -187,11 +231,15 @@ harder; it can be added later behind the same budget function.
 ## What changes in the issues
 
 - #93: groups from the sources above, the split and overlap rules, the
-  evidence score, the item card renderer and the budget function live in the
-  `candidates` package.
+  evidence score, the item card renderer with its tiers and the budget function
+  live in the `candidates` package.
 - #94: one call per group with the answer schema above, validation with one
-  retry, and staging in one transaction at the end.
-- A new small issue for decision 2 (studio and labels in the catalog sync).
+  retry, the work table that saves results as they arrive and lets the job
+  resume, and staging in one transaction at the end. No cap on groups per run.
+- A new small issue for decision 2 (studio, labels and summaries in the catalog
+  sync), which turns on the summary card tiers.
+- The settings page notes that categorization works on 4k and judges better
+  from about 6k to 8k.
 
 ## Later, for chat
 
