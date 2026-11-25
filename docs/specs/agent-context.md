@@ -82,7 +82,9 @@ Rules:
 
 Each group gets a score from its evidence: an existing Plex collection or a
 numbered series scores highest, then director and studio, then actor, then genre
-and decade. Groups are judged in score order, so the strongest proposals appear
+and decade. Plex labels rank just below studio, and shared title tokens (words
+of three letters or more found in 2 to 10 titles) just below actor. Within a
+source, larger groups score higher. Groups are judged in score order, so the strongest proposals appear
 first in the progress view. Every group is fitted to the budget below before its
 call.
 
