@@ -70,9 +70,10 @@ GitHub auto-merge (squash) when both of these hold:
 
 ## CI speed
 
-- Go jobs use `.github/actions/setup-go`, which caches the module and build
-  caches per job, keyed on the Go version and `go.sum`. Main saves them; pull
-  requests read them.
+- Go jobs use `.github/actions/setup-go`: one module cache shared by every
+  job and one build cache per job, both keyed on the Go version and `go.sum`.
+  Main saves them; pull requests only read them. The `image` job exports
+  Docker layers from main only, and its Go build layer holds just the binary.
 - The `image` job reuses Docker layers from the Actions cache that main
   writes. On pull requests it builds amd64 and runs the smoke test. The
   arm64 build runs only on main, so an arm64-only break shows up after merge,
