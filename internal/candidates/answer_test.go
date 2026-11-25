@@ -22,6 +22,10 @@ func TestValidate(t *testing.T) {
 			want: Verdict{Keep: true, Items: []string{"c", "a"}, Title: "Harbor Watch", Type: proposals.TypeSeries, Reason: "Numbered sequels."}},
 		{name: "dropped needs nothing else", answer: func(a *Answer) { *a = Answer{Reason: "coincidence", Members: []int{9}} },
 			want: Verdict{Reason: "coincidence"}},
+		{name: "universe is the same kind as series", answer: func(a *Answer) { a.Type = "universe" },
+			want: Verdict{Keep: true, Items: []string{"c", "a"}, Title: "Harbor Watch", Type: proposals.TypeSeries, Reason: "Numbered sequels."}},
+		{name: "kept as another type is a drop", answer: func(a *Answer) { a.Type = "director" },
+			want: Verdict{Reason: "Kept as a director collection, which is not the series it was asked about. Numbered sequels."}},
 		{name: "unknown alias", answer: func(a *Answer) { a.Members = []int{1, 4} }, wantErr: "member 4 is not a number from the list"},
 		{name: "alias zero", answer: func(a *Answer) { a.Members = []int{0, 1} }, wantErr: "member 0"},
 		{name: "repeat", answer: func(a *Answer) { a.Members = []int{2, 2} }, wantErr: "member 2 is listed twice"},
@@ -37,7 +41,7 @@ func TestValidate(t *testing.T) {
 			a := valid
 			a.Members = append([]int(nil), valid.Members...)
 			tt.answer(&a)
-			got, err := Validate(a, items)
+			got, err := Validate(a, proposals.TypeSeries, items)
 			if tt.wantErr != "" {
 				if !errors.Is(err, ErrInvalidAnswer) || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Fatalf("err = %v, want ErrInvalidAnswer with %q", err, tt.wantErr)

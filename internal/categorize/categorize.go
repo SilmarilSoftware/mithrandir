@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/ai"
@@ -215,16 +216,17 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 			return err
 		}
 	}
-	_, _, err = tn.StageCategorizeRun(ctx, libraryID, j.ID, current(groups))
+	_, _, err = tn.StageCategorizeRun(ctx, libraryID, j.ID, stageable(groups, in))
 	return err
 }
 
-// current checks a kept result against the groups found in this run before
-// it is staged. A result saved by an earlier, failed run may be stale: its
-// group may now match a proposal, or a sync may have removed some of its
-// items. Only a result whose group is still a candidate is staged, with the
-// items that are still in that group, and only if at least MinItems remain.
-func current(groups []candidates.Group) func(store.CategorizeResult) (store.CategorizeResult, bool) {
+// stageable picks the kept results to stage. Each is first checked against
+// the groups found in this run, because a result saved by an earlier, failed
+// run may be stale: its group may now match a proposal, or a sync may have
+// removed some of its items. Only a result whose group is still a candidate
+// goes on, with the items still in that group, and only if at least MinItems
+// remain. Then candidates.Consolidate makes each collection one proposal.
+func stageable(groups []candidates.Group, lib candidates.Library) func([]store.CategorizeResult) []store.CategorizeResult {
 	members := make(map[string]map[string]bool, len(groups))
 	for _, g := range groups {
 		in := make(map[string]bool, len(g.Items))
@@ -233,19 +235,28 @@ func current(groups []candidates.Group) func(store.CategorizeResult) (store.Cate
 		}
 		members[g.Key] = in
 	}
-	return func(r store.CategorizeResult) (store.CategorizeResult, bool) {
-		in, ok := members[r.GroupKey]
-		if !ok {
-			return r, false
-		}
-		var items []string
-		for _, id := range r.ItemIDs {
-			if in[id] {
-				items = append(items, id)
+	return func(results []store.CategorizeResult) []store.CategorizeResult {
+		var current []store.CategorizeResult
+		var kept []candidates.Kept
+		for _, r := range results {
+			in, ok := members[r.GroupKey]
+			if !ok {
+				continue
 			}
+			r.ItemIDs = slices.DeleteFunc(slices.Clone(r.ItemIDs), func(id string) bool { return !in[id] })
+			if len(r.ItemIDs) < candidates.MinItems {
+				continue
+			}
+			current = append(current, r)
+			kept = append(kept, candidates.Kept{Type: proposals.Type(r.Type), Title: r.Title, Items: r.ItemIDs})
 		}
-		r.ItemIDs = items
-		return r, len(items) >= candidates.MinItems
+		var out []store.CategorizeResult
+		for _, s := range candidates.Consolidate(kept, lib) {
+			r := current[s.Index]
+			r.ItemIDs = s.Items
+			out = append(out, r)
+		}
+		return out
 	}
 }
 
@@ -319,13 +330,30 @@ func libraryInput(ctx context.Context, tn *store.Tenant, libraryID string) (cand
 }
 
 // systemPrompt is the fixed part of every categorize call.
-var systemPrompt = `You help organize a movie library into collections. You get one candidate group: a line saying why its movies were grouped, then one line per movie that starts with its number.
-Decide whether the group makes a good collection, and answer with JSON only:
-- keep: true for a good collection, false if the grouping is a coincidence or too vague.
+var systemPrompt = `You help organize a movie library into collections. You get one candidate group: a line saying what its movies share, a question about them, then one line per movie that starts with its number.
+Answer the question with JSON only:
+- keep: true if the answer is yes. false if it is no, or if the movies only belong together for another reason than the one given.
 - members: the numbers of the movies that belong. Use only numbers from the list, each once. You may leave movies out but never add any. Keep at least 2.
 - title: a short collection title, at most 80 characters.
-- type: one of ` + typeList() + `.
+- type: what the movies you kept have in common, one of ` + typeList() + `.
 - reason: one sentence on why.`
+
+// questions is what the model is asked about a group, by the group's type.
+// A group that shares a real trait is nearly always kept when the question
+// is only whether it makes a good collection, so each question names what
+// would make this kind of group a bad one.
+var questions = map[proposals.Type]string{
+	proposals.TypeSeries:   "Are they one film series or franchise? Leave out any movie that only has a similar title.",
+	proposals.TypeDirector: "Is this a director whose films people look for by name?",
+	proposals.TypeStudio:   "Is this a studio people look for by name, with a style of its own, and not only the company that paid for or released the movies?",
+	proposals.TypeLabel:    "The library's owner set this label. Is it something to browse by, and not a note such as a quality or to-watch tag?",
+}
+
+// ask is the lines of a prompt before the cards: the group's evidence and
+// the question for its type.
+func ask(g candidates.Group) string {
+	return g.Evidence + ". " + questions[g.Type]
+}
 
 func typeList() string {
 	names := make([]string, len(proposals.Types))
@@ -344,23 +372,24 @@ const answerTokens = 150
 var errNotJSON = errors.New("the reply was not JSON in the requested format")
 
 // judge asks the model about one group, retrying once with the validation
-// error when the answer is invalid. A group whose answer is invalid twice,
-// or that does not fit the context window, is skipped with the reason. Only
-// a failed call is an error.
+// error when the answer is invalid. A kept group keeps its own type, and an
+// answer that keeps it as another type is a drop (see candidates.Validate).
+// A group whose answer is invalid twice, or that does not fit the context
+// window, is skipped with the reason. Only a failed call is an error.
 func judge(ctx context.Context, m ai.Model, g candidates.Group, byID map[string]candidates.Item) (store.CategorizeResult, error) {
 	res := store.CategorizeResult{GroupKey: g.Key, Outcome: store.CategorizeSkipped}
 	items := make([]candidates.Item, 0, len(g.Items))
 	for _, id := range g.Items {
 		items = append(items, byID[id])
 	}
-	evidence := g.Evidence + "."
-	budget := candidates.NewBudget(m.Capabilities().ContextTokens, candidates.EstimateTokens(systemPrompt+"\n"+evidence)+answerTokens)
+	question := ask(g)
+	budget := candidates.NewBudget(m.Capabilities().ContextTokens, candidates.EstimateTokens(systemPrompt+"\n"+question)+answerTokens)
 	fit, ok := candidates.Fit(items, candidates.TierFor(budget.Window), budget.Items)
 	if !ok {
 		res.Reason = "the group does not fit the model's context window"
 		return res, nil
 	}
-	prompt := evidence + "\n\n" + fit.Cards
+	prompt := question + "\n\n" + fit.Cards
 	var invalid error
 	for range 2 {
 		text := prompt
@@ -379,7 +408,7 @@ func judge(ctx context.Context, m ai.Model, g candidates.Group, byID map[string]
 		case err != nil:
 			return res, fmt.Errorf("judge group %s: %w", g.Key, err)
 		}
-		v, err := candidates.Validate(a, fit.Items)
+		v, err := candidates.Validate(a, g.Type, fit.Items)
 		if err != nil {
 			invalid = errors.New(strings.TrimPrefix(err.Error(), candidates.ErrInvalidAnswer.Error()+": "))
 			continue

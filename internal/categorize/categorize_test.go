@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -287,7 +288,10 @@ func (e *env) checkRequests(t *testing.T) {
 				t.Errorf("request %d for %s shows %q, which is not in the group", i+1, g.Key, m[1])
 			}
 		}
-		b := candidates.NewBudget(0, candidates.EstimateTokens(systemPrompt+"\n"+g.Evidence+".")+answerTokens)
+		if !strings.Contains(user.String(), questions[g.Type]) {
+			t.Errorf("request %d for %s does not ask the %s question: %q", i+1, g.Key, g.Type, user.String())
+		}
+		b := candidates.NewBudget(0, candidates.EstimateTokens(systemPrompt+"\n"+ask(*g))+answerTokens)
 		total, rest := candidates.EstimateTokens(all.String()), candidates.EstimateTokens(all.String())-candidates.EstimateTokens(cards.String())
 		if total > b.Window-b.Reserve-b.Margin || rest > b.Fixed+b.Retry {
 			t.Errorf("request %d for %s is %d tokens, %d besides its cards; budget %+v", i+1, g.Key, total, rest, b)
@@ -320,7 +324,8 @@ func TestSyncCategorizesAndStagesValidAnswers(t *testing.T) {
 		answer(eli, `Sure! These three belong together.`),
 		answer("not JSON in the requested format", `{"keep": true,`),
 		answer(tide, `{"keep": true, "members": [3, 1, 2], "title": "  Tidewater Films  ", "type": "studio", "reason": "One studio."}`),
-		answer(rewatch, dropped),
+		// Kept as another kind of collection than the label it is: a drop.
+		answer(rewatch, `{"keep": true, "members": [1, 2], "title": "War Nights", "type": "genre", "reason": "Both are war films."}`),
 		// The later sync.
 		answer(glimmer, dropped), answer(dev, dropped), answer(eli, dropped), answer(rewatch, dropped),
 	)
@@ -440,23 +445,59 @@ func TestFailedRunStagesNothingAndARerunContinues(t *testing.T) {
 	e.checkRequests(t)
 }
 
-func TestCurrentStagesOnlyResultsThatStillApply(t *testing.T) {
-	check := current([]candidates.Group{{Key: "series:a", Items: []string{"1", "2", "3"}}})
+func TestOneCollectionIsProposedOnce(t *testing.T) {
+	e := setup(t, store.PlexRoleOwner,
+		answer(harbor, `{"keep": true, "members": [1, 2, 3, 4], "title": "Harbor Watch", "type": "series", "reason": "Sequels."}`),
+		// Named like the Harbor Watch result: its films join that proposal.
+		answer(glimmer, `{"keep": true, "members": [1, 2], "title": "The Harbor Watch Films", "type": "universe", "reason": "The same world."}`),
+		// Cut down to the two Glimmerfall films, which a series result has.
+		answer(dev, `{"keep": true, "members": [3, 4], "title": "Dev Sample", "type": "director", "reason": "His two best."}`),
+		// Named like the Plex collection the library has.
+		answer(eli, `{"keep": true, "members": [1, 2, 3], "title": "Moon Lantern Saga", "type": "director", "reason": "One director."}`),
+		answer(tide, `{"keep": true, "members": [1, 2, 3], "title": "Tidewater Films", "type": "studio", "reason": "One studio."}`),
+		answer(rewatch, dropped),
+	)
+	e.sync(t)
+
+	runs := e.categorizeRuns(t)
+	if len(runs) != 1 || runs[0].Status != store.JobSucceeded || runs[0].ProgressDone != 6 {
+		t.Fatalf("categorize runs = %+v, want one that judged 6 groups", runs)
+	}
+	want := []string{
+		"Harbor Watch [series] Harbor Watch, Harbor Watch 2, Harbor Watch III, Harbor Watch: The Reckoning, Glimmerfall, Glimmerfall 2",
+		"Tidewater Films [studio] Low Tide, Night Ferry, Salt Road",
+	}
+	if got := e.staged(t); !slices.Equal(got, want) {
+		t.Errorf("staged:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if err := e.llm.AssertDone(); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestStageableLeavesOutResultsThatNoLongerApply(t *testing.T) {
+	check := stageable([]candidates.Group{{Key: "series:a", Items: []string{"1", "2", "3"}}, {Key: "series:c", Items: []string{"7", "8"}}}, candidates.Library{})
+	kept := func(key, title string, items ...string) store.CategorizeResult {
+		return store.CategorizeResult{GroupKey: key, Type: "series", Title: title, ItemIDs: items}
+	}
 	tests := []struct {
 		name string
-		in   store.CategorizeResult
-		want []string
-		ok   bool
+		in   []store.CategorizeResult
+		want [][]string
 	}{
-		{"still a candidate", store.CategorizeResult{GroupKey: "series:a", ItemIDs: []string{"3", "1"}}, []string{"3", "1"}, true},
-		{"group gone", store.CategorizeResult{GroupKey: "series:b", ItemIDs: []string{"1", "2"}}, nil, false},
-		{"an item gone", store.CategorizeResult{GroupKey: "series:a", ItemIDs: []string{"1", "9", "2"}}, []string{"1", "2"}, true},
-		{"too few left", store.CategorizeResult{GroupKey: "series:a", ItemIDs: []string{"1", "9"}}, nil, false},
+		{"still a candidate", []store.CategorizeResult{kept("series:a", "A", "3", "1")}, [][]string{{"3", "1"}}},
+		{"group gone", []store.CategorizeResult{kept("series:b", "B", "1", "2")}, nil},
+		{"an item gone", []store.CategorizeResult{kept("series:a", "A", "1", "9", "2")}, [][]string{{"1", "2"}}},
+		{"too few left", []store.CategorizeResult{kept("series:a", "A", "1", "9")}, nil},
+		{"the same name twice", []store.CategorizeResult{kept("series:c", "The Alpha Films", "7", "8"), kept("series:a", "Alpha", "1", "2", "3")}, [][]string{{"1", "2", "3", "7", "8"}}},
 	}
 	for _, tt := range tests {
-		got, ok := check(tt.in)
-		if ok != tt.ok || (ok && !slices.Equal(got.ItemIDs, tt.want)) {
-			t.Errorf("%s: current = %v, %v; want %v, %v", tt.name, got.ItemIDs, ok, tt.want, tt.ok)
+		var got [][]string
+		for _, r := range check(tt.in) {
+			got = append(got, r.ItemIDs)
+		}
+		if !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("%s: stageable = %v, want %v", tt.name, got, tt.want)
 		}
 	}
 }

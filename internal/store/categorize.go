@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
 )
@@ -101,12 +102,12 @@ func (t *Tenant) CategorizeProgress(ctx context.Context, libraryID string) (judg
 }
 
 // StageCategorizeRun turns the job's kept results into one auto proposal run
-// of collection proposals, in judging order, and deletes the library's
-// results, all in one transaction. check sees each kept result first: it
-// returns the result to stage, possibly with fewer items, or false to leave
-// it out. With nothing staged it creates no run and returns a zero
+// of collection proposals and deletes the library's results, all in one
+// transaction. check sees the kept results first, in judging order, and
+// returns the ones to stage, in the order to stage them. It may change their
+// items. With nothing staged it creates no run and returns a zero
 // ProposalRun.
-func (t *Tenant) StageCategorizeRun(ctx context.Context, libraryID, jobID string, check func(CategorizeResult) (CategorizeResult, bool)) (ProposalRun, int, error) {
+func (t *Tenant) StageCategorizeRun(ctx context.Context, libraryID, jobID string, check func([]CategorizeResult) []CategorizeResult) (ProposalRun, int, error) {
 	var runID string
 	staged := 0
 	err := t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
@@ -114,15 +115,11 @@ func (t *Tenant) StageCategorizeRun(ctx context.Context, libraryID, jobID string
 		if err != nil {
 			return err
 		}
+		results = slices.DeleteFunc(results, func(r CategorizeResult) bool {
+			return r.Outcome != CategorizeKept || r.LibraryID != libraryID
+		})
 		now := t.s.nowMillis()
-		for _, r := range results {
-			if r.Outcome != CategorizeKept || r.LibraryID != libraryID {
-				continue
-			}
-			r, ok := check(r)
-			if !ok {
-				continue
-			}
+		for _, r := range check(results) {
 			if runID == "" {
 				runID = t.s.newID()
 				n, err := q.CreateProposalRun(ctx, db.CreateProposalRunParams{
