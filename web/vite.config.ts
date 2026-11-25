@@ -6,8 +6,12 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
 	plugins: [tailwindcss(), sveltekit(), svelteTesting()],
 	server: {
-		// `pnpm dev` talks to a locally running `mithrandir --demo`.
-		proxy: { '/api': 'http://127.0.0.1:8080' }
+		// `make dev` runs the Go server on 127.0.0.1:8080. The API and demo
+		// mode's fake Plex sign-in page are served by Go; Vite serves the rest.
+		proxy: {
+			'/api': 'http://127.0.0.1:8080',
+			'/demo': 'http://127.0.0.1:8080'
+		}
 	},
 	test: {
 		// Component and unit tests. They stub `fetch` at the edge and never

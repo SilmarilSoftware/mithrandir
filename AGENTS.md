@@ -17,6 +17,7 @@ Run everything through `make`. CI runs the same targets.
 
 | Command | What it does |
 | --- | --- |
+| `make dev` | Run the app locally against a real Plex with a live-reloading UI at http://localhost:5173; settings in `.env`, made on first run. `make dev-demo` uses the fakes, `make dev-reset` wipes the dev database |
 | `make check` | The gate before every pull request: format check, vet, lint, generated-code drift, tests |
 | `make fmt` | Format Go code |
 | `make lint` | `go vet` and golangci-lint |
