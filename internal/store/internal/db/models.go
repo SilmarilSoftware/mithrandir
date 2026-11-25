@@ -140,6 +140,7 @@ type LibraryItem struct {
 	DeletedAt  sql.NullInt64
 	CreatedAt  int64
 	UpdatedAt  int64
+	Summary    string
 }
 
 type LibraryItemFacet struct {

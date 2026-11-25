@@ -154,6 +154,14 @@ func TestSyncReadsMoviesAndCollections(t *testing.T) {
 		!slices.Equal(got.Cast, []string{"Fay Actor", "Ivo Support"}) {
 		t.Errorf("item 2000 = %+v", got)
 	}
+	if got := items[i]; got.Studio != "Stubworks" || got.Summary != "A fixture summary of The Silent Harbor." ||
+		!slices.Equal(got.Labels, []string{"Restored"}) {
+		t.Errorf("item 2000 studio, labels, summary = %q, %q, %q", got.Studio, got.Labels, got.Summary)
+	}
+	j := slices.IndexFunc(items, func(it store.LibraryItem) bool { return it.RatingKey == "2009" })
+	if got := items[j]; got.Studio != "" || got.Summary != "" || got.Labels != nil {
+		t.Errorf("item 2009 = %+v, want no studio, labels or summary", got)
+	}
 	cols, err := e.tn.PlexCollections(context.Background(), lib.ID)
 	if err != nil || len(cols) != 2 {
 		t.Fatalf("PlexCollections = %v, %v, want 2", cols, err)
@@ -192,6 +200,45 @@ func TestResyncSoftDeletesRemovedItems(t *testing.T) {
 	cols, _ := e.tn.PlexCollections(context.Background(), lib.ID)
 	if len(cols) != 1 || cols[0].Title != "Ada Fixture Retrospective" || !slices.Equal(cols[0].ItemRatingKeys, []string{"2005", "2120"}) {
 		t.Errorf("collections after resync = %+v, want the retrospective without the removed movie", cols)
+	}
+}
+
+func TestResyncUpdatesStudioLabelsAndSummary(t *testing.T) {
+	e := setup(t)
+	e.sync(t)
+
+	// In Plex, 2000 changes studio, loses its labels and summary, and 2009
+	// gains a label.
+	fx := e.fx
+	sec := fx.Sections[0]
+	sec.Movies = slices.Clone(sec.Movies)
+	for i, m := range sec.Movies {
+		switch m.RatingKey {
+		case "2000":
+			m.Studio, m.Labels, m.Summary = "Harbor Pictures", nil, ""
+		case "2009":
+			m.Labels = []string{"Favorites"}
+		}
+		sec.Movies[i] = m
+	}
+	fx.Sections = append([]fakeplex.Section{sec}, fx.Sections[1:]...)
+	e.serve(t, fx)
+
+	if run := e.sync(t); run.Status != store.JobSucceeded {
+		t.Fatalf("resync run = %+v", run)
+	}
+	_, items := e.library(t)
+	for _, it := range items {
+		switch it.RatingKey {
+		case "2000":
+			if it.Studio != "Harbor Pictures" || it.Labels != nil || it.Summary != "" {
+				t.Errorf("item 2000 after resync = %+v", it)
+			}
+		case "2009":
+			if !slices.Equal(it.Labels, []string{"Favorites"}) {
+				t.Errorf("item 2009 labels after resync = %q", it.Labels)
+			}
+		}
 	}
 }
 

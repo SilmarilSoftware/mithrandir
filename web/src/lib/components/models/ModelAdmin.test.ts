@@ -54,6 +54,14 @@ describe('ModelAdmin', () => {
 		);
 	});
 
+	it('notes the context window categorization needs', () => {
+		stubApi({ ...listing });
+		renderPage();
+		expect(
+			screen.getByText(/Categorize works with models that have a 4k-token context window/)
+		).toHaveTextContent('judges better with about 6k to 8k');
+	});
+
 	it('lists providers and shows only whether a key is stored', () => {
 		stubApi({ ...listing });
 		renderPage();

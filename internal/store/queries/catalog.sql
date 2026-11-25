@@ -31,8 +31,8 @@ WHERE libraries.id = @library_id AND libraries.user_id = @user_id
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = libraries.user_id);
 
 -- name: UpsertLibraryItem :one
-INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, year, last_sync_id, created_at, updated_at)
-SELECT @id, l.user_id, l.id, @rating_key, @media_type, @plex_guid, @title, @year, @sync_id, @now, @now
+INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, year, summary, last_sync_id, created_at, updated_at)
+SELECT @id, l.user_id, l.id, @rating_key, @media_type, @plex_guid, @title, @year, @summary, @sync_id, @now, @now
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
 WHERE l.id = @library_id AND l.user_id = @user_id
@@ -41,6 +41,7 @@ ON CONFLICT (library_id, rating_key) DO UPDATE SET
     plex_guid = excluded.plex_guid,
     title = excluded.title,
     year = excluded.year,
+    summary = excluded.summary,
     last_sync_id = excluded.last_sync_id,
     deleted_at = NULL,
     updated_at = excluded.updated_at

@@ -1,7 +1,8 @@
 // Package catalog syncs the movie libraries of a user's connected Plex
 // servers into the store. A sync is a background job: it pages each movie
-// section with GUIDs, cast and crew in the page, records the section's
-// existing collections, and soft-deletes items it no longer sees.
+// section with GUIDs, cast and crew, studio, labels and summary in the page,
+// records the section's existing collections, and soft-deletes items it no
+// longer sees.
 package catalog
 
 import (
@@ -172,6 +173,7 @@ func catalogItem(m plex.Movie) store.CatalogItem {
 	return store.CatalogItem{
 		RatingKey: m.RatingKey, MediaType: mediaMovie, PlexGUID: m.GUID, Title: m.Title, Year: m.Year,
 		GUIDs: m.ExternalIDs, Directors: m.Directors, Genres: m.Genres, Cast: m.Cast,
+		Studio: m.Studio, Summary: m.Summary, Labels: m.Labels,
 	}
 }
 

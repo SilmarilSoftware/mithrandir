@@ -55,10 +55,15 @@ func TestPMSReads(t *testing.T) {
 	want := Movie{
 		RatingKey: "2005", GUID: "plex://movie/fake-2005", Title: fx.Sections[0].Movies[5].Title, Year: fx.Sections[0].Movies[5].Year,
 		ExternalIDs: []string{"imdb://tt9002005", "tmdb://92005"}, Directors: []string{"Ada Fixture"},
-		Genres: fx.Sections[0].Movies[5].Genres, Cast: fx.Sections[0].Movies[5].Cast,
+		Genres: fx.Sections[0].Movies[5].Genres, Cast: fx.Sections[0].Movies[5].Cast, Studio: "Northlight Films",
 	}
 	if err != nil || !movieEqual(m, want) {
 		t.Errorf("Item() = %+v, %v; want %+v", m, err, want)
+	}
+	m, err = c.Item(ctx, "2010")
+	if err != nil || m.Studio != "Harbor Pictures" || m.Summary != "A fixture summary of The Golden Harbor." ||
+		!slices.Equal(m.Labels, []string{"Favorites", "Restored"}) {
+		t.Errorf("Item(2010) studio, labels, summary = %q, %q, %q, %v", m.Studio, m.Labels, m.Summary, err)
 	}
 
 	cols, err := c.Collections(ctx, "1")
@@ -74,7 +79,8 @@ func TestPMSReads(t *testing.T) {
 func movieEqual(a, b Movie) bool {
 	return a.RatingKey == b.RatingKey && a.GUID == b.GUID && a.Title == b.Title && a.Year == b.Year &&
 		slices.Equal(a.ExternalIDs, b.ExternalIDs) && slices.Equal(a.Directors, b.Directors) &&
-		slices.Equal(a.Genres, b.Genres) && slices.Equal(a.Cast, b.Cast)
+		slices.Equal(a.Genres, b.Genres) && slices.Equal(a.Cast, b.Cast) &&
+		a.Studio == b.Studio && a.Summary == b.Summary && slices.Equal(a.Labels, b.Labels)
 }
 
 func TestPMSPaging(t *testing.T) {

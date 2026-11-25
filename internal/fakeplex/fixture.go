@@ -67,8 +67,11 @@ type Movie struct {
 	Director  string   `json:"director,omitempty"`
 	Genres    []string `json:"genres,omitempty"`
 	// GUIDs are external IDs such as "imdb://tt0013442".
-	GUIDs []string `json:"guids,omitempty"`
-	Cast  []string `json:"cast,omitempty"`
+	GUIDs   []string `json:"guids,omitempty"`
+	Cast    []string `json:"cast,omitempty"`
+	Studio  string   `json:"studio,omitempty"`
+	Labels  []string `json:"labels,omitempty"`
+	Summary string   `json:"summary,omitempty"`
 }
 
 // LoadFile reads a fixture from a JSON file.
