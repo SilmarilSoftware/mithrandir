@@ -23,20 +23,29 @@ async function signInWithPlex(page: Page, account: string) {
 	await (await popup).getByRole('button', { name: account }).click();
 }
 
-test('the owner claims setup, connects their server, syncs and finds a movie', async ({ page }) => {
+test('the owner claims setup, is guided through connecting and syncing, and finds a movie', async ({
+	page
+}) => {
 	await page.goto(setupLink());
 	await expect(page.getByRole('heading', { name: 'Set up Mithrandir' })).toBeVisible();
 	await signInWithPlex(page, 'Demo Owner');
 	await expect(page.getByTestId('signed-in-user')).toHaveText('Demo Owner');
 
-	await page.getByRole('link', { name: 'Servers' }).click();
-	const server = page.getByRole('listitem', { name: 'Demo Plex Server' });
+	// The first sign-in lands on setup, which walks through connecting a
+	// server and following its sync. Demo mode comes with its models set.
+	await expect(page.getByRole('heading', { name: 'Welcome, Demo Owner' })).toBeVisible();
+	const server = page
+		.getByRole('region', { name: 'Connect your Plex server' })
+		.getByRole('listitem', { name: 'Demo Plex Server' });
 	await expect(server).toContainText('Owner');
 	await server.getByRole('button', { name: 'Connect' }).click();
-	await expect(server).toContainText('Connected');
+	await expect(page.getByRole('region', { name: 'Sync your movies' })).toContainText(
+		'20 movies in Movies.'
+	);
+	await expect(page.getByText('3 of 3 steps done')).toBeVisible();
+	await expect(page.getByRole('heading', { name: "You're all set" })).toBeVisible();
 
-	// Connecting queues a sync; the library page follows it live.
-	await page.getByRole('link', { name: 'Libraries' }).click();
+	await page.getByRole('link', { name: /Browse your movies/ }).click();
 	const library = page.getByRole('listitem', { name: 'Movies' });
 	await expect(library).toContainText('20 movies');
 	await expect(library).toContainText('Synced');
@@ -56,6 +65,8 @@ test('a shared user joins through an invitation and sees the server as shared', 
 }) => {
 	await page.goto('/signin');
 	await signInWithPlex(page, 'Demo Owner');
+	// Setup is done, so signing in again goes straight to the libraries.
+	await expect(page).toHaveURL(/\/libraries$/);
 	await page.getByRole('link', { name: 'Users' }).click();
 	await page.getByRole('button', { name: 'Create invitation link' }).click();
 	const invitation = (await page.getByTestId('invitation-link').textContent()) ?? '';
