@@ -1,12 +1,14 @@
-name: Set up Go with a per-job cache
+name: Set up Go with a shared module cache and a per-job build cache
 description: >-
-  Installs Go from go.mod and restores the module cache and build cache under a
-  key owned by the calling job. setup-go's built-in cache shares one key across
-  every job, so whichever job finished first saved it and the others compiled
-  their tools (golangci-lint, sqlc, goose, govulncheck) from scratch each run.
+  Installs Go from go.mod, restores one module cache that every job shares, and
+  restores a build cache owned by the calling job. The build cache is per job
+  because each job compiles different things (golangci-lint, sqlc, goose,
+  govulncheck, race-enabled tests); with one shared key, whichever job finished
+  first saved it and the others compiled their tools from scratch each run.
+  Modules are the same for every job, so they are stored once.
 inputs:
   extra-paths:
-    description: More directories to cache with the Go caches, one per line.
+    description: More directories to cache with the job's build cache, one per line.
     required: false
     default: ""
 runs:
@@ -17,29 +19,51 @@ runs:
       with:
         go-version-file: go.mod
         cache: false
-    # The key changes only with the Go version or go.sum, so it holds the
-    # compiled dependencies and tools, which is where the time goes. Only runs
-    # on main save it. Pull requests only read it: a cache a pull request saves
-    # is visible to that pull request alone, so a go.sum change (a Dependabot
-    # update, say) would store about 2 GB across the jobs that nothing else
+
+    # Both keys change only with the Go version or go.sum. Only runs on main
+    # save them. Pull requests only read them: a cache a pull request saves is
+    # visible to that pull request alone, so it would spend space nothing else
     # can reuse.
+    - id: mod-save
+      if: github.ref == 'refs/heads/main'
+      uses: actions/cache@v5
+      with:
+        path: ~/go/pkg/mod
+        key: gomod-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+        restore-keys: |
+          gomod-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
+    - id: mod-restore
+      if: github.ref != 'refs/heads/main'
+      uses: actions/cache/restore@v5
+      with:
+        path: ~/go/pkg/mod
+        key: gomod-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+        restore-keys: |
+          gomod-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
+    # Go downloads modules lazily, so each job on its own would fetch only what
+    # it builds, and the shared cache would hold whatever the first job to
+    # finish happened to need. On a miss on main, download every module so the
+    # saved cache is complete whichever job saves it. Pull requests save
+    # nothing, so they keep downloading lazily.
+    - if: github.ref == 'refs/heads/main' && steps.mod-save.outputs.cache-hit != 'true'
+      shell: bash
+      run: go mod download
+
     - if: github.ref == 'refs/heads/main'
       uses: actions/cache@v5
       with:
         path: |
-          ~/go/pkg/mod
           ~/.cache/go-build
           ${{ inputs.extra-paths }}
-        key: go-${{ runner.os }}-${{ github.job }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+        key: gobuild-${{ runner.os }}-${{ github.job }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
         restore-keys: |
-          go-${{ runner.os }}-${{ github.job }}-${{ steps.go.outputs.go-version }}-
+          gobuild-${{ runner.os }}-${{ github.job }}-${{ steps.go.outputs.go-version }}-
     - if: github.ref != 'refs/heads/main'
       uses: actions/cache/restore@v5
       with:
         path: |
-          ~/go/pkg/mod
           ~/.cache/go-build
           ${{ inputs.extra-paths }}
-        key: go-${{ runner.os }}-${{ github.job }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+        key: gobuild-${{ runner.os }}-${{ github.job }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
         restore-keys: |
-          go-${{ runner.os }}-${{ github.job }}-${{ steps.go.outputs.go-version }}-
+          gobuild-${{ runner.os }}-${{ github.job }}-${{ steps.go.outputs.go-version }}-
