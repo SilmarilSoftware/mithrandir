@@ -86,20 +86,31 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('ChatWorkspace', () => {
-	it('opens a conversation with its messages and compact tool lines', async () => {
+	it('opens a conversation with its messages and one quiet line for the tool calls', async () => {
 		routes({
 			'GET /api/v1/conversations/c1': detail('c1', [
 				msg('m1', 'user', 'Find heist films'),
-				msg('m2', 'assistant', '', [{ id: 't1', name: 'search_library', input: {} }]),
-				msg('m3', 'tool', 'raw result'),
+				msg('m2', 'assistant', '', [
+					{ id: 't1', name: 'search_library', input: { query: 'heist' } }
+				]),
+				{
+					...msg('m3', 'tool', 'raw result'),
+					toolResults: [
+						{ callId: 't1', name: 'search_library', output: { cards: '1 | A\n2 | B\n3 | C' } }
+					]
+				},
 				msg('m4', 'assistant', 'Here are three.')
 			])
 		});
 		await start('c1');
 		const view = await screen.findByRole('list', { name: 'Messages' });
-		expect(within(view).getByText('Find heist films')).toBeInTheDocument();
-		expect(within(view).getByText('search_library')).toBeInTheDocument();
-		expect(within(view).getByText('Here are three.')).toBeInTheDocument();
+		expect(within(view).getByRole('listitem', { name: 'You' })).toHaveTextContent(
+			'Find heist films'
+		);
+		const answer = within(view).getByRole('listitem', { name: 'Mithrandir' });
+		expect(answer).toHaveTextContent('Searched Movies for “heist” · 3 films');
+		expect(answer).toHaveTextContent('Here are three.');
+		expect(view).not.toHaveTextContent('search_library');
 		expect(within(view).queryByText('raw result')).not.toBeInTheDocument();
 	});
 
@@ -139,13 +150,14 @@ describe('ChatWorkspace', () => {
 		expect(screen.getByText('Thinking…')).toBeInTheDocument();
 		expect(goto).toHaveBeenCalledWith('/chat/c1', { keepFocus: true, noScroll: true });
 
-		stream.send('chat', chat('tool_started', { tool: 'search_library', summary: '“cosy”' }));
-		stream.send('chat', chat('tool_finished', { tool: 'search_library', summary: '12 films' }));
+		stream.send('chat', chat('tool_started', { tool: 'search_library', summary: 'query: cosy' }));
+		stream.send('chat', chat('tool_finished', { tool: 'search_library', summary: '12 items' }));
 		stream.send('chat', chat('token', { text: 'Try ' }));
 		stream.send('chat', chat('token', { text: 'Padd' }));
 		const live = await screen.findByRole('listitem', { name: 'Reply in progress' });
 		await waitFor(() => expect(live).toHaveTextContent('Try Padd'));
-		expect(live).toHaveTextContent('search_library: 12 films');
+		expect(live).toHaveTextContent('Searched Movies for “cosy” · 12 films');
+		expect(live).not.toHaveTextContent('search_library');
 
 		stream.send('chat', chat('title', { title: 'Cosy films' }));
 		expect(await screen.findByRole('link', { name: 'Cosy films' })).toHaveAttribute(
@@ -252,18 +264,19 @@ describe('ChatWorkspace', () => {
 		const card = await screen.findByRole('article', { name: 'Draft: Heist Night' });
 		const before = (a: Node, b: Node) =>
 			Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-		expect(before(screen.getByText('draft_proposal'), card)).toBe(true);
+		expect(before(screen.getByText('Drafted a list'), card)).toBe(true);
 		expect(before(card, screen.getByText('Drafted it.'))).toBe(true);
 
-		await fireEvent.click(within(card).getByRole('button', { name: 'Stage' }));
-		expect(
-			await within(card).findByRole('link', { name: 'Open in the review queue' })
-		).toHaveAttribute('href', '/review/p9');
+		await fireEvent.click(within(card).getByRole('button', { name: 'Send to review' }));
+		expect(await within(card).findByRole('link', { name: 'Open in Review' })).toHaveAttribute(
+			'href',
+			'/review/p9'
+		);
 
 		stream.send('ready', {});
 		const again = await screen.findByRole('article', { name: 'Draft: Heist Night' });
-		expect(within(again).getByText('Staged')).toBeInTheDocument();
-		expect(within(again).queryByRole('button', { name: 'Stage' })).not.toBeInTheDocument();
+		expect(within(again).getByText('In review')).toBeInTheDocument();
+		expect(within(again).queryByRole('button', { name: 'Send to review' })).not.toBeInTheDocument();
 	});
 
 	it('deletes a conversation after confirming', async () => {
@@ -350,5 +363,37 @@ describe('ChatWorkspace', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 		await screen.findByRole('alert');
 		expect(seen.some((r) => r.url.endsWith('/libraries/l2/conversations'))).toBe(true);
+	});
+
+	it('does not send on Enter while an input method is composing', async () => {
+		const seen = routes({
+			'GET /api/v1/conversations/c1': detail('c1', []),
+			'POST /api/v1/conversations/c1/messages': { status: 500, body: {} }
+		});
+		await start('c1');
+		await screen.findByRole('heading', { name: 'Heists' });
+		const box = screen.getByRole('textbox', { name: 'Message' });
+		await fireEvent.input(box, { target: { value: 'にほん' } });
+		await fireEvent.keyDown(box, { key: 'Enter', isComposing: true });
+		await fireEvent.keyDown(box, { key: 'Enter', keyCode: 229 });
+		await fireEvent.keyDown(box, { key: 'Enter', shiftKey: true });
+		const posts = () => seen.filter((r) => r.method === 'POST');
+		expect(posts()).toHaveLength(0);
+		await fireEvent.keyDown(box, { key: 'Enter' });
+		await waitFor(() => expect(posts()).toHaveLength(1));
+	});
+
+	it('opens the conversation list as a drawer from the header and closes it on a pick', async () => {
+		routes({ 'GET /api/v1/conversations': list(conv('c1', 'Heists'), conv('c2', 'Ghibli', 'l2')) });
+		await start();
+		await screen.findAllByRole('link', { name: 'Ghibli' });
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Conversations' }));
+		const drawer = await screen.findByRole('dialog', { name: 'Conversations' });
+		const link = within(drawer).getByRole('link', { name: 'Ghibli' });
+		expect(link).toHaveAttribute('href', '/chat/c2');
+		link.addEventListener('click', (e) => e.preventDefault());
+		await fireEvent.click(link);
+		await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 	});
 });

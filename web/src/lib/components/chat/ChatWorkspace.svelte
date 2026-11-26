@@ -8,9 +8,9 @@
 	import { nav, selectLibrary, switcherLibraries } from '$lib/shell/nav.svelte';
 	import EmptyState from '../shell/EmptyState.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
-	import PageHeader from '../shell/PageHeader.svelte';
 	import Button from '../ui/Button.svelte';
 	import Dialog from '../ui/Dialog.svelte';
+	import Sheet from '../ui/Sheet.svelte';
 	import ConversationList from './ConversationList.svelte';
 	import { libraryLine } from './conversations';
 	import type { ChatDraft } from './draft';
@@ -50,6 +50,8 @@
 	let sending = $state(false);
 	let deleting = $state<Conversation | null>(null);
 	let confirming = $state(false);
+	// On a phone the conversation list is a drawer opened from the header.
+	let drawer = $state(false);
 
 	// A chat belongs to one library: the open conversation's, or for a new
 	// chat the library selected in the top bar or the composer.
@@ -227,8 +229,12 @@
 		}
 	}
 
+	// Enter sends and Shift+Enter breaks the line. Enter that confirms a
+	// character in an input method (Japanese, Chinese, Korean) does neither;
+	// keyCode 229 covers browsers that report the composition that way.
 	function onkeydown(e: KeyboardEvent) {
-		if (e.key === 'Enter' && !e.shiftKey) send(e);
+		if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.keyCode === 229) return;
+		send(e);
 	}
 
 	$effect(() => subscribeChat(onchat, onready, onjob));
@@ -237,6 +243,7 @@
 	$effect(() => {
 		const id = conversationId;
 		untrack(() => {
+			drawer = false;
 			if (id === current) return;
 			if (id) open(id);
 			else startNew();
@@ -253,49 +260,99 @@
 	});
 </script>
 
-<div class="grid gap-6 md:grid-cols-[16rem_1fr]">
+{#snippet list()}
 	<ConversationList
 		{conversations}
 		{current}
 		{now}
 		ondelete={(c) => ([deleting, confirming] = [c, true])}
 	/>
+{/snippet}
 
-	<section aria-label="Chat" class="flex min-w-0 flex-col gap-4">
-		<PageHeader {title} description={library ? libraryLine(library) : listed?.libraryTitle} />
-		{#if index && libraryId}<IndexNotice {libraryId} status={index} />{/if}
-		{#if failure}<ErrorState message={failure} onretry={() => ((failure = ''), onready())} />{/if}
+{#snippet icon(d: string)}
+	<svg
+		aria-hidden="true"
+		viewBox="0 0 24 24"
+		class="size-5"
+		fill="none"
+		stroke="currentColor"
+		stroke-width="2"
+		stroke-linecap="round"
+		stroke-linejoin="round"
+	>
+		<path {d} />
+	</svg>
+{/snippet}
 
-		{#if messages.length || turn}
-			<MessageView
-				{messages}
-				{drafts}
-				{turn}
-				onstaged={(id, proposalId) =>
-					(drafts = drafts.map((d) => (d.id === id ? { ...d, proposalId } : d)))}
-			/>
-		{:else}
-			<EmptyState title={`Ask about ${library?.title ?? 'this library'}`}>
-				Ask for films by mood, theme or people, and Mithrandir searches the library for you.
-			</EmptyState>
-		{/if}
+<div class="grid gap-8 md:grid-cols-[15rem_minmax(0,1fr)]">
+	<aside
+		class="hidden md:sticky md:top-20 md:block md:max-h-[calc(100dvh-6rem)] md:self-start md:overflow-y-auto"
+	>
+		{@render list()}
+	</aside>
 
-		{#if turn?.error}<ErrorState message={`The reply failed: ${turn.error}`} />{/if}
-		{#if sendError}<ErrorState message={sendError} />{/if}
+	<section
+		aria-label="Chat"
+		class="flex min-h-[calc(100dvh-12rem)] min-w-0 flex-col md:min-h-[calc(100dvh-7.5rem)]"
+	>
+		<header class="-mt-2 flex items-center gap-2 border-b pb-3 md:mt-0 md:gap-3">
+			<button
+				type="button"
+				aria-label="Conversations"
+				class="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-raised md:hidden"
+				onclick={() => (drawer = true)}
+			>
+				{@render icon('M4 7h16M4 12h16M4 17h10')}
+			</button>
+			<div class="flex min-w-0 flex-1 flex-col gap-1 md:flex-row md:items-center md:gap-3">
+				<h2 class="truncate font-display text-base font-semibold md:text-lg">{title}</h2>
+				<p
+					class="truncate text-xs text-muted-fg md:rounded-full md:border md:bg-surface md:px-2.5 md:py-1"
+				>
+					{library ? libraryLine(library) : listed?.libraryTitle}
+				</p>
+			</div>
+			<a
+				href={resolve('/chat')}
+				aria-label="New chat"
+				class="-mr-2 flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-raised md:hidden"
+			>
+				{@render icon('M12 5v14M5 12h14')}
+			</a>
+		</header>
 
-		<form onsubmit={send} class="flex flex-col gap-2 rounded-2xl border bg-surface p-3">
-			<textarea
-				bind:value={text}
-				{onkeydown}
-				aria-label="Message"
-				placeholder={`Ask about ${library?.title ?? 'this library'}`}
-				rows="2"
-				class="min-w-0 resize-y bg-transparent px-1 py-1 text-sm placeholder:text-muted-fg focus:outline-none"
-			></textarea>
-			<div class="flex items-center justify-between gap-2">
+		<div class="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 py-6">
+			{#if index && libraryId}<IndexNotice {libraryId} status={index} />{/if}
+			{#if failure}<ErrorState message={failure} onretry={() => ((failure = ''), onready())} />{/if}
+
+			{#if messages.length || turn}
+				<MessageView
+					{messages}
+					{drafts}
+					{turn}
+					library={library?.title ?? listed?.libraryTitle}
+					onstaged={(id, proposalId) =>
+						(drafts = drafts.map((d) => (d.id === id ? { ...d, proposalId } : d)))}
+				/>
+			{:else}
+				<EmptyState title={`Ask about ${library?.title ?? 'this library'}`}>
+					Ask for films by mood, theme or people, and Mithrandir searches the library for you.
+				</EmptyState>
+			{/if}
+
+			{#if turn?.error}<ErrorState message={`The reply failed: ${turn.error}`} />{/if}
+			{#if sendError}<ErrorState message={sendError} />{/if}
+		</div>
+
+		<!-- The composer stays at the bottom of the screen, above the phone tabs. -->
+		<form
+			onsubmit={send}
+			class="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] mx-auto w-full max-w-3xl bg-bg pt-2 pb-3 md:bottom-0 md:pb-6"
+		>
+			<div class="flex items-end gap-2 rounded-2xl border bg-surface p-2">
 				<select
 					aria-label="Chat about"
-					class="h-8 max-w-48 min-w-0 truncate rounded-full border bg-raised px-3 text-xs font-medium"
+					class="h-11 max-w-36 min-w-0 shrink truncate rounded-xl bg-raised px-3 text-sm font-medium"
 					value={libraryId}
 					onchange={(e) => pickLibrary(e.currentTarget.value)}
 				>
@@ -303,11 +360,40 @@
 						<option value={l.id}>{l.title}</option>
 					{/each}
 				</select>
-				<Button type="submit" disabled={sending || !text.trim() || !libraryId}>Send</Button>
+				<textarea
+					bind:value={text}
+					{onkeydown}
+					aria-label="Message"
+					placeholder={messages.length
+						? 'Reply, or ask for changes…'
+						: `Ask about ${library?.title ?? 'this library'}`}
+					rows="1"
+					class="field-sizing-content max-h-40 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 placeholder:text-muted-fg focus:outline-none"
+				></textarea>
+				<Button
+					type="submit"
+					size="icon"
+					aria-label="Send"
+					class="size-11 rounded-xl"
+					disabled={sending || !text.trim() || !libraryId}
+				>
+					{@render icon('M12 19V5M5 12l7-7 7 7')}
+				</Button>
 			</div>
+			<p class="mt-2 hidden px-1 text-xs text-muted-fg md:block">
+				Each chat talks to one library. Picking another library starts a new chat.
+			</p>
 		</form>
 	</section>
 </div>
+
+<Sheet bind:open={drawer} title="Conversations">
+	<!-- Picking a conversation or New chat closes the drawer. -->
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+	<div onclick={(e) => (e.target as Element).closest('a') && (drawer = false)}>
+		{@render list()}
+	</div>
+</Sheet>
 
 <Dialog
 	bind:open={confirming}

@@ -39,7 +39,7 @@
     },
     {
       "expect": { "model": "demo-chat", "lastUserContains": "silent comedies" },
-      "reply": { "text": "I drafted Silent Comedies with the seven comedies from the 1920s. Stage it if it looks right." }
+      "reply": { "text": "I drafted Silent Comedies with the seven comedies from the 1920s. Send it to review if it looks right." }
     },
     {
       "expect": { "model": "demo-chat", "lastUserContains": "Write a title" },
