@@ -68,3 +68,13 @@ WHERE library_item_embeddings.user_id = @user_id
     AND EXISTS (SELECT 1 FROM library_items i
                 WHERE i.id = library_item_embeddings.item_id AND i.user_id = library_item_embeddings.user_id
                     AND i.library_id = @library_id AND i.deleted_at IS NOT NULL);
+
+-- name: ListLibraryEmbeddings :many
+-- The vectors of the library's live items for one model.
+SELECT e.item_id, e.content_hash, e.vector
+FROM library_item_embeddings e
+JOIN library_items i ON i.id = e.item_id AND i.user_id = e.user_id
+JOIN tenant_users t ON t.id = e.user_id
+WHERE i.library_id = @library_id AND e.user_id = @user_id AND e.fingerprint = @fingerprint
+  AND i.deleted_at IS NULL
+ORDER BY e.item_id;

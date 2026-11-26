@@ -39,6 +39,25 @@ func TestCategorizeRoutes(t *testing.T) {
 	if _, ok := body["remaining"].(float64); !ok || body["judgedBefore"] != float64(0) {
 		t.Errorf("GET with a model = %v, want remaining and judgedBefore counts", body)
 	}
+	if body["estimate"] != nil || body["lastRun"] != nil {
+		t.Errorf("GET with no quote and no run = %v, want no estimate or last run", body)
+	}
+
+	// With the model's price known, the next run is estimated in tokens and
+	// dollars; a local model's estimate has no cost.
+	price := &ai.Price{Input: 2, Output: 10}
+	e.categorize.Quote = func(context.Context) (ai.RoleQuote, error) { return ai.RoleQuote{Price: price}, nil }
+	_, body = e.review(t, r.s, "GET", path, nil)
+	est, _ := body["estimate"].(map[string]any)
+	if est == nil || est["groups"] != body["remaining"] || est["tokensLow"].(float64) <= 0 ||
+		est["tokensHigh"].(float64) <= est["tokensLow"].(float64) || est["costHigh"].(float64) <= est["costLow"].(float64) {
+		t.Errorf("estimate = %v, want one call per remaining group with a cost range", body)
+	}
+	price = nil
+	_, body = e.review(t, r.s, "GET", path, nil)
+	if est, _ := body["estimate"].(map[string]any); est == nil || est["costLow"] != nil || est["costHigh"] != nil {
+		t.Errorf("estimate without a price = %v, want tokens only", body["estimate"])
+	}
 	status, body = e.review(t, r.s, "POST", path, nil)
 	job, _ := body["job"].(map[string]any)
 	if status != http.StatusAccepted || body["started"] != true || job["type"] != categorize.JobType || job["status"] != "queued" {

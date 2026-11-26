@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 )
 
 const aIProviderTokenBudget = `-- name: AIProviderTokenBudget :one
@@ -164,4 +165,56 @@ func (q *Queries) RecordAIUsage(ctx context.Context, arg RecordAIUsageParams) er
 		arg.CreatedAt,
 	)
 	return err
+}
+
+const tenantLastJobRunAIUsage = `-- name: TenantLastJobRunAIUsage :one
+SELECT j.id, j.status, j.finished_at,
+       CAST(COUNT(u.id) AS INTEGER) AS calls,
+       CAST(COALESCE(SUM(u.input_tokens), 0) AS INTEGER) AS input_tokens,
+       CAST(COALESCE(SUM(u.output_tokens), 0) AS INTEGER) AS output_tokens
+FROM job_runs j
+JOIN tenant_users t ON t.id = j.user_id
+LEFT JOIN ai_usage u ON u.role = ?1 AND u.created_at >= j.started_at AND u.created_at <= j.finished_at
+WHERE j.user_id = ?2 AND j.type = ?3 AND j.payload = ?4 AND j.finished_at IS NOT NULL
+GROUP BY j.id
+ORDER BY j.finished_at DESC, j.id DESC
+LIMIT 1
+`
+
+type TenantLastJobRunAIUsageParams struct {
+	Role    string
+	UserID  sql.NullString
+	Type    string
+	Payload []byte
+}
+
+type TenantLastJobRunAIUsageRow struct {
+	ID           string
+	Status       string
+	FinishedAt   sql.NullInt64
+	Calls        int64
+	InputTokens  int64
+	OutputTokens int64
+}
+
+// The user's latest finished job of a type and payload, with the calls of
+// @role recorded while its last attempt ran. Jobs run one at a time, so
+// those are its calls.
+func (q *Queries) TenantLastJobRunAIUsage(ctx context.Context, arg TenantLastJobRunAIUsageParams) (TenantLastJobRunAIUsageRow, error) {
+	row := q.db.QueryRowContext(ctx, tenantLastJobRunAIUsage,
+		arg.Role,
+		arg.UserID,
+		arg.Type,
+		arg.Payload,
+	)
+	var i TenantLastJobRunAIUsageRow
+	err := row.Scan(
+		&i.ID,
+		&i.Status,
+		&i.FinishedAt,
+		&i.Calls,
+		&i.InputTokens,
+		&i.OutputTokens,
+	)
+	return i, err
 }

@@ -110,6 +110,83 @@
         ],
         "type": "object"
       },
+      "CategorizeEstimate": {
+        "additionalProperties": false,
+        "properties": {
+          "costHigh": {
+            "description": "US dollars at tokensHigh",
+            "format": "double",
+            "type": "number"
+          },
+          "costLow": {
+            "description": "US dollars at tokensLow, absent when the model's price is unknown, as for a local model",
+            "format": "double",
+            "type": "number"
+          },
+          "groups": {
+            "description": "Groups the next run judges, one call each",
+            "format": "int64",
+            "type": "integer"
+          },
+          "tokensHigh": {
+            "description": "Tokens in and out if every group needs its one retry",
+            "format": "int64",
+            "type": "integer"
+          },
+          "tokensLow": {
+            "description": "Tokens in and out if every group is answered at once",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "groups",
+          "tokensLow",
+          "tokensHigh"
+        ],
+        "type": "object"
+      },
+      "CategorizeLastRun": {
+        "additionalProperties": false,
+        "properties": {
+          "calls": {
+            "description": "Model calls recorded while the run ran",
+            "format": "int64",
+            "type": "integer"
+          },
+          "finishedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "inputTokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "jobId": {
+            "type": "string"
+          },
+          "outputTokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "succeeded",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "jobId",
+          "status",
+          "finishedAt",
+          "calls",
+          "inputTokens",
+          "outputTokens"
+        ],
+        "type": "object"
+      },
       "CategorizeOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -152,6 +229,10 @@
             "description": "Whether the user can run a categorization now",
             "type": "boolean"
           },
+          "estimate": {
+            "$ref": "#/components/schemas/CategorizeEstimate",
+            "description": "A rough size of the next run, absent when none can run or nothing remains"
+          },
           "job": {
             "$ref": "#/components/schemas/Job",
             "description": "The queued or running categorization, absent when there is none"
@@ -170,6 +251,10 @@
             "description": "Of those, the groups kept as proposals",
             "format": "int64",
             "type": "integer"
+          },
+          "lastRun": {
+            "$ref": "#/components/schemas/CategorizeLastRun",
+            "description": "The latest finished run and the tokens ai_usage recorded for its calls"
           },
           "remaining": {
             "description": "Groups no run has judged yet, or that gained an item since: what the next runs judge, one batch each",

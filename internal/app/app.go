@@ -239,9 +239,11 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	aiSettings := &ai.Settings{Sealer: sealer, NewID: opts.NewID, Usage: st, Clock: opts.Clock, Logger: log}
 	categorizer := &categorize.Service{Store: st, Wake: runner.Wake, Model: func(ctx context.Context) (ai.Model, error) {
 		return aiSettings.RoleModel(ctx, ai.ModelRoleCategorize)
+	}, Quote: func(ctx context.Context) (ai.RoleQuote, error) {
+		return aiSettings.RoleQuote(ctx, ai.ModelRoleCategorize)
 	}}
 	runner.Register(categorize.JobType, categorizer.Run)
-	chats := &chat.Service{Store: st, Wake: runner.Wake, Events: broker, Model: func(ctx context.Context) (ai.Model, error) {
+	chats := &chat.Service{Store: st, Wake: runner.Wake, Events: broker, Embed: aiSettings.RoleEmbedModel, Model: func(ctx context.Context) (ai.Model, error) {
 		return aiSettings.RoleModel(ctx, ai.ModelRoleChat)
 	}}
 	runner.Register(chat.JobType, chats.Run)

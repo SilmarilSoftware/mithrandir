@@ -249,7 +249,7 @@ func (e *env) checkRequests(t *testing.T) {
 	t.Helper()
 	ctx := context.Background()
 	lib := e.library(t)
-	in, err := libraryInput(ctx, e.tn, lib.ID)
+	in, err := LibraryInput(ctx, e.tn, lib.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
