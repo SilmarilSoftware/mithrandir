@@ -70,15 +70,7 @@ jobs:
         with:
           extra-paths: ~/.cache/golangci-lint
       - if: needs.changes.outputs.web != 'false'
-        uses: pnpm/action-setup@v6
-        with:
-          package_json_file: web/package.json
-      - if: needs.changes.outputs.web != 'false'
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
+        uses: ./.github/actions/setup-web
       - if: needs.changes.outputs.go != 'false'
         run: make fmt-check
       # golangci-lint is pinned in go.mod and runs through go tool.
@@ -95,14 +87,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-go
-      - uses: pnpm/action-setup@v6
-        with:
-          package_json_file: web/package.json
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
+      - uses: ./.github/actions/setup-web
       - run: make gen-check
 
   go-test:
@@ -174,14 +159,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-go
-      - uses: pnpm/action-setup@v6
-        with:
-          package_json_file: web/package.json
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
+      - uses: ./.github/actions/setup-web
       - run: make web-deps
       - run: cd web && pnpm exec playwright install --with-deps chromium
       - run: make e2e
