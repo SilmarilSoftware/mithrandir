@@ -44,19 +44,36 @@ type itemSummary struct {
 	Year  int    `json:"year" doc:"Release year, or 0 when unknown"`
 }
 
+type browseItem struct {
+	ID         string   `json:"id"`
+	Title      string   `json:"title"`
+	Year       int      `json:"year" doc:"Release year, or 0 when unknown"`
+	Directors  []string `json:"directors"`
+	InProposal bool     `json:"inProposal" doc:"Whether the item is in one of the user's proposals waiting for review"`
+}
+
 type itemsInput struct {
-	ID     string `path:"id" maxLength:"64"`
-	Query  string `query:"q" maxLength:"200" doc:"Only items whose title contains this, ignoring case"`
-	Offset int    `query:"offset" minimum:"0" default:"0"`
-	Limit  int    `query:"limit" minimum:"1" maximum:"200" default:"50"`
+	ID         string `path:"id" maxLength:"64"`
+	Query      string `query:"q" maxLength:"200" doc:"Only items whose title contains this, ignoring case"`
+	Decade     int    `query:"decade" minimum:"0" maximum:"9990" multipleOf:"10" doc:"Only items from this decade, such as 1920"`
+	Genre      string `query:"genre" maxLength:"200" doc:"Only items of this genre, ignoring case"`
+	Collection string `query:"collection" enum:"in,none" doc:"Only items in a Plex collection (in) or in none (none)"`
+	Offset     int    `query:"offset" minimum:"0" default:"0"`
+	Limit      int    `query:"limit" minimum:"1" maximum:"200" default:"50"`
+}
+
+type libraryFilters struct {
+	Decades []int    `json:"decades" doc:"The decades of the library's items, such as 1920, oldest first"`
+	Genres  []string `json:"genres" doc:"The genres of the library's items, the most common first"`
 }
 
 type itemsOutput struct {
 	Body struct {
-		Items  []itemSummary `json:"items"`
-		Total  int64         `json:"total" doc:"Items matching the query in all"`
-		Offset int           `json:"offset"`
-		Limit  int           `json:"limit"`
+		Items   []browseItem   `json:"items"`
+		Total   int64          `json:"total" doc:"Items matching the query in all"`
+		Offset  int            `json:"offset"`
+		Limit   int            `json:"limit"`
+		Filters libraryFilters `json:"filters" doc:"What the whole library can be filtered by, whatever this query"`
 	}
 }
 
@@ -66,16 +83,23 @@ type itemInput struct {
 }
 
 type itemDetail struct {
-	ID          string   `json:"id"`
-	Title       string   `json:"title"`
-	Year        int      `json:"year" doc:"Release year, or 0 when unknown"`
-	LibraryID   string   `json:"libraryId"`
-	RatingKey   string   `json:"ratingKey" doc:"The item's key on its Plex server"`
-	GUIDs       []string `json:"guids" doc:"External IDs, such as imdb://tt0013442"`
-	Directors   []string `json:"directors"`
-	Genres      []string `json:"genres"`
-	Cast        []string `json:"cast"`
-	Collections []string `json:"collections" doc:"Titles of the Plex collections the item is in"`
+	ID          string         `json:"id"`
+	Title       string         `json:"title"`
+	Year        int            `json:"year" doc:"Release year, or 0 when unknown"`
+	LibraryID   string         `json:"libraryId"`
+	RatingKey   string         `json:"ratingKey" doc:"The item's key on its Plex server"`
+	GUIDs       []string       `json:"guids" doc:"External IDs, such as imdb://tt0013442"`
+	Directors   []string       `json:"directors"`
+	Genres      []string       `json:"genres"`
+	Cast        []string       `json:"cast"`
+	Collections []string       `json:"collections" doc:"Titles of the Plex collections the item is in"`
+	Proposals   []itemProposal `json:"proposals" doc:"The user's proposals the item is in, newest first, leaving out rejected ones"`
+}
+
+type itemProposal struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	State string `json:"state" enum:"staged,approved,applying,apply_pending,applied,apply_uncertain"`
 }
 
 type itemOutput struct {
@@ -110,7 +134,7 @@ func registerLibraries(api huma.API, d Deps) {
 		OperationID: "listLibraryItems",
 		Method:      http.MethodGet,
 		Path:        "/api/v1/libraries/{id}/items",
-		Summary:     "A page of a library's items by title, optionally filtered by title",
+		Summary:     "A page of a library's items by title, optionally filtered by title, decade, genre or collection",
 		Tags:        tags,
 		Errors:      []int{http.StatusUnauthorized, http.StatusNotFound, http.StatusBadGateway},
 	}, func(ctx context.Context, in *itemsInput) (*itemsOutput, error) {
@@ -118,16 +142,25 @@ func registerLibraries(api huma.API, d Deps) {
 		if err != nil {
 			return nil, err
 		}
-		page, err := p.Tenant.SearchItems(ctx, in.ID, in.Query, in.Offset, in.Limit)
+		q := store.ItemQuery{Text: in.Query, Decade: in.Decade, Genre: in.Genre, Collection: in.Collection}
+		page, err := p.Tenant.BrowseItems(ctx, in.ID, q, in.Offset, in.Limit)
 		if err != nil {
 			d.Logger.ErrorContext(ctx, "list library items", "err", err)
 			return nil, huma.Error500InternalServerError("")
 		}
+		filters, err := p.Tenant.LibraryFilters(ctx, in.ID)
+		if err != nil {
+			d.Logger.ErrorContext(ctx, "list library filters", "err", err)
+			return nil, huma.Error500InternalServerError("")
+		}
 		out := &itemsOutput{}
 		out.Body.Total, out.Body.Offset, out.Body.Limit = page.Total, in.Offset, in.Limit
-		out.Body.Items = make([]itemSummary, 0, len(page.Items))
+		out.Body.Filters = libraryFilters{Decades: filters.Decades, Genres: filters.Genres}
+		out.Body.Items = make([]browseItem, 0, len(page.Items))
 		for _, it := range page.Items {
-			out.Body.Items = append(out.Body.Items, itemSummary{ID: it.ID, Title: it.Title, Year: it.Year})
+			out.Body.Items = append(out.Body.Items, browseItem{
+				ID: it.ID, Title: it.Title, Year: it.Year, Directors: nonNilStrings(it.Directors), InProposal: it.InProposal,
+			})
 		}
 		return out, nil
 	})
@@ -152,10 +185,14 @@ func registerLibraries(api huma.API, d Deps) {
 			d.Logger.ErrorContext(ctx, "get library item", "err", err)
 			return nil, huma.Error500InternalServerError("")
 		}
+		proposals := make([]itemProposal, 0, len(it.Proposals))
+		for _, ip := range it.Proposals {
+			proposals = append(proposals, itemProposal{ID: ip.ID, Title: ip.Title, State: ip.State})
+		}
 		return &itemOutput{Body: itemDetail{
 			ID: it.ID, Title: it.Title, Year: it.Year, LibraryID: it.LibraryID, RatingKey: it.RatingKey, GUIDs: nonNilStrings(it.GUIDs),
 			Directors: nonNilStrings(it.Directors), Genres: nonNilStrings(it.Genres),
-			Cast: nonNilStrings(it.Cast), Collections: nonNilStrings(it.Collections),
+			Cast: nonNilStrings(it.Cast), Collections: nonNilStrings(it.Collections), Proposals: proposals,
 		}}, nil
 	})
 }

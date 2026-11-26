@@ -144,3 +144,12 @@ WHERE pi.proposal_id = @proposal_id AND pi.user_id = @user_id
         WHERE a.proposal_id = pi.proposal_id AND a.user_id = pi.user_id AND a.rating_key = c.rating_key
     )
 ORDER BY pi.position, c.title, c.id;
+
+-- name: ListItemProposals :many
+-- The proposals an item is in, newest first, leaving out rejected ones.
+SELECT p.id, p.title, p.state
+FROM proposal_items pi
+JOIN proposals p ON p.id = pi.proposal_id AND p.user_id = pi.user_id
+JOIN tenant_users t ON t.id = pi.user_id
+WHERE pi.item_id = @item_id AND pi.user_id = @user_id AND p.state <> 'rejected'
+ORDER BY p.created_at DESC, p.id;

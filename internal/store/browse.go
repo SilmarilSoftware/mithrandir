@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
 )
@@ -20,10 +21,16 @@ type ItemPage struct {
 }
 
 // ItemDetail is one live item with the titles of the Plex collections it is
-// in.
+// in and the proposals it is in that were not rejected.
 type ItemDetail struct {
 	LibraryItem
 	Collections []string
+	Proposals   []ItemProposal
+}
+
+// ItemProposal is a proposal an item is in.
+type ItemProposal struct {
+	ID, Title, State string
 }
 
 // LibrarySummaries lists the user's libraries that are not gone, by title,
@@ -53,25 +60,111 @@ func (t *Tenant) Library(ctx context.Context, id string) (Library, error) {
 	return libraryFromRow(row), nil
 }
 
-// SearchItems returns a page of a library's live items whose title contains
-// query, ignoring ASCII case, ordered by title. An empty query matches all.
-// A foreign library has no items.
-func (t *Tenant) SearchItems(ctx context.Context, libraryID, query string, offset, limit int) (ItemPage, error) {
-	total, err := t.s.q.CountLiveLibraryItems(ctx, db.CountLiveLibraryItemsParams{LibraryID: libraryID, UserID: t.userID, Query: query})
-	if err != nil {
-		return ItemPage{}, fmt.Errorf("count library items: %w", err)
-	}
-	rows, err := t.s.q.SearchLiveLibraryItems(ctx, db.SearchLiveLibraryItemsParams{
-		LibraryID: libraryID, UserID: t.userID, Query: query, Off: int64(offset), Lim: int64(limit),
+// Collection filters for ItemQuery.
+const (
+	// InCollection keeps items that are in a Plex collection.
+	InCollection = "in"
+	// NotInCollection keeps items that are in no Plex collection.
+	NotInCollection = "none"
+)
+
+// ItemQuery narrows a library's live items for browsing. Unset fields
+// (empty or zero) do not filter.
+type ItemQuery struct {
+	// Text matches titles that contain it, ignoring ASCII case.
+	Text string
+	// Decade, such as 1920, keeps the items from 1920 to 1929.
+	Decade int
+	// Genre matches a genre exactly, ignoring ASCII case.
+	Genre string
+	// Collection is InCollection, NotInCollection or empty.
+	Collection string
+}
+
+// BrowseItem is a live item with its directors, and whether it is in a
+// proposal waiting for review.
+type BrowseItem struct {
+	LibraryItem
+	InProposal bool
+}
+
+// BrowsePage is one page of BrowseItems, and how many match in all.
+type BrowsePage struct {
+	Items []BrowseItem
+	Total int64
+}
+
+// LibraryFilters are the decades and genres present in a library, to
+// browse it by. Genres come the most common first.
+type LibraryFilters struct {
+	Decades []int
+	Genres  []string
+}
+
+// BrowseItems returns a page of a library's live items that match q,
+// ordered by title, with their directors and whether each is in a staged
+// proposal. A foreign library has no items.
+func (t *Tenant) BrowseItems(ctx context.Context, libraryID string, q ItemQuery, offset, limit int) (BrowsePage, error) {
+	total, err := t.s.q.CountLiveLibraryItems(ctx, db.CountLiveLibraryItemsParams{
+		LibraryID: libraryID, UserID: t.userID, Query: q.Text, Decade: int64(q.Decade), Genre: q.Genre, Collection: q.Collection,
 	})
 	if err != nil {
-		return ItemPage{}, fmt.Errorf("search library items: %w", err)
+		return BrowsePage{}, fmt.Errorf("count library items: %w", err)
 	}
-	page := ItemPage{Total: total, Items: make([]LibraryItem, 0, len(rows))}
+	rows, err := t.s.q.SearchLiveLibraryItems(ctx, db.SearchLiveLibraryItemsParams{
+		LibraryID: libraryID, UserID: t.userID, Query: q.Text, Decade: int64(q.Decade), Genre: q.Genre, Collection: q.Collection,
+		Off: int64(offset), Lim: int64(limit),
+	})
+	if err != nil {
+		return BrowsePage{}, fmt.Errorf("search library items: %w", err)
+	}
+	page := BrowsePage{Total: total, Items: make([]BrowseItem, 0, len(rows))}
+	if len(rows) == 0 {
+		return page, nil
+	}
+	ids := make([]string, 0, len(rows))
 	for _, r := range rows {
-		page.Items = append(page.Items, itemFromRow(r))
+		ids = append(ids, r.ID)
+	}
+	directors, err := t.s.q.ListItemsFacetValues(ctx, db.ListItemsFacetValuesParams{UserID: t.userID, Kind: facetDirector, Ids: ids})
+	if err != nil {
+		return BrowsePage{}, fmt.Errorf("list item directors: %w", err)
+	}
+	byItem := map[string][]string{}
+	for _, d := range directors {
+		byItem[d.ItemID] = append(byItem[d.ItemID], d.Value)
+	}
+	staged, err := t.s.q.ListItemsInStagedProposals(ctx, db.ListItemsInStagedProposalsParams{UserID: t.userID, Ids: ids})
+	if err != nil {
+		return BrowsePage{}, fmt.Errorf("list items in proposals: %w", err)
+	}
+	for _, r := range rows {
+		it := BrowseItem{LibraryItem: itemFromRow(r), InProposal: slices.Contains(staged, r.ID)}
+		it.Directors = byItem[r.ID]
+		page.Items = append(page.Items, it)
 	}
 	return page, nil
+}
+
+// LibraryFilters returns the decades and genres of a library's live items.
+// A foreign library has none.
+func (t *Tenant) LibraryFilters(ctx context.Context, libraryID string) (LibraryFilters, error) {
+	decades, err := t.s.q.ListLibraryDecades(ctx, db.ListLibraryDecadesParams{LibraryID: libraryID, UserID: t.userID})
+	if err != nil {
+		return LibraryFilters{}, fmt.Errorf("list library decades: %w", err)
+	}
+	genres, err := t.s.q.ListLibraryGenres(ctx, db.ListLibraryGenresParams{LibraryID: libraryID, UserID: t.userID})
+	if err != nil {
+		return LibraryFilters{}, fmt.Errorf("list library genres: %w", err)
+	}
+	f := LibraryFilters{Decades: make([]int, 0, len(decades)), Genres: genres}
+	for _, d := range decades {
+		f.Decades = append(f.Decades, int(d))
+	}
+	if f.Genres == nil {
+		f.Genres = []string{}
+	}
+	return f, nil
 }
 
 // Item returns one live item of a library with its GUIDs, facets and Plex
@@ -87,6 +180,14 @@ func (t *Tenant) Item(ctx context.Context, libraryID, id string) (ItemDetail, er
 	}
 	if d.Collections, err = t.s.q.ListItemCollectionTitles(ctx, db.ListItemCollectionTitlesParams{ItemID: id, UserID: t.userID}); err != nil {
 		return ItemDetail{}, fmt.Errorf("list item collections: %w", err)
+	}
+	proposals, err := t.s.q.ListItemProposals(ctx, db.ListItemProposalsParams{ItemID: id, UserID: t.userID})
+	if err != nil {
+		return ItemDetail{}, fmt.Errorf("list item proposals: %w", err)
+	}
+	d.Proposals = make([]ItemProposal, 0, len(proposals))
+	for _, p := range proposals {
+		d.Proposals = append(d.Proposals, ItemProposal{ID: p.ID, Title: p.Title, State: p.State})
 	}
 	return d, nil
 }
