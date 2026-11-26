@@ -1,10 +1,8 @@
-import { api, problemDetail } from '$lib/api/client';
+import { redirect } from '@sveltejs/kit';
+import { legacyPath } from '$lib/shell/routes';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async () => {
-	const { data, error } = await api.GET('/api/v1/servers');
-	return {
-		servers: data?.servers ?? [],
-		failure: data ? '' : problemDetail(error, 'Could not list your Plex servers.')
-	};
+// A route from before the redesign: send the bookmark to its new place.
+export const load: PageLoad = ({ url }) => {
+	redirect(308, legacyPath(url.pathname, url.search) ?? '/');
 };

@@ -1,12 +1,8 @@
-import { api, problemDetail } from '$lib/api/client';
+import { redirect } from '@sveltejs/kit';
+import { legacyPath } from '$lib/shell/routes';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ params }) => {
-	const { data, error } = await api.GET('/api/v1/proposals/{id}', {
-		params: { path: { id: params.id } }
-	});
-	return {
-		proposal: data ?? null,
-		failure: data ? '' : problemDetail(error, 'Could not load this proposal.')
-	};
+// A route from before the redesign: send the bookmark to its new place.
+export const load: PageLoad = ({ url }) => {
+	redirect(308, legacyPath(url.pathname, url.search) ?? '/');
 };

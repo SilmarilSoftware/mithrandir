@@ -1,10 +1,8 @@
-import { api } from '$lib/api/client';
+import { redirect } from '@sveltejs/kit';
+import { legacyPath } from '$lib/shell/routes';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ params }) => {
-	const { data } = await api.GET('/api/v1/libraries');
-	return {
-		id: params.id,
-		title: data?.libraries?.find((l) => l.id === params.id)?.title ?? 'Library'
-	};
+// A route from before the redesign: send the bookmark to its new place.
+export const load: PageLoad = ({ url }) => {
+	redirect(308, legacyPath(url.pathname, url.search) ?? '/');
 };

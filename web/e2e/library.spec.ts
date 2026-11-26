@@ -52,6 +52,9 @@ async function plexCollections(request: APIRequestContext) {
 	);
 }
 
+/** The top bar's links to the main places. */
+const mainNav = (page: Page) => page.getByRole('navigation', { name: 'Main' });
+
 /** Clicks Sign in with Plex and approves as account on fake Plex's page. */
 async function signInWithPlex(page: Page, account: string) {
 	const popup = page.waitForEvent('popup');
@@ -101,11 +104,13 @@ test('categorization stages proposals; the owner edits, approves and applies one
 }) => {
 	await page.goto('/signin');
 	await signInWithPlex(page, 'Demo Owner');
-	await expect(page).toHaveURL(/\/libraries$/);
+	await expect(page).toHaveURL(/:\d+\/$/);
 
 	// The first sync queued a categorization run, and the demo model kept two
 	// groups. The queue reloads when the run finishes.
-	await page.getByRole('link', { name: 'Review' }).click();
+	await mainNav(page)
+		.getByRole('link', { name: /^Review/ })
+		.click();
 	const staged = page.getByRole('list', { name: 'Proposals' }).getByRole('listitem');
 	await expect(staged).toHaveCount(2);
 	await expect(page.getByRole('button', { name: 'Staged 2' })).toBeVisible();
@@ -152,14 +157,18 @@ test('a shared user joins through an invitation and sees no collection proposals
 }) => {
 	await page.goto('/signin');
 	await signInWithPlex(page, 'Demo Owner');
-	await expect(page).toHaveURL(/\/libraries$/);
-	await page.getByRole('link', { name: 'Review' }).click();
+	await expect(page).toHaveURL(/:\d+\/$/);
+	await mainNav(page).getByRole('link', { name: 'Review' }).click();
 	const ownersProposal = page.getByRole('link', { name: "Chaplin's Tramp" });
 	await expect(ownersProposal).toBeVisible();
 	const proposalPath = (await ownersProposal.getAttribute('href')) ?? '';
-	expect(proposalPath).toMatch(/^\/proposals\/.+/);
+	expect(proposalPath).toMatch(/^\/review\/.+/);
 
-	await page.getByRole('link', { name: 'Users' }).click();
+	await page.getByRole('link', { name: 'Settings' }).click();
+	await page
+		.getByRole('navigation', { name: 'Settings' })
+		.getByRole('link', { name: 'People' })
+		.click();
 	await page.getByRole('button', { name: 'Create invitation link' }).click();
 	const invitation = (await page.getByTestId('invitation-link').textContent()) ?? '';
 	expect(invitation).toContain('/invite#');
@@ -170,19 +179,25 @@ test('a shared user joins through an invitation and sees no collection proposals
 	await expect(friend.getByRole('heading', { name: 'Accept your invitation' })).toBeVisible();
 	await signInWithPlex(friend, 'Demo Friend');
 	await expect(friend.getByTestId('signed-in-user')).toHaveText('Demo Friend');
-	await expect(friend.getByRole('link', { name: 'Users' })).toHaveCount(0);
 
-	// They connect the shared server and sync the same library.
-	await friend.getByRole('link', { name: 'Servers' }).click();
+	// Settings shows them only what they can use; they connect the shared
+	// server there and sync the same library.
+	await friend.getByRole('link', { name: 'Settings' }).click();
+	const settings = friend.getByRole('navigation', { name: 'Settings' });
+	await expect(settings.getByRole('link', { name: 'People' })).toHaveCount(0);
+	await expect(settings.getByRole('link', { name: 'Plex servers' })).toHaveAttribute(
+		'aria-current',
+		'page'
+	);
 	const server = friend.getByRole('listitem', { name: 'Demo Plex Server' });
 	await expect(server).toContainText('Shared with you');
 	await server.getByRole('button', { name: 'Connect' }).click();
-	await friend.getByRole('link', { name: 'Libraries' }).click();
+	await mainNav(friend).getByRole('link', { name: 'Home' }).click();
 	await expect(friend.getByRole('listitem', { name: 'Movies' })).toContainText('Synced');
 
 	// Collections are the owner's: the friend's queue is empty, and the
 	// owner's proposal is not found.
-	await friend.getByRole('link', { name: 'Review' }).click();
+	await mainNav(friend).getByRole('link', { name: 'Review' }).click();
 	await expect(friend.getByRole('button', { name: 'Staged 0' })).toBeVisible();
 	await expect(friend.getByText('Nothing here')).toBeVisible();
 	await friend.goto(proposalPath);
@@ -194,8 +209,8 @@ test('a shared user joins through an invitation and sees no collection proposals
 test('the owner disables a shared user', async ({ page }) => {
 	await page.goto('/signin');
 	await signInWithPlex(page, 'Demo Owner');
-	await expect(page).toHaveURL(/\/libraries$/);
-	await page.getByRole('link', { name: 'Users' }).click();
+	await expect(page).toHaveURL(/:\d+\/$/);
+	await page.goto('/settings/people');
 	const member = page.getByRole('listitem', { name: 'demo-friend' });
 	await expect(member).toContainText('Member');
 	await member.getByRole('button', { name: 'Disable' }).click();
@@ -208,7 +223,7 @@ test('the owner asks chat for silent comedies and stages the draft into the revi
 }) => {
 	await page.goto('/signin');
 	await signInWithPlex(page, 'Demo Owner');
-	await expect(page).toHaveURL(/\/libraries$/);
+	await expect(page).toHaveURL(/:\d+\/$/);
 	await page
 		.getByRole('listitem', { name: 'Movies' })
 		.getByRole('link', { name: 'Movies' })
@@ -217,7 +232,7 @@ test('the owner asks chat for silent comedies and stages the draft into the revi
 	// Demo mode embedded the library after its first sync, so chat starts
 	// with the semantic index ready.
 	await expect(page.getByText(/Ready\. 21 films indexed/)).toBeVisible();
-	await page.getByRole('link', { name: 'Chat' }).click();
+	await page.getByRole('link', { name: 'Chat about Movies' }).click();
 	await expect(page.getByRole('heading', { name: 'Chat: Movies' })).toBeVisible();
 	await page.getByRole('textbox', { name: 'Message' }).fill('Find me some silent comedies');
 	await page.getByRole('button', { name: 'Send' }).click();
@@ -252,4 +267,57 @@ test('the owner asks chat for silent comedies and stages the draft into the revi
 	await expect(
 		page.getByRole('list', { name: 'Proposals' }).getByRole('link', { name: 'Silent Comedies' })
 	).toBeVisible();
+});
+
+test('the top bar follows the selected library, old links still work, and the version is in About', async ({
+	page,
+	request
+}) => {
+	await page.goto('/signin');
+	await signInWithPlex(page, 'Demo Owner');
+	await expect(page).toHaveURL(/:\d+\/$/);
+
+	// The switcher holds the selected library, and Library and Chat open it.
+	await expect(page.getByRole('combobox', { name: 'Library' })).toHaveValue(/.+/);
+	await expect(page.getByRole('option', { name: 'Movies' })).toBeAttached();
+	await mainNav(page).getByRole('link', { name: 'Library' }).click();
+	await expect(page.getByRole('heading', { name: 'Movies', exact: true })).toBeVisible();
+	await mainNav(page).getByRole('link', { name: 'Chat' }).click();
+	await expect(page.getByRole('heading', { name: 'Chat: Movies' })).toBeVisible();
+
+	// Bookmarks from before the redesign land on the new places.
+	for (const [from, to, heading] of [
+		['/libraries', /:\d+\/$/, 'Your libraries'],
+		['/servers', /\/settings\/servers$/, 'Plex servers'],
+		['/admin/users', /\/settings\/people$/, 'People'],
+		['/admin/models', /\/settings\/models$/, 'AI models'],
+		['/proposals', /\/review$/, 'Review']
+	] as const) {
+		await page.goto(from);
+		await expect(page).toHaveURL(to);
+		await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+	}
+	const movies = await page.getByRole('combobox', { name: 'Library' }).inputValue();
+	await page.goto(`/libraries/${movies}/chat`);
+	await expect(page).toHaveURL(/\/chat\?library=/);
+	await expect(page.getByRole('heading', { name: 'Chat: Movies' })).toBeVisible();
+
+	// The server version moved from the footer to Settings › About.
+	const { version } = (await (await request.get('/api/v1/version')).json()) as { version: string };
+	await page.getByRole('link', { name: 'Settings' }).click();
+	await page
+		.getByRole('navigation', { name: 'Settings' })
+		.getByRole('link', { name: 'About' })
+		.click();
+	await expect(page.getByTestId('server-version')).toContainText(version);
+	await expect(page.getByRole('contentinfo')).toHaveCount(0);
+
+	// On a phone the places move to a tab bar; the logo and switcher stay on top.
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect(mainNav(page)).toBeHidden();
+	const tabs = page.getByRole('navigation', { name: 'Tabs' });
+	await expect(tabs.getByRole('link')).toHaveText(['Home', 'Library', 'Chat', /^Review/]);
+	await expect(page.getByRole('combobox', { name: 'Library' })).toBeVisible();
+	await tabs.getByRole('link', { name: 'Home' }).click();
+	await expect(page.getByRole('heading', { name: 'Your libraries' })).toBeVisible();
 });

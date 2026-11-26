@@ -157,7 +157,7 @@ describe('SetupFlow', () => {
 		expect(screen.getByText('3 of 3 steps done')).toBeInTheDocument();
 		expect(screen.getByRole('link', { name: /Invite the people/ })).toHaveAttribute(
 			'href',
-			'/admin/users'
+			'/settings/people'
 		);
 	});
 

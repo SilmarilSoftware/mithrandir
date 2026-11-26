@@ -3,7 +3,6 @@
 	import Categorize from '$lib/components/library/Categorize.svelte';
 	import IndexStatus from '$lib/components/library/IndexStatus.svelte';
 	import ItemList from '$lib/components/library/ItemList.svelte';
-	import BackLink from '$lib/components/shell/BackLink.svelte';
 	import ErrorState from '$lib/components/shell/ErrorState.svelte';
 	import PageHeader from '$lib/components/shell/PageHeader.svelte';
 	import { buttonVariants } from '$lib/components/ui/button';
@@ -11,12 +10,17 @@
 	let { data } = $props();
 </script>
 
-<BackLink href={resolve('/libraries')} label="Libraries" />
 <PageHeader title={data.title}>
 	{#snippet actions()}
-		<a href={resolve(`/libraries/${data.id}/chat`)} class={buttonVariants({ variant: 'outline' })}>
-			Chat
+		<!-- The link builds on a resolved path. -->
+		<!-- eslint-disable svelte/no-navigation-without-resolve -->
+		<a
+			href={`${resolve('/chat')}?library=${data.id}`}
+			class={buttonVariants({ variant: 'outline' })}
+		>
+			Chat about {data.title}
 		</a>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 	{/snippet}
 </PageHeader>
 {#if data.failure}

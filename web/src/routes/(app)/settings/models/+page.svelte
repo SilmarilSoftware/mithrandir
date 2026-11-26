@@ -7,7 +7,7 @@
 </script>
 
 <PageHeader
-	title="Models"
+	title="AI models"
 	description="Connect model providers, test them and pick a model for each job."
 />
 {#if data.failure}

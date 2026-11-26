@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('the app shell shows the server version from the API', async ({ page, request }) => {
+test('the sign-in page shows the server version from the API', async ({ page, request }) => {
 	const res = await request.get('/api/v1/version');
 	expect(res.ok()).toBe(true);
 	const { version } = (await res.json()) as { version: string };

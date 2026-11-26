@@ -56,7 +56,7 @@
 
 <p class="text-sm text-muted-fg">
 	To test a model's tool calling first, or change these later, open
-	<a href={resolve('/admin/models')} class="underline">Models</a>.
+	<a href={resolve('/settings/models')} class="underline">Settings › AI models</a>.
 </p>
 
 <Dialog bind:open={adding} title="Add provider">

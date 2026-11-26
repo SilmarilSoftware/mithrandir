@@ -1,17 +1,17 @@
 <script lang="ts">
+	import ServerList from '$lib/components/library/ServerList.svelte';
 	import ErrorState from '$lib/components/shell/ErrorState.svelte';
 	import PageHeader from '$lib/components/shell/PageHeader.svelte';
-	import UserAdmin from '$lib/components/users/UserAdmin.svelte';
 
 	let { data } = $props();
 </script>
 
 <PageHeader
-	title="Users"
-	description="Invite people to this Mithrandir and manage who can sign in."
+	title="Plex servers"
+	description="Connect a Plex server to use its libraries in Mithrandir."
 />
 {#if data.failure}
 	<ErrorState message={data.failure} />
 {:else}
-	<UserAdmin users={data.users} invitations={data.invitations} />
+	<ServerList servers={data.servers} />
 {/if}

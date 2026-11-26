@@ -9,7 +9,7 @@
 <!-- The link builds on a resolved path. -->
 <!-- eslint-disable svelte/no-navigation-without-resolve -->
 <a
-	href={`${resolve('/proposals')}?library=${data.proposal?.libraryId ?? ''}`}
+	href={`${resolve('/review')}?library=${data.proposal?.libraryId ?? ''}`}
 	class="mb-4 inline-block text-sm text-muted-fg hover:underline"
 >
 	← Review
