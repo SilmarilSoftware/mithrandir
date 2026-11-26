@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countByState, moves } from './states';
+import { countByState, kindLabel, moves, tabOf } from './states';
 
 describe('countByState', () => {
 	it('counts every state, including empty ones', () => {
@@ -20,5 +20,27 @@ describe('moves', () => {
 		['apply_uncertain', []]
 	] as const)('from %s allows %j', (from, want) => {
 		expect(moves(from).map((m) => m.to)).toEqual(want);
+	});
+});
+
+describe('tabOf', () => {
+	it.each([
+		['staged', 'waiting'],
+		['approved', 'waiting'],
+		['rejected', 'rejected'],
+		['applying', 'in_plex'],
+		['apply_pending', 'in_plex'],
+		['applied', 'in_plex'],
+		['apply_uncertain', 'in_plex']
+	] as const)('lists %s under %s', (state, tab) => {
+		expect(tabOf(state)).toBe(tab);
+	});
+});
+
+describe('kindLabel', () => {
+	it('reads known types and falls back to the type itself', () => {
+		expect(kindLabel('director')).toBe('by director');
+		expect(kindLabel('series')).toBe('series');
+		expect(kindLabel('new_kind')).toBe('new kind');
 	});
 });

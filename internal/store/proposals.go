@@ -213,11 +213,24 @@ type ProposalFilter struct {
 	Offset, Limit        int
 }
 
-// ProposalSummary is a proposal in a list: no item IDs, only their count.
+// ProposalSummary is a proposal in a list: no item IDs, only their count,
+// its run's source, and its first few items for a poster stack.
 type ProposalSummary struct {
 	Proposal
+	Source    string
 	ItemCount int64
+	Posters   []ProposalPoster
 }
+
+// ProposalPoster is one of the first items of a proposal, for its poster
+// stack in a list.
+type ProposalPoster struct {
+	ID, Title string
+}
+
+// postersPerProposal is how many items LibraryProposals returns per
+// proposal for its poster stack.
+const postersPerProposal = 4
 
 // LibraryProposals lists a library's proposals, newest first. A foreign
 // library has none.
@@ -229,12 +242,27 @@ func (t *Tenant) LibraryProposals(ctx context.Context, libraryID string, f Propo
 	if err != nil {
 		return nil, fmt.Errorf("list library proposals: %w", err)
 	}
+	posters := map[string][]ProposalPoster{}
+	if len(rows) > 0 {
+		prow, err := t.s.q.ListLibraryProposalPosters(ctx, db.ListLibraryProposalPostersParams{
+			LibraryID: libraryID, UserID: t.userID, Per: postersPerProposal,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("list proposal posters: %w", err)
+		}
+		for _, r := range prow {
+			posters[r.ProposalID] = append(posters[r.ProposalID], ProposalPoster{ID: r.ID, Title: r.Title})
+		}
+	}
 	out := make([]ProposalSummary, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, ProposalSummary{ItemCount: r.ItemCount, Proposal: proposalFromRow(db.Proposal{
-			ID: r.ID, UserID: r.UserID, RunID: r.RunID, Type: r.Type, Title: r.Title, Explanation: r.Explanation,
-			Target: r.Target, State: r.State, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
-		})})
+		out = append(out, ProposalSummary{
+			Source: r.Source, ItemCount: r.ItemCount, Posters: posters[r.ID],
+			Proposal: proposalFromRow(db.Proposal{
+				ID: r.ID, UserID: r.UserID, RunID: r.RunID, Type: r.Type, Title: r.Title, Explanation: r.Explanation,
+				Target: r.Target, State: r.State, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+			}),
+		})
 	}
 	return out, nil
 }
@@ -314,11 +342,12 @@ func collectionOverlaps(rows []db.ListProposalItemPlexCollectionsRow) ProposalCo
 
 // ProposalEdit changes a proposal under review. A nil field stays as it is.
 type ProposalEdit struct {
-	Title   *string
-	ItemIDs []string
+	Title, Explanation *string
+	ItemIDs            []string
 }
 
-// EditProposal renames a proposal and replaces its items, in one
+// EditProposal renames a proposal, changes its explanation and replaces its
+// items, in one
 // transaction. Like SetProposalItems, it returns ErrNotEditable unless the
 // proposal is staged or approved, and ErrUnknownItem if an item is not in
 // the run's library.
@@ -326,8 +355,10 @@ func (t *Tenant) EditProposal(ctx context.Context, id string, e ProposalEdit) er
 	return t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
 		var n int64
 		var err error
-		if e.Title != nil {
-			n, err = q.SetEditableProposalTitle(ctx, db.SetEditableProposalTitleParams{Title: *e.Title, Now: t.s.nowMillis(), ID: id, UserID: t.userID})
+		if e.Title != nil || e.Explanation != nil {
+			n, err = q.SetEditableProposalText(ctx, db.SetEditableProposalTextParams{
+				Title: optString(e.Title), Explanation: optString(e.Explanation), Now: t.s.nowMillis(), ID: id, UserID: t.userID,
+			})
 		} else {
 			n, err = q.TouchEditableProposal(ctx, db.TouchEditableProposalParams{Now: t.s.nowMillis(), ID: id, UserID: t.userID})
 		}
@@ -353,4 +384,13 @@ func (t *Tenant) EditProposal(ctx context.Context, id string, e ProposalEdit) er
 		}
 		return nil
 	})
+}
+
+// optString is a NULL for a nil pointer, so an optional edit keeps the
+// stored value; an empty string is a value.
+func optString(s *string) sql.NullString {
+	if s == nil {
+		return sql.NullString{}
+	}
+	return sql.NullString{String: *s, Valid: true}
 }

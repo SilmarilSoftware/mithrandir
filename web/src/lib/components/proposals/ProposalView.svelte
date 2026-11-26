@@ -2,17 +2,21 @@
 	import { onDestroy } from 'svelte';
 	import { ApplyTracker } from '$lib/proposals/apply.svelte';
 	import { ProposalEditor } from '$lib/proposals/editor.svelte';
-	import { moves, type ProposalDetail } from '$lib/proposals/states';
-	import PageHeader from '../shell/PageHeader.svelte';
-	import Button from '../ui/Button.svelte';
-	import Card from '../ui/Card.svelte';
-	import ApplyPanel from './ApplyPanel.svelte';
+	import { kindLabel, type ProposalDetail } from '$lib/proposals/states';
+	import { whyLines } from '$lib/proposals/why';
+	import RelativeTime from '../poster/RelativeTime.svelte';
+	import Dialog from '../ui/Dialog.svelte';
+	import InlineEdit from '../ui/InlineEdit.svelte';
 	import ItemGrid from './ItemGrid.svelte';
 	import ItemSearch from './ItemSearch.svelte';
+	import ReviewBar from './ReviewBar.svelte';
 	import StateBadge from './StateBadge.svelte';
-	import TitleForm from './TitleForm.svelte';
 
-	let { proposal }: { proposal: ProposalDetail } = $props();
+	// The Review page's right pane: one proposal, edited in place, with the
+	// decision bar under it. onchange hears every new copy of the proposal,
+	// so the queue beside it can follow.
+	let { proposal, onchange }: { proposal: ProposalDetail; onchange?: (p: ProposalDetail) => void } =
+		$props();
 
 	// svelte-ignore state_referenced_locally
 	const editor = new ProposalEditor(proposal);
@@ -21,50 +25,95 @@
 	const p = $derived(editor.proposal);
 	const busy = $derived(editor.busy || apply.active);
 	const ids = $derived(editor.items.map((i) => i.id));
+	const target = $derived(p.target === 'collection' ? 'Collection' : 'Playlist');
+	const source = $derived(p.why.source === 'chat' ? 'chat' : 'auto-categorize');
+	let adding = $state(false);
+
+	let first = true;
+	$effect(() => {
+		const current = editor.proposal;
+		if (first) first = false;
+		else onchange?.(current);
+	});
 </script>
 
-<PageHeader title={p.title} description={p.explanation}>
-	{#snippet actions()}
-		{#each moves(p.state) as move (move.to)}
-			<Button
-				variant={move.to === 'approved' ? 'primary' : 'outline'}
+<article class="flex flex-col gap-7">
+	<header class="flex flex-col gap-2">
+		<p class="flex flex-wrap items-center gap-2 text-xs tracking-wider text-muted-fg uppercase">
+			<span>
+				{target} · {kindLabel(p.type)} · suggested by {source}
+				<RelativeTime at={p.createdAt} />
+			</span>
+			{#if p.state !== 'staged'}<StateBadge state={p.state} />{/if}
+		</p>
+		{#if p.editable}
+			<h2>
+				<InlineEdit
+					label="Title"
+					value={p.title}
+					required
+					maxlength={200}
+					disabled={busy}
+					onsave={(t) => editor.rename(t)}
+					class="font-display text-3xl font-bold tracking-tight md:text-4xl"
+				/>
+			</h2>
+			<InlineEdit
+				label="Description"
+				value={p.explanation}
+				maxlength={1000}
+				placeholder="Add a description"
 				disabled={busy}
-				onclick={() => editor.setState(move.to)}
-			>
-				{move.label}
-			</Button>
-		{/each}
-	{/snippet}
-</PageHeader>
-
-<div class="flex flex-col gap-6">
-	<div class="flex flex-wrap items-center gap-2 text-sm text-muted-fg">
-		<StateBadge state={p.state} />
-		<span>{p.itemCount} items · {p.type} · {p.target}</span>
-	</div>
-
-	<ApplyPanel proposal={p} {apply} disabled={busy} />
-
-	{#if p.editable}
-		<Card title="Edit">
-			{#key p.title}
-				<TitleForm title={p.title} disabled={busy} onsave={(t) => editor.rename(t)} />
-			{/key}
-			<ItemSearch
-				libraryId={p.libraryId}
-				exclude={ids}
-				disabled={busy}
-				onadd={(item) => void editor.add(item)}
+				onsave={(d) => editor.describe(d)}
+				class="text-base text-muted-fg"
 			/>
-		</Card>
-	{:else}
-		<p class="text-sm text-muted-fg">This proposal can no longer be edited.</p>
-	{/if}
+		{:else}
+			<h2 class="font-display text-3xl font-bold tracking-tight md:text-4xl">{p.title}</h2>
+			{#if p.explanation}<p class="text-muted-fg">{p.explanation}</p>{/if}
+		{/if}
+	</header>
 
-	<ItemGrid
-		items={editor.items}
-		editable={p.editable}
+	<section
+		aria-labelledby="why-heading"
+		class="flex max-w-3xl flex-col gap-3 rounded-lg border bg-surface px-5 py-4"
+	>
+		<h3 id="why-heading" class="font-sans text-sm font-semibold">Why Mithrandir suggested this</h3>
+		<ul class="flex flex-col gap-2 text-sm">
+			{#each whyLines(p.why) as line (line)}
+				<li class="flex gap-2.5">
+					<svg viewBox="0 0 24 24" class="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true">
+						<path d="M5 12l5 5L20 7" stroke="currentColor" stroke-width="2.2" fill="none" />
+					</svg>
+					{line}
+				</li>
+			{/each}
+		</ul>
+	</section>
+
+	<section aria-labelledby="films-heading" class="flex flex-col gap-4">
+		<h3 id="films-heading" class="text-lg">
+			{p.itemCount === 1 ? '1 film' : `${p.itemCount} films`}
+		</h3>
+		{#if !p.editable}
+			<p class="text-sm text-muted-fg">This proposal can no longer be edited.</p>
+		{/if}
+		<ItemGrid
+			items={editor.items}
+			editable={p.editable}
+			disabled={busy}
+			onremove={(id) => void editor.remove(id)}
+			onadd={() => (adding = true)}
+		/>
+	</section>
+
+	<ReviewBar {editor} {apply} disabled={busy} />
+</article>
+
+<Dialog bind:open={adding} title="Add a film" description="Search the library for a film to add.">
+	<ItemSearch
+		libraryId={p.libraryId}
+		exclude={ids}
 		disabled={busy}
-		onremove={(id) => void editor.remove(id)}
+		onadd={(item) => void editor.add(item)}
 	/>
-</div>
+</Dialog>
