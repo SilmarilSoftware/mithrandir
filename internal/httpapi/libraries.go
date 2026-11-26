@@ -15,7 +15,9 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
-type library struct {
+// Library is exported so the OpenAPI document lists its fields where it is
+// embedded, as in the home summary; huma skips unexported embedded structs.
+type Library struct {
 	ID           string     `json:"id"`
 	ConnectionID string     `json:"connectionId"`
 	ServerName   string     `json:"serverName"`
@@ -34,7 +36,7 @@ type activeSync struct {
 
 type librariesOutput struct {
 	Body struct {
-		Libraries []library    `json:"libraries"`
+		Libraries []Library    `json:"libraries"`
 		Syncs     []activeSync `json:"syncs" doc:"Queued or running syncs, one per connection at most"`
 	}
 }
@@ -221,7 +223,7 @@ func listLibraries(ctx context.Context, tn *store.Tenant) (*librariesOutput, err
 	if err != nil {
 		return nil, err
 	}
-	out.Body.Libraries = make([]library, 0, len(libs))
+	out.Body.Libraries = make([]Library, 0, len(libs))
 	for _, l := range libs {
 		syncing := slices.ContainsFunc(out.Body.Syncs, func(s activeSync) bool { return s.ConnectionID == l.ConnectionID })
 		out.Body.Libraries = append(out.Body.Libraries, toLibrary(l, names[l.ConnectionID], syncing))
@@ -231,8 +233,8 @@ func listLibraries(ctx context.Context, tn *store.Tenant) (*librariesOutput, err
 
 // toLibrary is a library for the browser; syncing is whether a sync of its
 // server is queued or running.
-func toLibrary(l store.LibrarySummary, serverName string, syncing bool) library {
-	lib := library{
+func toLibrary(l store.LibrarySummary, serverName string, syncing bool) Library {
+	lib := Library{
 		ID: l.ID, ConnectionID: l.ConnectionID, ServerName: serverName, Title: l.Title,
 		MediaType: l.MediaType, Enabled: l.Enabled, ItemCount: l.ItemCount, SyncState: "never",
 	}

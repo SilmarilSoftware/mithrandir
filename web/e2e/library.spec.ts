@@ -85,12 +85,11 @@ test('the owner claims setup, is guided through connecting and syncing, and find
 	await expect(page.getByRole('heading', { name: "You're all set" })).toBeVisible();
 
 	await page.getByRole('link', { name: /Browse your movies/ }).click();
-	const library = page.getByRole('listitem', { name: 'Movies' });
-	await expect(library).toContainText('21 movies');
-	await expect(library).toContainText('Synced');
+	const library = page.getByRole('article', { name: 'Movies' });
+	await expect(library).toContainText('Demo Plex Server · 21 films');
 
 	// The library is a poster grid with filter chips from what it holds.
-	await library.getByRole('link', { name: 'Movies' }).click();
+	await library.getByRole('link', { name: 'Browse' }).click();
 	await expect(page.getByText('21 films · Demo Plex Server')).toBeVisible();
 	const grid = page.getByRole('list', { name: 'Movies' }).getByRole('listitem');
 	await expect(grid).toHaveCount(21);
@@ -242,7 +241,7 @@ test('a shared user joins through an invitation and sees no collection proposals
 	await expect(server).toContainText('Shared with you');
 	await server.getByRole('button', { name: 'Connect' }).click();
 	await mainNav(friend).getByRole('link', { name: 'Home' }).click();
-	await expect(friend.getByRole('listitem', { name: 'Movies' })).toContainText('Synced');
+	await expect(friend.getByRole('article', { name: 'Movies' })).toContainText('21 films');
 
 	// Collections are the owner's: the friend's queue is empty, and the
 	// owner's proposal is not found.
@@ -309,10 +308,7 @@ test('the owner asks chat for silent comedies and stages the draft into the revi
 	await page.goto('/signin');
 	await signInWithPlex(page, 'Demo Owner');
 	await expect(page).toHaveURL(/:\d+\/$/);
-	await page
-		.getByRole('listitem', { name: 'Movies' })
-		.getByRole('link', { name: 'Movies' })
-		.click();
+	await page.getByRole('article', { name: 'Movies' }).getByRole('link', { name: 'Browse' }).click();
 
 	// Demo mode embedded the library after its first sync, so chat starts
 	// with the semantic index ready.
@@ -438,4 +434,53 @@ test('the top bar follows the selected library, old links still work, and the ve
 	await expect(page.getByRole('combobox', { name: 'Library' })).toBeVisible();
 	await tabs.getByRole('link', { name: 'Home' }).click();
 	await expect(page.getByRole('heading', { name: 'Your libraries' })).toBeVisible();
+});
+
+test('Home shows what waits for review and each library, and asks in a new chat', async ({
+	page
+}) => {
+	await page.goto('/signin');
+	await signInWithPlex(page, 'Demo Owner');
+	await expect(page).toHaveURL(/:\d+\/$/);
+	await expect(page.getByRole('heading', { name: /What are we watching\?/ })).toBeVisible();
+
+	// What auto-categorize and chat staged in the selected library waits here.
+	const waiting = page.getByRole('region', { name: 'Waiting for you' });
+	await expect(waiting).toContainText('2 proposals waiting in Movies');
+	const tramp = waiting.getByRole('article', { name: "Chaplin's Tramp" });
+	await expect(tramp).toContainText('Collection');
+	await waiting
+		.getByRole('article', { name: 'Silent Comedies' })
+		.getByRole('link', { name: 'Look closer' })
+		.click();
+	await expect(page).toHaveURL(/\/review\/[^/]+$/);
+	await expect(page.getByRole('heading', { name: 'Silent Comedies', exact: true })).toBeVisible();
+	await mainNav(page).getByRole('link', { name: 'Home' }).click();
+
+	// Approve straight from Home.
+	await tramp.getByRole('button', { name: 'Approve' }).click();
+	await expect(tramp).toHaveCount(0);
+	await expect(waiting).toContainText('1 proposal waiting in Movies');
+
+	// The library's card, and a row of its posters.
+	const movies = page.getByRole('article', { name: 'Movies' });
+	await expect(movies).toContainText('21 of 21');
+	const shelf = page.getByRole('list', { name: 'From your library' }).getByRole('listitem');
+	await expect(shelf).toHaveCount(8);
+	await shelf.first().getByRole('link').click();
+	await expect(page).toHaveURL(/\/libraries\/[^/]+\/items\/[^/]+$/);
+	await page.goBack();
+
+	// Asking opens a new chat with the question on its way. (The demo model
+	// has used up its chat script, so its reply is not checked here.)
+	await page.getByRole('button', { name: 'Something silent and funny' }).click();
+	const box = page.getByRole('textbox', { name: 'Ask about Movies' });
+	await expect(box).toHaveValue('Something silent and funny');
+	await box.fill('Find me some silent comedies');
+	await page.getByRole('button', { name: 'Ask', exact: true }).click();
+	await expect(page).toHaveURL(/\/chat\/[^/?]+$/);
+	const messages = page.getByRole('list', { name: 'Messages' });
+	await expect(messages.getByRole('listitem', { name: 'You' })).toContainText(
+		'Find me some silent comedies'
+	);
 });

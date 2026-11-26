@@ -19,7 +19,7 @@ type setLibraryEnabledInput struct {
 }
 
 type libraryOutput struct {
-	Body library
+	Body Library
 }
 
 // registerAdminLibraries adds library selection: the admin lists their

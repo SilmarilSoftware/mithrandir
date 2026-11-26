@@ -105,6 +105,15 @@ component. Which steps exist and whether each is done is a plain function in
 model settings) is the `SetupFlow` class next to it. To add a step, add it to
 `setupSteps` and give it a content component.
 
+Home (`/`) lives in `web/src/lib/components/home`: `Home` holds the page's
+state (the home summary from `GET /api/v1/home`, kept current by the job
+stream, plus the selected library's staged proposals and a row of its
+posters), `AskBox` starts a new chat with the question already sent,
+`ProposalCard` is a staged proposal with Approve and Look closer, and
+`LibraryCard` is one library with its state, running jobs and quick actions
+(a dashed card with Turn on when it is off). The words on the page (greeting,
+badges, job lines) are plain functions in `web/src/lib/home/home.ts`.
+
 The library and film pages live in `web/src/lib/components/library`:
 `ItemList` (search, `FilterChips` and the poster grid, a page at a time),
 `LibraryStatus` (the quiet line under it, following index jobs) and `Film`

@@ -1,0 +1,75 @@
+import type { components } from '$lib/api/schema';
+
+// The words on Home, as plain functions over the home summary, so the page
+// components only lay them out.
+
+export type HomeLibrary = components['schemas']['HomeLibrary'];
+export type Job = components['schemas']['Job'];
+
+/** "Good evening, Mike." by the hour of `now`. */
+export function greeting(now: Date, name: string): string {
+	const h = now.getHours();
+	const part = h < 5 ? 'evening' : h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening';
+	return name ? `Good ${part}, ${name}.` : `Good ${part}.`;
+}
+
+/** Ideas for the ask box; picking one fills it in. */
+export const suggestions = [
+	'Something silent and funny',
+	'A thriller for tonight',
+	'Films under 90 minutes',
+	'What is missing a collection?'
+];
+
+export type Badge = { label: string; tone: 'good' | 'working' | 'problem' | 'idle' };
+
+/** A library card's overall state. */
+export function libraryBadge(lib: HomeLibrary): Badge {
+	if ((lib.jobs ?? []).length) return { label: 'Working', tone: 'working' };
+	if (lib.lastCategorize?.status === 'failed' || lib.index.state === 'failed')
+		return { label: 'Problem', tone: 'problem' };
+	if (lib.syncState === 'never') return { label: 'Not synced yet', tone: 'idle' };
+	return { label: 'All good', tone: 'good' };
+}
+
+/** How much of the library chat can search: "21 of 21". */
+export function readyForChat(lib: HomeLibrary): string {
+	const { state, itemsEmbedded, itemsTotal } = lib.index;
+	if (state === 'failed') return 'Failed';
+	if (state === 'none') return 'Not yet';
+	return `${itemsEmbedded} of ${itemsTotal}`;
+}
+
+const jobNames: Record<string, string> = {
+	'plex.sync': 'Syncing',
+	'index.library': 'Getting films ready for chat',
+	'proposals.categorize': 'Auto-categorizing'
+};
+
+/** What a running job on a library card says: "Auto-categorizing · 3 of 8". */
+export function jobLine(job: Job): string {
+	const name = jobNames[job.type] ?? 'Working';
+	if (job.status === 'queued') return `${name} · waiting to start`;
+	return job.progressTotal > 0 ? `${name} · ${job.progressDone} of ${job.progressTotal}` : name;
+}
+
+/** Whether a categorization of the library is queued or running. */
+export const categorizing = (lib: HomeLibrary | undefined) =>
+	!!lib?.jobs?.some((j) => j.type === 'proposals.categorize');
+
+/** The line above "Waiting for you": how many and from which library. */
+export function waitingLine(lib: HomeLibrary): string {
+	const n = lib.stagedProposals;
+	const count =
+		n === 0
+			? `Nothing waiting in ${lib.title}`
+			: `${n} ${n === 1 ? 'proposal' : 'proposals'} waiting in ${lib.title}`;
+	if (categorizing(lib)) return `${count} · auto-categorize is running`;
+	return lib.lastCategorize ? `${count} · auto-categorize last ran` : `${count}`;
+}
+
+/** "Collection · director" for a proposal card. */
+export function proposalKind(target: string, type: string): string {
+	const t = target.charAt(0).toUpperCase() + target.slice(1);
+	return type ? `${t} · ${type}` : t;
+}
