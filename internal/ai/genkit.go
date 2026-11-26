@@ -163,6 +163,9 @@ func (m *genkitModel) Chat(ctx context.Context, req Request) (*Response, error) 
 		// SoftToolErrors also answers calls whose input fails the schema
 		// and calls to tools that do not exist.
 		opts = append(opts, gai.WithTools(refs...), gai.WithMaxTurns(turns), gai.WithUse(&middleware.SoftToolErrors{}))
+		if req.ReturnToolCalls {
+			opts = append(opts, gai.WithReturnToolRequests(true))
+		}
 	}
 	if req.Output != nil {
 		opts = append(opts, gai.WithOutputType(req.Output))

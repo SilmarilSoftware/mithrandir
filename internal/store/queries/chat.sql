@@ -67,3 +67,8 @@ FROM chat_proposals p
 JOIN tenant_users t ON t.id = p.user_id
 WHERE p.conversation_id = @conversation_id AND p.user_id = @user_id
 ORDER BY p.created_at, p.id;
+
+-- name: SaveChatAliases :execrows
+UPDATE chat_conversations SET item_aliases = @item_aliases
+WHERE chat_conversations.id = @id AND chat_conversations.user_id = @user_id
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = chat_conversations.user_id);
