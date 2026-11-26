@@ -100,6 +100,12 @@ FROM chat_turn_debug d
 JOIN tenant_users t ON t.id = d.user_id
 WHERE d.message_id = @message_id AND d.user_id = @admin_id AND t.role = 'admin';
 
+-- name: TitleChatConversation :execrows
+-- Only an untitled conversation takes a title.
+UPDATE chat_conversations SET title = @title
+WHERE chat_conversations.id = @id AND chat_conversations.user_id = @user_id AND chat_conversations.title = ''
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = chat_conversations.user_id);
+
 -- name: GetChatProposal :one
 -- A draft with its conversation's library.
 SELECT p.*, c.library_id

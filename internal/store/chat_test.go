@@ -153,6 +153,43 @@ func TestConversationsAreScopedToTheirOwner(t *testing.T) {
 	}
 }
 
+func TestTitleConversationTitlesOnlyAnUntitledOwnConversation(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, a := mustUser(t, s, "plex-a", RoleAdmin)
+	_, b := mustUser(t, s, "plex-b", RoleMember)
+	lib, _ := mustLibraryItems(t, a, "conn-a", "Alpha")
+	untitled, err := a.CreateConversation(ctx, lib.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	titled, err := a.CreateConversation(ctx, lib.ID, "Heists")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name string
+		tn   *Tenant
+		id   string
+		want bool
+	}{
+		{"foreign", b, untitled.ID, false},
+		{"untitled", a, untitled.ID, true},
+		{"already titled", a, untitled.ID, false},
+		{"titled at creation", a, titled.ID, false},
+	}
+	for _, tt := range tests {
+		if ok, err := tt.tn.TitleConversation(ctx, tt.id, "Silent comedies"); ok != tt.want || err != nil {
+			t.Errorf("%s: TitleConversation = %v, %v, want %v", tt.name, ok, err, tt.want)
+		}
+	}
+	for id, want := range map[string]string{untitled.ID: "Silent comedies", titled.ID: "Heists"} {
+		if c, _ := a.Conversation(ctx, id); c.Title != want {
+			t.Errorf("title = %q, want %q", c.Title, want)
+		}
+	}
+}
+
 func TestStartChatTurnAllowsOneAIRequestPerUser(t *testing.T) {
 	ctx := context.Background()
 	s, _ := openIdentity(t)

@@ -24,7 +24,7 @@ func TestChatTurnDebug(t *testing.T) {
 	call.Reply.Usage = &fakellm.Usage{InputTokens: 300, OutputTokens: 12}
 	answer := textReply("Here are the comedies.")
 	answer.Reply.Usage = &fakellm.Usage{InputTokens: 420, OutputTokens: 6}
-	url, _ := startFakeLLM(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{call, answer}})
+	url, _ := startFakeLLM(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{call, answer, textReply("Comedies")}})
 
 	e := newAuthEnv(t, testOrigin)
 	admin := e.newReviewerAs(t, "plex-admin", fakeAccountToken, store.RoleAdmin)

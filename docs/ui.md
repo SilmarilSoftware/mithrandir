@@ -62,6 +62,11 @@ component. Which steps exist and whether each is done is a plain function in
 model settings) is the `SetupFlow` class next to it. To add a step, add it to
 `setupSteps` and give it a content component.
 
+The chat workspace (`/libraries/{id}/chat`) lives in
+`web/src/lib/components/chat`: `ChatWorkspace` holds the page's state and its
+one event stream, `ConversationList`, `MessageView` and `IndexNotice` draw it,
+and `turn.ts` folds `chat` events into the running turn as a plain function.
+
 ## Conventions
 
 - A page is a `PageHeader` plus components. No styling decisions in page

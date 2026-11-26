@@ -26,15 +26,17 @@ func registerEvents(api huma.API, d Deps) {
 		OperationID: "streamEvents",
 		Method:      http.MethodGet,
 		Path:        "/api/v1/events",
-		Summary:     "Live events for the signed-in user, such as job progress",
+		Summary:     "Live events for the signed-in user, such as job progress and chat replies",
 		Description: "A Server-Sent Events stream. It starts with a ready event; " +
-			"a job event follows each time one of the user's jobs starts, reports progress, is retried or finishes. " +
-			"The stream holds no history, so after reconnecting the client reloads job state from the API.",
+			"a job event follows each time one of the user's jobs starts, reports progress, is retried or finishes, " +
+			"and chat events carry each step of the user's chat turns as it happens. " +
+			"The stream holds no history, so after reconnecting the client reloads job state and conversations from the API.",
 		Tags:   []string{"events"},
 		Errors: []int{http.StatusUnauthorized},
 	}, map[string]any{
 		"ready": readyEvent{},
 		"job":   events.Job{},
+		"chat":  events.Chat{},
 	}, func(ctx context.Context, _ *struct{}, send sse.Sender) {
 		p, ok := auth.PrincipalFrom(ctx)
 		if !ok || d.Events == nil {

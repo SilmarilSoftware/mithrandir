@@ -82,6 +82,16 @@ func (t *Tenant) Conversation(ctx context.Context, id string) (Conversation, err
 	return conversationFromRow(row), nil
 }
 
+// TitleConversation gives one of the user's conversations a title if it has
+// none yet, and reports whether it did.
+func (t *Tenant) TitleConversation(ctx context.Context, id, title string) (bool, error) {
+	n, err := t.s.q.TitleChatConversation(ctx, db.TitleChatConversationParams{Title: title, ID: id, UserID: t.userID})
+	if err != nil {
+		return false, fmt.Errorf("title conversation: %w", err)
+	}
+	return n > 0, nil
+}
+
 // Conversations lists a page of a library's conversations, the most recently
 // updated first. A foreign library has none.
 func (t *Tenant) Conversations(ctx context.Context, libraryID string, offset, limit int) ([]Conversation, error) {

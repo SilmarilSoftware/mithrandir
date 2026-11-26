@@ -484,6 +484,27 @@ func (q *Queries) SaveChatTurnDebug(ctx context.Context, arg SaveChatTurnDebugPa
 	return result.RowsAffected()
 }
 
+const titleChatConversation = `-- name: TitleChatConversation :execrows
+UPDATE chat_conversations SET title = ?1
+WHERE chat_conversations.id = ?2 AND chat_conversations.user_id = ?3 AND chat_conversations.title = ''
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = chat_conversations.user_id)
+`
+
+type TitleChatConversationParams struct {
+	Title  string
+	ID     string
+	UserID string
+}
+
+// Only an untitled conversation takes a title.
+func (q *Queries) TitleChatConversation(ctx context.Context, arg TitleChatConversationParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, titleChatConversation, arg.Title, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const touchChatConversation = `-- name: TouchChatConversation :exec
 UPDATE chat_conversations SET updated_at = ?1
 WHERE chat_conversations.id = ?2 AND chat_conversations.user_id = ?3

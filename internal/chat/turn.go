@@ -11,6 +11,7 @@ import (
 
 	"github.com/SilmarilSoftware/mithrandir/internal/ai"
 	"github.com/SilmarilSoftware/mithrandir/internal/candidates"
+	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/proposals"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
@@ -140,10 +141,37 @@ type Turn struct {
 	// Save stores a message the turn added, with the usage of the model
 	// call that produced it, and returns its ID.
 	Save func(ctx context.Context, m ai.Message, u ai.Usage) (string, error)
-	// SaveDraft stores a draft made by the message with the given ID.
-	SaveDraft func(ctx context.Context, messageID string, d Draft) error
+	// SaveDraft stores a draft made by the message with the given ID and
+	// returns the draft's ID.
+	SaveDraft func(ctx context.Context, messageID string, d Draft) (string, error)
+	// Emit, if set, receives each step of the turn as it happens: reply
+	// text, tool calls starting and finishing, and saved drafts. The caller
+	// fills in the conversation and message IDs.
+	Emit func(ev events.Chat)
 	// Debug is what Run sent to the model, filled as it goes.
 	Debug TurnDebug
+}
+
+func (t *Turn) emit(ev events.Chat) {
+	if t.Emit != nil {
+		t.Emit(ev)
+	}
+}
+
+// reply streams text the turn adds itself, such as a question, as one chunk.
+func (t *Turn) reply(text string) {
+	if text != "" {
+		t.emit(events.Chat{Kind: events.ChatToken, Text: text})
+	}
+}
+
+// saveDraft saves a draft and announces it.
+func (t *Turn) saveDraft(ctx context.Context, messageID string, d Draft) error {
+	id, err := t.SaveDraft(ctx, messageID, d)
+	if err == nil {
+		t.emit(events.Chat{Kind: events.ChatDraft, DraftID: id})
+	}
+	return err
 }
 
 // failedDraft is a draft_proposal call that did not validate.
@@ -173,7 +201,8 @@ func (t *Turn) Run(ctx context.Context, history []ai.Message) error {
 		if err := t.Budget.CheckPrompt(msgs); err != nil {
 			return err
 		}
-		resp, err := t.Model.Chat(ctx, ai.Request{System: SystemPrompt, Messages: msgs, Tools: tools, ReturnToolCalls: true})
+		resp, err := t.Model.Chat(ctx, ai.Request{System: SystemPrompt, Messages: msgs, Tools: tools, ReturnToolCalls: true,
+			OnText: func(chunk string) error { t.reply(chunk); return nil }})
 		if err != nil {
 			return fmt.Errorf("the model did not answer: %w", err)
 		}
@@ -203,7 +232,9 @@ func (t *Turn) Run(ctx context.Context, history []ai.Message) error {
 			return errors.Join(err, saveErr)
 		}
 		for _, c := range reply.ToolCalls {
+			t.emit(events.Chat{Kind: events.ChatToolStarted, Tool: c.Name, Summary: inputSummary(c.Input)})
 			out, draftErr := t.call(ctx, c)
+			t.emit(events.Chat{Kind: events.ChatToolFinished, Tool: c.Name, Summary: resultSummary(out)})
 			results.ToolResults = append(results.ToolResults, ai.ToolResult{ID: c.ID, Name: c.Name, Output: t.Budget.FitToolResult(out)})
 			switch {
 			case draftErr != "":
@@ -218,13 +249,14 @@ func (t *Turn) Run(ctx context.Context, history []ai.Message) error {
 		}
 		msgs = append(msgs, results)
 		for _, d := range t.Session.drafts {
-			if err := t.SaveDraft(ctx, id, d); err != nil {
+			if err := t.saveDraft(ctx, id, d); err != nil {
 				return err
 			}
 		}
 		t.Session.drafts = nil
 		if q := t.Session.question; q != "" {
 			t.Session.question = ""
+			t.reply(q)
 			_, err := t.Save(ctx, ai.Message{Role: ai.RoleAssistant, Text: q}, ai.Usage{})
 			return err
 		}
@@ -271,10 +303,11 @@ func (t *Turn) structuredDraft(ctx context.Context, request string, f failedDraf
 	if err != nil {
 		return fmt.Errorf("the model could not draft a valid proposal: %w", err)
 	}
-	text := fmt.Sprintf("I drafted %s with %d items. %s", d.Title, len(d.Items), d.Explanation)
-	id, err := t.Save(ctx, ai.Message{Role: ai.RoleAssistant, Text: strings.TrimSpace(text)}, resp.Usage)
+	text := strings.TrimSpace(fmt.Sprintf("I drafted %s with %d items. %s", d.Title, len(d.Items), d.Explanation))
+	t.reply(text)
+	id, err := t.Save(ctx, ai.Message{Role: ai.RoleAssistant, Text: text}, resp.Usage)
 	if err != nil {
 		return err
 	}
-	return t.SaveDraft(ctx, id, d)
+	return t.saveDraft(ctx, id, d)
 }
