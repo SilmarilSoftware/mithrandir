@@ -22,6 +22,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
 	"github.com/SilmarilSoftware/mithrandir/internal/catalog"
 	"github.com/SilmarilSoftware/mithrandir/internal/categorize"
+	"github.com/SilmarilSoftware/mithrandir/internal/chat"
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
@@ -155,6 +156,10 @@ func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 		Categorize:  e.categorize,
 		Index:       e.index,
 		AISettings:  &ai.Settings{Sealer: sealer, NewID: newID, Usage: st, Clock: e.clock},
+		// Chat turns are only queued here; the job runs in its own package's tests.
+		Chat: &chat.Service{Store: st, Model: func(context.Context) (ai.Model, error) {
+			return nil, errors.New("no model in API tests")
+		}},
 	})
 	huma.Register(g.admin, huma.Operation{Method: http.MethodGet, Path: "/api/v1/test/admin"},
 		func(context.Context, *struct{}) (*struct{}, error) { return &struct{}{}, nil })

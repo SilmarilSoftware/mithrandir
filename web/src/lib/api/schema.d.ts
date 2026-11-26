@@ -383,6 +383,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/conversations/{id}/messages': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Send a message; a chat.turn job answers it
+		 * @description Answers 409 while the user has a chat turn queued or running, in any conversation, or when no chat model is picked; 422 for an empty message or one over the chat model's budget.
+		 */
+		post: operations['sendChatMessage'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/events': {
 		parameters: {
 			query?: never;
@@ -739,6 +759,49 @@ export interface components {
 			error?: string;
 			ok: boolean;
 		};
+		CategorizeEstimate: {
+			/**
+			 * Format: double
+			 * @description US dollars at tokensHigh
+			 */
+			costHigh?: number;
+			/**
+			 * Format: double
+			 * @description US dollars at tokensLow, absent when the model's price is unknown, as for a local model
+			 */
+			costLow?: number;
+			/**
+			 * Format: int64
+			 * @description Groups the next run judges, one call each
+			 */
+			groups: number;
+			/**
+			 * Format: int64
+			 * @description Tokens in and out if every group needs its one retry
+			 */
+			tokensHigh: number;
+			/**
+			 * Format: int64
+			 * @description Tokens in and out if every group is answered at once
+			 */
+			tokensLow: number;
+		};
+		CategorizeLastRun: {
+			/**
+			 * Format: int64
+			 * @description Model calls recorded while the run ran
+			 */
+			calls: number;
+			/** Format: date-time */
+			finishedAt: string;
+			/** Format: int64 */
+			inputTokens: number;
+			jobId: string;
+			/** Format: int64 */
+			outputTokens: number;
+			/** @enum {string} */
+			status: 'succeeded' | 'failed';
+		};
 		CategorizeOutputBody: {
 			/**
 			 * Format: uri
@@ -759,6 +822,8 @@ export interface components {
 			readonly $schema?: string;
 			/** @description Whether the user can run a categorization now */
 			available: boolean;
+			/** @description A rough size of the next run, absent when none can run or nothing remains */
+			estimate?: components['schemas']['CategorizeEstimate'];
 			/** @description The queued or running categorization, absent when there is none */
 			job?: components['schemas']['Job'];
 			/**
@@ -776,6 +841,8 @@ export interface components {
 			 * @description Of those, the groups kept as proposals
 			 */
 			kept: number;
+			/** @description The latest finished run and the tokens ai_usage recorded for its calls */
+			lastRun?: components['schemas']['CategorizeLastRun'];
 			/**
 			 * Format: int64
 			 * @description Groups no run has judged yet, or that gained an item since: what the next runs judge, one batch each
@@ -1465,6 +1532,28 @@ export interface components {
 			providerName: string;
 		};
 		ReadyEvent: Record<string, never>;
+		SendMessageInputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/SendMessageInputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description The user's message; the chat model's budget may allow less */
+			text: string;
+		};
+		SendMessageOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/SendMessageOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description The queued chat.turn job that answers it */
+			job: components['schemas']['Job'];
+			/** @description The saved user message */
+			message: components['schemas']['ChatMessageJSON'];
+		};
 		Server: {
 			/** @description The user's connection to this server, or null if not connected */
 			connectionId: string | null;
@@ -3176,6 +3265,86 @@ export interface operations {
 			};
 			/** @description Not Found */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	sendChatMessage: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['SendMessageInputBody'];
+			};
+		};
+		responses: {
+			/** @description Accepted */
+			202: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['SendMessageOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Conflict */
+			409: {
 				headers: {
 					[name: string]: unknown;
 				};

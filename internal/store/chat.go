@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -107,6 +108,52 @@ func (t *Tenant) DeleteConversation(ctx context.Context, id string) error {
 // AppendChatMessage adds a message after the conversation's last one and
 // returns it.
 func (t *Tenant) AppendChatMessage(ctx context.Context, m NewChatMessage) (ChatMessage, error) {
+	var out ChatMessage
+	err := t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		var err error
+		out, err = t.appendChatMessage(ctx, q, m)
+		return err
+	})
+	return out, err
+}
+
+// ErrBusy means the user already has an AI request queued or running.
+var ErrBusy = errors.New("store: an AI request of this user is already running")
+
+// StartChatTurn adds the user's message to a conversation and queues a job of
+// jobType for it, whose payload is the conversation ID, in one transaction.
+// If the user already has a queued or running job of jobType, in any
+// conversation, nothing is saved and it returns that run with ErrBusy.
+func (t *Tenant) StartChatTurn(ctx context.Context, conversationID, text, jobType string) (ChatMessage, JobRun, error) {
+	active := func(q *db.Queries) (string, error) {
+		row, err := q.GetActiveTenantJobRunOfType(ctx, db.GetActiveTenantJobRunOfTypeParams{UserID: nullString(t.userID), Type: jobType})
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", nil
+		}
+		if err != nil {
+			return "", fmt.Errorf("find active job run: %w", err)
+		}
+		return row.ID, nil
+	}
+	var msg ChatMessage
+	insertRun := t.insertJobRun(ctx, jobType, []byte(conversationID))
+	run, created, err := t.s.enqueueJob(ctx, jobType, active, func(q *db.Queries, id, messageID string) error {
+		var err error
+		if msg, err = t.appendChatMessage(ctx, q, NewChatMessage{ConversationID: conversationID, Role: "user", Text: text}); err != nil {
+			return err
+		}
+		return insertRun(q, id, messageID)
+	})
+	switch {
+	case err != nil:
+		return ChatMessage{}, JobRun{}, err
+	case !created:
+		return ChatMessage{}, run, ErrBusy
+	}
+	return msg, run, nil
+}
+
+func (t *Tenant) appendChatMessage(ctx context.Context, q *db.Queries, m NewChatMessage) (ChatMessage, error) {
 	calls, err := json.Marshal(emptyIfNil(m.ToolCalls))
 	if err != nil {
 		return ChatMessage{}, fmt.Errorf("encode tool calls: %w", err)
@@ -116,27 +163,46 @@ func (t *Tenant) AppendChatMessage(ctx context.Context, m NewChatMessage) (ChatM
 		return ChatMessage{}, fmt.Errorf("encode tool results: %w", err)
 	}
 	id, now := t.s.newID(), t.s.nowMillis()
-	var pos int64
-	err = t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
-		var err error
-		pos, err = q.AppendChatMessage(ctx, db.AppendChatMessageParams{
-			ID: id, Role: m.Role, Text: m.Text, ToolCalls: string(calls), ToolResults: string(results),
-			InputTokens: m.InputTokens, OutputTokens: m.OutputTokens, Now: now,
-			ConversationID: m.ConversationID, UserID: t.userID,
-		})
-		if err != nil {
-			return notFound("append chat message", err)
-		}
-		return q.TouchChatConversation(ctx, db.TouchChatConversationParams{Now: now, ID: m.ConversationID, UserID: t.userID})
+	pos, err := q.AppendChatMessage(ctx, db.AppendChatMessageParams{
+		ID: id, Role: m.Role, Text: m.Text, ToolCalls: string(calls), ToolResults: string(results),
+		InputTokens: m.InputTokens, OutputTokens: m.OutputTokens, Now: now,
+		ConversationID: m.ConversationID, UserID: t.userID,
 	})
 	if err != nil {
-		return ChatMessage{}, err
+		return ChatMessage{}, notFound("append chat message", err)
+	}
+	if err := q.TouchChatConversation(ctx, db.TouchChatConversationParams{Now: now, ID: m.ConversationID, UserID: t.userID}); err != nil {
+		return ChatMessage{}, fmt.Errorf("touch conversation: %w", err)
 	}
 	return ChatMessage{
 		ID: id, ConversationID: m.ConversationID, Role: m.Role, Text: m.Text, Position: pos,
 		ToolCalls: emptyIfNil(m.ToolCalls), ToolResults: emptyIfNil(m.ToolResults),
 		InputTokens: m.InputTokens, OutputTokens: m.OutputTokens, CreatedAt: fromMillis(now),
 	}, nil
+}
+
+// ChatAliases returns the item IDs of a conversation's aliases: alias n is
+// element n-1.
+func (t *Tenant) ChatAliases(ctx context.Context, conversationID string) ([]string, error) {
+	row, err := t.s.q.GetChatConversation(ctx, db.GetChatConversationParams{ID: conversationID, UserID: t.userID})
+	if err != nil {
+		return nil, notFound("conversation", err)
+	}
+	var ids []string
+	if err := json.Unmarshal([]byte(row.ItemAliases), &ids); err != nil {
+		return nil, fmt.Errorf("decode chat aliases: %w", err)
+	}
+	return ids, nil
+}
+
+// SaveChatAliases replaces a conversation's aliases.
+func (t *Tenant) SaveChatAliases(ctx context.Context, conversationID string, ids []string) error {
+	raw, err := json.Marshal(emptyIfNil(ids))
+	if err != nil {
+		return fmt.Errorf("encode chat aliases: %w", err)
+	}
+	n, err := t.s.q.SaveChatAliases(ctx, db.SaveChatAliasesParams{ItemAliases: string(raw), ID: conversationID, UserID: t.userID})
+	return rowsOrNotFound("save chat aliases", n, err)
 }
 
 // ChatMessages lists a conversation's messages in order. A foreign

@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
+	"github.com/SilmarilSoftware/mithrandir/internal/ai"
+	"github.com/SilmarilSoftware/mithrandir/internal/chat"
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
 	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
@@ -133,5 +136,48 @@ func TestChatConversations(t *testing.T) {
 	}
 	if _, err := r.tn.Conversation(ctx, secondID); err != nil {
 		t.Errorf("a refused DELETE removed the conversation: %v", err)
+	}
+}
+
+func TestSendChatMessage(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newAuthEnv(t, testOrigin)
+	r := e.newReviewer(t, "plex-a", fakeAccountToken)
+	list := "/api/v1/libraries/" + r.libraryID + "/conversations"
+	_, first := e.review(t, r.s, "POST", list, map[string]any{})
+	_, second := e.review(t, r.s, "POST", list, map[string]any{})
+	send := func(c map[string]any) string { return "/api/v1/conversations/" + c["id"].(string) + "/messages" }
+
+	if status, body := e.review(t, r.s, "POST", send(first), map[string]any{"text": "Heists?"}); status != http.StatusConflict ||
+		!strings.Contains(body["detail"].(string), "model settings") {
+		t.Errorf("POST with no chat model = %d %v, want 409", status, body)
+	}
+	if _, err := e.st.BootstrapAIProvider(ctx, store.AIProvider{ID: "prov-1", Type: ai.TypeOllama, Name: "Local",
+		BaseURL: "http://ollama.invalid", Tools: true, ContextTokens: 4096}, map[string]string{ai.ModelRoleChat: "small"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{" ", strings.Repeat("long ", 2000)} {
+		if status, _ := e.review(t, r.s, "POST", send(first), map[string]any{"text": text}); status != http.StatusUnprocessableEntity {
+			t.Errorf("POST %d characters = %d, want 422", len(text), status)
+		}
+	}
+	status, body := e.review(t, r.s, "POST", send(first), map[string]any{"text": "Heists?"})
+	msg, _ := body["message"].(map[string]any)
+	job, _ := body["job"].(map[string]any)
+	if status != http.StatusAccepted || msg["role"] != "user" || msg["text"] != "Heists?" || job["type"] != chat.JobType || job["status"] != "queued" {
+		t.Fatalf("POST message = %d %v, want 202 with the message and a queued turn", status, body)
+	}
+	// One AI request per user: another conversation waits for that turn.
+	if status, body := e.review(t, r.s, "POST", send(second), map[string]any{"text": "Capers?"}); status != http.StatusConflict ||
+		!strings.Contains(body["detail"].(string), "still running") {
+		t.Errorf("POST while a turn is queued = %d %v, want 409", status, body)
+	}
+	if msgs, _ := r.tn.ChatMessages(ctx, second["id"].(string)); len(msgs) != 0 {
+		t.Errorf("a refused message was saved: %+v", msgs)
+	}
+	other := e.signInWithPlex(t, "plex-b")
+	if status, _ := e.review(t, other, "POST", send(first), map[string]any{"text": "Hi"}); status != http.StatusNotFound {
+		t.Errorf("another user POST = %d, want 404", status)
 	}
 }

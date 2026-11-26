@@ -74,3 +74,13 @@ SELECT x.*
 FROM library_embedding_indexes x
 JOIN tenant_users t ON t.id = x.user_id
 WHERE x.library_id = @library_id AND x.user_id = @user_id AND x.state = @state;
+
+-- name: ListLibraryEmbeddings :many
+-- The vectors of the library's live items for one model.
+SELECT e.item_id, e.content_hash, e.vector
+FROM library_item_embeddings e
+JOIN library_items i ON i.id = e.item_id AND i.user_id = e.user_id
+JOIN tenant_users t ON t.id = e.user_id
+WHERE i.library_id = @library_id AND e.user_id = @user_id AND e.fingerprint = @fingerprint
+  AND i.deleted_at IS NULL
+ORDER BY e.item_id;

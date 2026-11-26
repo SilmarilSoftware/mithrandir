@@ -21,6 +21,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
 	"github.com/SilmarilSoftware/mithrandir/internal/catalog"
 	"github.com/SilmarilSoftware/mithrandir/internal/categorize"
+	"github.com/SilmarilSoftware/mithrandir/internal/chat"
 	"github.com/SilmarilSoftware/mithrandir/internal/config"
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
 	"github.com/SilmarilSoftware/mithrandir/internal/demo"
@@ -238,8 +239,14 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	aiSettings := &ai.Settings{Sealer: sealer, NewID: opts.NewID, Usage: st, Clock: opts.Clock, Logger: log}
 	categorizer := &categorize.Service{Store: st, Wake: runner.Wake, Model: func(ctx context.Context) (ai.Model, error) {
 		return aiSettings.RoleModel(ctx, ai.ModelRoleCategorize)
+	}, Quote: func(ctx context.Context) (ai.RoleQuote, error) {
+		return aiSettings.RoleQuote(ctx, ai.ModelRoleCategorize)
 	}}
 	runner.Register(categorize.JobType, categorizer.Run)
+	chats := &chat.Service{Store: st, Wake: runner.Wake, Embed: aiSettings.RoleEmbedModel, Model: func(ctx context.Context) (ai.Model, error) {
+		return aiSettings.RoleModel(ctx, ai.ModelRoleChat)
+	}}
+	runner.Register(chat.JobType, chats.Run)
 	indexer := &index.Service{Store: st, Wake: runner.Wake, Embedder: aiSettings.RoleEmbedModel, AfterIndex: categorizer.AfterIndex}
 	runner.Register(index.JobType, indexer.Run)
 	afterSync := func(ctx context.Context, tn *store.Tenant, connectionID string) error {
@@ -286,6 +293,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		Categorize:   categorizer,
 		Index:        indexer,
 		AISettings:   aiSettings,
+		Chat:         chats,
 		DemoPlexAuth: demoPlexAuth(demoFakes),
 	})
 

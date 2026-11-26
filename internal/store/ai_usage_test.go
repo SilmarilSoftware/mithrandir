@@ -107,3 +107,74 @@ func TestAIRoleProvider(t *testing.T) {
 		t.Errorf("AIRoleProvider(embed) = %v, want ErrNotFound", err)
 	}
 }
+
+func TestLastJobRunAIUsage(t *testing.T) {
+	ctx := context.Background()
+	s, now := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	_, other := mustUser(t, s, "plex-b", RoleMember)
+	a, err := tn.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.CreateAIProvider(ctx, AIProvider{ID: "prov", Type: "anthropic", Name: "Claude"}); err != nil {
+		t.Fatal(err)
+	}
+	const typ = "proposals.categorize"
+	last := func(tn *Tenant, payload string) (JobRunAIUsage, error) {
+		return tn.LastJobRunAIUsage(ctx, typ, []byte(payload), "categorize")
+	}
+	if _, err := last(tn, "lib-1"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("no finished run: err = %v, want ErrNotFound", err)
+	}
+	record := func(at time.Time, role string, in, out int) {
+		t.Helper()
+		*now = at
+		if err := s.RecordAIUsage(ctx, AIUsage{ProviderID: "prov", Role: role, Model: "claude", InputTokens: in, OutputTokens: out, OK: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(start time.Time, calls func()) string {
+		t.Helper()
+		q, err := tn.EnqueueJob(ctx, typ, []byte("lib-1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		*now = start
+		if _, ok, err := s.ReceiveJob(ctx); err != nil || !ok {
+			t.Fatalf("ReceiveJob = %v, %v", ok, err)
+		}
+		calls()
+		*now = now.Add(time.Minute)
+		if err := s.FinishJob(ctx, q.ID, ""); err != nil {
+			t.Fatal(err)
+		}
+		return q.ID
+	}
+
+	record(t0, "categorize", 1000, 1000) // before the run
+	first := run(t0.Add(time.Minute), func() {
+		record(t0.Add(2*time.Minute), "categorize", 300, 100)
+		record(t0.Add(3*time.Minute), "chat", 50, 50) // another role
+		record(t0.Add(4*time.Minute), "categorize", 200, 60)
+	})
+	record(t0.Add(time.Hour), "categorize", 1000, 1000) // after it
+	got, err := last(tn, "lib-1")
+	want := JobRunAIUsage{JobID: first, Status: JobSucceeded, FinishedAt: t0.Add(5 * time.Minute), Calls: 2, InputTokens: 500, OutputTokens: 160}
+	if err != nil || got != want {
+		t.Errorf("LastJobRunAIUsage = %+v, %v, want %+v", got, err, want)
+	}
+
+	// A later run with no calls is the latest.
+	second := run(t0.Add(2*time.Hour), func() {})
+	if got, err := last(tn, "lib-1"); err != nil || got.JobID != second || got.Calls != 0 || got.InputTokens != 0 {
+		t.Errorf("after a second run = %+v, %v", got, err)
+	}
+	// Another library or another user has none.
+	if _, err := last(tn, "lib-2"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("another library: err = %v, want ErrNotFound", err)
+	}
+	if _, err := last(other, "lib-1"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("another user: err = %v, want ErrNotFound", err)
+	}
+}

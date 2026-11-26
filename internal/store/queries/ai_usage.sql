@@ -33,3 +33,19 @@ LEFT JOIN ai_usage u ON u.provider_id = p.id AND u.created_at >= @since AND u.cr
 WHERE EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = @admin_id AND a.role = 'admin')
 GROUP BY p.id
 ORDER BY p.name, p.id;
+
+-- name: TenantLastJobRunAIUsage :one
+-- The user's latest finished job of a type and payload, with the calls of
+-- @role recorded while its last attempt ran. Jobs run one at a time, so
+-- those are its calls.
+SELECT j.id, j.status, j.finished_at,
+       CAST(COUNT(u.id) AS INTEGER) AS calls,
+       CAST(COALESCE(SUM(u.input_tokens), 0) AS INTEGER) AS input_tokens,
+       CAST(COALESCE(SUM(u.output_tokens), 0) AS INTEGER) AS output_tokens
+FROM job_runs j
+JOIN tenant_users t ON t.id = j.user_id
+LEFT JOIN ai_usage u ON u.role = @role AND u.created_at >= j.started_at AND u.created_at <= j.finished_at
+WHERE j.user_id = @user_id AND j.type = @type AND j.payload = @payload AND j.finished_at IS NOT NULL
+GROUP BY j.id
+ORDER BY j.finished_at DESC, j.id DESC
+LIMIT 1;

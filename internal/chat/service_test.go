@@ -1,0 +1,455 @@
+package chat_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/ai"
+	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
+	"github.com/SilmarilSoftware/mithrandir/internal/catalog"
+	"github.com/SilmarilSoftware/mithrandir/internal/chat"
+	"github.com/SilmarilSoftware/mithrandir/internal/connections"
+	"github.com/SilmarilSoftware/mithrandir/internal/fakellm"
+	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
+	"github.com/SilmarilSoftware/mithrandir/internal/index"
+	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
+	"github.com/SilmarilSoftware/mithrandir/internal/plex"
+	"github.com/SilmarilSoftware/mithrandir/internal/store"
+)
+
+var t0 = time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
+
+type zeros struct{}
+
+func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }
+
+type turnEnv struct {
+	st     *store.Store
+	tn     *store.Tenant
+	svc    *chat.Service
+	runner *jobs.Runner
+	llm    *fakellm.Fake
+	conv   store.Conversation
+	// keaton are the item IDs of Buster Keaton's films.
+	keaton []string
+}
+
+// setupTurn syncs the small fixture for a server owner, points the chat
+// role at fakellm following script, and starts a conversation.
+func setupTurn(t *testing.T, script fakellm.Script, provider store.AIProvider) *turnEnv {
+	t.Helper()
+	return setupTurnAs(t, store.PlexRoleOwner, script, provider)
+}
+
+// setupTurnAs is setupTurn for a user with the given role on the server.
+func setupTurnAs(t *testing.T, role store.PlexRole, script fakellm.Script, provider store.AIProvider) *turnEnv {
+	t.Helper()
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "m.db"), store.Options{Clock: func() time.Time { return t0 }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	u, err := st.CreateUser(ctx, store.NewUser{PlexUUID: "plex-a", Role: store.RoleAdmin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &turnEnv{st: st}
+	if e.tn, err = st.Tenant(ctx, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	sealer, err := seal.New(make([]byte, seal.KeySize), zeros{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fx, err := fakeplex.LoadFile("../../testdata/fakeplex/small.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plexSrv := httptest.NewServer(fakeplex.New(fx, fakeplex.Options{}))
+	t.Cleanup(plexSrv.Close)
+	token, err := sealer.Seal([]byte(fx.Server.AccessToken), connections.ServerTokenAD("conn-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := e.tn.SavePlexConnection(ctx, store.PlexConnection{
+		ID: "conn-1", MachineIdentifier: fx.Server.MachineIdentifier, Role: role,
+		BaseURL: plexSrv.URL, EndpointKind: store.EndpointLocal, ServerTokenSealed: token, VerifiedAt: t0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	script.Models = append(script.Models, "fake-embed")
+	e.llm = fakellm.New(script)
+	llmSrv := httptest.NewServer(e.llm)
+	t.Cleanup(llmSrv.Close)
+	t.Cleanup(func() {
+		if err := e.llm.AssertDone(); err != nil {
+			t.Error(err)
+		}
+	})
+	provider.ID, provider.Type, provider.Name, provider.BaseURL = "prov-1", ai.TypeOpenAICompatible, "Fake", llmSrv.URL+"/v1"
+	provider.Tools = true
+	if _, err := st.BootstrapAIProvider(ctx, provider, map[string]string{ai.ModelRoleChat: "fake-chat", ai.ModelRoleEmbed: "fake-embed"}); err != nil {
+		t.Fatal(err)
+	}
+	settings := &ai.Settings{Sealer: sealer, NewID: func() string { return "id" }, Usage: st, Clock: func() time.Time { return t0 }}
+
+	e.runner = jobs.New(st, jobs.Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Backoff: func(int) time.Duration { return 0 }})
+	e.svc = &chat.Service{Store: st, Wake: e.runner.Wake, Embed: settings.RoleEmbedModel, Model: func(ctx context.Context) (ai.Model, error) {
+		return settings.RoleModel(ctx, ai.ModelRoleChat)
+	}}
+	indexer := &index.Service{Store: st, Wake: e.runner.Wake, Embedder: settings.RoleEmbedModel}
+	cat := &catalog.Service{Store: st, Sealer: sealer, AfterSync: indexer.AfterSync, NewPMS: func(_, token string) (plex.PMS, error) {
+		return plex.NewPMSClient(plexSrv.URL, token, plex.Identity{ClientIdentifier: "test"}, &http.Client{})
+	}}
+	e.runner.Register(catalog.SyncJobType, cat.Sync)
+	e.runner.Register(index.JobType, indexer.Run)
+	e.runner.Register(chat.JobType, e.svc.Run)
+	if _, _, err := cat.StartSync(ctx, e.tn, conn.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.drain(t)
+	libs, err := e.tn.Libraries(ctx)
+	if err != nil || len(libs) != 1 {
+		t.Fatalf("Libraries = %+v, %v", libs, err)
+	}
+	page, err := e.tn.FilterItems(ctx, libs[0].ID, store.ItemFilter{Director: "Buster Keaton"}, 0, 10)
+	if err != nil || len(page.Items) != 3 {
+		t.Fatalf("Keaton films = %+v, %v", page, err)
+	}
+	for _, it := range page.Items {
+		e.keaton = append(e.keaton, it.ID)
+	}
+	if e.conv, err = e.tn.CreateConversation(ctx, libs[0].ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+func (e *turnEnv) drain(t *testing.T) {
+	t.Helper()
+	if _, err := e.runner.Drain(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// send sends text, runs the turn and returns its job run.
+func (e *turnEnv) send(t *testing.T, text string) store.JobRun {
+	t.Helper()
+	ctx := context.Background()
+	_, run, err := e.svc.Send(ctx, e.tn, e.conv.ID, text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.drain(t)
+	if run, err = e.tn.JobRun(ctx, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	return run
+}
+
+func (e *turnEnv) messages(t *testing.T) []store.ChatMessage {
+	t.Helper()
+	msgs, err := e.tn.ChatMessages(context.Background(), e.conv.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return msgs
+}
+
+func roles(msgs []store.ChatMessage) string {
+	var out []string
+	for _, m := range msgs {
+		out = append(out, m.Role)
+	}
+	return strings.Join(out, ",")
+}
+
+func drafts(t *testing.T, e *turnEnv) []chat.Draft {
+	t.Helper()
+	saved, err := e.tn.ChatDrafts(context.Background(), e.conv.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []chat.Draft
+	for _, s := range saved {
+		var d chat.Draft
+		if err := json.Unmarshal(s.Draft, &d); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+func TestTurnDraftsAProposalFromTheLibrary(t *testing.T) {
+	ctx := context.Background()
+	script, err := fakellm.LoadFile("../../testdata/fakellm/chat-turn-draft.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := setupTurn(t, script, store.AIProvider{ContextTokens: 8192})
+	run := e.send(t, "Make me a Buster Keaton collection")
+	if run.Status != store.JobSucceeded {
+		t.Fatalf("turn = %s %q", run.Status, run.Error)
+	}
+
+	msgs := e.messages(t)
+	if got := roles(msgs); got != "user,assistant,tool,assistant,tool,assistant" {
+		t.Fatalf("roles = %s", got)
+	}
+	if c := msgs[1].ToolCalls; len(c) != 1 || c[0].Name != "filter_library" || msgs[1].InputTokens != 1 {
+		t.Errorf("first reply = %+v", msgs[1])
+	}
+	if r := msgs[2].ToolResults; len(r) != 1 || r[0].CallID != msgs[1].ToolCalls[0].ID || !strings.Contains(string(r[0].Output), "The General") {
+		t.Errorf("filter result = %+v", r)
+	}
+	if !strings.Contains(msgs[5].Text, "Stage it") {
+		t.Errorf("final reply = %q", msgs[5].Text)
+	}
+
+	// The draft names items by ID, once each, and points at its message.
+	d := drafts(t, e)
+	if len(d) != 1 || d[0].Title != "Buster Keaton" || d[0].Type != "director" || d[0].Target != "collection" ||
+		!slices.Equal(slices.Sorted(slices.Values(d[0].Items)), slices.Sorted(slices.Values(e.keaton))) {
+		t.Fatalf("drafts = %+v, want Keaton's films %v", d, e.keaton)
+	}
+	if saved, _ := e.tn.ChatDrafts(ctx, e.conv.ID); saved[0].MessageID != msgs[3].ID {
+		t.Errorf("draft message = %s, want the draft_proposal call %s", saved[0].MessageID, msgs[3].ID)
+	}
+	// Nothing is staged, the aliases are kept, and every call is metered.
+	if props, _ := e.tn.LibraryProposals(ctx, e.conv.LibraryID, store.ProposalFilter{Limit: 10}); len(props) != 0 {
+		t.Errorf("staged %d proposals", len(props))
+	}
+	if ids, _ := e.tn.ChatAliases(ctx, e.conv.ID); len(ids) != 3 {
+		t.Errorf("aliases = %v, want the three cards", ids)
+	}
+	if b, _ := e.st.AITokenBudget(ctx, "prov-1", t0.AddDate(0, -1, 0)); b.Used != 6 {
+		t.Errorf("tokens used = %d, want 6 from three calls", b.Used)
+	}
+	// The model was sent the tool results and its own calls back.
+	reqs := e.llm.Requests()
+	if len(reqs) != 3 || len(reqs[2].Messages) != 6 {
+		t.Errorf("requests = %+v", reqs)
+	}
+}
+
+func TestAskUserEndsTheTurnWithAQuestion(t *testing.T) {
+	e := setupTurn(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{
+		{Reply: fakellm.Reply{ToolCalls: []fakellm.ToolCall{{Name: "ask_user", Arguments: json.RawMessage(`{"question":"Which decade?"}`)}}}},
+		{Expect: fakellm.Expect{LastUserContains: "1920s"}, Reply: fakellm.Reply{Text: "Here are some."}},
+	}}, store.AIProvider{})
+	if run := e.send(t, "Something old"); run.Status != store.JobSucceeded {
+		t.Fatalf("turn = %s %q", run.Status, run.Error)
+	}
+	msgs := e.messages(t)
+	if got := roles(msgs); got != "user,assistant,tool,assistant" || msgs[3].Text != "Which decade?" {
+		t.Fatalf("messages = %s, last %q", got, msgs[len(msgs)-1].Text)
+	}
+	// The answer starts the next turn, with the question in its history.
+	if run := e.send(t, "The 1920s"); run.Status != store.JobSucceeded {
+		t.Fatalf("second turn = %s %q", run.Status, run.Error)
+	}
+	if reqs := e.llm.Requests(); len(reqs[1].Messages) != 6 {
+		t.Errorf("second turn sent %d messages, want the system prompt and five", len(reqs[1].Messages))
+	}
+}
+
+func TestInvalidDraftGetsOneRetryThenAStructuredCall(t *testing.T) {
+	ctx := context.Background()
+	bad := func(items string) fakellm.Step {
+		return fakellm.Step{Reply: fakellm.Reply{ToolCalls: []fakellm.ToolCall{{Name: "draft_proposal",
+			Arguments: json.RawMessage(`{"title":"Keaton","type":"director","explanation":"x","items":` + items + `}`)}}}}
+	}
+	tests := []struct {
+		name       string
+		structured string
+		wantErr    string
+	}{
+		{name: "fixed", structured: `{"title":"Keaton","type":"director","items":[1,2],"explanation":"Two Keatons."}`},
+		{name: "still invalid", structured: `{"title":"Keaton","type":"director","items":[7,8],"explanation":"x"}`,
+			wantErr: "could not draft a valid proposal: no item has the alias 7"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := setupTurn(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{
+				bad("[1, 9]"), bad("[]"),
+				{Expect: fakellm.Expect{LastUserContains: "give 2 to 200 item aliases"}, Reply: fakellm.Reply{Text: tt.structured}},
+			}}, store.AIProvider{})
+			// The aliases an earlier turn handed out still stand.
+			if err := e.tn.SaveChatAliases(ctx, e.conv.ID, e.keaton); err != nil {
+				t.Fatal(err)
+			}
+			run := e.send(t, "Keaton please")
+			msgs := e.messages(t)
+			if tt.wantErr != "" {
+				if run.Status != store.JobFailed || !strings.Contains(run.Error, tt.wantErr) || len(drafts(t, e)) != 0 {
+					t.Fatalf("turn = %s %q, want it to fail with %q and no draft", run.Status, run.Error, tt.wantErr)
+				}
+				return
+			}
+			if run.Status != store.JobSucceeded {
+				t.Fatalf("turn = %s %q", run.Status, run.Error)
+			}
+			if got := roles(msgs); got != "user,assistant,tool,assistant,tool,assistant" {
+				t.Fatalf("roles = %s", got)
+			}
+			if r := msgs[2].ToolResults[0].Output; !strings.Contains(string(r), "no item has the alias 9") {
+				t.Errorf("first draft result = %s, want the error for the model", r)
+			}
+			d := drafts(t, e)
+			if len(d) != 1 || !slices.Equal(d[0].Items, e.keaton[:2]) {
+				t.Errorf("drafts = %+v, want the first two Keaton films", d)
+			}
+		})
+	}
+}
+
+func TestSendChecksTheModelAndTheMessage(t *testing.T) {
+	ctx := context.Background()
+	e := setupTurn(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{
+		{Reply: fakellm.Reply{Text: "Hello."}},
+	}}, store.AIProvider{ContextTokens: 4096, MonthlyTokenCap: 2})
+
+	if _, _, err := e.svc.Send(ctx, e.tn, e.conv.ID, "  "); !errors.Is(err, chat.ErrEmptyMessage) {
+		t.Errorf("empty message = %v", err)
+	}
+	if _, _, err := e.svc.Send(ctx, e.tn, e.conv.ID, strings.Repeat("long ", 2000)); !errors.Is(err, chat.ErrOverBudget) {
+		t.Errorf("message over the budget = %v", err)
+	}
+	if run := e.send(t, "Hi"); run.Status != store.JobSucceeded {
+		t.Fatalf("turn = %s %q", run.Status, run.Error)
+	}
+	// The first turn used the provider's monthly cap; the next one fails
+	// before any request.
+	run := e.send(t, "Hi again")
+	if run.Status != store.JobFailed || !strings.Contains(run.Error, "monthly token cap") {
+		t.Errorf("turn over the cap = %s %q", run.Status, run.Error)
+	}
+	if msgs := e.messages(t); roles(msgs) != "user,assistant,user" {
+		t.Errorf("roles = %s", roles(msgs))
+	}
+}
+
+func TestTooManyToolCallsEndTheTurnWithAnswers(t *testing.T) {
+	var calls []fakellm.ToolCall
+	for range 5 {
+		calls = append(calls, fakellm.ToolCall{Name: "filter_library", Arguments: json.RawMessage(`{"genre":"Comedy"}`)})
+	}
+	e := setupTurn(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{{Reply: fakellm.Reply{ToolCalls: calls}}}}, store.AIProvider{})
+	run := e.send(t, "Comedies")
+	if run.Status != store.JobFailed || !strings.Contains(run.Error, "asked for 5 tools at once") {
+		t.Fatalf("turn = %s %q, want the tool call budget error", run.Status, run.Error)
+	}
+	// Each call is answered, so the next turn's history is valid.
+	msgs := e.messages(t)
+	if got := roles(msgs); got != "user,assistant,tool" || len(msgs[2].ToolResults) != 5 {
+		t.Errorf("messages = %s with %d results", got, len(msgs[len(msgs)-1].ToolResults))
+	}
+}
+
+func TestDraftChecksItemsAndTarget(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct {
+		name    string
+		role    store.PlexRole
+		args    string
+		wantErr string // the tool result's error; empty when the draft is saved
+		target  string
+	}{
+		{name: "owner gets a collection", role: store.PlexRoleOwner, args: `"items":[1,2]`, target: "collection"},
+		{name: "shared user gets a playlist", role: store.PlexRoleShared, args: `"items":[1,2]`, target: "playlist"},
+		{name: "shared user cannot have a collection", role: store.PlexRoleShared, args: `"items":[1,2],"target":"collection"`,
+			wantErr: "only the server owner can have collections"},
+		{name: "item outside the library", role: store.PlexRoleOwner, args: `"items":[1,3]`, wantErr: "item 3 is not in this library"},
+		{name: "unknown type", role: store.PlexRoleOwner, args: `"items":[1,2],"type":"mood"`, wantErr: `unknown type \"mood\"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			args := `{"title":"Keaton","type":"director","explanation":"x",` + tt.args + `}`
+			if strings.Contains(tt.args, `"type"`) {
+				args = `{"title":"Keaton","explanation":"x",` + tt.args + `}`
+			}
+			e := setupTurnAs(t, tt.role, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{
+				{Reply: fakellm.Reply{ToolCalls: []fakellm.ToolCall{{Name: "draft_proposal", Arguments: json.RawMessage(args)}}}},
+				{Reply: fakellm.Reply{Text: "Done."}},
+			}}, store.AIProvider{})
+			// Alias 3 is an item ID no library of the user has.
+			if err := e.tn.SaveChatAliases(ctx, e.conv.ID, append(e.keaton[:2:2], "item-elsewhere")); err != nil {
+				t.Fatal(err)
+			}
+			if run := e.send(t, "Keaton please"); run.Status != store.JobSucceeded {
+				t.Fatalf("turn = %s %q", run.Status, run.Error)
+			}
+			result := string(e.messages(t)[2].ToolResults[0].Output)
+			d := drafts(t, e)
+			if tt.wantErr != "" {
+				if len(d) != 0 || !strings.Contains(result, tt.wantErr) {
+					t.Errorf("drafts = %+v, result %s; want no draft and %q", d, result, tt.wantErr)
+				}
+				return
+			}
+			if len(d) != 1 || string(d[0].Target) != tt.target || !slices.Equal(d[0].Items, e.keaton[:2]) {
+				t.Errorf("drafts = %+v, want one %s of two Keaton films", d, tt.target)
+			}
+		})
+	}
+}
+
+func TestAnAcceptedDraftResetsTheRetry(t *testing.T) {
+	draft := func(items string) fakellm.Step {
+		return fakellm.Step{Reply: fakellm.Reply{ToolCalls: []fakellm.ToolCall{{Name: "draft_proposal",
+			Arguments: json.RawMessage(`{"title":"Keaton","type":"director","explanation":"x","items":` + items + `}`)}}}}
+	}
+	// Fail, accept, fail: the last failure is a first failure again, so the
+	// model gets the error and answers; no structured call follows.
+	e := setupTurn(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{
+		draft("[9]"), draft("[1,2]"), draft("[9]"), {Reply: fakellm.Reply{Text: "One draft is ready."}},
+	}}, store.AIProvider{})
+	if err := e.tn.SaveChatAliases(context.Background(), e.conv.ID, e.keaton); err != nil {
+		t.Fatal(err)
+	}
+	if run := e.send(t, "Keaton please"); run.Status != store.JobSucceeded {
+		t.Fatalf("turn = %s %q", run.Status, run.Error)
+	}
+	if d := drafts(t, e); len(d) != 1 {
+		t.Errorf("drafts = %+v, want only the accepted one", d)
+	}
+	if got := roles(e.messages(t)); got != "user,assistant,tool,assistant,tool,assistant,tool,assistant" {
+		t.Errorf("roles = %s", got)
+	}
+}
+
+// TestTurnSearchesTheIndex checks that a turn's search_library reaches the
+// embed model and the library's ready index, which the sync built.
+func TestTurnSearchesTheIndex(t *testing.T) {
+	e := setupTurn(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{
+		{Reply: fakellm.Reply{ToolCalls: []fakellm.ToolCall{{Name: "search_library", Arguments: json.RawMessage(`{"query":"silent comedy","limit":2}`)}}}},
+		{Reply: fakellm.Reply{Text: "Here are two."}},
+	}}, store.AIProvider{})
+	if run := e.send(t, "Something funny"); run.Status != store.JobSucceeded {
+		t.Fatalf("turn = %s %q", run.Status, run.Error)
+	}
+	var got chat.SearchResult
+	if err := json.Unmarshal(e.messages(t)[2].ToolResults[0].Output, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Note != "" || strings.Count(got.Cards, "\n") != 1 {
+		t.Errorf("search result = %+v, want two cards", got)
+	}
+}

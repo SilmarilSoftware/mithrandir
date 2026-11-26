@@ -128,4 +128,48 @@ describe('Categorize', () => {
 		await fireEvent.click(button);
 		expect(await screen.findByRole('alert')).toHaveTextContent('pick one in the model settings');
 	});
+
+	it('shows the estimate before a run and the tokens the last run used', async () => {
+		stubApi({
+			[`GET ${path}`]: state({
+				remaining: 6,
+				judgedBefore: 25,
+				estimate: {
+					groups: 6,
+					tokensLow: 5200,
+					tokensHigh: 11300,
+					costLow: 0.0164,
+					costHigh: 0.0346
+				},
+				lastRun: {
+					jobId: 'j0',
+					status: 'succeeded',
+					finishedAt: '2026-11-26T06:00:00Z',
+					calls: 25,
+					inputTokens: 21040,
+					outputTokens: 1830
+				}
+			})
+		});
+		render(Categorize, { libraryId: 'l1' });
+		expect(
+			await screen.findByText('Next run: 6 groups, about 5,200 to 11,300 tokens, $0.02 to $0.03.')
+		).toBeInTheDocument();
+		expect(
+			screen.getByText('Last run: 25 model calls, 21,040 tokens in and 1,830 out.')
+		).toBeInTheDocument();
+	});
+
+	it('shows no cost for a model without a price', async () => {
+		stubApi({
+			[`GET ${path}`]: state({
+				remaining: 1,
+				estimate: { groups: 1, tokensLow: 900, tokensHigh: 1950 }
+			})
+		});
+		render(Categorize, { libraryId: 'l1' });
+		expect(
+			await screen.findByText('Next run: 1 group, about 900 to 1,950 tokens.')
+		).toBeInTheDocument();
+	});
 });

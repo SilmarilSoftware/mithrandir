@@ -10,6 +10,8 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
+	"github.com/SilmarilSoftware/mithrandir/internal/chat"
+	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
@@ -79,6 +81,20 @@ type conversationIDInput struct {
 	ID string `path:"id" maxLength:"64"`
 }
 
+type sendMessageInput struct {
+	ID   string `path:"id" maxLength:"64"`
+	Body struct {
+		Text string `json:"text" maxLength:"65536" doc:"The user's message; the chat model's budget may allow less"`
+	}
+}
+
+type sendMessageOutput struct {
+	Body struct {
+		Message chatMessageJSON `json:"message" doc:"The saved user message"`
+		Job     events.Job      `json:"job" doc:"The queued chat.turn job that answers it"`
+	}
+}
+
 // registerChat adds library-scoped chat conversations: create, list, open
 // and delete. Every route checks the user's fresh access to the library's
 // server; anything they cannot reach is 404.
@@ -144,10 +160,7 @@ func registerChat(api huma.API, d Deps) {
 		out.Body.ConversationSummary = toConversationJSON(c)
 		out.Body.Messages = make([]chatMessageJSON, 0, len(msgs))
 		for _, m := range msgs {
-			out.Body.Messages = append(out.Body.Messages, chatMessageJSON{
-				ID: m.ID, Role: m.Role, Text: m.Text, ToolCalls: m.ToolCalls, ToolResults: m.ToolResults,
-				InputTokens: m.InputTokens, OutputTokens: m.OutputTokens, CreatedAt: m.CreatedAt,
-			})
+			out.Body.Messages = append(out.Body.Messages, toChatMessageJSON(m))
 		}
 		out.Body.Drafts = make([]chatDraftJSON, 0, len(drafts))
 		for _, dr := range drafts {
@@ -155,6 +168,35 @@ func registerChat(api huma.API, d Deps) {
 				ID: dr.ID, MessageID: dr.MessageID, Draft: dr.Draft, ProposalID: dr.ProposalID, CreatedAt: dr.CreatedAt,
 			})
 		}
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "sendChatMessage", Method: http.MethodPost, Path: "/api/v1/conversations/{id}/messages",
+		Summary: "Send a message; a chat.turn job answers it", Tags: tags, DefaultStatus: http.StatusAccepted,
+		Description: "Answers 409 while the user has a chat turn queued or running, in any conversation, or when no chat model is picked; " +
+			"422 for an empty message or one over the chat model's budget.",
+		Errors: append(errs, http.StatusConflict, http.StatusUnprocessableEntity),
+	}, func(ctx context.Context, in *sendMessageInput) (*sendMessageOutput, error) {
+		p, c, err := conversationAccess(ctx, d, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		m, run, err := d.Chat.Send(ctx, p.Tenant, c.ID, in.Body.Text)
+		switch {
+		case errors.Is(err, store.ErrBusy):
+			return nil, huma.Error409Conflict("a chat reply is still running; wait for it to finish")
+		case errors.Is(err, chat.ErrNoModel):
+			return nil, huma.Error409Conflict(err.Error())
+		case errors.Is(err, chat.ErrEmptyMessage), errors.Is(err, chat.ErrOverBudget):
+			return nil, huma.Error422UnprocessableEntity(err.Error())
+		case errors.Is(err, store.ErrNotFound):
+			return nil, huma.Error404NotFound("no such conversation")
+		case err != nil:
+			return nil, internalError(ctx, d, "send chat message", err)
+		}
+		out := &sendMessageOutput{}
+		out.Body.Message, out.Body.Job = toChatMessageJSON(m), jobJSON(run)
 		return out, nil
 	})
 
@@ -195,6 +237,13 @@ func conversationAccess(ctx context.Context, d Deps, id string) (auth.Principal,
 		return p, store.Conversation{}, err
 	}
 	return p, c, nil
+}
+
+func toChatMessageJSON(m store.ChatMessage) chatMessageJSON {
+	return chatMessageJSON{
+		ID: m.ID, Role: m.Role, Text: m.Text, ToolCalls: m.ToolCalls, ToolResults: m.ToolResults,
+		InputTokens: m.InputTokens, OutputTokens: m.OutputTokens, CreatedAt: m.CreatedAt,
+	}
 }
 
 func toConversationJSON(c store.Conversation) ConversationSummary {

@@ -1,0 +1,33 @@
+{
+  "models": ["fake-chat"],
+  "steps": [
+    {
+      "expect": { "model": "fake-chat", "lastUserContains": "Buster Keaton" },
+      "reply": {
+        "toolCalls": [
+          { "name": "filter_library", "arguments": { "director": "Buster Keaton" } }
+        ]
+      }
+    },
+    {
+      "expect": { "model": "fake-chat" },
+      "reply": {
+        "toolCalls": [
+          {
+            "name": "draft_proposal",
+            "arguments": {
+              "title": "Buster Keaton",
+              "type": "director",
+              "items": [1, 2, 3, 2],
+              "explanation": "Keaton's silent features."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "expect": { "model": "fake-chat" },
+      "reply": { "text": "I drafted Buster Keaton with three films. Stage it if it looks right." }
+    }
+  ]
+}

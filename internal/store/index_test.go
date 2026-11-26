@@ -75,6 +75,18 @@ func TestEmbeddingIndexBuildsAndPublishes(t *testing.T) {
 	if _, err := tn.PublishEmbeddingIndex(ctx, idx.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("publishing a ready index again = %v, want ErrNotFound", err)
 	}
+	got, err := tn.Embeddings(ctx, lib.ID, "fp-a")
+	if err != nil || len(got) != 3 {
+		t.Fatalf("Embeddings = %+v, %v; want the three items", got, err)
+	}
+	for _, e := range got {
+		if e.ItemID == items[1] && (e.ContentHash != "h1" || !slices.Equal(e.Vector, []float32{-2, 0})) {
+			t.Errorf("embedding of the second item = %+v", e)
+		}
+	}
+	if got, _ := tn.Embeddings(ctx, lib.ID, "fp-b"); len(got) != 0 {
+		t.Errorf("Embeddings for another model = %+v, want none", got)
+	}
 
 	// A changed document or a new model makes items stale again.
 	hashes[items[1]] = "h1-changed"
@@ -169,6 +181,9 @@ func TestEmbeddingIndexIsScopedToItsOwner(t *testing.T) {
 	}
 	if _, err := other.PublishEmbeddingIndex(ctx, idx.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("another user publishes the index: %v", err)
+	}
+	if got, err := other.Embeddings(ctx, lib.ID, "fp"); err != nil || len(got) != 0 {
+		t.Errorf("another user reads the embeddings: %+v, %v", got, err)
 	}
 	if stale, err := other.StaleEmbeddingItems(ctx, lib.ID, "fp", map[string]string{items[0]: "h"}); err != nil || len(stale) != 1 {
 		t.Errorf("another user sees stored hashes: stale = %v, %v", stale, err)
