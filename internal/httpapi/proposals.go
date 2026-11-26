@@ -35,6 +35,23 @@ type proposalDetail struct {
 	ProposalSummary
 	Items   []itemSummary `json:"items" doc:"The proposal's items, in order"`
 	PlexURL string        `json:"plexUrl,omitempty" format:"uri" doc:"Where to open the collection or playlist in Plex Web, once applied"`
+	Why     proposalWhy   `json:"why" doc:"Why Mithrandir suggested this, from what the proposal holds"`
+}
+
+// proposalWhy is the evidence behind a proposal, for the review page's
+// "Why Mithrandir suggested this" box.
+type proposalWhy struct {
+	Type              string          `json:"type" example:"series" doc:"The kind of group: series, director, genre and so on"`
+	Source            string          `json:"source" enum:"auto,chat" doc:"Auto-categorization or a chat draft"`
+	Explanation       string          `json:"explanation"`
+	ItemCount         int             `json:"itemCount"`
+	InCollectionCount int             `json:"inCollectionCount" doc:"How many of its films are already in a Plex collection, as of the last sync"`
+	Collections       []whyCollection `json:"collections" doc:"Existing Plex collections that hold some of its films, most films first; the collection this proposal created is left out"`
+}
+
+type whyCollection struct {
+	Title     string `json:"title"`
+	ItemCount int    `json:"itemCount" doc:"How many of the proposal's films it holds"`
 }
 
 type proposalOutput struct {
@@ -306,6 +323,10 @@ func proposalDetailOutput(ctx context.Context, d Deps, tn *store.Tenant, pr stor
 	for _, it := range items {
 		out.Body.Items = append(out.Body.Items, itemSummary{ID: it.ID, Title: it.Title, Year: it.Year})
 	}
+	if out.Body.Why, err = whyOf(ctx, tn, pr, len(items)); err != nil {
+		d.Logger.ErrorContext(ctx, "proposal why", "err", err)
+		return nil, huma.Error500InternalServerError("")
+	}
 	if pr.State == string(proposals.Applied) {
 		u, err := appliedURL(ctx, tn, pr.ID, libraryID)
 		if err != nil {
@@ -315,6 +336,27 @@ func proposalDetailOutput(ctx context.Context, d Deps, tn *store.Tenant, pr stor
 		out.Body.PlexURL = u
 	}
 	return out, nil
+}
+
+// whyOf gathers the evidence behind a proposal: its type, source,
+// explanation and how its items sit in existing Plex collections.
+func whyOf(ctx context.Context, tn *store.Tenant, pr store.Proposal, itemCount int) (proposalWhy, error) {
+	run, err := tn.ProposalRun(ctx, pr.RunID)
+	if err != nil {
+		return proposalWhy{}, err
+	}
+	cols, err := tn.ProposalPlexCollections(ctx, pr.ID)
+	if err != nil {
+		return proposalWhy{}, err
+	}
+	w := proposalWhy{
+		Type: pr.Type, Source: run.Source, Explanation: pr.Explanation, ItemCount: itemCount,
+		InCollectionCount: cols.InCollection, Collections: make([]whyCollection, 0, len(cols.Collections)),
+	}
+	for _, c := range cols.Collections {
+		w.Collections = append(w.Collections, whyCollection{Title: c.Title, ItemCount: c.ItemCount})
+	}
+	return w, nil
 }
 
 // appliedURL links to an applied proposal's output in Plex Web, from the

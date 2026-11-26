@@ -3,9 +3,12 @@ package store
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
 )
 
 // mustLibraryItems saves a library on a new connection with one item per
@@ -322,5 +325,25 @@ func TestLibraryProposalsAndEdits(t *testing.T) {
 	}
 	if err := tn.EditProposal(ctx, "nope", ProposalEdit{Title: &bad}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("edit unknown proposal = %v, want ErrNotFound", err)
+	}
+}
+
+func TestCollectionOverlaps(t *testing.T) {
+	t.Parallel()
+	rows := []db.ListProposalItemPlexCollectionsRow{
+		{ItemID: "i1", CollectionID: "c1", Title: "Zeta"},
+		{ItemID: "i1", CollectionID: "c2", Title: "Alpha"},
+		{ItemID: "i2", CollectionID: "c2", Title: "Alpha"},
+		{ItemID: "i3", CollectionID: "c3", Title: "Beta"},
+	}
+	got := collectionOverlaps(rows)
+	want := ProposalCollections{InCollection: 3, Collections: []CollectionOverlap{
+		{Title: "Alpha", ItemCount: 2}, {Title: "Beta", ItemCount: 1}, {Title: "Zeta", ItemCount: 1},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("collectionOverlaps = %+v, want %+v", got, want)
+	}
+	if got := collectionOverlaps(nil); got.InCollection != 0 || got.Collections == nil || len(got.Collections) != 0 {
+		t.Errorf("collectionOverlaps(nil) = %+v, want zero with an empty list", got)
 	}
 }

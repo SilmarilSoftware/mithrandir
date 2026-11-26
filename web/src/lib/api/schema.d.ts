@@ -673,6 +673,26 @@ export interface paths {
 		patch: operations['editProposal'];
 		trace?: never;
 	};
+	'/api/v1/proposals/{id}/add-to-plex': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Add a collection proposal to Plex in one step: approve it if it is staged, then queue its apply
+		 * @description A refused step is named in the error: an entry of `errors` with location `step` and value `approve` or `apply`. If the apply step is refused after the approve step ran, the proposal stays approved.
+		 */
+		post: operations['addProposalToPlex'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/proposals/{id}/apply': {
 		parameters: {
 			query?: never;
@@ -819,6 +839,19 @@ export interface components {
 		ActiveSync: {
 			connectionId: string;
 			job: components['schemas']['Job'];
+		};
+		AddToPlexOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/AddToPlexOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description True when this request approved the proposal first */
+			approved: boolean;
+			job: components['schemas']['Job'];
+			/** @description False when an apply of this proposal was already queued or running */
+			started: boolean;
 		};
 		AdminUser: {
 			/** Format: date-time */
@@ -1619,6 +1652,8 @@ export interface components {
 			type: string;
 			/** Format: date-time */
 			updatedAt: string;
+			/** @description Why Mithrandir suggested this, from what the proposal holds */
+			why: components['schemas']['ProposalWhy'];
 		};
 		ProposalRunOutputBody: {
 			/**
@@ -1663,6 +1698,28 @@ export interface components {
 			type: string;
 			/** Format: date-time */
 			updatedAt: string;
+		};
+		ProposalWhy: {
+			/** @description Existing Plex collections that hold some of its films, most films first; the collection this proposal created is left out */
+			collections: components['schemas']['WhyCollection'][] | null;
+			explanation: string;
+			/**
+			 * Format: int64
+			 * @description How many of its films are already in a Plex collection, as of the last sync
+			 */
+			inCollectionCount: number;
+			/** Format: int64 */
+			itemCount: number;
+			/**
+			 * @description Auto-categorization or a chat draft
+			 * @enum {string}
+			 */
+			source: 'auto' | 'chat';
+			/**
+			 * @description The kind of group: series, director, genre and so on
+			 * @example series
+			 */
+			type: string;
 		};
 		ProviderModelsOutputBody: {
 			/**
@@ -1904,6 +1961,14 @@ export interface components {
 			 * @example v0.1.0
 			 */
 			version: string;
+		};
+		WhyCollection: {
+			/**
+			 * Format: int64
+			 * @description How many of the proposal's films it holds
+			 */
+			itemCount: number;
+			title: string;
 		};
 	};
 	responses: never;
@@ -4734,6 +4799,82 @@ export interface operations {
 				};
 				content: {
 					'application/json': components['schemas']['ProposalDetail'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	addProposalToPlex: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Accepted */
+			202: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['AddToPlexOutputBody'];
 				};
 			};
 			/** @description Unauthorized */
