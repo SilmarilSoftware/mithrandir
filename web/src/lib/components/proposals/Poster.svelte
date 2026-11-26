@@ -1,7 +1,13 @@
 <script lang="ts">
-	// The catalog has no artwork yet, so this draws a tile from the title. It
-	// is the one place to put a real poster image once the API serves one.
-	let { title }: { title: string } = $props();
+	// An item's poster, served by Mithrandir from the user's Plex server so
+	// no Plex URL or token reaches the browser. While it loads, or if it
+	// cannot, a tile drawn from the title stands in.
+	let { itemId, title }: { itemId: string; title: string } = $props();
+
+	let failed = $state(false);
+	let loaded = $state(false);
+
+	const src = (w: number) => `/api/v1/items/${encodeURIComponent(itemId)}/poster?w=${w}`;
 
 	const initials = $derived(
 		title
@@ -14,8 +20,23 @@
 </script>
 
 <div
-	aria-hidden="true"
-	class="flex aspect-[2/3] w-full items-center justify-center rounded-md bg-muted text-2xl font-semibold text-muted-fg"
+	class="relative flex aspect-[2/3] w-full items-center justify-center overflow-hidden rounded-md bg-muted text-2xl font-semibold text-muted-fg"
 >
-	{initials}
+	{#if !loaded}
+		<span aria-hidden="true">{initials}</span>
+	{/if}
+	{#if !failed}
+		<img
+			src={src(320)}
+			srcset={`${src(160)} 160w, ${src(320)} 320w, ${src(480)} 480w`}
+			sizes="(min-width: 1024px) 20vw, (min-width: 640px) 33vw, 50vw"
+			alt=""
+			loading="lazy"
+			decoding="async"
+			class="absolute inset-0 h-full w-full object-cover"
+			class:invisible={!loaded}
+			onload={() => (loaded = true)}
+			onerror={() => (failed = true)}
+		/>
+	{/if}
 </div>

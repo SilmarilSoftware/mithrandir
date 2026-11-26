@@ -221,6 +221,7 @@ type LibraryItem struct {
 	CreatedAt  int64
 	UpdatedAt  int64
 	Summary    string
+	Thumb      string
 }
 
 type LibraryItemEmbedding struct {

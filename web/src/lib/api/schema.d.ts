@@ -463,6 +463,23 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/items/{id}/poster': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** An item's poster from its Plex server, scaled to one of a few widths */
+		get: operations['getItemPoster'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/libraries': {
 		parameters: {
 			query?: never;
@@ -3680,6 +3697,84 @@ export interface operations {
 			};
 			/** @description Internal Server Error */
 			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	getItemPoster: {
+		parameters: {
+			query?: {
+				/** @description Width in pixels; the poster is 2:3 */
+				w?: 160 | 320 | 480;
+			};
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The poster image, or a placeholder when the item has none */
+			200: {
+				headers: {
+					'Cache-Control'?: string;
+					'Content-Security-Policy'?: string;
+					'Content-Type'?: string;
+					'X-Content-Type-Options'?: string;
+					[name: string]: unknown;
+				};
+				content: {
+					'image/gif': unknown;
+					'image/jpeg': unknown;
+					'image/png': unknown;
+					'image/svg+xml': unknown;
+					'image/webp': unknown;
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
 				headers: {
 					[name: string]: unknown;
 				};

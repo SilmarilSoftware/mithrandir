@@ -63,6 +63,7 @@ type authEnv struct {
 	plexURL    string
 	sealer     *seal.Sealer
 	catalog    *catalog.Service
+	posters    *catalog.Posters
 	outputs    *outputs.Service
 	categorize *categorize.Service
 	index      *index.Service
@@ -128,6 +129,7 @@ func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 	e.index = &index.Service{Store: st}
 	e.catalog = &catalog.Service{Store: st, Sealer: sealer, NewPMS: newPMS, AfterSync: e.categorize.AfterSync}
 	e.plexTransport = plexSrv.Client().Transport
+	e.posters = &catalog.Posters{Sealer: sealer, NewPMS: newPMS}
 	conns := &connections.Service{TV: tv, Sealer: sealer, Clock: e.clock, NewID: newID, NewPMS: newPMS}
 	e.outputs = &outputs.Service{
 		Store: st, Sealer: sealer, Connections: conns,
@@ -152,6 +154,7 @@ func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 		},
 		Connections: conns,
 		Catalog:     e.catalog,
+		Posters:     e.posters,
 		Outputs:     e.outputs,
 		Categorize:  e.categorize,
 		Index:       e.index,

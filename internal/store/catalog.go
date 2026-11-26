@@ -28,6 +28,9 @@ type CatalogItem struct {
 	GUIDs, Directors, Genres, Cast []string
 	// Labels are the item's Plex labels.
 	Labels []string
+	// Thumb is the item's Plex poster path, such as
+	// /library/metadata/100/thumb/1700000000, or empty.
+	Thumb string
 }
 
 // Facet kinds stored in library_item_facets.
@@ -152,7 +155,7 @@ func (t *Tenant) SaveLibraryItems(ctx context.Context, libraryID, syncID string,
 		for _, it := range items {
 			id, err := q.UpsertLibraryItem(ctx, db.UpsertLibraryItemParams{
 				ID: t.s.newID(), RatingKey: it.RatingKey, MediaType: it.MediaType, PlexGuid: it.PlexGUID,
-				Title: it.Title, Year: int64(it.Year), Summary: it.Summary, SyncID: syncID, Now: t.s.nowMillis(),
+				Title: it.Title, Year: int64(it.Year), Summary: it.Summary, Thumb: it.Thumb, SyncID: syncID, Now: t.s.nowMillis(),
 				LibraryID: libraryID, UserID: t.userID,
 			})
 			if err != nil {

@@ -146,12 +146,28 @@ func (t *Tenant) liveItem(ctx context.Context, libraryID, id string) (LibraryIte
 func itemFromRow(r db.LibraryItem) LibraryItem {
 	it := LibraryItem{ID: r.ID, LibraryID: r.LibraryID, CatalogItem: CatalogItem{
 		RatingKey: r.RatingKey, MediaType: r.MediaType, PlexGUID: r.PlexGuid, Title: r.Title, Year: int(r.Year),
-		Summary: r.Summary,
+		Summary: r.Summary, Thumb: r.Thumb,
 	}}
 	if r.DeletedAt.Valid {
 		it.DeletedAt = fromMillis(r.DeletedAt.Int64)
 	}
 	return it
+}
+
+// PosterSource is where an item's poster comes from: its Plex thumb path,
+// empty when Plex has none, and its library's server connection.
+type PosterSource struct {
+	ItemID, LibraryID, ConnectionID, Thumb string
+}
+
+// ItemPosterSource returns a live item's poster source, or ErrNotFound if
+// the item is foreign, unknown, deleted or in a gone library.
+func (t *Tenant) ItemPosterSource(ctx context.Context, itemID string) (PosterSource, error) {
+	row, err := t.s.q.GetItemPosterSource(ctx, db.GetItemPosterSourceParams{ID: itemID, UserID: t.userID})
+	if err != nil {
+		return PosterSource{}, notFound("item poster", err)
+	}
+	return PosterSource{ItemID: row.ID, LibraryID: row.LibraryID, ConnectionID: row.ConnectionID, Thumb: row.Thumb}, nil
 }
 
 // LiveItems returns the live items of a library among ids, in the order of

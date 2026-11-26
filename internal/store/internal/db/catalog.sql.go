@@ -169,6 +169,39 @@ func (q *Queries) FilterLiveLibraryItemIDs(ctx context.Context, arg FilterLiveLi
 	return items, nil
 }
 
+const getItemPosterSource = `-- name: GetItemPosterSource :one
+SELECT i.id, i.thumb, l.id AS library_id, l.connection_id
+FROM library_items i
+JOIN libraries l ON l.id = i.library_id AND l.user_id = i.user_id
+JOIN tenant_users t ON t.id = i.user_id
+WHERE i.id = ?1 AND i.user_id = ?2 AND i.deleted_at IS NULL AND l.gone_at IS NULL
+`
+
+type GetItemPosterSourceParams struct {
+	ID     string
+	UserID string
+}
+
+type GetItemPosterSourceRow struct {
+	ID           string
+	Thumb        string
+	LibraryID    string
+	ConnectionID string
+}
+
+// A live item of a library that is not gone, with its library's connection.
+func (q *Queries) GetItemPosterSource(ctx context.Context, arg GetItemPosterSourceParams) (GetItemPosterSourceRow, error) {
+	row := q.db.QueryRowContext(ctx, getItemPosterSource, arg.ID, arg.UserID)
+	var i GetItemPosterSourceRow
+	err := row.Scan(
+		&i.ID,
+		&i.Thumb,
+		&i.LibraryID,
+		&i.ConnectionID,
+	)
+	return i, err
+}
+
 const getLibrary = `-- name: GetLibrary :one
 SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at, l.gone_at
 FROM libraries l
@@ -232,7 +265,7 @@ func (q *Queries) GetLibraryBySection(ctx context.Context, arg GetLibraryBySecti
 }
 
 const getLiveLibraryItem = `-- name: GetLiveLibraryItem :one
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.id = ?1 AND i.library_id = ?2 AND i.user_id = ?3 AND i.deleted_at IS NULL
@@ -261,6 +294,7 @@ func (q *Queries) GetLiveLibraryItem(ctx context.Context, arg GetLiveLibraryItem
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Summary,
+		&i.Thumb,
 	)
 	return i, err
 }
@@ -649,7 +683,7 @@ func (q *Queries) ListLibraryGUIDs(ctx context.Context, arg ListLibraryGUIDsPara
 }
 
 const listLibraryItems = `-- name: ListLibraryItems :many
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.library_id = ?1 AND i.user_id = ?2
@@ -684,6 +718,7 @@ func (q *Queries) ListLibraryItems(ctx context.Context, arg ListLibraryItemsPara
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Summary,
+			&i.Thumb,
 		); err != nil {
 			return nil, err
 		}
@@ -908,7 +943,7 @@ func (q *Queries) MarkLibrarySynced(ctx context.Context, arg MarkLibrarySyncedPa
 }
 
 const searchLiveLibraryItems = `-- name: SearchLiveLibraryItems :many
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.library_id = ?1 AND i.user_id = ?2 AND i.deleted_at IS NULL
@@ -956,6 +991,7 @@ func (q *Queries) SearchLiveLibraryItems(ctx context.Context, arg SearchLiveLibr
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Summary,
+			&i.Thumb,
 		); err != nil {
 			return nil, err
 		}
@@ -1037,17 +1073,18 @@ func (q *Queries) UpsertLibrary(ctx context.Context, arg UpsertLibraryParams) (i
 }
 
 const upsertLibraryItem = `-- name: UpsertLibraryItem :one
-INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, year, summary, last_sync_id, created_at, updated_at)
-SELECT ?1, l.user_id, l.id, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9
+INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, year, summary, thumb, last_sync_id, created_at, updated_at)
+SELECT ?1, l.user_id, l.id, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
-WHERE l.id = ?10 AND l.user_id = ?11
+WHERE l.id = ?11 AND l.user_id = ?12
 ON CONFLICT (library_id, rating_key) DO UPDATE SET
     media_type = excluded.media_type,
     plex_guid = excluded.plex_guid,
     title = excluded.title,
     year = excluded.year,
     summary = excluded.summary,
+    thumb = excluded.thumb,
     last_sync_id = excluded.last_sync_id,
     deleted_at = NULL,
     updated_at = excluded.updated_at
@@ -1062,6 +1099,7 @@ type UpsertLibraryItemParams struct {
 	Title     string
 	Year      int64
 	Summary   string
+	Thumb     string
 	SyncID    string
 	Now       int64
 	LibraryID string
@@ -1077,6 +1115,7 @@ func (q *Queries) UpsertLibraryItem(ctx context.Context, arg UpsertLibraryItemPa
 		arg.Title,
 		arg.Year,
 		arg.Summary,
+		arg.Thumb,
 		arg.SyncID,
 		arg.Now,
 		arg.LibraryID,

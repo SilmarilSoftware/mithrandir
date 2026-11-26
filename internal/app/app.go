@@ -289,6 +289,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		Clock:        opts.Clock,
 		Random:       opts.Random,
 		Catalog:      cat,
+		Posters:      &catalog.Posters{Sealer: sealer, NewPMS: newPMS},
 		Outputs:      outs,
 		Categorize:   categorizer,
 		Index:        indexer,

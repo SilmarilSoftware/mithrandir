@@ -22,7 +22,7 @@
 <ul aria-label="Titles" class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
 	{#each items as item (item.id)}
 		<li aria-label={item.title} class="flex flex-col gap-1.5">
-			<Poster title={item.title} />
+			<Poster itemId={item.id} title={item.title} />
 			<span class="truncate text-sm font-medium" title={item.title}>{item.title}</span>
 			<div class="flex items-center justify-between gap-2 text-xs text-muted-fg">
 				<span>{item.year || ''}</span>

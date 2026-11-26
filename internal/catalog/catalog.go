@@ -189,7 +189,7 @@ func catalogItem(m plex.Movie) store.CatalogItem {
 	return store.CatalogItem{
 		RatingKey: m.RatingKey, MediaType: mediaMovie, PlexGUID: m.GUID, Title: m.Title, Year: m.Year,
 		GUIDs: m.ExternalIDs, Directors: m.Directors, Genres: m.Genres, Cast: m.Cast,
-		Studio: m.Studio, Summary: m.Summary, Labels: m.Labels,
+		Studio: m.Studio, Summary: m.Summary, Labels: m.Labels, Thumb: m.Thumb,
 	}
 }
 
