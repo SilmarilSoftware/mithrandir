@@ -9,6 +9,32 @@ import (
 	"context"
 )
 
+const adminGetChatTurnDebug = `-- name: AdminGetChatTurnDebug :one
+SELECT d.message_id, d.user_id, d.conversation_id, d.debug, d.created_at
+FROM chat_turn_debug d
+JOIN tenant_users t ON t.id = d.user_id
+WHERE d.message_id = ?1 AND d.user_id = ?2 AND t.role = 'admin'
+`
+
+type AdminGetChatTurnDebugParams struct {
+	MessageID string
+	AdminID   string
+}
+
+// One of the admin's own turns; only an active admin gets it.
+func (q *Queries) AdminGetChatTurnDebug(ctx context.Context, arg AdminGetChatTurnDebugParams) (ChatTurnDebug, error) {
+	row := q.db.QueryRowContext(ctx, adminGetChatTurnDebug, arg.MessageID, arg.AdminID)
+	var i ChatTurnDebug
+	err := row.Scan(
+		&i.MessageID,
+		&i.UserID,
+		&i.ConversationID,
+		&i.Debug,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const appendChatMessage = `-- name: AppendChatMessage :one
 INSERT INTO chat_messages (
     id, user_id, conversation_id, position, role, text, tool_calls, tool_results,
@@ -313,6 +339,27 @@ func (q *Queries) ListChatProposals(ctx context.Context, arg ListChatProposalsPa
 	return items, nil
 }
 
+const pruneChatTurnDebug = `-- name: PruneChatTurnDebug :exec
+DELETE FROM chat_turn_debug
+WHERE chat_turn_debug.user_id = ?1 AND chat_turn_debug.message_id NOT IN (
+    SELECT d.message_id FROM chat_turn_debug d
+    WHERE d.user_id = ?1
+    ORDER BY d.created_at DESC, d.message_id DESC
+    LIMIT ?2
+)
+`
+
+type PruneChatTurnDebugParams struct {
+	UserID string
+	Keep   int64
+}
+
+// Keeps the user's @keep most recent turns.
+func (q *Queries) PruneChatTurnDebug(ctx context.Context, arg PruneChatTurnDebugParams) error {
+	_, err := q.db.ExecContext(ctx, pruneChatTurnDebug, arg.UserID, arg.Keep)
+	return err
+}
+
 const saveChatAliases = `-- name: SaveChatAliases :execrows
 UPDATE chat_conversations SET item_aliases = ?1
 WHERE chat_conversations.id = ?2 AND chat_conversations.user_id = ?3
@@ -327,6 +374,39 @@ type SaveChatAliasesParams struct {
 
 func (q *Queries) SaveChatAliases(ctx context.Context, arg SaveChatAliasesParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, saveChatAliases, arg.ItemAliases, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const saveChatTurnDebug = `-- name: SaveChatTurnDebug :execrows
+INSERT INTO chat_turn_debug (message_id, user_id, conversation_id, debug, created_at)
+SELECT m.id, m.user_id, m.conversation_id, ?1, ?2
+FROM chat_messages m
+JOIN tenant_users t ON t.id = m.user_id
+WHERE m.id = ?3 AND m.conversation_id = ?4 AND m.user_id = ?5
+ON CONFLICT (message_id) DO UPDATE SET debug = excluded.debug, created_at = excluded.created_at
+`
+
+type SaveChatTurnDebugParams struct {
+	Debug          string
+	Now            int64
+	MessageID      string
+	ConversationID string
+	UserID         string
+}
+
+// The message must be one of the user's, in the given conversation. Saving
+// a turn again replaces it.
+func (q *Queries) SaveChatTurnDebug(ctx context.Context, arg SaveChatTurnDebugParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, saveChatTurnDebug,
+		arg.Debug,
+		arg.Now,
+		arg.MessageID,
+		arg.ConversationID,
+		arg.UserID,
+	)
 	if err != nil {
 		return 0, err
 	}

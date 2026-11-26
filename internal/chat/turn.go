@@ -142,6 +142,8 @@ type Turn struct {
 	Save func(ctx context.Context, m ai.Message, u ai.Usage) (string, error)
 	// SaveDraft stores a draft made by the message with the given ID.
 	SaveDraft func(ctx context.Context, messageID string, d Draft) error
+	// Debug is what Run sent to the model, filled as it goes.
+	Debug TurnDebug
 }
 
 // failedDraft is a draft_proposal call that did not validate.
@@ -162,6 +164,10 @@ func (t *Turn) Run(ctx context.Context, history []ai.Message) error {
 	}
 	request := msgs[len(msgs)-1].Text
 	tools := t.Tools.AITools(t.Session)
+	t.Debug = TurnDebug{System: SystemPrompt, Messages: slices.Clone(msgs)}
+	for _, tool := range tools {
+		t.Debug.Tools = append(t.Debug.Tools, tool.Name)
+	}
 	var failed []failedDraft
 	for range MaxRounds {
 		if err := t.Budget.CheckPrompt(msgs); err != nil {
@@ -175,6 +181,7 @@ func (t *Turn) Run(ctx context.Context, history []ai.Message) error {
 		if n := len(resp.Messages); n > 0 {
 			reply = resp.Messages[n-1]
 		}
+		t.Debug.round(nil, reply, resp.Usage)
 		id, err := t.Save(ctx, reply, resp.Usage)
 		if err != nil {
 			return err
@@ -191,6 +198,7 @@ func (t *Turn) Run(ctx context.Context, history []ai.Message) error {
 			for _, c := range reply.ToolCalls {
 				results.ToolResults = append(results.ToolResults, ai.ToolResult{ID: c.ID, Name: c.Name, Output: out})
 			}
+			t.Debug.results(results.ToolResults)
 			_, saveErr := t.Save(ctx, results, ai.Usage{})
 			return errors.Join(err, saveErr)
 		}
@@ -204,6 +212,7 @@ func (t *Turn) Run(ctx context.Context, history []ai.Message) error {
 				failed = nil // the retry worked; a later draft gets its own
 			}
 		}
+		t.Debug.results(results.ToolResults)
 		if _, err := t.Save(ctx, results, ai.Usage{}); err != nil {
 			return err
 		}
@@ -252,10 +261,12 @@ func (t *Turn) call(ctx context.Context, c ai.ToolCall) (out json.RawMessage, dr
 func (t *Turn) structuredDraft(ctx context.Context, request string, f failedDraft) error {
 	prompt := fmt.Sprintf("The user asked: %s\n\nYour draft_proposal arguments were rejected: %s\nArguments: %s\n\nAnswer with corrected arguments.",
 		request, f.err, f.args)
-	in, resp, err := ai.Structured[DraftInput](ctx, t.Model, ai.Request{System: SystemPrompt, Messages: []ai.Message{{Role: ai.RoleUser, Text: prompt}}})
+	sent := []ai.Message{{Role: ai.RoleUser, Text: prompt}}
+	in, resp, err := ai.Structured[DraftInput](ctx, t.Model, ai.Request{System: SystemPrompt, Messages: sent})
 	if err != nil {
 		return fmt.Errorf("the model could not draft a valid proposal: %w", err)
 	}
+	t.Debug.round(sent, ai.Message{Role: ai.RoleAssistant, Text: resp.Text}, resp.Usage)
 	d, err := t.Session.Draft(ctx, in)
 	if err != nil {
 		return fmt.Errorf("the model could not draft a valid proposal: %w", err)

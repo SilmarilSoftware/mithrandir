@@ -36,8 +36,15 @@ func (e *authEnv) signInWithPlex(t *testing.T, plexUUID string) auth.Started {
 // token, such as a friend the server is shared with.
 func (e *authEnv) signInWithPlexToken(t *testing.T, plexUUID, accountToken string) auth.Started {
 	t.Helper()
+	return e.signInWithPlexTokenAs(t, plexUUID, accountToken, store.RoleMember)
+}
+
+// signInWithPlexTokenAs is signInWithPlexToken for a user with the given
+// Mithrandir role.
+func (e *authEnv) signInWithPlexTokenAs(t *testing.T, plexUUID, accountToken string, role store.Role) auth.Started {
+	t.Helper()
 	ctx := context.Background()
-	s := e.signIn(t, plexUUID, store.RoleMember)
+	s := e.signIn(t, plexUUID, role)
 	tn, err := e.st.Tenant(ctx, s.Session.UserID)
 	if err != nil {
 		t.Fatal(err)

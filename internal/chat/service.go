@@ -82,7 +82,30 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 	if err := tn.SaveChatAliases(ctx, conv.ID, turn.Session.Aliases.IDs()); err != nil {
 		runErr = errors.Join(runErr, err)
 	}
+	if err := saveDebug(ctx, tn, conv.ID, stored, turn.Debug, runErr); err != nil {
+		runErr = errors.Join(runErr, err)
+	}
 	return jobs.Permanent(runErr)
+}
+
+// saveDebug records what the turn sent to the model under the user message
+// it answered, the last one of stored, failed turns included.
+func saveDebug(ctx context.Context, tn *store.Tenant, conversationID string, stored []store.ChatMessage, d TurnDebug, runErr error) error {
+	i := len(stored) - 1
+	for i >= 0 && stored[i].Role != string(ai.RoleUser) {
+		i--
+	}
+	if i < 0 {
+		return nil
+	}
+	if runErr != nil {
+		d.Error = runErr.Error()
+	}
+	raw, err := json.Marshal(d)
+	if err != nil {
+		return fmt.Errorf("encode chat turn debug: %w", err)
+	}
+	return tn.SaveChatTurnDebug(ctx, conversationID, stored[i].ID, raw, KeepDebugTurns)
 }
 
 // turn sets up the agent loop for a conversation.

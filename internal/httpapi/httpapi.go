@@ -194,6 +194,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	registerCategorize(g.signedIn, d)
 	registerAdmin(g.admin, d)
 	registerAdminAI(g.admin, d)
+	registerAdminChat(g.admin, d)
 	return r, g
 }
 

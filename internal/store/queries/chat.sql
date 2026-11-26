@@ -72,3 +72,30 @@ ORDER BY p.created_at, p.id;
 UPDATE chat_conversations SET item_aliases = @item_aliases
 WHERE chat_conversations.id = @id AND chat_conversations.user_id = @user_id
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = chat_conversations.user_id);
+
+-- name: SaveChatTurnDebug :execrows
+-- The message must be one of the user's, in the given conversation. Saving
+-- a turn again replaces it.
+INSERT INTO chat_turn_debug (message_id, user_id, conversation_id, debug, created_at)
+SELECT m.id, m.user_id, m.conversation_id, @debug, @now
+FROM chat_messages m
+JOIN tenant_users t ON t.id = m.user_id
+WHERE m.id = @message_id AND m.conversation_id = @conversation_id AND m.user_id = @user_id
+ON CONFLICT (message_id) DO UPDATE SET debug = excluded.debug, created_at = excluded.created_at;
+
+-- name: PruneChatTurnDebug :exec
+-- Keeps the user's @keep most recent turns.
+DELETE FROM chat_turn_debug
+WHERE chat_turn_debug.user_id = @user_id AND chat_turn_debug.message_id NOT IN (
+    SELECT d.message_id FROM chat_turn_debug d
+    WHERE d.user_id = @user_id
+    ORDER BY d.created_at DESC, d.message_id DESC
+    LIMIT @keep
+);
+
+-- name: AdminGetChatTurnDebug :one
+-- One of the admin's own turns; only an active admin gets it.
+SELECT d.*
+FROM chat_turn_debug d
+JOIN tenant_users t ON t.id = d.user_id
+WHERE d.message_id = @message_id AND d.user_id = @admin_id AND t.role = 'admin';

@@ -132,6 +132,14 @@ type ChatProposal struct {
 	UpdatedAt      int64
 }
 
+type ChatTurnDebug struct {
+	MessageID      string
+	UserID         string
+	ConversationID string
+	Debug          string
+	CreatedAt      int64
+}
+
 type Goqite struct {
 	ID       string
 	Created  string

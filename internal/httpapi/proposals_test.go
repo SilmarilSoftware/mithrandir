@@ -27,8 +27,14 @@ type reviewer struct {
 
 func (e *authEnv) newReviewer(t *testing.T, plexUUID, accountToken string) reviewer {
 	t.Helper()
+	return e.newReviewerAs(t, plexUUID, accountToken, store.RoleMember)
+}
+
+// newReviewerAs is newReviewer for a user with the given Mithrandir role.
+func (e *authEnv) newReviewerAs(t *testing.T, plexUUID, accountToken string, role store.Role) reviewer {
+	t.Helper()
 	ctx := context.Background()
-	s := e.signInWithPlexToken(t, plexUUID, accountToken)
+	s := e.signInWithPlexTokenAs(t, plexUUID, accountToken, role)
 	if status, body := e.connect(t, s, ownedServer); status != http.StatusOK {
 		t.Fatalf("connect = %d %v", status, body)
 	}
