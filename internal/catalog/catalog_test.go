@@ -443,3 +443,82 @@ func TestSyncReadsOnlyEnabledLibraries(t *testing.T) {
 		t.Errorf("Later after turning it on = %+v with %d items, want synced with 1", l, liveCount(l))
 	}
 }
+
+// hookPMS calls onMovies before each movie page it reads.
+type hookPMS struct {
+	plex.PMS
+	onMovies func(sectionKey string)
+}
+
+func (h hookPMS) Movies(ctx context.Context, sectionKey string, start, size int) (plex.MoviePage, error) {
+	h.onMovies(sectionKey)
+	return h.PMS.Movies(ctx, sectionKey, start, size)
+}
+
+func TestALibraryTurnedOnDuringASyncIsReadByIt(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	e.sync(t)
+	e.serve(t, withSection(e.fx, "4", "Later", 1, 9100))
+	e.sync(t)
+	libs, err := e.tn.Libraries(ctx)
+	if err != nil || len(libs) != 2 || libs[0].Title != "Later" || libs[0].Enabled {
+		t.Fatalf("Libraries = %+v, %v, want Later off and Movies", libs, err)
+	}
+	later := libs[0]
+	a, err := e.tn.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The admin turns Later on while the sync reads Movies. Starting another
+	// sync would return this running one, so this one reads Later too.
+	newPMS := e.svc.NewPMS
+	e.svc.NewPMS = func(baseURL, token string) (plex.PMS, error) {
+		pms, err := newPMS(baseURL, token)
+		return hookPMS{PMS: pms, onMovies: func(key string) {
+			if key == "1" {
+				if err := a.SetLibraryEnabled(ctx, later.ID, true); err != nil {
+					t.Error(err)
+				}
+			}
+		}}, err
+	}
+	if run := e.sync(t); run.Status != store.JobSucceeded || run.ProgressTotal != 126 {
+		t.Fatalf("sync = %+v, want succeeded reading 126 movies", run)
+	}
+	got, err := e.tn.Library(ctx, later.ID)
+	items, _ := e.tn.LibraryItems(ctx, later.ID)
+	if err != nil || got.SyncedAt.IsZero() || len(live(items)) != 1 {
+		t.Errorf("Later = %+v with %d items, %v, want synced with 1", got, len(live(items)), err)
+	}
+}
+
+func TestAnOffLibraryThatComesBackIsListedAgain(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	e.sync(t)
+	lib, _ := e.library(t)
+	a, err := e.tn.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetLibraryEnabled(ctx, lib.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	without := e.fx
+	without.Sections = slices.DeleteFunc(slices.Clone(e.fx.Sections), func(s fakeplex.Section) bool { return s.Key == lib.SectionKey })
+	e.serve(t, without)
+	e.sync(t)
+	if _, err := e.tn.Library(ctx, lib.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("Library of the gone section = %v, want ErrNotFound", err)
+	}
+
+	// The section comes back while the library is off: it is listed again,
+	// still off, so an admin can turn it on.
+	e.serve(t, e.fx)
+	e.sync(t)
+	if got, err := e.tn.Library(ctx, lib.ID); err != nil || got.Enabled {
+		t.Errorf("Library after the section came back = %+v, %v, want it listed and off", got, err)
+	}
+}

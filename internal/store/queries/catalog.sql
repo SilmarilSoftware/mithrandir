@@ -57,6 +57,13 @@ WHERE libraries.connection_id = @connection_id AND libraries.section_key = @sect
     AND libraries.user_id = @user_id AND libraries.gone_at IS NULL
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = libraries.user_id);
 
+-- name: ClearLibraryGone :execrows
+-- A finished sync that saw the section of a library that is off clears its
+-- gone mark, since there is nothing to read.
+UPDATE libraries SET gone_at = NULL, updated_at = @now
+WHERE libraries.id = @library_id AND libraries.user_id = @user_id AND libraries.gone_at IS NOT NULL
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = libraries.user_id);
+
 -- name: MarkLibrarySynced :execrows
 -- A finished sync also clears the gone mark of a section that came back.
 UPDATE libraries SET synced_at = @now, gone_at = NULL, updated_at = @now

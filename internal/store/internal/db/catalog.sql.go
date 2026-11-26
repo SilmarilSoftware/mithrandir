@@ -40,6 +40,28 @@ func (q *Queries) AdminSetLibraryEnabled(ctx context.Context, arg AdminSetLibrar
 	return result.RowsAffected()
 }
 
+const clearLibraryGone = `-- name: ClearLibraryGone :execrows
+UPDATE libraries SET gone_at = NULL, updated_at = ?1
+WHERE libraries.id = ?2 AND libraries.user_id = ?3 AND libraries.gone_at IS NOT NULL
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = libraries.user_id)
+`
+
+type ClearLibraryGoneParams struct {
+	Now       int64
+	LibraryID string
+	UserID    string
+}
+
+// A finished sync that saw the section of a library that is off clears its
+// gone mark, since there is nothing to read.
+func (q *Queries) ClearLibraryGone(ctx context.Context, arg ClearLibraryGoneParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, clearLibraryGone, arg.Now, arg.LibraryID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const connectionHasLibraries = `-- name: ConnectionHasLibraries :one
 SELECT EXISTS (
     SELECT 1 FROM libraries l

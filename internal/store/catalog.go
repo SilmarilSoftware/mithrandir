@@ -130,6 +130,16 @@ func (a *Admin) SetLibraryEnabled(ctx context.Context, libraryID string, enabled
 	return rowsOrNotFound("set library enabled", n, err)
 }
 
+// KeepLibrary clears the gone mark of one of the user's libraries, for a
+// finished sync that saw its section but did not read it because it is off.
+func (t *Tenant) KeepLibrary(ctx context.Context, libraryID string) error {
+	_, err := t.s.q.ClearLibraryGone(ctx, db.ClearLibraryGoneParams{Now: t.s.nowMillis(), LibraryID: libraryID, UserID: t.userID})
+	if err != nil {
+		return fmt.Errorf("keep library: %w", err)
+	}
+	return nil
+}
+
 // Libraries lists the user's libraries that are not gone, by title.
 func (t *Tenant) Libraries(ctx context.Context) ([]Library, error) {
 	rows, err := t.s.q.ListLibraries(ctx, t.userID)

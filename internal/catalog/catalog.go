@@ -110,13 +110,32 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 		libs = append(libs, lib)
 		seen = append(seen, sec.Key)
 	}
+	all := libs
 	p := &progress{j: j}
-	for _, lib := range libs {
-		if !lib.Enabled {
-			continue // It keeps what an earlier sync read, and its synced time.
+	read := map[string]bool{}
+	for len(libs) > 0 {
+		for _, lib := range libs {
+			if !lib.Enabled || read[lib.ID] {
+				continue // An off library keeps what an earlier sync read, and its synced time.
+			}
+			if err := s.syncLibrary(ctx, tn, pms, lib, j.ID, p); err != nil {
+				return fmt.Errorf("sync section %s: %w", lib.SectionKey, err)
+			}
+			read[lib.ID] = true
 		}
-		if err := s.syncLibrary(ctx, tn, pms, lib, j.ID, p); err != nil {
-			return fmt.Errorf("sync section %s: %w", lib.SectionKey, err)
+		// An admin may have turned a library on while this sync ran, when
+		// starting another sync returned this one: read it too.
+		if libs, err = s.turnedOn(ctx, tn, conn.ID, read); err != nil {
+			return err
+		}
+	}
+	// A library that stayed off was seen but not read, so no finished
+	// library sync brought it back if it was gone.
+	for _, lib := range all {
+		if !read[lib.ID] {
+			if err := tn.KeepLibrary(ctx, lib.ID); err != nil {
+				return err
+			}
 		}
 	}
 	// Only a sync that read every section marks the rest gone, so a failed
@@ -130,6 +149,21 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 		}
 	}
 	return nil
+}
+
+// turnedOn returns the connection's enabled libraries that are not in read.
+func (s *Service) turnedOn(ctx context.Context, tn *store.Tenant, connectionID string, read map[string]bool) ([]store.Library, error) {
+	all, err := tn.Libraries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []store.Library
+	for _, l := range all {
+		if l.ConnectionID == connectionID && l.Enabled && !read[l.ID] {
+			out = append(out, l)
+		}
+	}
+	return out, nil
 }
 
 type progress struct {
