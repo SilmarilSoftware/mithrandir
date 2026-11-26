@@ -59,9 +59,10 @@ func (t *Tenant) StaleEmbeddingItems(ctx context.Context, libraryID, fingerprint
 }
 
 // StartEmbeddingIndex marks the library's index for fingerprint as building,
-// with total items to embed, and returns it. It replaces an index already
-// building and leaves the ready index in place.
-func (t *Tenant) StartEmbeddingIndex(ctx context.Context, libraryID, fingerprint string, total int) (EmbeddingIndex, error) {
+// with total items, of which embedded already have a current embedding, and
+// returns it. It replaces an index already building and leaves the ready
+// index in place.
+func (t *Tenant) StartEmbeddingIndex(ctx context.Context, libraryID, fingerprint string, total, embedded int) (EmbeddingIndex, error) {
 	id := t.s.newID()
 	err := t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
 		if err := q.DeleteEmbeddingIndexInState(ctx, db.DeleteEmbeddingIndexInStateParams{
@@ -70,7 +71,7 @@ func (t *Tenant) StartEmbeddingIndex(ctx context.Context, libraryID, fingerprint
 			return fmt.Errorf("drop building index: %w", err)
 		}
 		n, err := q.CreateEmbeddingIndex(ctx, db.CreateEmbeddingIndexParams{
-			ID: id, Fingerprint: fingerprint, ItemsTotal: int64(total), Now: t.s.nowMillis(),
+			ID: id, Fingerprint: fingerprint, ItemsTotal: int64(total), ItemsEmbedded: int64(embedded), Now: t.s.nowMillis(),
 			LibraryID: libraryID, UserID: t.userID,
 		})
 		return rowsOrNotFound("start embedding index", n, err)
@@ -109,8 +110,9 @@ func (t *Tenant) SaveEmbeddings(ctx context.Context, indexID string, batch []Ite
 }
 
 // PublishEmbeddingIndex makes a building index the library's ready index in
-// one transaction, dropping the old ready index and the library's embeddings
-// for any other fingerprint. An index that is not building is ErrNotFound.
+// one transaction, dropping the old ready index, the library's embeddings
+// for any other fingerprint and those of its soft-deleted items. An index
+// that is not building is ErrNotFound.
 func (t *Tenant) PublishEmbeddingIndex(ctx context.Context, indexID string) (EmbeddingIndex, error) {
 	err := t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
 		idx, err := t.buildingIndex(ctx, q, indexID)
@@ -130,6 +132,11 @@ func (t *Tenant) PublishEmbeddingIndex(ctx context.Context, indexID string) (Emb
 			UserID: t.userID, Fingerprint: idx.Fingerprint, LibraryID: idx.LibraryID,
 		}); err != nil {
 			return fmt.Errorf("drop old embeddings: %w", err)
+		}
+		if err := q.DeleteDeletedItemEmbeddings(ctx, db.DeleteDeletedItemEmbeddingsParams{
+			UserID: t.userID, LibraryID: idx.LibraryID,
+		}); err != nil {
+			return fmt.Errorf("drop deleted items' embeddings: %w", err)
 		}
 		return nil
 	})

@@ -36,20 +36,21 @@ func (q *Queries) AddEmbeddingIndexProgress(ctx context.Context, arg AddEmbeddin
 }
 
 const createEmbeddingIndex = `-- name: CreateEmbeddingIndex :execrows
-INSERT INTO library_embedding_indexes (id, user_id, library_id, fingerprint, state, items_total, created_at, updated_at)
-SELECT ?1, l.user_id, l.id, ?2, 'building', ?3, ?4, ?4
+INSERT INTO library_embedding_indexes (id, user_id, library_id, fingerprint, state, items_total, items_embedded, created_at, updated_at)
+SELECT ?1, l.user_id, l.id, ?2, 'building', ?3, ?4, ?5, ?5
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
-WHERE l.id = ?5 AND l.user_id = ?6
+WHERE l.id = ?6 AND l.user_id = ?7
 `
 
 type CreateEmbeddingIndexParams struct {
-	ID          string
-	Fingerprint string
-	ItemsTotal  int64
-	Now         int64
-	LibraryID   string
-	UserID      string
+	ID            string
+	Fingerprint   string
+	ItemsTotal    int64
+	ItemsEmbedded int64
+	Now           int64
+	LibraryID     string
+	UserID        string
 }
 
 func (q *Queries) CreateEmbeddingIndex(ctx context.Context, arg CreateEmbeddingIndexParams) (int64, error) {
@@ -57,6 +58,7 @@ func (q *Queries) CreateEmbeddingIndex(ctx context.Context, arg CreateEmbeddingI
 		arg.ID,
 		arg.Fingerprint,
 		arg.ItemsTotal,
+		arg.ItemsEmbedded,
 		arg.Now,
 		arg.LibraryID,
 		arg.UserID,
@@ -65,6 +67,25 @@ func (q *Queries) CreateEmbeddingIndex(ctx context.Context, arg CreateEmbeddingI
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const deleteDeletedItemEmbeddings = `-- name: DeleteDeletedItemEmbeddings :exec
+DELETE FROM library_item_embeddings
+WHERE library_item_embeddings.user_id = ?1
+    AND EXISTS (SELECT 1 FROM library_items i
+                WHERE i.id = library_item_embeddings.item_id AND i.user_id = library_item_embeddings.user_id
+                    AND i.library_id = ?2 AND i.deleted_at IS NOT NULL)
+`
+
+type DeleteDeletedItemEmbeddingsParams struct {
+	UserID    string
+	LibraryID string
+}
+
+// Drops the embeddings of the library's soft-deleted items.
+func (q *Queries) DeleteDeletedItemEmbeddings(ctx context.Context, arg DeleteDeletedItemEmbeddingsParams) error {
+	_, err := q.db.ExecContext(ctx, deleteDeletedItemEmbeddings, arg.UserID, arg.LibraryID)
+	return err
 }
 
 const deleteEmbeddingIndexInState = `-- name: DeleteEmbeddingIndexInState :exec

@@ -84,6 +84,10 @@ type chatRequest struct {
 	Model    string    `json:"model"`
 	Messages []message `json:"messages"`
 	Stream   bool      `json:"stream"`
+	// StreamOptions asks a stream for a final chunk with the token counts.
+	StreamOptions struct {
+		IncludeUsage bool `json:"include_usage"`
+	} `json:"stream_options"`
 }
 
 // fail records an unexpected request and answers 500 with the reason.
@@ -106,14 +110,20 @@ func (f *Fake) chat(w http.ResponseWriter, r *http.Request) {
 	}
 	id := fmt.Sprintf("chatcmpl-fake-%d", n+1)
 	if req.Stream {
-		streamReply(w, id, req.Model, step.Reply)
+		streamReply(w, id, req.Model, step.Reply, req.StreamOptions.IncludeUsage)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"id": id, "object": "chat.completion", "created": 0, "model": req.Model,
 		"choices": []map[string]any{{"index": 0, "message": assistant(step.Reply), "finish_reason": finish(step.Reply)}},
-		"usage":   map[string]int{"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+		"usage":   usage(step.Reply),
 	})
+}
+
+// usage is the OpenAI usage object for reply.
+func usage(reply Reply) map[string]int {
+	in, out := reply.tokens()
+	return map[string]int{"prompt_tokens": in, "completion_tokens": out, "total_tokens": in + out}
 }
 
 // nextStep records req, takes the next script step and checks req against
@@ -212,19 +222,21 @@ func finish(reply Reply) string {
 }
 
 // streamReply writes the reply as server-sent chunks: text one word at a
-// time, tool calls in one chunk, then a finish chunk and [DONE].
-func streamReply(w http.ResponseWriter, id, model string, reply Reply) {
+// time, tool calls in one chunk, then a finish chunk, a usage chunk when
+// asked for, and [DONE].
+func streamReply(w http.ResponseWriter, id, model string, reply Reply, withUsage bool) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
-	send := func(delta map[string]any, finishReason any) {
-		b, _ := json.Marshal(map[string]any{
-			"id": id, "object": "chat.completion.chunk", "created": 0, "model": model,
-			"choices": []map[string]any{{"index": 0, "delta": delta, "finish_reason": finishReason}},
-		})
+	write := func(chunk map[string]any) {
+		chunk["id"], chunk["object"], chunk["created"], chunk["model"] = id, "chat.completion.chunk", 0, model
+		b, _ := json.Marshal(chunk)
 		_, _ = fmt.Fprintf(w, "data: %s\n\n", b)
 		if fl, ok := w.(http.Flusher); ok {
 			fl.Flush()
 		}
+	}
+	send := func(delta map[string]any, finishReason any) {
+		write(map[string]any{"choices": []map[string]any{{"index": 0, "delta": delta, "finish_reason": finishReason}}})
 	}
 	if len(reply.ToolCalls) > 0 {
 		send(map[string]any{"role": "assistant", "tool_calls": toolCalls(reply)}, nil)
@@ -239,6 +251,10 @@ func streamReply(w http.ResponseWriter, id, model string, reply Reply) {
 		}
 	}
 	send(map[string]any{}, finish(reply))
+	if withUsage {
+		// As OpenAI sends it: no choices, and the counts for the whole reply.
+		write(map[string]any{"choices": []map[string]any{}, "usage": usage(reply)})
+	}
 	_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
 }
 
