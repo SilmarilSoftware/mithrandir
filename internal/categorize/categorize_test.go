@@ -548,29 +548,81 @@ func TestOneCollectionIsProposedOnce(t *testing.T) {
 	}
 }
 
-func TestStageableLeavesOutResultsThatNoLongerApply(t *testing.T) {
-	check := stageable([]candidates.Group{{Key: "series:a", Items: []string{"1", "2", "3"}}, {Key: "series:c", Items: []string{"7", "8"}}}, candidates.Library{})
+func TestALaterRunAddsToAProposalInReview(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, store.PlexRoleOwner,
+		// The model keeps two of the four Harbor Watch films.
+		answer(harbor, `{"keep": true, "members": [1, 2], "title": "Harbor Watch", "type": "series", "reason": "The first two."}`),
+		// The next run names its result like the proposal in review.
+		answer(glimmer, `{"keep": true, "members": [1, 2], "title": "The Harbor Watch Films", "type": "series", "reason": "The same world."}`),
+	)
+	e.svc.BatchSize = 1
+	e.sync(t)
+	want := []string{"Harbor Watch [series] Harbor Watch, Harbor Watch 2"}
+	if got := e.staged(t); !slices.Equal(got, want) {
+		t.Fatalf("staged:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+
+	// The Harbor Watch group has films its proposal lacks, so it is still a
+	// group, but the model has seen them all: the next run moves on.
+	lib := e.library(t)
+	if _, started, err := e.svc.Start(ctx, e.tn, lib.ID); err != nil || !started {
+		t.Fatalf("Start = %v, %v", started, err)
+	}
+	e.drain(t)
+	runs := e.categorizeRuns(t)
+	if len(runs) != 2 || runs[1].Status != store.JobSucceeded || runs[1].ProgressDone != 1 {
+		t.Fatalf("categorize runs = %+v, want a second that judged 1 group", runs)
+	}
+	want = []string{"Harbor Watch [series] Harbor Watch, Harbor Watch 2, Glimmerfall, Glimmerfall 2"}
+	if got := e.staged(t); !slices.Equal(got, want) {
+		t.Errorf("staged:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if err := e.llm.AssertDone(); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestStagePicksResultsThatStillApply(t *testing.T) {
+	groups := []candidates.Group{{Key: "series:a", Items: []string{"1", "2", "3"}}, {Key: "series:c", Items: []string{"7", "8"}}}
+	lib := candidates.Library{Existing: []candidates.Existing{
+		{ID: "p1", Type: "director", Title: "Dee", Open: true, Items: []string{"4", "5"}},
+	}}
+	st := stage(append(groups, candidates.Group{Key: "director:dee", Items: []string{"4", "5", "6", "9"}}), lib,
+		map[string][]string{"director:dee": {"4", "5", "6"}})
+	if len(st.Groups) != 3 || !slices.Equal(st.Groups["series:c"], []string{"7", "8"}) {
+		t.Errorf("stage remembers %v, want the three groups found", st.Groups)
+	}
 	kept := func(key, title string, items ...string) store.CategorizeResult {
-		return store.CategorizeResult{GroupKey: key, Type: "series", Title: title, ItemIDs: items}
+		typ, _, _ := strings.Cut(key, ":")
+		return store.CategorizeResult{GroupKey: key, Type: typ, Title: title, ItemIDs: items}
 	}
 	tests := []struct {
 		name string
 		in   []store.CategorizeResult
 		want [][]string
+		into string
 	}{
-		{"still a candidate", []store.CategorizeResult{kept("series:a", "A", "3", "1")}, [][]string{{"3", "1"}}},
-		{"group gone", []store.CategorizeResult{kept("series:b", "B", "1", "2")}, nil},
-		{"an item gone", []store.CategorizeResult{kept("series:a", "A", "1", "9", "2")}, [][]string{{"1", "2"}}},
-		{"too few left", []store.CategorizeResult{kept("series:a", "A", "1", "9")}, nil},
-		{"the same name twice", []store.CategorizeResult{kept("series:c", "The Alpha Films", "7", "8"), kept("series:a", "Alpha", "1", "2", "3")}, [][]string{{"1", "2", "3", "7", "8"}}},
+		{"still a candidate", []store.CategorizeResult{kept("series:a", "A", "3", "1")}, [][]string{{"3", "1"}}, ""},
+		{"group gone", []store.CategorizeResult{kept("series:b", "B", "1", "2")}, nil, ""},
+		{"an item gone", []store.CategorizeResult{kept("series:a", "A", "1", "9", "2")}, [][]string{{"1", "2"}}, ""},
+		{"too few left", []store.CategorizeResult{kept("series:a", "A", "1", "9")}, nil, ""},
+		{"the same name twice", []store.CategorizeResult{kept("series:c", "The Alpha Films", "7", "8"), kept("series:a", "Alpha", "1", "2", "3")}, [][]string{{"1", "2", "3", "7", "8"}}, ""},
+		// 6 was in the group when it was last judged and is not in the
+		// proposal, so it stays out. 9 is new.
+		{"only films new to the group join a proposal in review", []store.CategorizeResult{kept("director:dee", "Dee", "4", "5", "6", "9")}, [][]string{{"9"}}, "p1"},
+		{"nothing new for the proposal", []store.CategorizeResult{kept("director:dee", "Dee", "4", "5", "6")}, nil, ""},
 	}
 	for _, tt := range tests {
 		var got [][]string
-		for _, r := range check(tt.in) {
+		for _, r := range st.Pick(tt.in) {
 			got = append(got, r.ItemIDs)
+			if r.ProposalID != tt.into {
+				t.Errorf("%s: result goes into %q, want %q", tt.name, r.ProposalID, tt.into)
+			}
 		}
 		if !reflect.DeepEqual(got, tt.want) {
-			t.Errorf("%s: stageable = %v, want %v", tt.name, got, tt.want)
+			t.Errorf("%s: picked %v, want %v", tt.name, got, tt.want)
 		}
 	}
 }

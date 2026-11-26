@@ -49,9 +49,17 @@ type Collection struct {
 	Items []string
 }
 
-// Existing is a proposal or managed output that already covers some items.
-// A group with at least 80% of the same items is skipped, whatever its type.
+// Existing is a proposal that already covers some items. A group with at
+// least 80% of the same items is skipped, whatever its type.
+//
+// Open means the proposal is still in review, so it can take more items. A
+// group of its type that has an item it lacks is then not skipped: judged
+// once, its new items join the proposal (see Consolidate).
 type Existing struct {
+	ID    string
+	Type  proposals.Type
+	Title string
+	Open  bool
 	Items []string
 }
 
@@ -203,7 +211,8 @@ func (c *coverage) sharedWord(items []string) bool { return len(c.sharedWords(it
 // covers reports whether the library already has a group of the type:
 //
 //   - A Plex collection, proposal or output has at least 80% of the same
-//     items, counted against the larger of the two.
+//     items, counted against the larger of the two. A proposal in review of
+//     the group's kind does not count while the group has an item it lacks.
 //   - The group is a series and one Plex collection holds at least 80% of
 //     it: the Hobbit films inside a Middle-earth collection. A series has
 //     one home.
@@ -232,9 +241,30 @@ func (c *coverage) covers(typ proposals.Type, items []string) bool {
 		}
 	}
 	for _, e := range c.existing {
-		if float64(shared(items, e.Items)) >= overlapShare*float64(max(len(items), len(e.Items))) {
+		n := shared(items, e.Items)
+		if e.Open && sameKind(e.Type, typ) && n < len(items) {
+			continue
+		}
+		if float64(n) >= overlapShare*float64(max(len(items), len(e.Items))) {
 			return true
 		}
 	}
 	return false
+}
+
+// open returns the proposal in review that a kept result belongs to, if
+// any: one of its kind that is named for the same thing, or that shares at
+// least 80% of either's items. The first in the library's order wins.
+func (c *coverage) open(typ proposals.Type, title string, items []string) (Existing, bool) {
+	name := nameKey(title)
+	for _, e := range c.existing {
+		if !e.Open || !sameKind(e.Type, typ) || len(e.Items) == 0 {
+			continue
+		}
+		n := float64(shared(items, e.Items))
+		if (name != "" && name == nameKey(e.Title)) || n >= overlapShare*float64(min(len(items), len(e.Items))) {
+			return e, true
+		}
+	}
+	return Existing{}, false
 }

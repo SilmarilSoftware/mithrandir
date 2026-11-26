@@ -19,8 +19,8 @@ func TestCategorizeResultsStageOneRun(t *testing.T) {
 		return tn.SaveCategorizeResult(ctx, r)
 	}
 	for _, r := range []CategorizeResult{
-		{JobID: "job-1", GroupKey: "series:b", Position: 1, Outcome: CategorizeKept, Type: "series", Title: "B", Reason: "why b", ItemIDs: []string{items[1], items[2]}, GroupItemIDs: items},
-		{JobID: "job-1", GroupKey: "director:x", Position: 2, Outcome: CategorizeDropped, Reason: "coincidence", GroupItemIDs: items[:2]},
+		{JobID: "job-1", GroupKey: "series:b", Position: 1, Outcome: CategorizeKept, Type: "series", Title: "B", Reason: "why b", ItemIDs: []string{items[1], items[2]}},
+		{JobID: "job-1", GroupKey: "director:x", Position: 2, Outcome: CategorizeDropped, Reason: "coincidence"},
 		{JobID: "job-1", GroupKey: "collection:a", Position: 0, Outcome: CategorizeKept, Type: "plex_collection", Title: "A", ItemIDs: []string{items[0], items[1]}},
 		{JobID: "job-1", GroupKey: "series:b", Position: 1, Outcome: CategorizeSkipped, Reason: "a second save is ignored"},
 	} {
@@ -50,8 +50,11 @@ func TestCategorizeResultsStageOneRun(t *testing.T) {
 		t.Errorf("another user sees %d results", len(got))
 	}
 
-	all := func(rs []CategorizeResult) []CategorizeResult { return rs }
-	run, staged, err := tn.StageCategorizeRun(ctx, lib.ID, "job-2", all)
+	// The run still finds two of the three judged groups.
+	all := func(groups map[string][]string) CategorizeStage {
+		return CategorizeStage{Groups: groups, Pick: func(rs []CategorizeResult) []CategorizeResult { return rs }}
+	}
+	run, staged, err := tn.StageCategorizeRun(ctx, lib.ID, "job-2", all(map[string][]string{"series:b": items, "director:x": items[:2]}))
 	if err != nil || staged != 2 || run.Source != "auto" || run.LibraryID != lib.ID {
 		t.Fatalf("StageCategorizeRun = %+v, %d, %v", run, staged, err)
 	}
@@ -76,25 +79,18 @@ func TestCategorizeResultsStageOneRun(t *testing.T) {
 		t.Errorf("%d results left after staging", judged)
 	}
 	existing, err := tn.LibraryProposalItems(ctx, lib.ID)
-	if err != nil || len(existing) != 2 || len(existing[0].ItemIDs) != 2 {
+	if err != nil || len(existing) != 2 || len(existing[0].ItemIDs) != 2 || existing[0].State != "staged" || existing[0].Target != "collection" || existing[0].Title == "" {
 		t.Errorf("LibraryProposalItems = %+v, %v", existing, err)
 	}
 
-	// Staging clears the work rows and keeps what was judged, with the items
-	// each group had. The ignored second save of series:b changed nothing.
+	// Staging clears the work rows and remembers each judged group the run
+	// still finds, with the items the group has.
 	verdicts, err := tn.CategorizeVerdicts(ctx, lib.ID)
-	if err != nil || len(verdicts) != 3 || !slices.Equal(verdicts["series:b"], items) || !slices.Equal(verdicts["director:x"], items[:2]) {
+	if err != nil || len(verdicts) != 2 || !slices.Equal(verdicts["series:b"], items) || !slices.Equal(verdicts["director:x"], items[:2]) {
 		t.Errorf("CategorizeVerdicts = %v, %v", verdicts, err)
 	}
 	if got, _ := other.CategorizeVerdicts(ctx, lib.ID); len(got) != 0 {
 		t.Errorf("another user sees %d verdicts", len(got))
-	}
-	// A group judged again replaces its verdict.
-	if err := save(tn, CategorizeResult{JobID: "job-2b", GroupKey: "director:x", Outcome: CategorizeDropped, GroupItemIDs: items}); err != nil {
-		t.Fatal(err)
-	}
-	if verdicts, _ = tn.CategorizeVerdicts(ctx, lib.ID); !slices.Equal(verdicts["director:x"], items) {
-		t.Errorf("verdict after a second judging = %v", verdicts["director:x"])
 	}
 	if n, err := tn.AutoProposalsInReview(ctx, lib.ID); err != nil || n != 2 {
 		t.Errorf("AutoProposalsInReview = %d, %v; want 2", n, err)
@@ -103,11 +99,61 @@ func TestCategorizeResultsStageOneRun(t *testing.T) {
 		t.Errorf("another user counts %d proposals in review", n)
 	}
 
+	// A later run judges director:x again, which replaces its verdict, and
+	// keeps a result that belongs to proposal B: its item is added to B, at
+	// the end, and nothing new is staged.
+	var b Proposal
+	for _, p := range ps {
+		if p.Title == "B" {
+			b = p
+		}
+	}
+	for _, r := range []CategorizeResult{
+		{JobID: "job-2b", GroupKey: "director:x", Outcome: CategorizeDropped},
+		{JobID: "job-2b", GroupKey: "series:b", Outcome: CategorizeKept, Type: "series", Title: "B again", ItemIDs: []string{items[0], items[1]}},
+	} {
+		if err := save(tn, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	into := CategorizeStage{Groups: map[string][]string{"director:x": items}, Pick: func(rs []CategorizeResult) []CategorizeResult {
+		rs[0].ProposalID = b.ID
+		return rs
+	}}
+	if run, staged, err := tn.StageCategorizeRun(ctx, lib.ID, "job-2b", into); err != nil || staged != 0 || run.ID != "" {
+		t.Errorf("StageCategorizeRun that only adds to a proposal = %+v, %d, %v", run, staged, err)
+	}
+	if got, err := tn.Proposal(ctx, b.ID); err != nil || !slices.Equal(got.ItemIDs, []string{items[1], items[2], items[0]}) {
+		t.Errorf("proposal B after adding = %+v, %v", got, err)
+	}
+	if verdicts, _ = tn.CategorizeVerdicts(ctx, lib.ID); !slices.Equal(verdicts["director:x"], items) {
+		t.Errorf("verdict after a second judging = %v", verdicts["director:x"])
+	}
+	// A proposal that left review takes nothing more.
+	if err := tn.SetProposalState(ctx, b.ID, "staged", "approved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tn.SetProposalItems(ctx, b.ID, []string{items[1]}); err != nil {
+		t.Fatal(err)
+	}
+	if err := save(tn, CategorizeResult{JobID: "job-2c", GroupKey: "series:b", Outcome: CategorizeKept, Type: "series", Title: "B", ItemIDs: []string{items[2]}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, staged, err := tn.StageCategorizeRun(ctx, lib.ID, "job-2c", into); err != nil || staged != 0 {
+		t.Errorf("StageCategorizeRun into an approved proposal = %d, %v", staged, err)
+	}
+	if got, _ := tn.Proposal(ctx, b.ID); !slices.Equal(got.ItemIDs, []string{items[1]}) {
+		t.Errorf("approved proposal B changed to %v", got.ItemIDs)
+	}
+	if err := tn.SetProposalState(ctx, b.ID, "approved", "staged"); err != nil {
+		t.Fatal(err)
+	}
+
 	// Nothing kept: no run, and the rows are still cleared.
 	if err := save(tn, CategorizeResult{JobID: "job-3", GroupKey: "g", Outcome: CategorizeSkipped}); err != nil {
 		t.Fatal(err)
 	}
-	if run, staged, err := tn.StageCategorizeRun(ctx, lib.ID, "job-3", all); err != nil || staged != 0 || run.ID != "" {
+	if run, staged, err := tn.StageCategorizeRun(ctx, lib.ID, "job-3", all(nil)); err != nil || staged != 0 || run.ID != "" {
 		t.Errorf("StageCategorizeRun with nothing kept = %+v, %d, %v", run, staged, err)
 	}
 	if runs, _ := tn.ProposalRuns(ctx, lib.ID); len(runs) != 1 {

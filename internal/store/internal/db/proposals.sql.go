@@ -216,7 +216,7 @@ func (q *Queries) ListItemIDsOfProposal(ctx context.Context, arg ListItemIDsOfPr
 }
 
 const listLibraryProposalItems = `-- name: ListLibraryProposalItems :many
-SELECT p.id, p.type, pi.item_id
+SELECT p.id, p.type, p.title, p.state, p.target, pi.item_id
 FROM proposals p
 JOIN tenant_users t ON t.id = p.user_id
 JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
@@ -233,6 +233,9 @@ type ListLibraryProposalItemsParams struct {
 type ListLibraryProposalItemsRow struct {
 	ID     string
 	Type   string
+	Title  string
+	State  string
+	Target string
 	ItemID string
 }
 
@@ -246,7 +249,14 @@ func (q *Queries) ListLibraryProposalItems(ctx context.Context, arg ListLibraryP
 	var items []ListLibraryProposalItemsRow
 	for rows.Next() {
 		var i ListLibraryProposalItemsRow
-		if err := rows.Scan(&i.ID, &i.Type, &i.ItemID); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Type,
+			&i.Title,
+			&i.State,
+			&i.Target,
+			&i.ItemID,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -588,6 +598,38 @@ type TouchEditableProposalParams struct {
 // Items can change only while a proposal is staged or approved.
 func (q *Queries) TouchEditableProposal(ctx context.Context, arg TouchEditableProposalParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, touchEditableProposal, arg.Now, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const touchStagedCollectionProposal = `-- name: TouchStagedCollectionProposal :execrows
+UPDATE proposals SET updated_at = ?1
+WHERE proposals.id = ?2 AND proposals.user_id = ?3 AND proposals.state = 'staged' AND proposals.target = 'collection'
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = proposals.user_id)
+    AND EXISTS (
+        SELECT 1 FROM proposal_runs r
+        WHERE r.id = proposals.run_id AND r.user_id = proposals.user_id AND r.library_id = ?4
+    )
+`
+
+type TouchStagedCollectionProposalParams struct {
+	Now       int64
+	ID        string
+	UserID    string
+	LibraryID string
+}
+
+// Marks a collection proposal of the library changed, only while it is in
+// review. Auto-categorization adds items to such a proposal.
+func (q *Queries) TouchStagedCollectionProposal(ctx context.Context, arg TouchStagedCollectionProposalParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, touchStagedCollectionProposal,
+		arg.Now,
+		arg.ID,
+		arg.UserID,
+		arg.LibraryID,
+	)
 	if err != nil {
 		return 0, err
 	}

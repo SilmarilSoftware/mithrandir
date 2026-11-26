@@ -111,10 +111,21 @@ ORDER BY pi.position;
 
 -- name: ListLibraryProposalItems :many
 -- Every proposal of a library with its items, whatever its state.
-SELECT p.id, p.type, pi.item_id
+SELECT p.id, p.type, p.title, p.state, p.target, pi.item_id
 FROM proposals p
 JOIN tenant_users t ON t.id = p.user_id
 JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
 JOIN proposal_items pi ON pi.proposal_id = p.id AND pi.user_id = p.user_id
 WHERE r.library_id = @library_id AND p.user_id = @user_id
 ORDER BY p.id, pi.position;
+
+-- name: TouchStagedCollectionProposal :execrows
+-- Marks a collection proposal of the library changed, only while it is in
+-- review. Auto-categorization adds items to such a proposal.
+UPDATE proposals SET updated_at = @now
+WHERE proposals.id = @id AND proposals.user_id = @user_id AND proposals.state = 'staged' AND proposals.target = 'collection'
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = proposals.user_id)
+    AND EXISTS (
+        SELECT 1 FROM proposal_runs r
+        WHERE r.id = proposals.run_id AND r.user_id = proposals.user_id AND r.library_id = @library_id
+    );
