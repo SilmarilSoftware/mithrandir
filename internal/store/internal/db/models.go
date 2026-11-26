@@ -183,6 +183,7 @@ type Library struct {
 	SyncedAt     sql.NullInt64
 	CreatedAt    int64
 	UpdatedAt    int64
+	GoneAt       sql.NullInt64
 }
 
 type LibraryEmbeddingIndex struct {

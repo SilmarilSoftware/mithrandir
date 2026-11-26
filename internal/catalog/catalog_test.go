@@ -316,3 +316,38 @@ func TestSyncThatEndsEarlyKeepsTheCatalog(t *testing.T) {
 		t.Errorf("items after a short sync = %d (%d live), want all 125 kept", len(items), len(live(items)))
 	}
 }
+
+func TestSyncMarksARemovedSectionGoneAndRestoresIt(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	e.sync(t)
+	lib, _ := e.library(t)
+
+	// The movie section disappears from the server; the TV section stays.
+	without := e.fx
+	without.Sections = slices.DeleteFunc(slices.Clone(e.fx.Sections), func(s fakeplex.Section) bool { return s.Key == lib.SectionKey })
+	e.serve(t, without)
+	if run := e.sync(t); run.Status != store.JobSucceeded {
+		t.Fatalf("sync without the section = %+v, want succeeded", run)
+	}
+	if libs, err := e.tn.Libraries(ctx); err != nil || len(libs) != 0 {
+		t.Errorf("Libraries after the section went = %v, %v, want none", libs, err)
+	}
+	if _, err := e.tn.Library(ctx, lib.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("Library of the gone section = %v, want ErrNotFound", err)
+	}
+	items, err := e.tn.LibraryItems(ctx, lib.ID)
+	if err != nil || len(items) != 125 || len(live(items)) != 125 {
+		t.Errorf("items of the gone library = %d (%d live), %v, want all 125 kept", len(items), len(live(items)), err)
+	}
+
+	// The section comes back on the next sync.
+	e.serve(t, e.fx)
+	if run := e.sync(t); run.Status != store.JobSucceeded {
+		t.Fatalf("sync with the section back = %+v, want succeeded", run)
+	}
+	back, items := e.library(t)
+	if back.ID != lib.ID || len(live(items)) != 125 {
+		t.Errorf("library after the section came back = %+v with %d live items, want %s with 125", back, len(live(items)), lib.ID)
+	}
+}

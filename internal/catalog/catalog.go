@@ -2,7 +2,8 @@
 // servers into the store. A sync is a background job: it pages each movie
 // section with GUIDs, cast and crew, studio, labels and summary in the page,
 // records the section's existing collections, and soft-deletes items it no
-// longer sees.
+// longer sees. A movie section the server no longer lists marks its library
+// gone, which hides it but keeps its items and proposals.
 package catalog
 
 import (
@@ -88,6 +89,7 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 		return err
 	}
 	p := &progress{j: j}
+	var seen []string
 	for _, sec := range sections {
 		if sec.Type != mediaMovie {
 			continue
@@ -95,6 +97,12 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 		if err := s.syncSection(ctx, tn, pms, conn.ID, sec, j.ID, p); err != nil {
 			return fmt.Errorf("sync section %s: %w", sec.Key, err)
 		}
+		seen = append(seen, sec.Key)
+	}
+	// Only a sync that read every section marks the rest gone, so a failed
+	// one leaves the catalog as it was.
+	if _, err := tn.MarkGoneLibraries(ctx, conn.ID, seen); err != nil {
+		return err
 	}
 	if s.AfterSync != nil {
 		if err := s.AfterSync(ctx, tn, conn.ID); err != nil {
