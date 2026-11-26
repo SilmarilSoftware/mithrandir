@@ -105,12 +105,11 @@ test('the owner claims setup, is guided through connecting, picking libraries an
 	);
 
 	await page.getByRole('link', { name: /Browse your movies/ }).click();
-	const library = page.getByRole('listitem', { name: 'Movies' });
-	await expect(library).toContainText('21 movies');
-	await expect(library).toContainText('Synced');
+	const library = page.getByRole('article', { name: 'Movies' });
+	await expect(library).toContainText('Demo Plex Server · 21 films');
 
 	// The library is a poster grid with filter chips from what it holds.
-	await library.getByRole('link', { name: 'Movies' }).click();
+	await library.getByRole('link', { name: 'Browse' }).click();
 	await expect(page.getByText('21 films · Demo Plex Server')).toBeVisible();
 	const grid = page.getByRole('list', { name: 'Movies' }).getByRole('listitem');
 	await expect(grid).toHaveCount(21);
@@ -262,7 +261,7 @@ test('a shared user joins through an invitation and sees no collection proposals
 	await expect(server).toContainText('Shared with you');
 	await server.getByRole('button', { name: 'Connect' }).click();
 	await mainNav(friend).getByRole('link', { name: 'Home' }).click();
-	await expect(friend.getByRole('listitem', { name: 'Movies' })).toContainText('Synced');
+	await expect(friend.getByRole('article', { name: 'Movies' })).toContainText('21 films');
 
 	// Collections are the owner's: the friend's queue is empty, and the
 	// owner's proposal is not found.
@@ -346,10 +345,7 @@ test('the owner asks chat for silent comedies and stages the draft into the revi
 	await page.goto('/signin');
 	await signInWithPlex(page, 'Demo Owner');
 	await expect(page).toHaveURL(/:\d+\/$/);
-	await page
-		.getByRole('listitem', { name: 'Movies' })
-		.getByRole('link', { name: 'Movies' })
-		.click();
+	await page.getByRole('article', { name: 'Movies' }).getByRole('link', { name: 'Browse' }).click();
 
 	// Demo mode embedded the library after its first sync, so chat starts
 	// with the semantic index ready.
@@ -369,15 +365,22 @@ test('the owner asks chat for silent comedies and stages the draft into the revi
 	await expect(messages.getByRole('listitem', { name: 'You' })).toContainText(
 		'Find me some silent comedies'
 	);
-	await expect(messages).toContainText('filter_library');
-	await expect(messages).toContainText('draft_proposal');
-	await expect(messages).toContainText(
+	// The tool calls fold into one quiet line on the answer, with no tool names.
+	const answer = messages.getByRole('listitem', { name: 'Mithrandir' });
+	await expect(answer).toContainText(
+		'Looked through Movies for comedy films before 1930 · 7 films'
+	);
+	await expect(messages).not.toContainText('filter_library');
+	await expect(answer).toContainText(
 		'I drafted Silent Comedies with the seven comedies from the 1920s.'
 	);
-	const draft = page.getByRole('article', { name: 'Draft: Silent Comedies' });
+	await expect(answer.getByRole('link', { name: 'Debug this turn' })).toBeVisible();
+	await expect(messages.getByRole('listitem', { name: 'You' }).getByRole('link')).toHaveCount(0);
+	const draft = answer.getByRole('article', { name: 'Draft: Silent Comedies' });
 	const items = draft.getByRole('list', { name: 'Items' }).getByRole('listitem');
 	await expect(items).toHaveCount(7);
 	await expect(items).toContainText(['Safety Last! (1923)']);
+	await expect(items.first().locator('img')).toHaveAttribute('src', /\/api\/v1\/items\/.+\/poster/);
 	const conversations = page.getByRole('navigation', { name: 'Conversations' });
 	const listed = conversations.getByRole('region', { name: 'Today' }).getByRole('listitem');
 	await expect(listed.getByRole('link', { name: 'Silent comedies', exact: true })).toBeVisible();
@@ -391,10 +394,22 @@ test('the owner asks chat for silent comedies and stages the draft into the revi
 		'Find me some silent comedies'
 	);
 
-	// Staging sends the draft to the review queue.
-	await draft.getByRole('button', { name: 'Stage' }).click();
-	await expect(draft.getByText('Staged', { exact: true })).toBeVisible();
-	await draft.getByRole('link', { name: 'Open in the review queue' }).click();
+	// On a phone the conversation list is a drawer from the header, and the
+	// composer stays pinned above the tabs.
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect(conversations).toBeHidden();
+	await page.getByRole('button', { name: 'Conversations' }).click();
+	const drawer = page.getByRole('dialog', { name: 'Conversations' });
+	await expect(drawer.getByRole('link', { name: 'Silent comedies', exact: true })).toBeVisible();
+	await drawer.getByRole('link', { name: 'Silent comedies', exact: true }).click();
+	await expect(drawer).toBeHidden();
+	await expect(page.getByRole('textbox', { name: 'Message' })).toBeInViewport();
+	await page.setViewportSize({ width: 1280, height: 720 });
+
+	// Send to review stages the draft into the review queue.
+	await draft.getByRole('button', { name: 'Send to review' }).click();
+	await expect(draft.getByText('In review', { exact: true })).toBeVisible();
+	await draft.getByRole('link', { name: 'Open in Review' }).click();
 	await expect(page).toHaveURL(/\/review\/[^/]+$/);
 	await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Silent Comedies');
 	await expect(page.getByText(/suggested by chat/)).toBeVisible();
@@ -456,4 +471,53 @@ test('the top bar follows the selected library, old links still work, and the ve
 	await expect(page.getByRole('combobox', { name: 'Library' })).toBeVisible();
 	await tabs.getByRole('link', { name: 'Home' }).click();
 	await expect(page.getByRole('heading', { name: 'Your libraries' })).toBeVisible();
+});
+
+test('Home shows what waits for review and each library, and asks in a new chat', async ({
+	page
+}) => {
+	await page.goto('/signin');
+	await signInWithPlex(page, 'Demo Owner');
+	await expect(page).toHaveURL(/:\d+\/$/);
+	await expect(page.getByRole('heading', { name: /What are we watching\?/ })).toBeVisible();
+
+	// What auto-categorize and chat staged in the selected library waits here.
+	const waiting = page.getByRole('region', { name: 'Waiting for you' });
+	await expect(waiting).toContainText('2 proposals waiting in Movies');
+	const tramp = waiting.getByRole('article', { name: "Chaplin's Tramp" });
+	await expect(tramp).toContainText('Collection');
+	await waiting
+		.getByRole('article', { name: 'Silent Comedies' })
+		.getByRole('link', { name: 'Look closer' })
+		.click();
+	await expect(page).toHaveURL(/\/review\/[^/]+$/);
+	await expect(page.getByRole('heading', { name: 'Silent Comedies', exact: true })).toBeVisible();
+	await mainNav(page).getByRole('link', { name: 'Home' }).click();
+
+	// Approve straight from Home.
+	await tramp.getByRole('button', { name: 'Approve' }).click();
+	await expect(tramp).toHaveCount(0);
+	await expect(waiting).toContainText('1 proposal waiting in Movies');
+
+	// The library's card, and a row of its posters.
+	const movies = page.getByRole('article', { name: 'Movies' });
+	await expect(movies).toContainText('21 of 21');
+	const shelf = page.getByRole('list', { name: 'From your library' }).getByRole('listitem');
+	await expect(shelf).toHaveCount(8);
+	await shelf.first().getByRole('link').click();
+	await expect(page).toHaveURL(/\/libraries\/[^/]+\/items\/[^/]+$/);
+	await page.goBack();
+
+	// Asking opens a new chat with the question on its way. (The demo model
+	// has used up its chat script, so its reply is not checked here.)
+	await page.getByRole('button', { name: 'Something silent and funny' }).click();
+	const box = page.getByRole('textbox', { name: 'Ask about Movies' });
+	await expect(box).toHaveValue('Something silent and funny');
+	await box.fill('Find me some silent comedies');
+	await page.getByRole('button', { name: 'Ask', exact: true }).click();
+	await expect(page).toHaveURL(/\/chat\/[^/?]+$/);
+	const messages = page.getByRole('list', { name: 'Messages' });
+	await expect(messages.getByRole('listitem', { name: 'You' })).toContainText(
+		'Find me some silent comedies'
+	);
 });

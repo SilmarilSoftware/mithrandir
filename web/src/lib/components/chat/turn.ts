@@ -1,7 +1,10 @@
 import type { ChatEvent } from '$lib/events';
 
-/** A tool call the running turn made, as the stream reported it. */
-export type ToolLine = { tool: string; summary: string; done: boolean };
+/**
+ * A tool call the running turn made, as the stream reported it: its
+ * arguments in short when it started, its result in short when it finished.
+ */
+export type ToolLine = { tool: string; input: string; summary: string; done: boolean };
 
 /** What the page shows of a chat turn while it runs. */
 export type Turn = {
@@ -33,13 +36,17 @@ export function applyChat(turn: Turn | null, e: ChatEvent): Turn {
 		case 'tool_started':
 			return {
 				...t,
-				tools: [...t.tools, { tool: e.tool ?? '', summary: e.summary ?? '', done: false }]
+				tools: [
+					...t.tools,
+					{ tool: e.tool ?? '', input: e.summary ?? '', summary: '', done: false }
+				]
 			};
 		case 'tool_finished': {
 			const i = t.tools.findLastIndex((l) => l.tool === e.tool && !l.done);
 			const line = {
 				tool: e.tool ?? '',
-				summary: e.summary || t.tools[i]?.summary || '',
+				input: t.tools[i]?.input ?? '',
+				summary: e.summary ?? '',
 				done: true
 			};
 			const tools = i < 0 ? [...t.tools, line] : t.tools.with(i, line);

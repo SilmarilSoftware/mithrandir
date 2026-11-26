@@ -4,7 +4,10 @@
 	import { session } from '$lib/session.svelte';
 	import DraftCard from './DraftCard.svelte';
 	import type { ChatDraft } from './draft';
-	import type { ToolLine, Turn } from './turn';
+	import { liveSteps } from './steps';
+	import StepsLine from './StepsLine.svelte';
+	import type { Turn } from './turn';
+	import { groupTurns, type ChatTurn } from './turns';
 
 	type Message = components['schemas']['ChatMessageJSON'];
 
@@ -12,73 +15,71 @@
 		messages,
 		drafts = [],
 		turn,
+		library = 'the library',
 		onstaged = () => {}
 	}: {
 		messages: Message[];
 		drafts?: ChatDraft[];
 		turn: Turn | null;
+		/** The chat's library, for the words of each turn's line. */
+		library?: string;
 		onstaged?: (draftId: string, proposalId: string) => void;
 	} = $props();
 
-	// Tool results stay out of view; the calls show as compact lines.
-	const shown = $derived(messages.filter((m) => m.role !== 'tool'));
-	// Each draft shows after the message that produced it; one whose message
-	// is not shown goes last.
-	const draftsOf = (id: string) => drafts.filter((d) => d.messageId === id);
-	const orphans = $derived(drafts.filter((d) => !shown.some((m) => m.id === d.messageId)));
+	// One user message and Mithrandir's answer to it per turn; the answer's
+	// tool calls fold into one line, then its drafts, then its words.
+	const turns = $derived(groupTurns(messages));
+	const draftsOf = (t: ChatTurn) => drafts.filter((d) => t.messageIds.includes(d.messageId));
+	// A draft whose message is not loaded goes last.
+	const orphans = $derived(drafts.filter((d) => !messages.some((m) => m.id === d.messageId)));
 	const live = $derived(turn && !turn.done ? turn : null);
-	// Admins can open what each turn sent to the model.
+	// Admins can open what each turn sent to the model, from the answer.
 	const admin = $derived(session.user?.role === 'admin');
+	const debuggable = (t: ChatTurn) => admin && t.user !== null && t.user.id !== live?.messageId;
+	const answered = (t: ChatTurn) =>
+		t.steps.length > 0 || t.replies.length > 0 || draftsOf(t).length > 0;
 </script>
 
-{#snippet tools(lines: ToolLine[])}
-	<ul class="flex flex-col gap-0.5 text-xs text-muted-fg">
-		{#each lines as line, i (i)}
-			<li>
-				{line.done ? '✓' : '…'}
-				<span class="font-mono">{line.tool}</span>{#if line.summary}: {line.summary}{/if}
-			</li>
-		{/each}
-	</ul>
+{#snippet draftCard(d: ChatDraft)}
+	<DraftCard draft={d} onstaged={(p) => onstaged(d.id, p)} />
 {/snippet}
 
-<ol aria-label="Messages" class="flex flex-col gap-3">
-	{#each shown as m (m.id)}
-		<li
-			aria-label={m.role === 'user' ? 'You' : 'Mithrandir'}
-			class={m.role === 'user'
-				? 'self-end rounded-lg bg-primary px-3 py-2 text-primary-fg'
-				: 'flex flex-col gap-1 self-start'}
-		>
-			{#if m.toolCalls?.length}
-				{@render tools(m.toolCalls.map((c) => ({ tool: c.name, summary: '', done: true })))}
-			{/if}
-			{#if m.text}<p class="whitespace-pre-wrap">{m.text}</p>{/if}
-			{#if admin && m.role === 'user'}
-				<a
-					href={resolve(`/settings/debug/turns/${m.id}`)}
-					class="text-xs underline opacity-80 hover:opacity-100"
-				>
-					Debug
-				</a>
-			{/if}
-		</li>
-		{#each draftsOf(m.id) as d (d.id)}
-			<li class="self-stretch">
-				<DraftCard draft={d} onstaged={(p) => onstaged(d.id, p)} />
+<ol aria-label="Messages" class="flex flex-col gap-6">
+	{#each turns as t, i (t.user?.id ?? i)}
+		{#if t.user}
+			<li
+				aria-label="You"
+				class="max-w-[80%] self-end rounded-2xl rounded-br-sm bg-raised px-4 py-2.5 whitespace-pre-wrap"
+			>
+				{t.user.text}
 			</li>
-		{/each}
+		{/if}
+		{#if answered(t) || debuggable(t)}
+			<li aria-label="Mithrandir" class="flex min-w-0 flex-col gap-3">
+				<StepsLine steps={t.steps} {library} />
+				{#each draftsOf(t) as d (d.id)}{@render draftCard(d)}{/each}
+				{#each t.replies as r (r.id)}
+					<p class="leading-relaxed whitespace-pre-wrap">{r.text}</p>
+				{/each}
+				{#if debuggable(t)}
+					<a
+						href={resolve(`/settings/debug/turns/${t.user!.id}`)}
+						class="self-start text-xs text-muted-fg underline hover:text-fg"
+					>
+						Debug this turn
+					</a>
+				{/if}
+			</li>
+		{/if}
 	{/each}
 	{#each orphans as d (d.id)}
-		<li class="self-stretch">
-			<DraftCard draft={d} onstaged={(p) => onstaged(d.id, p)} />
-		</li>
+		<li class="flex flex-col">{@render draftCard(d)}</li>
 	{/each}
 	{#if live}
-		<li aria-label="Reply in progress" aria-busy="true" class="flex flex-col gap-1 self-start">
-			{@render tools(live.tools)}
+		<li aria-label="Reply in progress" aria-busy="true" class="flex flex-col gap-3">
+			<StepsLine steps={liveSteps(live.tools)} {library} />
 			{#if live.text}
-				<p class="whitespace-pre-wrap">{live.text}</p>
+				<p class="leading-relaxed whitespace-pre-wrap">{live.text}</p>
 			{:else}
 				<p class="text-sm text-muted-fg">Thinking…</p>
 			{/if}

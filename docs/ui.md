@@ -112,6 +112,15 @@ which follows each library's sync, search index and, for an admin, first
 auto-categorize run, worded by `firstLookLines` in `firstlook.ts`, with an
 Auto-categorize now button when no run has finished.
 
+Home (`/`) lives in `web/src/lib/components/home`: `Home` holds the page's
+state (the home summary from `GET /api/v1/home`, kept current by the job
+stream, plus the selected library's staged proposals and a row of its
+posters), `AskBox` starts a new chat with the question already sent,
+`ProposalCard` is a staged proposal with Approve and Look closer, and
+`LibraryCard` is one library with its state, running jobs and quick actions
+(a dashed card with Turn on when it is off). The words on the page (greeting,
+badges, job lines) are plain functions in `web/src/lib/home/home.ts`.
+
 The library and film pages live in `web/src/lib/components/library`:
 `ItemList` (search, `FilterChips` and the poster grid, a page at a time),
 `LibraryStatus` (the quiet line under it, following index jobs) and `Film`
@@ -138,6 +147,19 @@ function, and `conversations.ts` groups the list into Today and Earlier and
 writes the header's "Movies · 21 films". Both addresses are one route,
 `chat/[[id]]`, so moving between conversations keeps the page and its stream
 mounted; the URL decides which conversation is open.
+
+Messages sit in a centred column with the composer pinned to the bottom of
+the screen (above the tab bar on a phone). `turns.ts` splits saved messages
+into turns, one per user message, and `steps.ts` words each tool call
+("Looked through Movies for comedy films before 1930 · 7 films") from its
+saved arguments and result, or from the stream's short forms while a turn
+runs. `StepsLine` shows a turn's calls as that one quiet line, which opens to
+every call when there are several; tool names never show. Admins get "Debug
+this turn" on the answer. `DraftCard` shows a draft with its posters, Send to
+review (stages it) and Edit (stages it and opens it in Review, where it is
+edited). On a phone the conversation list moves into a `Sheet` (a drawer from
+the left) opened from the chat header. Enter sends, Shift+Enter breaks the
+line, and Enter during input-method composition does neither.
 
 ## Conventions
 
