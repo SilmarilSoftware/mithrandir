@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { components } from '$lib/api/schema';
 	import Button from '../ui/Button.svelte';
-	import Poster from './Poster.svelte';
+	import Poster from '../poster/Poster.svelte';
 
 	type Item = components['schemas']['ItemSummary'];
 

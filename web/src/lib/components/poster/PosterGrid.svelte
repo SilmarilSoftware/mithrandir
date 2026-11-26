@@ -1,0 +1,58 @@
+<script lang="ts" module>
+	export type Film = { id: string; title: string; year?: number; directors?: string[] };
+</script>
+
+<script lang="ts" generics="F extends Film">
+	import type { Snippet } from 'svelte';
+	import Poster from './Poster.svelte';
+
+	// A responsive grid of films: the poster, then title, year and directors
+	// under it. Columns fill the width, two at 390px, more on wider screens.
+	let {
+		items,
+		label = 'Films',
+		href,
+		extra
+	}: {
+		items: F[];
+		/** The list's accessible name. */
+		label?: string;
+		/** Where each film links to, built with resolve(); no links when left out. */
+		href?: (film: F) => string;
+		/** Per-film extras under the details, such as a badge or a remove button. */
+		extra?: Snippet<[F]>;
+	} = $props();
+</script>
+
+<ul aria-label={label} class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-4 gap-y-6">
+	{#each items as film (film.id)}
+		<li aria-label={film.title} class="flex min-w-0 flex-col gap-2">
+			{#snippet details()}
+				<Poster itemId={film.id} title={film.title} sizes="(min-width: 640px) 12rem, 45vw" />
+				<div class="flex min-w-0 flex-col gap-0.5">
+					<span class="truncate text-sm font-medium" title={film.title}>{film.title}</span>
+					{#if film.year || film.directors?.length}
+						<span class="truncate text-xs text-muted-fg">
+							{[film.year || '', film.directors?.join(', ') ?? ''].filter(Boolean).join(' · ')}
+						</span>
+					{/if}
+				</div>
+			{/snippet}
+			{#if href}
+				<!-- eslint-disable svelte/no-navigation-without-resolve -- callers pass resolved hrefs -->
+				<a
+					href={href(film)}
+					class="flex flex-col gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+				>
+					{@render details()}
+				</a>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			{:else}
+				{@render details()}
+			{/if}
+			{#if extra}
+				{@render extra(film)}
+			{/if}
+		</li>
+	{/each}
+</ul>
