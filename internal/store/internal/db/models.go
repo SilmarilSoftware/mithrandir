@@ -98,12 +98,13 @@ type CategorizeVerdict struct {
 }
 
 type ChatConversation struct {
-	ID        string
-	UserID    string
-	LibraryID string
-	Title     string
-	CreatedAt int64
-	UpdatedAt int64
+	ID          string
+	UserID      string
+	LibraryID   string
+	Title       string
+	CreatedAt   int64
+	UpdatedAt   int64
+	ItemAliases string
 }
 
 type ChatMessage struct {

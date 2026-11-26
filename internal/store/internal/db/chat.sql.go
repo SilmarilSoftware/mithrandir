@@ -142,7 +142,7 @@ func (q *Queries) DeleteChatConversation(ctx context.Context, arg DeleteChatConv
 }
 
 const getChatConversation = `-- name: GetChatConversation :one
-SELECT c.id, c.user_id, c.library_id, c.title, c.created_at, c.updated_at
+SELECT c.id, c.user_id, c.library_id, c.title, c.created_at, c.updated_at, c.item_aliases
 FROM chat_conversations c
 JOIN tenant_users t ON t.id = c.user_id
 WHERE c.id = ?1 AND c.user_id = ?2
@@ -163,12 +163,13 @@ func (q *Queries) GetChatConversation(ctx context.Context, arg GetChatConversati
 		&i.Title,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ItemAliases,
 	)
 	return i, err
 }
 
 const listChatConversations = `-- name: ListChatConversations :many
-SELECT c.id, c.user_id, c.library_id, c.title, c.created_at, c.updated_at
+SELECT c.id, c.user_id, c.library_id, c.title, c.created_at, c.updated_at, c.item_aliases
 FROM chat_conversations c
 JOIN tenant_users t ON t.id = c.user_id
 WHERE c.library_id = ?1 AND c.user_id = ?2
@@ -204,6 +205,7 @@ func (q *Queries) ListChatConversations(ctx context.Context, arg ListChatConvers
 			&i.Title,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ItemAliases,
 		); err != nil {
 			return nil, err
 		}
@@ -309,6 +311,26 @@ func (q *Queries) ListChatProposals(ctx context.Context, arg ListChatProposalsPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const saveChatAliases = `-- name: SaveChatAliases :execrows
+UPDATE chat_conversations SET item_aliases = ?1
+WHERE chat_conversations.id = ?2 AND chat_conversations.user_id = ?3
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = chat_conversations.user_id)
+`
+
+type SaveChatAliasesParams struct {
+	ItemAliases string
+	ID          string
+	UserID      string
+}
+
+func (q *Queries) SaveChatAliases(ctx context.Context, arg SaveChatAliasesParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, saveChatAliases, arg.ItemAliases, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const touchChatConversation = `-- name: TouchChatConversation :exec

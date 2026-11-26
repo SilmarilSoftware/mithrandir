@@ -152,3 +152,65 @@ func TestConversationsAreScopedToTheirOwner(t *testing.T) {
 		t.Errorf("the owner lost their conversation: %v", err)
 	}
 }
+
+func TestStartChatTurnAllowsOneAIRequestPerUser(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	lib, _ := mustLibraryItems(t, tn, "conn-a", "Alpha")
+	first, _ := tn.CreateConversation(ctx, lib.ID, "")
+	second, _ := tn.CreateConversation(ctx, lib.ID, "")
+
+	msg, run, err := tn.StartChatTurn(ctx, first.ID, "Heist films?", "chat.turn")
+	if err != nil || msg.Role != "user" || msg.Text != "Heist films?" || run.Type != "chat.turn" ||
+		string(run.Payload) != first.ID || run.Status != "queued" {
+		t.Fatalf("StartChatTurn = %+v, %+v, %v", msg, run, err)
+	}
+	// While that turn is queued, no other conversation of the user starts one,
+	// and the refused message is not saved.
+	if _, busy, err := tn.StartChatTurn(ctx, second.ID, "And capers?", "chat.turn"); !errors.Is(err, ErrBusy) || busy.ID != run.ID {
+		t.Fatalf("second StartChatTurn = %+v, %v, want ErrBusy with the running job", busy, err)
+	}
+	if msgs, _ := tn.ChatMessages(ctx, second.ID); len(msgs) != 0 {
+		t.Errorf("refused turn saved %d messages", len(msgs))
+	}
+	// Another user is not held up.
+	_, other := mustUser(t, s, "plex-b", RoleMember)
+	otherLib, _ := mustLibraryItems(t, other, "conn-b", "Beta")
+	theirs, _ := other.CreateConversation(ctx, otherLib.ID, "")
+	if _, _, err := other.StartChatTurn(ctx, theirs.ID, "Hi", "chat.turn"); err != nil {
+		t.Errorf("another user's StartChatTurn = %v", err)
+	}
+	// A foreign conversation is not found, and queues nothing.
+	if _, _, err := other.StartChatTurn(ctx, first.ID, "Hi", "other.type"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("StartChatTurn on a foreign conversation = %v, want ErrNotFound", err)
+	}
+	if _, err := other.ActiveJobRun(ctx, "other.type", []byte(first.ID)); !errors.Is(err, ErrNotFound) {
+		t.Errorf("foreign StartChatTurn queued a job: %v", err)
+	}
+}
+
+func TestChatAliases(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	lib, _ := mustLibraryItems(t, tn, "conn-a", "Alpha")
+	c, _ := tn.CreateConversation(ctx, lib.ID, "")
+
+	if ids, err := tn.ChatAliases(ctx, c.ID); err != nil || len(ids) != 0 {
+		t.Fatalf("new ChatAliases = %v, %v", ids, err)
+	}
+	if err := tn.SaveChatAliases(ctx, c.ID, []string{"item-2", "item-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if ids, err := tn.ChatAliases(ctx, c.ID); err != nil || len(ids) != 2 || ids[0] != "item-2" || ids[1] != "item-1" {
+		t.Errorf("ChatAliases = %v, %v", ids, err)
+	}
+	_, other := mustUser(t, s, "plex-b", RoleMember)
+	if err := other.SaveChatAliases(ctx, c.ID, nil); !errors.Is(err, ErrNotFound) {
+		t.Errorf("foreign SaveChatAliases = %v, want ErrNotFound", err)
+	}
+	if _, err := other.ChatAliases(ctx, c.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("foreign ChatAliases = %v, want ErrNotFound", err)
+	}
+}

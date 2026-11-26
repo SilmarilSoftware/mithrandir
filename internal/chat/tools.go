@@ -66,6 +66,13 @@ type Session struct {
 	ItemTokens int
 	Limits     Limits
 	Aliases    *Aliases
+	// Owner is whether Plex reports the user as the server owner, who alone
+	// may draft collections.
+	Owner bool
+
+	// What the turn tools produced, for the agent loop to take.
+	drafts   []Draft
+	question string
 }
 
 // NewSession sets up the tools of a conversation on libraryID for a model

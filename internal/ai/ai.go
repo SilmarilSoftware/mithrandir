@@ -66,6 +66,11 @@ type Request struct {
 	// MaxToolTurns rounds (zero means DefaultMaxToolTurns).
 	Tools        []Tool
 	MaxToolTurns int
+	// ReturnToolCalls hands the model's tool calls back unrun, for a caller
+	// that runs its own tool loop: Response.Messages is then the one
+	// assistant message that asked for them, and Tools only tell the model
+	// what it may call.
+	ReturnToolCalls bool
 	// OnText, when set, receives the reply text as it streams. Models
 	// without streaming call it once with the whole reply.
 	OnText func(chunk string) error
