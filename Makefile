@@ -9,7 +9,7 @@ IMAGE ?= mithrandir:dev
 # Extra docker buildx flags, such as the layer cache CI passes.
 BUILDX_FLAGS ?=
 
-.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test contract-plex contract-providers gen gen-check migrate-check web web-deps web-check build image image-smoke image-multiarch e2e clean
+.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test contract-plex contract-providers eval-embeddings gen gen-check migrate-check web web-deps web-check build image image-smoke image-multiarch e2e clean
 
 ## dev: run the real setup locally with a live-reloading UI at http://localhost:5173; settings in .env, made on first run
 dev:
@@ -49,6 +49,12 @@ contract-plex:
 ## contract-providers: the model provider contract suites; recordings unless a provider key is set
 contract-providers:
 	go test -race -count=1 -run '^TestContract' -v ./internal/ai/
+
+## eval-embeddings: recall@10 of embedding models on a local Ollama (not in CI; pull the models first)
+OLLAMA_URL ?= http://localhost:11434
+EMBED_MODELS ?= qwen3-embedding:0.6b,embeddinggemma
+eval-embeddings:
+	go run ./internal/index/cmd/embedeval -ollama $(OLLAMA_URL) -models $(EMBED_MODELS) -v
 
 ## gen: regenerate generated code and tidy modules (tools pinned in go.mod)
 gen:

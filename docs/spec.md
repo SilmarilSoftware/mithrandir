@@ -402,7 +402,7 @@ None of these block approval; each is a task or a check early in the build.
 - **Railway's role.** Which part of the delivery setup runs on Railway (for example hosted demo-mode previews per pull request) is decided with the software factory plan. The product itself stays self-hosted.
 - **Verify Plex permissions** for collections and playlists, and the collection update/delete and playlist calls, against the official PMS docs and a test shared account.
 - **Confirm the Genkit plugins** handle tools, structured output and embeddings for the recommended models.
-- **Pick the default models** with the eval set: embeddings (`qwen3-embedding:0.6b` vs `embeddinggemma`) and a generation model per hardware tier.
+- **Pick the default models** with the eval set: embeddings (`qwen3-embedding:0.6b` vs `embeddinggemma`, `make eval-embeddings`; the rule and result are in ADR 0012, and `embeddinggemma` stays the suggested default until the run is recorded) and a generation model per hardware tier.
 - **Shared catalog per server.** Two users on the same Plex server each store and embed a full copy of the library, as in the POC. That keeps tenancy simple and is fine at homelab scale; sharing one catalog per server is a later optimization.
 - **PMS change notifications** as a supplement to scheduled sync, if the official docs support it.
 

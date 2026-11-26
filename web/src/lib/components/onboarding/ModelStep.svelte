@@ -2,7 +2,7 @@
 	import { resolve } from '$app/paths';
 	import ProviderForm from '../models/ProviderForm.svelte';
 	import RolePicker from '../models/RolePicker.svelte';
-	import { typeLabel, type ModelSettings } from '../models/settings.svelte';
+	import { suggestedEmbedModel, typeLabel, type ModelSettings } from '../models/settings.svelte';
 	import Badge from '../ui/Badge.svelte';
 	import Button from '../ui/Button.svelte';
 	import Dialog from '../ui/Dialog.svelte';
@@ -46,7 +46,7 @@
 		<h4 class="text-sm font-medium">2. Pick a model for each job</h4>
 		<p class="text-sm text-muted-fg">
 			Chat talks with you, Categorize builds collection ideas in bulk, and Embed indexes your
-			library for search. Embed needs an embedding model, such as nomic-embed-text on Ollama.
+			library for search. Embed needs an embedding model; we suggest {suggestedEmbedModel} on Ollama.
 		</p>
 		{#each settings.roles as role (role.role)}
 			<RolePicker {settings} {role} />

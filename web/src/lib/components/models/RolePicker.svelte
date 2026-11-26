@@ -5,6 +5,7 @@
 	import {
 		canEmbed,
 		roleLabels,
+		suggestedEmbedModel,
 		typeLabel,
 		type ModelSettings,
 		type Role
@@ -60,7 +61,16 @@
 			</Field>
 		</div>
 		<div class="min-w-40 flex-1">
-			<ModelPicker {settings} {providerId} {embed} bind:value={model} onpick={save} />
+			<ModelPicker
+				{settings}
+				{providerId}
+				{embed}
+				hint={embed
+					? `Suggested: ${suggestedEmbedModel} (ollama pull ${suggestedEmbedModel}).`
+					: ''}
+				bind:value={model}
+				onpick={save}
+			/>
 		</div>
 	</div>
 	<p aria-live="polite" class="min-h-5 text-sm sm:pl-27">

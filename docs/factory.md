@@ -234,6 +234,20 @@ labelled `provider-contract`, or comments on the one already open. The
 nightly schedule is off until the homelab runner is registered, so start it
 from the Actions tab (Run workflow) in the meantime.
 
+### Embedding eval
+
+`make eval-embeddings` measures embedding models on the eval set in
+`testdata/evals/embeddings/` and prints recall@10 and timings per model
+(docs/adr/0012-default-embedding-model.md). It needs a real Ollama with the
+models already pulled, so it is a manual step, never part of CI:
+
+```sh
+ollama pull qwen3-embedding:0.6b && ollama pull embeddinggemma
+OLLAMA_URL=http://localhost:11434 make eval-embeddings
+```
+
+Set `EMBED_MODELS` to a comma-separated list to try other models.
+
 ### Railway
 
 `.railway/railway.ts` declares the Railway project in Railway's Infrastructure
