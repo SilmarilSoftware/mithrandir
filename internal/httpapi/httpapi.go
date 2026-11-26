@@ -24,6 +24,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/categorize"
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
+	"github.com/SilmarilSoftware/mithrandir/internal/index"
 	"github.com/SilmarilSoftware/mithrandir/internal/outputs"
 	"github.com/SilmarilSoftware/mithrandir/internal/version"
 )
@@ -62,6 +63,8 @@ type Deps struct {
 	Outputs *outputs.Service
 	// Categorize queues auto-categorization.
 	Categorize *categorize.Service
+	// Index reports each library's semantic index.
+	Index *index.Service
 	// AISettings stores model provider settings.
 	AISettings *ai.Settings
 	// DemoPlexAuth, in demo mode only, is the fake Plex sign-in page, served
@@ -189,6 +192,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	registerChat(g.signedIn, d)
 	registerApply(g.signedIn, d)
 	registerCategorize(g.signedIn, d)
+	registerIndex(g.signedIn, d)
 	registerAdmin(g.admin, d)
 	registerAdminAI(g.admin, d)
 	return r, g

@@ -330,3 +330,15 @@ func (t *Tenant) ActiveJobRun(ctx context.Context, jobType string, payload []byt
 	}
 	return jobRunFromRow(row), nil
 }
+
+// LatestJobRun returns this user's most recently queued job of jobType with
+// payload, whatever its status, or ErrNotFound if there is none.
+func (t *Tenant) LatestJobRun(ctx context.Context, jobType string, payload []byte) (JobRun, error) {
+	row, err := t.s.q.GetLatestTenantJobRun(ctx, db.GetLatestTenantJobRunParams{
+		UserID: nullString(t.userID), Type: jobType, Payload: nonNil(payload),
+	})
+	if err != nil {
+		return JobRun{}, notFound("latest job run", err)
+	}
+	return jobRunFromRow(row), nil
+}

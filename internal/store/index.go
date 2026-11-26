@@ -155,6 +155,18 @@ func (t *Tenant) ReadyEmbeddingIndex(ctx context.Context, libraryID string) (Emb
 	return embeddingIndexFromRow(row), nil
 }
 
+// BuildingEmbeddingIndex returns the library's index that a run is building,
+// or left half built when it failed, or ErrNotFound.
+func (t *Tenant) BuildingEmbeddingIndex(ctx context.Context, libraryID string) (EmbeddingIndex, error) {
+	row, err := t.s.q.GetEmbeddingIndexInState(ctx, db.GetEmbeddingIndexInStateParams{
+		LibraryID: libraryID, UserID: t.userID, State: EmbeddingIndexBuilding,
+	})
+	if err != nil {
+		return EmbeddingIndex{}, notFound("building embedding index", err)
+	}
+	return embeddingIndexFromRow(row), nil
+}
+
 func (t *Tenant) embeddingIndex(ctx context.Context, q *db.Queries, id string) (EmbeddingIndex, error) {
 	row, err := q.GetEmbeddingIndex(ctx, db.GetEmbeddingIndexParams{ID: id, UserID: t.userID})
 	if err != nil {

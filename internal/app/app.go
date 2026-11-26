@@ -284,6 +284,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		Catalog:      cat,
 		Outputs:      outs,
 		Categorize:   categorizer,
+		Index:        indexer,
 		AISettings:   aiSettings,
 		DemoPlexAuth: demoPlexAuth(demoFakes),
 	})

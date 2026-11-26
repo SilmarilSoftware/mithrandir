@@ -674,6 +674,67 @@
         ],
         "type": "object"
       },
+      "IndexStatusOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/IndexStatusOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "error": {
+            "description": "Why the last index job failed, when state is failed",
+            "type": "string"
+          },
+          "itemsEmbedded": {
+            "description": "Items with a current embedding: of the index being built while building or after a failed run, of the ready index otherwise",
+            "format": "int64",
+            "type": "integer"
+          },
+          "itemsTotal": {
+            "description": "Items in that index",
+            "format": "int64",
+            "type": "integer"
+          },
+          "job": {
+            "$ref": "#/components/schemas/Job",
+            "description": "The queued or running index job, absent when there is none"
+          },
+          "model": {
+            "description": "The picked embed model, absent when none is picked",
+            "type": "string"
+          },
+          "readyAt": {
+            "description": "When the ready index was published; a failed run leaves it in place",
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "description": "building while an index job is queued or running, failed when the last one failed, ready once an index is published, none otherwise",
+            "enum": [
+              "none",
+              "building",
+              "ready",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "unavailable": {
+            "description": "Why the library is not indexed, when no embed model is picked",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "itemsEmbedded",
+          "itemsTotal"
+        ],
+        "type": "object"
+      },
       "Invitation": {
         "additionalProperties": false,
         "properties": {
@@ -4643,6 +4704,88 @@
         "summary": "Start a conversation about a library",
         "tags": [
           "chat"
+        ]
+      }
+    },
+    "/api/v1/libraries/{id}/index": {
+      "get": {
+        "operationId": "getLibraryIndex",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndexStatusOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "The state of a library's semantic index",
+        "tags": [
+          "libraries"
         ]
       }
     },
