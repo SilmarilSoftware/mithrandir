@@ -5,6 +5,7 @@
 	import {
 		capabilitySummary,
 		isEmbedding,
+		suggestedEmbedModel,
 		type ModelList,
 		type ModelSettings
 	} from './settings.svelte';
@@ -70,6 +71,8 @@
 							: hint
 	);
 
+	const name = (m: string) => (embed && m === suggestedEmbedModel ? `${m} (suggested)` : m);
+
 	function choose(v: string) {
 		if (v === other) {
 			typing = true;
@@ -88,10 +91,10 @@
 			{#each groups as g (g.label)}
 				{#if groups.length > 1}
 					<optgroup label={g.label}>
-						{#each g.models as m (m)}<option value={m}>{m}</option>{/each}
+						{#each g.models as m (m)}<option value={m}>{name(m)}</option>{/each}
 					</optgroup>
 				{:else}
-					{#each g.models as m (m)}<option value={m}>{m}</option>{/each}
+					{#each g.models as m (m)}<option value={m}>{name(m)}</option>{/each}
 				{/if}
 			{/each}
 			<option value={other}>Type another name…</option>
@@ -101,7 +104,7 @@
 			bind:value
 			required
 			disabled={!providerId}
-			placeholder={embed ? 'nomic-embed-text' : ''}
+			placeholder={embed ? suggestedEmbedModel : ''}
 			onchange={() => value && onpick?.(value)}
 		/>
 	{/if}

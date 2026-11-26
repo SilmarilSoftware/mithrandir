@@ -55,6 +55,10 @@ export function presetFor(p: Pick<Provider, 'type' | 'baseUrl'>, presets: Preset
 // text-embedding-3-small, all-minilm, bge-m3). Only used to sort the list.
 export const isEmbedding = (model: string) => /embed|minilm|(^|[/:-])bge|(^|[/-])e5-/i.test(model);
 
+// The embedding model to suggest for Embed, picked with the eval set
+// (docs/adr/0012-default-embedding-model.md).
+export const suggestedEmbedModel = 'embeddinggemma';
+
 // Whether a provider type can serve the Embed role. Anthropic has no
 // embedding models (the server refuses the pick too).
 export const canEmbed = (t: ProviderType) => t !== 'anthropic';

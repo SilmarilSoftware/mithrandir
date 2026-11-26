@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"math"
 	"slices"
 	"strings"
 
@@ -107,7 +106,7 @@ func searchLibrary(ctx context.Context, s *Session, in SearchInput) (any, error)
 	hits := make([]hit, 0, len(embs))
 	for _, e := range embs {
 		if len(e.Vector) == len(q) {
-			hits = append(hits, hit{e.ItemID, cosine(q, e.Vector)})
+			hits = append(hits, hit{e.ItemID, index.Cosine(q, e.Vector)})
 		}
 	}
 	slices.SortFunc(hits, func(a, b hit) int { return cmp.Or(cmp.Compare(b.score, a.score), cmp.Compare(a.id, b.id)) })
@@ -133,20 +132,4 @@ func searchLibrary(ctx context.Context, s *Session, in SearchInput) (any, error)
 		return nil, err
 	}
 	return SearchResult{Cards: strings.Join(lines, "\n")}, nil
-}
-
-// cosine is the cosine similarity of two vectors of one length, or 0 when
-// either is all zeros.
-func cosine(a, b []float32) float64 {
-	var dot, na, nb float64
-	for i := range a {
-		x, y := float64(a[i]), float64(b[i])
-		dot += x * y
-		na += x * x
-		nb += y * y
-	}
-	if na == 0 || nb == 0 {
-		return 0
-	}
-	return dot / math.Sqrt(na*nb)
 }

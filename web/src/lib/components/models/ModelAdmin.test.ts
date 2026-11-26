@@ -349,4 +349,24 @@ describe('ModelAdmin', () => {
 			form.getByText('Anthropic has no embedding models. Pick Ollama or OpenAI for Embed.')
 		).toBeInTheDocument();
 	});
+
+	it('suggests the default embedding model for Embed', async () => {
+		stubApi({
+			...listing,
+			'GET /api/v1/admin/model-providers/p1/models': {
+				status: 200,
+				body: { listable: true, models: ['llama3', 'embeddinggemma', 'nomic-embed-text'] }
+			}
+		});
+		renderPage();
+
+		const form = within(screen.getByRole('form', { name: 'Embed role' }));
+		const model = await form.findByRole('combobox', { name: 'Model' });
+		expect(
+			within(model).getByRole('option', { name: 'embeddinggemma (suggested)' })
+		).toBeInTheDocument();
+		expect(
+			form.getByText('Suggested: embeddinggemma (ollama pull embeddinggemma).')
+		).toBeInTheDocument();
+	});
 });
