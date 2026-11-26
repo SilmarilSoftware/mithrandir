@@ -11,6 +11,7 @@ const movies = {
 	serverName: 'Basement',
 	title: 'Movies',
 	mediaType: 'movie',
+	enabled: true,
 	itemCount: 20,
 	syncedAt: '2026-11-23T18:00:00Z',
 	syncState: 'syncing' as const

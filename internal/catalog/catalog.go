@@ -2,8 +2,9 @@
 // servers into the store. A sync is a background job: it pages each movie
 // section with GUIDs, cast and crew, studio, labels and summary in the page,
 // records the section's existing collections, and soft-deletes items it no
-// longer sees. A movie section the server no longer lists marks its library
-// gone, which hides it but keeps its items and proposals.
+// longer sees. It reads only enabled libraries. A movie section the server
+// no longer lists marks its library gone, which hides it but keeps its items
+// and proposals.
 package catalog
 
 import (
@@ -88,16 +89,54 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 	if err != nil {
 		return err
 	}
-	p := &progress{j: j}
+	// Every movie section is recorded before any is read, so a sync that
+	// fails part way still records the whole server. The libraries a
+	// server's first sync finds start enabled; one that appears in a later
+	// sync waits for an admin to turn it on.
+	known, err := tn.ConnectionHasLibraries(ctx, conn.ID)
+	if err != nil {
+		return err
+	}
+	var libs []store.Library
 	var seen []string
 	for _, sec := range sections {
 		if sec.Type != mediaMovie {
 			continue
 		}
-		if err := s.syncSection(ctx, tn, pms, conn.ID, sec, j.ID, p); err != nil {
-			return fmt.Errorf("sync section %s: %w", sec.Key, err)
+		lib, err := tn.SaveLibrary(ctx, conn.ID, sec.Key, sec.Title, mediaMovie, !known)
+		if err != nil {
+			return err
 		}
+		libs = append(libs, lib)
 		seen = append(seen, sec.Key)
+	}
+	all := libs
+	p := &progress{j: j}
+	read := map[string]bool{}
+	for len(libs) > 0 {
+		for _, lib := range libs {
+			if !lib.Enabled || read[lib.ID] {
+				continue // An off library keeps what an earlier sync read, and its synced time.
+			}
+			if err := s.syncLibrary(ctx, tn, pms, lib, j.ID, p); err != nil {
+				return fmt.Errorf("sync section %s: %w", lib.SectionKey, err)
+			}
+			read[lib.ID] = true
+		}
+		// An admin may have turned a library on while this sync ran, when
+		// starting another sync returned this one: read it too.
+		if libs, err = s.turnedOn(ctx, tn, conn.ID, read); err != nil {
+			return err
+		}
+	}
+	// A library that stayed off was seen but not read, so no finished
+	// library sync brought it back if it was gone.
+	for _, lib := range all {
+		if !read[lib.ID] {
+			if err := tn.KeepLibrary(ctx, lib.ID); err != nil {
+				return err
+			}
+		}
 	}
 	// Only a sync that read every section marks the rest gone, so a failed
 	// one leaves the catalog as it was.
@@ -112,23 +151,35 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 	return nil
 }
 
+// turnedOn returns the connection's enabled libraries that are not in read.
+func (s *Service) turnedOn(ctx context.Context, tn *store.Tenant, connectionID string, read map[string]bool) ([]store.Library, error) {
+	all, err := tn.Libraries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []store.Library
+	for _, l := range all {
+		if l.ConnectionID == connectionID && l.Enabled && !read[l.ID] {
+			out = append(out, l)
+		}
+	}
+	return out, nil
+}
+
 type progress struct {
 	j           *jobs.Job
 	done, total int64
 }
 
-func (s *Service) syncSection(ctx context.Context, tn *store.Tenant, pms plex.PMS, connectionID string, sec plex.Section, syncID string, p *progress) error {
-	lib, err := tn.SaveLibrary(ctx, connectionID, sec.Key, sec.Title, mediaMovie)
-	if err != nil {
-		return err
-	}
+// syncLibrary reads one library's movies and collections.
+func (s *Service) syncLibrary(ctx context.Context, tn *store.Tenant, pms plex.PMS, lib store.Library, syncID string, p *progress) error {
 	size := s.PageSize
 	if size <= 0 {
 		size = DefaultPageSize
 	}
 	start, total := 0, 0
 	for {
-		page, err := pms.Movies(ctx, sec.Key, start, size)
+		page, err := pms.Movies(ctx, lib.SectionKey, start, size)
 		if err != nil {
 			return err
 		}
@@ -157,7 +208,7 @@ func (s *Service) syncSection(ctx context.Context, tn *store.Tenant, pms plex.PM
 		// soft-delete every movie the sync did not reach.
 		return fmt.Errorf("%w: read %d of %d movies", ErrShortRead, start, total)
 	}
-	cols, err := readCollections(ctx, pms, sec.Key)
+	cols, err := readCollections(ctx, pms, lib.SectionKey)
 	if err != nil {
 		return err
 	}

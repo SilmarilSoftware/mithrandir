@@ -20,6 +20,7 @@ type library struct {
 	ServerName   string     `json:"serverName"`
 	Title        string     `json:"title"`
 	MediaType    string     `json:"mediaType" example:"movie"`
+	Enabled      bool       `json:"enabled" doc:"Whether Mithrandir organises it; sync, indexing and auto-categorize skip a library that is off"`
 	ItemCount    int64      `json:"itemCount" doc:"Items the last sync saw"`
 	SyncedAt     *time.Time `json:"syncedAt" doc:"When a sync of this library last finished, or null"`
 	SyncState    string     `json:"syncState" enum:"never,synced,syncing" doc:"syncing while a sync of its server is queued or running"`
@@ -186,7 +187,7 @@ func listLibraries(ctx context.Context, tn *store.Tenant) (*librariesOutput, err
 	for _, l := range libs {
 		lib := library{
 			ID: l.ID, ConnectionID: l.ConnectionID, ServerName: names[l.ConnectionID], Title: l.Title,
-			MediaType: l.MediaType, ItemCount: l.ItemCount, SyncState: "never",
+			MediaType: l.MediaType, Enabled: l.Enabled, ItemCount: l.ItemCount, SyncState: "never",
 		}
 		if !l.SyncedAt.IsZero() {
 			lib.SyncedAt, lib.SyncState = &l.SyncedAt, "synced"

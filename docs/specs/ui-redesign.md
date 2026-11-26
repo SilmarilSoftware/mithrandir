@@ -155,11 +155,17 @@ Every page works at 390px wide.
 
 ## New behaviour behind the screens
 
-1. **Library selection.** A library has an enabled flag, off by default for
-   libraries found after this ships and on for libraries that already have
-   films (so existing installs keep working). Sync, indexing and
-   auto-categorize run only for enabled libraries. Admins turn libraries on
-   and off in setup and Settings › Libraries.
+1. **Library selection.** A library has an enabled flag, on for libraries
+   that already have films when this ships (so existing installs keep
+   working). Sync, indexing and auto-categorize run only for enabled
+   libraries: a sync still records a library that is off, so it can be
+   listed, but does not read its films, and a library turned off keeps what
+   it had. Admins turn their libraries on and off in setup and Settings ›
+   Libraries (`GET /api/v1/admin/libraries`, `PUT
+   /api/v1/admin/libraries/{id}`); turning one on queues a sync of its
+   server. Until setup has its library step, the libraries a server's first
+   sync finds start on, so a new install still syncs; a library a later sync
+   finds starts off. The setup step can make every new library start off.
 2. **Home summary.** One call returns, for the signed-in user, each library's
    status (enabled, film count, last sync, index progress, last categorize
    run, running jobs) and the count of staged proposals, so Home and the

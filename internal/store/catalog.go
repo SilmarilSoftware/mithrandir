@@ -13,8 +13,11 @@ import (
 // Library is one library section of a connected server, as this user sees it.
 // SyncedAt is zero until a sync of it has finished. Gone libraries, whose
 // section a later sync no longer saw, are left out of library lookups.
+// Enabled is whether Mithrandir organises it: sync, indexing and
+// auto-categorize skip a library that is not.
 type Library struct {
 	ID, ConnectionID, SectionKey, Title, MediaType string
+	Enabled                                        bool
 	SyncedAt, CreatedAt, UpdatedAt                 time.Time
 }
 
@@ -88,11 +91,12 @@ type PlexCollection struct {
 	CatalogCollection
 }
 
-// SaveLibrary records one section of the user's connection, or updates its
-// title and media type.
-func (t *Tenant) SaveLibrary(ctx context.Context, connectionID, sectionKey, title, mediaType string) (Library, error) {
+// SaveLibrary records one section of the user's connection, enabled or not
+// as enabledIfNew says, or updates the title and media type of a library it
+// already recorded, which keeps its enabled flag.
+func (t *Tenant) SaveLibrary(ctx context.Context, connectionID, sectionKey, title, mediaType string, enabledIfNew bool) (Library, error) {
 	n, err := t.s.q.UpsertLibrary(ctx, db.UpsertLibraryParams{
-		ID: t.s.newID(), SectionKey: sectionKey, Title: title, MediaType: mediaType,
+		ID: t.s.newID(), SectionKey: sectionKey, Title: title, MediaType: mediaType, Enabled: boolInt(enabledIfNew),
 		Now: t.s.nowMillis(), ConnectionID: connectionID, UserID: t.userID,
 	})
 	if err := rowsOrNotFound("save library", n, err); err != nil {
@@ -105,6 +109,35 @@ func (t *Tenant) SaveLibrary(ctx context.Context, connectionID, sectionKey, titl
 		return Library{}, notFound("library", err)
 	}
 	return libraryFromRow(row), nil
+}
+
+// ConnectionHasLibraries reports whether a sync of the user's connection has
+// recorded any library, gone or not. Another user's connection has none.
+func (t *Tenant) ConnectionHasLibraries(ctx context.Context, connectionID string) (bool, error) {
+	has, err := t.s.q.ConnectionHasLibraries(ctx, db.ConnectionHasLibrariesParams{ConnectionID: connectionID, UserID: t.userID})
+	if err != nil {
+		return false, fmt.Errorf("connection has libraries: %w", err)
+	}
+	return has, nil
+}
+
+// SetLibraryEnabled turns one of the admin's own libraries on or off. A
+// foreign, unknown or gone library is ErrNotFound.
+func (a *Admin) SetLibraryEnabled(ctx context.Context, libraryID string, enabled bool) error {
+	n, err := a.t.s.q.AdminSetLibraryEnabled(ctx, db.AdminSetLibraryEnabledParams{
+		Enabled: boolInt(enabled), Now: a.t.s.nowMillis(), ID: libraryID, AdminID: a.t.userID,
+	})
+	return rowsOrNotFound("set library enabled", n, err)
+}
+
+// KeepLibrary clears the gone mark of one of the user's libraries, for a
+// finished sync that saw its section but did not read it because it is off.
+func (t *Tenant) KeepLibrary(ctx context.Context, libraryID string) error {
+	_, err := t.s.q.ClearLibraryGone(ctx, db.ClearLibraryGoneParams{Now: t.s.nowMillis(), LibraryID: libraryID, UserID: t.userID})
+	if err != nil {
+		return fmt.Errorf("keep library: %w", err)
+	}
+	return nil
 }
 
 // Libraries lists the user's libraries that are not gone, by title.
@@ -313,7 +346,7 @@ func (t *Tenant) PlexCollections(ctx context.Context, libraryID string) ([]PlexC
 func libraryFromRow(r db.Library) Library {
 	l := Library{
 		ID: r.ID, ConnectionID: r.ConnectionID, SectionKey: r.SectionKey, Title: r.Title, MediaType: r.MediaType,
-		CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
+		Enabled: r.Enabled != 0, CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
 	}
 	if r.SyncedAt.Valid {
 		l.SyncedAt = fromMillis(r.SyncedAt.Int64)

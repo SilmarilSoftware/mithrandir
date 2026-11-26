@@ -50,8 +50,8 @@ func Enabled(ctx context.Context, st *store.Store) (bool, error) {
 	return err == nil, err
 }
 
-// AfterSync queues an index of each synced library of a connection that
-// just synced, when an embed model is picked. Otherwise it does nothing.
+// AfterSync queues an index of each synced, enabled library of a connection
+// that just synced, when an embed model is picked. Otherwise it does nothing.
 func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID string) error {
 	on, err := Enabled(ctx, s.Store)
 	if err != nil || !on {
@@ -62,7 +62,7 @@ func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID 
 		return err
 	}
 	for _, l := range libs {
-		if l.ConnectionID != connectionID || l.SyncedAt.IsZero() {
+		if l.ConnectionID != connectionID || l.SyncedAt.IsZero() || !l.Enabled {
 			continue
 		}
 		if _, _, err := s.Start(ctx, tn, l.ID); err != nil {
@@ -96,8 +96,12 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 		return permanentIfNotFound("index owner", err)
 	}
 	libraryID := string(j.Payload)
-	if _, err := tn.Library(ctx, libraryID); err != nil {
+	lib, err := tn.Library(ctx, libraryID)
+	if err != nil {
 		return permanentIfNotFound("index library", err)
+	}
+	if !lib.Enabled {
+		return nil // The library was turned off since the job was queued.
 	}
 	model, err := s.Embedder(ctx)
 	if errors.Is(err, store.ErrNotFound) {

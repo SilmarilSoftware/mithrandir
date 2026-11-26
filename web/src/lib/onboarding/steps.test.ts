@@ -7,6 +7,7 @@ const library = (syncedAt: string | null) => ({
 	serverName: 'Basement',
 	title: 'Movies',
 	mediaType: 'movie',
+	enabled: true,
 	itemCount: 20,
 	syncedAt,
 	syncState: syncedAt ? ('synced' as const) : ('never' as const)

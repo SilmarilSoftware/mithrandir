@@ -37,7 +37,7 @@ func (t *Tenant) LibrarySummaries(ctx context.Context) ([]LibrarySummary, error)
 	for _, r := range rows {
 		out = append(out, LibrarySummary{ItemCount: r.ItemCount, Library: libraryFromRow(db.Library{
 			ID: r.ID, UserID: r.UserID, ConnectionID: r.ConnectionID, SectionKey: r.SectionKey, Title: r.Title,
-			MediaType: r.MediaType, SyncedAt: r.SyncedAt, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+			MediaType: r.MediaType, Enabled: r.Enabled, SyncedAt: r.SyncedAt, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 		})})
 	}
 	return out, nil

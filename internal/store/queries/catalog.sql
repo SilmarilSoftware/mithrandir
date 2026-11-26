@@ -2,8 +2,9 @@
 -- child rows reach their parent through the composite (id, user_id) keys.
 
 -- name: UpsertLibrary :execrows
-INSERT INTO libraries (id, user_id, connection_id, section_key, title, media_type, created_at, updated_at)
-SELECT @id, c.user_id, c.id, @section_key, @title, @media_type, @now, @now
+-- @enabled applies to a new library only; an existing one keeps its flag.
+INSERT INTO libraries (id, user_id, connection_id, section_key, title, media_type, enabled, created_at, updated_at)
+SELECT @id, c.user_id, c.id, @section_key, @title, @media_type, @enabled, @now, @now
 FROM plex_connections c
 JOIN tenant_users t ON t.id = c.user_id
 WHERE c.id = @connection_id AND c.user_id = @user_id
@@ -26,6 +27,22 @@ JOIN tenant_users t ON t.id = l.user_id
 WHERE l.user_id = @user_id AND l.gone_at IS NULL
 ORDER BY l.title, l.id;
 
+-- name: ConnectionHasLibraries :one
+-- Whether any sync of the connection has recorded a library, gone or not.
+SELECT EXISTS (
+    SELECT 1 FROM libraries l
+    JOIN tenant_users t ON t.id = l.user_id
+    WHERE l.connection_id = @connection_id AND l.user_id = @user_id
+) AS has_libraries;
+
+-- name: AdminSetLibraryEnabled :execrows
+-- Turns one of the acting admin's own libraries on or off. A gone library,
+-- another user's library, or a user who is not an active admin changes
+-- nothing.
+UPDATE libraries SET enabled = @enabled, updated_at = @now
+WHERE libraries.id = @id AND libraries.user_id = @admin_id AND libraries.gone_at IS NULL
+    AND EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = @admin_id AND a.role = 'admin');
+
 -- name: ListConnectionSectionKeys :many
 -- The section keys of a connection's libraries that are not gone yet.
 SELECT l.section_key
@@ -38,6 +55,13 @@ ORDER BY l.section_key;
 UPDATE libraries SET gone_at = @now, updated_at = @now
 WHERE libraries.connection_id = @connection_id AND libraries.section_key = @section_key
     AND libraries.user_id = @user_id AND libraries.gone_at IS NULL
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = libraries.user_id);
+
+-- name: ClearLibraryGone :execrows
+-- A finished sync that saw the section of a library that is off clears its
+-- gone mark, since there is nothing to read.
+UPDATE libraries SET gone_at = NULL, updated_at = @now
+WHERE libraries.id = @library_id AND libraries.user_id = @user_id AND libraries.gone_at IS NOT NULL
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = libraries.user_id);
 
 -- name: MarkLibrarySynced :execrows

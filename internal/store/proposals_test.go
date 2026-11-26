@@ -14,7 +14,7 @@ func mustLibraryItems(t *testing.T, tn *Tenant, connID string, titles ...string)
 	t.Helper()
 	ctx := context.Background()
 	conn := mustConnection(t, tn, connID)
-	lib, err := tn.SaveLibrary(ctx, conn.ID, "1", "Movies", "movie")
+	lib, err := tn.SaveLibrary(ctx, conn.ID, "1", "Movies", "movie", true)
 	if err != nil {
 		t.Fatal(err)
 	}

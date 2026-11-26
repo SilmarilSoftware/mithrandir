@@ -192,6 +192,7 @@ type Library struct {
 	CreatedAt    int64
 	UpdatedAt    int64
 	GoneAt       sql.NullInt64
+	Enabled      int64
 }
 
 type LibraryEmbeddingIndex struct {
