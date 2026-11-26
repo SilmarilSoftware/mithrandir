@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -185,21 +186,26 @@ func listLibraries(ctx context.Context, tn *store.Tenant) (*librariesOutput, err
 	}
 	out.Body.Libraries = make([]library, 0, len(libs))
 	for _, l := range libs {
-		lib := library{
-			ID: l.ID, ConnectionID: l.ConnectionID, ServerName: names[l.ConnectionID], Title: l.Title,
-			MediaType: l.MediaType, Enabled: l.Enabled, ItemCount: l.ItemCount, SyncState: "never",
-		}
-		if !l.SyncedAt.IsZero() {
-			lib.SyncedAt, lib.SyncState = &l.SyncedAt, "synced"
-		}
-		for _, s := range out.Body.Syncs {
-			if s.ConnectionID == l.ConnectionID {
-				lib.SyncState = "syncing"
-			}
-		}
-		out.Body.Libraries = append(out.Body.Libraries, lib)
+		syncing := slices.ContainsFunc(out.Body.Syncs, func(s activeSync) bool { return s.ConnectionID == l.ConnectionID })
+		out.Body.Libraries = append(out.Body.Libraries, toLibrary(l, names[l.ConnectionID], syncing))
 	}
 	return out, nil
+}
+
+// toLibrary is a library for the browser; syncing is whether a sync of its
+// server is queued or running.
+func toLibrary(l store.LibrarySummary, serverName string, syncing bool) library {
+	lib := library{
+		ID: l.ID, ConnectionID: l.ConnectionID, ServerName: serverName, Title: l.Title,
+		MediaType: l.MediaType, Enabled: l.Enabled, ItemCount: l.ItemCount, SyncState: "never",
+	}
+	if !l.SyncedAt.IsZero() {
+		lib.SyncedAt, lib.SyncState = &l.SyncedAt, "synced"
+	}
+	if syncing {
+		lib.SyncState = "syncing"
+	}
+	return lib
 }
 
 // libraryAccess returns the principal and the library's server connection
