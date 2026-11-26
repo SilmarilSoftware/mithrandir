@@ -312,6 +312,7 @@ The POC's 33 routes carry over by area (session and Plex sign-in, Plex servers a
 - Managed outputs: list, detail, update, re-sync, delete, adopt.
 - Admin model providers: list, create, update, delete, test, models per role, usage.
 - Stage a chat draft as a proposal.
+- Chat conversations: `POST` and `GET /api/v1/libraries/{id}/conversations` (start one, optionally titled; list a page, most recently updated first), `GET /api/v1/conversations/{id}` with its messages (role, text, native tool calls and results, token usage) and drafts, and `DELETE /api/v1/conversations/{id}`, which removes its messages and drafts but not proposals staged from them. Each needs a fresh entitlement for the library; anything else is 404.
 
 Access tiers stay as in the POC: public, signed in, signed in with a fresh entitlement for the library, owner only for collection writes, and admin.
 
