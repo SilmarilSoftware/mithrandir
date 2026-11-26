@@ -92,6 +92,82 @@ func (q *Queries) DeleteUnseenCollections(ctx context.Context, arg DeleteUnseenC
 	return result.RowsAffected()
 }
 
+const filterLiveLibraryItemIDs = `-- name: FilterLiveLibraryItemIDs :many
+SELECT i.id
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE i.library_id = ?1 AND i.user_id = ?2 AND i.deleted_at IS NULL
+    AND (CAST(?3 AS INTEGER) = 0 OR i.year = ?3)
+    AND (CAST(?4 AS INTEGER) = 0 OR i.year >= ?4)
+    AND (CAST(?5 AS INTEGER) = 0 OR i.year <= ?5)
+    AND (CAST(?6 AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
+        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'actor' AND lower(f.value) = lower(?6)))
+    AND (CAST(?7 AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
+        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'director' AND lower(f.value) = lower(?7)))
+    AND (CAST(?8 AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
+        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'genre' AND lower(f.value) = lower(?8)))
+    AND (CAST(?9 AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
+        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'studio' AND lower(f.value) = lower(?9)))
+    AND (CAST(?10 AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
+        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'label' AND lower(f.value) = lower(?10)))
+    AND (CAST(?11 AS TEXT) = '' OR EXISTS (SELECT 1 FROM plex_collection_items m
+        JOIN plex_collections c ON c.id = m.collection_id AND c.user_id = m.user_id
+        WHERE m.item_id = i.id AND m.user_id = i.user_id AND lower(c.title) = lower(?11)))
+ORDER BY i.year, i.title, i.id
+`
+
+type FilterLiveLibraryItemIDsParams struct {
+	LibraryID  string
+	UserID     string
+	Year       int64
+	YearFrom   int64
+	YearTo     int64
+	Actor      string
+	Director   string
+	Genre      string
+	Studio     string
+	Label      string
+	Collection string
+}
+
+// The IDs of a library's live items that match every filter that is set,
+// by year, then title. A text filter matches a facet value or a Plex
+// collection title exactly, ignoring ASCII case; a zero year bound is unset.
+func (q *Queries) FilterLiveLibraryItemIDs(ctx context.Context, arg FilterLiveLibraryItemIDsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, filterLiveLibraryItemIDs,
+		arg.LibraryID,
+		arg.UserID,
+		arg.Year,
+		arg.YearFrom,
+		arg.YearTo,
+		arg.Actor,
+		arg.Director,
+		arg.Genre,
+		arg.Studio,
+		arg.Label,
+		arg.Collection,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getLibrary = `-- name: GetLibrary :one
 SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at
 FROM libraries l

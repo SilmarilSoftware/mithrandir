@@ -155,6 +155,13 @@ func NewTool[In any](name, description string, fn func(ctx context.Context, in I
 	}
 }
 
+// NewRawTool defines a tool that reads its input as raw JSON, for a caller
+// that decodes and checks the input itself. input is a zero value of the
+// input type; the input schema is generated from it.
+func NewRawTool(name, description string, input any, fn func(ctx context.Context, input json.RawMessage) (any, error)) Tool {
+	return Tool{Name: name, Description: description, input: input, run: fn}
+}
+
 // call runs the tool and never fails: an error, including a panic or bad
 // input, becomes an {"error": ...} result for the model to read.
 func (t Tool) call(ctx context.Context, raw json.RawMessage) (out any) {

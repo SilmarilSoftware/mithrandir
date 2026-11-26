@@ -76,18 +76,11 @@ func (t *Tenant) SearchItems(ctx context.Context, libraryID, query string, offse
 // Item returns one live item of a library with its GUIDs, facets and Plex
 // collections, or ErrNotFound.
 func (t *Tenant) Item(ctx context.Context, libraryID, id string) (ItemDetail, error) {
-	row, err := t.s.q.GetLiveLibraryItem(ctx, db.GetLiveLibraryItemParams{ID: id, LibraryID: libraryID, UserID: t.userID})
+	it, err := t.liveItem(ctx, libraryID, id)
 	if err != nil {
-		return ItemDetail{}, notFound("library item", err)
+		return ItemDetail{}, err
 	}
-	d := ItemDetail{LibraryItem: itemFromRow(row)}
-	facets, err := t.s.q.ListItemFacets(ctx, db.ListItemFacetsParams{ItemID: id, UserID: t.userID})
-	if err != nil {
-		return ItemDetail{}, fmt.Errorf("list item facets: %w", err)
-	}
-	for _, f := range facets {
-		d.addFacet(f.Kind, f.Value)
-	}
+	d := ItemDetail{LibraryItem: it}
 	if d.GUIDs, err = t.s.q.ListItemGUIDs(ctx, db.ListItemGUIDsParams{ItemID: id, UserID: t.userID}); err != nil {
 		return ItemDetail{}, fmt.Errorf("list item guids: %w", err)
 	}
@@ -95,6 +88,58 @@ func (t *Tenant) Item(ctx context.Context, libraryID, id string) (ItemDetail, er
 		return ItemDetail{}, fmt.Errorf("list item collections: %w", err)
 	}
 	return d, nil
+}
+
+// ItemFilter narrows a library's live items. A text filter matches a facet
+// value, or for Collection a Plex collection title, exactly, ignoring ASCII
+// case. Unset fields (empty or zero) do not filter. Year is one year;
+// YearFrom and YearTo bound a range, inclusive.
+type ItemFilter struct {
+	Actor, Director, Genre, Collection, Label, Studio string
+	Year, YearFrom, YearTo                            int
+}
+
+// FilterItems returns a page of a library's live items that match every set
+// filter, ordered by year, then title, with their facets, and how many
+// match in all. A foreign library has no items.
+func (t *Tenant) FilterItems(ctx context.Context, libraryID string, f ItemFilter, offset, limit int) (ItemPage, error) {
+	ids, err := t.s.q.FilterLiveLibraryItemIDs(ctx, db.FilterLiveLibraryItemIDsParams{
+		LibraryID: libraryID, UserID: t.userID, Year: int64(f.Year), YearFrom: int64(f.YearFrom), YearTo: int64(f.YearTo),
+		Actor: f.Actor, Director: f.Director, Genre: f.Genre, Studio: f.Studio, Label: f.Label, Collection: f.Collection,
+	})
+	if err != nil {
+		return ItemPage{}, fmt.Errorf("filter library items: %w", err)
+	}
+	page := ItemPage{Total: int64(len(ids))}
+	offset = min(max(0, offset), len(ids))
+	ids = ids[offset:min(len(ids), offset+max(0, limit))]
+	page.Items = make([]LibraryItem, 0, len(ids))
+	for _, id := range ids {
+		it, err := t.liveItem(ctx, libraryID, id)
+		if err != nil {
+			return ItemPage{}, err
+		}
+		page.Items = append(page.Items, it)
+	}
+	return page, nil
+}
+
+// liveItem returns one live item of a library with its facets, or
+// ErrNotFound.
+func (t *Tenant) liveItem(ctx context.Context, libraryID, id string) (LibraryItem, error) {
+	row, err := t.s.q.GetLiveLibraryItem(ctx, db.GetLiveLibraryItemParams{ID: id, LibraryID: libraryID, UserID: t.userID})
+	if err != nil {
+		return LibraryItem{}, notFound("library item", err)
+	}
+	it := itemFromRow(row)
+	facets, err := t.s.q.ListItemFacets(ctx, db.ListItemFacetsParams{ItemID: id, UserID: t.userID})
+	if err != nil {
+		return LibraryItem{}, fmt.Errorf("list item facets: %w", err)
+	}
+	for _, f := range facets {
+		it.addFacet(f.Kind, f.Value)
+	}
+	return it, nil
 }
 
 func itemFromRow(r db.LibraryItem) LibraryItem {
