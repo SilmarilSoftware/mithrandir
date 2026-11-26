@@ -5,10 +5,25 @@
 	// overlapping, then a count of the rest.
 	type Film = { id: string; title: string };
 
-	let { items, max = 4 }: { items: Film[]; max?: number } = $props();
+	let {
+		items,
+		max = 4,
+		total,
+		size = 'md'
+	}: {
+		items: Film[];
+		max?: number;
+		/** How many films the group has, when items holds only its first few. */
+		total?: number;
+		/** sm for a list row, md for a card. */
+		size?: 'sm' | 'md';
+	} = $props();
+	const width = $derived(
+		size === 'sm' ? 'w-8 not-first:-ml-5' : 'w-12 not-first:-ml-5 sm:w-14 sm:not-first:-ml-6'
+	);
 
 	const shown = $derived(items.slice(0, max));
-	const rest = $derived(items.length - shown.length);
+	const rest = $derived(Math.max(0, (total ?? items.length) - shown.length));
 
 	const label = $derived.by(() => {
 		if (items.length === 0) return 'No films';
@@ -25,14 +40,19 @@
 <div role="img" aria-label={label} class="flex items-end py-1 pl-1">
 	{#each shown as film, i (film.id)}
 		<div
-			class="w-12 shrink-0 rounded-md shadow-lg ring-2 ring-surface not-first:-ml-5 sm:w-14 sm:not-first:-ml-6"
+			class={['shrink-0 rounded-md shadow-lg ring-2 ring-surface', width]}
 			style:transform={`rotate(${tilt(i)}deg)`}
 			style:z-index={shown.length - i}
 		>
-			<Poster itemId={film.id} title={film.title} sizes="3.5rem" />
+			<Poster itemId={film.id} title={film.title} sizes={size === 'sm' ? '2rem' : '3.5rem'} />
 		</div>
 	{:else}
-		<div class="aspect-[2/3] w-12 rounded-md border border-dashed border-border sm:w-14"></div>
+		<div
+			class={[
+				'aspect-[2/3] rounded-md border border-dashed border-border',
+				size === 'sm' ? 'w-8' : 'w-12 sm:w-14'
+			]}
+		></div>
 	{/each}
 	{#if rest > 0}
 		<span

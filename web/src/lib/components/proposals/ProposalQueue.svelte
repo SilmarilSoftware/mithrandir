@@ -1,23 +1,38 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { subscribeJobs, type Job } from '$lib/events';
-	import { ReviewQueue } from '$lib/proposals/queue.svelte';
-	import type { ProposalState } from '$lib/proposals/states';
-	import EmptyState from '../shell/EmptyState.svelte';
+	import type { ReviewQueue } from '$lib/proposals/queue.svelte';
+	import {
+		reviewTabs,
+		sourceLabel,
+		stateLabel,
+		type ProposalState,
+		type ReviewTab
+	} from '$lib/proposals/states';
+	import PosterStack from '../poster/PosterStack.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import LoadingState from '../shell/LoadingState.svelte';
-	import List from '../ui/List.svelte';
-	import ListItem from '../ui/ListItem.svelte';
 	import StateBadge from './StateBadge.svelte';
-	import StateFilter from './StateFilter.svelte';
 
-	let { libraryId, initial = 'staged' }: { libraryId: string; initial?: ProposalState } = $props();
+	// The Review page's left pane: one library's proposals under three tabs,
+	// each row a link that opens the proposal on the right.
+	let {
+		queue,
+		currentId = '',
+		tab = $bindable('waiting')
+	}: { queue: ReviewQueue; currentId?: string; tab?: ReviewTab } = $props();
 
-	// svelte-ignore state_referenced_locally
-	const queue = new ReviewQueue(libraryId);
-	// svelte-ignore state_referenced_locally
-	let selected = $state(initial);
-	const shown = $derived(queue.inState(selected));
+	const shown = $derived(queue.inTab(tab));
+	// Rows say their state only where the tab does not: approved among the
+	// waiting ones, and an apply still running or unconfirmed.
+	const badged = (s: ProposalState) => s !== 'staged' && s !== 'applied' && s !== 'rejected';
+	const films = (n: number) => (n === 1 ? '1 film' : `${n} films`);
+	const empty: Record<ReviewTab, string> = {
+		waiting:
+			'Nothing is waiting. New proposals appear here after auto-categorize runs or when you send a chat draft to review.',
+		in_plex: 'Nothing has been added to Plex yet.',
+		rejected: 'Nothing has been rejected.'
+	};
 
 	// A categorize run that finishes stages new proposals. A reconnect reloads
 	// too, since the stream holds no history of what it missed.
@@ -36,36 +51,56 @@
 	});
 </script>
 
-{#if queue.loading}
-	<LoadingState label="Loading proposals…" />
-{:else if queue.failure}
-	<ErrorState message={queue.failure} onretry={() => void queue.load()} />
-{:else}
-	<div class="flex flex-col gap-4">
-		<StateFilter counts={queue.counts} bind:selected />
-		{#if shown.length === 0}
-			<EmptyState title="Nothing here">
-				{selected === 'staged'
-					? 'New proposals appear here after a categorization run.'
-					: 'No proposals are in this state.'}
-			</EmptyState>
-		{:else}
-			<List label="Proposals">
-				{#each shown as p (p.id)}
-					<ListItem label={p.title}>
-						<a href={resolve(`/review/${p.id}`)} class="truncate font-medium hover:underline">
-							{p.title}
-						</a>
-						<span class="text-sm text-muted-fg">
-							{p.itemCount} items · {p.type} · {p.target}
-						</span>
-						{#if p.explanation}
-							<span class="line-clamp-2 text-sm text-muted-fg">{p.explanation}</span>
-						{/if}
-						{#snippet actions()}<StateBadge state={p.state} />{/snippet}
-					</ListItem>
-				{/each}
-			</List>
-		{/if}
+<div class="flex flex-col gap-4">
+	<div role="group" aria-label="Show" class="flex flex-wrap gap-1.5">
+		{#each reviewTabs as t (t.id)}
+			<button
+				type="button"
+				aria-pressed={tab === t.id}
+				class="rounded-full border px-3 py-1 text-sm text-muted-fg hover:text-fg aria-pressed:border-fg aria-pressed:bg-fg aria-pressed:font-semibold aria-pressed:text-bg"
+				onclick={() => (tab = t.id)}
+			>
+				{t.label} <span class="tabular-nums">{queue.counts[t.id]}</span>
+			</button>
+		{/each}
 	</div>
-{/if}
+
+	{#if queue.loading}
+		<LoadingState label="Loading proposals…" />
+	{:else if queue.failure}
+		<ErrorState message={queue.failure} onretry={() => void queue.load()} />
+	{:else if shown.length === 0}
+		<p class="px-1 text-sm text-muted-fg">{empty[tab]}</p>
+	{:else}
+		<ul aria-label="Proposals" class="flex flex-col gap-1">
+			{#each shown as p (p.id)}
+				<li aria-label={p.title}>
+					<a
+						href={resolve(`/review/${p.id}`)}
+						aria-current={p.id === currentId ? 'page' : undefined}
+						aria-label={p.title}
+						aria-describedby={`row-${p.id}`}
+						class="flex items-center gap-3 rounded-md p-2.5 hover:bg-raised/60 aria-[current=page]:bg-raised"
+					>
+						<span aria-hidden="true" class="flex w-16 shrink-0">
+							<PosterStack items={p.posters ?? []} total={p.itemCount} max={3} size="sm" />
+						</span>
+						<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+							<span class="truncate text-sm font-medium">{p.title}</span>
+							<span id={`row-${p.id}`} class="text-xs text-muted-fg">
+								{sourceLabel[p.source]} · {films(p.itemCount)}{#if badged(p.state)}<span
+										class="sr-only"
+									>
+										, {stateLabel[p.state]}
+									</span>{/if}
+							</span>
+						</span>
+						{#if badged(p.state)}
+							<span aria-hidden="true"><StateBadge state={p.state} /></span>
+						{/if}
+					</a>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+</div>

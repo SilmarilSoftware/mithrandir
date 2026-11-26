@@ -1,4 +1,4 @@
-import type { ProposalDetail, ProposalSummary } from '$lib/proposals/states';
+import type { ProposalDetail, ProposalRow, ProposalSummary } from '$lib/proposals/states';
 
 export const summary = (over: Partial<ProposalSummary> = {}): ProposalSummary => ({
 	id: 'p1',
@@ -13,6 +13,16 @@ export const summary = (over: Partial<ProposalSummary> = {}): ProposalSummary =>
 	itemCount: 2,
 	createdAt: '2026-11-24T05:00:00Z',
 	updatedAt: '2026-11-24T05:00:00Z',
+	...over
+});
+
+export const row = (over: Partial<ProposalRow> = {}): ProposalRow => ({
+	...summary(),
+	source: 'auto',
+	posters: [
+		{ id: 'i1', title: 'Alien' },
+		{ id: 'i2', title: 'Aliens' }
+	],
 	...over
 });
 

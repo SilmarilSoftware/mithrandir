@@ -31,6 +31,19 @@ type ProposalSummary struct {
 	UpdatedAt   time.Time `json:"updatedAt"`
 }
 
+// ProposalListItem is a row of a library's proposal list: a summary with
+// what the review queue shows, its source and a poster stack.
+type ProposalListItem struct {
+	ProposalSummary
+	Source  string       `json:"source" enum:"auto,chat" doc:"Auto-categorization or a chat draft"`
+	Posters []posterItem `json:"posters" doc:"Its first four films, in order, for a poster stack"`
+}
+
+type posterItem struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
 type proposalDetail struct {
 	ProposalSummary
 	Items   []itemSummary `json:"items" doc:"The proposal's items, in order"`
@@ -73,9 +86,9 @@ type listProposalsInput struct {
 
 type listProposalsOutput struct {
 	Body struct {
-		Proposals []ProposalSummary `json:"proposals" doc:"Newest first"`
-		Offset    int               `json:"offset"`
-		Limit     int               `json:"limit"`
+		Proposals []ProposalListItem `json:"proposals" doc:"Newest first"`
+		Offset    int                `json:"offset"`
+		Limit     int                `json:"limit"`
 	}
 }
 
@@ -92,8 +105,9 @@ type proposalRunOutput struct {
 type editProposalInput struct {
 	ID   string `path:"id" maxLength:"64"`
 	Body struct {
-		Title   *string  `json:"title,omitempty" minLength:"1" maxLength:"200" doc:"A new title"`
-		ItemIDs []string `json:"itemIds,omitempty" minItems:"1" maxItems:"1000" doc:"The full new item list, in order; items come from the library's catalog search. Repeats are dropped"`
+		Title       *string  `json:"title,omitempty" minLength:"1" maxLength:"200" doc:"A new title"`
+		Explanation *string  `json:"explanation,omitempty" maxLength:"1000" doc:"A new description; empty clears it"`
+		ItemIDs     []string `json:"itemIds,omitempty" minItems:"1" maxItems:"1000" doc:"The full new item list, in order; items come from the library's catalog search. Repeats are dropped"`
 	}
 }
 
@@ -125,7 +139,7 @@ func registerProposals(api huma.API, d Deps) {
 		}
 		out := &listProposalsOutput{}
 		out.Body.Offset, out.Body.Limit = in.Offset, in.Limit
-		out.Body.Proposals = []ProposalSummary{}
+		out.Body.Proposals = []ProposalListItem{}
 		// Only the server owner sees collection proposals.
 		target := in.Target
 		if conn.Role != store.PlexRoleOwner {
@@ -142,7 +156,15 @@ func registerProposals(api huma.API, d Deps) {
 			return nil, huma.Error500InternalServerError("")
 		}
 		for _, s := range list {
-			out.Body.Proposals = append(out.Body.Proposals, toProposalJSON(s.Proposal, in.LibraryID, s.ItemCount))
+			row := ProposalListItem{
+				ProposalSummary: toProposalJSON(s.Proposal, in.LibraryID, s.ItemCount),
+				Source:          s.Source,
+				Posters:         make([]posterItem, 0, len(s.Posters)),
+			}
+			for _, p := range s.Posters {
+				row.Posters = append(row.Posters, posterItem{ID: p.ID, Title: p.Title})
+			}
+			out.Body.Proposals = append(out.Body.Proposals, row)
 		}
 		return out, nil
 	})
@@ -206,7 +228,7 @@ func registerProposals(api huma.API, d Deps) {
 		OperationID: "editProposal",
 		Method:      http.MethodPatch,
 		Path:        "/api/v1/proposals/{id}",
-		Summary:     "Rename a proposal or replace its items, while it is staged or approved",
+		Summary:     "Rename a proposal, change its description or replace its items, while it is staged or approved",
 		Tags:        tags,
 		Errors:      append(errs, http.StatusConflict, http.StatusUnprocessableEntity),
 	}, func(ctx context.Context, in *editProposalInput) (*proposalOutput, error) {
@@ -214,7 +236,7 @@ func registerProposals(api huma.API, d Deps) {
 		if err != nil {
 			return nil, err
 		}
-		edit := store.ProposalEdit{Title: in.Body.Title}
+		edit := store.ProposalEdit{Title: in.Body.Title, Explanation: in.Body.Explanation}
 		if in.Body.ItemIDs != nil {
 			edit.ItemIDs = dedupe(in.Body.ItemIDs)
 		}

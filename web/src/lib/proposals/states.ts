@@ -1,6 +1,8 @@
 import type { components } from '$lib/api/schema';
 
 export type ProposalSummary = components['schemas']['ProposalSummary'];
+/** A row of a library's proposal list: a summary with its source and poster stack. */
+export type ProposalRow = components['schemas']['ProposalListItem'];
 export type ProposalDetail = components['schemas']['ProposalDetail'];
 export type ProposalState = ProposalSummary['state'];
 export type Tone = 'neutral' | 'accent' | 'success' | 'danger';
@@ -62,3 +64,44 @@ export function moves(state: ProposalState): Move[] {
 			return [];
 	}
 }
+
+/** The Review page's queue tabs and the states each holds. */
+export type ReviewTab = 'waiting' | 'in_plex' | 'rejected';
+
+export const reviewTabs: { id: ReviewTab; label: string; states: ProposalState[] }[] = [
+	{ id: 'waiting', label: 'Waiting', states: ['staged', 'approved'] },
+	{
+		id: 'in_plex',
+		label: 'In Plex',
+		states: ['applying', 'apply_pending', 'applied', 'apply_uncertain']
+	},
+	{ id: 'rejected', label: 'Rejected', states: ['rejected'] }
+];
+
+/** The queue tab a proposal in this state is listed under. */
+export function tabOf(state: ProposalState): ReviewTab {
+	return reviewTabs.find((t) => t.states.includes(state))?.id ?? 'waiting';
+}
+
+/** How a proposal's type reads after its target: "Collection · by director". */
+const kinds: Record<string, string> = {
+	series: 'series',
+	universe: 'shared universe',
+	actor: 'by actor',
+	director: 'by director',
+	genre: 'by genre',
+	decade: 'by decade',
+	year: 'by year',
+	studio: 'by studio',
+	label: 'by label',
+	plex_collection: 'from a Plex collection'
+};
+
+export function kindLabel(type: string): string {
+	return kinds[type] ?? type.replaceAll('_', ' ');
+}
+
+export const sourceLabel: Record<'auto' | 'chat', string> = {
+	auto: 'Auto-categorize',
+	chat: 'Chat'
+};

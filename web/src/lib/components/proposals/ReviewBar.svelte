@@ -1,0 +1,121 @@
+<script lang="ts">
+	import type { ApplyTracker } from '$lib/proposals/apply.svelte';
+	import type { ProposalEditor } from '$lib/proposals/editor.svelte';
+	import Button from '../ui/Button.svelte';
+	import { buttonVariants } from '../ui/button';
+	import Dialog from '../ui/Dialog.svelte';
+
+	// The sticky bar under a proposal: the decision for one still in review,
+	// the apply job's progress while it runs, and the outcome once it ends.
+	let {
+		editor,
+		apply,
+		disabled = false
+	}: { editor: ProposalEditor; apply: ApplyTracker; disabled?: boolean } = $props();
+
+	let confirming = $state(false);
+	const p = $derived(editor.proposal);
+	const job = $derived(apply.job);
+	// Playlists reach Plex in milestone 6; only collections can be added now.
+	const addable = $derived(
+		p.target === 'collection' && (p.state === 'staged' || p.state === 'approved')
+	);
+	const films = $derived(p.itemCount === 1 ? '1 film' : `${p.itemCount} films`);
+
+	function confirm() {
+		confirming = false;
+		void apply.start();
+	}
+</script>
+
+<div
+	class="sticky bottom-14 z-10 -mx-4 flex flex-col gap-3 border-t bg-surface px-4 py-4 md:bottom-4 md:mx-0 md:rounded-lg md:border md:px-5 md:shadow-lg"
+>
+	{#if apply.active}
+		<div class="flex flex-col gap-2" role="status" aria-label="Apply progress">
+			<p class="text-sm">
+				{job?.status === 'running'
+					? 'Adding the collection to Plex…'
+					: 'Waiting to add it to Plex…'}
+			</p>
+			{#if job && job.progressTotal > 0}
+				<progress
+					class="w-full accent-accent"
+					max={job.progressTotal}
+					value={job.progressDone}
+					aria-label="Apply progress"
+				></progress>
+			{/if}
+		</div>
+	{:else if p.state === 'applied'}
+		<div class="flex flex-wrap items-center justify-between gap-3">
+			<p class="text-sm text-success">This collection is in Plex.</p>
+			{#if p.plexUrl}
+				<!-- eslint-disable svelte/no-navigation-without-resolve -- Plex Web, not an app route -->
+				<a
+					class={buttonVariants({ variant: 'secondary' })}
+					href={p.plexUrl}
+					target="_blank"
+					rel="noopener noreferrer"
+				>
+					Open in Plex
+				</a>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			{/if}
+		</div>
+	{:else if p.state === 'apply_uncertain'}
+		<p class="text-sm text-danger" role="alert">
+			Plex did not confirm the write, so the collection may or may not exist. Check Plex before
+			trying again.{apply.error ? ` (${apply.error})` : ''}
+		</p>
+	{:else}
+		{#if apply.outcome === 'failed'}
+			<p class="text-sm text-danger" role="alert">
+				Adding it to Plex failed{apply.error ? `: ${apply.error}` : '.'} Nothing was written to Plex.
+			</p>
+		{/if}
+		<div class="flex flex-wrap items-center gap-2">
+			<p class="min-w-60 flex-1 text-sm text-muted-fg">
+				{#if p.state === 'approved'}Approved for later.{:else if p.state === 'rejected'}Rejected.{/if}
+				Nothing changes in Plex until you add it.
+			</p>
+			{#if p.state === 'rejected'}
+				<Button variant="secondary" {disabled} onclick={() => editor.setState('staged')}>
+					Move back to Waiting
+				</Button>
+			{:else}
+				<Button
+					variant="ghost"
+					class="text-muted-fg underline"
+					{disabled}
+					onclick={() => editor.setState('rejected')}
+				>
+					Reject
+				</Button>
+				{#if p.state === 'staged'}
+					<Button variant="secondary" {disabled} onclick={() => editor.setState('approved')}>
+						Approve for later
+					</Button>
+				{:else}
+					<Button variant="secondary" {disabled} onclick={() => editor.setState('staged')}>
+						Move back to Waiting
+					</Button>
+				{/if}
+				{#if addable}
+					<Button {disabled} onclick={() => (confirming = true)}>Add to Plex</Button>
+				{/if}
+			{/if}
+		</div>
+	{/if}
+</div>
+
+<Dialog
+	bind:open={confirming}
+	title="Add to Plex?"
+	description={`This creates the collection “${p.title}” with ${films} in Plex.`}
+>
+	{#snippet footer()}
+		<Button variant="ghost" onclick={() => (confirming = false)}>Cancel</Button>
+		<Button {disabled} onclick={confirm}>Add it</Button>
+	{/snippet}
+</Dialog>

@@ -44,28 +44,29 @@ shadcn-svelte style: plain Svelte files we edit freely, `tailwind-variants` for
 variants, `cn()` from `$lib/utils` to merge classes, and bits-ui only where
 behaviour is hard (the dialog's focus trap and Escape handling).
 
-| Component            | Props                                                                                                          |
-| -------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `Button`             | `variant` (primary, secondary, outline, ghost, danger), `size` (sm, md, icon), any button attribute            |
-| `Input`              | bindable `value`, any input attribute                                                                          |
-| `Select`             | bindable `value`, `<option>` children, any select attribute                                                    |
-| `Field`              | `label` (wraps and names the control), `hint`                                                                  |
-| `Badge`              | `tone` (neutral, accent, success, danger)                                                                      |
-| `Card`               | `title`, `description`, `footer` snippet                                                                       |
-| `List`, `ListItem`   | `label` (the row's accessible name), `actions` snippet                                                         |
-| `Progress`           | `label`, `value`, `max` (a named progress bar)                                                                 |
-| `Dialog`             | bindable `open`, `title`, `description`, `footer` snippet; closes with its X button, Escape or a click outside |
-| `Toaster`, `toast()` | `toast(message, tone)` from `toast.svelte.ts`; the app layout renders one `Toaster`                            |
+| Component            | Props                                                                                                                                                                      |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Button`             | `variant` (primary, secondary, outline, ghost, danger), `size` (sm, md, icon), any button attribute                                                                        |
+| `Input`              | bindable `value`, any input attribute                                                                                                                                      |
+| `Select`             | bindable `value`, `<option>` children, any select attribute                                                                                                                |
+| `Field`              | `label` (wraps and names the control), `hint`                                                                                                                              |
+| `Badge`              | `tone` (neutral, accent, success, danger)                                                                                                                                  |
+| `Card`               | `title`, `description`, `footer` snippet                                                                                                                                   |
+| `List`, `ListItem`   | `label` (the row's accessible name), `actions` snippet                                                                                                                     |
+| `Progress`           | `label`, `value`, `max` (a named progress bar)                                                                                                                             |
+| `Dialog`             | bindable `open`, `title`, `description`, `footer` snippet; closes with its X button, Escape or a click outside                                                             |
+| `InlineEdit`         | `label`, `value`, `onsave` (returns false when refused), `required`, `maxlength`, `placeholder`; text that edits in place: Enter or leaving saves a change, Escape reverts |
+| `Toaster`, `toast()` | `toast(message, tone)` from `toast.svelte.ts`; the app layout renders one `Toaster`                                                                                        |
 
 Posters and times live in `web/src/lib/components/poster`, shared by every
 page:
 
-| Component      | Props                                                                                                                                |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `Poster`       | `itemId`, `title`, `sizes`; the image comes from Mithrandir's poster route, with a title-initials tile until it loads or if it fails |
-| `PosterStack`  | `items` (`id`, `title`), `max` (default 4); an overlapping fan of posters and a "+N" count, named for screen readers by its titles   |
-| `PosterGrid`   | `items` (`id`, `title`, `year`, `directors`), `label`, `href` (a link per film), `extra` snippet (a badge or button per film)        |
-| `RelativeTime` | `at`, `now` (the clock, injected in tests); "2 minutes ago" with the full time on hover                                              |
+| Component      | Props                                                                                                                                                                                                                                |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Poster`       | `itemId`, `title`, `sizes`; the image comes from Mithrandir's poster route, with a title-initials tile until it loads or if it fails                                                                                                 |
+| `PosterStack`  | `items` (`id`, `title`), `max` (default 4), `total` (the group's size when `items` is only its first few), `size` (`sm` for list rows, `md`); an overlapping fan of posters and a "+N" count, named for screen readers by its titles |
+| `PosterGrid`   | `items` (`id`, `title`, `year`, `directors`), `label`, `href` (a link per film), `extra` snippet (a badge or button per film)                                                                                                        |
+| `RelativeTime` | `at`, `now` (the clock, injected in tests); "2 minutes ago" with the full time on hover                                                                                                                                              |
 
 `relativeTime(at, now)` and `fullTime(at)` in `web/src/lib/time.ts` are the
 plain functions behind `RelativeTime`, for text that is not a `<time>` element.
@@ -99,6 +100,17 @@ component. Which steps exist and whether each is done is a plain function in
 `web/src/lib/onboarding/steps.ts`; the page's live state (servers, syncs,
 model settings) is the `SetupFlow` class next to it. To add a step, add it to
 `setupSteps` and give it a content component.
+
+Review (`/review`) lives in `web/src/lib/components/proposals`, with its state
+in `web/src/lib/proposals`. `routes/(app)/review/+layout.svelte` holds the two
+panes: `ProposalQueue` (the tabs and rows of a `ReviewQueue`) on the left and
+the page on the right, which for `/review/{id}` is `ProposalView` (header with
+`InlineEdit`, the why box from `whyLines` in `why.ts`, `ItemGrid` with the
+"Add a film" dialog, and `ReviewBar`, the sticky decision bar that drives
+`ApplyTracker`). Which tab a state belongs to, and how a type or source reads,
+are plain data in `states.ts`. `ProposalView`'s `onchange` reaches the queue
+through the layout's `review:changed` context, so a row follows every edit
+without a reload.
 
 The chat workspace (`/chat`) lives in
 `web/src/lib/components/chat`: `ChatWorkspace` holds the page's state and its

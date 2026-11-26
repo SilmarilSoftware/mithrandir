@@ -887,6 +887,11 @@
             "readOnly": true,
             "type": "string"
           },
+          "explanation": {
+            "description": "A new description; empty clears it",
+            "maxLength": 1000,
+            "type": "string"
+          },
           "itemIds": {
             "description": "The full new item list, in order; items come from the library's catalog search. Repeats are dropped",
             "items": {
@@ -1620,7 +1625,7 @@
           "proposals": {
             "description": "Newest first",
             "items": {
-              "$ref": "#/components/schemas/ProposalSummary"
+              "$ref": "#/components/schemas/ProposalListItem"
             },
             "type": [
               "array",
@@ -2062,6 +2067,22 @@
         ],
         "type": "object"
       },
+      "PosterItem": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "type": "object"
+      },
       "ProposalDetail": {
         "additionalProperties": false,
         "properties": {
@@ -2153,6 +2174,102 @@
         "required": [
           "items",
           "why",
+          "id",
+          "runId",
+          "libraryId",
+          "type",
+          "title",
+          "explanation",
+          "target",
+          "state",
+          "editable",
+          "itemCount",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "ProposalListItem": {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "editable": {
+            "description": "Whether the title and items can change: only while staged or approved",
+            "type": "boolean"
+          },
+          "explanation": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "itemCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "posters": {
+            "description": "Its first four films, in order, for a poster stack",
+            "items": {
+              "$ref": "#/components/schemas/PosterItem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "runId": {
+            "type": "string"
+          },
+          "source": {
+            "description": "Auto-categorization or a chat draft",
+            "enum": [
+              "auto",
+              "chat"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "staged",
+              "approved",
+              "rejected",
+              "applying",
+              "apply_pending",
+              "applied",
+              "apply_uncertain"
+            ],
+            "type": "string"
+          },
+          "target": {
+            "enum": [
+              "collection",
+              "playlist"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "examples": [
+              "series"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "posters",
           "id",
           "runId",
           "libraryId",
@@ -6634,7 +6751,7 @@
             "description": "Bad Gateway"
           }
         },
-        "summary": "Rename a proposal or replace its items, while it is staged or approved",
+        "summary": "Rename a proposal, change its description or replace its items, while it is staged or approved",
         "tags": [
           "proposals"
         ]

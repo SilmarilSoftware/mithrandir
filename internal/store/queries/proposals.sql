@@ -81,16 +81,18 @@ JOIN tenant_users t ON t.id = pi.user_id
 WHERE pi.proposal_id = @proposal_id AND pi.user_id = @user_id
 ORDER BY pi.position;
 
--- name: SetEditableProposalTitle :execrows
--- Like TouchEditableProposal, and renames the proposal.
-UPDATE proposals SET title = @title, updated_at = @now
+-- name: SetEditableProposalText :execrows
+-- Like TouchEditableProposal, and changes the title or explanation; a NULL
+-- one stays as it is.
+UPDATE proposals SET title = coalesce(sqlc.narg(title), title),
+    explanation = coalesce(sqlc.narg(explanation), explanation), updated_at = @now
 WHERE proposals.id = @id AND proposals.user_id = @user_id AND proposals.state IN ('staged', 'approved')
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = proposals.user_id);
 
 -- name: ListLibraryProposals :many
 -- A library's proposals, newest first, with their item counts. An empty
 -- @state, @target or @run_id matches every value.
-SELECT p.*, (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count
+SELECT p.*, r.source, (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count
 FROM proposals p
 JOIN tenant_users t ON t.id = p.user_id
 JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
@@ -108,6 +110,17 @@ JOIN tenant_users t ON t.id = pi.user_id
 JOIN library_items i ON i.id = pi.item_id AND i.user_id = pi.user_id
 WHERE pi.proposal_id = @proposal_id AND pi.user_id = @user_id
 ORDER BY pi.position;
+
+-- name: ListLibraryProposalPosters :many
+-- The first @per items of each of a library's proposals, for poster stacks.
+SELECT pi.proposal_id, i.id, i.title
+FROM proposal_items pi
+JOIN tenant_users t ON t.id = pi.user_id
+JOIN proposals p ON p.id = pi.proposal_id AND p.user_id = pi.user_id
+JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
+JOIN library_items i ON i.id = pi.item_id AND i.user_id = pi.user_id
+WHERE r.library_id = @library_id AND pi.user_id = @user_id AND pi.position < @per
+ORDER BY pi.proposal_id, pi.position;
 
 -- name: ListLibraryProposalItems :many
 -- Every proposal of a library with its items, whatever its state.

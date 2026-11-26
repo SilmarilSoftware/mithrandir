@@ -11,8 +11,8 @@ export type ApplyOutcome = 'applied' | 'uncertain' | 'failed';
 const finished = (job: Job) => job.status === 'succeeded' || job.status === 'failed';
 
 /**
- * Applies one approved collection proposal and follows its job over the
- * event stream until it ends. The proposal itself is the source of truth:
+ * Adds one collection proposal to Plex (approving it first if it is still
+ * staged) and follows its apply job over the event stream until it ends. The proposal itself is the source of truth:
  * when the job ends the editor reloads it, and its state says how it went.
  */
 export class ApplyTracker {
@@ -48,11 +48,11 @@ export class ApplyTracker {
 		this.early = {};
 		this.readyEarly = false;
 		this.listen();
-		const { data, error } = await api.POST('/api/v1/proposals/{id}/apply', {
+		const { data, error } = await api.POST('/api/v1/proposals/{id}/add-to-plex', {
 			params: { path: { id: this.editor.proposal.id } }
 		});
 		if (!data) {
-			toast(problemDetail(error, 'Could not start the apply.'), 'danger');
+			toast(problemDetail(error, 'Could not add it to Plex.'), 'danger');
 			this.close();
 			await this.editor.reload();
 			return;
@@ -125,7 +125,7 @@ export class ApplyTracker {
 		const state = this.editor.proposal.state;
 		if (state === 'applied') {
 			this.outcome = 'applied';
-			toast('Applied to Plex.', 'success');
+			toast('Added to Plex.', 'success');
 		} else if (state === 'apply_uncertain') {
 			this.outcome = 'uncertain';
 			this.error = job?.error;

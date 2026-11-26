@@ -30,6 +30,13 @@ describe('PosterStack', () => {
 		expect(stack).not.toHaveTextContent('+');
 	});
 
+	it('counts the rest from the total when it has only the first posters, drawn small', () => {
+		render(PosterStack, { items: films.slice(0, 2), total: 9, size: 'sm' });
+		const stack = screen.getByRole('img', { name: 'The General, Sherlock Jr. and 7 more' });
+		expect(stack).toHaveTextContent('+7');
+		expect(stack.firstElementChild).toHaveClass('w-8');
+	});
+
 	it('draws an empty frame for no films', () => {
 		render(PosterStack, { items: [] });
 		expect(screen.getByRole('img', { name: 'No films' })).toBeInTheDocument();
