@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+	'/api/v1/admin/chat-turns/{id}/debug': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * What one of the admin's chat turns sent to the model
+		 * @description The turn is named by the user message it answered. Each round with tools sent the system prompt, the named tools, and messages followed by the replies and results of the rounds before it. Only the admin's last 20 turns are kept; older ones, and anyone else's, are 404.
+		 */
+		get: operations['getChatTurnDebug'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/admin/invitations': {
 		parameters: {
 			query?: never;
@@ -921,6 +941,49 @@ export interface components {
 			/** @description The results a tool message carries */
 			toolResults: components['schemas']['ToolResult'][] | null;
 		};
+		ChatTurnDebugOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ChatTurnDebugOutputBody.json
+			 */
+			readonly $schema?: string;
+			conversationId: string;
+			/**
+			 * Format: date-time
+			 * @description When the turn ended
+			 */
+			createdAt: string;
+			/** @description Why the turn failed, if it did */
+			error?: string;
+			/** @description The user message the turn answered */
+			messageId: string;
+			/** @description The conversation after budgeting, as the first round sent it */
+			messages: components['schemas']['ChatTurnMessage'][] | null;
+			/** @description The model calls, in order */
+			rounds: components['schemas']['ChatTurnRound'][] | null;
+			system: string;
+			/** @description The names of the tools each round offered */
+			tools: string[] | null;
+		};
+		ChatTurnMessage: {
+			/** @enum {string} */
+			role: 'user' | 'assistant' | 'tool';
+			text: string;
+			toolCalls: components['schemas']['ToolCall'][] | null;
+			toolResults: components['schemas']['ToolResult'][] | null;
+		};
+		ChatTurnRound: {
+			/** Format: int64 */
+			inputTokens: number;
+			/** Format: int64 */
+			outputTokens: number;
+			reply: components['schemas']['ChatTurnMessage'];
+			/** @description Set for a call that did not send the conversation: the last-try draft call, without tools */
+			request?: components['schemas']['ChatTurnMessage'][] | null;
+			/** @description The answers to the reply's tool calls, as the next round sent them */
+			results: components['schemas']['ToolResult'][] | null;
+		};
 		CheckSetupInputBody: {
 			/**
 			 * Format: uri
@@ -1777,6 +1840,64 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+	getChatTurnDebug: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ChatTurnDebugOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
 	listInvitations: {
 		parameters: {
 			query?: never;

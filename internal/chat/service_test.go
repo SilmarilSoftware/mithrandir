@@ -275,6 +275,24 @@ func TestAskUserEndsTheTurnWithAQuestion(t *testing.T) {
 	}
 }
 
+// turnDebug is the debug the turn that answered a user message saved.
+func turnDebug(t *testing.T, e *turnEnv, messageID string) chat.TurnDebug {
+	t.Helper()
+	a, err := e.tn.Admin(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := a.ChatTurnDebug(context.Background(), messageID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d chat.TurnDebug
+	if err := json.Unmarshal(row.Debug, &d); err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
 func TestInvalidDraftGetsOneRetryThenAStructuredCall(t *testing.T) {
 	ctx := context.Background()
 	bad := func(items string) fakellm.Step {
@@ -302,6 +320,13 @@ func TestInvalidDraftGetsOneRetryThenAStructuredCall(t *testing.T) {
 			}
 			run := e.send(t, "Keaton please")
 			msgs := e.messages(t)
+			// The debug keeps all three calls; the last one sent its own
+			// request instead of the conversation.
+			if dbg := turnDebug(t, e, msgs[0].ID); len(dbg.Rounds) != 3 || len(dbg.Rounds[1].Request) != 0 ||
+				len(dbg.Rounds[2].Request) != 1 || !strings.Contains(dbg.Rounds[2].Request[0].Text, "give 2 to 200") ||
+				!strings.Contains(dbg.Error, tt.wantErr) || (tt.wantErr == "") != (dbg.Error == "") {
+				t.Errorf("debug = %+v", dbg)
+			}
 			if tt.wantErr != "" {
 				if run.Status != store.JobFailed || !strings.Contains(run.Error, tt.wantErr) || len(drafts(t, e)) != 0 {
 					t.Fatalf("turn = %s %q, want it to fail with %q and no draft", run.Status, run.Error, tt.wantErr)

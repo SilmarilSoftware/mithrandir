@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import type { components } from '$lib/api/schema';
+	import { session } from '$lib/session.svelte';
 	import type { ToolLine, Turn } from './turn';
 
 	type Message = components['schemas']['ChatMessageJSON'];
@@ -9,6 +11,8 @@
 	// Tool results stay out of view; the calls show as compact lines.
 	const shown = $derived(messages.filter((m) => m.role !== 'tool'));
 	const live = $derived(turn && !turn.done ? turn : null);
+	// Admins can open what each turn sent to the model.
+	const admin = $derived(session.user?.role === 'admin');
 </script>
 
 {#snippet tools(lines: ToolLine[])}
@@ -34,6 +38,14 @@
 				{@render tools(m.toolCalls.map((c) => ({ tool: c.name, summary: '', done: true })))}
 			{/if}
 			{#if m.text}<p class="whitespace-pre-wrap">{m.text}</p>{/if}
+			{#if admin && m.role === 'user'}
+				<a
+					href={resolve(`/admin/chat-turns/${m.id}`)}
+					class="text-xs underline opacity-80 hover:opacity-100"
+				>
+					Debug
+				</a>
+			{/if}
 		</li>
 	{/each}
 	{#if live}

@@ -58,7 +58,7 @@ Each POC feature (F1 to F8 in the tech spec) carries forward with the changes li
 | F7. Collection chat agent | Library-scoped conversations, auto titles, server-owned tools, budgets, one AI request per user | Native tool calling; `create_collection_proposal` replaced by `draft_proposal` plus a Stage button; tokens streamed; works for playlists too |
 | F8. Review and apply | Review with search-to-add, remove, approve, reject, re-stage; edits blocked once apply starts; claim-then-apply with a durable remote result | Apply runs as a job; adds update, re-sync and delete for managed collections and playlists; adopt existing Plex collections by rating key; reconcile `apply_uncertain` automatically |
 
-The POC's prompt debug view stays as an admin-only diagnostic.
+The POC's prompt debug view stays as an admin-only diagnostic. Each chat turn records what it sent to the model, per model call: the system prompt, the names of the tools offered, the conversation after budgeting (stored once, since each call sends it followed by the earlier calls' replies and tool results), each reply's tool calls and results, its token usage, and the error of a failed turn. Only each user's last 20 turns are kept; saving a turn prunes older ones. An admin reads one of their own turns, named by the user message it answered, at `GET /api/v1/admin/chat-turns/{id}/debug` or on the page `/admin/chat-turns/{id}`, which a Debug link on each of the admin's own messages in the chat opens; anyone else's turn, and any non-admin, gets 404. Chat requests never carry API keys or Plex tokens, so the view cannot show them.
 
 ### New in the rebuild
 
