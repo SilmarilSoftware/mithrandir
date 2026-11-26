@@ -14,6 +14,13 @@ concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || 'pr' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Where the jobs run (ADR 0010). The repository variable CI_RUNNER picks the
+# machine for every job below: `homelab` sends them to the self-hosted runners
+# labelled `homelab` on Mike's server; anything else, or no variable, uses
+# GitHub's runners. GitHub never falls back on its own: a job for an offline
+# self-hosted runner waits in the queue, so set CI_RUNNER to `github` when the
+# server is down. These jobs get no secrets, and must keep it that way, because
+# the homelab runners execute pull request code.
 jobs:
   # Decides which jobs below this run needs, from the files a pull request
   # changes against its base. Pushes to main run everything. Every job below
@@ -22,7 +29,7 @@ jobs:
   # outputs are empty, every `!= 'false'` test below is true, and every job
   # runs.
   changes:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
     outputs:
       go: ${{ steps.decide.outputs.go }}
       web: ${{ steps.decide.outputs.web }}
@@ -55,7 +62,7 @@ jobs:
   lint:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
       - if: needs.changes.outputs.go != 'false'
@@ -84,7 +91,7 @@ jobs:
   generated:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-go
@@ -101,7 +108,7 @@ jobs:
   go-test:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.go != 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-go
@@ -110,7 +117,7 @@ jobs:
   image:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.image != 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
     env:
       # Layers come from the Actions cache that main writes. Pull requests only
       # read it, so their throwaway layers do not evict main's.
@@ -142,7 +149,7 @@ jobs:
   security:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.go != 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-go
@@ -154,7 +161,7 @@ jobs:
   migrations:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.migrations != 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-go
@@ -163,7 +170,7 @@ jobs:
   e2e:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-go
@@ -191,7 +198,7 @@ jobs:
   provider-contract:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.go != 'false' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-go

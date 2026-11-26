@@ -114,6 +114,11 @@ GitHub auto-merge (squash) when both of these hold:
 
 ## CI speed
 
+- The `ci.yml` jobs run on Mike's homelab runners when the repository
+  variable `CI_RUNNER` is `homelab`, and on GitHub's runners otherwise (ADR
+  0010). If homelab jobs sit queued, the server is down: set `CI_RUNNER` to
+  `github`, then cancel and re-run the stuck runs. `ci.yml` jobs must never get
+  a secret, because the homelab runners run pull request code.
 - Go jobs use `.github/actions/setup-go`: one module cache shared by every
   job and one build cache per job, both keyed on the Go version and `go.sum`.
   Main saves them; pull requests only read them. The `image` job exports
