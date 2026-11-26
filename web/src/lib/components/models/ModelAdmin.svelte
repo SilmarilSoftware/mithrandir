@@ -1,7 +1,6 @@
 <script lang="ts">
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
 	import Dialog from '$lib/components/ui/Dialog.svelte';
 	import List from '$lib/components/ui/List.svelte';
 	import ListItem from '$lib/components/ui/ListItem.svelte';
@@ -9,10 +8,22 @@
 	import EmptyState from '$lib/components/shell/EmptyState.svelte';
 	import ProviderForm from './ProviderForm.svelte';
 	import ProviderTest from './ProviderTest.svelte';
-	import RolePicker from './RolePicker.svelte';
-	import { ModelSettings, typeLabel, type Provider, type Role } from './settings.svelte';
+	import JobCard from './JobCard.svelte';
+	import {
+		ModelSettings,
+		indexHealth,
+		typeLabel,
+		type IndexSummary,
+		type Provider,
+		type Role
+	} from './settings.svelte';
 
-	let { providers, roles }: { providers: Provider[]; roles: Role[] } = $props();
+	// indexes: each library's search index, for the Search index card.
+	let {
+		providers,
+		roles,
+		indexes = []
+	}: { providers: Provider[]; roles: Role[]; indexes?: IndexSummary[] } = $props();
 
 	// svelte-ignore state_referenced_locally
 	const settings = new ModelSettings(providers, roles);
@@ -34,18 +45,29 @@
 	}
 </script>
 
-<div class="flex flex-col gap-6">
-	<Card title="What a cloud provider sees">
-		<p role="note" class="text-sm">
-			A cloud provider (Anthropic, Google, OpenAI, OpenRouter or any other hosted service) receives
-			your movie titles, summaries and chat text. A local server such as Ollama keeps them on your
-			network.
-		</p>
-	</Card>
+<div class="flex flex-col gap-8">
+	<section aria-labelledby="jobs-heading" class="flex flex-col gap-3">
+		<div class="flex flex-col gap-1">
+			<h3 id="jobs-heading" class="text-xl font-semibold">What each job uses</h3>
+			<p class="text-sm text-muted-fg">Changes save as you pick.</p>
+		</div>
+		<div class="grid gap-4 lg:grid-cols-3">
+			{#each settings.roles as role (role.role)}
+				<JobCard {settings} {role} index={indexHealth(indexes)} />
+			{/each}
+		</div>
+	</section>
 
-	<section class="flex flex-col gap-3">
-		<div class="flex items-center justify-between gap-2">
-			<h3 class="text-lg font-semibold">Providers</h3>
+	<section aria-labelledby="providers-heading" class="flex flex-col gap-3">
+		<div class="flex flex-wrap items-end justify-between gap-3">
+			<div class="flex flex-col gap-1">
+				<h3 id="providers-heading" class="text-xl font-semibold">Providers</h3>
+				<p role="note" class="max-w-prose text-sm text-muted-fg">
+					A cloud provider (Anthropic, Google, OpenAI, OpenRouter or any other hosted service)
+					receives your movie titles, summaries and chat text. A local server such as Ollama keeps
+					them on your network.
+				</p>
+			</div>
 			<Button onclick={() => openForm()}>Add provider</Button>
 		</div>
 		{#if settings.providers.length === 0}
@@ -59,7 +81,9 @@
 							<Badge>{typeLabel(p.type)}</Badge>
 							{#if p.apiKeySet}<Badge tone="accent">Key stored</Badge>{/if}
 						</span>
-						{#if p.baseUrl}<span class="truncate text-sm text-muted-fg">{p.baseUrl}</span>{/if}
+						{#if p.baseUrl}<span class="truncate font-mono text-xs text-muted-fg">
+								{p.baseUrl}
+							</span>{/if}
 						{#snippet actions()}
 							<Button size="sm" variant="outline" onclick={() => openTest(p)}>Test</Button>
 							<Button size="sm" variant="outline" onclick={() => openForm(p)}>Edit</Button>
@@ -78,19 +102,6 @@
 			</List>
 		{/if}
 	</section>
-
-	<Card
-		title="Models per role"
-		description="Chat talks with you, Categorize builds proposals in bulk, Embed indexes your library. A pick saves at once."
-	>
-		<p class="text-sm text-muted-fg">
-			Categorize works with models that have a 4k-token context window, and judges better with about
-			6k to 8k.
-		</p>
-		{#each settings.roles as role (role.role)}
-			<RolePicker {settings} {role} />
-		{/each}
-	</Card>
 </div>
 
 <Dialog bind:open={formOpen} title={editTarget ? `Edit ${editTarget.name}` : 'Add provider'}>

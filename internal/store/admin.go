@@ -13,6 +13,9 @@ import (
 // admin.
 var ErrLastAdmin = errors.New("store: the last admin cannot be disabled or removed")
 
+// ErrSelf means an admin tried to disable or remove their own account.
+var ErrSelf = errors.New("store: an admin cannot disable or remove themselves")
+
 // Admin is the instance admin's scope: user management and invitations
 // across the whole instance. Every query in it also checks, in SQL, that the
 // acting user is still an active admin, so an Admin made before a demotion or
@@ -49,8 +52,12 @@ func (a *Admin) Users(ctx context.Context) ([]User, error) {
 
 // DisableUser disables a user and revokes their sessions. Disabling a user
 // who is already disabled does nothing. It returns ErrNotFound for an
-// unknown user and ErrLastAdmin for the last active admin.
+// unknown user, ErrSelf for the acting admin and ErrLastAdmin for the last
+// active admin.
 func (a *Admin) DisableUser(ctx context.Context, userID string) error {
+	if userID == a.t.userID {
+		return ErrSelf
+	}
 	tx, err := a.t.s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("disable user: %w", err)
@@ -71,8 +78,12 @@ func (a *Admin) DisableUser(ctx context.Context, userID string) error {
 }
 
 // PurgeUser deletes a user and everything they own. It returns ErrNotFound
-// for an unknown user and ErrLastAdmin for the last active admin.
+// for an unknown user, ErrSelf for the acting admin and ErrLastAdmin for the
+// last active admin.
 func (a *Admin) PurgeUser(ctx context.Context, userID string) error {
+	if userID == a.t.userID {
+		return ErrSelf
+	}
 	n, err := a.t.s.q.AdminPurgeUser(ctx, db.AdminPurgeUserParams{ID: userID, AdminID: a.t.userID})
 	if err != nil {
 		return fmt.Errorf("purge user: %w", err)

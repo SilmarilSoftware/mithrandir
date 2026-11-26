@@ -141,10 +141,10 @@ describe('SetupFlow', () => {
 
 		for (const [role, model] of [
 			['Chat', 'llama3'],
-			['Categorize', 'llama3'],
-			['Embed', 'nomic-embed-text']
+			['Auto-categorize', 'llama3'],
+			['Search index', 'nomic-embed-text']
 		]) {
-			const form = within(models.getByRole('form', { name: `${role} role` }));
+			const form = within(models.getByRole('form', { name: `${role} job` }));
 			await fireEvent.change(form.getByLabelText('Provider'), {
 				target: { value: 'p1' }
 			});

@@ -257,6 +257,42 @@ test('the owner disables a shared user', async ({ page }) => {
 	await expect(member).toContainText('Disabled');
 });
 
+test('settings lead with what each job uses, and the owner cannot disable themselves', async ({
+	page
+}) => {
+	await page.goto('/signin');
+	await signInWithPlex(page, 'Demo Owner');
+	await expect(page).toHaveURL(/:\d+\/$/);
+	await page.getByRole('link', { name: 'Settings' }).click();
+	const menu = page.getByRole('navigation', { name: 'Settings' });
+	await expect(menu.getByRole('link')).toHaveText([
+		'Plex servers',
+		'Libraries',
+		'AI models',
+		'People',
+		'Debug',
+		'About'
+	]);
+
+	// Demo mode picks its bundled model for every job and indexes the library.
+	await menu.getByRole('link', { name: 'AI models' }).click();
+	const chat = page.getByRole('form', { name: 'Chat job' });
+	await expect(chat.getByRole('combobox', { name: 'Model' })).toHaveValue('demo-chat');
+	await expect(page.getByRole('status', { name: 'Chat health' })).toHaveText('Not checked yet');
+	await chat.getByRole('button', { name: 'Check' }).click();
+	await expect(page.getByRole('status', { name: 'Chat health' })).toHaveText('Working');
+	await expect(page.getByRole('status', { name: 'Search index health' })).toHaveText(
+		'21 of 21 films indexed'
+	);
+	await expect(page.getByRole('listitem', { name: 'Demo model' })).toBeVisible();
+
+	// Everyone else can be disabled or removed; the owner's own row has no such buttons.
+	await menu.getByRole('link', { name: 'People' }).click();
+	const self = page.getByRole('listitem', { name: 'demo-owner' });
+	await expect(self).toContainText('You');
+	await expect(self.getByRole('button')).toHaveCount(0);
+});
+
 test('the owner asks chat for silent comedies and stages the draft into the review queue', async ({
 	page
 }) => {
