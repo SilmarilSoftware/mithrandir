@@ -79,6 +79,11 @@ func TestMeteredModel(t *testing.T) {
 			want: []store.AIUsage{{ProviderID: "prov-1", Role: "chat", Model: "claude-x", Latency: time.Second}},
 		},
 		{
+			name:  "records the tokens a failed call spent",
+			inner: &slowModel{took: time.Second, err: &usageError{err: ErrInvalidOutput, usage: Usage{InputTokens: 50, OutputTokens: 5}}}, wantErr: ErrInvalidOutput, wantCalls: 1,
+			want: []store.AIUsage{{ProviderID: "prov-1", Role: "chat", Model: "claude-x", InputTokens: 50, OutputTokens: 5, Latency: time.Second}},
+		},
+		{
 			name:   "refuses once the cap is used",
 			budget: store.AITokenBudget{Cap: 1000, Used: 1000},
 			inner:  &slowModel{}, wantErr: ErrTokenCap,

@@ -354,3 +354,58 @@ func equalRoles(a, b []ai.Role) bool {
 	}
 	return true
 }
+
+// TestChatUsageCountsEveryToolRound checks that a call's usage is the sum
+// over every model round of its tool loop, on each wired API, streamed or
+// not.
+func TestChatUsageCountsEveryToolRound(t *testing.T) {
+	steps := func() []fakellm.Step {
+		return []fakellm.Step{
+			step("silent comedies", fakellm.Reply{
+				ToolCalls: []fakellm.ToolCall{{Name: "search_library", Arguments: json.RawMessage(`{"query":"silent comedy","limit":3}`)}},
+				Usage:     &fakellm.Usage{InputTokens: 100, OutputTokens: 10},
+			}),
+			step("", fakellm.Reply{Text: "Found The General.", Usage: &fakellm.Usage{InputTokens: 200, OutputTokens: 20}}),
+		}
+	}
+	search := ai.NewTool("search_library", "Search the library", func(context.Context, searchInput) (any, error) {
+		return map[string]any{"items": []string{"The General"}}, nil
+	})
+	for _, tt := range []struct {
+		name   string
+		model  func(t *testing.T, s fakellm.Script) ai.Model
+		stream bool
+	}{
+		{"openai compatible", func(t *testing.T, s fakellm.Script) ai.Model {
+			p, _ := newProvider(t, s)
+			return p.Model("fake-chat", allCaps)
+		}, false},
+		{"openai compatible streamed", func(t *testing.T, s fakellm.Script) ai.Model {
+			p, _ := newProvider(t, s)
+			return p.Model("fake-chat", allCaps)
+		}, true},
+		{"ollama", func(t *testing.T, s fakellm.Script) ai.Model {
+			p, _ := newOllama(t, s)
+			return p.Model("fake-chat", allCaps)
+		}, false},
+		{"ollama streamed", func(t *testing.T, s fakellm.Script) ai.Model {
+			p, _ := newOllama(t, s)
+			return p.Model("fake-chat", allCaps)
+		}, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m := tt.model(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: steps()})
+			req := ai.Request{Messages: []ai.Message{{Role: ai.RoleUser, Text: "Find silent comedies"}}, Tools: []ai.Tool{search}}
+			if tt.stream {
+				req.OnText = func(string) error { return nil }
+			}
+			resp, err := m.Chat(context.Background(), req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := (ai.Usage{InputTokens: 300, OutputTokens: 30}); resp.Usage != want {
+				t.Errorf("usage = %+v, want %+v, the sum of both rounds", resp.Usage, want)
+			}
+		})
+	}
+}

@@ -24,7 +24,7 @@ func (f *Fake) ollamaChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !req.Stream {
-		writeJSON(w, http.StatusOK, ollamaChunk(req.Model, ollamaMessage(step.Reply), true))
+		writeJSON(w, http.StatusOK, ollamaChunk(req.Model, ollamaMessage(step.Reply), &step.Reply))
 		return
 	}
 	// A stream is one JSON object per line: text one word at a time, tool
@@ -38,23 +38,24 @@ func (f *Fake) ollamaChat(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(step.Reply.ToolCalls) > 0 {
-		send(ollamaChunk(req.Model, ollamaMessage(step.Reply), false))
+		send(ollamaChunk(req.Model, ollamaMessage(step.Reply), nil))
 	} else {
 		for _, word := range strings.SplitAfter(step.Reply.Text, " ") {
-			send(ollamaChunk(req.Model, map[string]any{"role": "assistant", "content": word}, false))
+			send(ollamaChunk(req.Model, map[string]any{"role": "assistant", "content": word}, nil))
 		}
 	}
-	send(ollamaChunk(req.Model, map[string]any{"role": "assistant", "content": ""}, true))
+	send(ollamaChunk(req.Model, map[string]any{"role": "assistant", "content": ""}, &step.Reply))
 }
 
-// ollamaChunk is one chat reply object. Only the last one, with done set,
-// carries the token counts.
-func ollamaChunk(model string, msg map[string]any, done bool) map[string]any {
-	c := map[string]any{"model": model, "created_at": ollamaTime, "message": msg, "done": done}
-	if done {
+// ollamaChunk is one chat reply object. Only the last one, given the whole
+// reply, has done set and carries the reply's token counts.
+func ollamaChunk(model string, msg map[string]any, done *Reply) map[string]any {
+	c := map[string]any{"model": model, "created_at": ollamaTime, "message": msg, "done": done != nil}
+	if done != nil {
+		in, out := done.tokens()
 		c["done_reason"] = "stop"
-		c["prompt_eval_count"] = 1
-		c["eval_count"] = 1
+		c["prompt_eval_count"] = in
+		c["eval_count"] = out
 	}
 	return c
 }

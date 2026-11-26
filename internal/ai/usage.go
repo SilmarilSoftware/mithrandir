@@ -143,7 +143,7 @@ func (m *meteredModel) Chat(ctx context.Context, req Request) (*Response, error)
 	}
 	start := m.meter.now()
 	resp, err := m.inner.Chat(ctx, req)
-	var u Usage
+	u := spentUsage(err)
 	if resp != nil {
 		u = resp.Usage
 	}

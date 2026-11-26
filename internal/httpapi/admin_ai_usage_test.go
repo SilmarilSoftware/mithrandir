@@ -2,7 +2,9 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,7 +15,12 @@ import (
 
 func TestModelUsageRecordsProviderTests(t *testing.T) {
 	t.Parallel()
+	// Each reply reports its own token counts, so the totals show that both
+	// rounds of the tool call are counted, not just the last.
 	steps := []fakellm.Step{toolCall("add", `{"a":2,"b":3}`), textReply("It is 5."), textReply(`{"sum":5}`)}
+	for i, u := range []fakellm.Usage{{InputTokens: 100, OutputTokens: 10}, {InputTokens: 200, OutputTokens: 20}, {InputTokens: 7, OutputTokens: 3}} {
+		steps[i].Reply.Usage = &u
+	}
 	url, _ := startFakeLLM(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: steps})
 	e := newAuthEnv(t, testOrigin)
 	admin := e.signIn(t, "plex-admin", store.RoleAdmin)
@@ -37,10 +44,10 @@ func TestModelUsageRecordsProviderTests(t *testing.T) {
 		t.Fatalf("providers = %v, want both", ps)
 	}
 	fake, other := ps[0].(map[string]any), ps[1].(map[string]any)
-	// The test makes two calls: the tool call (with its tool round) and the
-	// schema call. fakellm reports one token in and one out per reply.
+	// The test makes two calls: the tool call (two model rounds) and the
+	// schema call.
 	if fake["providerId"] != id || fake["providerName"] != "Fake" || fake["calls"] != 2.0 || fake["failedCalls"] != 0.0 ||
-		fake["inputTokens"].(float64) < 2 || fake["outputTokens"].(float64) < 2 || fake["monthlyTokenCap"] != 100000.0 {
+		fake["inputTokens"] != 307.0 || fake["outputTokens"] != 33.0 || fake["monthlyTokenCap"] != 100000.0 {
 		t.Errorf("Fake usage = %v", fake)
 	}
 	if other["providerId"] != idle || other["calls"] != 0.0 || other["inputTokens"] != 0.0 {
@@ -103,5 +110,37 @@ func TestModelTokenCapRefusesCalls(t *testing.T) {
 	}
 	if code, out := e.send(t, admin, "PUT", base+"/"+id, strings.Replace(body, "%d", "0", 1)); code != http.StatusOK || out["monthlyTokenCap"] != 0.0 {
 		t.Errorf("remove cap = %d %v", code, out)
+	}
+}
+
+func TestModelUsageCountsTheTokensOfFailedCalls(t *testing.T) {
+	t.Parallel()
+	// The model keeps calling the tool past the test's two-turn limit, then
+	// answers the schema call with prose. Both calls fail after spending
+	// tokens, and the tokens still count toward the cap.
+	steps := []fakellm.Step{textReply("Five.")}
+	for range 3 {
+		steps = slices.Insert(steps, 0, fakellm.Step{Reply: fakellm.Reply{ToolCalls: []fakellm.ToolCall{{Name: "add", Arguments: json.RawMessage(`{"a":2,"b":3}`)}}}})
+	}
+	for i := range steps {
+		steps[i].Reply.Usage = &fakellm.Usage{InputTokens: 100 * (i + 1), OutputTokens: i + 1}
+	}
+	url, _ := startFakeLLM(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: steps})
+	e := newAuthEnv(t, testOrigin)
+	admin := e.signIn(t, "plex-admin", store.RoleAdmin)
+	id := e.createProvider(t, admin, `{"type":"openai_compatible","name":"Fake","baseUrl":"`+url+`/v1",
+		"capabilities":{"tools":true,"jsonSchema":true,"streaming":false,"contextTokens":0}}`)
+
+	code, out := e.send(t, admin, "POST", "/api/v1/admin/model-providers/"+id+"/test", `{"model":"fake-chat"}`)
+	if code != http.StatusOK || out["tools"].(map[string]any)["ok"] != false || out["structuredOutput"].(map[string]any)["ok"] != false {
+		t.Fatalf("test = %d %v, want both checks to fail", code, out)
+	}
+	code, out = e.send(t, admin, "GET", "/api/v1/admin/model-usage", "")
+	if code != http.StatusOK {
+		t.Fatalf("usage = %d %v", code, out)
+	}
+	fake := out["providers"].([]any)[0].(map[string]any)
+	if fake["calls"] != 2.0 || fake["failedCalls"] != 2.0 || fake["inputTokens"] != 1000.0 || fake["outputTokens"] != 10.0 {
+		t.Errorf("Fake usage = %v, want 2 failed calls with every round's tokens", fake)
 	}
 }

@@ -37,6 +37,23 @@ type Expect struct {
 type Reply struct {
 	Text      string     `json:"text,omitempty"`
 	ToolCalls []ToolCall `json:"toolCalls,omitempty"`
+	// Usage is the token count the reply reports. Nil reports one token in
+	// and one out.
+	Usage *Usage `json:"usage,omitempty"`
+}
+
+// Usage is the token count of one reply.
+type Usage struct {
+	InputTokens  int `json:"inputTokens"`
+	OutputTokens int `json:"outputTokens"`
+}
+
+// tokens returns the reply's input and output token counts.
+func (r Reply) tokens() (in, out int) {
+	if r.Usage == nil {
+		return 1, 1
+	}
+	return r.Usage.InputTokens, r.Usage.OutputTokens
 }
 
 // ToolCall is a function call the model makes.
