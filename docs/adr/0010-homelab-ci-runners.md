@@ -27,7 +27,7 @@ Ubuntu VM running runners, and actions-runner-controller (needs Kubernetes).
   variable `CI_RUNNER` is `homelab`, and on `ubuntu-latest` otherwise. The
   variable is the fallback switch, because GitHub queues a job for an offline
   self-hosted runner instead of moving it elsewhere.
-- The runners come from Unraid's CI Runner Farm plugin: four ephemeral slots,
+- The runners come from Unraid's CI Runner Farm plugin: eight ephemeral slots
   registered to this repository only, each with its own privileged
   Docker-in-Docker daemon rather than the host's Docker socket, and with strict
   network isolation, so jobs reach the internet but not the LAN or the Unraid
