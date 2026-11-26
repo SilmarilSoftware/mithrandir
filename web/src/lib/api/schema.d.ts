@@ -442,6 +442,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/conversations': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * A page of the user's conversations in every library, most recently updated first
+		 * @description Leaves out conversations in libraries on servers the user can no longer reach.
+		 */
+		get: operations['listAllConversations'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/conversations/{id}': {
 		parameters: {
 			query?: never;
@@ -1147,6 +1167,20 @@ export interface components {
 			 */
 			updatedAt: string;
 		};
+		ConversationInLibrary: {
+			/** Format: date-time */
+			createdAt: string;
+			id: string;
+			libraryId: string;
+			libraryTitle: string;
+			/** @description Empty until the conversation is titled */
+			title: string;
+			/**
+			 * Format: date-time
+			 * @description When the conversation was created or last got a message
+			 */
+			updatedAt: string;
+		};
 		ConversationSummary: {
 			/**
 			 * Format: uri
@@ -1422,6 +1456,20 @@ export interface components {
 			 */
 			syncedAt: string | null;
 			title: string;
+		};
+		ListAllConversationsOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ListAllConversationsOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description Most recently updated first */
+			conversations: components['schemas']['ConversationInLibrary'][] | null;
+			/** Format: int64 */
+			limit: number;
+			/** Format: int64 */
+			offset: number;
 		};
 		ListConversationsOutputBody: {
 			/**
@@ -3657,6 +3705,65 @@ export interface operations {
 			};
 			/** @description Internal Server Error */
 			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	listAllConversations: {
+		parameters: {
+			query?: {
+				offset?: number;
+				limit?: number;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ListAllConversationsOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
 				headers: {
 					[name: string]: unknown;
 				};

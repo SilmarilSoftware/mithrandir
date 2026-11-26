@@ -22,6 +22,18 @@ WHERE c.library_id = @library_id AND c.user_id = @user_id
 ORDER BY c.updated_at DESC, c.created_at DESC, c.id
 LIMIT @lim OFFSET @off;
 
+-- name: ListChatConversationsOnConnections :many
+-- The user's conversations in any library on @connection_ids, with each
+-- library's title, most recently updated first. @connection_ids is a JSON
+-- array: sqlc.slice breaks the numbered LIMIT and OFFSET parameters after it.
+SELECT c.*, l.title AS library_title
+FROM chat_conversations c
+JOIN libraries l ON l.id = c.library_id AND l.user_id = c.user_id
+JOIN tenant_users t ON t.id = c.user_id
+WHERE c.user_id = @user_id AND l.connection_id IN (SELECT value FROM json_each(@connection_ids))
+ORDER BY c.updated_at DESC, c.created_at DESC, c.id
+LIMIT @lim OFFSET @off;
+
 -- name: DeleteChatConversation :execrows
 DELETE FROM chat_conversations
 WHERE chat_conversations.id = @id AND chat_conversations.user_id = @user_id

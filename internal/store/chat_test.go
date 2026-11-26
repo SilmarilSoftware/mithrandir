@@ -251,3 +251,47 @@ func TestChatAliases(t *testing.T) {
 		t.Errorf("foreign ChatAliases = %v, want ErrNotFound", err)
 	}
 }
+
+func TestConversationsOnConnectionsSpanLibraries(t *testing.T) {
+	ctx := context.Background()
+	s, now := openIdentity(t)
+	_, a := mustUser(t, s, "plex-a", RoleAdmin)
+	_, b := mustUser(t, s, "plex-b", RoleMember)
+	movies, _ := mustLibraryItems(t, a, "conn-a", "Alpha")
+	other := mustConnection(t, a, "conn-o")
+	anime, err := a.SaveLibrary(ctx, other.ID, "2", "Anime", "movie", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inMovies, err := a.CreateConversation(ctx, movies.ID, "Heists")
+	if err != nil {
+		t.Fatal(err)
+	}
+	*now = now.Add(time.Minute)
+	inAnime, err := a.CreateConversation(ctx, anime.ID, "Ghibli")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	both := []string{movies.ConnectionID, anime.ConnectionID}
+	list, err := a.ConversationsOnConnections(ctx, both, 0, 10)
+	if err != nil || len(list) != 2 {
+		t.Fatalf("ConversationsOnConnections = %+v, %v, want both", list, err)
+	}
+	if list[0].ID != inAnime.ID || list[0].LibraryID != anime.ID || list[0].LibraryTitle != "Anime" ||
+		list[1].ID != inMovies.ID || list[1].LibraryTitle != "Movies" {
+		t.Errorf("ConversationsOnConnections = %+v, want Ghibli in Anime then Heists in Movies", list)
+	}
+	if page, _ := a.ConversationsOnConnections(ctx, both, 1, 1); len(page) != 1 || page[0].ID != inMovies.ID {
+		t.Errorf("ConversationsOnConnections offset 1 limit 1 = %+v", page)
+	}
+	if only, _ := a.ConversationsOnConnections(ctx, []string{movies.ConnectionID}, 0, 10); len(only) != 1 || only[0].ID != inMovies.ID {
+		t.Errorf("ConversationsOnConnections on one connection = %+v, want only Heists", only)
+	}
+	if none, err := a.ConversationsOnConnections(ctx, nil, 0, 10); err != nil || len(none) != 0 {
+		t.Errorf("ConversationsOnConnections with no connections = %+v, %v, want none", none, err)
+	}
+	if foreign, _ := b.ConversationsOnConnections(ctx, both, 0, 10); len(foreign) != 0 {
+		t.Errorf("ConversationsOnConnections of another user = %+v, want none", foreign)
+	}
+}

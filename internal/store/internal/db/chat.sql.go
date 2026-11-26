@@ -317,6 +317,74 @@ func (q *Queries) ListChatConversations(ctx context.Context, arg ListChatConvers
 	return items, nil
 }
 
+const listChatConversationsOnConnections = `-- name: ListChatConversationsOnConnections :many
+SELECT c.id, c.user_id, c.library_id, c.title, c.created_at, c.updated_at, c.item_aliases, l.title AS library_title
+FROM chat_conversations c
+JOIN libraries l ON l.id = c.library_id AND l.user_id = c.user_id
+JOIN tenant_users t ON t.id = c.user_id
+WHERE c.user_id = ?1 AND l.connection_id IN (SELECT value FROM json_each(?2))
+ORDER BY c.updated_at DESC, c.created_at DESC, c.id
+LIMIT ?4 OFFSET ?3
+`
+
+type ListChatConversationsOnConnectionsParams struct {
+	UserID        string
+	ConnectionIds interface{}
+	Off           int64
+	Lim           int64
+}
+
+type ListChatConversationsOnConnectionsRow struct {
+	ID           string
+	UserID       string
+	LibraryID    string
+	Title        string
+	CreatedAt    int64
+	UpdatedAt    int64
+	ItemAliases  string
+	LibraryTitle string
+}
+
+// The user's conversations in any library on @connection_ids, with each
+// library's title, most recently updated first. @connection_ids is a JSON
+// array: sqlc.slice breaks the numbered LIMIT and OFFSET parameters after it.
+func (q *Queries) ListChatConversationsOnConnections(ctx context.Context, arg ListChatConversationsOnConnectionsParams) ([]ListChatConversationsOnConnectionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listChatConversationsOnConnections,
+		arg.UserID,
+		arg.ConnectionIds,
+		arg.Off,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChatConversationsOnConnectionsRow
+	for rows.Next() {
+		var i ListChatConversationsOnConnectionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.LibraryID,
+			&i.Title,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ItemAliases,
+			&i.LibraryTitle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listChatMessages = `-- name: ListChatMessages :many
 SELECT m.id, m.user_id, m.conversation_id, m.position, m.role, m.text, m.tool_calls, m.tool_results, m.input_tokens, m.output_tokens, m.created_at
 FROM chat_messages m
