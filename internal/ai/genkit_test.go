@@ -299,6 +299,41 @@ func TestChatCarriesHistoryAcrossCalls(t *testing.T) {
 	}
 }
 
+func TestChatReturnsToolCallsUnrunWhenAsked(t *testing.T) {
+	p, rec := newProvider(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{
+		step("", fakellm.Reply{ToolCalls: []fakellm.ToolCall{{Name: "search_library", Arguments: json.RawMessage(`{"query":"a","limit":1}`)}}}),
+		step("", fakellm.Reply{Text: "Found A."}),
+	}})
+	m := p.Model("fake-chat", allCaps)
+	ran := false
+	tool := ai.NewTool("search_library", "Search", func(context.Context, searchInput) (any, error) { ran = true; return nil, nil })
+	history := []ai.Message{{Role: ai.RoleUser, Text: "search"}}
+	resp, err := m.Chat(context.Background(), ai.Request{Messages: history, Tools: []ai.Tool{tool}, ReturnToolCalls: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ran || len(rec.chats()) != 1 {
+		t.Fatalf("tool ran = %v after %d requests; want the call handed back after one", ran, len(rec.chats()))
+	}
+	if len(resp.Messages) != 1 || resp.Messages[0].Role != ai.RoleAssistant || len(resp.Messages[0].ToolCalls) != 1 ||
+		resp.Messages[0].ToolCalls[0].Name != "search_library" || resp.Messages[0].ToolCalls[0].ID == "" {
+		t.Fatalf("messages = %+v, want one assistant message with the call", resp.Messages)
+	}
+
+	// The caller answers the call and asks again.
+	call := resp.Messages[0].ToolCalls[0]
+	history = append(history, resp.Messages[0], ai.Message{Role: ai.RoleTool, ToolResults: []ai.ToolResult{
+		{ID: call.ID, Name: call.Name, Output: json.RawMessage(`{"items":["A"]}`)},
+	}})
+	resp, err = m.Chat(context.Background(), ai.Request{Messages: history, Tools: []ai.Tool{tool}, ReturnToolCalls: true})
+	if err != nil || resp.Text != "Found A." {
+		t.Fatalf("second call = %+v, %v", resp, err)
+	}
+	if results := toolMessages(rec.chats()[1]); len(results) != 1 || !strings.Contains(mustJSON(t, results[0]), `\"A\"`) {
+		t.Errorf("second request tool messages = %s", mustJSON(t, results))
+	}
+}
+
 func TestEmbed(t *testing.T) {
 	p, _ := newProvider(t, fakellm.Script{Models: []string{"fake-embed"}, EmbeddingDimensions: 8})
 	got, err := p.Embedder("fake-embed").Embed(context.Background(), []string{"The General", "Safety Last!"})

@@ -21,6 +21,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
 	"github.com/SilmarilSoftware/mithrandir/internal/catalog"
 	"github.com/SilmarilSoftware/mithrandir/internal/categorize"
+	"github.com/SilmarilSoftware/mithrandir/internal/chat"
 	"github.com/SilmarilSoftware/mithrandir/internal/config"
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
 	"github.com/SilmarilSoftware/mithrandir/internal/demo"
@@ -239,6 +240,10 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		return aiSettings.RoleModel(ctx, ai.ModelRoleCategorize)
 	}}
 	runner.Register(categorize.JobType, categorizer.Run)
+	chats := &chat.Service{Store: st, Wake: runner.Wake, Model: func(ctx context.Context) (ai.Model, error) {
+		return aiSettings.RoleModel(ctx, ai.ModelRoleChat)
+	}}
+	runner.Register(chat.JobType, chats.Run)
 	cat := &catalog.Service{Store: st, Sealer: sealer, NewPMS: newPMS, Wake: runner.Wake, AfterSync: categorizer.AfterSync}
 	runner.Register(catalog.SyncJobType, cat.Sync)
 	outs := &outputs.Service{Store: st, Sealer: sealer, Connections: conns, NewPMS: newPMS, Wake: runner.Wake}
@@ -276,6 +281,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		Outputs:      outs,
 		Categorize:   categorizer,
 		AISettings:   aiSettings,
+		Chat:         chats,
 		DemoPlexAuth: demoPlexAuth(demoFakes),
 	})
 

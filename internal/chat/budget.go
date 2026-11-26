@@ -153,7 +153,9 @@ func (b Budget) FitToolResult(out json.RawMessage) json.RawMessage {
 // newest first. A turn is a user message and every message after it, so a
 // tool result is never sent without its call. Older turns are dropped first;
 // the last user message is always kept. The system prompt is not a message
-// and is never dropped. Persisted history is not changed.
+// and is never dropped. Persisted history is not changed. A turn calls it once
+// on the stored conversation, before its own tool rounds are added, and then
+// CheckPrompt before each model call.
 func (b Budget) FitHistory(msgs []ai.Message) []ai.Message {
 	last := -1
 	for i := len(msgs) - 1; i >= 0; i-- {
