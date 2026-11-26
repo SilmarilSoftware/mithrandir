@@ -21,6 +21,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
 	"github.com/SilmarilSoftware/mithrandir/internal/fakellm"
 	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
+	"github.com/SilmarilSoftware/mithrandir/internal/index"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
 	"github.com/SilmarilSoftware/mithrandir/internal/plex"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
@@ -92,6 +93,7 @@ func setupTurnAs(t *testing.T, role store.PlexRole, script fakellm.Script, provi
 		t.Fatal(err)
 	}
 
+	script.Models = append(script.Models, "fake-embed")
 	e.llm = fakellm.New(script)
 	llmSrv := httptest.NewServer(e.llm)
 	t.Cleanup(llmSrv.Close)
@@ -102,19 +104,21 @@ func setupTurnAs(t *testing.T, role store.PlexRole, script fakellm.Script, provi
 	})
 	provider.ID, provider.Type, provider.Name, provider.BaseURL = "prov-1", ai.TypeOpenAICompatible, "Fake", llmSrv.URL+"/v1"
 	provider.Tools = true
-	if _, err := st.BootstrapAIProvider(ctx, provider, map[string]string{ai.ModelRoleChat: "fake-chat"}); err != nil {
+	if _, err := st.BootstrapAIProvider(ctx, provider, map[string]string{ai.ModelRoleChat: "fake-chat", ai.ModelRoleEmbed: "fake-embed"}); err != nil {
 		t.Fatal(err)
 	}
 	settings := &ai.Settings{Sealer: sealer, NewID: func() string { return "id" }, Usage: st, Clock: func() time.Time { return t0 }}
 
 	e.runner = jobs.New(st, jobs.Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Backoff: func(int) time.Duration { return 0 }})
-	e.svc = &chat.Service{Store: st, Wake: e.runner.Wake, Model: func(ctx context.Context) (ai.Model, error) {
+	e.svc = &chat.Service{Store: st, Wake: e.runner.Wake, Embed: settings.RoleEmbedModel, Model: func(ctx context.Context) (ai.Model, error) {
 		return settings.RoleModel(ctx, ai.ModelRoleChat)
 	}}
-	cat := &catalog.Service{Store: st, Sealer: sealer, NewPMS: func(_, token string) (plex.PMS, error) {
+	indexer := &index.Service{Store: st, Wake: e.runner.Wake, Embedder: settings.RoleEmbedModel}
+	cat := &catalog.Service{Store: st, Sealer: sealer, AfterSync: indexer.AfterSync, NewPMS: func(_, token string) (plex.PMS, error) {
 		return plex.NewPMSClient(plexSrv.URL, token, plex.Identity{ClientIdentifier: "test"}, &http.Client{})
 	}}
 	e.runner.Register(catalog.SyncJobType, cat.Sync)
+	e.runner.Register(index.JobType, indexer.Run)
 	e.runner.Register(chat.JobType, e.svc.Run)
 	if _, _, err := cat.StartSync(ctx, e.tn, conn.ID); err != nil {
 		t.Fatal(err)
@@ -428,5 +432,24 @@ func TestAnAcceptedDraftResetsTheRetry(t *testing.T) {
 	}
 	if got := roles(e.messages(t)); got != "user,assistant,tool,assistant,tool,assistant,tool,assistant" {
 		t.Errorf("roles = %s", got)
+	}
+}
+
+// TestTurnSearchesTheIndex checks that a turn's search_library reaches the
+// embed model and the library's ready index, which the sync built.
+func TestTurnSearchesTheIndex(t *testing.T) {
+	e := setupTurn(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{
+		{Reply: fakellm.Reply{ToolCalls: []fakellm.ToolCall{{Name: "search_library", Arguments: json.RawMessage(`{"query":"silent comedy","limit":2}`)}}}},
+		{Reply: fakellm.Reply{Text: "Here are two."}},
+	}}, store.AIProvider{})
+	if run := e.send(t, "Something funny"); run.Status != store.JobSucceeded {
+		t.Fatalf("turn = %s %q", run.Status, run.Error)
+	}
+	var got chat.SearchResult
+	if err := json.Unmarshal(e.messages(t)[2].ToolResults[0].Output, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Note != "" || strings.Count(got.Cards, "\n") != 1 {
+		t.Errorf("search result = %+v, want two cards", got)
 	}
 }
