@@ -184,6 +184,19 @@ type Library struct {
 	UpdatedAt    int64
 }
 
+type LibraryEmbeddingIndex struct {
+	ID            string
+	UserID        string
+	LibraryID     string
+	Fingerprint   string
+	State         string
+	ItemsTotal    int64
+	ItemsEmbedded int64
+	ReadyAt       sql.NullInt64
+	CreatedAt     int64
+	UpdatedAt     int64
+}
+
 type LibraryItem struct {
 	ID         string
 	UserID     string
@@ -198,6 +211,16 @@ type LibraryItem struct {
 	CreatedAt  int64
 	UpdatedAt  int64
 	Summary    string
+}
+
+type LibraryItemEmbedding struct {
+	ItemID      string
+	UserID      string
+	Fingerprint string
+	ContentHash string
+	Vector      []byte
+	CreatedAt   int64
+	UpdatedAt   int64
 }
 
 type LibraryItemFacet struct {
