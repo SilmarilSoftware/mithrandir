@@ -33,6 +33,10 @@ type Options struct {
 	Clock func() time.Time
 	// NewID returns a new row ID. Nil means a random UUID.
 	NewID func() string
+	// OnQuery, when set, is called for each statement a query runs outside
+	// a transaction. Tests use it to check that a read costs a fixed number
+	// of queries.
+	OnQuery func()
 }
 
 // Store is the database handle.
@@ -73,7 +77,37 @@ func Open(ctx context.Context, path string, opts Options) (*Store, error) {
 	if newID == nil {
 		newID = newUUID
 	}
-	return &Store{db: sqlDB, q: db.New(sqlDB), queue: newJobQueue(sqlDB), now: now, newID: newID}, nil
+	var dbtx db.DBTX = sqlDB
+	if opts.OnQuery != nil {
+		dbtx = countingDB{DBTX: sqlDB, onQuery: opts.OnQuery}
+	}
+	return &Store{db: sqlDB, q: db.New(dbtx), queue: newJobQueue(sqlDB), now: now, newID: newID}, nil
+}
+
+// countingDB calls onQuery before each statement it runs.
+type countingDB struct {
+	db.DBTX
+	onQuery func()
+}
+
+func (c countingDB) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	c.onQuery()
+	return c.DBTX.ExecContext(ctx, query, args...)
+}
+
+func (c countingDB) PrepareContext(ctx context.Context, query string) (*sql.Stmt, error) {
+	c.onQuery()
+	return c.DBTX.PrepareContext(ctx, query)
+}
+
+func (c countingDB) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	c.onQuery()
+	return c.DBTX.QueryContext(ctx, query, args...)
+}
+
+func (c countingDB) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	c.onQuery()
+	return c.DBTX.QueryRowContext(ctx, query, args...)
 }
 
 // Close closes the database.

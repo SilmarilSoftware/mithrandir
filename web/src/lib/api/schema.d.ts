@@ -500,6 +500,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/home': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Each library's status and the count of proposals waiting for review
+		 * @description Collection proposals count only on a server Plex last reported the user owns; opening the review list checks again with Plex.
+		 */
+		get: operations['getHome'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/items/{id}/poster': {
 		parameters: {
 			query?: never;
@@ -1247,6 +1267,51 @@ export interface components {
 			 * @example ok
 			 */
 			status: string;
+		};
+		HomeCategorizeRun: {
+			/** Format: date-time */
+			finishedAt: string;
+			jobId: string;
+			/** @enum {string} */
+			status: 'succeeded' | 'failed';
+		};
+		HomeIndex: {
+			/** Format: int64 */
+			itemsEmbedded: number;
+			/** Format: int64 */
+			itemsTotal: number;
+			/**
+			 * @description As getLibraryIndex reports it
+			 * @enum {string}
+			 */
+			state: 'none' | 'building' | 'ready' | 'failed';
+		};
+		HomeLibrary: {
+			index: components['schemas']['HomeIndex'];
+			/** @description Queued or running jobs for the library: a sync of its server, indexing, categorization; oldest first */
+			jobs: components['schemas']['Job'][] | null;
+			/** @description The latest finished auto-categorization, absent when none has finished */
+			lastCategorize?: components['schemas']['HomeCategorizeRun'];
+			/**
+			 * Format: int64
+			 * @description Proposals waiting for review; collection proposals count only for the server owner
+			 */
+			stagedProposals: number;
+		};
+		HomeOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/HomeOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description The user's synced libraries, by title */
+			libraries: components['schemas']['HomeLibrary'][] | null;
+			/**
+			 * Format: int64
+			 * @description Proposals waiting for review in all libraries, for the Review badge
+			 */
+			stagedProposals: number;
 		};
 		IndexStatusOutputBody: {
 			/**
@@ -3931,6 +3996,44 @@ export interface operations {
 								retry?: number;
 						  }
 					)[];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	getHome: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['HomeOutputBody'];
 				};
 			};
 			/** @description Unauthorized */

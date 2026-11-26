@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -72,6 +73,8 @@ type authEnv struct {
 	plexTransport http.RoundTripper
 	mu            sync.Mutex
 	now           time.Time
+	// queries counts the store's statements outside transactions.
+	queries atomic.Int64
 }
 
 func (e *authEnv) clock() time.Time { e.mu.Lock(); defer e.mu.Unlock(); return e.now }
@@ -82,13 +85,25 @@ func (e *authEnv) advance(d time.Duration) { e.mu.Lock(); e.now = e.now.Add(d); 
 // admin route at GET /api/v1/test/admin.
 func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 	t.Helper()
+	fx, err := fakeplex.LoadFile("../../testdata/fakeplex/small.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return newAuthEnvWith(t, publicOrigin, fx)
+}
+
+// newAuthEnvWith is newAuthEnv with the fake Plex serving fx.
+func newAuthEnvWith(t *testing.T, publicOrigin string, fx fakeplex.Fixture) *authEnv {
+	t.Helper()
 	ctx := context.Background()
 	e := &authEnv{now: t0}
 	n := 0
 	var idMu sync.Mutex
 	newID := func() string { idMu.Lock(); defer idMu.Unlock(); n++; return fmt.Sprintf("id-%03d", n) }
 
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "m.db"), store.Options{Clock: e.clock, NewID: newID})
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "m.db"), store.Options{
+		Clock: e.clock, NewID: newID, OnQuery: func() { e.queries.Add(1) },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,10 +120,6 @@ func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 	e.sessions = &auth.Sessions{Store: st, Sealer: sealer, Clock: e.clock, NewID: newID, Random: rnd}
 	e.events = events.NewBroker()
 	e.setup = &auth.Setup{Store: st, Clock: e.clock, Random: rnd}
-	fx, err := fakeplex.LoadFile("../../testdata/fakeplex/small.json")
-	if err != nil {
-		t.Fatal(err)
-	}
 	e.plex = fakeplex.New(fx, fakeplex.Options{})
 	plexSrv := httptest.NewServer(e.plex)
 	t.Cleanup(plexSrv.Close)

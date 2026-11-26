@@ -1,0 +1,128 @@
+package httpapi
+
+import (
+	"bytes"
+	"context"
+	"net/http"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/auth"
+	"github.com/SilmarilSoftware/mithrandir/internal/catalog"
+	"github.com/SilmarilSoftware/mithrandir/internal/categorize"
+	"github.com/SilmarilSoftware/mithrandir/internal/events"
+	"github.com/SilmarilSoftware/mithrandir/internal/index"
+	"github.com/SilmarilSoftware/mithrandir/internal/store"
+)
+
+type homeLibrary struct {
+	library
+	Index           homeIndex          `json:"index"`
+	LastCategorize  *homeCategorizeRun `json:"lastCategorize,omitempty" doc:"The latest finished auto-categorization, absent when none has finished"`
+	Jobs            []events.Job       `json:"jobs" doc:"Queued or running jobs for the library: a sync of its server, indexing, categorization; oldest first"`
+	StagedProposals int64              `json:"stagedProposals" doc:"Proposals waiting for review; collection proposals count only for the server owner"`
+}
+
+type homeIndex struct {
+	State         string `json:"state" enum:"none,building,ready,failed" doc:"As getLibraryIndex reports it"`
+	ItemsEmbedded int    `json:"itemsEmbedded"`
+	ItemsTotal    int    `json:"itemsTotal"`
+}
+
+type homeCategorizeRun struct {
+	JobID      string    `json:"jobId"`
+	Status     string    `json:"status" enum:"succeeded,failed"`
+	FinishedAt time.Time `json:"finishedAt"`
+}
+
+type homeOutput struct {
+	Body struct {
+		Libraries       []homeLibrary `json:"libraries" doc:"The user's synced libraries, by title"`
+		StagedProposals int64         `json:"stagedProposals" doc:"Proposals waiting for review in all libraries, for the Review badge"`
+	}
+}
+
+// registerHome adds the home summary: everything Home and the Review badge
+// show, in one request and a fixed number of queries.
+func registerHome(api huma.API, d Deps) {
+	huma.Register(api, huma.Operation{
+		OperationID: "getHome",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/home",
+		Summary:     "Each library's status and the count of proposals waiting for review",
+		Description: "Collection proposals count only on a server Plex last reported the user owns; " +
+			"opening the review list checks again with Plex.",
+		Tags:   []string{"libraries"},
+		Errors: []int{http.StatusUnauthorized},
+	}, func(ctx context.Context, _ *struct{}) (*homeOutput, error) {
+		p, ok := auth.PrincipalFrom(ctx)
+		if !ok {
+			return nil, huma.Error401Unauthorized("sign in to continue")
+		}
+		h, err := p.Tenant.Home(ctx, index.JobType, categorize.JobType)
+		if err != nil {
+			d.Logger.ErrorContext(ctx, "home summary", "err", err)
+			return nil, huma.Error500InternalServerError("")
+		}
+		return homeSummary(h), nil
+	})
+}
+
+// homeSummary shapes what the store read for the browser.
+func homeSummary(h store.Home) *homeOutput {
+	names := make(map[string]string, len(h.Connections))
+	for _, c := range h.Connections {
+		names[c.ID] = c.Name
+	}
+	out := &homeOutput{}
+	out.Body.Libraries = make([]homeLibrary, 0, len(h.Libraries))
+	for _, l := range h.Libraries {
+		lib := homeLibrary{Jobs: []events.Job{}, StagedProposals: h.Staged[l.ID]}
+		syncing := false
+		var activeIndex *store.JobRun
+		for i, j := range h.ActiveJobs {
+			sync := j.Type == catalog.SyncJobType && bytes.Equal(j.Payload, []byte(l.ConnectionID))
+			if !sync && !bytes.Equal(j.Payload, []byte(l.ID)) {
+				continue
+			}
+			syncing = syncing || sync
+			if j.Type == index.JobType && activeIndex == nil {
+				activeIndex = &h.ActiveJobs[i]
+			}
+			lib.Jobs = append(lib.Jobs, jobJSON(j))
+		}
+		lib.library = toLibrary(l, names[l.ConnectionID], syncing)
+
+		latestIndex := activeIndex
+		for i, j := range h.LastFinished {
+			if !bytes.Equal(j.Payload, []byte(l.ID)) {
+				continue
+			}
+			switch j.Type {
+			case index.JobType:
+				if latestIndex == nil {
+					latestIndex = &h.LastFinished[i]
+				}
+			case categorize.JobType:
+				lib.LastCategorize = &homeCategorizeRun{JobID: j.ID, Status: string(j.Status), FinishedAt: j.FinishedAt}
+			}
+		}
+		var ready, building *store.EmbeddingIndex
+		for i, x := range h.Indexes {
+			switch {
+			case x.LibraryID != l.ID:
+			case x.State == store.EmbeddingIndexReady:
+				ready = &h.Indexes[i]
+			case x.State == store.EmbeddingIndexBuilding:
+				building = &h.Indexes[i]
+			}
+		}
+		st := index.Progress(ready, building, latestIndex)
+		lib.Index = homeIndex{State: st.State, ItemsEmbedded: st.ItemsEmbedded, ItemsTotal: st.ItemsTotal}
+
+		out.Body.Libraries = append(out.Body.Libraries, lib)
+		out.Body.StagedProposals += lib.StagedProposals
+	}
+	return out
+}
