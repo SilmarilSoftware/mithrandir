@@ -39,7 +39,7 @@ func TestEmbeddingIndexBuildsAndPublishes(t *testing.T) {
 		t.Fatalf("ReadyEmbeddingIndex before publish = %v, want ErrNotFound", err)
 	}
 
-	idx, err := tn.StartEmbeddingIndex(ctx, lib.ID, "fp-a", 3)
+	idx, err := tn.StartEmbeddingIndex(ctx, lib.ID, "fp-a", 3, 0)
 	if err != nil || idx.State != EmbeddingIndexBuilding || idx.ItemsTotal != 3 || idx.LibraryID != lib.ID {
 		t.Fatalf("StartEmbeddingIndex = %+v, %v", idx, err)
 	}
@@ -93,7 +93,7 @@ func TestEmbeddingIndexKeepsReadyIndexUntilNewOnePublishes(t *testing.T) {
 	lib, items := mustLibraryItems(t, tn, "conn-a", "Alpha", "Beta")
 	build := func(fp string, vec float32) EmbeddingIndex {
 		t.Helper()
-		idx, err := tn.StartEmbeddingIndex(ctx, lib.ID, fp, len(items))
+		idx, err := tn.StartEmbeddingIndex(ctx, lib.ID, fp, len(items), 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -118,7 +118,7 @@ func TestEmbeddingIndexKeepsReadyIndexUntilNewOnePublishes(t *testing.T) {
 		t.Errorf("fp-a vector while fp-b builds = %v", got)
 	}
 	// Starting again replaces the building index, not the ready one.
-	restarted, err := tn.StartEmbeddingIndex(ctx, lib.ID, "fp-b", 0)
+	restarted, err := tn.StartEmbeddingIndex(ctx, lib.ID, "fp-b", 0, 0)
 	if err != nil || restarted.ID == second.ID {
 		t.Fatalf("restart = %+v, %v", restarted, err)
 	}
@@ -150,7 +150,7 @@ func TestEmbeddingIndexIsScopedToItsOwner(t *testing.T) {
 	lib, items := mustLibraryItems(t, tn, "conn-a", "Alpha")
 	otherLib, otherItems := mustLibraryItems(t, other, "conn-b", "Omega")
 
-	idx, err := tn.StartEmbeddingIndex(ctx, lib.ID, "fp", 1)
+	idx, err := tn.StartEmbeddingIndex(ctx, lib.ID, "fp", 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestEmbeddingIndexIsScopedToItsOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := other.StartEmbeddingIndex(ctx, lib.ID, "fp", 1); !errors.Is(err, ErrNotFound) {
+	if _, err := other.StartEmbeddingIndex(ctx, lib.ID, "fp", 1, 0); !errors.Is(err, ErrNotFound) {
 		t.Errorf("start on another user's library = %v, want ErrNotFound", err)
 	}
 	if _, err := other.ReadyEmbeddingIndex(ctx, lib.ID); !errors.Is(err, ErrNotFound) {
@@ -176,7 +176,7 @@ func TestEmbeddingIndexIsScopedToItsOwner(t *testing.T) {
 
 	// Embedding a foreign item, or an item from another library, saves
 	// nothing from the batch.
-	otherIdx, err := other.StartEmbeddingIndex(ctx, otherLib.ID, "fp", 2)
+	otherIdx, err := other.StartEmbeddingIndex(ctx, otherLib.ID, "fp", 2, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -650,3 +650,42 @@ func TestOnlyAnOwnerWithACategorizeModelIsCategorized(t *testing.T) {
 		t.Errorf("Start for an unknown library = %v, want ErrNotFound", err)
 	}
 }
+
+func TestSyncWaitsForTheFirstReadyIndexOnceTheIndexExists(t *testing.T) {
+	ctx := context.Background()
+	e := setupRoles(t, store.PlexRoleOwner, map[string]string{ai.ModelRoleCategorize: "judge", ai.ModelRoleEmbed: "judge"})
+	if _, _, err := e.cat.StartSync(ctx, e.tn, e.conn.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.drain(t)
+	if runs := e.categorizeRuns(t); len(runs) != 0 {
+		t.Fatalf("a sync before the first ready index queued %+v", runs)
+	}
+
+	// The index job publishes the library's first index.
+	lib := e.library(t)
+	idx, err := e.tn.StartEmbeddingIndex(ctx, lib.ID, "fp", 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.tn.PublishEmbeddingIndex(ctx, idx.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.AfterIndex(ctx, e.tn, lib.ID); err != nil {
+		t.Fatal(err)
+	}
+	runs := e.categorizeRuns(t)
+	if len(runs) != 1 || runs[0].Status != store.JobQueued {
+		t.Fatalf("after the first ready index, categorize runs = %+v, want one queued", runs)
+	}
+
+	e.drain(t)
+
+	// With a ready index, a later sync queues the next run directly.
+	if err := e.svc.AfterSync(ctx, e.tn, e.conn.ID); err != nil {
+		t.Fatal(err)
+	}
+	if again := e.categorizeRuns(t); len(again) != 2 || again[1].Status != store.JobQueued {
+		t.Errorf("categorize runs after a later sync = %+v, want a second one queued", again)
+	}
+}

@@ -119,13 +119,20 @@ func (s *Service) Status(ctx context.Context, tn *store.Tenant, libraryID string
 // model is picked. Otherwise it does nothing. A library with proposals from
 // an earlier run still waiting for review is left alone, so syncs do not
 // fill the review queue while nobody is looking: the next batch is the
-// user's to ask for.
+// user's to ask for. Once the semantic index exists (an embed model is
+// picked), a library with no ready index waits for its first one:
+// AfterIndex queues it then.
 func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID string) error {
 	err := s.ready(ctx, tn, connectionID)
 	if errors.Is(err, ErrServerOwnerRequired) || errors.Is(err, ErrNoModel) {
 		return nil
 	}
 	if err != nil {
+		return err
+	}
+	_, _, err = s.Store.AIRoleProvider(ctx, ai.ModelRoleEmbed)
+	indexed := err == nil
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return err
 	}
 	libs, err := tn.Libraries(ctx)
@@ -136,18 +143,48 @@ func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID 
 		if l.ConnectionID != connectionID || l.SyncedAt.IsZero() {
 			continue
 		}
-		waiting, err := tn.AutoProposalsInReview(ctx, l.ID)
-		if err != nil {
-			return err
+		if indexed {
+			_, err := tn.ReadyEmbeddingIndex(ctx, l.ID)
+			if errors.Is(err, store.ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
 		}
-		if waiting > 0 {
-			continue
-		}
-		if _, _, err := s.enqueue(ctx, tn, l.ID); err != nil {
+		if err := s.queueUnlessWaiting(ctx, tn, l.ID); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// AfterIndex queues a categorization of a library whose first ready index
+// was just published, under the same conditions as AfterSync.
+func (s *Service) AfterIndex(ctx context.Context, tn *store.Tenant, libraryID string) error {
+	lib, err := tn.Library(ctx, libraryID)
+	if err != nil {
+		return err
+	}
+	err = s.ready(ctx, tn, lib.ConnectionID)
+	if errors.Is(err, ErrServerOwnerRequired) || errors.Is(err, ErrNoModel) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return s.queueUnlessWaiting(ctx, tn, libraryID)
+}
+
+// queueUnlessWaiting queues a categorization of the library unless auto
+// proposals of an earlier run wait for review.
+func (s *Service) queueUnlessWaiting(ctx context.Context, tn *store.Tenant, libraryID string) error {
+	waiting, err := tn.AutoProposalsInReview(ctx, libraryID)
+	if err != nil || waiting > 0 {
+		return err
+	}
+	_, _, err = s.enqueue(ctx, tn, libraryID)
+	return err
 }
 
 // ready checks that the user owns the connection's server and that a
