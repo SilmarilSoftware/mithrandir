@@ -33,6 +33,9 @@ Run it and confirm it fails for the right reason.
 
 - Make the smallest change that passes. Stay inside the issue's scope and its
   "Out of scope" list.
+- Anything you leave for later becomes a `backlog` issue (see Ideas and backlog in
+  `docs/factory.md`), linked from the pull request body. So does a
+  non-blocking review note you do not fix. Search the backlog first.
 - If you change behaviour the spec describes, update the spec in the same
   change. If you make a technical choice the spec does not cover, add an ADR.
 - Run `make gen` if you touched SQL, API operations or dependencies.
