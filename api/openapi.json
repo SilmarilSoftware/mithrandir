@@ -344,6 +344,16 @@
           "id": {
             "type": "string"
           },
+          "items": {
+            "description": "The draft's items that are still in the library, in draft order",
+            "items": {
+              "$ref": "#/components/schemas/ItemSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "messageId": {
             "description": "The message that produced the draft",
             "type": "string"
@@ -357,6 +367,7 @@
           "id",
           "messageId",
           "draft",
+          "items",
           "createdAt"
         ],
         "type": "object"
