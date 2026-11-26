@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 	"testing"
 )
 
@@ -38,5 +39,114 @@ func TestLiveItemsKeepsOrderAndLeavesOutGoneItems(t *testing.T) {
 	}
 	if got, _ := b.LiveItems(ctx, lib.ID, []string{id["Alpha"]}); len(got) != 0 {
 		t.Errorf("other user's LiveItems of a foreign library = %+v, want none", got)
+	}
+}
+
+func TestBrowseItemsFiltersAndMarksProposals(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, a := mustUser(t, s, "plex-a", RoleAdmin)
+	_, b := mustUser(t, s, "plex-b", RoleMember)
+	conn := mustConnection(t, a, "conn-a")
+	lib, err := a.SaveLibrary(ctx, conn.ID, "1", "Movies", "movie", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{
+		{RatingKey: "a", MediaType: "movie", Title: "Alpha", Year: 1924, Directors: []string{"Keaton"}, Genres: []string{"Comedy"}},
+		{RatingKey: "b", MediaType: "movie", Title: "Beta", Year: 1927, Directors: []string{"Lang", "Pabst"}, Genres: []string{"Drama", "Comedy"}},
+		{RatingKey: "c", MediaType: "movie", Title: "Gamma", Year: 1945, Genres: []string{"Crime"}},
+		{RatingKey: "d", MediaType: "movie", Title: "Delta"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.FinishLibrarySync(ctx, lib.ID, "sync-1", []CatalogCollection{
+		{RatingKey: "col-1", Title: "Keaton", ItemRatingKeys: []string{"a"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	id := map[string]string{}
+	all, err := a.LibraryItems(ctx, lib.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range all {
+		id[it.Title] = it.ID
+	}
+	run, err := a.CreateProposalRun(ctx, lib.ID, "auto")
+	if err != nil {
+		t.Fatal(err)
+	}
+	staged, err := a.CreateProposal(ctx, NewProposal{RunID: run.ID, Type: "director", Title: "Lang", Target: "collection", ItemIDs: []string{id["Beta"]}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rejected, err := a.CreateProposal(ctx, NewProposal{RunID: run.ID, Type: "genre", Title: "Crime", Target: "collection", ItemIDs: []string{id["Gamma"]}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetProposalState(ctx, rejected.ID, "staged", "rejected"); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name string
+		q    ItemQuery
+		want []string
+	}{
+		{"everything by title", ItemQuery{}, []string{"Alpha", "Beta", "Delta", "Gamma"}},
+		{"title", ItemQuery{Text: "ET"}, []string{"Beta"}},
+		{"decade", ItemQuery{Decade: 1920}, []string{"Alpha", "Beta"}},
+		{"genre ignoring case", ItemQuery{Genre: "comedy"}, []string{"Alpha", "Beta"}},
+		{"in a collection", ItemQuery{Collection: InCollection}, []string{"Alpha"}},
+		{"not in a collection", ItemQuery{Collection: NotInCollection}, []string{"Beta", "Delta", "Gamma"}},
+		{"several at once", ItemQuery{Genre: "Comedy", Collection: NotInCollection}, []string{"Beta"}},
+	}
+	for _, tt := range tests {
+		page, err := a.BrowseItems(ctx, lib.ID, tt.q, 0, 10)
+		got := make([]string, 0, len(page.Items))
+		for _, it := range page.Items {
+			got = append(got, it.Title)
+		}
+		if err != nil || !slices.Equal(got, tt.want) || page.Total != int64(len(tt.want)) {
+			t.Errorf("%s: BrowseItems = %v total %d, %v, want %v", tt.name, got, page.Total, err, tt.want)
+		}
+	}
+
+	page, err := a.BrowseItems(ctx, lib.ID, ItemQuery{}, 1, 2)
+	if err != nil || page.Total != 4 || len(page.Items) != 2 {
+		t.Fatalf("BrowseItems page 2 = %+v, %v", page, err)
+	}
+	beta := page.Items[0]
+	if beta.Title != "Beta" || !slices.Equal(beta.Directors, []string{"Lang", "Pabst"}) || !beta.InProposal {
+		t.Errorf("Beta = %+v, want its directors and in a staged proposal", beta)
+	}
+	if delta := page.Items[1]; delta.InProposal || len(delta.Directors) != 0 {
+		t.Errorf("Delta = %+v, want no directors and in no proposal", delta)
+	}
+	if page, _ := a.BrowseItems(ctx, lib.ID, ItemQuery{Text: "Gamma"}, 0, 10); len(page.Items) != 1 || page.Items[0].InProposal {
+		t.Errorf("Gamma = %+v, want not in a proposal: its only one is rejected", page.Items)
+	}
+
+	f, err := a.LibraryFilters(ctx, lib.ID)
+	if err != nil || !slices.Equal(f.Decades, []int{1920, 1940}) || !slices.Equal(f.Genres, []string{"Comedy", "Crime", "Drama"}) {
+		t.Errorf("LibraryFilters = %+v, %v, want decades 1920, 1940 and genres by count", f, err)
+	}
+
+	d, err := a.Item(ctx, lib.ID, id["Beta"])
+	if err != nil || len(d.Proposals) != 1 || d.Proposals[0].ID != staged.ID || d.Proposals[0].State != "staged" || d.Proposals[0].Title != "Lang" {
+		t.Errorf("Item(Beta).Proposals = %+v, %v, want the staged one", d.Proposals, err)
+	}
+	if d, err := a.Item(ctx, lib.ID, id["Gamma"]); err != nil || len(d.Proposals) != 0 {
+		t.Errorf("Item(Gamma).Proposals = %+v, %v, want none: rejected ones are left out", d.Proposals, err)
+	}
+
+	// Another user sees nothing of a foreign library.
+	if page, err := b.BrowseItems(ctx, lib.ID, ItemQuery{}, 0, 10); err != nil || page.Total != 0 || len(page.Items) != 0 {
+		t.Errorf("other user's BrowseItems = %+v, %v, want nothing", page, err)
+	}
+	if f, err := b.LibraryFilters(ctx, lib.ID); err != nil || len(f.Decades) != 0 || len(f.Genres) != 0 {
+		t.Errorf("other user's LibraryFilters = %+v, %v, want nothing", f, err)
 	}
 }

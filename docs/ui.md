@@ -65,7 +65,7 @@ page:
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `Poster`       | `itemId`, `title`, `sizes`; the image comes from Mithrandir's poster route, with a title-initials tile until it loads or if it fails                                                                                                 |
 | `PosterStack`  | `items` (`id`, `title`), `max` (default 4), `total` (the group's size when `items` is only its first few), `size` (`sm` for list rows, `md`); an overlapping fan of posters and a "+N" count, named for screen readers by its titles |
-| `PosterGrid`   | `items` (`id`, `title`, `year`, `directors`), `label`, `href` (a link per film), `extra` snippet (a badge or button per film)                                                                                                        |
+| `PosterGrid`   | `items` (`id`, `title`, `year`, `directors`), `label`, `href` (a link per film), `badge` snippet (laid over the poster), `extra` snippet (a button per film under it)                                                                |
 | `RelativeTime` | `at`, `now` (the clock, injected in tests); "2 minutes ago" with the full time on hover                                                                                                                                              |
 
 `relativeTime(at, now)` and `fullTime(at)` in `web/src/lib/time.ts` are the
@@ -100,6 +100,13 @@ component. Which steps exist and whether each is done is a plain function in
 `web/src/lib/onboarding/steps.ts`; the page's live state (servers, syncs,
 model settings) is the `SetupFlow` class next to it. To add a step, add it to
 `setupSteps` and give it a content component.
+
+The library and film pages live in `web/src/lib/components/library`:
+`ItemList` (search, `FilterChips` and the poster grid, a page at a time),
+`LibraryStatus` (the quiet line under it, following index jobs) and `Film`
+(the film page, with `ItemFacts`). The query in a library page's URL, its
+links and its chips are plain functions in `web/src/lib/library/browse.ts`;
+`status.ts` next to it words the index state.
 
 Review (`/review`) lives in `web/src/lib/components/proposals`, with its state
 in `web/src/lib/proposals`. `routes/(app)/review/+layout.svelte` holds the two

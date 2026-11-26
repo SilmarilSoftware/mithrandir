@@ -89,16 +89,33 @@ FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.library_id = ?1 AND i.user_id = ?2 AND i.deleted_at IS NULL
     AND instr(lower(i.title), lower(?3)) > 0
+    AND (CAST(?4 AS INTEGER) = 0 OR (i.year >= ?4 AND i.year < ?4 + 10))
+    AND (CAST(?5 AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
+        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'genre' AND lower(f.value) = lower(?5)))
+    AND (CAST(?6 AS TEXT) = ''
+        OR (?6 = 'in') = EXISTS (SELECT 1 FROM plex_collection_items m
+            WHERE m.item_id = i.id AND m.user_id = i.user_id))
 `
 
 type CountLiveLibraryItemsParams struct {
-	LibraryID string
-	UserID    string
-	Query     string
+	LibraryID  string
+	UserID     string
+	Query      string
+	Decade     int64
+	Genre      string
+	Collection string
 }
 
+// How many items SearchLiveLibraryItems matches in all.
 func (q *Queries) CountLiveLibraryItems(ctx context.Context, arg CountLiveLibraryItemsParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countLiveLibraryItems, arg.LibraryID, arg.UserID, arg.Query)
+	row := q.db.QueryRowContext(ctx, countLiveLibraryItems,
+		arg.LibraryID,
+		arg.UserID,
+		arg.Query,
+		arg.Decade,
+		arg.Genre,
+		arg.Collection,
+	)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -589,6 +606,109 @@ func (q *Queries) ListItemGUIDs(ctx context.Context, arg ListItemGUIDsParams) ([
 	return items, nil
 }
 
+const listItemsFacetValues = `-- name: ListItemsFacetValues :many
+SELECT f.item_id, f.value
+FROM library_item_facets f
+JOIN tenant_users t ON t.id = f.user_id
+WHERE f.user_id = ?1 AND f.kind = ?2 AND f.item_id IN (/*SLICE:ids*/?)
+ORDER BY f.item_id, f.position
+`
+
+type ListItemsFacetValuesParams struct {
+	UserID string
+	Kind   string
+	Ids    []string
+}
+
+type ListItemsFacetValuesRow struct {
+	ItemID string
+	Value  string
+}
+
+// One facet kind's values for each of @ids, in order.
+func (q *Queries) ListItemsFacetValues(ctx context.Context, arg ListItemsFacetValuesParams) ([]ListItemsFacetValuesRow, error) {
+	query := listItemsFacetValues
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.UserID)
+	queryParams = append(queryParams, arg.Kind)
+	if len(arg.Ids) > 0 {
+		for _, v := range arg.Ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(arg.Ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListItemsFacetValuesRow
+	for rows.Next() {
+		var i ListItemsFacetValuesRow
+		if err := rows.Scan(&i.ItemID, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listItemsInStagedProposals = `-- name: ListItemsInStagedProposals :many
+SELECT DISTINCT pi.item_id
+FROM proposal_items pi
+JOIN proposals p ON p.id = pi.proposal_id AND p.user_id = pi.user_id
+JOIN tenant_users t ON t.id = pi.user_id
+WHERE pi.user_id = ?1 AND p.state = 'staged' AND pi.item_id IN (/*SLICE:ids*/?)
+`
+
+type ListItemsInStagedProposalsParams struct {
+	UserID string
+	Ids    []string
+}
+
+// Those of @ids that are in a proposal waiting for review.
+func (q *Queries) ListItemsInStagedProposals(ctx context.Context, arg ListItemsInStagedProposalsParams) ([]string, error) {
+	query := listItemsInStagedProposals
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.UserID)
+	if len(arg.Ids) > 0 {
+		for _, v := range arg.Ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(arg.Ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var item_id string
+		if err := rows.Scan(&item_id); err != nil {
+			return nil, err
+		}
+		items = append(items, item_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLibraries = `-- name: ListLibraries :many
 SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at, l.gone_at, l.enabled
 FROM libraries l
@@ -674,6 +794,43 @@ func (q *Queries) ListLibraryCollectionMembers(ctx context.Context, arg ListLibr
 	return items, nil
 }
 
+const listLibraryDecades = `-- name: ListLibraryDecades :many
+SELECT DISTINCT CAST(i.year / 10 * 10 AS INTEGER) AS decade
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE i.library_id = ?1 AND i.user_id = ?2 AND i.deleted_at IS NULL AND i.year > 0
+ORDER BY decade
+`
+
+type ListLibraryDecadesParams struct {
+	LibraryID string
+	UserID    string
+}
+
+// The decades of a library's live items with a known year.
+func (q *Queries) ListLibraryDecades(ctx context.Context, arg ListLibraryDecadesParams) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listLibraryDecades, arg.LibraryID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var decade int64
+		if err := rows.Scan(&decade); err != nil {
+			return nil, err
+		}
+		items = append(items, decade)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLibraryFacets = `-- name: ListLibraryFacets :many
 SELECT f.item_id, f.kind, f.value
 FROM library_item_facets f
@@ -747,6 +904,45 @@ func (q *Queries) ListLibraryGUIDs(ctx context.Context, arg ListLibraryGUIDsPara
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLibraryGenres = `-- name: ListLibraryGenres :many
+SELECT f.value
+FROM library_item_facets f
+JOIN library_items i ON i.id = f.item_id AND i.user_id = f.user_id
+JOIN tenant_users t ON t.id = f.user_id
+WHERE i.library_id = ?1 AND f.user_id = ?2 AND i.deleted_at IS NULL AND f.kind = 'genre'
+GROUP BY f.value
+ORDER BY count(*) DESC, f.value
+`
+
+type ListLibraryGenresParams struct {
+	LibraryID string
+	UserID    string
+}
+
+// The genres of a library's live items, the most common first.
+func (q *Queries) ListLibraryGenres(ctx context.Context, arg ListLibraryGenresParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listLibraryGenres, arg.LibraryID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			return nil, err
+		}
+		items = append(items, value)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -1025,25 +1221,39 @@ FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.library_id = ?1 AND i.user_id = ?2 AND i.deleted_at IS NULL
     AND instr(lower(i.title), lower(?3)) > 0
+    AND (CAST(?4 AS INTEGER) = 0 OR (i.year >= ?4 AND i.year < ?4 + 10))
+    AND (CAST(?5 AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
+        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'genre' AND lower(f.value) = lower(?5)))
+    AND (CAST(?6 AS TEXT) = ''
+        OR (?6 = 'in') = EXISTS (SELECT 1 FROM plex_collection_items m
+            WHERE m.item_id = i.id AND m.user_id = i.user_id))
 ORDER BY i.title, i.id
-LIMIT ?5 OFFSET ?4
+LIMIT ?8 OFFSET ?7
 `
 
 type SearchLiveLibraryItemsParams struct {
-	LibraryID string
-	UserID    string
-	Query     string
-	Off       int64
-	Lim       int64
+	LibraryID  string
+	UserID     string
+	Query      string
+	Decade     int64
+	Genre      string
+	Collection string
+	Off        int64
+	Lim        int64
 }
 
 // Live items whose title contains @query, ignoring ASCII case, by title.
-// An empty query matches every item.
+// An empty query matches every item. A non-zero @decade keeps the ten years
+// from it, @genre a genre ignoring ASCII case, and @collection 'in' or
+// 'none' the items in a Plex collection or in none.
 func (q *Queries) SearchLiveLibraryItems(ctx context.Context, arg SearchLiveLibraryItemsParams) ([]LibraryItem, error) {
 	rows, err := q.db.QueryContext(ctx, searchLiveLibraryItems,
 		arg.LibraryID,
 		arg.UserID,
 		arg.Query,
+		arg.Decade,
+		arg.Genre,
+		arg.Collection,
 		arg.Off,
 		arg.Lim,
 	)

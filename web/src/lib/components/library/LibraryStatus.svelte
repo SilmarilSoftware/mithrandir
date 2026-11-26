@@ -1,0 +1,43 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import { api } from '$lib/api/client';
+	import { subscribeJobs, type Job } from '$lib/events';
+	import { indexPhrase, type IndexStatus } from '$lib/library/status';
+	import RelativeTime from '../poster/RelativeTime.svelte';
+
+	// One quiet line under a library: when it last synced, how much of it chat
+	// can search, and a link to its settings. The index part follows index
+	// jobs live. The link moves to Settings › Libraries once that page exists.
+	let { libraryId, syncedAt }: { libraryId: string; syncedAt?: string | null } = $props();
+
+	let index = $state<IndexStatus | null>(null);
+
+	// Only the newest load lands, so a slow answer never overwrites a newer one.
+	let loads = 0;
+	async function load() {
+		const n = ++loads;
+		const { data } = await api.GET('/api/v1/libraries/{id}/index', {
+			params: { path: { id: libraryId } }
+		});
+		if (n === loads && data) index = data;
+	}
+
+	function onjob(job: Job) {
+		if (job.type !== 'index.library') return;
+		if (index?.job?.id === job.id && (job.status === 'queued' || job.status === 'running')) {
+			index = { ...index, job };
+		}
+		void load();
+	}
+
+	$effect(() => {
+		void load();
+		return subscribeJobs(onjob, () => void load());
+	});
+</script>
+
+<p role="status" class="text-sm text-muted-fg">
+	{#if syncedAt}Synced <RelativeTime at={syncedAt} />{:else}Not synced yet{/if}
+	{#if index}· {indexPhrase(index)}{/if}
+	· <a href={resolve('/settings/servers')} class="underline hover:text-fg">Library settings</a>
+</p>

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	export type Film = { id: string; title: string; year?: number; directors?: string[] };
+	export type Film = { id: string; title: string; year?: number; directors?: string[] | null };
 </script>
 
 <script lang="ts" generics="F extends Film">
@@ -12,6 +12,7 @@
 		items,
 		label = 'Films',
 		href,
+		badge,
 		extra
 	}: {
 		items: F[];
@@ -19,7 +20,9 @@
 		label?: string;
 		/** Where each film links to, built with resolve(); no links when left out. */
 		href?: (film: F) => string;
-		/** Per-film extras under the details, such as a badge or a remove button. */
+		/** A label laid over a film's poster, such as "In a proposal". */
+		badge?: Snippet<[F]>;
+		/** Per-film extras under the details, such as a remove button. */
 		extra?: Snippet<[F]>;
 	} = $props();
 </script>
@@ -28,7 +31,12 @@
 	{#each items as film (film.id)}
 		<li aria-label={film.title} class="flex min-w-0 flex-col gap-2">
 			{#snippet details()}
-				<Poster itemId={film.id} title={film.title} sizes="(min-width: 640px) 12rem, 45vw" />
+				<div class="relative">
+					<Poster itemId={film.id} title={film.title} sizes="(min-width: 640px) 12rem, 45vw" />
+					{#if badge}
+						<div class="absolute top-2 left-2">{@render badge(film)}</div>
+					{/if}
+				</div>
 				<div class="flex min-w-0 flex-col gap-0.5">
 					<span class="truncate text-sm font-medium" title={film.title}>{film.title}</span>
 					{#if film.year || film.directors?.length}

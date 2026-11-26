@@ -634,7 +634,7 @@ export interface paths {
 			path?: never;
 			cookie?: never;
 		};
-		/** A page of a library's items by title, optionally filtered by title */
+		/** A page of a library's items by title, optionally filtered by title, decade, genre or collection */
 		get: operations['listLibraryItems'];
 		put?: never;
 		post?: never;
@@ -920,6 +920,18 @@ export interface components {
 			job: components['schemas']['Job'];
 			/** @description False when an apply of this proposal was already queued or running */
 			started: boolean;
+		};
+		BrowseItem: {
+			directors: string[] | null;
+			id: string;
+			/** @description Whether the item is in one of the user's proposals waiting for review */
+			inProposal: boolean;
+			title: string;
+			/**
+			 * Format: int64
+			 * @description Release year, or 0 when unknown
+			 */
+			year: number;
 		};
 		CapabilityCheck: {
 			/** @description Why the check failed */
@@ -1415,6 +1427,8 @@ export interface components {
 			guids: string[] | null;
 			id: string;
 			libraryId: string;
+			/** @description The user's proposals the item is in, newest first, leaving out rejected ones */
+			proposals: components['schemas']['ItemProposal'][] | null;
 			/** @description The item's key on its Plex server */
 			ratingKey: string;
 			title: string;
@@ -1423,6 +1437,12 @@ export interface components {
 			 * @description Release year, or 0 when unknown
 			 */
 			year: number;
+		};
+		ItemProposal: {
+			id: string;
+			/** @enum {string} */
+			state: 'staged' | 'approved' | 'applying' | 'apply_pending' | 'applied' | 'apply_uncertain';
+			title: string;
 		};
 		ItemSummary: {
 			id: string;
@@ -1440,7 +1460,9 @@ export interface components {
 			 * @example https://example.com/api/v1/schemas/ItemsOutputBody.json
 			 */
 			readonly $schema?: string;
-			items: components['schemas']['ItemSummary'][] | null;
+			/** @description What the whole library can be filtered by, whatever this query */
+			filters: components['schemas']['LibraryFilters'];
+			items: components['schemas']['BrowseItem'][] | null;
 			/** Format: int64 */
 			limit: number;
 			/** Format: int64 */
@@ -1523,6 +1545,12 @@ export interface components {
 			 */
 			syncedAt: string | null;
 			title: string;
+		};
+		LibraryFilters: {
+			/** @description The decades of the library's items, such as 1920, oldest first */
+			decades: number[] | null;
+			/** @description The genres of the library's items, the most common first */
+			genres: string[] | null;
 		};
 		ListAllConversationsOutputBody: {
 			/**
@@ -4676,6 +4704,12 @@ export interface operations {
 			query?: {
 				/** @description Only items whose title contains this, ignoring case */
 				q?: string;
+				/** @description Only items from this decade, such as 1920 */
+				decade?: number;
+				/** @description Only items of this genre, ignoring case */
+				genre?: string;
+				/** @description Only items in a Plex collection (in) or in none (none) */
+				collection?: 'in' | 'none';
 				offset?: number;
 				limit?: number;
 			};
