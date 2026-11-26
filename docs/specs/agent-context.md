@@ -91,7 +91,15 @@ Rules:
 - **Series.** Titles that start with the same word are one series when that
   word is the whole root of one of them. Otherwise the second word splits
   them. A word shared later in the title ("Castle in the Sky", "Howl's Moving
-  Castle") is not a series, and neither is a film with its remake.
+  Castle") is not a series, and neither is a film with its remake. A root is
+  the title without its subtitle, sequel number or a closing "the Movie", so
+  "Inuyasha the Movie 2: …" has the root "inuyasha".
+- **One series per franchise.** A series under a longer name joins the one
+  it is named for: the two "Neon Genesis Evangelion: …" films join
+  "Evangelion: 1.0" and its sequels, because the last word of their root is
+  the whole root of that series. Both sides must be a series by themselves:
+  "The Lego Batman Movie" does not join Batman, and "Rebel Moon" does not
+  join "Moon".
 - **Never propose what exists.** Existing Plex collections are not
   candidates. A group with at least 80% of the same items as a Plex
   collection, a proposal in any state or a managed output is skipped,
@@ -105,6 +113,10 @@ Rules:
   inside a Plex collection is kept: a director's films inside a studio
   collection. The exception is a director or studio whose titles share a
   word: that is one franchise, and its series or its collection covers it.
+  The same holds when at least 80% of the films are in two series: a studio
+  whose four films here are two Evangelion films and two Gurren Lagann films
+  is those two series again. A director with films in three series, or with
+  enough films outside any, keeps their group.
 - **Overlap.** In score order, a group is dropped when at least 80% of its
   items are in a group already kept that is a series, or that it nearly
   equals. A group is never dropped for containing a stronger, smaller one, so

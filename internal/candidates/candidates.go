@@ -88,20 +88,29 @@ type Group struct {
 
 // Discover finds the candidate groups worth judging in the library. It
 // builds buckets from each source (series by title, director, studio and
-// Plex label), leaves out what the library already has (see coverage), and
-// drops a group that sits inside a stronger one. The rest come back sorted
+// Plex label), leaves out what the library already has (see coverage) and a
+// director or studio that is only one or two series, and drops a group that
+// sits inside a stronger one. The rest come back sorted
 // by score, then key. The same library always gives the same groups.
 //
 // The model keeps nearly every group that shares a real trait, so what is
 // proposed is decided here: Discover returns few groups on purpose.
 func Discover(lib Library) []Group {
 	cov := newCoverage(lib)
+	all := buckets(lib)
+	var series [][]string
+	for _, b := range all {
+		if b.typ == proposals.TypeSeries {
+			series = append(series, b.group().Items)
+		}
+	}
 	var groups []Group
-	for _, b := range buckets(lib) {
+	for _, b := range all {
 		g := b.group()
-		if b.typ != proposals.TypeSeries && b.typ != proposals.TypeLabel && cov.sharedWord(g.Items) {
+		if b.typ != proposals.TypeSeries && b.typ != proposals.TypeLabel && (cov.sharedWord(g.Items) || twoSeries(g.Items, series)) {
 			// A director or studio whose films here share a title word is
-			// one franchise: the series group or its collection covers it.
+			// one franchise, and one whose films are two series is those
+			// two again: the series groups or their collections cover it.
 			continue
 		}
 		if !cov.covers(g.Type, g.Items) {
@@ -112,6 +121,21 @@ func Discover(lib Library) []Group {
 		return cmp.Or(cmp.Compare(b.Score, a.Score), cmp.Compare(a.Key, b.Key))
 	})
 	return dropOverlaps(groups)
+}
+
+// twoSeries reports whether at least 80% of the items are in the two series
+// that hold the most of them: a studio whose four films here are two films
+// of one series and two of another. A title is in one series at most.
+func twoSeries(items []string, series [][]string) bool {
+	first, second := 0, 0
+	for _, s := range series {
+		if n := shared(items, s); n > first {
+			first, second = n, first
+		} else if n > second {
+			second = n
+		}
+	}
+	return float64(first+second) >= overlapShare*float64(len(items))
 }
 
 // Unjudged returns the indexes of the groups that still need a verdict, in
