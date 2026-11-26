@@ -215,6 +215,50 @@ func (q *Queries) ListItemIDsOfProposal(ctx context.Context, arg ListItemIDsOfPr
 	return items, nil
 }
 
+const listItemProposals = `-- name: ListItemProposals :many
+SELECT p.id, p.title, p.state
+FROM proposal_items pi
+JOIN proposals p ON p.id = pi.proposal_id AND p.user_id = pi.user_id
+JOIN tenant_users t ON t.id = pi.user_id
+WHERE pi.item_id = ?1 AND pi.user_id = ?2 AND p.state <> 'rejected'
+ORDER BY p.created_at DESC, p.id
+`
+
+type ListItemProposalsParams struct {
+	ItemID string
+	UserID string
+}
+
+type ListItemProposalsRow struct {
+	ID    string
+	Title string
+	State string
+}
+
+// The proposals an item is in, newest first, leaving out rejected ones.
+func (q *Queries) ListItemProposals(ctx context.Context, arg ListItemProposalsParams) ([]ListItemProposalsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listItemProposals, arg.ItemID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListItemProposalsRow
+	for rows.Next() {
+		var i ListItemProposalsRow
+		if err := rows.Scan(&i.ID, &i.Title, &i.State); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLibraryProposalItems = `-- name: ListLibraryProposalItems :many
 SELECT p.id, p.type, p.title, p.state, p.target, pi.item_id
 FROM proposals p

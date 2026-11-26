@@ -188,22 +188,71 @@ JOIN tenant_users t ON t.id = l.user_id
 WHERE l.id = @id AND l.user_id = @user_id AND l.gone_at IS NULL;
 
 -- name: CountLiveLibraryItems :one
+-- How many items SearchLiveLibraryItems matches in all.
 SELECT count(*)
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NULL
-    AND instr(lower(i.title), lower(@query)) > 0;
+    AND instr(lower(i.title), lower(@query)) > 0
+    AND (CAST(@decade AS INTEGER) = 0 OR (i.year >= @decade AND i.year < @decade + 10))
+    AND (CAST(@genre AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
+        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'genre' AND lower(f.value) = lower(@genre)))
+    AND (CAST(@collection AS TEXT) = ''
+        OR (@collection = 'in') = EXISTS (SELECT 1 FROM plex_collection_items m
+            WHERE m.item_id = i.id AND m.user_id = i.user_id));
 
 -- name: SearchLiveLibraryItems :many
 -- Live items whose title contains @query, ignoring ASCII case, by title.
--- An empty query matches every item.
+-- An empty query matches every item. A non-zero @decade keeps the ten years
+-- from it, @genre a genre ignoring ASCII case, and @collection 'in' or
+-- 'none' the items in a Plex collection or in none.
 SELECT i.*
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NULL
     AND instr(lower(i.title), lower(@query)) > 0
+    AND (CAST(@decade AS INTEGER) = 0 OR (i.year >= @decade AND i.year < @decade + 10))
+    AND (CAST(@genre AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
+        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'genre' AND lower(f.value) = lower(@genre)))
+    AND (CAST(@collection AS TEXT) = ''
+        OR (@collection = 'in') = EXISTS (SELECT 1 FROM plex_collection_items m
+            WHERE m.item_id = i.id AND m.user_id = i.user_id))
 ORDER BY i.title, i.id
 LIMIT @lim OFFSET @off;
+
+-- name: ListItemsFacetValues :many
+-- One facet kind's values for each of @ids, in order.
+SELECT f.item_id, f.value
+FROM library_item_facets f
+JOIN tenant_users t ON t.id = f.user_id
+WHERE f.user_id = @user_id AND f.kind = @kind AND f.item_id IN (sqlc.slice('ids'))
+ORDER BY f.item_id, f.position;
+
+-- name: ListItemsInStagedProposals :many
+-- Those of @ids that are in a proposal waiting for review.
+SELECT DISTINCT pi.item_id
+FROM proposal_items pi
+JOIN proposals p ON p.id = pi.proposal_id AND p.user_id = pi.user_id
+JOIN tenant_users t ON t.id = pi.user_id
+WHERE pi.user_id = @user_id AND p.state = 'staged' AND pi.item_id IN (sqlc.slice('ids'));
+
+-- name: ListLibraryDecades :many
+-- The decades of a library's live items with a known year.
+SELECT DISTINCT CAST(i.year / 10 * 10 AS INTEGER) AS decade
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NULL AND i.year > 0
+ORDER BY decade;
+
+-- name: ListLibraryGenres :many
+-- The genres of a library's live items, the most common first.
+SELECT f.value
+FROM library_item_facets f
+JOIN library_items i ON i.id = f.item_id AND i.user_id = f.user_id
+JOIN tenant_users t ON t.id = f.user_id
+WHERE i.library_id = @library_id AND f.user_id = @user_id AND i.deleted_at IS NULL AND f.kind = 'genre'
+GROUP BY f.value
+ORDER BY count(*) DESC, f.value;
 
 -- name: GetLiveLibraryItem :one
 SELECT i.*

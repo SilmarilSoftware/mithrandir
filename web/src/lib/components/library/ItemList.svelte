@@ -1,52 +1,69 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import type { components } from '$lib/api/schema';
+	import { browseHref, filterChips, type BrowseQuery } from '$lib/library/browse';
+	import PosterGrid from '../poster/PosterGrid.svelte';
 	import EmptyState from '../shell/EmptyState.svelte';
 	import Button from '../ui/Button.svelte';
 	import Input from '../ui/Input.svelte';
-	import List from '../ui/List.svelte';
-	import ListItem from '../ui/ListItem.svelte';
+	import FilterChips from './FilterChips.svelte';
 	import Pager from './Pager.svelte';
 
 	type Page = components['schemas']['ItemsOutputBody'];
 
-	let { libraryId, q, page }: { libraryId: string; q: string; page: Page } = $props();
+	// A library's films: a title search, filter chips and a poster grid with
+	// an "In a proposal" badge, a page at a time.
+	let { libraryId, query, page }: { libraryId: string; query: BrowseQuery; page: Page } = $props();
 
 	const base = $derived(resolve(`/libraries/${libraryId}`));
 	const items = $derived(page.items ?? []);
+	const chips = $derived(filterChips(base, query, page.filters ?? { decades: [], genres: [] }));
+	const filtered = $derived(Boolean(query.q || query.decade || query.genre || query.collection));
 	const first = $derived(page.total === 0 ? 0 : page.offset + 1);
 	const last = $derived(page.offset + items.length);
-
-	function at(offset: number) {
-		const search = q ? `&q=${encodeURIComponent(q)}` : '';
-		return `${base}?offset=${Math.max(0, offset)}${search}`;
-	}
+	const at = (offset: number) => browseHref(base, { ...query, offset: Math.max(0, offset) });
 </script>
 
-<div class="flex flex-col gap-4">
-	<form method="GET" action={base} role="search" class="flex gap-2">
+<div class="flex flex-col gap-6">
+	<form method="GET" action={base} role="search" class="flex max-w-md gap-2">
 		<Input
 			type="search"
 			name="q"
-			value={q}
+			value={query.q}
 			aria-label="Search titles"
 			placeholder="Search titles"
+			class="h-11"
 		/>
-		<Button type="submit" variant="outline">Search</Button>
+		{#if query.decade}<input type="hidden" name="decade" value={query.decade} />{/if}
+		{#if query.genre}<input type="hidden" name="genre" value={query.genre} />{/if}
+		{#if query.collection}<input type="hidden" name="collection" value={query.collection} />{/if}
+		<Button type="submit" variant="outline" class="h-11">Search</Button>
 	</form>
 
+	<FilterChips {chips} />
+
 	{#if items.length === 0}
-		<EmptyState title={q ? `No titles match “${q}”.` : 'This library has no movies yet.'} />
+		<EmptyState
+			title={query.q
+				? `No titles match “${query.q}”.`
+				: filtered
+					? 'No films match this filter.'
+					: 'This library has no movies yet.'}
+		/>
 	{:else}
-		<List label="Movies">
-			{#each items as item (item.id)}
-				<ListItem label={item.title}>
-					<a href={resolve(`/libraries/${libraryId}/items/${item.id}`)} class="hover:underline">
-						{item.title}{#if item.year}&nbsp;<span class="text-muted-fg">({item.year})</span>{/if}
-					</a>
-				</ListItem>
-			{/each}
-		</List>
+		<PosterGrid
+			{items}
+			label="Movies"
+			href={(film) => resolve(`/libraries/${libraryId}/items/${film.id}`)}
+		>
+			{#snippet badge(film)}
+				{#if film.inProposal}
+					<span class="rounded-full bg-bg/85 px-2 py-1 text-xs font-semibold text-accent">
+						In a proposal
+					</span>
+				{/if}
+			{/snippet}
+		</PosterGrid>
 		<Pager
 			{first}
 			{last}

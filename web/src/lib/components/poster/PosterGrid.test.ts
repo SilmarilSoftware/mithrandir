@@ -36,11 +36,20 @@ describe('PosterGrid', () => {
 		);
 	});
 
-	it('renders per-film extras such as a badge or a remove button', () => {
+	it('renders per-film extras such as a remove button', () => {
 		const extra = createRawSnippet((film: () => { title: string }) => ({
 			render: () => `<button>Remove ${film().title}</button>`
 		}));
 		render(PosterGrid, { items: films, extra });
 		expect(screen.getByRole('button', { name: 'Remove The General' })).toBeInTheDocument();
+	});
+
+	it("lays a badge over the poster, inside the film's link", () => {
+		const badge = createRawSnippet((film: () => { year?: number }) => ({
+			render: () => `<span>${film().year === 1926 ? 'In a proposal' : ''}</span>`
+		}));
+		render(PosterGrid, { items: films, href: (f) => `/films/${f.id}`, badge });
+		const link = screen.getByRole('link', { name: /The General/ });
+		expect(within(link).getByText('In a proposal')).toBeInTheDocument();
 	});
 });

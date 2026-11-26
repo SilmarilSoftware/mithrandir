@@ -60,12 +60,12 @@ behaviour is hard (the dialog's focus trap and Escape handling).
 Posters and times live in `web/src/lib/components/poster`, shared by every
 page:
 
-| Component      | Props                                                                                                                                |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `Poster`       | `itemId`, `title`, `sizes`; the image comes from Mithrandir's poster route, with a title-initials tile until it loads or if it fails |
-| `PosterStack`  | `items` (`id`, `title`), `max` (default 4); an overlapping fan of posters and a "+N" count, named for screen readers by its titles   |
-| `PosterGrid`   | `items` (`id`, `title`, `year`, `directors`), `label`, `href` (a link per film), `extra` snippet (a badge or button per film)        |
-| `RelativeTime` | `at`, `now` (the clock, injected in tests); "2 minutes ago" with the full time on hover                                              |
+| Component      | Props                                                                                                                                                                 |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Poster`       | `itemId`, `title`, `sizes`; the image comes from Mithrandir's poster route, with a title-initials tile until it loads or if it fails                                  |
+| `PosterStack`  | `items` (`id`, `title`), `max` (default 4); an overlapping fan of posters and a "+N" count, named for screen readers by its titles                                    |
+| `PosterGrid`   | `items` (`id`, `title`, `year`, `directors`), `label`, `href` (a link per film), `badge` snippet (laid over the poster), `extra` snippet (a button per film under it) |
+| `RelativeTime` | `at`, `now` (the clock, injected in tests); "2 minutes ago" with the full time on hover                                                                               |
 
 `relativeTime(at, now)` and `fullTime(at)` in `web/src/lib/time.ts` are the
 plain functions behind `RelativeTime`, for text that is not a `<time>` element.
@@ -99,6 +99,13 @@ component. Which steps exist and whether each is done is a plain function in
 `web/src/lib/onboarding/steps.ts`; the page's live state (servers, syncs,
 model settings) is the `SetupFlow` class next to it. To add a step, add it to
 `setupSteps` and give it a content component.
+
+The library and film pages live in `web/src/lib/components/library`:
+`ItemList` (search, `FilterChips` and the poster grid, a page at a time),
+`LibraryStatus` (the quiet line under it, following index jobs) and `Film`
+(the film page, with `ItemFacts`). The query in a library page's URL, its
+links and its chips are plain functions in `web/src/lib/library/browse.ts`;
+`status.ts` next to it words the index state.
 
 The chat workspace (`/chat` for a new chat, `/chat/{id}` for an open one)
 lives in `web/src/lib/components/chat`: `ChatWorkspace` holds the page's state
