@@ -335,3 +335,20 @@ func TestSendChecksTheModelAndTheMessage(t *testing.T) {
 		t.Errorf("roles = %s", roles(msgs))
 	}
 }
+
+func TestTooManyToolCallsEndTheTurnWithAnswers(t *testing.T) {
+	var calls []fakellm.ToolCall
+	for range 5 {
+		calls = append(calls, fakellm.ToolCall{Name: "filter_library", Arguments: json.RawMessage(`{"genre":"Comedy"}`)})
+	}
+	e := setupTurn(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{{Reply: fakellm.Reply{ToolCalls: calls}}}}, store.AIProvider{})
+	run := e.send(t, "Comedies")
+	if run.Status != store.JobFailed || !strings.Contains(run.Error, "asked for 5 tools at once") {
+		t.Fatalf("turn = %s %q, want the tool call budget error", run.Status, run.Error)
+	}
+	// Each call is answered, so the next turn's history is valid.
+	msgs := e.messages(t)
+	if got := roles(msgs); got != "user,assistant,tool" || len(msgs[2].ToolResults) != 5 {
+		t.Errorf("messages = %s with %d results", got, len(msgs[len(msgs)-1].ToolResults))
+	}
+}

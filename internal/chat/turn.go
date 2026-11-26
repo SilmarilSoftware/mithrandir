@@ -183,10 +183,17 @@ func (t *Turn) Run(ctx context.Context, history []ai.Message) error {
 		if len(reply.ToolCalls) == 0 {
 			return nil
 		}
-		if err := t.Budget.CheckToolCalls(reply.ToolCalls); err != nil {
-			return err
-		}
 		results := ai.Message{Role: ai.RoleTool}
+		if err := t.Budget.CheckToolCalls(reply.ToolCalls); err != nil {
+			// Every call still gets an answer, so the saved history stays
+			// valid for the next turn.
+			out, _ := json.Marshal(errorResult{Error: err.Error()}) // a string always marshals
+			for _, c := range reply.ToolCalls {
+				results.ToolResults = append(results.ToolResults, ai.ToolResult{ID: c.ID, Name: c.Name, Output: out})
+			}
+			_, saveErr := t.Save(ctx, results, ai.Usage{})
+			return errors.Join(err, saveErr)
+		}
 		for _, c := range reply.ToolCalls {
 			out, draftErr := t.call(ctx, c)
 			results.ToolResults = append(results.ToolResults, ai.ToolResult{ID: c.ID, Name: c.Name, Output: t.Budget.FitToolResult(out)})
