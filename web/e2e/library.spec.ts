@@ -62,7 +62,7 @@ async function signInWithPlex(page: Page, account: string) {
 	await (await popup).getByRole('button', { name: account }).click();
 }
 
-test('the owner claims setup, is guided through connecting and syncing, and finds a movie', async ({
+test('the owner claims setup, is guided through connecting, picking libraries and a first look, and finds a movie', async ({
 	page
 }) => {
 	await page.goto(setupLink());
@@ -71,18 +71,38 @@ test('the owner claims setup, is guided through connecting and syncing, and find
 	await expect(page.getByTestId('signed-in-user')).toHaveText('Demo Owner');
 
 	// The first sign-in lands on setup, which walks through connecting a
-	// server and following its sync. Demo mode comes with its models set.
+	// server, picking its libraries and following the first look at them.
+	// Demo mode comes with its models set.
 	await expect(page.getByRole('heading', { name: 'Welcome, Demo Owner' })).toBeVisible();
 	const server = page
 		.getByRole('region', { name: 'Connect your Plex server' })
 		.getByRole('listitem', { name: 'Demo Plex Server' });
 	await expect(server).toContainText('Owner');
 	await server.getByRole('button', { name: 'Connect' }).click();
-	await expect(page.getByRole('region', { name: 'Sync your movies' })).toContainText(
-		'21 movies in Movies.'
-	);
-	await expect(page.getByText('3 of 3 steps done')).toBeVisible();
+
+	// The server's first sync turns its movie library on.
+	const pick = page.getByRole('region', { name: 'Pick the libraries to organise' });
+	await expect(pick).toContainText('Organising Movies.');
+
+	// The last step follows the sync, the search index and the first
+	// auto-categorize run; setup is done when all three are.
+	const look = page.getByRole('region', { name: 'First look' });
+	await expect(page.getByText('4 of 4 steps done')).toBeVisible();
 	await expect(page.getByRole('heading', { name: "You're all set" })).toBeVisible();
+	await expect(look).toContainText('21 movies in Movies.');
+	await look.getByRole('button', { name: /First look/ }).click();
+	await expect(look.getByRole('status', { name: 'Movies Sync' })).toHaveText('21 movies');
+	await expect(look.getByRole('status', { name: 'Movies Search index' })).toHaveText(
+		'21 of 21 films ready for chat'
+	);
+	await expect(look.getByRole('status', { name: 'Movies Auto-categorize' })).toHaveText(
+		'2 proposals waiting for review'
+	);
+	await pick.getByRole('button', { name: /Pick the libraries/ }).click();
+	await expect(pick.getByRole('switch', { name: 'Organise Movies' })).toHaveAttribute(
+		'aria-checked',
+		'true'
+	);
 
 	await page.getByRole('link', { name: /Browse your movies/ }).click();
 	const library = page.getByRole('article', { name: 'Movies' });
@@ -282,6 +302,23 @@ test('settings lead with what each job uses, and the owner cannot disable themse
 		'Debug',
 		'About'
 	]);
+
+	// Libraries lists the server's libraries, each with a switch. Turning one
+	// off keeps what it has; turning it on again syncs it.
+	await menu.getByRole('link', { name: 'Libraries' }).click();
+	const movies = page.getByRole('listitem', { name: 'Movies' });
+	const organise = movies.getByRole('switch', { name: 'Organise Movies' });
+	await expect(movies).toContainText('Demo Plex Server · 21 movies');
+	await expect(organise).toHaveAttribute('aria-checked', 'true');
+	await organise.click();
+	await expect(organise).toHaveAttribute('aria-checked', 'false');
+	await expect(movies).toContainText('Demo Plex Server · off');
+	await organise.click();
+	await expect(organise).toHaveAttribute('aria-checked', 'true');
+	await expect(async () => {
+		await page.reload();
+		await expect(movies).toContainText('21 movies', { timeout: 1000 });
+	}).toPass();
 
 	// Demo mode picks its bundled model for every job and indexes the library.
 	await menu.getByRole('link', { name: 'AI models' }).click();

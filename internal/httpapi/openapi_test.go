@@ -36,3 +36,28 @@ func TestCommittedOpenAPIMatchesTheHandlers(t *testing.T) {
 		}
 	}
 }
+
+// A home library carries the library it describes, so the document must list
+// the library's own fields too, not only the status around it.
+func TestHomeLibrarySchemaHasTheLibraryFields(t *testing.T) {
+	raw, err := OpenAPIJSON()
+	if err != nil {
+		t.Fatalf("OpenAPIJSON: %v", err)
+	}
+	var doc struct {
+		Components struct {
+			Schemas map[string]struct {
+				Properties map[string]any `json:"properties"`
+			} `json:"schemas"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	home := doc.Components.Schemas["HomeLibrary"]
+	for _, f := range []string{"id", "title", "enabled", "syncedAt", "index", "jobs"} {
+		if home.Properties[f] == nil {
+			t.Errorf("HomeLibrary has no %q property; got %v", f, home.Properties)
+		}
+	}
+}

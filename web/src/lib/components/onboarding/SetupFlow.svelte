@@ -3,6 +3,7 @@
 	import { SetupFlow } from '$lib/onboarding/flow.svelte';
 	import { firstUndone, type StepId } from '$lib/onboarding/steps';
 	import Progress from '../ui/Progress.svelte';
+	import FirstLookStep from './FirstLookStep.svelte';
 	import LibraryStep from './LibraryStep.svelte';
 	import ModelStep from './ModelStep.svelte';
 	import NextSteps from './NextSteps.svelte';
@@ -24,25 +25,30 @@
 
 	const toggle = (id: StepId) => (picked = open === id ? null : id);
 
+	const titles = (libs: components['schemas']['Library'][]) =>
+		libs.length === 1 ? libs[0].title : `${libs.length} libraries`;
+
+	const on = $derived(flow.libraries.filter((l) => l.enabled));
 	const summaries = $derived({
 		server: connectedSummary(flow.servers),
-		libraries: librarySummary(flow.libraries),
-		models: flow.done('models') ? 'Every job has a model.' : ''
+		libraries: on.length ? `Organising ${titles(on)}.` : '',
+		models: flow.done('models') ? 'Every job has a model.' : '',
+		'first-look': movieSummary(on)
 	});
+	// The way onward shows as soon as some movies are in.
+	const moviesIn = $derived(on.some((l) => l.syncedAt !== null));
 
 	function connectedSummary(servers: components['schemas']['Server'][]) {
 		const names = servers.filter((s) => s.connectionId !== null).map((s) => s.name);
 		return names.length ? `Connected to ${names.join(', ')}.` : '';
 	}
 
-	function librarySummary(libs: components['schemas']['Library'][]) {
+	function movieSummary(libs: components['schemas']['Library'][]) {
 		const movies = libs.reduce((n, l) => n + l.itemCount, 0);
-		if (!libs.length) return '';
-		const what = libs.length === 1 ? libs[0].title : `${libs.length} libraries`;
-		return `${movies} movies in ${what}.`;
+		return libs.length ? `${movies} movies in ${titles(libs)}.` : '';
 	}
 
-	// Library syncs report progress on the live stream. The stream keeps no
+	// Syncs, indexing and categorize runs report progress on the live stream. The stream keeps no
 	// history, so each (re)connect reloads.
 	$effect(() => {
 		const stream = new EventSource('/api/v1/events');
@@ -73,11 +79,17 @@
 					<LibraryStep {flow} />
 				{:else if step.id === 'models' && flow.models}
 					<ModelStep settings={flow.models} />
+				{:else if step.id === 'first-look'}
+					<FirstLookStep {flow} />
 				{/if}
 			</SetupStep>
 		{/each}
 	</ol>
-	{#if flow.done('server') && flow.done('libraries')}
-		<NextSteps ready={doneCount === flow.steps.length} admin={flow.models !== null} />
+	{#if flow.done('server') && moviesIn}
+		<NextSteps
+			ready={doneCount === flow.steps.length}
+			admin={flow.models !== null}
+			modelsDone={flow.models === null || flow.done('models')}
+		/>
 	{/if}
 </div>
