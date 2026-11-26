@@ -328,6 +328,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/chat-drafts/{id}/stage': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Stage a chat draft as a proposal for review
+		 * @description Creates a chat proposal run in the conversation's library with one staged proposal and answers 201 with it. A draft that is already staged answers 200 with its proposal. 422 when an item is no longer in the library.
+		 */
+		post: operations['stageChatDraft'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/connections': {
 		parameters: {
 			query?: never;
@@ -490,6 +510,23 @@ export interface paths {
 		put?: never;
 		/** Start a conversation about a library */
 		post: operations['createConversation'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/libraries/{id}/index': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The state of a library's semantic index */
+		get: operations['getLibraryIndex'];
+		put?: never;
+		post?: never;
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -1098,6 +1135,42 @@ export interface components {
 			 * @example ok
 			 */
 			status: string;
+		};
+		IndexStatusOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/IndexStatusOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description Why the last index job failed, when state is failed */
+			error?: string;
+			/**
+			 * Format: int64
+			 * @description Items with a current embedding: of the index being built while building or after a failed run, of the ready index otherwise
+			 */
+			itemsEmbedded: number;
+			/**
+			 * Format: int64
+			 * @description Items in that index
+			 */
+			itemsTotal: number;
+			/** @description The queued or running index job, absent when there is none */
+			job?: components['schemas']['Job'];
+			/** @description The picked embed model, absent when none is picked */
+			model?: string;
+			/**
+			 * Format: date-time
+			 * @description When the ready index was published; a failed run leaves it in place
+			 */
+			readyAt?: string;
+			/**
+			 * @description building while an index job is queued or running, failed when the last one failed, ready once an index is published, none otherwise
+			 * @enum {string}
+			 */
+			state: 'none' | 'building' | 'ready' | 'failed';
+			/** @description Why the library is not indexed, when no embed model is picked */
+			unavailable?: string;
 		};
 		Invitation: {
 			/** Format: date-time */
@@ -3065,6 +3138,73 @@ export interface operations {
 			};
 		};
 	};
+	stageChatDraft: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Created */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ProposalDetail'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
 	listConnections: {
 		parameters: {
 			query?: never;
@@ -3785,6 +3925,73 @@ export interface operations {
 				};
 				content: {
 					'application/json': components['schemas']['ConversationSummary'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	getLibraryIndex: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['IndexStatusOutputBody'];
 				};
 			};
 			/** @description Unauthorized */

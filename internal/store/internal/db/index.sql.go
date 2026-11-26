@@ -154,6 +154,37 @@ func (q *Queries) GetEmbeddingIndex(ctx context.Context, arg GetEmbeddingIndexPa
 	return i, err
 }
 
+const getEmbeddingIndexInState = `-- name: GetEmbeddingIndexInState :one
+SELECT x.id, x.user_id, x.library_id, x.fingerprint, x.state, x.items_total, x.items_embedded, x.ready_at, x.created_at, x.updated_at
+FROM library_embedding_indexes x
+JOIN tenant_users t ON t.id = x.user_id
+WHERE x.library_id = ?1 AND x.user_id = ?2 AND x.state = ?3
+`
+
+type GetEmbeddingIndexInStateParams struct {
+	LibraryID string
+	UserID    string
+	State     string
+}
+
+func (q *Queries) GetEmbeddingIndexInState(ctx context.Context, arg GetEmbeddingIndexInStateParams) (LibraryEmbeddingIndex, error) {
+	row := q.db.QueryRowContext(ctx, getEmbeddingIndexInState, arg.LibraryID, arg.UserID, arg.State)
+	var i LibraryEmbeddingIndex
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.LibraryID,
+		&i.Fingerprint,
+		&i.State,
+		&i.ItemsTotal,
+		&i.ItemsEmbedded,
+		&i.ReadyAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getReadyEmbeddingIndex = `-- name: GetReadyEmbeddingIndex :one
 SELECT x.id, x.user_id, x.library_id, x.fingerprint, x.state, x.items_total, x.items_embedded, x.ready_at, x.created_at, x.updated_at
 FROM library_embedding_indexes x

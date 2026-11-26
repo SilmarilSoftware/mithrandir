@@ -155,6 +155,18 @@ func (t *Tenant) ReadyEmbeddingIndex(ctx context.Context, libraryID string) (Emb
 	return embeddingIndexFromRow(row), nil
 }
 
+// BuildingEmbeddingIndex returns the library's index that a run is building,
+// or left half built when it failed, or ErrNotFound.
+func (t *Tenant) BuildingEmbeddingIndex(ctx context.Context, libraryID string) (EmbeddingIndex, error) {
+	row, err := t.s.q.GetEmbeddingIndexInState(ctx, db.GetEmbeddingIndexInStateParams{
+		LibraryID: libraryID, UserID: t.userID, State: EmbeddingIndexBuilding,
+	})
+	if err != nil {
+		return EmbeddingIndex{}, notFound("building embedding index", err)
+	}
+	return embeddingIndexFromRow(row), nil
+}
+
 // Embeddings returns the vectors of the library's live items for the model
 // of fingerprint, by item ID. A foreign library has none.
 func (t *Tenant) Embeddings(ctx context.Context, libraryID, fingerprint string) ([]ItemEmbedding, error) {

@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 )
 
 const adminGetChatTurnDebug = `-- name: AdminGetChatTurnDebug :one
@@ -192,6 +193,76 @@ func (q *Queries) GetChatConversation(ctx context.Context, arg GetChatConversati
 		&i.ItemAliases,
 	)
 	return i, err
+}
+
+const getChatProposal = `-- name: GetChatProposal :one
+SELECT p.id, p.user_id, p.conversation_id, p.message_id, p.draft, p.proposal_id, p.created_at, p.updated_at, c.library_id
+FROM chat_proposals p
+JOIN tenant_users t ON t.id = p.user_id
+JOIN chat_conversations c ON c.id = p.conversation_id AND c.user_id = p.user_id
+WHERE p.id = ?1 AND p.user_id = ?2
+`
+
+type GetChatProposalParams struct {
+	ID     string
+	UserID string
+}
+
+type GetChatProposalRow struct {
+	ID             string
+	UserID         string
+	ConversationID string
+	MessageID      string
+	Draft          string
+	ProposalID     sql.NullString
+	CreatedAt      int64
+	UpdatedAt      int64
+	LibraryID      string
+}
+
+// A draft with its conversation's library.
+func (q *Queries) GetChatProposal(ctx context.Context, arg GetChatProposalParams) (GetChatProposalRow, error) {
+	row := q.db.QueryRowContext(ctx, getChatProposal, arg.ID, arg.UserID)
+	var i GetChatProposalRow
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.ConversationID,
+		&i.MessageID,
+		&i.Draft,
+		&i.ProposalID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.LibraryID,
+	)
+	return i, err
+}
+
+const linkChatProposal = `-- name: LinkChatProposal :execrows
+UPDATE chat_proposals SET proposal_id = ?1, updated_at = ?2
+WHERE chat_proposals.id = ?3 AND chat_proposals.user_id = ?4 AND chat_proposals.proposal_id IS NULL
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = chat_proposals.user_id)
+`
+
+type LinkChatProposalParams struct {
+	ProposalID sql.NullString
+	Now        int64
+	ID         string
+	UserID     string
+}
+
+// Links a draft to the proposal staged from it, only if it has none yet.
+func (q *Queries) LinkChatProposal(ctx context.Context, arg LinkChatProposalParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, linkChatProposal,
+		arg.ProposalID,
+		arg.Now,
+		arg.ID,
+		arg.UserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const listChatConversations = `-- name: ListChatConversations :many

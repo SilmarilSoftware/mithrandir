@@ -99,3 +99,17 @@ SELECT d.*
 FROM chat_turn_debug d
 JOIN tenant_users t ON t.id = d.user_id
 WHERE d.message_id = @message_id AND d.user_id = @admin_id AND t.role = 'admin';
+
+-- name: GetChatProposal :one
+-- A draft with its conversation's library.
+SELECT p.*, c.library_id
+FROM chat_proposals p
+JOIN tenant_users t ON t.id = p.user_id
+JOIN chat_conversations c ON c.id = p.conversation_id AND c.user_id = p.user_id
+WHERE p.id = @id AND p.user_id = @user_id;
+
+-- name: LinkChatProposal :execrows
+-- Links a draft to the proposal staged from it, only if it has none yet.
+UPDATE chat_proposals SET proposal_id = @proposal_id, updated_at = @now
+WHERE chat_proposals.id = @id AND chat_proposals.user_id = @user_id AND chat_proposals.proposal_id IS NULL
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = chat_proposals.user_id);
