@@ -26,15 +26,17 @@
 		{ href: resolve('/review'), label: 'Review', badge: nav.staged }
 	]);
 
-	// Picking a library on a library page opens that library, and on a
-	// proposal goes back to the Review queue; elsewhere the
-	// page follows the selection, and a ?library= link is dropped so it does
-	// not win again on reload.
+	// Picking a library on a library page opens that library, in an open
+	// chat starts a new chat in it, and on a proposal goes back to the Review
+	// queue; elsewhere the page follows the selection, and a ?library= link is
+	// dropped so it does not win again on reload.
 	function pick(id: string) {
 		selectLibrary(id);
 		const url = page.url;
 		if (url.pathname.startsWith('/libraries/')) {
 			void goto(resolve(`/libraries/${id}`));
+		} else if (url.pathname.startsWith('/chat/')) {
+			void goto(resolve('/chat'));
 		} else if (url.pathname.startsWith('/review/')) {
 			// The open proposal belongs to the old library: show the new queue.
 			void goto(resolve('/review'));

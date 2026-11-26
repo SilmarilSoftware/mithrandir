@@ -108,6 +108,42 @@ func (t *Tenant) Conversations(ctx context.Context, libraryID string, offset, li
 	return out, nil
 }
 
+// ConversationInLibrary is a conversation with its library's title.
+type ConversationInLibrary struct {
+	Conversation
+	LibraryTitle string
+}
+
+// ConversationsOnConnections lists a page of the user's conversations in
+// every library on connectionIDs, the most recently updated first. No
+// connections means no conversations.
+func (t *Tenant) ConversationsOnConnections(ctx context.Context, connectionIDs []string, offset, limit int) ([]ConversationInLibrary, error) {
+	if len(connectionIDs) == 0 {
+		return []ConversationInLibrary{}, nil
+	}
+	ids, err := json.Marshal(connectionIDs)
+	if err != nil {
+		return nil, fmt.Errorf("encode connection ids: %w", err)
+	}
+	rows, err := t.s.q.ListChatConversationsOnConnections(ctx, db.ListChatConversationsOnConnectionsParams{
+		UserID: t.userID, ConnectionIds: string(ids), Off: int64(offset), Lim: int64(limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list conversations on connections: %w", err)
+	}
+	out := make([]ConversationInLibrary, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, ConversationInLibrary{
+			Conversation: Conversation{
+				ID: r.ID, LibraryID: r.LibraryID, Title: r.Title,
+				CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
+			},
+			LibraryTitle: r.LibraryTitle,
+		})
+	}
+	return out, nil
+}
+
 // DeleteConversation deletes one of the user's conversations with its
 // messages and drafts. Proposals staged from its drafts stay.
 func (t *Tenant) DeleteConversation(ctx context.Context, id string) error {

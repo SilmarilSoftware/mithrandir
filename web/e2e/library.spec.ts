@@ -243,9 +243,14 @@ test('the owner asks chat for silent comedies and stages the draft into the revi
 	// with the semantic index ready.
 	await expect(page.getByText(/Ready\. 21 films indexed/)).toBeVisible();
 	await page.getByRole('link', { name: 'Chat about Movies' }).click();
-	await expect(page.getByRole('heading', { name: 'Chat: Movies' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
+	await expect(page.getByText('Movies · 21 films')).toBeVisible();
+	await expect(page.getByRole('combobox', { name: 'Chat about' })).toHaveValue(/.+/);
 	await page.getByRole('textbox', { name: 'Message' }).fill('Find me some silent comedies');
 	await page.getByRole('button', { name: 'Send' }).click();
+
+	// The new chat gets its own address.
+	await expect(page).toHaveURL(/\/chat\/[^/?]+$/);
 
 	// The demo model filters the library, drafts a collection and says so.
 	const messages = page.getByRole('list', { name: 'Messages' });
@@ -261,16 +266,24 @@ test('the owner asks chat for silent comedies and stages the draft into the revi
 	const items = draft.getByRole('list', { name: 'Items' }).getByRole('listitem');
 	await expect(items).toHaveCount(7);
 	await expect(items).toContainText(['Safety Last! (1923)']);
-	await expect(
-		page
-			.getByRole('navigation', { name: 'Conversations' })
-			.getByRole('button', { name: 'Silent comedies', exact: true })
-	).toBeVisible();
+	const conversations = page.getByRole('navigation', { name: 'Conversations' });
+	const listed = conversations.getByRole('region', { name: 'Today' }).getByRole('listitem');
+	await expect(listed.getByRole('link', { name: 'Silent comedies', exact: true })).toBeVisible();
+	await expect(listed).toContainText('Movies');
+	await expect(page.getByRole('heading', { name: 'Silent comedies', exact: true })).toBeVisible();
+
+	// Reloading the address opens the same conversation.
+	await page.reload();
+	await expect(page.getByRole('heading', { name: 'Silent comedies', exact: true })).toBeVisible();
+	await expect(messages.getByRole('listitem', { name: 'You' })).toContainText(
+		'Find me some silent comedies'
+	);
 
 	// Staging sends the draft to the review queue.
 	await draft.getByRole('button', { name: 'Stage' }).click();
 	await expect(draft.getByText('Staged', { exact: true })).toBeVisible();
 	await draft.getByRole('link', { name: 'Open in the review queue' }).click();
+	await expect(page).toHaveURL(/\/review\/[^/]+$/);
 	await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Silent Comedies');
 	await expect(page.getByText(/suggested by chat/)).toBeVisible();
 	await expect(page.getByRole('list', { name: 'Titles' }).getByRole('listitem')).toHaveCount(7);
@@ -293,7 +306,8 @@ test('the top bar follows the selected library, old links still work, and the ve
 	await mainNav(page).getByRole('link', { name: 'Library' }).click();
 	await expect(page.getByRole('heading', { name: 'Movies', exact: true })).toBeVisible();
 	await mainNav(page).getByRole('link', { name: 'Chat' }).click();
-	await expect(page.getByRole('heading', { name: 'Chat: Movies' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
+	await expect(page.getByText(/^Movies · \d+ films$/)).toBeVisible();
 
 	// Bookmarks from before the redesign land on the new places.
 	for (const [from, to, heading] of [
@@ -310,7 +324,7 @@ test('the top bar follows the selected library, old links still work, and the ve
 	const movies = await page.getByRole('combobox', { name: 'Library' }).inputValue();
 	await page.goto(`/libraries/${movies}/chat`);
 	await expect(page).toHaveURL(/\/chat\?library=/);
-	await expect(page.getByRole('heading', { name: 'Chat: Movies' })).toBeVisible();
+	await expect(page.getByText(/^Movies · \d+ films$/)).toBeVisible();
 
 	// The server version moved from the footer to Settings › About.
 	const { version } = (await (await request.get('/api/v1/version')).json()) as { version: string };
