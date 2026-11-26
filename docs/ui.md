@@ -107,10 +107,14 @@ The library and film pages live in `web/src/lib/components/library`:
 links and its chips are plain functions in `web/src/lib/library/browse.ts`;
 `status.ts` next to it words the index state.
 
-The chat workspace (`/chat`) lives in
-`web/src/lib/components/chat`: `ChatWorkspace` holds the page's state and its
-one event stream, `ConversationList`, `MessageView` and `IndexNotice` draw it,
-and `turn.ts` folds `chat` events into the running turn as a plain function.
+The chat workspace (`/chat` for a new chat, `/chat/{id}` for an open one)
+lives in `web/src/lib/components/chat`: `ChatWorkspace` holds the page's state
+and its one event stream, `ConversationList`, `MessageView` and `IndexNotice`
+draw it, `turn.ts` folds `chat` events into the running turn as a plain
+function, and `conversations.ts` groups the list into Today and Earlier and
+writes the header's "Movies · 21 films". Both addresses are one route,
+`chat/[[id]]`, so moving between conversations keeps the page and its stream
+mounted; the URL decides which conversation is open.
 
 ## Conventions
 

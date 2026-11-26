@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/ai"
 	"github.com/SilmarilSoftware/mithrandir/internal/chat"
@@ -179,5 +180,72 @@ func TestSendChatMessage(t *testing.T) {
 	other := e.signInWithPlex(t, "plex-b")
 	if status, _ := e.review(t, other, "POST", send(first), map[string]any{"text": "Hi"}); status != http.StatusNotFound {
 		t.Errorf("another user POST = %d, want 404", status)
+	}
+}
+
+func TestChatConversationsAcrossLibraries(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newAuthEnv(t, testOrigin)
+	r := e.newReviewer(t, "plex-a", fakeAccountToken)
+	movies, err := r.tn.Library(ctx, r.libraryID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	anime, err := r.tn.SaveLibrary(ctx, movies.ConnectionID, "9", "Anime", "movie", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A server plex.tv no longer lists for this user: its conversations
+	// are left out, never an error.
+	gone, err := r.tn.SavePlexConnection(ctx, store.PlexConnection{
+		ID: "conn-gone", MachineIdentifier: "pms-gone", Role: store.PlexRoleOwner, BaseURL: "https://gone.example",
+		EndpointKind: store.EndpointLocal, ServerTokenSealed: []byte("sealed"), VerifiedAt: time.Unix(1, 0),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	elsewhere, err := r.tn.SaveLibrary(ctx, gone.ID, "1", "Elsewhere", "movie", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inMovies, _ := r.tn.CreateConversation(ctx, movies.ID, "Heists")
+	e.advance(time.Second)
+	inAnime, _ := r.tn.CreateConversation(ctx, anime.ID, "Ghibli")
+	if _, err := r.tn.CreateConversation(ctx, elsewhere.ID, "Hidden"); err != nil {
+		t.Fatal(err)
+	}
+
+	status, body := e.review(t, r.s, "GET", "/api/v1/conversations", nil)
+	list, _ := body["conversations"].([]any)
+	if got := conversationIDs(body); status != http.StatusOK || len(got) != 2 || got[0] != inAnime.ID || got[1] != inMovies.ID {
+		t.Fatalf("GET /conversations = %d %v, want Ghibli then Heists", status, body)
+	}
+	for i, want := range []map[string]any{
+		{"libraryId": anime.ID, "libraryTitle": "Anime", "title": "Ghibli"},
+		{"libraryId": movies.ID, "libraryTitle": "Movies", "title": "Heists"},
+	} {
+		c, _ := list[i].(map[string]any)
+		for k, v := range want {
+			if c[k] != v {
+				t.Errorf("conversation %d %s = %v, want %v", i, k, c[k], v)
+			}
+		}
+	}
+	if _, body := e.review(t, r.s, "GET", "/api/v1/conversations?offset=1&limit=1", nil); len(conversationIDs(body)) != 1 || conversationIDs(body)[0] != inMovies.ID {
+		t.Errorf("GET /conversations page 2 = %v", body)
+	}
+
+	// Another user sees none of them.
+	other := e.signInWithPlex(t, "plex-b")
+	if status, body := e.review(t, other, "GET", "/api/v1/conversations", nil); status != http.StatusOK || len(conversationIDs(body)) != 0 {
+		t.Errorf("another user GET /conversations = %d %v, want an empty list", status, body)
+	}
+
+	// A stale entitlement is checked again and fails closed.
+	e.advance(connections.EntitlementTTL)
+	e.plex.Fail("GET /api/v2/resources", fakeplex.Unavailable)
+	if status, _ := e.review(t, r.s, "GET", "/api/v1/conversations", nil); status != http.StatusBadGateway {
+		t.Errorf("stale GET /conversations = %d, want 502", status)
 	}
 }

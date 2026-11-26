@@ -193,6 +193,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	registerPlexSignIn(g.public, d)
 	registerConnections(g.signedIn, d)
 	registerLibraries(g.signedIn, d)
+	registerHome(g.signedIn, d)
 	registerPosters(g.signedIn, d)
 	registerProposals(g.signedIn, d)
 	registerChat(g.signedIn, d)

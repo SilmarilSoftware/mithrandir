@@ -71,6 +71,18 @@ func (s *Service) Status(ctx context.Context, tn *store.Tenant, libraryID string
 	if err != nil {
 		return st, err
 	}
+	progress := Progress(ready, building, latest)
+	st.State, st.ItemsEmbedded, st.ItemsTotal = progress.State, progress.ItemsEmbedded, progress.ItemsTotal
+	st.Active, st.Error, st.ReadyAt = progress.Active, progress.Error, progress.ReadyAt
+	return st, nil
+}
+
+// Progress works out an index's state from what the store holds: the
+// library's ready and building indexes and its latest index job, each nil
+// when there is none. It sets every field of Status but Model and
+// Unavailable.
+func Progress(ready, building *store.EmbeddingIndex, latest *store.JobRun) Status {
+	var st Status
 	if ready != nil {
 		st.ReadyAt = ready.ReadyAt
 	}
@@ -94,7 +106,7 @@ func (s *Service) Status(ctx context.Context, tn *store.Tenant, libraryID string
 	if counted != nil {
 		st.ItemsEmbedded, st.ItemsTotal = counted.ItemsEmbedded, counted.ItemsTotal
 	}
-	return st, nil
+	return st
 }
 
 // optional turns ErrNotFound into a nil result.
