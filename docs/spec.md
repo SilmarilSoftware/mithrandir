@@ -192,7 +192,7 @@ Auto-categorization and chat share the `candidates` and `proposals` packages, on
 | `ask_user` | End the turn with a question |
 | `draft_proposal` | Produce a structured draft (title, type, items, explanation, target). It stages nothing; the UI shows it with a Stage button |
 
-Tool schemas are defined once in Go and generated for the provider. The POC's budgets stay (message size, calls per response, tool argument and result sizes, history and total prompt caps, one AI request per user) and are now enforced around Genkit calls. Catch errors inside each tool and return them to the model as a tool result.
+Tool schemas are defined once in Go and generated for the provider. The tools live in a registry in `internal/chat` that does not depend on its caller, so another one (such as an MCP server) can serve them. Library tools answer with item cards, not raw rows: each card starts with an alias that keeps meaning the same item for the whole conversation, and the model names items by alias (`inspect_items`, drafts). `filter_library` text filters match exactly, ignoring case, and results are paged with an offset. The POC's budgets stay (message size, calls per response, tool argument and result sizes, history and total prompt caps, one AI request per user) and are now enforced around Genkit calls. Catch errors inside each tool and return them to the model as a tool result.
 
 **Do not combine tools and a JSON-schema constraint in one request on small local models.** Testing reported in November 2026 found tool calls fail when both are set on Ollama. Run the loop with tools only and make a separate structured call for the final draft when the model needs it.
 

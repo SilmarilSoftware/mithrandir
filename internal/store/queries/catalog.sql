@@ -185,3 +185,29 @@ FROM plex_collection_items m
 JOIN plex_collections c ON c.id = m.collection_id AND c.user_id = m.user_id
 WHERE m.item_id = @item_id AND m.user_id = @user_id
 ORDER BY c.title, c.id;
+
+-- name: FilterLiveLibraryItemIDs :many
+-- The IDs of a library's live items that match every filter that is set,
+-- by year, then title. A text filter matches a facet value or a Plex
+-- collection title exactly, ignoring ASCII case; a zero year bound is unset.
+SELECT i.id
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NULL
+    AND (CAST(@year AS INTEGER) = 0 OR i.year = @year)
+    AND (CAST(@year_from AS INTEGER) = 0 OR i.year >= @year_from)
+    AND (CAST(@year_to AS INTEGER) = 0 OR i.year <= @year_to)
+    AND (CAST(@actor AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
+        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'actor' AND lower(f.value) = lower(@actor)))
+    AND (CAST(@director AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
+        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'director' AND lower(f.value) = lower(@director)))
+    AND (CAST(@genre AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
+        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'genre' AND lower(f.value) = lower(@genre)))
+    AND (CAST(@studio AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
+        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'studio' AND lower(f.value) = lower(@studio)))
+    AND (CAST(@label AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
+        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'label' AND lower(f.value) = lower(@label)))
+    AND (CAST(@collection AS TEXT) = '' OR EXISTS (SELECT 1 FROM plex_collection_items m
+        JOIN plex_collections c ON c.id = m.collection_id AND c.user_id = m.user_id
+        WHERE m.item_id = i.id AND m.user_id = i.user_id AND lower(c.title) = lower(@collection)))
+ORDER BY i.year, i.title, i.id;
