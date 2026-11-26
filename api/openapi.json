@@ -275,6 +275,62 @@
         ],
         "type": "object"
       },
+      "Chat": {
+        "additionalProperties": false,
+        "properties": {
+          "conversationId": {
+            "description": "The conversation the turn belongs to",
+            "type": "string"
+          },
+          "draftId": {
+            "description": "draft: the saved draft's ID",
+            "type": "string"
+          },
+          "error": {
+            "description": "failed: why the turn failed",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What happened",
+            "enum": [
+              "token",
+              "tool_started",
+              "tool_finished",
+              "draft",
+              "title",
+              "finished",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "messageId": {
+            "description": "The user message the turn answers",
+            "type": "string"
+          },
+          "summary": {
+            "description": "tool_started, tool_finished: what the call asked for or found, in short",
+            "type": "string"
+          },
+          "text": {
+            "description": "token: the next piece of the reply",
+            "type": "string"
+          },
+          "title": {
+            "description": "title: the conversation's new title",
+            "type": "string"
+          },
+          "tool": {
+            "description": "tool_started, tool_finished: the tool's name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "conversationId",
+          "messageId",
+          "kind"
+        ],
+        "type": "object"
+      },
       "ChatDraftJSON": {
         "additionalProperties": false,
         "properties": {
@@ -4508,7 +4564,7 @@
     },
     "/api/v1/events": {
       "get": {
-        "description": "A Server-Sent Events stream. It starts with a ready event; a job event follows each time one of the user's jobs starts, reports progress, is retried or finishes. The stream holds no history, so after reconnecting the client reloads job state from the API.",
+        "description": "A Server-Sent Events stream. It starts with a ready event; a job event follows each time one of the user's jobs starts, reports progress, is retried or finishes, and chat events carry each step of the user's chat turns as it happens. The stream holds no history, so after reconnecting the client reloads job state and conversations from the API.",
         "operationId": "streamEvents",
         "responses": {
           "200": {
@@ -4518,6 +4574,39 @@
                   "description": "Each oneOf object in the array represents one possible Server Sent Events (SSE) message, serialized as UTF-8 text according to the SSE specification.",
                   "items": {
                     "oneOf": [
+                      {
+                        "properties": {
+                          "data": {
+                            "$ref": "#/components/schemas/Chat"
+                          },
+                          "event": {
+                            "const": "chat",
+                            "description": "The event name.",
+                            "type": "string"
+                          },
+                          "id": {
+                            "description": "The event ID.",
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "retry": {
+                            "description": "The retry time in milliseconds.",
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "data",
+                          "event"
+                        ],
+                        "title": "Event chat",
+                        "type": "object"
+                      },
                       {
                         "properties": {
                           "data": {
@@ -4614,7 +4703,7 @@
             "description": "Internal Server Error"
           }
         },
-        "summary": "Live events for the signed-in user, such as job progress",
+        "summary": "Live events for the signed-in user, such as job progress and chat replies",
         "tags": [
           "events"
         ]

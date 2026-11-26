@@ -1,7 +1,7 @@
-// Package events fans out live events, such as job progress, to the
-// signed-in user's open event streams. It holds no history: a stream sees
-// only what is published while it is subscribed, and the browser reads
-// current state from the API when it reconnects.
+// Package events fans out live events, such as job progress and chat
+// turns, to the signed-in user's open event streams. It holds no history: a
+// stream sees only what is published while it is subscribed, and the
+// browser reads current state from the API when it reconnects.
 package events
 
 import "sync"
@@ -17,6 +17,33 @@ type Job struct {
 	ProgressTotal int64  `json:"progressTotal" doc:"Units of work in total, or 0 when unknown"`
 	Error         string `json:"error,omitempty" doc:"Why the last attempt failed"`
 }
+
+// Chat is one step of a chat turn, published as it happens: a piece of the
+// reply, a tool call starting or finishing, a draft, the conversation's
+// automatic title, or the end of the turn. Tool events carry a short
+// summary, never the tool's raw result.
+type Chat struct {
+	ConversationID string `json:"conversationId" doc:"The conversation the turn belongs to"`
+	MessageID      string `json:"messageId" doc:"The user message the turn answers"`
+	Kind           string `json:"kind" enum:"token,tool_started,tool_finished,draft,title,finished,failed" doc:"What happened"`
+	Text           string `json:"text,omitempty" doc:"token: the next piece of the reply"`
+	Tool           string `json:"tool,omitempty" doc:"tool_started, tool_finished: the tool's name"`
+	Summary        string `json:"summary,omitempty" doc:"tool_started, tool_finished: what the call asked for or found, in short"`
+	DraftID        string `json:"draftId,omitempty" doc:"draft: the saved draft's ID"`
+	Title          string `json:"title,omitempty" doc:"title: the conversation's new title"`
+	Error          string `json:"error,omitempty" doc:"failed: why the turn failed"`
+}
+
+// The kinds of Chat event.
+const (
+	ChatToken        = "token"
+	ChatToolStarted  = "tool_started"
+	ChatToolFinished = "tool_finished"
+	ChatDraft        = "draft"
+	ChatTitle        = "title"
+	ChatFinished     = "finished"
+	ChatFailed       = "failed"
+)
 
 // Buffer is how many events a subscriber may fall behind before the broker
 // drops it.

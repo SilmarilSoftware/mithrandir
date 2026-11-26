@@ -181,3 +181,20 @@ func TestShutdownEndsOpenStreams(t *testing.T) {
 		t.Fatalf("stream still open after shutdown, got %+v", ev)
 	}
 }
+
+func TestEventsStreamChatSteps(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnv(t, testOrigin)
+	alice := e.signIn(t, "plex-a", store.RoleAdmin)
+	s := e.openEvents(t, alice.Token)
+	if ev := s.next(t); ev.name != "ready" {
+		t.Fatalf("first event = %+v, want ready", ev)
+	}
+	sent := events.Chat{ConversationID: "conv-1", MessageID: "msg-1", Kind: events.ChatToken, Text: "Here are"}
+	e.events.Publish(alice.Session.UserID, sent)
+	ev := s.next(t)
+	var got events.Chat
+	if err := json.Unmarshal([]byte(ev.data), &got); err != nil || ev.name != "chat" || got != sent {
+		t.Fatalf("event = %+v (%v), want chat %+v", ev, err, sent)
+	}
+}

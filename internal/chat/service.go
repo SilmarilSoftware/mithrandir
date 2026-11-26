@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/ai"
+	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
@@ -28,6 +29,9 @@ type Service struct {
 	Embed func(ctx context.Context) (ai.EmbedModel, error)
 	// Wake, if set, tells the job runner a job was queued.
 	Wake func()
+	// Events, if set, carries each turn's steps to the user's event
+	// streams.
+	Events *events.Broker
 }
 
 // Send saves the user's message to one of their conversations and queues a
@@ -64,25 +68,71 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 	if err != nil {
 		return jobs.Permanent(fmt.Errorf("chat conversation: %w", err))
 	}
-	turn, err := s.turn(ctx, tn, conv)
-	if err != nil {
-		return jobs.Permanent(err)
-	}
 	stored, err := tn.ChatMessages(ctx, conv.ID)
 	if err != nil {
 		return jobs.Permanent(err)
 	}
+	var first, last string // the conversation's first user message and the one this turn answers
 	history := make([]ai.Message, 0, len(stored))
 	for _, m := range stored {
 		history = append(history, aiMessage(m))
+		if m.Role == string(ai.RoleUser) {
+			last = m.ID
+			if first == "" {
+				first = m.Text
+			}
+		}
 	}
+	emit := func(ev events.Chat) {
+		ev.ConversationID, ev.MessageID = conv.ID, last
+		s.Events.Publish(j.UserID, ev)
+	}
+	runErr := s.runTurn(ctx, tn, conv, history, emit)
+	if conv.Title == "" {
+		runErr = errors.Join(runErr, s.title(ctx, tn, conv.ID, first, runErr == nil, emit))
+	}
+	if runErr != nil {
+		emit(events.Chat{Kind: events.ChatFailed, Error: runErr.Error()})
+	} else {
+		emit(events.Chat{Kind: events.ChatFinished})
+	}
+	return jobs.Permanent(runErr)
+}
+
+// runTurn sets up the agent loop and answers the conversation's last
+// message.
+func (s *Service) runTurn(ctx context.Context, tn *store.Tenant, conv store.Conversation, history []ai.Message, emit func(events.Chat)) error {
+	turn, err := s.turn(ctx, tn, conv)
+	if err != nil {
+		return err
+	}
+	turn.Emit = emit
 	runErr := turn.Run(ctx, history)
 	// The aliases handed out are kept even when the turn failed, since the
 	// saved tool results already show them.
 	if err := tn.SaveChatAliases(ctx, conv.ID, turn.Session.Aliases.IDs()); err != nil {
 		runErr = errors.Join(runErr, err)
 	}
-	return jobs.Permanent(runErr)
+	return runErr
+}
+
+// title names an untitled conversation after its first turn. The chat
+// model names it after a turn that worked; after a failed one, or when the
+// model gives no usable title, the first message's words stand in.
+func (s *Service) title(ctx context.Context, tn *store.Tenant, conversationID, first string, ask bool, emit func(events.Chat)) error {
+	var model ai.Model
+	if ask {
+		model, _ = s.Model(ctx) // without a model the fallback title stands in
+	}
+	title := Title(ctx, model, first)
+	if title == "" {
+		return nil
+	}
+	ok, err := tn.TitleConversation(ctx, conversationID, title)
+	if ok {
+		emit(events.Chat{Kind: events.ChatTitle, Title: title})
+	}
+	return err
 }
 
 // turn sets up the agent loop for a conversation.
@@ -120,13 +170,13 @@ func (s *Service) turn(ctx context.Context, tn *store.Tenant, conv store.Convers
 			saved, err := tn.AppendChatMessage(ctx, storeMessage(conv.ID, m, u))
 			return saved.ID, err
 		},
-		SaveDraft: func(ctx context.Context, messageID string, d Draft) error {
+		SaveDraft: func(ctx context.Context, messageID string, d Draft) (string, error) {
 			raw, err := json.Marshal(d)
 			if err != nil {
-				return err
+				return "", err
 			}
-			_, err = tn.SaveChatDraft(ctx, conv.ID, messageID, raw)
-			return err
+			saved, err := tn.SaveChatDraft(ctx, conv.ID, messageID, raw)
+			return saved.ID, err
 		},
 	}, nil
 }
