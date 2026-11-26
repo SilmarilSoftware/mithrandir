@@ -76,14 +76,14 @@ test('the owner claims setup, is guided through connecting and syncing, and find
 	await expect(server).toContainText('Owner');
 	await server.getByRole('button', { name: 'Connect' }).click();
 	await expect(page.getByRole('region', { name: 'Sync your movies' })).toContainText(
-		'20 movies in Movies.'
+		'21 movies in Movies.'
 	);
 	await expect(page.getByText('3 of 3 steps done')).toBeVisible();
 	await expect(page.getByRole('heading', { name: "You're all set" })).toBeVisible();
 
 	await page.getByRole('link', { name: /Browse your movies/ }).click();
 	const library = page.getByRole('listitem', { name: 'Movies' });
-	await expect(library).toContainText('20 movies');
+	await expect(library).toContainText('21 movies');
 	await expect(library).toContainText('Synced');
 
 	await library.getByRole('link', { name: 'Movies' }).click();

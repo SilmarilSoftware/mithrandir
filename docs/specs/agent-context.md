@@ -3,6 +3,10 @@
 Status: **Approved** by Mike on 2026-11-25 (issue #92, PR #118). The
 recommended answer to each decision below was accepted.
 
+Step 1 (discover) was revised later the same day, after the first run against
+a real library produced 41 proposals from 84 films, most of them duplicates.
+The revision and the data behind it are in "What the first real run showed".
+
 This document decides how auto-categorization calls a model without putting the
 library into a prompt, so it works on a small local model with a 4k to 8k
 context window as well as on a cloud model. Chat uses the same budget rules in a
@@ -55,36 +59,58 @@ step 3 talks to a model, and each call carries one group.
 
 ### 1. Discover (no model)
 
+Revised on 2026-11-25 after the first run against a real library (see "What
+the first real run showed"). The model keeps nearly every group that shares a
+real trait, so the engine decides what is proposed, and it finds few groups on
+purpose.
+
 The engine reads the library from SQLite and builds groups from these sources,
 each with an evidence record that says why the group exists:
 
 | Source | Group | Proposal type |
 | --- | --- | --- |
-| Existing Plex collection | its members | `plex_collection` |
-| Title root and sequels | normalized title prefix, numerals, "Part", ":" subtitles | `series` |
+| Series by title | titles that start the same way: "Batman" with "Batman Returns", "Iron Man" with "Iron Man 2" but not "Iron Monkey" | `series` |
 | Director | items sharing a director | `director` |
-| Actor | items sharing a lead actor (billing position 0 to 2) | `actor` |
-| Genre plus decade | items sharing a genre within a decade | `genre`, `decade` |
-| Studio, label | when the catalog has them (decision 2) | `studio`, `label` |
-| Shared title tokens | rare tokens shared across titles (for example "Star Wars", "Middle-earth") | `universe` |
+| Studio | items sharing a studio | `studio` |
+| Plex label | items sharing a label the user set | `label` |
+
+Actor, genre and decade groups are not made for auto-categorization. Chat
+makes them when the user asks for one.
 
 Rules:
 
-- A group has 2 to 30 items. A bucket over 30 is split by a deterministic
-  sub-key (decade, then year), and a part under 2 is dropped.
-- Groups that overlap heavily are merged or dropped: if two groups share more
-  than 80% of the smaller one's items, keep the one with the stronger evidence.
-- Groups that match an existing proposal or managed output (same type and at
-  least 80% of the same items) are skipped.
+- **Size.** A series or label group has 2 to 30 items. A director or studio
+  group needs 3, and in a large library one item in 200 (5 in a library of
+  1,000). A bucket over 30 is too broad to be one collection, such as a major
+  studio, and is left out rather than cut into parts.
+- **Series.** Titles that start with the same word are one series when that
+  word is the whole root of one of them. Otherwise the second word splits
+  them. A word shared later in the title ("Castle in the Sky", "Howl's Moving
+  Castle") is not a series, and neither is a film with its remake.
+- **Never propose what exists.** Existing Plex collections are not
+  candidates. A group with at least 80% of the same items as a Plex
+  collection, a proposal in any state or a managed output is skipped,
+  whatever its type.
+- **One home per series.** A series is also skipped when one Plex collection
+  holds at least 80% of it (the Hobbit films in a Middle-earth collection),
+  or when a collection named for the same thing holds at least half of it
+  (two of three Jurassic World films in "Jurassic Park"). The rest are
+  additions to that collection, a later feature, not a second collection.
+- **A different way to browse stays.** A director, studio or label group
+  inside a Plex collection is kept: a director's films inside a studio
+  collection. The exception is a director or studio whose titles share a
+  word: that is one franchise, and its series or its collection covers it.
+- **Overlap.** In score order, a group is dropped when at least 80% of its
+  items are in a group already kept that is a series, or that it nearly
+  equals. A group is never dropped for containing a stronger, smaller one, so
+  a director keeps their group when two of their films are also a series.
 - Output is deterministic: sorted by evidence strength, then by a stable key.
 
 ### 2. Rank and fit
 
-Each group gets a score from its evidence: an existing Plex collection or a
-numbered series scores highest, then director and studio, then actor, then genre
-and decade. Plex labels rank just below studio, and shared title tokens (words
-of three letters or more found in 2 to 10 titles) just below actor. Within a
-source, larger groups score higher. Groups are judged in score order, so the strongest proposals appear
+Each group gets a score from its evidence: a series scores highest, then
+director and studio, then Plex label. Within a source, larger groups score
+higher. Groups are judged in score order, so the strongest proposals appear
 first in the progress view. Every group is fitted to the budget below before its
 call.
 
@@ -196,14 +222,14 @@ would have almost none:
 
 Why this matters: title, year and people are enough to judge a numbered series
 or a director's films, which are most of the strong candidates. Summaries are
-what let the model judge the weaker ones, such as a shared title token ("Star"
-in unrelated films) or a genre group that should be a theme ("heist films"), and
-write a better name and reason. So a bigger window raises quality on those
+what let the model judge the weaker ones, such as titles that only happen to
+start with the same word ("Big" and "Big Fish"), and write a better name and
+reason. So a bigger window raises quality on those
 groups; it does not find more groups. Summary tiers need decision 2.
 
 When a group does not fit even as basic cards, the job degrades in this order:
 drop the actor field, then genres, then shorten the group to the first items that
-fit (by year for series, by billing for actor groups) and judge only those; the
+fit (by year) and judge only those; the
 items left out are not staged. A group that still does not fit is skipped. With a
 4k window none of this triggers for groups of 30, so it is a safety net for very
 small models.
@@ -224,6 +250,35 @@ harder; it can be added later behind the same budget function.
 - Later syncs only judge new or changed groups, because groups matching existing
   proposals or outputs are skipped in step 1.
 
+## What the first real run showed
+
+On 2026-11-25 the first version ran on a real library of 84 anime films with
+16 Plex collections, using a large cloud model. It judged 61 groups and kept
+41. Each proposal was traced back to the group that produced it:
+
+| Source | Judged | Kept | What the kept ones were |
+| --- | --- | --- | --- |
+| Existing Plex collection | 12 | 12 | Copies of collections already in Plex |
+| Genre in a decade | 11 | 11 | 7 genre or decade collections, 4 fragments of other collections |
+| Any word shared by titles | 18 | 4 | All fragments of other collections |
+| Lead actor | 12 | 6 | 4 actor collections, 2 fragments |
+| Director | 5 | 5 | 4 director collections, 1 fragment |
+| Studio | 3 | 3 | Studio collections |
+
+- The model kept 31 of 31 groups from collections, studios, directors and
+  genres, and only dropped coincidences. It does not limit how many proposals
+  the user gets.
+- Applying a proposal always creates a collection, so the 12 copies would
+  each have made a second collection with the same title.
+- The first overlap rule compared against the smaller group, so a small
+  strong group inside a large one removed the large one. The largest director
+  groups never reached the model.
+- A fragment is a different collection the model found inside a weak group.
+  It can only remove items, so the fragment is always incomplete.
+- The same engine on a library of 1,025 films with 36 collections found
+  1,044 groups: 310 actor, 208 genre, 180 title-word, 133 director, 83
+  studio, 78 series and 52 collection groups. The rules above find 136.
+
 ## How it is tested
 
 - Discovery, ranking, card rendering, the budget function and validation are
@@ -236,7 +291,7 @@ harder; it can be added later behind the same budget function.
 
 ## What changes in the issues
 
-- #93: groups from the sources above, the split and overlap rules, the
+- #93: groups from the sources above, the size and overlap rules, the
   evidence score, the item card renderer with its tiers and the budget function
   live in the `candidates` package.
 - #94: one call per group with the answer schema above, validation with one

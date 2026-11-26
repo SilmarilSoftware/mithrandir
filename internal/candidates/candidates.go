@@ -11,17 +11,19 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/proposals"
 )
 
-// Group size limits. A bucket over MaxItems is split; a part under MinItems
-// is dropped.
+// Group size limits. A bucket outside them is not a candidate.
 const (
 	MinItems = 2
 	MaxItems = 30
 )
 
-// overlapShare is the share of the smaller group two groups may have in
-// common before the weaker one is dropped, and the share of the same items
-// that makes a group match an existing proposal or output.
+// overlapShare is the share of a group's items that makes it sit inside
+// another group, or repeat an existing collection, proposal or output.
 const overlapShare = 0.8
+
+// homeShare is the share of a series that, found in a Plex collection named
+// for the same thing, means the series already has its collection.
+const homeShare = 0.5
 
 // Item is one library item as the engine sees it. Actors are in billing
 // order. Studio, Labels and Summary are empty until the catalog syncs them.
@@ -38,7 +40,9 @@ type Item struct {
 }
 
 // Collection is a collection Plex already has. Items are item IDs. The caller
-// leaves out collections that are Mithrandir's own managed outputs.
+// leaves out collections that are Mithrandir's own managed outputs. A Plex
+// collection is never proposed again: it marks its items as already
+// organized (see coverage).
 type Collection struct {
 	ID    string
 	Title string
@@ -46,9 +50,8 @@ type Collection struct {
 }
 
 // Existing is a proposal or managed output that already covers some items.
-// A group of the same type with at least 80% of the same items is skipped.
+// A group with at least 80% of the same items is skipped, whatever its type.
 type Existing struct {
-	Type  proposals.Type
 	Items []string
 }
 
@@ -63,85 +66,159 @@ type Library struct {
 // suggests, and why the group exists.
 type Group struct {
 	// Key is stable across runs for the same evidence, such as
-	// "director:ada fixture" or "genre:drama/1980s/1984".
+	// "director:ada fixture" or "series:harbor watch".
 	Key  string
 	Type proposals.Type
 	// Evidence is one line for the prompt, such as "All 6 share the title
-	// root 'Alien'".
+	// root 'alien'".
 	Evidence string
 	// Score orders groups: stronger evidence first, then larger groups.
 	Score int
-	// Items are item IDs in judging order: by billing for actor groups,
-	// otherwise by year then title.
+	// Items are item IDs by year, then title.
 	Items []string
 }
 
-// Discover finds every candidate group in the library: it builds buckets
-// from each source, splits buckets over MaxItems, drops a group that shares
-// more than 80% of the smaller one's items with a stronger group, skips
-// groups matching an existing proposal or output, and returns the rest
-// sorted by score, then key. The same library always gives the same groups.
+// Discover finds the candidate groups worth judging in the library. It
+// builds buckets from each source (series by title, director, studio and
+// Plex label), leaves out what the library already has (see coverage), and
+// drops a group that sits inside a stronger one. The rest come back sorted
+// by score, then key. The same library always gives the same groups.
+//
+// The model keeps nearly every group that shares a real trait, so what is
+// proposed is decided here: Discover returns few groups on purpose.
 func Discover(lib Library) []Group {
+	cov := newCoverage(lib)
 	var groups []Group
 	for _, b := range buckets(lib) {
-		groups = append(groups, split(b)...)
+		g := b.group()
+		if b.typ != proposals.TypeSeries && b.typ != proposals.TypeLabel && cov.sharedWord(g.Items) {
+			// A director or studio whose films here share a title word is
+			// one franchise: the series group or its collection covers it.
+			continue
+		}
+		if !cov.covers(g.Type, g.Items) {
+			groups = append(groups, g)
+		}
 	}
 	slices.SortFunc(groups, func(a, b Group) int {
 		return cmp.Or(cmp.Compare(b.Score, a.Score), cmp.Compare(a.Key, b.Key))
 	})
-	groups = dropOverlaps(groups)
-	return slices.DeleteFunc(groups, func(g Group) bool { return matchesExisting(g, lib.Existing) })
+	return dropOverlaps(groups)
 }
 
-// dropOverlaps keeps groups in order, dropping any that shares more than 80%
-// of the smaller group's items with a group already kept.
+// dropOverlaps keeps groups in order, dropping one when at least 80% of its
+// items are in a group already kept that is a series or that it nearly
+// equals. A group is never dropped for containing a stronger, smaller one:
+// a director keeps their group when two of their films are also a series.
 func dropOverlaps(groups []Group) []Group {
-	keptBy := map[string][]int{} // item ID -> indexes into kept
 	var kept []Group
 	for _, g := range groups {
-		shared := map[int]int{}
-		for _, id := range g.Items {
-			for _, k := range keptBy[id] {
-				shared[k]++
-			}
-		}
-		overlaps := false
-		for k, n := range shared {
-			if float64(n) > overlapShare*float64(min(len(g.Items), len(kept[k].Items))) {
-				overlaps = true
+		inside := false
+		for _, k := range kept {
+			n := float64(shared(g.Items, k.Items))
+			if n >= overlapShare*float64(len(g.Items)) &&
+				(k.Type == proposals.TypeSeries || n >= overlapShare*float64(len(k.Items))) {
+				inside = true
 				break
 			}
 		}
-		if overlaps {
-			continue
+		if !inside {
+			kept = append(kept, g)
 		}
-		for _, id := range g.Items {
-			keptBy[id] = append(keptBy[id], len(kept))
-		}
-		kept = append(kept, g)
 	}
 	return kept
 }
 
-// matchesExisting reports whether an existing proposal or output has the
-// group's type and at least 80% of the same items, counted against the
-// larger of the two.
-func matchesExisting(g Group, existing []Existing) bool {
-	in := make(map[string]bool, len(g.Items))
-	for _, id := range g.Items {
-		in[id] = true
+// shared counts the items of a that are also in b.
+func shared(a, b []string) int {
+	n := 0
+	for _, id := range a {
+		if slices.Contains(b, id) {
+			n++
+		}
 	}
-	for _, e := range existing {
-		if e.Type != g.Type {
-			continue
+	return n
+}
+
+// coverage answers whether the library already has a group: as a Plex
+// collection, a proposal or a managed output.
+type coverage struct {
+	titles      map[string]string // item ID -> title
+	collections []namedCollection
+	existing    []Existing
+}
+
+// namedCollection is a Plex collection with the words that name it: the words of
+// its title and the words most of its items' titles share.
+type namedCollection struct {
+	items []string
+	names []string
+}
+
+func newCoverage(lib Library) *coverage {
+	c := &coverage{titles: make(map[string]string, len(lib.Items)), existing: lib.Existing}
+	for _, it := range lib.Items {
+		c.titles[it.ID] = it.Title
+	}
+	for _, col := range lib.Collections {
+		c.collections = append(c.collections, namedCollection{items: col.Items, names: append(titleTokens(col.Title), c.sharedWords(col.Items)...)})
+	}
+	return c
+}
+
+// sharedWords are the title words at least 80% of the items share.
+func (c *coverage) sharedWords(items []string) []string {
+	count := map[string]int{}
+	for _, id := range items {
+		for _, w := range titleTokens(c.titles[id]) {
+			count[w]++
 		}
-		n := 0
-		for _, id := range e.Items {
-			if in[id] {
-				n++
-			}
+	}
+	var out []string
+	for w, n := range count {
+		if float64(n) >= overlapShare*float64(len(items)) {
+			out = append(out, w)
 		}
-		if float64(n) >= overlapShare*float64(max(len(g.Items), len(e.Items))) {
+	}
+	slices.Sort(out)
+	return out
+}
+
+func (c *coverage) sharedWord(items []string) bool { return len(c.sharedWords(items)) > 0 }
+
+// covers reports whether the library already has a group of the type:
+//
+//   - A Plex collection, proposal or output has at least 80% of the same
+//     items, counted against the larger of the two.
+//   - The group is a series and one Plex collection holds at least 80% of
+//     it: the Hobbit films inside a Middle-earth collection. A series has
+//     one home.
+//   - The group is a series and a Plex collection named for the same thing
+//     holds at least half of it: two of three Jurassic World films in
+//     "Jurassic Park". The rest are additions to that collection, not a
+//     second one.
+//
+// A director, studio or label group inside a collection is a different way
+// to browse and is not covered.
+func (c *coverage) covers(typ proposals.Type, items []string) bool {
+	var names []string
+	if typ == proposals.TypeSeries {
+		names = c.sharedWords(items)
+	}
+	for _, col := range c.collections {
+		n := float64(shared(items, col.items))
+		switch {
+		case n >= overlapShare*float64(max(len(items), len(col.items))):
+			return true
+		case typ != proposals.TypeSeries:
+		case n >= overlapShare*float64(len(items)):
+			return true
+		case n >= homeShare*float64(len(items)) && slices.ContainsFunc(names, func(w string) bool { return slices.Contains(col.names, w) }):
+			return true
+		}
+	}
+	for _, e := range c.existing {
+		if float64(shared(items, e.Items)) >= overlapShare*float64(max(len(items), len(e.Items))) {
 			return true
 		}
 	}
