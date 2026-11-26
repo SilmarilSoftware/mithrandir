@@ -25,8 +25,8 @@ DELETE FROM library_embedding_indexes
 WHERE library_id = @library_id AND user_id = @user_id AND state = @state;
 
 -- name: CreateEmbeddingIndex :execrows
-INSERT INTO library_embedding_indexes (id, user_id, library_id, fingerprint, state, items_total, created_at, updated_at)
-SELECT @id, l.user_id, l.id, @fingerprint, 'building', @items_total, @now, @now
+INSERT INTO library_embedding_indexes (id, user_id, library_id, fingerprint, state, items_total, items_embedded, created_at, updated_at)
+SELECT @id, l.user_id, l.id, @fingerprint, 'building', @items_total, @items_embedded, @now, @now
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
 WHERE l.id = @library_id AND l.user_id = @user_id;
@@ -60,3 +60,11 @@ WHERE library_item_embeddings.user_id = @user_id AND library_item_embeddings.fin
     AND EXISTS (SELECT 1 FROM library_items i
                 WHERE i.id = library_item_embeddings.item_id AND i.user_id = library_item_embeddings.user_id
                     AND i.library_id = @library_id);
+
+-- name: DeleteDeletedItemEmbeddings :exec
+-- Drops the embeddings of the library's soft-deleted items.
+DELETE FROM library_item_embeddings
+WHERE library_item_embeddings.user_id = @user_id
+    AND EXISTS (SELECT 1 FROM library_items i
+                WHERE i.id = library_item_embeddings.item_id AND i.user_id = library_item_embeddings.user_id
+                    AND i.library_id = @library_id AND i.deleted_at IS NOT NULL);

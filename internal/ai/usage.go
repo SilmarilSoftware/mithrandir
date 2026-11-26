@@ -44,15 +44,29 @@ func (s *Settings) RoleModel(ctx context.Context, role string) (Model, error) {
 
 // RoleEmbedder is RoleModel for the embed role.
 func (s *Settings) RoleEmbedder(ctx context.Context) (Embedder, error) {
+	m, err := s.RoleEmbedModel(ctx)
+	return m.Embedder, err
+}
+
+// EmbedModel is the embed role's embedder, metered, with the provider type
+// and model name that, with the vector size, identify its vectors.
+type EmbedModel struct {
+	Embedder            Embedder
+	ProviderType, Model string
+}
+
+// RoleEmbedModel is RoleEmbedder, also naming the provider type and model
+// it connected to. A role with no model picked is store.ErrNotFound.
+func (s *Settings) RoleEmbedModel(ctx context.Context) (EmbedModel, error) {
 	p, name, err := s.Usage.AIRoleProvider(ctx, ModelRoleEmbed)
 	if err != nil {
-		return nil, err
+		return EmbedModel{}, err
 	}
 	host, err := s.Connect(ctx, p)
 	if err != nil {
-		return nil, err
+		return EmbedModel{}, err
 	}
-	return s.MeteredEmbedder(host.Embedder(name), p, name), nil
+	return EmbedModel{Embedder: s.MeteredEmbedder(host.Embedder(name), p, name), ProviderType: p.Type, Model: name}, nil
 }
 
 // Metered wraps m so that every call is refused with ErrTokenCap once p has

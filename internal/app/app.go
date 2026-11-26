@@ -26,6 +26,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/demo"
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/httpapi"
+	"github.com/SilmarilSoftware/mithrandir/internal/index"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
 	"github.com/SilmarilSoftware/mithrandir/internal/outputs"
 	"github.com/SilmarilSoftware/mithrandir/internal/plex"
@@ -239,7 +240,15 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		return aiSettings.RoleModel(ctx, ai.ModelRoleCategorize)
 	}}
 	runner.Register(categorize.JobType, categorizer.Run)
-	cat := &catalog.Service{Store: st, Sealer: sealer, NewPMS: newPMS, Wake: runner.Wake, AfterSync: categorizer.AfterSync}
+	indexer := &index.Service{Store: st, Wake: runner.Wake, Embedder: aiSettings.RoleEmbedModel, AfterIndex: categorizer.AfterIndex}
+	runner.Register(index.JobType, indexer.Run)
+	afterSync := func(ctx context.Context, tn *store.Tenant, connectionID string) error {
+		if err := indexer.AfterSync(ctx, tn, connectionID); err != nil {
+			return err
+		}
+		return categorizer.AfterSync(ctx, tn, connectionID)
+	}
+	cat := &catalog.Service{Store: st, Sealer: sealer, NewPMS: newPMS, Wake: runner.Wake, AfterSync: afterSync}
 	runner.Register(catalog.SyncJobType, cat.Sync)
 	outs := &outputs.Service{Store: st, Sealer: sealer, Connections: conns, NewPMS: newPMS, Wake: runner.Wake}
 	runner.Register(outputs.ApplyJobType, outs.Apply)
