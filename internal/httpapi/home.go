@@ -17,7 +17,7 @@ import (
 )
 
 type homeLibrary struct {
-	library
+	Library
 	Index           homeIndex          `json:"index"`
 	LastCategorize  *homeCategorizeRun `json:"lastCategorize,omitempty" doc:"The latest finished auto-categorization, absent when none has finished"`
 	Jobs            []events.Job       `json:"jobs" doc:"Queued or running jobs for the library: a sync of its server, indexing, categorization; oldest first"`
@@ -92,7 +92,7 @@ func homeSummary(h store.Home) *homeOutput {
 			}
 			lib.Jobs = append(lib.Jobs, jobJSON(j))
 		}
-		lib.library = toLibrary(l, names[l.ConnectionID], syncing)
+		lib.Library = toLibrary(l, names[l.ConnectionID], syncing)
 
 		latestIndex := activeIndex
 		for i, j := range h.LastFinished {

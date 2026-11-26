@@ -1144,8 +1144,23 @@
       "HomeLibrary": {
         "additionalProperties": false,
         "properties": {
+          "connectionId": {
+            "type": "string"
+          },
+          "enabled": {
+            "description": "Whether Mithrandir organises it; sync, indexing and auto-categorize skip a library that is off",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
           "index": {
             "$ref": "#/components/schemas/HomeIndex"
+          },
+          "itemCount": {
+            "description": "Items the last sync saw",
+            "format": "int64",
+            "type": "integer"
           },
           "jobs": {
             "description": "Queued or running jobs for the library: a sync of its server, indexing, categorization; oldest first",
@@ -1161,16 +1176,54 @@
             "$ref": "#/components/schemas/HomeCategorizeRun",
             "description": "The latest finished auto-categorization, absent when none has finished"
           },
+          "mediaType": {
+            "examples": [
+              "movie"
+            ],
+            "type": "string"
+          },
+          "serverName": {
+            "type": "string"
+          },
           "stagedProposals": {
             "description": "Proposals waiting for review; collection proposals count only for the server owner",
             "format": "int64",
             "type": "integer"
+          },
+          "syncState": {
+            "description": "syncing while a sync of its server is queued or running",
+            "enum": [
+              "never",
+              "synced",
+              "syncing"
+            ],
+            "type": "string"
+          },
+          "syncedAt": {
+            "description": "When a sync of this library last finished, or null",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
           }
         },
         "required": [
           "index",
           "jobs",
-          "stagedProposals"
+          "stagedProposals",
+          "id",
+          "connectionId",
+          "serverName",
+          "title",
+          "mediaType",
+          "enabled",
+          "itemCount",
+          "syncedAt",
+          "syncState"
         ],
         "type": "object"
       },

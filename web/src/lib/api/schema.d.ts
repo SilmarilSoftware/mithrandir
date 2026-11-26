@@ -1333,16 +1333,39 @@ export interface components {
 			state: 'none' | 'building' | 'ready' | 'failed';
 		};
 		HomeLibrary: {
+			connectionId: string;
+			/** @description Whether Mithrandir organises it; sync, indexing and auto-categorize skip a library that is off */
+			enabled: boolean;
+			id: string;
 			index: components['schemas']['HomeIndex'];
+			/**
+			 * Format: int64
+			 * @description Items the last sync saw
+			 */
+			itemCount: number;
 			/** @description Queued or running jobs for the library: a sync of its server, indexing, categorization; oldest first */
 			jobs: components['schemas']['Job'][] | null;
 			/** @description The latest finished auto-categorization, absent when none has finished */
 			lastCategorize?: components['schemas']['HomeCategorizeRun'];
+			/** @example movie */
+			mediaType: string;
+			serverName: string;
 			/**
 			 * Format: int64
 			 * @description Proposals waiting for review; collection proposals count only for the server owner
 			 */
 			stagedProposals: number;
+			/**
+			 * @description syncing while a sync of its server is queued or running
+			 * @enum {string}
+			 */
+			syncState: 'never' | 'synced' | 'syncing';
+			/**
+			 * Format: date-time
+			 * @description When a sync of this library last finished, or null
+			 */
+			syncedAt: string | null;
+			title: string;
 		};
 		HomeOutputBody: {
 			/**
