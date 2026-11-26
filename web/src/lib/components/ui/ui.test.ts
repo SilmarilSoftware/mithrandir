@@ -11,6 +11,7 @@ import List from './List.svelte';
 import ListItem from './ListItem.svelte';
 import Progress from './Progress.svelte';
 import Select from './Select.svelte';
+import Sheet from './Sheet.svelte';
 import Toaster from './Toaster.svelte';
 import { toast, toasts } from './toast.svelte';
 
@@ -112,6 +113,21 @@ describe('Dialog', () => {
 		render(Dialog, { open: true, title: 'Test Claude' });
 		const dialog = await screen.findByRole('dialog', { name: 'Test Claude' });
 		await fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+		await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+	});
+});
+
+describe('Sheet', () => {
+	it('renders nothing while closed', () => {
+		render(Sheet, { title: 'Conversations', children: html('<p>Heists</p>') });
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+	});
+
+	it('shows its title and content while open, and closes with its button', async () => {
+		render(Sheet, { open: true, title: 'Conversations', children: html('<p>Heists</p>') });
+		const sheet = await screen.findByRole('dialog', { name: 'Conversations' });
+		expect(within(sheet).getByText('Heists')).toBeInTheDocument();
+		await fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
 		await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 	});
 });

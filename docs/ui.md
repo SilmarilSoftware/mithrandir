@@ -132,6 +132,19 @@ writes the header's "Movies · 21 films". Both addresses are one route,
 `chat/[[id]]`, so moving between conversations keeps the page and its stream
 mounted; the URL decides which conversation is open.
 
+Messages sit in a centred column with the composer pinned to the bottom of
+the screen (above the tab bar on a phone). `turns.ts` splits saved messages
+into turns, one per user message, and `steps.ts` words each tool call
+("Looked through Movies for comedy films before 1930 · 7 films") from its
+saved arguments and result, or from the stream's short forms while a turn
+runs. `StepsLine` shows a turn's calls as that one quiet line, which opens to
+every call when there are several; tool names never show. Admins get "Debug
+this turn" on the answer. `DraftCard` shows a draft with its posters, Send to
+review (stages it) and Edit (stages it and opens it in Review, where it is
+edited). On a phone the conversation list moves into a `Sheet` (a drawer from
+the left) opened from the chat header. Enter sends, Shift+Enter breaks the
+line, and Enter during input-method composition does neither.
+
 ## Conventions
 
 - A page is a `PageHeader` plus components. No styling decisions in page
