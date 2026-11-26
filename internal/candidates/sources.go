@@ -20,6 +20,21 @@ const (
 	strengthLabel    = 6
 )
 
+// strength is the evidence strength of a group of the type.
+func strength(typ proposals.Type) int {
+	switch typ {
+	case proposals.TypeSeries, proposals.TypeUniverse:
+		return strengthSeries
+	case proposals.TypeDirector:
+		return strengthDirector
+	case proposals.TypeStudio:
+		return strengthStudio
+	case proposals.TypeLabel:
+		return strengthLabel
+	}
+	return 0
+}
+
 // facetShare sets the smallest director or studio group in a large library:
 // one film in facetShare, and never under minFacetItems.
 const (

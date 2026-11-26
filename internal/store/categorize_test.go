@@ -50,7 +50,7 @@ func TestCategorizeResultsStageOneRun(t *testing.T) {
 		t.Errorf("another user sees %d results", len(got))
 	}
 
-	all := func(r CategorizeResult) (CategorizeResult, bool) { return r, true }
+	all := func(rs []CategorizeResult) []CategorizeResult { return rs }
 	run, staged, err := tn.StageCategorizeRun(ctx, lib.ID, "job-2", all)
 	if err != nil || staged != 2 || run.Source != "auto" || run.LibraryID != lib.ID {
 		t.Fatalf("StageCategorizeRun = %+v, %d, %v", run, staged, err)

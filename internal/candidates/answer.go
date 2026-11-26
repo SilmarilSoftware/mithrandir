@@ -23,7 +23,8 @@ type Answer struct {
 	Reason  string `json:"reason"`
 }
 
-// Verdict is a valid answer with its aliases mapped back to item IDs.
+// Verdict is a valid answer with its aliases mapped back to item IDs. Type
+// is the group's type, not the answer's.
 type Verdict struct {
 	Keep   bool
 	Items  []string
@@ -32,15 +33,23 @@ type Verdict struct {
 	Reason string
 }
 
+// franchise are the types that say the same thing about a group of sequels.
+var franchise = map[proposals.Type]bool{proposals.TypeSeries: true, proposals.TypeUniverse: true}
+
 // ErrInvalidAnswer wraps every reason an answer is refused.
 var ErrInvalidAnswer = errors.New("invalid answer")
 
-// Validate checks an answer for the items the prompt showed, where alias i
-// is items[i-1]. An answer that drops the group needs nothing else. One
-// that keeps it may only name aliases from the prompt, each once, and must
-// keep at least MinItems, give a known type and a title of 1 to MaxTitle
-// characters.
-func Validate(a Answer, items []Item) (Verdict, error) {
+// Validate checks an answer about a group of the given type for the items
+// the prompt showed, where alias i is items[i-1]. An answer that drops the
+// group needs nothing else. One that keeps it may only name aliases from the
+// prompt, each once, and must keep at least MinItems, give a known type and
+// a title of 1 to MaxTitle characters.
+//
+// A group's type comes from its source, so the answer's type is not stored.
+// It is a check: an answer that keeps a director's group as a series has
+// found another collection inside the group, most often a piece of one the
+// library already has. That answer is valid and counts as a drop.
+func Validate(a Answer, typ proposals.Type, items []Item) (Verdict, error) {
 	v := Verdict{Keep: a.Keep, Reason: strings.TrimSpace(a.Reason)}
 	if !a.Keep {
 		return v, nil
@@ -59,10 +68,15 @@ func Validate(a Answer, items []Item) (Verdict, error) {
 	if len(v.Items) < MinItems {
 		return Verdict{}, fmt.Errorf("%w: keep at least %d members, or set keep to false", ErrInvalidAnswer, MinItems)
 	}
-	v.Type = proposals.Type(a.Type)
-	if !slices.Contains(proposals.Types, v.Type) {
+	answered := proposals.Type(a.Type)
+	if !slices.Contains(proposals.Types, answered) {
 		return Verdict{}, fmt.Errorf("%w: type %q is not one of the listed types", ErrInvalidAnswer, a.Type)
 	}
+	if answered != typ && (!franchise[answered] || !franchise[typ]) {
+		reason := fmt.Sprintf("Kept as a %s collection, which is not the %s it was asked about. %s", answered, typ, v.Reason)
+		return Verdict{Reason: strings.TrimSpace(reason)}, nil
+	}
+	v.Type = typ
 	v.Title = strings.TrimSpace(a.Title)
 	if n := utf8.RuneCountInString(v.Title); n < 1 || n > MaxTitle {
 		return Verdict{}, fmt.Errorf("%w: the title must be 1 to %d characters", ErrInvalidAnswer, MaxTitle)

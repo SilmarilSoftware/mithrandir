@@ -106,27 +106,25 @@ func Discover(lib Library) []Group {
 	return dropOverlaps(groups)
 }
 
-// dropOverlaps keeps groups in order, dropping one when at least 80% of its
-// items are in a group already kept that is a series or that it nearly
-// equals. A group is never dropped for containing a stronger, smaller one:
-// a director keeps their group when two of their films are also a series.
+// dropOverlaps keeps groups in order, dropping one that sits within a group
+// already kept. A group is never dropped for containing a stronger, smaller
+// one: a director keeps their group when two of their films are also a
+// series.
 func dropOverlaps(groups []Group) []Group {
 	var kept []Group
 	for _, g := range groups {
-		inside := false
-		for _, k := range kept {
-			n := float64(shared(g.Items, k.Items))
-			if n >= overlapShare*float64(len(g.Items)) &&
-				(k.Type == proposals.TypeSeries || n >= overlapShare*float64(len(k.Items))) {
-				inside = true
-				break
-			}
-		}
-		if !inside {
+		if !slices.ContainsFunc(kept, func(k Group) bool { return within(g.Items, k.Type, k.Items) }) {
 			kept = append(kept, g)
 		}
 	}
 	return kept
+}
+
+// within reports whether a group's items sit within a stronger group: at
+// least 80% of them are in it, and it is a series or the two nearly match.
+func within(items []string, typ proposals.Type, in []string) bool {
+	n := float64(shared(items, in))
+	return n >= overlapShare*float64(len(items)) && (typ == proposals.TypeSeries || n >= overlapShare*float64(len(in)))
 }
 
 // shared counts the items of a that are also in b.

@@ -49,9 +49,9 @@ Each was accepted as recommended.
 catalog (SQLite)
   -> 1. discover   deterministic, no model     -> candidate groups with evidence
   -> 2. rank/fit   deterministic               -> groups in order, each fitted to the budget
-  -> 3. judge      one model call per group    -> keep/drop, members, title, type
+  -> 3. judge      one model call per group    -> keep/drop, members, title
   -> 4. validate   deterministic               -> valid results only, saved as they arrive
-  -> 5. stage      one transaction             -> one `auto` proposal run
+  -> 5. stage      one transaction             -> each collection once, in one `auto` proposal run
 ```
 
 Steps 1, 2 and 4 are plain functions over data with table-driven tests. Only
@@ -133,8 +133,19 @@ avoids the known failure of tools plus a JSON schema on small local models.
 - A basic card is about 20 to 35 tokens, so 30 items is about 1,000 tokens.
 
 **Prompt.** A fixed system prompt (the task, the list of proposal types, the
-output rules), then the group's evidence in one line ("All 6 share the title root
-'Alien'"), then the cards.
+output rules), then the group's evidence in one line ("All 6 share the title
+root 'alien'"), a question for the group's source, then the cards.
+
+The question exists because the model keeps nearly every group that shares a
+real trait when it is only asked whether the group makes a good collection.
+Each question names what would make this kind of group a bad one:
+
+| Source | Question |
+| --- | --- |
+| Series | Are they one film series or franchise? Leave out any movie that only has a similar title. |
+| Director | Is this a director whose films people look for by name? |
+| Studio | Is this a studio people look for by name, with a style of its own, and not only the company that paid for or released the movies? |
+| Plex label | The library's owner set this label. Is it something to browse by, and not a note such as a quality or to-watch tag? |
 
 **Answer schema.**
 
@@ -150,12 +161,23 @@ output rules), then the group's evidence in one line ("All 6 share the title roo
 
 `members` may only remove aliases, never add them. `keep: false` drops the group.
 
+`type` is a check, not a choice. A proposal's type comes from the group's
+source. The model says what the movies it kept have in common, and an answer
+that keeps a director's group as a series has found another collection inside
+the group: three films of a franchise the library already has, picked out of
+five by one director. In the first real run 9 of the 11 fragments came with a
+type of another kind than their source's, and the other 2 came from the
+title-word source, which is gone. That answer counts as a drop. `series` and
+`universe` are the same kind.
+
 ### 4. Validate (no model)
 
 A result is staged only if all of these hold:
 
 - Every alias in `members` was in the prompt, with no repeats, and at least 2 remain.
 - `type` is one of the proposal types; `title` is 1 to 80 characters after trimming.
+- `type` is the group's kind. If it is another, the answer is valid and the
+  group is recorded as dropped, with no retry.
 - The JSON parses against the schema (enforced by the provider when it supports
   schema output, otherwise asked for in the prompt and parsed here).
 
@@ -178,6 +200,24 @@ things:
 - **All or nothing for the reviewer.** The review queue never shows a half-built
   run. When the last group is judged, one transaction creates the `auto`
   proposal run and its proposals from the work table, then deletes the rows.
+
+**One collection, one proposal.** Discovery keeps groups apart, but the model
+trims and names them, so two groups can come back as the same collection, or
+as one the library has. Before the run is staged, the kept results are
+consolidated by a plain function, from the strongest down:
+
+- A result whose title names the same thing as a stronger one is not staged.
+  Titles are compared without filler words and word order, so "Hayao Miyazaki
+  Films" and "Films of Hayao Miyazaki" are one name. If the two have the same
+  type, its items join the stronger result.
+- A result whose title names a Plex collection is dropped. Applying it would
+  make a second collection with that name.
+- A result the library now covers, or that now sits within a stronger
+  result, is dropped by the rules of step 1: a director's group cut down to
+  two films of a series.
+
+This only looks at one run. Adding films to a proposal from an earlier run
+arrives with batches.
 
 A transport failure that survives the provider's retries fails the job with a
 readable error and stages nothing; its saved rows stay, so running it again
@@ -274,7 +314,9 @@ On 2026-11-25 the first version ran on a real library of 84 anime films with
   strong group inside a large one removed the large one. The largest director
   groups never reached the model.
 - A fragment is a different collection the model found inside a weak group.
-  It can only remove items, so the fragment is always incomplete.
+  It can only remove items, so the fragment is always incomplete. 9 of the
+  11 fragments had a type of another kind than their group's, which is why a
+  retyped answer is now a drop (step 3).
 - The same engine on a library of 1,025 films with 36 collections found
   1,044 groups: 310 actor, 208 genre, 180 title-word, 133 director, 83
   studio, 78 series and 52 collection groups. The rules above find 136.
@@ -288,6 +330,9 @@ On 2026-11-25 the first version ran on a real library of 84 anime films with
   contains an item outside its group.
 - Invalid fakellm answers (an unknown alias, a duplicate, a bad type, broken JSON)
   are retried once and then dropped, never staged.
+- The workflow test also answers a label group as a genre, names two results
+  alike, names one like a Plex collection and cuts a director's group down to
+  a series, and asserts each collection is staged once.
 
 ## What changes in the issues
 
