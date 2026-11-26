@@ -50,7 +50,7 @@
 					<a
 						href={item.href}
 						aria-current={isCurrent(item.href) ? 'page' : undefined}
-						class="rounded-md px-3 py-2 text-sm text-muted-fg hover:bg-muted hover:text-fg aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-accent-fg"
+						class="rounded-full px-3 py-2 text-sm text-muted-fg hover:bg-raised hover:text-fg aria-[current=page]:bg-raised aria-[current=page]:font-medium aria-[current=page]:text-fg"
 						onclick={() => (menuOpen = false)}
 					>
 						{item.label}

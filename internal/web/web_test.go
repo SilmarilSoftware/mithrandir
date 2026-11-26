@@ -11,9 +11,10 @@ import (
 
 func TestHandler(t *testing.T) {
 	fsys := fstest.MapFS{
-		"index.html":                    {Data: []byte("<html>app shell</html>")},
-		"_app/immutable/entry/start.js": {Data: []byte("console.log(1)")},
-		"favicon.svg":                   {Data: []byte("<svg/>")},
+		"index.html":                        {Data: []byte("<html>app shell</html>")},
+		"_app/immutable/entry/start.js":     {Data: []byte("console.log(1)")},
+		"favicon.svg":                       {Data: []byte("<svg/>")},
+		"_app/immutable/assets/inter.woff2": {Data: []byte("wOF2")},
 	}
 	h := Handler(fsys)
 
@@ -50,6 +51,17 @@ func TestHandler(t *testing.T) {
 				t.Errorf("Cache-Control = %q, want %q", rec.Header().Get("Cache-Control"), tt.wantCache)
 			}
 		})
+	}
+}
+
+// Bundled fonts carry a font type even where the OS has no mime.types (the
+// container image), so browsers and nosniff treat them as fonts.
+func TestHandlerFontType(t *testing.T) {
+	h := Handler(fstest.MapFS{"_app/immutable/assets/inter.woff2": {Data: []byte("wOF2")}})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/_app/immutable/assets/inter.woff2", nil))
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "font/woff2" {
+		t.Errorf("font: %d %q, want 200 font/woff2", rec.Code, rec.Header().Get("Content-Type"))
 	}
 }
 

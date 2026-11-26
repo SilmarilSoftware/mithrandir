@@ -6,10 +6,7 @@
 </script>
 
 <!-- One library sync in flight, kept current by the caller from the event stream. -->
-<div
-	role="status"
-	class="flex flex-col gap-2 rounded-lg border bg-accent p-4 text-sm text-accent-fg"
->
+<div role="status" class="flex flex-col gap-2 rounded-lg border bg-raised p-4 text-sm text-fg">
 	{#if job.status === 'queued'}
 		<span>A library sync is waiting to start.</span>
 	{:else if job.progressTotal > 0}

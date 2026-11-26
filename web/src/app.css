@@ -1,53 +1,45 @@
 @import 'tailwindcss';
+/* Bundled into the build, never fetched from Google: the app is self-hosted. */
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/inter-tight';
 
 /*
  * Design tokens: the only place colors, type, radius and shadows are defined.
  * Components use the Tailwind utilities these generate (bg-surface,
  * text-muted-fg, rounded-lg, …), never raw palette colors. docs/ui.md lists
- * them. Dark mode follows the system setting.
+ * them. The palette is Velvet from docs/specs/ui-redesign.md, dark only.
  */
 :root {
-	--bg: oklch(0.985 0.004 260);
-	--fg: oklch(0.22 0.02 260);
-	--surface: oklch(1 0 0);
-	--muted: oklch(0.955 0.006 260);
-	--muted-fg: oklch(0.5 0.02 260);
-	--border: oklch(0.91 0.008 260);
-	--primary: oklch(0.52 0.17 275);
-	--primary-fg: oklch(0.99 0 0);
-	--accent: oklch(0.95 0.03 275);
-	--accent-fg: oklch(0.35 0.14 275);
-	--success: oklch(0.55 0.13 155);
-	--success-soft: oklch(0.95 0.05 155);
-	--danger: oklch(0.56 0.2 25);
-	--danger-soft: oklch(0.96 0.03 25);
-	--ring: oklch(0.6 0.17 275);
-}
+	color-scheme: dark;
 
-@media (prefers-color-scheme: dark) {
-	:root {
-		--bg: oklch(0.17 0.012 260);
-		--fg: oklch(0.94 0.008 260);
-		--surface: oklch(0.21 0.014 260);
-		--muted: oklch(0.26 0.014 260);
-		--muted-fg: oklch(0.7 0.015 260);
-		--border: oklch(0.3 0.014 260);
-		--primary: oklch(0.68 0.15 275);
-		--primary-fg: oklch(0.16 0.02 275);
-		--accent: oklch(0.3 0.06 275);
-		--accent-fg: oklch(0.88 0.06 275);
-		--success: oklch(0.72 0.13 155);
-		--success-soft: oklch(0.3 0.05 155);
-		--danger: oklch(0.7 0.16 25);
-		--danger-soft: oklch(0.3 0.06 25);
-		--ring: oklch(0.7 0.15 275);
-	}
+	--bg: #150e17;
+	--surface: #1f1622;
+	--raised: #2c2030;
+	--border: #37293c;
+	--fg: #f3e9f0;
+	--muted-fg: #ab9ba9;
+	--accent: #ff7d6b;
+	--accent-fg: #2a0a05;
+	--success: #6fd3a0;
+	--success-soft: #183128;
+	--danger: #f25f6e;
+	--danger-soft: #3a1a24;
+
+	/* Older names, kept so existing components read the new palette. */
+	--muted: var(--raised);
+	--primary: var(--accent);
+	--primary-fg: var(--accent-fg);
+	--ring: var(--accent);
+
+	--radius-control: 0.75rem;
+	--radius-card: 1.125rem;
 }
 
 @theme inline {
 	--color-bg: var(--bg);
 	--color-fg: var(--fg);
 	--color-surface: var(--surface);
+	--color-raised: var(--raised);
 	--color-muted: var(--muted);
 	--color-muted-fg: var(--muted-fg);
 	--color-border: var(--border);
@@ -60,10 +52,12 @@
 	--color-danger: var(--danger);
 	--color-danger-soft: var(--danger-soft);
 	--color-ring: var(--ring);
-	--font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-	--radius-sm: 0.375rem;
-	--radius-md: 0.5rem;
-	--radius-lg: 0.75rem;
+	--font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+	--font-display:
+		'Inter Tight Variable', 'Inter Variable', ui-sans-serif, system-ui, -apple-system, sans-serif;
+	--radius-sm: 0.5rem;
+	--radius-md: var(--radius-control);
+	--radius-lg: var(--radius-card);
 }
 
 @layer base {
@@ -72,6 +66,12 @@
 	}
 	body {
 		@apply bg-bg font-sans text-fg antialiased;
+	}
+	h1,
+	h2,
+	h3,
+	h4 {
+		@apply font-display;
 	}
 	:focus-visible {
 		@apply outline-2 outline-offset-2 outline-ring;
