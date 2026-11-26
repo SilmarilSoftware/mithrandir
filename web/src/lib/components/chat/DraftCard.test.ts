@@ -58,7 +58,7 @@ describe('DraftCard', () => {
 		expect(screen.getByText('Staged')).toBeInTheDocument();
 		expect(screen.getByRole('link', { name: 'Open in the review queue' })).toHaveAttribute(
 			'href',
-			'/proposals/p9'
+			'/review/p9'
 		);
 	});
 

@@ -1,47 +1,121 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { html } from '$lib/testing/snippet';
+import AccountMenu from './AccountMenu.svelte';
 import AppShell from './AppShell.svelte';
 import AuthLayout from './AuthLayout.svelte';
 import BackLink from './BackLink.svelte';
 import EmptyState from './EmptyState.svelte';
 import ErrorState from './ErrorState.svelte';
+import LibrarySwitcher from './LibrarySwitcher.svelte';
 import LoadingState from './LoadingState.svelte';
 import PageHeader from './PageHeader.svelte';
 
 const nav = [
-	{ href: '/libraries', label: 'Libraries' },
-	{ href: '/servers', label: 'Servers' }
+	{ href: '/', label: 'Home' },
+	{ href: '/libraries/l1', label: 'Library', match: '/libraries' },
+	{ href: '/review', label: 'Review', badge: 3 }
 ];
 
 describe('AppShell', () => {
-	it('shows the navigation, the account area and the page content', () => {
+	it('shows the places in the top bar and as phone tabs, with the switcher, actions and page', () => {
 		render(AppShell, {
 			nav,
-			current: '/servers',
-			account: html('<span>Mike</span>'),
+			current: '/review',
+			switcher: html('<select aria-label="Library"></select>'),
+			actions: html('<button>Account</button>'),
 			children: html('<p>page body</p>')
 		});
-		const main = screen.getByRole('navigation', { name: 'Main' });
-		expect(main).toContainElement(screen.getByRole('link', { name: 'Libraries' }));
-		expect(screen.getByText('Mike')).toBeInTheDocument();
+		for (const name of ['Main', 'Tabs']) {
+			const bar = within(screen.getByRole('navigation', { name }));
+			expect(bar.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/');
+			expect(bar.getByRole('link', { name: 'Review, 3 waiting' })).toHaveAttribute(
+				'aria-current',
+				'page'
+			);
+		}
+		expect(screen.getByRole('link', { name: 'Mithrandir' })).toHaveAttribute('href', '/');
+		expect(screen.getByRole('combobox', { name: 'Library' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Account' })).toBeInTheDocument();
 		expect(screen.getByRole('main')).toHaveTextContent('page body');
+		expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
 	});
 
-	it('marks the link for the current page, including its sub-pages', () => {
-		render(AppShell, { nav, current: '/libraries/l1/items/i9', children: html('<p></p>') });
-		expect(screen.getByRole('link', { name: 'Libraries' })).toHaveAttribute('aria-current', 'page');
-		expect(screen.getByRole('link', { name: 'Servers' })).not.toHaveAttribute('aria-current');
+	it('marks the place for the current page, including its sub-pages', () => {
+		render(AppShell, { nav, current: '/libraries/l2/items/i9', children: html('<p></p>') });
+		const main = within(screen.getByRole('navigation', { name: 'Main' }));
+		expect(main.getByRole('link', { name: 'Library' })).toHaveAttribute('aria-current', 'page');
+		expect(main.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current');
 	});
 
-	it('opens and closes the menu on narrow screens', async () => {
-		render(AppShell, { nav, current: '/', children: html('<p></p>') });
-		const menu = screen.getByRole('button', { name: 'Menu' });
-		expect(menu).toHaveAttribute('aria-expanded', 'false');
-		await fireEvent.click(menu);
-		expect(menu).toHaveAttribute('aria-expanded', 'true');
-		await fireEvent.click(screen.getByRole('link', { name: 'Servers' }));
-		expect(menu).toHaveAttribute('aria-expanded', 'false');
+	it('hides a badge with nothing in it', () => {
+		render(AppShell, {
+			nav: [{ href: '/review', label: 'Review', badge: 0 }],
+			current: '/',
+			children: html('<p></p>')
+		});
+		const main = within(screen.getByRole('navigation', { name: 'Main' }));
+		expect(main.getByRole('link', { name: 'Review' })).toHaveTextContent(/^Review$/);
+	});
+});
+
+describe('LibrarySwitcher', () => {
+	const lib = (id: string, title: string, serverName = 'Basement') => ({
+		id,
+		title,
+		serverName,
+		connectionId: 'c1',
+		mediaType: 'movie',
+		enabled: true,
+		itemCount: 1,
+		syncedAt: null,
+		syncState: 'synced' as const
+	});
+
+	it('shows the selected library and reports a new pick', async () => {
+		const onpick = vi.fn();
+		render(LibrarySwitcher, {
+			libraries: [lib('l1', 'Movies'), lib('l2', 'Anime')],
+			value: 'l2',
+			onpick
+		});
+		const select = screen.getByRole('combobox', { name: 'Library' });
+		expect(select).toHaveValue('l2');
+		await fireEvent.change(select, { target: { value: 'l1' } });
+		expect(onpick).toHaveBeenCalledWith('l1');
+	});
+
+	it('names the server only when two libraries share a name', () => {
+		render(LibrarySwitcher, {
+			libraries: [lib('l1', 'Movies'), lib('l2', 'Movies', 'Attic'), lib('l3', 'Anime')],
+			value: 'l1',
+			onpick: () => {}
+		});
+		expect(screen.getByRole('option', { name: 'Movies · Attic' })).toBeInTheDocument();
+		expect(screen.getByRole('option', { name: 'Anime' })).toBeInTheDocument();
+	});
+
+	it('is absent without libraries', () => {
+		render(LibrarySwitcher, { libraries: [], value: '', onpick: () => {} });
+		expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+	});
+});
+
+describe('AccountMenu', () => {
+	it('opens to Settings and Sign out, and closes on Escape', async () => {
+		const onsignout = vi.fn();
+		render(AccountMenu, { name: 'Mike', onsignout });
+		const button = screen.getByRole('button', { name: 'Account' });
+		expect(screen.getByTestId('signed-in-user')).toHaveTextContent('Mike');
+		expect(button).toHaveAttribute('aria-expanded', 'false');
+		await fireEvent.click(button);
+		expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
+		await fireEvent.keyDown(window, { key: 'Escape' });
+		expect(button).toHaveAttribute('aria-expanded', 'false');
+		await fireEvent.click(button);
+		await fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+		expect(onsignout).toHaveBeenCalledOnce();
+		expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
 	});
 });
 

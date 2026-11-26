@@ -53,7 +53,7 @@
 			<List label="Proposals">
 				{#each shown as p (p.id)}
 					<ListItem label={p.title}>
-						<a href={resolve(`/proposals/${p.id}`)} class="truncate font-medium hover:underline">
+						<a href={resolve(`/review/${p.id}`)} class="truncate font-medium hover:underline">
 							{p.title}
 						</a>
 						<span class="text-sm text-muted-fg">

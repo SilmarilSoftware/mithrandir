@@ -96,7 +96,7 @@ describe('IndexStatus', () => {
 		expect(await screen.findByText(noModel, { exact: false })).toBeInTheDocument();
 		expect(screen.getByRole('link', { name: 'Pick an embedding model' })).toHaveAttribute(
 			'href',
-			'/admin/models'
+			'/settings/models'
 		);
 	});
 

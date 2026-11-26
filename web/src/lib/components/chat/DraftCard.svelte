@@ -56,7 +56,7 @@
 	<footer class="flex items-center justify-end gap-3">
 		{#if draft.proposalId}
 			<span class="text-sm text-muted-fg">Staged</span>
-			<a href={resolve(`/proposals/${draft.proposalId}`)} class="text-sm underline">
+			<a href={resolve(`/review/${draft.proposalId}`)} class="text-sm underline">
 				Open in the review queue
 			</a>
 		{:else}

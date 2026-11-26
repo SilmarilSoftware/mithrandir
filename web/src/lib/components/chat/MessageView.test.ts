@@ -24,7 +24,7 @@ describe('MessageView', () => {
 
 		const links = screen.getAllByRole('link', { name: 'Debug' });
 		expect(links).toHaveLength(1);
-		expect(links[0]).toHaveAttribute('href', '/admin/chat-turns/m1');
+		expect(links[0]).toHaveAttribute('href', '/settings/debug/turns/m1');
 		expect(within(screen.getByRole('listitem', { name: 'You' })).getByRole('link')).toBe(links[0]);
 	});
 

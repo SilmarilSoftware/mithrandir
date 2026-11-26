@@ -56,7 +56,7 @@
 			{#if m.text}<p class="whitespace-pre-wrap">{m.text}</p>{/if}
 			{#if admin && m.role === 'user'}
 				<a
-					href={resolve(`/admin/chat-turns/${m.id}`)}
+					href={resolve(`/settings/debug/turns/${m.id}`)}
 					class="text-xs underline opacity-80 hover:opacity-100"
 				>
 					Debug

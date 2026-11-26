@@ -228,7 +228,7 @@ describe('ChatWorkspace', () => {
 		await fireEvent.click(within(card).getByRole('button', { name: 'Stage' }));
 		expect(
 			await within(card).findByRole('link', { name: 'Open in the review queue' })
-		).toHaveAttribute('href', '/proposals/p9');
+		).toHaveAttribute('href', '/review/p9');
 
 		stream.send('ready', {});
 		const again = await screen.findByRole('article', { name: 'Draft: Heist Night' });

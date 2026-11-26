@@ -1,70 +1,105 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { resolve } from '$app/paths';
+
+	type Link = {
+		href: string;
+		label: string;
+		/** A count shown on the link, such as proposals waiting; hidden at 0. */
+		badge?: number;
+		/** The path the link stands for, when its href is one page under it. */
+		match?: string;
+	};
 
 	let {
 		nav,
 		current,
-		account,
-		footer,
+		switcher,
+		actions,
 		children
 	}: {
-		/** Links in the navigation, already resolved. */
-		nav: { href: string; label: string }[];
+		/** The main places, already resolved: a top bar on desktop, tabs on phones. */
+		nav: Link[];
 		/** The current path; the link it starts with is marked as the current page. */
 		current: string;
-		/** The signed-in person and their actions, at the bottom of the navigation. */
-		account?: Snippet;
-		footer?: Snippet;
+		/** The library switcher, kept in the top bar on phones. */
+		switcher?: Snippet;
+		/** Settings and the account menu, at the end of the top bar. */
+		actions?: Snippet;
 		children: Snippet;
 	} = $props();
 
-	let menuOpen = $state(false);
+	// A link with a count says what the count is, for screen readers.
+	const name = (link: Link) => (link.badge ? `${link.label}, ${link.badge} waiting` : undefined);
 
-	const isCurrent = (href: string) => current === href || current.startsWith(href + '/');
+	function isCurrent(link: Link): boolean {
+		const path = link.match ?? link.href;
+		return current === path || (path !== '/' && current.startsWith(path + '/'));
+	}
 </script>
 
-<div class="min-h-screen md:grid md:grid-cols-[15rem_1fr]">
-	<aside
-		class="flex flex-col border-b bg-surface md:sticky md:top-0 md:h-screen md:border-r md:border-b-0"
-	>
-		<div class="flex items-center justify-between px-4 py-3">
-			<span class="text-lg font-semibold tracking-tight">Mithrandir</span>
-			<button
-				type="button"
-				class="rounded-md px-2 py-1 text-sm hover:bg-muted md:hidden"
-				aria-expanded={menuOpen}
-				aria-controls="app-nav"
-				onclick={() => (menuOpen = !menuOpen)}
-			>
-				Menu
-			</button>
-		</div>
-		<div
-			id="app-nav"
-			class={['flex-1 flex-col gap-4 px-2 pb-3 md:flex', menuOpen ? 'flex' : 'hidden']}
+{#snippet badge(count: number | undefined, tab: boolean)}
+	{#if count}
+		<span
+			class={[
+				'rounded-full bg-accent px-1.5 text-xs leading-5 font-semibold text-accent-fg',
+				tab && 'absolute top-1 left-1/2 ml-3'
+			]}
 		>
-			<nav aria-label="Main" class="flex flex-col gap-0.5">
-				{#each nav as item (item.href)}
+			{count > 99 ? '99+' : count}
+		</span>
+	{/if}
+{/snippet}
+
+<div class="flex min-h-screen flex-col">
+	<header class="sticky top-0 z-30 border-b bg-bg/95 backdrop-blur">
+		<div class="mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-4 md:gap-6 md:px-6">
+			<a
+				href={resolve('/')}
+				class="flex shrink-0 items-center gap-2 font-display text-lg font-bold tracking-tight"
+			>
+				<span aria-hidden="true" class="size-5 rounded-full bg-accent"></span>
+				Mithrandir
+			</a>
+			<nav aria-label="Main" class="hidden items-center gap-1 md:flex">
+				{#each nav as link (link.label)}
 					<!-- Callers pass hrefs already built with resolve(). -->
 					<!-- eslint-disable svelte/no-navigation-without-resolve -->
 					<a
-						href={item.href}
-						aria-current={isCurrent(item.href) ? 'page' : undefined}
-						class="rounded-full px-3 py-2 text-sm text-muted-fg hover:bg-raised hover:text-fg aria-[current=page]:bg-raised aria-[current=page]:font-medium aria-[current=page]:text-fg"
-						onclick={() => (menuOpen = false)}
+						href={link.href}
+						aria-current={isCurrent(link) ? 'page' : undefined}
+						aria-label={name(link)}
+						class="flex items-center gap-2 rounded-full px-3 py-1.5 text-sm text-muted-fg hover:bg-raised hover:text-fg aria-[current=page]:bg-raised aria-[current=page]:font-medium aria-[current=page]:text-fg"
 					>
-						{item.label}
+						{link.label}{@render badge(link.badge, false)}
 					</a>
 					<!-- eslint-enable svelte/no-navigation-without-resolve -->
 				{/each}
 			</nav>
-			{#if account}
-				<div class="mt-auto flex flex-col gap-2 border-t px-3 pt-3">{@render account()}</div>
-			{/if}
+			<div class="ml-auto flex min-w-0 items-center gap-2">
+				{@render switcher?.()}
+				{@render actions?.()}
+			</div>
 		</div>
-	</aside>
-	<div class="flex min-w-0 flex-col">
-		<main class="mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:px-8">{@render children()}</main>
-		{#if footer}<footer class="px-4 py-3 md:px-8">{@render footer()}</footer>{/if}
-	</div>
+	</header>
+	<main class="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-24 md:px-6 md:pb-10">
+		{@render children()}
+	</main>
+	<nav
+		aria-label="Tabs"
+		class="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+	>
+		{#each nav as link (link.label)}
+			<!-- eslint-disable svelte/no-navigation-without-resolve -->
+			<a
+				href={link.href}
+				aria-current={isCurrent(link) ? 'page' : undefined}
+				aria-label={name(link)}
+				class="relative flex h-14 items-center justify-center text-sm text-muted-fg aria-[current=page]:font-semibold aria-[current=page]:text-accent"
+			>
+				{link.label}{@render badge(link.badge, true)}
+			</a>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
+		{/each}
+	</nav>
 </div>

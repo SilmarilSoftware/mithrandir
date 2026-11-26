@@ -58,7 +58,7 @@
 		<p class="text-sm text-muted-fg">
 			{status.unavailable}.
 			{#if admin}
-				<a href={resolve('/admin/models')} class="underline">Pick an embedding model</a>
+				<a href={resolve('/settings/models')} class="underline">Pick an embedding model</a>
 			{:else}
 				Ask an admin to pick one.
 			{/if}

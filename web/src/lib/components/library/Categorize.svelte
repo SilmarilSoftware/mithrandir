@@ -71,7 +71,7 @@
 	// Earlier runs judged some groups and others are left: the next run is
 	// the next batch.
 	const more = $derived(!!status && status.judgedBefore > 0 && status.remaining > 0);
-	const reviewHref = $derived(`${resolve('/proposals')}?library=${encodeURIComponent(libraryId)}`);
+	const reviewHref = $derived(`${resolve('/review')}?library=${encodeURIComponent(libraryId)}`);
 
 	const count = (n: number) => n.toLocaleString('en-US');
 	const dollars = (n: number) =>

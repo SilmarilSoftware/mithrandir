@@ -52,7 +52,7 @@ describe('Categorize', () => {
 
 		stream.send('job', job('succeeded', 7, 7));
 		const link = await screen.findByRole('link', { name: 'Open the review queue' });
-		expect(link).toHaveAttribute('href', '/proposals?library=l1');
+		expect(link).toHaveAttribute('href', '/review?library=l1');
 		expect(button).toBeEnabled();
 	});
 

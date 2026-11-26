@@ -70,11 +70,25 @@ page:
 `relativeTime(at, now)` and `fullTime(at)` in `web/src/lib/time.ts` are the
 plain functions behind `RelativeTime`, for text that is not a `<time>` element.
 
-The shell lives in `web/src/lib/components/shell`: `AppShell` (navigation,
-account area, content, footer; a sidebar on desktop and a Menu button on
-phones), `PageHeader` (title, description, actions), `BackLink` (a link to the
-parent page), and `EmptyState`,
+The shell lives in `web/src/lib/components/shell`: `AppShell` (the top bar
+with the logo, the main places, a `switcher` snippet and an `actions` snippet;
+on phones the places move to a bottom tab bar, and a link's `badge` count shows
+on both), `LibrarySwitcher` (the top bar's library picker), `AccountMenu` (the
+signed-in name with Settings and Sign out), `PageHeader` (title, description,
+actions), `BackLink` (a link to the parent page), and `EmptyState`,
 `LoadingState` and `ErrorState` for the three states every data page has.
+There is no footer; the server version is on Settings › About.
+
+The top bar's state lives in `web/src/lib/shell/nav.svelte.ts`: the
+switcher's libraries, the selected library (remembered in local storage;
+`selectLibrary`, and `libraryFor` for a page that takes `?library=`) and the
+review count. The app layout refreshes it after every navigation. Where each
+place lives, the settings menu, and where a pre-redesign route now goes are
+plain data and functions in `web/src/lib/shell/routes.ts`; an old route's
+`+page.ts` only calls `legacyPath`. Settings pages share
+`routes/(app)/settings/+layout.svelte` (the left menu) and its load, which
+sends a member away from admin pages.
+
 `AuthLayout` frames the signed-out pages (`/signin`, `/setup`, `/invite`): the
 name, one narrow column and a footer. The sign-in flow's own pieces live in
 `web/src/lib/components/signin`, with its wording in `copy.ts`.
@@ -86,7 +100,7 @@ component. Which steps exist and whether each is done is a plain function in
 model settings) is the `SetupFlow` class next to it. To add a step, add it to
 `setupSteps` and give it a content component.
 
-The chat workspace (`/libraries/{id}/chat`) lives in
+The chat workspace (`/chat`) lives in
 `web/src/lib/components/chat`: `ChatWorkspace` holds the page's state and its
 one event stream, `ConversationList`, `MessageView` and `IndexNotice` draw it,
 and `turn.ts` folds `chat` events into the running turn as a plain function.

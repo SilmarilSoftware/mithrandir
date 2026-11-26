@@ -40,7 +40,7 @@ describe('ProposalQueue', () => {
 		expect(filter.queryByRole('button', { name: /Applied/ })).not.toBeInTheDocument();
 
 		const rows = within(screen.getByRole('list', { name: 'Proposals' }));
-		expect(rows.getByRole('link', { name: 'Alien' })).toHaveAttribute('href', '/proposals/p1');
+		expect(rows.getByRole('link', { name: 'Alien' })).toHaveAttribute('href', '/review/p1');
 		expect(
 			within(rows.getByRole('listitem', { name: 'Alien' })).getByText(
 				'2 items · series · collection'
