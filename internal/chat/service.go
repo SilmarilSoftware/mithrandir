@@ -23,6 +23,9 @@ type Service struct {
 	// Model returns the chat role's model, metered. It returns
 	// store.ErrNotFound when no model is picked.
 	Model func(ctx context.Context) (ai.Model, error)
+	// Embed returns the embed role's model, for search_library. It returns
+	// store.ErrNotFound when no model is picked.
+	Embed func(ctx context.Context) (ai.EmbedModel, error)
 	// Wake, if set, tells the job runner a job was queued.
 	Wake func()
 }
@@ -110,6 +113,7 @@ func (s *Service) turn(ctx context.Context, tn *store.Tenant, conv store.Convers
 	window := model.Capabilities().ContextTokens
 	sess := NewSession(tn, conv.LibraryID, window, NewAliases(ids...))
 	sess.Owner = conn.Role == store.PlexRoleOwner
+	sess.Embed = s.Embed
 	return &Turn{
 		Model: model, Tools: reg, Session: sess, Budget: NewBudget(window, fixedTokens),
 		Save: func(ctx context.Context, m ai.Message, u ai.Usage) (string, error) {

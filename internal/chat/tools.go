@@ -14,6 +14,7 @@ import (
 
 	"github.com/SilmarilSoftware/mithrandir/internal/ai"
 	"github.com/SilmarilSoftware/mithrandir/internal/candidates"
+	"github.com/SilmarilSoftware/mithrandir/internal/categorize"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
@@ -22,6 +23,10 @@ import (
 type Catalog interface {
 	FilterItems(ctx context.Context, libraryID string, f store.ItemFilter, offset, limit int) (store.ItemPage, error)
 	Item(ctx context.Context, libraryID, id string) (store.ItemDetail, error)
+	ReadyEmbeddingIndex(ctx context.Context, libraryID string) (store.EmbeddingIndex, error)
+	Embeddings(ctx context.Context, libraryID, fingerprint string) ([]store.ItemEmbedding, error)
+	// The candidate engine's input, for suggest_candidates.
+	categorize.Source
 }
 
 // Limits caps what passes between the model and a tool, in bytes.
@@ -50,7 +55,10 @@ const maxResultTokens = 4000
 // Session is what the tools of one conversation share: the user's catalog,
 // the conversation's library, the card budget and the aliases handed out.
 type Session struct {
-	Catalog   Catalog
+	Catalog Catalog
+	// Embed returns the embed role's model, for search_library. It returns
+	// store.ErrNotFound, or is nil, when no embed model is picked.
+	Embed     func(ctx context.Context) (ai.EmbedModel, error)
 	LibraryID string
 	// Tier is how much detail filter results carry.
 	Tier candidates.Tier

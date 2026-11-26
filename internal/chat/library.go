@@ -27,7 +27,9 @@ const (
 )
 
 // LibraryTools are the tools that read the conversation's library.
-func LibraryTools() []Tool { return []Tool{FilterLibrary(), InspectItems()} }
+func LibraryTools() []Tool {
+	return []Tool{SearchLibrary(), FilterLibrary(), InspectItems(), SuggestCandidates()}
+}
 
 // FilterInput is the input of filter_library. Every field is optional; the
 // filters that are set must all match.

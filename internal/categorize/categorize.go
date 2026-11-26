@@ -100,7 +100,7 @@ func (s *Service) Status(ctx context.Context, tn *store.Tenant, libraryID string
 	if st.Judged, st.Kept, err = tn.CategorizeProgress(ctx, libraryID); err != nil {
 		return st, err
 	}
-	in, err := libraryInput(ctx, tn, libraryID)
+	in, err := LibraryInput(ctx, tn, libraryID)
 	if err != nil {
 		return st, err
 	}
@@ -240,7 +240,7 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 	if err := tn.AdoptCategorizeResults(ctx, libraryID, j.ID); err != nil {
 		return err
 	}
-	in, err := libraryInput(ctx, tn, libraryID)
+	in, err := LibraryInput(ctx, tn, libraryID)
 	if err != nil {
 		return err
 	}
@@ -371,11 +371,21 @@ func (s *Service) model(ctx context.Context) (ai.Model, error) {
 	return m, nil
 }
 
-// libraryInput reads what the candidate engine needs: the library's live
+// Source is the scoped catalog data LibraryInput reads. A *store.Tenant is
+// one.
+type Source interface {
+	LibraryItems(ctx context.Context, libraryID string) ([]store.LibraryItem, error)
+	ManagedOutputs(ctx context.Context) ([]store.ManagedOutput, error)
+	PlexCollections(ctx context.Context, libraryID string) ([]store.PlexCollection, error)
+	LibraryProposalItems(ctx context.Context, libraryID string) ([]store.ProposalItems, error)
+}
+
+// LibraryInput reads what the candidate engine needs: the library's live
 // items, its Plex collections other than Mithrandir's own outputs, and every
 // proposal of the library with its items. A collection proposal that is
-// still staged is open: it can take more items.
-func libraryInput(ctx context.Context, tn *store.Tenant, libraryID string) (candidates.Library, error) {
+// still staged is open: it can take more items. Auto-categorization and the
+// chat's suggest_candidates tool both read the library through it.
+func LibraryInput(ctx context.Context, tn Source, libraryID string) (candidates.Library, error) {
 	var in candidates.Library
 	items, err := tn.LibraryItems(ctx, libraryID)
 	if err != nil {

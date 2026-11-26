@@ -32,6 +32,9 @@ type tenantLibrary struct {
 var shared struct {
 	a, b   tenantLibrary
 	movies []fakeplex.Movie
+	// llm serves fake-embed and other-embed. Library a has a ready index
+	// made with fake-embed; library b has none.
+	llm *httptest.Server
 }
 
 func TestMain(m *testing.M) {
@@ -43,7 +46,12 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
+	shared.llm = httptest.NewServer(fakellm.New(fakellm.Script{Models: []string{"fake-embed", "other-embed"}}))
+	if err := indexFixture(shared.a); err != nil {
+		panic(err)
+	}
 	code := m.Run()
+	shared.llm.Close()
 	_ = st.Close()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)
@@ -394,14 +402,14 @@ func TestRegistry(t *testing.T) {
 	for _, tool := range r.Tools() {
 		names = append(names, tool.Name)
 	}
-	if !slices.Equal(names, []string{"filter_library", "inspect_items"}) {
+	if !slices.Equal(names, []string{"search_library", "filter_library", "inspect_items", "suggest_candidates"}) {
 		t.Errorf("tools = %v", names)
 	}
 	if tool, ok := r.Lookup("inspect_items"); !ok || tool.Input() == nil {
 		t.Errorf("Lookup(inspect_items) = %+v, %v, want the tool with its input type", tool, ok)
 	}
-	if _, ok := r.Lookup("search_library"); ok {
-		t.Error("Lookup(search_library) found a tool this registry does not hold")
+	if _, ok := r.Lookup("no_such_tool"); ok {
+		t.Error("Lookup(no_such_tool) found a tool this registry does not hold")
 	}
 }
 
