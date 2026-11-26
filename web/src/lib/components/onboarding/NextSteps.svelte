@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 
-	let { ready, admin }: { ready: boolean; admin: boolean } = $props();
+	let { ready, admin, modelsDone }: { ready: boolean; admin: boolean; modelsDone: boolean } =
+		$props();
 
 	const links = $derived([
 		{
@@ -31,8 +32,9 @@
 		<h3 class="text-lg font-semibold">{ready ? "You're all set" : "What's next"}</h3>
 		{#if !ready}
 			<p class="text-sm text-muted-fg">
-				Your movies are in. Choose a model above when you're ready, so Mithrandir can suggest
-				collections.
+				{modelsDone
+					? 'Your movies are in. Mithrandir is still looking through them; you can start browsing now.'
+					: "Your movies are in. Choose a model above when you're ready, so Mithrandir can suggest collections."}
 			</p>
 		{/if}
 	</div>

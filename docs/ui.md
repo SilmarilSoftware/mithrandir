@@ -54,6 +54,7 @@ behaviour is hard (the dialog's focus trap and Escape handling).
 | `Card`               | `title`, `description`, `footer` snippet                                                                                                                                   |
 | `List`, `ListItem`   | `label` (the row's accessible name), `actions` snippet                                                                                                                     |
 | `Progress`           | `label`, `value`, `max` (a named progress bar)                                                                                                                             |
+| `Switch`             | `checked`, `label` (its accessible name), `disabled`, `onchange(checked)`; an on/off button with the switch role                                                           |
 | `Dialog`             | bindable `open`, `title`, `description`, `footer` snippet; closes with its X button, Escape or a click outside                                                             |
 | `InlineEdit`         | `label`, `value`, `onsave` (returns false when refused), `required`, `maxlength`, `placeholder`; text that edits in place: Enter or leaving saves a change, Escape reverts |
 | `Toaster`, `toast()` | `toast(message, tone)` from `toast.svelte.ts`; the app layout renders one `Toaster`                                                                                        |
@@ -102,8 +103,14 @@ First-time setup (`/welcome`) lives in `web/src/lib/components/onboarding`:
 `SetupStep` is one collapsible step, and each step's content is its own
 component. Which steps exist and whether each is done is a plain function in
 `web/src/lib/onboarding/steps.ts`; the page's live state (servers, syncs,
-model settings) is the `SetupFlow` class next to it. To add a step, add it to
-`setupSteps` and give it a content component.
+model settings, and each library's status from `GET /api/v1/home`) is the
+`SetupFlow` class next to it. To add a step, add it to `setupSteps` and give
+it a content component. The steps are: connect a server; pick the libraries
+to organise (admins, `LibraryStep`, the same `LibrarySwitches` as Settings ›
+Libraries); choose an AI model (admins); and First look (`FirstLookStep`),
+which follows each library's sync, search index and, for an admin, first
+auto-categorize run, worded by `firstLookLines` in `firstlook.ts`, with an
+Auto-categorize now button when no run has finished.
 
 The library and film pages live in `web/src/lib/components/library`:
 `ItemList` (search, `FilterChips` and the poster grid, a page at a time),

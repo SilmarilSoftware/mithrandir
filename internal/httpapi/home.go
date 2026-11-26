@@ -16,8 +16,13 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
+// LibraryFields is library under an exported name. Huma documents the fields
+// of an embedded struct only when the embedded field is exported, while JSON
+// encodes them either way.
+type LibraryFields = library
+
 type homeLibrary struct {
-	library
+	LibraryFields
 	Index           homeIndex          `json:"index"`
 	LastCategorize  *homeCategorizeRun `json:"lastCategorize,omitempty" doc:"The latest finished auto-categorization, absent when none has finished"`
 	Jobs            []events.Job       `json:"jobs" doc:"Queued or running jobs for the library: a sync of its server, indexing, categorization; oldest first"`
@@ -92,7 +97,7 @@ func homeSummary(h store.Home) *homeOutput {
 			}
 			lib.Jobs = append(lib.Jobs, jobJSON(j))
 		}
-		lib.library = toLibrary(l, names[l.ConnectionID], syncing)
+		lib.LibraryFields = toLibrary(l, names[l.ConnectionID], syncing)
 
 		latestIndex := activeIndex
 		for i, j := range h.LastFinished {
