@@ -40,6 +40,7 @@ type chatDraftJSON struct {
 	ID         string          `json:"id"`
 	MessageID  string          `json:"messageId" doc:"The message that produced the draft"`
 	Draft      json.RawMessage `json:"draft" doc:"The draft the model produced"`
+	Items      []itemSummary   `json:"items" doc:"The draft's items that are still in the library, in draft order"`
 	ProposalID string          `json:"proposalId,omitempty" doc:"The proposal staged from the draft, once staged"`
 	CreatedAt  time.Time       `json:"createdAt"`
 }
@@ -162,11 +163,9 @@ func registerChat(api huma.API, d Deps) {
 		for _, m := range msgs {
 			out.Body.Messages = append(out.Body.Messages, toChatMessageJSON(m))
 		}
-		out.Body.Drafts = make([]chatDraftJSON, 0, len(drafts))
-		for _, dr := range drafts {
-			out.Body.Drafts = append(out.Body.Drafts, chatDraftJSON{
-				ID: dr.ID, MessageID: dr.MessageID, Draft: dr.Draft, ProposalID: dr.ProposalID, CreatedAt: dr.CreatedAt,
-			})
+		out.Body.Drafts, err = draftsJSON(ctx, p.Tenant, c.LibraryID, drafts)
+		if err != nil {
+			return nil, internalError(ctx, d, "list chat draft items", err)
 		}
 		return out, nil
 	})
@@ -250,4 +249,47 @@ func toChatMessageJSON(m store.ChatMessage) chatMessageJSON {
 
 func toConversationJSON(c store.Conversation) ConversationSummary {
 	return ConversationSummary{ID: c.ID, LibraryID: c.LibraryID, Title: c.Title, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt}
+}
+
+// draftsJSON answers with drafts and the titles of their items that are
+// still in the library, looked up in one query.
+func draftsJSON(ctx context.Context, tn *store.Tenant, libraryID string, drafts []store.ChatDraft) ([]chatDraftJSON, error) {
+	itemIDs := make([][]string, len(drafts))
+	var all []string
+	seen := map[string]bool{}
+	for i, dr := range drafts {
+		var parsed struct {
+			Items []string `json:"items"`
+		}
+		if json.Unmarshal(dr.Draft, &parsed) == nil {
+			itemIDs[i] = parsed.Items
+		}
+		for _, id := range itemIDs[i] {
+			if !seen[id] {
+				seen[id] = true
+				all = append(all, id)
+			}
+		}
+	}
+	live, err := tn.LiveItems(ctx, libraryID, all)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[string]itemSummary, len(live))
+	for _, it := range live {
+		byID[it.ID] = itemSummary{ID: it.ID, Title: it.Title, Year: it.Year}
+	}
+	out := make([]chatDraftJSON, 0, len(drafts))
+	for i, dr := range drafts {
+		items := make([]itemSummary, 0, len(itemIDs[i]))
+		for _, id := range itemIDs[i] {
+			if it, ok := byID[id]; ok {
+				items = append(items, it)
+			}
+		}
+		out = append(out, chatDraftJSON{
+			ID: dr.ID, MessageID: dr.MessageID, Draft: dr.Draft, Items: items, ProposalID: dr.ProposalID, CreatedAt: dr.CreatedAt,
+		})
+	}
+	return out, nil
 }

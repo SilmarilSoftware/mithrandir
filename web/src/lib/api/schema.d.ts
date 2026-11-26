@@ -900,6 +900,8 @@ export interface components {
 			/** @description The draft the model produced */
 			draft: unknown;
 			id: string;
+			/** @description The draft's items that are still in the library, in draft order */
+			items: components['schemas']['ItemSummary'][] | null;
 			/** @description The message that produced the draft */
 			messageId: string;
 			/** @description The proposal staged from the draft, once staged */

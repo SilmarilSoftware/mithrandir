@@ -1,13 +1,29 @@
 <script lang="ts">
 	import type { components } from '$lib/api/schema';
+	import DraftCard from './DraftCard.svelte';
+	import type { ChatDraft } from './draft';
 	import type { ToolLine, Turn } from './turn';
 
 	type Message = components['schemas']['ChatMessageJSON'];
 
-	let { messages, turn }: { messages: Message[]; turn: Turn | null } = $props();
+	let {
+		messages,
+		drafts = [],
+		turn,
+		onstaged = () => {}
+	}: {
+		messages: Message[];
+		drafts?: ChatDraft[];
+		turn: Turn | null;
+		onstaged?: (draftId: string, proposalId: string) => void;
+	} = $props();
 
 	// Tool results stay out of view; the calls show as compact lines.
 	const shown = $derived(messages.filter((m) => m.role !== 'tool'));
+	// Each draft shows after the message that produced it; one whose message
+	// is not shown goes last.
+	const draftsOf = (id: string) => drafts.filter((d) => d.messageId === id);
+	const orphans = $derived(drafts.filter((d) => !shown.some((m) => m.id === d.messageId)));
 	const live = $derived(turn && !turn.done ? turn : null);
 </script>
 
@@ -34,6 +50,16 @@
 				{@render tools(m.toolCalls.map((c) => ({ tool: c.name, summary: '', done: true })))}
 			{/if}
 			{#if m.text}<p class="whitespace-pre-wrap">{m.text}</p>{/if}
+		</li>
+		{#each draftsOf(m.id) as d (d.id)}
+			<li class="self-stretch">
+				<DraftCard draft={d} onstaged={(p) => onstaged(d.id, p)} />
+			</li>
+		{/each}
+	{/each}
+	{#each orphans as d (d.id)}
+		<li class="self-stretch">
+			<DraftCard draft={d} onstaged={(p) => onstaged(d.id, p)} />
 		</li>
 	{/each}
 	{#if live}

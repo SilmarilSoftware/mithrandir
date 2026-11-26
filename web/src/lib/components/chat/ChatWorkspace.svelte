@@ -7,6 +7,7 @@
 	import Button from '../ui/Button.svelte';
 	import Dialog from '../ui/Dialog.svelte';
 	import ConversationList from './ConversationList.svelte';
+	import type { ChatDraft } from './draft';
 	import IndexNotice from './IndexNotice.svelte';
 	import MessageView from './MessageView.svelte';
 	import { applyChat, newTurn, type Turn } from './turn';
@@ -20,6 +21,7 @@
 	let conversations = $state<Conversation[]>([]);
 	let current = $state('');
 	let messages = $state<Message[]>([]);
+	let drafts = $state<ChatDraft[]>([]);
 	let turn = $state<Turn | null>(null);
 	let index = $state<IndexStatus | null>(null);
 	let failure = $state('');
@@ -59,6 +61,7 @@
 			return;
 		}
 		messages = data.messages ?? [];
+		drafts = data.drafts ?? [];
 		// The saved messages now hold the turn's reply, unless it is still running.
 		if (turn?.done && !turn.error) turn = null;
 		else if (turn && answered(turn.messageId)) turn = null;
@@ -74,12 +77,12 @@
 	}
 
 	function open(id: string) {
-		[current, messages, turn, sendError] = [id, [], null, ''];
+		[current, messages, drafts, turn, sendError] = [id, [], [], null, ''];
 		void loadConversation();
 	}
 
 	function startNew() {
-		[current, messages, turn, sendError] = ['', [], null, ''];
+		[current, messages, drafts, turn, sendError] = ['', [], [], null, ''];
 		loads++;
 	}
 
@@ -186,7 +189,13 @@
 		{#if failure}<ErrorState message={failure} onretry={() => ((failure = ''), onready())} />{/if}
 
 		{#if messages.length || turn}
-			<MessageView {messages} {turn} />
+			<MessageView
+				{messages}
+				{drafts}
+				{turn}
+				onstaged={(id, proposalId) =>
+					(drafts = drafts.map((d) => (d.id === id ? { ...d, proposalId } : d)))}
+			/>
 		{:else}
 			<EmptyState title="Ask about this library">
 				Ask for films by mood, theme or people, and Mithrandir searches the library for you.

@@ -228,3 +228,11 @@ WHERE i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NU
         JOIN plex_collections c ON c.id = m.collection_id AND c.user_id = m.user_id
         WHERE m.item_id = i.id AND m.user_id = i.user_id AND lower(c.title) = lower(@collection)))
 ORDER BY i.year, i.title, i.id;
+
+-- name: ListLiveItemSummaries :many
+-- The live items of a library among @ids, in no particular order.
+SELECT i.id, i.title, i.year
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NULL
+    AND i.id IN (sqlc.slice('ids'));

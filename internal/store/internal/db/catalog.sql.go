@@ -8,6 +8,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"strings"
 )
 
 const countLiveLibraryItems = `-- name: CountLiveLibraryItems :one
@@ -743,6 +744,62 @@ func (q *Queries) ListLibrarySummaries(ctx context.Context, userID string) ([]Li
 			&i.GoneAt,
 			&i.ItemCount,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLiveItemSummaries = `-- name: ListLiveItemSummaries :many
+SELECT i.id, i.title, i.year
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE i.library_id = ?1 AND i.user_id = ?2 AND i.deleted_at IS NULL
+    AND i.id IN (/*SLICE:ids*/?)
+`
+
+type ListLiveItemSummariesParams struct {
+	LibraryID string
+	UserID    string
+	Ids       []string
+}
+
+type ListLiveItemSummariesRow struct {
+	ID    string
+	Title string
+	Year  int64
+}
+
+// The live items of a library among @ids, in no particular order.
+func (q *Queries) ListLiveItemSummaries(ctx context.Context, arg ListLiveItemSummariesParams) ([]ListLiveItemSummariesRow, error) {
+	query := listLiveItemSummaries
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.LibraryID)
+	queryParams = append(queryParams, arg.UserID)
+	if len(arg.Ids) > 0 {
+		for _, v := range arg.Ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(arg.Ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLiveItemSummariesRow
+	for rows.Next() {
+		var i ListLiveItemSummariesRow
+		if err := rows.Scan(&i.ID, &i.Title, &i.Year); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -134,3 +134,23 @@ func TestStageChatDraftCollectionNeedsTheServerOwner(t *testing.T) {
 		t.Errorf("shared user stages a playlist draft = %d %v, want 201", status, body)
 	}
 }
+
+func TestConversationDraftsCarryTheirLiveItems(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnv(t, testOrigin)
+	r := e.newReviewer(t, "plex-a", fakeAccountToken)
+
+	_, convID := r.saveDraft(t, map[string]any{
+		"title": "Heists", "type": "genre", "items": []string{r.items[2], "gone", r.items[0]}, "target": "collection",
+	})
+	status, conv := e.review(t, r.s, "GET", "/api/v1/conversations/"+convID, nil)
+	drafts, _ := conv["drafts"].([]any)
+	if status != http.StatusOK || len(drafts) != 1 {
+		t.Fatalf("GET conversation = %d %v", status, conv)
+	}
+	items, _ := drafts[0].(map[string]any)["items"].([]any)
+	if len(items) != 2 || items[0].(map[string]any)["id"] != r.items[2] || items[1].(map[string]any)["id"] != r.items[0] ||
+		items[0].(map[string]any)["title"] == "" {
+		t.Errorf("draft items = %v, want the two live items in draft order with titles", items)
+	}
+}
