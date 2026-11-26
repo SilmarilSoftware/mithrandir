@@ -365,6 +365,24 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/conversations/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** One conversation with its messages and drafts */
+		get: operations['getConversation'];
+		put?: never;
+		post?: never;
+		/** Delete a conversation with its messages and drafts; staged proposals stay */
+		delete: operations['deleteConversation'];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/events': {
 		parameters: {
 			query?: never;
@@ -414,6 +432,24 @@ export interface paths {
 		put?: never;
 		/** Queue an auto-categorization of a library; it stages proposals for review */
 		post: operations['categorizeLibrary'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/libraries/{id}/conversations': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** A page of a library's conversations, most recently updated first */
+		get: operations['listConversations'];
+		put?: never;
+		/** Start a conversation about a library */
+		post: operations['createConversation'];
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -731,6 +767,33 @@ export interface components {
 			/** @description Why not, when available is false */
 			unavailable?: string;
 		};
+		ChatDraftJSON: {
+			/** Format: date-time */
+			createdAt: string;
+			/** @description The draft the model produced */
+			draft: unknown;
+			id: string;
+			/** @description The message that produced the draft */
+			messageId: string;
+			/** @description The proposal staged from the draft, once staged */
+			proposalId?: string;
+		};
+		ChatMessageJSON: {
+			/** Format: date-time */
+			createdAt: string;
+			id: string;
+			/** Format: int64 */
+			inputTokens: number;
+			/** Format: int64 */
+			outputTokens: number;
+			/** @enum {string} */
+			role: 'user' | 'assistant' | 'tool';
+			text: string;
+			/** @description The tool calls an assistant message made */
+			toolCalls: components['schemas']['ToolCall'][] | null;
+			/** @description The results a tool message carries */
+			toolResults: components['schemas']['ToolResult'][] | null;
+		};
 		CheckSetupInputBody: {
 			/**
 			 * Format: uri
@@ -781,6 +844,58 @@ export interface components {
 			 */
 			readonly $schema?: string;
 			connections: components['schemas']['Connection'][] | null;
+		};
+		ConversationDetailOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ConversationDetailOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** Format: date-time */
+			createdAt: string;
+			/** @description Oldest first */
+			drafts: components['schemas']['ChatDraftJSON'][] | null;
+			id: string;
+			libraryId: string;
+			/** @description In order */
+			messages: components['schemas']['ChatMessageJSON'][] | null;
+			/** @description Empty until the conversation is titled */
+			title: string;
+			/**
+			 * Format: date-time
+			 * @description When the conversation was created or last got a message
+			 */
+			updatedAt: string;
+		};
+		ConversationSummary: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ConversationSummary.json
+			 */
+			readonly $schema?: string;
+			/** Format: date-time */
+			createdAt: string;
+			id: string;
+			libraryId: string;
+			/** @description Empty until the conversation is titled */
+			title: string;
+			/**
+			 * Format: date-time
+			 * @description When the conversation was created or last got a message
+			 */
+			updatedAt: string;
+		};
+		CreateConversationInputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/CreateConversationInputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description Optional; left empty for an automatic title later */
+			title?: string;
 		};
 		EditProposalInputBody: {
 			/**
@@ -984,6 +1099,20 @@ export interface components {
 			 */
 			syncedAt: string | null;
 			title: string;
+		};
+		ListConversationsOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ListConversationsOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description Most recently updated first */
+			conversations: components['schemas']['ConversationSummary'][] | null;
+			/** Format: int64 */
+			limit: number;
+			/** Format: int64 */
+			offset: number;
 		};
 		ListProposalsOutputBody: {
 			/**
@@ -1416,6 +1545,16 @@ export interface components {
 			structuredOutput: components['schemas']['CapabilityCheck'];
 			/** @description A tiny tool call */
 			tools: components['schemas']['CapabilityCheck'];
+		};
+		ToolCall: {
+			id: string;
+			input: unknown;
+			name: string;
+		};
+		ToolResult: {
+			callId: string;
+			name: string;
+			output: unknown;
 		};
 		UsersOutputBody: {
 			/**
@@ -2888,6 +3027,138 @@ export interface operations {
 			};
 		};
 	};
+	getConversation: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ConversationDetailOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	deleteConversation: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description No Content */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
 	streamEvents: {
 		parameters: {
 			query?: never;
@@ -3096,6 +3367,147 @@ export interface operations {
 			};
 			/** @description Conflict */
 			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	listConversations: {
+		parameters: {
+			query?: {
+				offset?: number;
+				limit?: number;
+			};
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ListConversationsOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	createConversation: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['CreateConversationInputBody'];
+			};
+		};
+		responses: {
+			/** @description Created */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ConversationSummary'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
 				headers: {
 					[name: string]: unknown;
 				};

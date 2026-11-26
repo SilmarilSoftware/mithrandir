@@ -97,6 +97,40 @@ type CategorizeVerdict struct {
 	JudgedAt  int64
 }
 
+type ChatConversation struct {
+	ID        string
+	UserID    string
+	LibraryID string
+	Title     string
+	CreatedAt int64
+	UpdatedAt int64
+}
+
+type ChatMessage struct {
+	ID             string
+	UserID         string
+	ConversationID string
+	Position       int64
+	Role           string
+	Text           string
+	ToolCalls      string
+	ToolResults    string
+	InputTokens    int64
+	OutputTokens   int64
+	CreatedAt      int64
+}
+
+type ChatProposal struct {
+	ID             string
+	UserID         string
+	ConversationID string
+	MessageID      string
+	Draft          string
+	ProposalID     sql.NullString
+	CreatedAt      int64
+	UpdatedAt      int64
+}
+
 type Goqite struct {
 	ID       string
 	Created  string

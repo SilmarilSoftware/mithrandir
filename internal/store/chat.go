@@ -1,0 +1,212 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
+)
+
+// Conversation is one chat about one library.
+type Conversation struct {
+	ID, LibraryID, Title string
+	CreatedAt, UpdatedAt time.Time
+}
+
+// ToolCall is one native tool call an assistant message made. Input is the
+// JSON arguments the model sent.
+type ToolCall struct {
+	ID    string          `json:"id"`
+	Name  string          `json:"name"`
+	Input json.RawMessage `json:"input"`
+}
+
+// ToolResult is the answer to one tool call, kept on a tool message. Output
+// is the JSON the tool returned, an error included.
+type ToolResult struct {
+	CallID string          `json:"callId"`
+	Name   string          `json:"name"`
+	Output json.RawMessage `json:"output"`
+}
+
+// NewChatMessage is a message to add at the end of a conversation. Role is
+// user, assistant or tool.
+type NewChatMessage struct {
+	ConversationID, Role, Text string
+	ToolCalls                  []ToolCall
+	ToolResults                []ToolResult
+	InputTokens, OutputTokens  int64
+}
+
+// ChatMessage is a stored message. Position orders a conversation's
+// messages from 0.
+type ChatMessage struct {
+	ID, ConversationID, Role, Text string
+	Position                       int64
+	ToolCalls                      []ToolCall
+	ToolResults                    []ToolResult
+	InputTokens, OutputTokens      int64
+	CreatedAt                      time.Time
+}
+
+// ChatDraft is a proposal draft the model produced in a conversation.
+// ProposalID is set once the draft is staged.
+type ChatDraft struct {
+	ID, ConversationID, MessageID, ProposalID string
+	Draft                                     json.RawMessage
+	CreatedAt, UpdatedAt                      time.Time
+}
+
+// CreateConversation starts a conversation in one of the user's libraries.
+func (t *Tenant) CreateConversation(ctx context.Context, libraryID, title string) (Conversation, error) {
+	id := t.s.newID()
+	n, err := t.s.q.CreateChatConversation(ctx, db.CreateChatConversationParams{
+		ID: id, Title: title, Now: t.s.nowMillis(), LibraryID: libraryID, UserID: t.userID,
+	})
+	if err := rowsOrNotFound("create conversation", n, err); err != nil {
+		return Conversation{}, err
+	}
+	return t.Conversation(ctx, id)
+}
+
+// Conversation returns one of the user's conversations.
+func (t *Tenant) Conversation(ctx context.Context, id string) (Conversation, error) {
+	row, err := t.s.q.GetChatConversation(ctx, db.GetChatConversationParams{ID: id, UserID: t.userID})
+	if err != nil {
+		return Conversation{}, notFound("conversation", err)
+	}
+	return conversationFromRow(row), nil
+}
+
+// Conversations lists a page of a library's conversations, the most recently
+// updated first. A foreign library has none.
+func (t *Tenant) Conversations(ctx context.Context, libraryID string, offset, limit int) ([]Conversation, error) {
+	rows, err := t.s.q.ListChatConversations(ctx, db.ListChatConversationsParams{
+		LibraryID: libraryID, UserID: t.userID, Off: int64(offset), Lim: int64(limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list conversations: %w", err)
+	}
+	out := make([]Conversation, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, conversationFromRow(r))
+	}
+	return out, nil
+}
+
+// DeleteConversation deletes one of the user's conversations with its
+// messages and drafts. Proposals staged from its drafts stay.
+func (t *Tenant) DeleteConversation(ctx context.Context, id string) error {
+	n, err := t.s.q.DeleteChatConversation(ctx, db.DeleteChatConversationParams{ID: id, UserID: t.userID})
+	return rowsOrNotFound("delete conversation", n, err)
+}
+
+// AppendChatMessage adds a message after the conversation's last one and
+// returns it.
+func (t *Tenant) AppendChatMessage(ctx context.Context, m NewChatMessage) (ChatMessage, error) {
+	calls, err := json.Marshal(emptyIfNil(m.ToolCalls))
+	if err != nil {
+		return ChatMessage{}, fmt.Errorf("encode tool calls: %w", err)
+	}
+	results, err := json.Marshal(emptyIfNil(m.ToolResults))
+	if err != nil {
+		return ChatMessage{}, fmt.Errorf("encode tool results: %w", err)
+	}
+	id, now := t.s.newID(), t.s.nowMillis()
+	var pos int64
+	err = t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		var err error
+		pos, err = q.AppendChatMessage(ctx, db.AppendChatMessageParams{
+			ID: id, Role: m.Role, Text: m.Text, ToolCalls: string(calls), ToolResults: string(results),
+			InputTokens: m.InputTokens, OutputTokens: m.OutputTokens, Now: now,
+			ConversationID: m.ConversationID, UserID: t.userID,
+		})
+		if err != nil {
+			return notFound("append chat message", err)
+		}
+		return q.TouchChatConversation(ctx, db.TouchChatConversationParams{Now: now, ID: m.ConversationID, UserID: t.userID})
+	})
+	if err != nil {
+		return ChatMessage{}, err
+	}
+	return ChatMessage{
+		ID: id, ConversationID: m.ConversationID, Role: m.Role, Text: m.Text, Position: pos,
+		ToolCalls: emptyIfNil(m.ToolCalls), ToolResults: emptyIfNil(m.ToolResults),
+		InputTokens: m.InputTokens, OutputTokens: m.OutputTokens, CreatedAt: fromMillis(now),
+	}, nil
+}
+
+// ChatMessages lists a conversation's messages in order. A foreign
+// conversation has none.
+func (t *Tenant) ChatMessages(ctx context.Context, conversationID string) ([]ChatMessage, error) {
+	rows, err := t.s.q.ListChatMessages(ctx, db.ListChatMessagesParams{ConversationID: conversationID, UserID: t.userID})
+	if err != nil {
+		return nil, fmt.Errorf("list chat messages: %w", err)
+	}
+	out := make([]ChatMessage, 0, len(rows))
+	for _, r := range rows {
+		m := ChatMessage{
+			ID: r.ID, ConversationID: r.ConversationID, Role: r.Role, Text: r.Text, Position: r.Position,
+			InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, CreatedAt: fromMillis(r.CreatedAt),
+		}
+		if err := json.Unmarshal([]byte(r.ToolCalls), &m.ToolCalls); err != nil {
+			return nil, fmt.Errorf("decode tool calls: %w", err)
+		}
+		if err := json.Unmarshal([]byte(r.ToolResults), &m.ToolResults); err != nil {
+			return nil, fmt.Errorf("decode tool results: %w", err)
+		}
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+// SaveChatDraft keeps a proposal draft produced by one of the conversation's
+// messages. draft must be a JSON object.
+func (t *Tenant) SaveChatDraft(ctx context.Context, conversationID, messageID string, draft json.RawMessage) (ChatDraft, error) {
+	id, now := t.s.newID(), t.s.nowMillis()
+	n, err := t.s.q.CreateChatProposal(ctx, db.CreateChatProposalParams{
+		ID: id, Draft: string(draft), Now: now,
+		MessageID: messageID, ConversationID: conversationID, UserID: t.userID,
+	})
+	if err := rowsOrNotFound("save chat draft", n, err); err != nil {
+		return ChatDraft{}, err
+	}
+	return ChatDraft{
+		ID: id, ConversationID: conversationID, MessageID: messageID, Draft: draft,
+		CreatedAt: fromMillis(now), UpdatedAt: fromMillis(now),
+	}, nil
+}
+
+// ChatDrafts lists a conversation's drafts, oldest first. A foreign
+// conversation has none.
+func (t *Tenant) ChatDrafts(ctx context.Context, conversationID string) ([]ChatDraft, error) {
+	rows, err := t.s.q.ListChatProposals(ctx, db.ListChatProposalsParams{ConversationID: conversationID, UserID: t.userID})
+	if err != nil {
+		return nil, fmt.Errorf("list chat drafts: %w", err)
+	}
+	out := make([]ChatDraft, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, ChatDraft{
+			ID: r.ID, ConversationID: r.ConversationID, MessageID: r.MessageID, ProposalID: r.ProposalID.String,
+			Draft: json.RawMessage(r.Draft), CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
+		})
+	}
+	return out, nil
+}
+
+func conversationFromRow(r db.ChatConversation) Conversation {
+	return Conversation{
+		ID: r.ID, LibraryID: r.LibraryID, Title: r.Title,
+		CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
+	}
+}
+
+func emptyIfNil[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}

@@ -1,0 +1,69 @@
+-- Chat queries. Every query joins tenant_users and filters by @user_id;
+-- child rows reach their parent through the composite (id, user_id) keys.
+
+-- name: CreateChatConversation :execrows
+INSERT INTO chat_conversations (id, user_id, library_id, title, created_at, updated_at)
+SELECT @id, l.user_id, l.id, @title, @now, @now
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+WHERE l.id = @library_id AND l.user_id = @user_id;
+
+-- name: GetChatConversation :one
+SELECT c.*
+FROM chat_conversations c
+JOIN tenant_users t ON t.id = c.user_id
+WHERE c.id = @id AND c.user_id = @user_id;
+
+-- name: ListChatConversations :many
+SELECT c.*
+FROM chat_conversations c
+JOIN tenant_users t ON t.id = c.user_id
+WHERE c.library_id = @library_id AND c.user_id = @user_id
+ORDER BY c.updated_at DESC, c.created_at DESC, c.id
+LIMIT @lim OFFSET @off;
+
+-- name: DeleteChatConversation :execrows
+DELETE FROM chat_conversations
+WHERE chat_conversations.id = @id AND chat_conversations.user_id = @user_id
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = chat_conversations.user_id);
+
+-- name: AppendChatMessage :one
+-- The message goes after the conversation's last one, and the conversation
+-- counts as updated.
+INSERT INTO chat_messages (
+    id, user_id, conversation_id, position, role, text, tool_calls, tool_results,
+    input_tokens, output_tokens, created_at
+)
+SELECT @id, c.user_id, c.id,
+    COALESCE((SELECT MAX(m.position) + 1 FROM chat_messages m WHERE m.conversation_id = c.id), 0),
+    @role, @text, @tool_calls, @tool_results, @input_tokens, @output_tokens, @now
+FROM chat_conversations c
+JOIN tenant_users t ON t.id = c.user_id
+WHERE c.id = @conversation_id AND c.user_id = @user_id
+RETURNING position;
+
+-- name: TouchChatConversation :exec
+UPDATE chat_conversations SET updated_at = @now
+WHERE chat_conversations.id = @id AND chat_conversations.user_id = @user_id;
+
+-- name: ListChatMessages :many
+SELECT m.*
+FROM chat_messages m
+JOIN tenant_users t ON t.id = m.user_id
+WHERE m.conversation_id = @conversation_id AND m.user_id = @user_id
+ORDER BY m.position;
+
+-- name: CreateChatProposal :execrows
+-- The message must be in the same conversation.
+INSERT INTO chat_proposals (id, user_id, conversation_id, message_id, draft, created_at, updated_at)
+SELECT @id, m.user_id, m.conversation_id, m.id, @draft, @now, @now
+FROM chat_messages m
+JOIN tenant_users t ON t.id = m.user_id
+WHERE m.id = @message_id AND m.conversation_id = @conversation_id AND m.user_id = @user_id;
+
+-- name: ListChatProposals :many
+SELECT p.*
+FROM chat_proposals p
+JOIN tenant_users t ON t.id = p.user_id
+WHERE p.conversation_id = @conversation_id AND p.user_id = @user_id
+ORDER BY p.created_at, p.id;
