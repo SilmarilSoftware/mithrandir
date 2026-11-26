@@ -77,6 +77,10 @@ func TestBrowseLibraries(t *testing.T) {
 		{"?limit=3&offset=18", 20, []string{"The Passion of Joan of Arc", "The Phantom of the Opera"}},
 		{"?q=DR.", 2, []string{"Dr. Mabuse the Gambler", "The Cabinet of Dr. Caligari"}},
 		{"?q=nothing+like+this", 0, []string{}},
+		{"?decade=1940", 2, []string{"Detour", "His Girl Friday"}},
+		{"?genre=science+fiction", 2, []string{"Metropolis", "Plan 9 from Outer Space"}},
+		{"?collection=in", 0, []string{}},
+		{"?collection=none&decade=1960&genre=horror", 2, []string{"Night of the Living Dead", "The Little Shop of Horrors"}},
 	}
 	for _, tt := range tests {
 		status, body := get(items + tt.query)
@@ -84,8 +88,24 @@ func TestBrowseLibraries(t *testing.T) {
 			t.Errorf("GET items%s = %d total %v %v, want total %v %v", tt.query, status, body["total"], got, tt.total, tt.want)
 		}
 	}
-	if status, _ := get(items + "?limit=500"); status != http.StatusUnprocessableEntity {
-		t.Errorf("GET items with limit 500 = %d, want 422", status)
+	for _, bad := range []string{"?limit=500", "?collection=some", "?decade=1925"} {
+		if status, _ := get(items + bad); status != http.StatusUnprocessableEntity {
+			t.Errorf("GET items%s = %d, want 422", bad, status)
+		}
+	}
+	_, body = get(items + "?q=sherlock")
+	if first, _ := body["items"].([]any); len(first) != 1 ||
+		!slices.Equal(first[0].(map[string]any)["directors"].([]any), []any{"Buster Keaton"}) ||
+		first[0].(map[string]any)["inProposal"] != false {
+		t.Errorf("search sherlock = %v, want Sherlock Jr. by Buster Keaton in no proposal", body)
+	}
+	_, body = get(items + "?genre=nothing")
+	filters, _ := body["filters"].(map[string]any)
+	if decades, _ := filters["decades"].([]any); !slices.Equal(decades, []any{1920.0, 1940.0, 1950.0, 1960.0}) {
+		t.Errorf("filters.decades = %v, want the decades present, whatever the filter", filters)
+	}
+	if genres, _ := filters["genres"].([]any); len(genres) == 0 || genres[0] != "Comedy" {
+		t.Errorf("filters.genres = %v, want Comedy first, the most common", filters)
 	}
 
 	_, body = get(items + "?q=nosferatu")
@@ -99,6 +119,9 @@ func TestBrowseLibraries(t *testing.T) {
 	if status != http.StatusOK || item["title"] != "Nosferatu" || item["year"] != 1922.0 ||
 		len(directors) != 1 || directors[0] != "F. W. Murnau" || item["libraryId"] != libID {
 		t.Errorf("GET item = %d %v, want Nosferatu (1922) by F. W. Murnau", status, item)
+	}
+	if proposals, ok := item["proposals"].([]any); !ok || len(proposals) != 0 {
+		t.Errorf("GET item proposals = %v, want an empty list", item["proposals"])
 	}
 	if status, _ := get(items + "/no-such-item"); status != http.StatusNotFound {
 		t.Errorf("GET unknown item = %d, want 404", status)
