@@ -46,6 +46,11 @@ func Handler(fsys fs.FS) http.Handler {
 				} else {
 					w.Header().Set("Cache-Control", "no-cache")
 				}
+				// Go's built-in types lack fonts, and the image has no
+				// mime.types to fill the gap.
+				if path.Ext(p) == ".woff2" {
+					w.Header().Set("Content-Type", "font/woff2")
+				}
 				files.ServeHTTP(w, r)
 				return
 			}

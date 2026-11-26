@@ -6,25 +6,36 @@ change it there.
 
 ## Tokens
 
-All colors, radii and the font live in `web/src/app.css`, as CSS variables on
-`:root` with a dark set under `prefers-color-scheme: dark`. Tailwind's
-`@theme inline` turns them into utilities, so a component writes
-`bg-surface text-muted-fg`, never `bg-white text-neutral-500`.
+All colors, radii and fonts live in `web/src/app.css`, as CSS variables on
+`:root`. Tailwind's `@theme inline` turns them into utilities, so a component
+writes `bg-surface text-muted-fg`, never `bg-white text-neutral-500`. The
+palette is Velvet from `docs/specs/ui-redesign.md`, and the app is dark only
+(`color-scheme: dark`, no light set). `src/app.css.test.ts` checks the values
+and the contrast pairs below, so change both together.
 
-| Token | Use |
-| --- | --- |
-| `bg`, `fg` | Page background and body text |
-| `surface` | Cards, lists, dialogs, the navigation |
-| `muted`, `muted-fg` | Quiet fills (hover, secondary buttons) and secondary text |
-| `border` | Every border (the default border color) |
-| `primary`, `primary-fg` | The main action and text on it |
-| `accent`, `accent-fg` | Highlights such as the current navigation link |
-| `success`, `success-soft` | Good outcomes (connected, applied) |
-| `danger`, `danger-soft` | Errors and destructive actions |
-| `ring` | Focus outlines |
+| Token                     | Use                                                                                   |
+| ------------------------- | ------------------------------------------------------------------------------------- |
+| `bg`, `fg`                | Page background and body text                                                         |
+| `surface`                 | Cards, lists, dialogs, the composer, menus                                            |
+| `raised`                  | The current navigation item, pressed filters, secondary buttons, panels inside a card |
+| `muted`                   | Same as `raised`; kept for quiet fills (hover, secondary buttons)                     |
+| `muted-fg`                | Secondary text (4.5:1 on `bg`, `surface` and `raised`)                                |
+| `border`                  | Every border (the default border color)                                               |
+| `accent`, `accent-fg`     | Coral: the primary action, badges, the logo mark, and text on it                      |
+| `primary`, `primary-fg`   | Same as `accent`, `accent-fg`; `Button`'s primary variant uses them                   |
+| `success`, `success-soft` | Good outcomes (connected, applied, all good)                                          |
+| `danger`, `danger-soft`   | Errors and destructive actions (4.5:1 on `surface`)                                   |
+| `ring`                    | Focus outlines (coral)                                                                |
 
-Radius: `rounded-sm` (badges), `rounded-md` (controls), `rounded-lg` (cards,
-lists, dialogs). Spacing and type use Tailwind's default scale.
+Type: Inter (`font-sans`, 400 to 600) for body text and Inter Tight
+(`font-display`, 600 and 700) for headings; `h1` to `h4` use it by default.
+Both come from `@fontsource-variable` packages and are bundled into the build,
+never fetched from Google, because the app is self-hosted.
+
+Radius: `rounded-full` (pills: navigation, filters, chips, badges),
+`rounded-md` (controls, 12px, `--radius-control`), `rounded-lg` (cards, lists,
+dialogs, 18px, `--radius-card`), `rounded-sm` (8px, small inner pieces).
+Spacing and type sizes use Tailwind's default scale.
 
 ## Components
 
@@ -33,18 +44,18 @@ shadcn-svelte style: plain Svelte files we edit freely, `tailwind-variants` for
 variants, `cn()` from `$lib/utils` to merge classes, and bits-ui only where
 behaviour is hard (the dialog's focus trap and Escape handling).
 
-| Component | Props |
-| --- | --- |
-| `Button` | `variant` (primary, secondary, outline, ghost, danger), `size` (sm, md, icon), any button attribute |
-| `Input` | bindable `value`, any input attribute |
-| `Select` | bindable `value`, `<option>` children, any select attribute |
-| `Field` | `label` (wraps and names the control), `hint` |
-| `Badge` | `tone` (neutral, accent, success, danger) |
-| `Card` | `title`, `description`, `footer` snippet |
-| `List`, `ListItem` | `label` (the row's accessible name), `actions` snippet |
-| `Progress` | `label`, `value`, `max` (a named progress bar) |
-| `Dialog` | bindable `open`, `title`, `description`, `footer` snippet; closes with its X button, Escape or a click outside |
-| `Toaster`, `toast()` | `toast(message, tone)` from `toast.svelte.ts`; the app layout renders one `Toaster` |
+| Component            | Props                                                                                                          |
+| -------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `Button`             | `variant` (primary, secondary, outline, ghost, danger), `size` (sm, md, icon), any button attribute            |
+| `Input`              | bindable `value`, any input attribute                                                                          |
+| `Select`             | bindable `value`, `<option>` children, any select attribute                                                    |
+| `Field`              | `label` (wraps and names the control), `hint`                                                                  |
+| `Badge`              | `tone` (neutral, accent, success, danger)                                                                      |
+| `Card`               | `title`, `description`, `footer` snippet                                                                       |
+| `List`, `ListItem`   | `label` (the row's accessible name), `actions` snippet                                                         |
+| `Progress`           | `label`, `value`, `max` (a named progress bar)                                                                 |
+| `Dialog`             | bindable `open`, `title`, `description`, `footer` snippet; closes with its X button, Escape or a click outside |
+| `Toaster`, `toast()` | `toast(message, tone)` from `toast.svelte.ts`; the app layout renders one `Toaster`                            |
 
 The shell lives in `web/src/lib/components/shell`: `AppShell` (navigation,
 account area, content, footer; a sidebar on desktop and a Menu button on

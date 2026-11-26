@@ -17,7 +17,7 @@
 		<button
 			type="button"
 			aria-pressed={selected === s}
-			class="rounded-md px-3 py-1.5 text-sm text-muted-fg hover:bg-muted hover:text-fg aria-pressed:bg-accent aria-pressed:font-medium aria-pressed:text-accent-fg"
+			class="rounded-full px-3 py-1.5 text-sm text-muted-fg hover:bg-raised hover:text-fg aria-pressed:bg-raised aria-pressed:font-medium aria-pressed:text-fg"
 			onclick={() => (selected = s)}
 		>
 			{stateLabel[s]} <span class="tabular-nums">{counts[s]}</span>
