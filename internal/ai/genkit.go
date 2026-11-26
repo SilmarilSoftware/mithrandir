@@ -177,16 +177,22 @@ func (m *genkitModel) Chat(ctx context.Context, req Request) (*Response, error) 
 		}))
 	}
 	resp, err := genkit.Generate(ctx, m.g, opts...)
+	usage := totalUsage(resp)
+	// A call that fails after reaching the model still spent tokens, so its
+	// error carries them for the meter.
+	fail := func(err error) (*Response, error) {
+		if usage == (Usage{}) {
+			return nil, err
+		}
+		return nil, &usageError{err: err, usage: usage}
+	}
 	if errors.Is(err, status.ErrInvalidOutput) {
-		return nil, fmt.Errorf("%w: %w", ErrInvalidOutput, err)
+		return fail(fmt.Errorf("%w: %w", ErrInvalidOutput, err))
 	}
 	if err != nil {
-		return nil, fmt.Errorf("ai: generate: %w", err)
+		return fail(fmt.Errorf("ai: generate: %w", err))
 	}
-	out := &Response{Text: resp.Text()}
-	if resp.Usage != nil {
-		out.Usage = Usage{InputTokens: resp.Usage.InputTokens, OutputTokens: resp.Usage.OutputTokens}
-	}
+	out := &Response{Text: resp.Text(), Usage: usage}
 	var hist []*gai.Message
 	for _, h := range resp.History() {
 		if h.Role != gai.RoleSystem {
@@ -195,20 +201,55 @@ func (m *genkitModel) Chat(ctx context.Context, req Request) (*Response, error) 
 	}
 	if len(hist) > len(msgs) {
 		if out.Messages, err = fromGenkit(hist[len(msgs):]); err != nil {
-			return nil, err
+			return fail(err)
 		}
 	}
 	if req.Output != nil {
 		if err := resp.Output(req.Output); err != nil {
-			return nil, fmt.Errorf("%w: %w", ErrInvalidOutput, err)
+			return fail(fmt.Errorf("%w: %w", ErrInvalidOutput, err))
 		}
 	}
 	if req.OnText != nil && !streamed && out.Text != "" {
 		if err := req.OnText(out.Text); err != nil {
-			return nil, err
+			return fail(err)
 		}
 	}
 	return out, nil
+}
+
+// totalUsage is the token count of every model round of a generate run:
+// each round of the tool loop, and any retry. resp.Usage holds only the
+// last round. resp may be nil or a partial response after a failure.
+func totalUsage(resp *gai.ModelResponse) Usage {
+	if resp == nil {
+		return Usage{}
+	}
+	u := resp.TotalUsage
+	if u == nil {
+		u = resp.Usage
+	}
+	if u == nil {
+		return Usage{}
+	}
+	return Usage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens}
+}
+
+// usageError is the error of a call that failed after spending tokens.
+type usageError struct {
+	err   error
+	usage Usage
+}
+
+func (e *usageError) Error() string { return e.err.Error() }
+func (e *usageError) Unwrap() error { return e.err }
+
+// spentUsage returns the tokens a failed call reports having spent.
+func spentUsage(err error) Usage {
+	var ue *usageError
+	if errors.As(err, &ue) {
+		return ue.usage
+	}
+	return Usage{}
 }
 
 // genkitTool wraps t so that Genkit sees its generated input schema and
