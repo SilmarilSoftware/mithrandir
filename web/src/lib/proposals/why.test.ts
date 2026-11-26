@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { whyLines, type ProposalWhy } from './why';
+
+const why = (over: Partial<ProposalWhy> = {}): ProposalWhy => ({
+	type: 'director',
+	source: 'auto',
+	explanation: '',
+	itemCount: 3,
+	inCollectionCount: 0,
+	collections: [],
+	...over
+});
+
+describe('whyLines', () => {
+	it('says where the proposal came from and that no film is in a collection', () => {
+		expect(whyLines(why())).toEqual([
+			'Auto-categorize found 3 films that belong together.',
+			'None of them are in a Plex collection yet.'
+		]);
+		expect(whyLines(why({ source: 'chat', itemCount: 1 }))).toEqual([
+			'Drafted in chat, with 1 film.',
+			'It is not in a Plex collection yet.'
+		]);
+	});
+
+	it('names up to three collections that already hold its films, most first', () => {
+		const collections = [
+			{ title: 'Keaton', itemCount: 3 },
+			{ title: 'Silents', itemCount: 2 },
+			{ title: 'Comedy', itemCount: 1 },
+			{ title: 'Favourites', itemCount: 1 }
+		];
+		expect(whyLines(why({ inCollectionCount: 3, collections }))[1]).toBe(
+			'3 of them are already in a Plex collection: Keaton (3), Silents (2), Comedy (1) and 1 more.'
+		);
+		expect(
+			whyLines(why({ inCollectionCount: 1, collections: [{ title: 'Keaton', itemCount: 1 }] }))[1]
+		).toBe('1 of them is already in a Plex collection: Keaton (1).');
+	});
+});

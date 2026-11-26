@@ -117,6 +117,8 @@ func registerAdmin(api huma.API, d Deps) {
 			switch err := change(a, ctx, in.ID); {
 			case errors.Is(err, store.ErrNotFound):
 				return nil, huma.Error404NotFound("no such user")
+			case errors.Is(err, store.ErrSelf):
+				return nil, huma.Error409Conflict("you cannot disable or remove yourself")
 			case errors.Is(err, store.ErrLastAdmin):
 				return nil, huma.Error409Conflict("the last admin cannot be disabled or removed")
 			case err != nil:

@@ -39,11 +39,23 @@
     },
     {
       "expect": { "model": "demo-chat", "lastUserContains": "silent comedies" },
-      "reply": { "text": "I drafted Silent Comedies with the seven comedies from the 1920s. Stage it if it looks right." }
+      "reply": { "text": "I drafted Silent Comedies with the seven comedies from the 1920s. Send it to review if it looks right." }
     },
     {
       "expect": { "model": "demo-chat", "lastUserContains": "Write a title" },
       "reply": { "text": "Silent comedies" }
+    },
+    {
+      "expect": { "model": "demo-chat", "lastUserContains": "Use the add tool" },
+      "reply": { "toolCalls": [{ "name": "add", "arguments": { "a": 2, "b": 3 } }] }
+    },
+    {
+      "expect": { "model": "demo-chat", "lastUserContains": "Use the add tool" },
+      "reply": { "text": "2 plus 3 is 5." }
+    },
+    {
+      "expect": { "model": "demo-chat", "lastUserContains": "What is 2 plus 3" },
+      "reply": { "text": "{\"sum\": 5}" }
     }
   ],
   "fallback": {

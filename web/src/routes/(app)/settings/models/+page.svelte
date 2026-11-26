@@ -8,10 +8,10 @@
 
 <PageHeader
 	title="AI models"
-	description="Connect model providers, test them and pick a model for each job."
+	description="Pick a model for each job, then manage the providers they come from."
 />
 {#if data.failure}
 	<ErrorState message={data.failure} />
 {:else}
-	<ModelAdmin providers={data.providers} roles={data.roles} />
+	<ModelAdmin providers={data.providers} roles={data.roles} indexes={data.indexes} />
 {/if}

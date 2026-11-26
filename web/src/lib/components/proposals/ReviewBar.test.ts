@@ -6,7 +6,9 @@ import { stubApi, type Reply } from '$lib/testing/fetch';
 import ProposalView from './ProposalView.svelte';
 import { detail } from './fixtures';
 
-const applyRoute = 'POST /api/v1/proposals/p1/apply';
+const applyRoute = 'POST /api/v1/proposals/p1/add-to-plex';
+const stateRoute = 'POST /api/v1/proposals/p1/state';
+const bodyOf = async (r: Request) => JSON.parse(await r.text());
 const getRoute = 'GET /api/v1/proposals/p1';
 const plexUrl =
 	'https://app.plex.tv/desktop/#!/server/pms-1/details?key=%2Flibrary%2Fmetadata%2F9001';
@@ -20,7 +22,7 @@ const job = (over: Partial<Job> = {}): Job => ({
 	progressTotal: 0,
 	...over
 });
-const started: Reply = { status: 202, body: { job: job(), started: true } };
+const started: Reply = { status: 202, body: { job: job(), started: true, approved: true } };
 
 beforeEach(() => {
 	FakeEventSource.last = undefined;
@@ -28,51 +30,85 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+const addButton = () => screen.getByRole('button', { name: 'Add to Plex' });
+
 async function confirmApply() {
-	await fireEvent.click(screen.getByRole('button', { name: 'Apply to Plex' }));
-	const dialog = await screen.findByRole('dialog', { name: 'Apply to Plex?' });
-	await fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
+	await fireEvent.click(addButton());
+	const dialog = await screen.findByRole('dialog', { name: 'Add to Plex?' });
+	await fireEvent.click(within(dialog).getByRole('button', { name: 'Add it' }));
 }
 
-describe('Apply from the proposal page', () => {
-	it('is offered only on approved collection proposals', () => {
-		stubApi({});
-		const { unmount } = render(ProposalView, { proposal: detail() });
-		expect(screen.queryByRole('button', { name: 'Apply to Plex' })).not.toBeInTheDocument();
-		unmount();
+describe('The review bar', () => {
+	it('offers Reject, Approve for later and Add to Plex on a waiting proposal', async () => {
+		const seen = stubApi({ [stateRoute]: { status: 200, body: detail({ state: 'approved' }) } });
+		render(ProposalView, { proposal: detail() });
+		expect(screen.getByText('Nothing changes in Plex until you add it.')).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Reject' })).toBeInTheDocument();
+		expect(addButton()).toBeEnabled();
 
-		render(ProposalView, { proposal: detail({ state: 'approved', target: 'playlist' }) });
-		expect(screen.queryByRole('button', { name: 'Apply to Plex' })).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve for later' }));
+		expect(await bodyOf(seen[0])).toEqual({ state: 'approved' });
+		expect(await screen.findByText(/Approved for later\./)).toHaveTextContent(
+			'Nothing changes in Plex until you add it.'
+		);
+		expect(screen.getByRole('button', { name: 'Move back to Waiting' })).toBeInTheDocument();
+		expect(addButton()).toBeEnabled();
+	});
+
+	it('rejects, then offers only to move it back to Waiting', async () => {
+		const seen = stubApi({ [stateRoute]: { status: 200, body: detail({ state: 'rejected' }) } });
+		render(ProposalView, { proposal: detail() });
+		await fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+		expect(await bodyOf(seen[0])).toEqual({ state: 'rejected' });
+		expect(await screen.findByRole('button', { name: 'Move back to Waiting' })).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Add to Plex' })).not.toBeInTheDocument();
+	});
+
+	it('shows why a move was refused and reloads the proposal', async () => {
+		stubApi({
+			[stateRoute]: { status: 409, body: { detail: 'The proposal changed; reload it.' } },
+			[getRoute]: { status: 200, body: detail({ state: 'rejected' }) }
+		});
+		render(ProposalView, { proposal: detail() });
+		await fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+		expect(await screen.findByRole('button', { name: 'Move back to Waiting' })).toBeInTheDocument();
+	});
+
+	it('offers Add to Plex only for collections', () => {
+		stubApi({});
+		render(ProposalView, { proposal: detail({ target: 'playlist' }) });
+		expect(screen.queryByRole('button', { name: 'Add to Plex' })).not.toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Approve for later' })).toBeInTheDocument();
 	});
 
 	it('confirms first, so cancelling sends nothing', async () => {
 		const seen = stubApi({});
-		render(ProposalView, { proposal: detail({ state: 'approved' }) });
-		await fireEvent.click(screen.getByRole('button', { name: 'Apply to Plex' }));
-		const dialog = await screen.findByRole('dialog', { name: 'Apply to Plex?' });
-		expect(dialog).toHaveTextContent('“Alien” with 2 titles');
+		render(ProposalView, { proposal: detail() });
+		await fireEvent.click(addButton());
+		const dialog = await screen.findByRole('dialog', { name: 'Add to Plex?' });
+		expect(dialog).toHaveTextContent('“Alien” with 2 films');
 		await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 		await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 		expect(seen).toHaveLength(0);
 	});
 
-	it('shows progress over the event stream, then links to the collection in Plex', async () => {
+	it('approves and applies a waiting proposal in one step, showing progress, then links to Plex', async () => {
 		const seen = stubApi({
 			[applyRoute]: started,
 			[getRoute]: { status: 200, body: detail({ state: 'applied', editable: false, plexUrl }) }
 		});
-		render(ProposalView, { proposal: detail({ state: 'approved' }) });
+		render(ProposalView, { proposal: detail() });
 		await confirmApply();
 
 		const progress = await screen.findByRole('status', { name: 'Apply progress' });
-		expect(progress).toHaveTextContent('Waiting to apply');
-		expect(screen.getByRole('button', { name: 'Re-stage' })).toBeDisabled();
-		expect(screen.queryByRole('button', { name: 'Apply to Plex' })).not.toBeInTheDocument();
+		expect(progress).toHaveTextContent('Waiting to add it to Plex');
+		expect(screen.getByRole('button', { name: 'Remove Alien' })).toBeDisabled();
+		expect(screen.queryByRole('button', { name: 'Add to Plex' })).not.toBeInTheDocument();
 
 		const stream = FakeEventSource.last!;
 		stream.send('job', job({ id: 'other', status: 'succeeded' }));
 		stream.send('job', job({ status: 'running', progressDone: 1, progressTotal: 2 }));
-		await vi.waitFor(() => expect(progress).toHaveTextContent('Creating the collection'));
+		await vi.waitFor(() => expect(progress).toHaveTextContent('Adding the collection to Plex'));
 		expect(within(progress).getByRole('progressbar')).toHaveAttribute('value', '1');
 		expect(seen.filter((r) => r.method === 'GET')).toHaveLength(0);
 
@@ -125,10 +161,10 @@ describe('Apply from the proposal page', () => {
 		const alert = await screen.findByRole('alert');
 		expect(alert).toHaveTextContent('may or may not exist');
 		expect(alert).toHaveTextContent('connection reset');
-		expect(screen.queryByRole('button', { name: 'Apply to Plex' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Add to Plex' })).not.toBeInTheDocument();
 	});
 
-	it('shows a failure and offers Apply again when nothing was written', async () => {
+	it('shows a failure and offers Add to Plex again when nothing was written', async () => {
 		stubApi({
 			[applyRoute]: started,
 			[getRoute]: { status: 200, body: detail({ state: 'approved' }) }
@@ -138,10 +174,10 @@ describe('Apply from the proposal page', () => {
 		await screen.findByRole('status', { name: 'Apply progress' });
 		FakeEventSource.last!.send('job', job({ status: 'failed', error: 'server owner required' }));
 		expect(await screen.findByRole('alert')).toHaveTextContent('failed: server owner required');
-		expect(screen.getByRole('button', { name: 'Apply to Plex' })).toBeEnabled();
+		expect(addButton()).toBeEnabled();
 	});
 
-	it('shows the reason when the apply is refused', async () => {
+	it('shows the reason when adding is refused', async () => {
 		stubApi({
 			[applyRoute]: { status: 409, body: { detail: 'proposal is not approved' } },
 			[getRoute]: { status: 200, body: detail({ state: 'staged' }) }
@@ -149,7 +185,7 @@ describe('Apply from the proposal page', () => {
 		render(ProposalView, { proposal: detail({ state: 'approved' }) });
 		await confirmApply();
 		await vi.waitFor(() =>
-			expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument()
+			expect(screen.getByRole('button', { name: 'Approve for later' })).toBeInTheDocument()
 		);
 		expect(FakeEventSource.last!.closed).toBe(true);
 	});

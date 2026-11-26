@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 )
 
 const createProposal = `-- name: CreateProposal :execrows
@@ -314,8 +315,55 @@ func (q *Queries) ListLibraryProposalItems(ctx context.Context, arg ListLibraryP
 	return items, nil
 }
 
+const listLibraryProposalPosters = `-- name: ListLibraryProposalPosters :many
+SELECT pi.proposal_id, i.id, i.title
+FROM proposal_items pi
+JOIN tenant_users t ON t.id = pi.user_id
+JOIN proposals p ON p.id = pi.proposal_id AND p.user_id = pi.user_id
+JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
+JOIN library_items i ON i.id = pi.item_id AND i.user_id = pi.user_id
+WHERE r.library_id = ?1 AND pi.user_id = ?2 AND pi.position < ?3
+ORDER BY pi.proposal_id, pi.position
+`
+
+type ListLibraryProposalPostersParams struct {
+	LibraryID string
+	UserID    string
+	Per       int64
+}
+
+type ListLibraryProposalPostersRow struct {
+	ProposalID string
+	ID         string
+	Title      string
+}
+
+// The first @per items of each of a library's proposals, for poster stacks.
+func (q *Queries) ListLibraryProposalPosters(ctx context.Context, arg ListLibraryProposalPostersParams) ([]ListLibraryProposalPostersRow, error) {
+	rows, err := q.db.QueryContext(ctx, listLibraryProposalPosters, arg.LibraryID, arg.UserID, arg.Per)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLibraryProposalPostersRow
+	for rows.Next() {
+		var i ListLibraryProposalPostersRow
+		if err := rows.Scan(&i.ProposalID, &i.ID, &i.Title); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLibraryProposals = `-- name: ListLibraryProposals :many
-SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count
+SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, r.source, (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count
 FROM proposals p
 JOIN tenant_users t ON t.id = p.user_id
 JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
@@ -348,6 +396,7 @@ type ListLibraryProposalsRow struct {
 	State       string
 	CreatedAt   int64
 	UpdatedAt   int64
+	Source      string
 	ItemCount   int64
 }
 
@@ -381,6 +430,7 @@ func (q *Queries) ListLibraryProposals(ctx context.Context, arg ListLibraryPropo
 			&i.State,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Source,
 			&i.ItemCount,
 		); err != nil {
 			return nil, err
@@ -621,23 +671,27 @@ func (q *Queries) ListProposals(ctx context.Context, arg ListProposalsParams) ([
 	return items, nil
 }
 
-const setEditableProposalTitle = `-- name: SetEditableProposalTitle :execrows
-UPDATE proposals SET title = ?1, updated_at = ?2
-WHERE proposals.id = ?3 AND proposals.user_id = ?4 AND proposals.state IN ('staged', 'approved')
+const setEditableProposalText = `-- name: SetEditableProposalText :execrows
+UPDATE proposals SET title = coalesce(?1, title),
+    explanation = coalesce(?2, explanation), updated_at = ?3
+WHERE proposals.id = ?4 AND proposals.user_id = ?5 AND proposals.state IN ('staged', 'approved')
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = proposals.user_id)
 `
 
-type SetEditableProposalTitleParams struct {
-	Title  string
-	Now    int64
-	ID     string
-	UserID string
+type SetEditableProposalTextParams struct {
+	Title       sql.NullString
+	Explanation sql.NullString
+	Now         int64
+	ID          string
+	UserID      string
 }
 
-// Like TouchEditableProposal, and renames the proposal.
-func (q *Queries) SetEditableProposalTitle(ctx context.Context, arg SetEditableProposalTitleParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, setEditableProposalTitle,
+// Like TouchEditableProposal, and changes the title or explanation; a NULL
+// one stays as it is.
+func (q *Queries) SetEditableProposalText(ctx context.Context, arg SetEditableProposalTextParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setEditableProposalText,
 		arg.Title,
+		arg.Explanation,
 		arg.Now,
 		arg.ID,
 		arg.UserID,

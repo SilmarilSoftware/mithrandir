@@ -91,6 +91,7 @@ beforeEach(() =>
 const renderPage = (providers = [ollama, claude]) => render(ModelAdmin, { providers, roles });
 const row = (name: string) => within(screen.getByRole('listitem', { name }));
 const dialog = () => within(screen.getByRole('dialog'));
+const health = (job: string) => screen.getByRole('status', { name: `${job} health` });
 
 describe('ModelAdmin', () => {
 	it('says plainly what a cloud provider receives', () => {
@@ -104,9 +105,74 @@ describe('ModelAdmin', () => {
 	it('notes the context window categorization needs', () => {
 		stubApi({ ...listing });
 		renderPage();
-		expect(
-			screen.getByText(/Categorize works with models that have a 4k-token context window/)
-		).toHaveTextContent('judges better with about 6k to 8k');
+		const job = within(screen.getByRole('form', { name: 'Auto-categorize job' }));
+		expect(job.getByText(/Needs a 4k-token context window/)).toHaveTextContent(
+			'6k to 8k judges better'
+		);
+	});
+
+	it('leads with one card per job, then the providers', () => {
+		stubApi({ ...listing });
+		renderPage();
+		expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual([
+			'What each job uses',
+			'Chat',
+			'Auto-categorize',
+			'Search index',
+			'Providers'
+		]);
+		expect(health('Auto-categorize')).toHaveTextContent('No model picked');
+		expect(health('Chat')).toHaveTextContent('Not checked yet');
+	});
+
+	it('checks whether a job works only when asked', async () => {
+		const seen = stubApi({
+			...listing,
+			'POST /api/v1/admin/model-providers/p2/test': [
+				{
+					status: 200,
+					body: {
+						model: 'claude-sonnet',
+						tools: { ok: false, error: 'no tool call' },
+						structuredOutput: { ok: true }
+					}
+				},
+				{
+					status: 200,
+					body: { model: 'claude-sonnet', tools: { ok: true }, structuredOutput: { ok: true } }
+				}
+			]
+		});
+		renderPage();
+		expect(seen.filter((r) => r.method === 'POST')).toHaveLength(0);
+
+		const chat = within(screen.getByRole('form', { name: 'Chat job' }));
+		await fireEvent.click(chat.getByRole('button', { name: 'Check' }));
+		await expect.poll(() => health('Chat').textContent).toContain('Not working: no tool call');
+		expect(await json(seen.find((r) => r.method === 'POST')!)).toEqual({
+			model: 'claude-sonnet'
+		});
+		await fireEvent.click(chat.getByRole('button', { name: 'Check again' }));
+		await expect.poll(() => health('Chat').textContent).toContain('Working');
+	});
+
+	it.each([
+		[[{ state: 'ready', itemsEmbedded: 21, itemsTotal: 21 }], '21 of 21 films indexed'],
+		[[{ state: 'building', itemsEmbedded: 5, itemsTotal: 21 }], 'Indexing: 5 of 21 films'],
+		[
+			[
+				{ state: 'ready', itemsEmbedded: 3, itemsTotal: 3 },
+				{ state: 'failed', itemsEmbedded: 0, itemsTotal: 9 }
+			],
+			'Indexing failed'
+		],
+		[[], 'Nothing indexed yet']
+	] as const)('shows the search index across libraries: %j', (indexes, want) => {
+		stubApi({ ...listing });
+		render(ModelAdmin, { providers: [ollama, claude], roles, indexes: [...indexes] });
+		expect(health('Search index')).toHaveTextContent(want);
+		const embed = within(screen.getByRole('form', { name: 'Search index job' }));
+		expect(embed.queryByRole('button', { name: 'Check' })).toBeNull();
 	});
 
 	it('lists providers and shows only whether a key is stored', () => {
@@ -282,7 +348,7 @@ describe('ModelAdmin', () => {
 		});
 		renderPage();
 
-		const form = within(screen.getByRole('form', { name: 'Categorize role' }));
+		const form = within(screen.getByRole('form', { name: 'Auto-categorize job' }));
 		expect(form.queryByRole('button', { name: 'Save' })).toBeNull();
 		await fireEvent.change(form.getByLabelText('Provider'), { target: { value: 'p1' } });
 		expect(form.getByText('Pick a model to save.')).toBeInTheDocument();
@@ -295,13 +361,13 @@ describe('ModelAdmin', () => {
 		).toEqual(['Chat models', 'Embedding models']);
 		await fireEvent.change(model, { target: { value: 'llama3' } });
 
-		expect(await form.findByText('✓ Saved. Categorize now uses llama3.')).toBeInTheDocument();
+		expect(await form.findByText('✓ Saved. Auto-categorize now uses llama3.')).toBeInTheDocument();
 		expect(await json(seen.find((r) => r.method === 'PUT')!)).toEqual({
 			providerId: 'p1',
 			model: 'llama3'
 		});
 		// A stored model the host no longer lists stays picked.
-		const chat = within(screen.getByRole('form', { name: 'Chat role' }));
+		const chat = within(screen.getByRole('form', { name: 'Chat job' }));
 		const listed = await chat.findByRole('combobox', { name: 'Model' });
 		expect(listed).toHaveValue('claude-sonnet');
 		expect(
@@ -320,7 +386,7 @@ describe('ModelAdmin', () => {
 		});
 		renderPage();
 
-		const form = within(screen.getByRole('form', { name: 'Chat role' }));
+		const form = within(screen.getByRole('form', { name: 'Chat job' }));
 		expect(
 			await form.findByText(
 				'Could not list models: the host answered 401 Unauthorized. Type a model name.'
@@ -343,10 +409,12 @@ describe('ModelAdmin', () => {
 			roles: [...roles.slice(0, 2), { role: 'embed', providerId: 'p2', model: 'claude-opus' }]
 		});
 
-		const form = within(screen.getByRole('form', { name: 'Embed role' }));
+		const form = within(screen.getByRole('form', { name: 'Search index job' }));
 		expect(form.getByRole('option', { name: 'Claude (no embedding models)' })).toBeDisabled();
 		expect(
-			form.getByText('Anthropic has no embedding models. Pick Ollama or OpenAI for Embed.')
+			form.getByText(
+				'Anthropic has no embedding models. Pick Ollama or OpenAI for the search index.'
+			)
 		).toBeInTheDocument();
 	});
 
@@ -360,7 +428,7 @@ describe('ModelAdmin', () => {
 		});
 		renderPage();
 
-		const form = within(screen.getByRole('form', { name: 'Embed role' }));
+		const form = within(screen.getByRole('form', { name: 'Search index job' }));
 		const model = await form.findByRole('combobox', { name: 'Model' });
 		expect(
 			within(model).getByRole('option', { name: 'embeddinggemma (suggested)' })

@@ -22,6 +22,10 @@ export class ProposalEditor {
 		return this.edit({ title }, 'Renamed.');
 	}
 
+	describe(explanation: string): Promise<boolean> {
+		return this.edit({ explanation }, 'Description saved.');
+	}
+
 	remove(itemId: string): Promise<boolean> {
 		return this.edit({ itemIds: this.items.filter((i) => i.id !== itemId).map((i) => i.id) });
 	}
@@ -48,7 +52,10 @@ export class ProposalEditor {
 		if (fresh.data) this.proposal = fresh.data;
 	}
 
-	private edit(body: { title?: string; itemIds?: string[] }, done?: string): Promise<boolean> {
+	private edit(
+		body: { title?: string; explanation?: string; itemIds?: string[] },
+		done?: string
+	): Promise<boolean> {
 		return this.save(
 			() =>
 				api.PATCH('/api/v1/proposals/{id}', { params: { path: { id: this.proposal.id } }, body }),

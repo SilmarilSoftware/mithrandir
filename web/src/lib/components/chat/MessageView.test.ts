@@ -18,14 +18,67 @@ const messages = [message('m1', 'user', 'Find heist films'), message('m2', 'assi
 afterEach(() => setSession(null));
 
 describe('MessageView', () => {
-	it('links each of an admin’s turns to its prompt debug page', () => {
+	it('links each of an admin’s turns to its prompt debug page from the answer', () => {
 		setSession({ id: 'u1', username: 'mike', displayName: 'Mike', role: 'admin' }, 'tok');
 		render(MessageView, { messages, turn: null });
 
-		const links = screen.getAllByRole('link', { name: 'Debug' });
+		const links = screen.getAllByRole('link', { name: 'Debug this turn' });
 		expect(links).toHaveLength(1);
 		expect(links[0]).toHaveAttribute('href', '/settings/debug/turns/m1');
-		expect(within(screen.getByRole('listitem', { name: 'You' })).getByRole('link')).toBe(links[0]);
+		expect(within(screen.getByRole('listitem', { name: 'Mithrandir' })).getByRole('link')).toBe(
+			links[0]
+		);
+		expect(
+			within(screen.getByRole('listitem', { name: 'You' })).queryByRole('link')
+		).not.toBeInTheDocument();
+	});
+
+	it('keeps the debug link off a turn that is still running', () => {
+		setSession({ id: 'u1', username: 'mike', displayName: 'Mike', role: 'admin' }, 'tok');
+		const turn = { messageId: 'm1', text: '', tools: [], error: '', done: false };
+		render(MessageView, { messages: messages.slice(0, 1), turn });
+
+		expect(screen.queryByRole('link', { name: 'Debug this turn' })).not.toBeInTheDocument();
+		expect(screen.getByRole('listitem', { name: 'Reply in progress' })).toHaveTextContent(
+			'Thinking…'
+		);
+	});
+
+	it('folds a turn of several calls into one line that opens to each call', () => {
+		const call = (id: string, name: string, input: unknown) => ({ id, name, input });
+		render(MessageView, {
+			library: 'Movies',
+			turn: null,
+			messages: [
+				messages[0],
+				{
+					...message('m2', 'assistant', ''),
+					toolCalls: [
+						call('t1', 'filter_library', { genre: 'Crime' }),
+						call('t2', 'inspect_items', { items: [1, 2] })
+					]
+				},
+				{
+					...message('m3', 'assistant', ''),
+					role: 'tool' as const,
+					toolResults: [{ callId: 't1', name: 'filter_library', output: { total: 9, cards: '' } }]
+				},
+				message('m4', 'assistant', 'Here.')
+			]
+		});
+		const answer = screen.getByRole('listitem', { name: 'Mithrandir' });
+		expect(answer.querySelector('summary')).toHaveTextContent(
+			'Looked through Movies for crime films · 9 films'
+		);
+		const steps = within(answer).getByRole('list', { name: 'Steps' });
+		expect(
+			within(steps)
+				.getAllByRole('listitem')
+				.map((li) => li.textContent)
+		).toEqual([
+			'Looked through Movies for crime films · 9 films',
+			'Checked the details of 2 films'
+		]);
 	});
 
 	it('shows no debug link to a member', () => {

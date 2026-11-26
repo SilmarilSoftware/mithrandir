@@ -13,28 +13,44 @@ beforeEach(() => vi.stubGlobal('EventSource', FakeEventSource));
 afterEach(() => vi.unstubAllGlobals());
 
 describe('ProposalView', () => {
-	it('shows the items with posters and titles, and the allowed moves', () => {
+	it('shows the kind and source, the title and description to edit, why, and the films', () => {
 		stubApi({});
-		render(ProposalView, { proposal: detail() });
-		expect(screen.getByRole('heading', { name: 'Alien' })).toBeInTheDocument();
+		render(ProposalView, {
+			proposal: detail({
+				type: 'director',
+				why: {
+					...detail().why,
+					inCollectionCount: 1,
+					collections: [{ title: 'Sci-fi', itemCount: 1 }]
+				}
+			})
+		});
+		expect(
+			screen.getByText(/Collection · by director · suggested by auto-categorize/)
+		).toBeInTheDocument();
+		expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('Alien');
+		expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue('The Alien films.');
+		const why = screen.getByRole('region', { name: 'Why Mithrandir suggested this' });
+		expect(why).toHaveTextContent('Auto-categorize found 2 films that belong together.');
+		expect(why).toHaveTextContent('1 of them is already in a Plex collection: Sci-fi (1).');
+		expect(screen.getByRole('heading', { name: '2 films' })).toBeInTheDocument();
 		const items = within(screen.getByRole('list', { name: 'Titles' }));
 		expect(items.getAllByRole('listitem')).toHaveLength(2);
-		expect(items.getByRole('listitem', { name: 'Aliens' })).toHaveTextContent('1986');
-		expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument();
-		expect(screen.getByRole('button', { name: 'Reject' })).toBeInTheDocument();
-		expect(screen.queryByRole('button', { name: 'Re-stage' })).not.toBeInTheDocument();
+		expect(items.getByRole('listitem', { name: 'Aliens' })).toHaveTextContent('Aliens · 1986');
+		expect(screen.getByRole('button', { name: 'Add a film' })).toBeInTheDocument();
 	});
 
-	it('removes an item by saving the remaining list', async () => {
-		const seen = stubApi({
-			[patch]: { status: 200, body: detail({ items: [{ id: 'i1', title: 'Alien', year: 1979 }] }) }
-		});
-		render(ProposalView, { proposal: detail() });
+	it('removes a film by saving the remaining list, and tells the queue', async () => {
+		const changed = detail({ items: [{ id: 'i1', title: 'Alien', year: 1979 }], itemCount: 1 });
+		const seen = stubApi({ [patch]: { status: 200, body: changed } });
+		const onchange = vi.fn();
+		render(ProposalView, { proposal: detail(), onchange });
 		await fireEvent.click(screen.getByRole('button', { name: 'Remove Aliens' }));
 		expect(await bodyOf(seen[0])).toEqual({ itemIds: ['i1'] });
 		await vi.waitFor(() =>
 			expect(screen.queryByRole('listitem', { name: 'Aliens' })).not.toBeInTheDocument()
 		);
+		expect(onchange).toHaveBeenCalledExactlyOnceWith(changed);
 	});
 
 	it('takes one edit at a time, so a quick second remove cannot undo the first', async () => {
@@ -56,7 +72,7 @@ describe('ProposalView', () => {
 		expect(screen.queryByRole('listitem', { name: 'Aliens' })).not.toBeInTheDocument();
 	});
 
-	it('searches the library and adds a title', async () => {
+	it('adds a film from the Add a film tile', async () => {
 		const added = detail({
 			items: [...detail().items!, { id: 'i3', title: 'Alien 3', year: 1992 }]
 		});
@@ -76,11 +92,13 @@ describe('ProposalView', () => {
 			[patch]: { status: 200, body: added }
 		});
 		render(ProposalView, { proposal: detail() });
-		await fireEvent.input(screen.getByRole('searchbox', { name: 'Search the library' }), {
+		await fireEvent.click(screen.getByRole('button', { name: 'Add a film' }));
+		const dialog = within(await screen.findByRole('dialog', { name: 'Add a film' }));
+		await fireEvent.input(dialog.getByRole('searchbox', { name: 'Search the library' }), {
 			target: { value: 'alien' }
 		});
-		await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
-		const results = within(await screen.findByRole('list', { name: 'Search results' }));
+		await fireEvent.click(dialog.getByRole('button', { name: 'Search' }));
+		const results = within(await dialog.findByRole('list', { name: 'Search results' }));
 		expect(new URL(seen[0].url).searchParams.get('q')).toBe('alien');
 		expect(results.queryByText('Aliens')).not.toBeInTheDocument();
 
@@ -91,46 +109,48 @@ describe('ProposalView', () => {
 		).toBeInTheDocument();
 	});
 
-	it('renames the proposal', async () => {
+	it('renames in place when Enter is pressed', async () => {
 		const seen = stubApi({ [patch]: { status: 200, body: detail({ title: 'Alien films' }) } });
 		render(ProposalView, { proposal: detail() });
 		const input = screen.getByRole('textbox', { name: 'Title' });
 		await fireEvent.input(input, { target: { value: 'Alien films' } });
-		await fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+		await fireEvent.keyDown(input, { key: 'Enter' });
+		await fireEvent.blur(input);
 		expect(await bodyOf(seen[0])).toEqual({ title: 'Alien films' });
-		expect(await screen.findByRole('heading', { name: 'Alien films' })).toBeInTheDocument();
+		await vi.waitFor(() => expect(input).toHaveValue('Alien films'));
 	});
 
-	it('approves, then offers re-stage and reject', async () => {
+	it('edits the description in place', async () => {
 		const seen = stubApi({
-			'POST /api/v1/proposals/p1/state': { status: 200, body: detail({ state: 'approved' }) }
+			[patch]: { status: 200, body: detail({ explanation: 'Ridley Scott and after.' }) }
 		});
 		render(ProposalView, { proposal: detail() });
-		await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
-		expect(await bodyOf(seen[0])).toEqual({ state: 'approved' });
-		expect(await screen.findByRole('button', { name: 'Re-stage' })).toBeInTheDocument();
-		expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+		const input = screen.getByRole('textbox', { name: 'Description' });
+		await fireEvent.input(input, { target: { value: 'Ridley Scott and after.' } });
+		await fireEvent.blur(input);
+		expect(await bodyOf(seen[0])).toEqual({ explanation: 'Ridley Scott and after.' });
 	});
 
-	it('shows why a move was refused and reloads the proposal', async () => {
+	it('puts the old title back when a rename is refused', async () => {
 		stubApi({
-			'POST /api/v1/proposals/p1/state': {
-				status: 409,
-				body: { detail: 'The proposal changed; reload it.' }
-			},
-			'GET /api/v1/proposals/p1': { status: 200, body: detail({ state: 'rejected' }) }
+			[patch]: { status: 409, body: { detail: 'This proposal can no longer be edited.' } },
+			'GET /api/v1/proposals/p1': { status: 200, body: detail() }
 		});
 		render(ProposalView, { proposal: detail() });
-		await fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
-		expect(await screen.findByRole('button', { name: 'Re-stage' })).toBeInTheDocument();
+		const input = screen.getByRole('textbox', { name: 'Title' });
+		await fireEvent.input(input, { target: { value: 'Late' } });
+		await fireEvent.blur(input);
+		await vi.waitFor(() => expect(input).toHaveValue('Alien'));
 	});
 
 	it('locks editing once apply has started', () => {
 		stubApi({});
 		render(ProposalView, { proposal: detail({ state: 'applying', editable: false }) });
 		expect(screen.getByText('This proposal can no longer be edited.')).toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: 'Alien' })).toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: /Remove/ })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Add a film' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('textbox', { name: 'Title' })).not.toBeInTheDocument();
-		expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Approve for later' })).not.toBeInTheDocument();
 	});
 });

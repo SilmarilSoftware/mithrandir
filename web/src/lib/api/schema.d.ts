@@ -709,7 +709,7 @@ export interface paths {
 		delete?: never;
 		options?: never;
 		head?: never;
-		/** Rename a proposal or replace its items, while it is staged or approved */
+		/** Rename a proposal, change its description or replace its items, while it is staged or approved */
 		patch: operations['editProposal'];
 		trace?: never;
 	};
@@ -1249,6 +1249,8 @@ export interface components {
 			 * @example https://example.com/api/v1/schemas/EditProposalInputBody.json
 			 */
 			readonly $schema?: string;
+			/** @description A new description; empty clears it */
+			explanation?: string;
 			/** @description The full new item list, in order; items come from the library's catalog search. Repeats are dropped */
 			itemIds?: string[] | null;
 			/** @description A new title */
@@ -1613,7 +1615,7 @@ export interface components {
 			/** Format: int64 */
 			offset: number;
 			/** @description Newest first */
-			proposals: components['schemas']['ProposalSummary'][] | null;
+			proposals: components['schemas']['ProposalListItem'][] | null;
 		};
 		ModelCapabilities: {
 			/**
@@ -1776,6 +1778,10 @@ export interface components {
 			 */
 			status: 'pending' | 'signedIn';
 		};
+		PosterItem: {
+			id: string;
+			title: string;
+		};
 		ProposalDetail: {
 			/**
 			 * Format: uri
@@ -1818,6 +1824,41 @@ export interface components {
 			updatedAt: string;
 			/** @description Why Mithrandir suggested this, from what the proposal holds */
 			why: components['schemas']['ProposalWhy'];
+		};
+		ProposalListItem: {
+			/** Format: date-time */
+			createdAt: string;
+			/** @description Whether the title and items can change: only while staged or approved */
+			editable: boolean;
+			explanation: string;
+			id: string;
+			/** Format: int64 */
+			itemCount: number;
+			libraryId: string;
+			/** @description Its first four films, in order, for a poster stack */
+			posters: components['schemas']['PosterItem'][] | null;
+			runId: string;
+			/**
+			 * @description Auto-categorization or a chat draft
+			 * @enum {string}
+			 */
+			source: 'auto' | 'chat';
+			/** @enum {string} */
+			state:
+				| 'staged'
+				| 'approved'
+				| 'rejected'
+				| 'applying'
+				| 'apply_pending'
+				| 'applied'
+				| 'apply_uncertain';
+			/** @enum {string} */
+			target: 'collection' | 'playlist';
+			title: string;
+			/** @example series */
+			type: string;
+			/** Format: date-time */
+			updatedAt: string;
 		};
 		ProposalRunOutputBody: {
 			/**

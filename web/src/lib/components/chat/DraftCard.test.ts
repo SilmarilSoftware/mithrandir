@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { goto } from '$app/navigation';
 import { stubApi } from '$lib/testing/fetch';
 import DraftCard from './DraftCard.svelte';
 import type { ChatDraft } from './draft';
@@ -22,41 +23,58 @@ const draft = (over: Partial<ChatDraft> = {}, target = 'collection'): ChatDraft 
 	...over
 });
 
-afterEach(() => vi.unstubAllGlobals());
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.mocked(goto).mockClear();
+});
 
 describe('DraftCard', () => {
-	it('shows the title, type, items, explanation and items that are gone', () => {
+	it('shows the title, target, posters, explanation and films that are gone', () => {
 		render(DraftCard, { draft: draft(), onstaged: () => {} });
 		const card = screen.getByRole('article', { name: 'Draft: Heist Night' });
-		expect(within(card).getByText('collection')).toBeInTheDocument();
-		expect(within(card).getByText('genre')).toBeInTheDocument();
-		expect(within(card).getByText('Crews, vaults and one last job.')).toBeInTheDocument();
+		expect(within(card).getByText('Draft collection')).toBeInTheDocument();
+		expect(within(card).getByRole('heading', { name: 'Heist Night' })).toBeInTheDocument();
+		expect(card).toHaveTextContent('Crews, vaults and one last job. 3 films.');
 		const items = within(card).getByRole('list', { name: 'Items' });
-		expect(
-			within(items)
-				.getAllByRole('listitem')
-				.map((li) => li.textContent)
-		).toEqual(['Rififi (1955)', 'Heat (1995)']);
-		expect(card).toHaveTextContent('1 item is no longer in the library.');
-		expect(within(card).getByRole('button', { name: 'Stage' })).toBeEnabled();
+		const films = within(items).getAllByRole('listitem');
+		expect(films).toHaveLength(2);
+		expect(within(films[0]).getByText('Rififi (1955)')).toBeInTheDocument();
+		expect(within(films[1]).getByText('Heat (1995)')).toBeInTheDocument();
+		expect(films[0].querySelector('img')).toHaveAttribute('src', '/api/v1/items/i1/poster?w=160');
+		expect(card).toHaveTextContent('1 film is no longer in the library.');
+		expect(within(card).getByRole('button', { name: 'Send to review' })).toBeEnabled();
+		expect(within(card).getByRole('button', { name: 'Edit' })).toBeEnabled();
 	});
 
-	it('stages the draft and hands back the proposal', async () => {
+	it('sends the draft to review and hands back the proposal', async () => {
 		const seen = stubApi({
 			'POST /api/v1/chat-drafts/d1/stage': { status: 201, body: { id: 'p9' } }
 		});
 		const onstaged = vi.fn();
 		render(DraftCard, { draft: draft(), onstaged });
-		await fireEvent.click(screen.getByRole('button', { name: 'Stage' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Send to review' }));
 		await vi.waitFor(() => expect(onstaged).toHaveBeenCalledWith('p9'));
 		expect(seen).toHaveLength(1);
+		expect(goto).not.toHaveBeenCalled();
 	});
 
-	it('shows a staged draft with a link to its proposal instead of Stage', () => {
+	it('edits the draft by sending it to review and opening it there', async () => {
+		stubApi({ 'POST /api/v1/chat-drafts/d1/stage': { status: 201, body: { id: 'p9' } } });
+		const onstaged = vi.fn();
+		render(DraftCard, { draft: draft(), onstaged });
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+		await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/review/p9'));
+		expect(onstaged).toHaveBeenCalledWith('p9');
+	});
+
+	it('shows a draft in review with a link to its proposal instead of the buttons', () => {
 		render(DraftCard, { draft: draft({ proposalId: 'p9' }), onstaged: () => {} });
-		expect(screen.queryByRole('button', { name: 'Stage' })).not.toBeInTheDocument();
-		expect(screen.getByText('Staged')).toBeInTheDocument();
-		expect(screen.getByRole('link', { name: 'Open in the review queue' })).toHaveAttribute(
+		expect(screen.queryByRole('button', { name: 'Send to review' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+		expect(screen.getByText('In review')).toBeInTheDocument();
+		expect(screen.getByRole('link', { name: 'Open in Review' })).toHaveAttribute(
 			'href',
 			'/review/p9'
 		);
@@ -68,7 +86,7 @@ describe('DraftCard', () => {
 		});
 		const onstaged = vi.fn();
 		render(DraftCard, { draft: draft(), onstaged });
-		await fireEvent.click(screen.getByRole('button', { name: 'Stage' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Send to review' }));
 		expect(await screen.findByRole('alert')).toHaveTextContent(
 			'Only the server owner can stage a collection.'
 		);
@@ -83,10 +101,10 @@ describe('DraftCard', () => {
 			}
 		});
 		render(DraftCard, { draft: draft({}, 'playlist'), onstaged: () => {} });
-		await fireEvent.click(screen.getByRole('button', { name: 'Stage' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Send to review' }));
 		expect(await screen.findByRole('alert')).toHaveTextContent(
 			'an item of this draft is no longer in the library'
 		);
-		expect(screen.getByRole('button', { name: 'Stage' })).toBeEnabled();
+		expect(screen.getByRole('button', { name: 'Send to review' })).toBeEnabled();
 	});
 });
