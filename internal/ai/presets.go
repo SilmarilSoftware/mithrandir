@@ -34,7 +34,11 @@ type Preset struct {
 	// filled into a new provider's flags. Zero context means it varies by
 	// model.
 	Capabilities PresetCapabilities `json:"capabilities"`
-	Note         string             `json:"note,omitempty"`
+	// Prices are what the host charges per model, for cost estimates. A
+	// model without one has no known price unless the host's model list
+	// reports it.
+	Prices map[string]Price `json:"prices,omitempty"`
+	Note   string           `json:"note,omitempty"`
 }
 
 // PresetCapabilities are a preset's default capability flags.

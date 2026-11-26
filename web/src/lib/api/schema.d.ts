@@ -722,6 +722,49 @@ export interface components {
 			error?: string;
 			ok: boolean;
 		};
+		CategorizeEstimate: {
+			/**
+			 * Format: double
+			 * @description US dollars at tokensHigh
+			 */
+			costHigh?: number;
+			/**
+			 * Format: double
+			 * @description US dollars at tokensLow, absent when the model's price is unknown, as for a local model
+			 */
+			costLow?: number;
+			/**
+			 * Format: int64
+			 * @description Groups the next run judges, one call each
+			 */
+			groups: number;
+			/**
+			 * Format: int64
+			 * @description Tokens in and out if every group needs its one retry
+			 */
+			tokensHigh: number;
+			/**
+			 * Format: int64
+			 * @description Tokens in and out if every group is answered at once
+			 */
+			tokensLow: number;
+		};
+		CategorizeLastRun: {
+			/**
+			 * Format: int64
+			 * @description Model calls recorded while the run ran
+			 */
+			calls: number;
+			/** Format: date-time */
+			finishedAt: string;
+			/** Format: int64 */
+			inputTokens: number;
+			jobId: string;
+			/** Format: int64 */
+			outputTokens: number;
+			/** @enum {string} */
+			status: 'succeeded' | 'failed';
+		};
 		CategorizeOutputBody: {
 			/**
 			 * Format: uri
@@ -742,6 +785,8 @@ export interface components {
 			readonly $schema?: string;
 			/** @description Whether the user can run a categorization now */
 			available: boolean;
+			/** @description A rough size of the next run, absent when none can run or nothing remains */
+			estimate?: components['schemas']['CategorizeEstimate'];
 			/** @description The queued or running categorization, absent when there is none */
 			job?: components['schemas']['Job'];
 			/**
@@ -759,6 +804,8 @@ export interface components {
 			 * @description Of those, the groups kept as proposals
 			 */
 			kept: number;
+			/** @description The latest finished run and the tokens ai_usage recorded for its calls */
+			lastRun?: components['schemas']['CategorizeLastRun'];
 			/**
 			 * Format: int64
 			 * @description Groups no run has judged yet, or that gained an item since: what the next runs judge, one batch each

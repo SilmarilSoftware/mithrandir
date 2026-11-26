@@ -238,6 +238,8 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	aiSettings := &ai.Settings{Sealer: sealer, NewID: opts.NewID, Usage: st, Clock: opts.Clock, Logger: log}
 	categorizer := &categorize.Service{Store: st, Wake: runner.Wake, Model: func(ctx context.Context) (ai.Model, error) {
 		return aiSettings.RoleModel(ctx, ai.ModelRoleCategorize)
+	}, Quote: func(ctx context.Context) (ai.RoleQuote, error) {
+		return aiSettings.RoleQuote(ctx, ai.ModelRoleCategorize)
 	}}
 	runner.Register(categorize.JobType, categorizer.Run)
 	indexer := &index.Service{Store: st, Wake: runner.Wake, Embedder: aiSettings.RoleEmbedModel, AfterIndex: categorizer.AfterIndex}

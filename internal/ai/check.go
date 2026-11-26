@@ -64,11 +64,12 @@ func (s *Settings) openKey(p store.AIProvider) (string, error) {
 // listTimeout bounds one model list request.
 const listTimeout = 30 * time.Second
 
-// ModelInfo is one model a host serves. Caps is set only when the host
-// reports what the model supports, as OpenRouter does.
+// ModelInfo is one model a host serves. Caps and Price are set only when
+// the host reports them, as OpenRouter does.
 type ModelInfo struct {
-	Name string
-	Caps *Capabilities
+	Name  string
+	Caps  *Capabilities
+	Price *Price
 }
 
 // ListModels returns the models p's host serves, sorted by name. A host that
@@ -141,14 +142,19 @@ func (s *Settings) ListModels(ctx context.Context, p store.AIProvider) ([]ModelI
 var ErrHost = errors.New("ai: the provider's host failed")
 
 // decodeIDList reads the {"data": [{"id": ...}]} list OpenAI and Anthropic
-// both serve. OpenRouter adds supported_parameters and context_length to each
-// entry; where they are present they become the model's capabilities.
+// both serve. OpenRouter adds supported_parameters, context_length and
+// pricing to each entry; where they are present they become the model's
+// capabilities and price.
 func decodeIDList(body []byte) ([]ModelInfo, error) {
 	var v struct {
 		Data []struct {
 			ID                  string    `json:"id"`
 			ContextLength       int       `json:"context_length"`
 			SupportedParameters *[]string `json:"supported_parameters"`
+			Pricing             *struct {
+				Prompt     string `json:"prompt"`
+				Completion string `json:"completion"`
+			} `json:"pricing"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(body, &v); err != nil {
@@ -165,6 +171,13 @@ func decodeIDList(body []byte) ([]ModelInfo, error) {
 				Tools:         slices.Contains(*params, "tools"),
 				JSONSchema:    slices.Contains(*params, "structured_outputs"),
 				ContextTokens: max(m.ContextLength, 0),
+			}
+		}
+		if pr := m.Pricing; pr != nil {
+			in, okIn := perMillion(pr.Prompt)
+			out, okOut := perMillion(pr.Completion)
+			if okIn && okOut {
+				info.Price = &Price{Input: in, Output: out}
 			}
 		}
 		models = append(models, info)

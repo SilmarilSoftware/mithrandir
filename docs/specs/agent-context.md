@@ -343,6 +343,17 @@ harder; it can be added later behind the same budget function.
   providers. The first version of the job (#94) runs every call one at a time;
   cloud concurrency is a follow-up.
 - Each call's tokens and latency go to `ai_usage`, as for every other call.
+- Before a run, `GET /api/v1/libraries/{id}/categorize` estimates the next
+  batch: for each group, the prompt as the job builds and fits it plus an
+  expected answer of 80 tokens and 2 per member (at most the budget's
+  reserve). The low end answers every group at once; the high end retries
+  every group once, with the budget's retry room. Thinking tokens a model
+  spends on top are not counted. With the model's price, the range is also
+  given in dollars.
+- After a run, the same endpoint reports the categorize calls `ai_usage`
+  recorded between the run's last start and its end. Jobs run one at a time,
+  so those are its calls; an earlier failed attempt of the same run is not
+  counted.
 - Later runs only judge new or changed groups: groups matching existing
   proposals or outputs are skipped in step 1, and the rest have a remembered
   verdict.
