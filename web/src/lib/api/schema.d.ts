@@ -411,8 +411,8 @@ export interface paths {
 			cookie?: never;
 		};
 		/**
-		 * Live events for the signed-in user, such as job progress
-		 * @description A Server-Sent Events stream. It starts with a ready event; a job event follows each time one of the user's jobs starts, reports progress, is retried or finishes. The stream holds no history, so after reconnecting the client reloads job state from the API.
+		 * Live events for the signed-in user, such as job progress and chat replies
+		 * @description A Server-Sent Events stream. It starts with a ready event; a job event follows each time one of the user's jobs starts, reports progress, is retried or finishes, and chat events carry each step of the user's chat turns as it happens. The stream holds no history, so after reconnecting the client reloads job state and conversations from the API.
 		 */
 		get: operations['streamEvents'];
 		put?: never;
@@ -786,6 +786,29 @@ export interface components {
 			remaining: number;
 			/** @description Why not, when available is false */
 			unavailable?: string;
+		};
+		Chat: {
+			/** @description The conversation the turn belongs to */
+			conversationId: string;
+			/** @description draft: the saved draft's ID */
+			draftId?: string;
+			/** @description failed: why the turn failed */
+			error?: string;
+			/**
+			 * @description What happened
+			 * @enum {string}
+			 */
+			kind: 'token' | 'tool_started' | 'tool_finished' | 'draft' | 'title' | 'finished' | 'failed';
+			/** @description The user message the turn answers */
+			messageId: string;
+			/** @description tool_started, tool_finished: what the call asked for or found, in short */
+			summary?: string;
+			/** @description token: the next piece of the reply */
+			text?: string;
+			/** @description title: the conversation's new title */
+			title?: string;
+			/** @description tool_started, tool_finished: the tool's name */
+			tool?: string;
 		};
 		ChatDraftJSON: {
 			/** Format: date-time */
@@ -3297,6 +3320,18 @@ export interface operations {
 				};
 				content: {
 					'text/event-stream': (
+						| {
+								data: components['schemas']['Chat'];
+								/**
+								 * @description The event name.
+								 * @constant
+								 */
+								event: 'chat';
+								/** @description The event ID. */
+								id?: number | string;
+								/** @description The retry time in milliseconds. */
+								retry?: number;
+						  }
 						| {
 								data: components['schemas']['Job'];
 								/**

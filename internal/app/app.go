@@ -241,7 +241,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		return aiSettings.RoleModel(ctx, ai.ModelRoleCategorize)
 	}}
 	runner.Register(categorize.JobType, categorizer.Run)
-	chats := &chat.Service{Store: st, Wake: runner.Wake, Model: func(ctx context.Context) (ai.Model, error) {
+	chats := &chat.Service{Store: st, Wake: runner.Wake, Events: broker, Model: func(ctx context.Context) (ai.Model, error) {
 		return aiSettings.RoleModel(ctx, ai.ModelRoleChat)
 	}}
 	runner.Register(chat.JobType, chats.Run)

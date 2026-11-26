@@ -19,6 +19,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/catalog"
 	"github.com/SilmarilSoftware/mithrandir/internal/chat"
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
+	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/fakellm"
 	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
@@ -38,6 +39,7 @@ type turnEnv struct {
 	svc    *chat.Service
 	runner *jobs.Runner
 	llm    *fakellm.Fake
+	events *events.Broker
 	conv   store.Conversation
 	// keaton are the item IDs of Buster Keaton's films.
 	keaton []string
@@ -108,7 +110,8 @@ func setupTurnAs(t *testing.T, role store.PlexRole, script fakellm.Script, provi
 	settings := &ai.Settings{Sealer: sealer, NewID: func() string { return "id" }, Usage: st, Clock: func() time.Time { return t0 }}
 
 	e.runner = jobs.New(st, jobs.Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Backoff: func(int) time.Duration { return 0 }})
-	e.svc = &chat.Service{Store: st, Wake: e.runner.Wake, Model: func(ctx context.Context) (ai.Model, error) {
+	e.events = events.NewBroker()
+	e.svc = &chat.Service{Store: st, Wake: e.runner.Wake, Events: e.events, Model: func(ctx context.Context) (ai.Model, error) {
 		return settings.RoleModel(ctx, ai.ModelRoleChat)
 	}}
 	cat := &catalog.Service{Store: st, Sealer: sealer, NewPMS: func(_, token string) (plex.PMS, error) {
@@ -131,7 +134,9 @@ func setupTurnAs(t *testing.T, role store.PlexRole, script fakellm.Script, provi
 	for _, it := range page.Items {
 		e.keaton = append(e.keaton, it.ID)
 	}
-	if e.conv, err = e.tn.CreateConversation(ctx, libs[0].ID, ""); err != nil {
+	// A titled conversation, so turns make no title call; the title tests
+	// start an untitled one.
+	if e.conv, err = e.tn.CreateConversation(ctx, libs[0].ID, "Test chat"); err != nil {
 		t.Fatal(err)
 	}
 	return e

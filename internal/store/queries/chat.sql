@@ -72,3 +72,9 @@ ORDER BY p.created_at, p.id;
 UPDATE chat_conversations SET item_aliases = @item_aliases
 WHERE chat_conversations.id = @id AND chat_conversations.user_id = @user_id
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = chat_conversations.user_id);
+
+-- name: TitleChatConversation :execrows
+-- Only an untitled conversation takes a title.
+UPDATE chat_conversations SET title = @title
+WHERE chat_conversations.id = @id AND chat_conversations.user_id = @user_id AND chat_conversations.title = ''
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = chat_conversations.user_id);
