@@ -367,3 +367,56 @@ func TestModels(t *testing.T) {
 		t.Errorf("models = %+v", out)
 	}
 }
+
+func TestUnorderedScriptAnswersWithTheFirstMatchingStep(t *testing.T) {
+	f, srv := start(t, Script{
+		Models:    []string{"m"},
+		Unordered: true,
+		Steps: []Step{
+			{Expect: Expect{LastUserContains: "comedies"}, Reply: Reply{Text: "comedy one"}},
+			{Expect: Expect{LastUserContains: "noir"}, Reply: Reply{Text: "noir"}},
+			{Expect: Expect{LastUserContains: "comedies"}, Reply: Reply{Text: "comedy two"}},
+		},
+		Fallback: &Reply{Text: "no comment"},
+	})
+	answer := func(user string) string {
+		t.Helper()
+		var c completion
+		postDecode(t, srv.URL+"/v1/chat/completions", chat("m", user, false), &c)
+		if c.Choices[0].Message.Content == nil {
+			t.Fatalf("reply to %q has no text: %+v", user, c)
+		}
+		return *c.Choices[0].Message.Content
+	}
+	// A request no step expects gets the fallback and uses up no step.
+	for _, tt := range []struct{ user, want string }{
+		{"westerns", "no comment"},
+		{"silent comedies", "comedy one"},
+		{"more comedies", "comedy two"},
+		{"comedies again", "no comment"},
+	} {
+		if got := answer(tt.user); got != tt.want {
+			t.Errorf("reply to %q = %q, want %q", tt.user, got, tt.want)
+		}
+	}
+	if err := f.AssertDone(); err == nil || !strings.Contains(err.Error(), "1 of 3 steps unused") {
+		t.Errorf("AssertDone = %v, want one unused step", err)
+	}
+	if got := answer("film noir"); got != "noir" {
+		t.Errorf("reply to the noir request = %q", got)
+	}
+	if err := f.AssertDone(); err != nil {
+		t.Errorf("AssertDone after every step: %v", err)
+	}
+}
+
+func TestUnorderedScriptFailsARequestNoStepMatches(t *testing.T) {
+	f, srv := start(t, Script{Models: []string{"m"}, Unordered: true,
+		Steps: []Step{{Expect: Expect{LastUserContains: "noir"}, Reply: Reply{Text: "ok"}}}})
+	if resp := post(t, srv.URL+"/v1/chat/completions", chat("m", "westerns", false)); resp.status != http.StatusInternalServerError {
+		t.Errorf("status = %d, want 500", resp.status)
+	}
+	if err := f.AssertDone(); err == nil || !strings.Contains(err.Error(), "no unused step matches") {
+		t.Errorf("AssertDone = %v, want a no-match error", err)
+	}
+}

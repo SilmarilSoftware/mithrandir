@@ -190,6 +190,52 @@ describe('ChatWorkspace', () => {
 		expect(screen.queryByText('Hel')).not.toBeInTheDocument();
 	});
 
+	it('shows a draft after the message that made it and keeps it staged after reload', async () => {
+		const withDraft = (proposalId?: string) => ({
+			status: 200,
+			body: {
+				...conv('c1', 'Heists'),
+				messages: [
+					msg('m1', 'user', 'Make a heist collection'),
+					msg('m2', 'assistant', '', [{ id: 't1', name: 'draft_proposal', input: {} }]),
+					msg('m3', 'tool', 'raw result'),
+					msg('m4', 'assistant', 'Drafted it.')
+				],
+				drafts: [
+					{
+						id: 'd1',
+						messageId: 'm2',
+						createdAt: at,
+						draft: { title: 'Heist Night', type: 'genre', target: 'collection', items: ['i1'] },
+						items: [{ id: 'i1', title: 'Rififi', year: 1955 }],
+						proposalId
+					}
+				]
+			}
+		});
+		routes({
+			'GET /api/v1/conversations/c1': [withDraft(), withDraft('p9')],
+			'POST /api/v1/chat-drafts/d1/stage': { status: 201, body: { id: 'p9' } }
+		});
+		const stream = await start();
+		await fireEvent.click(await screen.findByRole('button', { name: 'Heists' }));
+		const card = await screen.findByRole('article', { name: 'Draft: Heist Night' });
+		const before = (a: Node, b: Node) =>
+			Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+		expect(before(screen.getByText('draft_proposal'), card)).toBe(true);
+		expect(before(card, screen.getByText('Drafted it.'))).toBe(true);
+
+		await fireEvent.click(within(card).getByRole('button', { name: 'Stage' }));
+		expect(
+			await within(card).findByRole('link', { name: 'Open in the review queue' })
+		).toHaveAttribute('href', '/proposals/p9');
+
+		stream.send('ready', {});
+		const again = await screen.findByRole('article', { name: 'Draft: Heist Night' });
+		expect(within(again).getByText('Staged')).toBeInTheDocument();
+		expect(within(again).queryByRole('button', { name: 'Stage' })).not.toBeInTheDocument();
+	});
+
 	it('deletes a conversation after confirming', async () => {
 		const seen = routes({ 'DELETE /api/v1/conversations/c1': { status: 204 } });
 		await start();

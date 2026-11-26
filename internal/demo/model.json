@@ -1,6 +1,7 @@
 {
   "models": ["demo-chat", "demo-embed"],
   "embeddingDimensions": 8,
+  "unordered": true,
   "steps": [
     {
       "expect": { "model": "demo-chat", "lastUserContains": "directed by Buster Keaton" },
@@ -13,6 +14,36 @@
       "reply": {
         "text": "{\"keep\": true, \"members\": [1, 2], \"title\": \"Chaplin's Tramp\", \"type\": \"director\", \"reason\": \"Chaplin's two features with the Tramp.\"}"
       }
+    },
+    {
+      "expect": { "model": "demo-chat", "lastUserContains": "silent comedies" },
+      "reply": {
+        "toolCalls": [{ "name": "filter_library", "arguments": { "genre": "Comedy", "yearTo": 1929 } }]
+      }
+    },
+    {
+      "expect": { "model": "demo-chat", "lastUserContains": "silent comedies" },
+      "reply": {
+        "toolCalls": [
+          {
+            "name": "draft_proposal",
+            "arguments": {
+              "title": "Silent Comedies",
+              "type": "genre",
+              "items": [1, 2, 3, 4, 5, 6, 7],
+              "explanation": "Keaton, Chaplin and Lloyd at their silent best."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "expect": { "model": "demo-chat", "lastUserContains": "silent comedies" },
+      "reply": { "text": "I drafted Silent Comedies with the seven comedies from the 1920s. Stage it if it looks right." }
+    },
+    {
+      "expect": { "model": "demo-chat", "lastUserContains": "Write a title" },
+      "reply": { "text": "Silent comedies" }
     }
   ],
   "fallback": {

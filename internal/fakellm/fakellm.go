@@ -24,7 +24,8 @@ type Fake struct {
 	mux    *http.ServeMux
 
 	mu       sync.Mutex
-	next     int
+	next     int    // the next step of an ordered script
+	used     []bool // the steps taken so far
 	errs     []error
 	requests []Request
 }
@@ -50,7 +51,7 @@ func (f *Fake) Requests() []Request {
 
 // New returns a Fake that follows script.
 func New(script Script) *Fake {
-	f := &Fake{script: script, mux: http.NewServeMux()}
+	f := &Fake{script: script, mux: http.NewServeMux(), used: make([]bool, len(script.Steps))}
 	f.mux.HandleFunc("POST /v1/chat/completions", f.chat)
 	f.mux.HandleFunc("POST /v1/embeddings", f.embeddings)
 	f.mux.HandleFunc("GET /v1/models", f.models)
@@ -69,7 +70,13 @@ func (f *Fake) AssertDone() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	errs := slices.Clone(f.errs)
-	if left := len(f.script.Steps) - f.next; left > 0 {
+	left := 0
+	for _, u := range f.used {
+		if !u {
+			left++
+		}
+	}
+	if left > 0 {
 		errs = append(errs, fmt.Errorf("fakellm: %d of %d steps unused", left, len(f.script.Steps)))
 	}
 	return errors.Join(errs...)
@@ -126,10 +133,10 @@ func usage(reply Reply) map[string]int {
 	return map[string]int{"prompt_tokens": in, "completion_tokens": out, "total_tokens": in + out}
 }
 
-// nextStep records req, takes the next script step and checks req against
-// it. When the steps are used up it answers with the script's fallback, if
-// it has one. When the request does not match, it answers with an error and
-// reports false.
+// nextStep records req and takes its step: the next one, or for an
+// unordered script the first unused one it matches. When there is no step
+// to take it answers with the script's fallback, if it has one. When the
+// request does not match, it answers with an error and reports false.
 func (f *Fake) nextStep(w http.ResponseWriter, req chatRequest) (int, Step, bool) {
 	rec := Request{Model: req.Model}
 	for _, m := range req.Messages {
@@ -137,30 +144,64 @@ func (f *Fake) nextStep(w http.ResponseWriter, req chatRequest) (int, Step, bool
 	}
 	f.mu.Lock()
 	f.requests = append(f.requests, rec)
-	n := f.next
-	if n < len(f.script.Steps) {
+	n := len(f.requests) - 1
+	if f.script.Unordered {
+		step, ok := f.matchStep(req)
+		f.mu.Unlock()
+		switch {
+		case ok:
+			return n, step, true
+		case f.script.Fallback != nil:
+			return n, Step{Reply: *f.script.Fallback}, true
+		}
+		f.fail(w, http.StatusInternalServerError, fmt.Errorf("fakellm: no unused step matches chat request %d for model %q, last user message %q",
+			n+1, req.Model, lastUser(req.Messages)))
+		return n, Step{}, false
+	}
+	i := f.next
+	if i < len(f.script.Steps) {
 		f.next++
+		f.used[i] = true
 	}
 	f.mu.Unlock()
-	if n >= len(f.script.Steps) && f.script.Fallback != nil {
+	if i >= len(f.script.Steps) && f.script.Fallback != nil {
 		return n, Step{Reply: *f.script.Fallback}, true
 	}
-	if n >= len(f.script.Steps) {
+	if i >= len(f.script.Steps) {
 		f.fail(w, http.StatusInternalServerError, fmt.Errorf("fakellm: chat request %d for model %q but no step left in the script", n+1, req.Model))
 		return n, Step{}, false
 	}
-	step := f.script.Steps[n]
-	if e := step.Expect.Model; e != "" && e != req.Model {
-		f.fail(w, http.StatusInternalServerError, fmt.Errorf("fakellm: step %d expected model %q, got model %q", n+1, e, req.Model))
+	step := f.script.Steps[i]
+	if err := step.Expect.check(req); err != nil {
+		f.fail(w, http.StatusInternalServerError, fmt.Errorf("fakellm: step %d %w", i+1, err))
 		return n, Step{}, false
 	}
-	if e := step.Expect.LastUserContains; e != "" {
-		if last := lastUser(req.Messages); !strings.Contains(last, e) {
-			f.fail(w, http.StatusInternalServerError, fmt.Errorf("fakellm: step %d expected the last user message to contain %q, got %q", n+1, e, last))
-			return n, Step{}, false
+	return n, step, true
+}
+
+// matchStep takes the first unused step that req matches. The caller holds
+// f.mu.
+func (f *Fake) matchStep(req chatRequest) (Step, bool) {
+	for i, st := range f.script.Steps {
+		if !f.used[i] && st.Expect.check(req) == nil {
+			f.used[i] = true
+			return st, true
 		}
 	}
-	return n, step, true
+	return Step{}, false
+}
+
+// check returns how req differs from what e expects, or nil.
+func (e Expect) check(req chatRequest) error {
+	if e.Model != "" && e.Model != req.Model {
+		return fmt.Errorf("expected model %q, got model %q", e.Model, req.Model)
+	}
+	if e.LastUserContains != "" {
+		if last := lastUser(req.Messages); !strings.Contains(last, e.LastUserContains) {
+			return fmt.Errorf("expected the last user message to contain %q, got %q", e.LastUserContains, last)
+		}
+	}
+	return nil
 }
 
 // lastUser returns the text of the last user message.

@@ -237,3 +237,11 @@ FROM library_items i
 JOIN libraries l ON l.id = i.library_id AND l.user_id = i.user_id
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.id = @id AND i.user_id = @user_id AND i.deleted_at IS NULL AND l.gone_at IS NULL;
+
+-- name: ListLiveItemSummaries :many
+-- The live items of a library among @ids, in no particular order.
+SELECT i.id, i.title, i.year
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NULL
+    AND i.id IN (sqlc.slice('ids'));

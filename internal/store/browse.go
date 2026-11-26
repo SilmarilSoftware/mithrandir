@@ -169,3 +169,27 @@ func (t *Tenant) ItemPosterSource(ctx context.Context, itemID string) (PosterSou
 	}
 	return PosterSource{ItemID: row.ID, LibraryID: row.LibraryID, ConnectionID: row.ConnectionID, Thumb: row.Thumb}, nil
 }
+
+// LiveItems returns the live items of a library among ids, in the order of
+// ids. Unknown, deleted and foreign IDs are left out.
+func (t *Tenant) LiveItems(ctx context.Context, libraryID string, ids []string) ([]ProposalItem, error) {
+	if len(ids) == 0 {
+		return []ProposalItem{}, nil
+	}
+	rows, err := t.s.q.ListLiveItemSummaries(ctx, db.ListLiveItemSummariesParams{LibraryID: libraryID, UserID: t.userID, Ids: ids})
+	if err != nil {
+		return nil, fmt.Errorf("list live items: %w", err)
+	}
+	byID := make(map[string]ProposalItem, len(rows))
+	for _, r := range rows {
+		byID[r.ID] = ProposalItem{ID: r.ID, Title: r.Title, Year: int(r.Year)}
+	}
+	out := make([]ProposalItem, 0, len(rows))
+	for _, id := range ids {
+		if it, ok := byID[id]; ok {
+			out = append(out, it)
+			delete(byID, id)
+		}
+	}
+	return out, nil
+}
