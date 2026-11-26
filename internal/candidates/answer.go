@@ -36,6 +36,9 @@ type Verdict struct {
 // franchise are the types that say the same thing about a group of sequels.
 var franchise = map[proposals.Type]bool{proposals.TypeSeries: true, proposals.TypeUniverse: true}
 
+// sameKind reports whether two types say the same thing about a group.
+func sameKind(a, b proposals.Type) bool { return a == b || (franchise[a] && franchise[b]) }
+
 // ErrInvalidAnswer wraps every reason an answer is refused.
 var ErrInvalidAnswer = errors.New("invalid answer")
 
@@ -72,7 +75,7 @@ func Validate(a Answer, typ proposals.Type, items []Item) (Verdict, error) {
 	if !slices.Contains(proposals.Types, answered) {
 		return Verdict{}, fmt.Errorf("%w: type %q is not one of the listed types", ErrInvalidAnswer, a.Type)
 	}
-	if answered != typ && (!franchise[answered] || !franchise[typ]) {
+	if !sameKind(answered, typ) {
 		reason := fmt.Sprintf("Kept as a %s collection, which is not the %s it was asked about. %s", answered, typ, v.Reason)
 		return Verdict{Reason: strings.TrimSpace(reason)}, nil
 	}

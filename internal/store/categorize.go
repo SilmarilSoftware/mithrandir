@@ -19,22 +19,34 @@ const (
 
 // CategorizeResult is one judged candidate group of an auto-categorization
 // job. Type, Title and ItemIDs are set when the group was kept. Reason is the
-// model's reason, or why the group was skipped. GroupItemIDs are the items
-// the group had when it was judged: they are saved as its verdict and not
-// read back with the result.
+// model's reason, or why the group was skipped. ProposalID is not saved:
+// CategorizeStage.Pick sets it on a result whose items join that proposal
+// instead of becoming a new one.
 type CategorizeResult struct {
 	JobID, GroupKey, LibraryID string
 	Position                   int
 	Outcome                    string
 	Type, Title, Reason        string
 	ItemIDs                    []string
-	GroupItemIDs               []string
+	ProposalID                 string
 }
 
-// ProposalItems is a proposal's type and items.
+// ProposalItems is a proposal with its items.
 type ProposalItems struct {
-	ID, Type string
-	ItemIDs  []string
+	ID, Type, Title, State, Target string
+	ItemIDs                        []string
+}
+
+// CategorizeStage is what a run decides when it stages.
+type CategorizeStage struct {
+	// Groups maps the key of each group the run found to the group's items.
+	// A judged group that is in it is remembered with them, so later runs
+	// skip it until it gains an item.
+	Groups map[string][]string
+	// Pick sees the kept results, in judging order, and returns the ones to
+	// stage, in the order to stage them. It may change their items, and set
+	// ProposalID to add them to a proposal in review.
+	Pick func([]CategorizeResult) []CategorizeResult
 }
 
 // AdoptCategorizeResults moves the library's results from earlier jobs to
@@ -47,39 +59,22 @@ func (t *Tenant) AdoptCategorizeResults(ctx context.Context, libraryID, jobID st
 	return nil
 }
 
-// SaveCategorizeResult records one judged group, and remembers its verdict
-// with the items the group had. A group the job already saved keeps its
-// first result. A foreign library is ErrNotFound.
+// SaveCategorizeResult records one judged group. A group the job already
+// saved keeps its first result. A foreign library is ErrNotFound.
 func (t *Tenant) SaveCategorizeResult(ctx context.Context, r CategorizeResult) error {
 	items, err := json.Marshal(nonNilIDs(r.ItemIDs))
 	if err != nil {
 		return fmt.Errorf("encode categorize result items: %w", err)
 	}
-	group, err := json.Marshal(nonNilIDs(r.GroupItemIDs))
-	if err != nil {
-		return fmt.Errorf("encode categorize verdict items: %w", err)
-	}
-	now := t.s.nowMillis()
-	saved := false
-	err = t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
-		n, err := q.SaveCategorizeResult(ctx, db.SaveCategorizeResultParams{
-			JobID: r.JobID, GroupKey: r.GroupKey, Position: int64(r.Position), Outcome: r.Outcome,
-			Type: r.Type, Title: r.Title, Reason: r.Reason, ItemIds: string(items), Now: now,
-			LibraryID: r.LibraryID, UserID: t.userID,
-		})
-		if err != nil || n == 0 {
-			return err
-		}
-		saved = true
-		return q.SaveCategorizeVerdict(ctx, db.SaveCategorizeVerdictParams{
-			GroupKey: r.GroupKey, Outcome: r.Outcome, ItemIds: string(group), Now: now,
-			LibraryID: r.LibraryID, UserID: t.userID,
-		})
+	n, err := t.s.q.SaveCategorizeResult(ctx, db.SaveCategorizeResultParams{
+		JobID: r.JobID, GroupKey: r.GroupKey, Position: int64(r.Position), Outcome: r.Outcome,
+		Type: r.Type, Title: r.Title, Reason: r.Reason, ItemIds: string(items), Now: t.s.nowMillis(),
+		LibraryID: r.LibraryID, UserID: t.userID,
 	})
 	if err != nil {
 		return fmt.Errorf("save categorize result: %w", err)
 	}
-	if !saved {
+	if n == 0 {
 		// Either the group was saved already or the library is not theirs.
 		if _, err := t.Library(ctx, r.LibraryID); err != nil {
 			return err
@@ -149,13 +144,13 @@ func (t *Tenant) CategorizeProgress(ctx context.Context, libraryID string) (judg
 	return row.Judged, row.Kept, nil
 }
 
-// StageCategorizeRun turns the job's kept results into one auto proposal run
-// of collection proposals and deletes the library's results, all in one
-// transaction. check sees the kept results first, in judging order, and
-// returns the ones to stage, in the order to stage them. It may change their
-// items. With nothing staged it creates no run and returns a zero
-// ProposalRun.
-func (t *Tenant) StageCategorizeRun(ctx context.Context, libraryID, jobID string, check func([]CategorizeResult) []CategorizeResult) (ProposalRun, int, error) {
+// StageCategorizeRun ends a run, in one transaction: it remembers the verdict
+// of each judged group the run still finds, turns the kept results st.Pick
+// returns into one auto proposal run of collection proposals, or adds their
+// items to a proposal in review, and deletes the library's results. A
+// proposal that left review takes nothing. With nothing staged it creates no
+// run and returns a zero ProposalRun. staged counts new proposals.
+func (t *Tenant) StageCategorizeRun(ctx context.Context, libraryID, jobID string, st CategorizeStage) (ProposalRun, int, error) {
 	var runID string
 	staged := 0
 	err := t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
@@ -163,11 +158,31 @@ func (t *Tenant) StageCategorizeRun(ctx context.Context, libraryID, jobID string
 		if err != nil {
 			return err
 		}
-		results = slices.DeleteFunc(results, func(r CategorizeResult) bool {
-			return r.Outcome != CategorizeKept || r.LibraryID != libraryID
-		})
+		results = slices.DeleteFunc(results, func(r CategorizeResult) bool { return r.LibraryID != libraryID })
 		now := t.s.nowMillis()
-		for _, r := range check(results) {
+		for _, r := range results {
+			items, found := st.Groups[r.GroupKey]
+			if !found {
+				continue
+			}
+			group, err := json.Marshal(nonNilIDs(items))
+			if err != nil {
+				return fmt.Errorf("encode categorize verdict items: %w", err)
+			}
+			if err := q.SaveCategorizeVerdict(ctx, db.SaveCategorizeVerdictParams{
+				GroupKey: r.GroupKey, Outcome: r.Outcome, ItemIds: string(group), Now: now, LibraryID: libraryID, UserID: t.userID,
+			}); err != nil {
+				return fmt.Errorf("save categorize verdict: %w", err)
+			}
+		}
+		results = slices.DeleteFunc(results, func(r CategorizeResult) bool { return r.Outcome != CategorizeKept })
+		for _, r := range st.Pick(results) {
+			if r.ProposalID != "" {
+				if err := t.addToStagedProposal(ctx, q, libraryID, r.ProposalID, r.ItemIDs, now); err != nil {
+					return err
+				}
+				continue
+			}
 			if runID == "" {
 				runID = t.s.newID()
 				n, err := q.CreateProposalRun(ctx, db.CreateProposalRunParams{
@@ -202,6 +217,38 @@ func (t *Tenant) StageCategorizeRun(ctx context.Context, libraryID, jobID string
 	return run, staged, err
 }
 
+// addToStagedProposal puts the items a collection proposal of the library
+// lacks at its end, if the proposal is still in review. Otherwise it does
+// nothing.
+func (t *Tenant) addToStagedProposal(ctx context.Context, q *db.Queries, libraryID, proposalID string, itemIDs []string, now int64) error {
+	n, err := q.TouchStagedCollectionProposal(ctx, db.TouchStagedCollectionProposalParams{
+		Now: now, ID: proposalID, UserID: t.userID, LibraryID: libraryID,
+	})
+	if err != nil {
+		return fmt.Errorf("add to proposal: %w", err)
+	}
+	if n == 0 {
+		return nil
+	}
+	have, err := q.ListItemIDsOfProposal(ctx, db.ListItemIDsOfProposalParams{ProposalID: proposalID, UserID: t.userID})
+	if err != nil {
+		return fmt.Errorf("list proposal items: %w", err)
+	}
+	for _, itemID := range itemIDs {
+		if slices.Contains(have, itemID) {
+			continue
+		}
+		n, err := q.InsertProposalItem(ctx, db.InsertProposalItemParams{
+			Position: int64(len(have)), ProposalID: proposalID, UserID: t.userID, ItemID: itemID,
+		})
+		if err := rowsOrNotFound("add proposal item", n, err); err != nil {
+			return err
+		}
+		have = append(have, itemID)
+	}
+	return nil
+}
+
 // LibraryProposalItems lists every proposal of a library, in any state,
 // with its type and items.
 func (t *Tenant) LibraryProposalItems(ctx context.Context, libraryID string) ([]ProposalItems, error) {
@@ -212,7 +259,7 @@ func (t *Tenant) LibraryProposalItems(ctx context.Context, libraryID string) ([]
 	var out []ProposalItems
 	for _, r := range rows {
 		if len(out) == 0 || out[len(out)-1].ID != r.ID {
-			out = append(out, ProposalItems{ID: r.ID, Type: r.Type})
+			out = append(out, ProposalItems{ID: r.ID, Type: r.Type, Title: r.Title, State: r.State, Target: r.Target})
 		}
 		last := &out[len(out)-1]
 		last.ItemIDs = append(last.ItemIDs, r.ItemID)

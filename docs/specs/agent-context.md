@@ -221,8 +221,24 @@ consolidated by a plain function, from the strongest down:
   result, is dropped by the rules of step 1: a director's group cut down to
   two films of a series.
 
-This only looks at one run. Adding films to a proposal from an earlier run
-arrives with batches.
+**Proposals in review take new films.** A later run is checked against what
+earlier runs staged, so a collection the user is still reviewing grows
+instead of being proposed a second time:
+
+- A kept result belongs to a staged collection proposal of its kind when the
+  two are named for the same thing, or share at least 80% of either's items.
+  The items the proposal lacks are added to it, at the end, in the same
+  transaction that stages the run. Nothing new is staged for that result.
+- An item the result's group already had when it was last judged is not
+  added. The model left it out then, or the user has removed it since.
+- For this to happen the group has to be judged, so in step 1 a staged
+  proposal of a group's kind does not cover the group while the group has an
+  item the proposal lacks. The remembered verdict (below) keeps such a group
+  from being judged on every run: it is judged again only when it gains an
+  item.
+- A proposal that was approved, applied or rejected takes nothing. Adding to
+  a collection that is in Plex is a write to Plex and needs its own
+  approval, a later feature.
 
 A transport failure that survives the provider's retries fails the job with a
 readable error and stages nothing; its saved rows stay, so running it again
@@ -237,15 +253,16 @@ review queue at once and is a long run on a local model.
 - **A run judges one batch.** Of the groups that need a verdict, a run judges
   the 25 strongest. Running again judges the next 25. The library page says
   how many groups are left and offers the next batch.
-- **Verdicts are remembered.** When a group is judged, its key, the outcome
-  and the items it had are saved in `categorize_verdicts`, and stay after the
-  run stages. A group needs a verdict when it has none, or when it has an
+- **Verdicts are remembered.** When a run stages, the key, the outcome and
+  the items of each group it judged are saved in `categorize_verdicts`. A group needs a verdict when it has none, or when it has an
   item that was not in it when it was judged. So a dropped or skipped group
   is not paid for again on every sync, and a series that gains a film gets
   another look.
 - **A sync does not pile up proposals.** The run a sync queues is left out
   for a library that has proposals from auto-categorization waiting for
-  review. The next batch is the user's to ask for.
+  review. The next batch is the user's to ask for. A film that arrives for a
+  proposal in review is therefore added by the next run the user starts, not
+  by the sync.
 
 A verdict is the opinion of the model that gave it. After a change of
 categorize model the remembered verdicts still stand; an action to judge a

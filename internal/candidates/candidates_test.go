@@ -261,6 +261,12 @@ func TestDiscoverSkipsWhatTheLibraryHas(t *testing.T) {
 			Existing: []Existing{{Items: ids(maker[:4]...)}}}, nil},
 		{"a proposal with under 80% of the films", Library{Items: maker,
 			Existing: []Existing{{Items: ids(maker[:3]...)}}}, []string{"director:dee"}},
+		{"a proposal in review of the same type that lacks a film", Library{Items: maker,
+			Existing: []Existing{{Type: proposals.TypeDirector, Open: true, Items: ids(maker[:4]...)}}}, []string{"director:dee"}},
+		{"a proposal in review of the same type with every film", Library{Items: maker,
+			Existing: []Existing{{Type: proposals.TypeDirector, Open: true, Items: ids(maker...)}}}, nil},
+		{"a proposal in review of another type that lacks a film", Library{Items: maker,
+			Existing: []Existing{{Type: proposals.TypeStudio, Open: true, Items: ids(maker[:4]...)}}}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

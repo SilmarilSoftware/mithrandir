@@ -17,10 +17,13 @@ type Kept struct {
 }
 
 // Staged is a kept result to stage: its index in the input, and its items,
-// which include those of results merged into it.
+// which include those of results merged into it. When Into is set, the
+// result is not a new proposal: Items are the ones to add to that proposal,
+// which is still in review.
 type Staged struct {
 	Index int
 	Items []string
+	Into  string
 }
 
 // Consolidate picks the kept results to stage, so that a run proposes each
@@ -32,9 +35,12 @@ type Staged struct {
 //  1. A result whose title names the same thing as a stronger one (see
 //     nameKey) is not staged. If the two have the same type, its items join
 //     the stronger result.
-//  2. A result whose title names a Plex collection is dropped: applying it
+//  2. A result that belongs to a proposal still in review (see
+//     coverage.open) adds the items that proposal lacks to it, and is not
+//     staged when it has none.
+//  3. A result whose title names a Plex collection is dropped: applying it
 //     would make a second collection with that name.
-//  3. A result the library now covers, or that now sits within a stronger
+//  4. A result the library now covers, or that now sits within a stronger
 //     result, is dropped, by the rules Discover uses.
 //
 // The results come back in input order. The same input always gives the
@@ -72,14 +78,28 @@ func Consolidate(kept []Kept, lib Library) []Staged {
 		collections[nameKey(c.Title)] = true
 	}
 	var out []Staged
+	var stronger []Kept // what is staged or added to so far, with all its items
+	added := map[string][]string{}
 	for _, s := range merged {
 		k := kept[s.Index]
-		name := nameKey(k.Title)
-		inside := slices.ContainsFunc(out, func(o Staged) bool { return within(s.Items, kept[o.Index].Type, o.Items) })
-		if (name != "" && collections[name]) || cov.covers(k.Type, s.Items) || inside {
+		if slices.ContainsFunc(stronger, func(o Kept) bool { return within(s.Items, o.Type, o.Items) }) {
+			continue
+		}
+		if e, ok := cov.open(k.Type, k.Title, s.Items); ok {
+			have := append(slices.Clone(e.Items), added[e.ID]...)
+			fresh := slices.DeleteFunc(slices.Clone(s.Items), func(id string) bool { return slices.Contains(have, id) })
+			if len(fresh) > 0 {
+				added[e.ID] = append(added[e.ID], fresh...)
+				out = append(out, Staged{Index: s.Index, Items: fresh, Into: e.ID})
+			}
+			stronger = append(stronger, Kept{Type: k.Type, Items: append(have, fresh...)})
+			continue
+		}
+		if name := nameKey(k.Title); (name != "" && collections[name]) || cov.covers(k.Type, s.Items) {
 			continue
 		}
 		out = append(out, s)
+		stronger = append(stronger, Kept{Type: k.Type, Items: s.Items})
 	}
 	slices.SortFunc(out, func(a, b Staged) int { return cmp.Compare(a.Index, b.Index) })
 	return out

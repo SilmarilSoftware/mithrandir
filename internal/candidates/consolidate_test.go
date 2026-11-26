@@ -29,17 +29,17 @@ func TestConsolidate(t *testing.T) {
 		{"results that differ all stay, in the order given", []Kept{
 			studio("Tidewater Films", "Low Tide", "Night Ferry", "Salt Road"),
 			series("Harbor Watch", harbor...),
-		}, []Staged{{0, []string{"Low Tide", "Night Ferry", "Salt Road"}}, {1, harbor}}},
+		}, []Staged{{Index: 0, Items: []string{"Low Tide", "Night Ferry", "Salt Road"}}, {Index: 1, Items: harbor}}},
 
 		{"the same name and type is one collection with the items of both", []Kept{
 			series("The Harbor Watch Films", "Harbor Watch III"),
 			series("Harbor Watch Collection", "Harbor Watch", "Harbor Watch 2"),
-		}, []Staged{{1, []string{"Harbor Watch", "Harbor Watch 2", "Harbor Watch III"}}}},
+		}, []Staged{{Index: 1, Items: []string{"Harbor Watch", "Harbor Watch 2", "Harbor Watch III"}}}},
 
 		{"the same name with another type is dropped, not merged", []Kept{
 			studio("Harbor Watch Movies", "Night Ferry", "Salt Road", "Crossing", "Low Tide"),
 			series("Harbor Watch", harbor...),
-		}, []Staged{{1, harbor}}},
+		}, []Staged{{Index: 1, Items: harbor}}},
 
 		{"a result named for a Plex collection is dropped", []Kept{
 			director("The Moon Lantern Collection", "Crossing", "Night Ferry", "Salt Road"),
@@ -48,29 +48,89 @@ func TestConsolidate(t *testing.T) {
 		{"a result trimmed into a series is dropped, whatever the order", []Kept{
 			director("Ada Fixture", "Harbor Watch", "Harbor Watch 2"),
 			series("Harbor Watch", harbor...),
-		}, []Staged{{1, harbor}}},
+		}, []Staged{{Index: 1, Items: harbor}}},
 
 		{"a result that holds a series and more stays", []Kept{
 			series("Harbor Watch", "Harbor Watch", "Harbor Watch 2"),
 			director("Ada Fixture", "Harbor Watch", "Harbor Watch 2", "Night Ferry", "Salt Road"),
-		}, []Staged{{0, []string{"Harbor Watch", "Harbor Watch 2"}}, {1, []string{"Harbor Watch", "Harbor Watch 2", "Night Ferry", "Salt Road"}}}},
+		}, []Staged{{Index: 0, Items: []string{"Harbor Watch", "Harbor Watch 2"}}, {Index: 1, Items: []string{"Harbor Watch", "Harbor Watch 2", "Night Ferry", "Salt Road"}}}},
 
 		{"a director inside a studio is a different way to browse", []Kept{
 			studio("Tidewater Films", "Low Tide", "Night Ferry", "Salt Road", "Harbor Watch"),
 			director("Eli Double", "Night Ferry", "Salt Road", "Harbor Watch"),
-		}, []Staged{{0, []string{"Low Tide", "Night Ferry", "Salt Road", "Harbor Watch"}}, {1, []string{"Night Ferry", "Salt Road", "Harbor Watch"}}}},
+		}, []Staged{{Index: 0, Items: []string{"Low Tide", "Night Ferry", "Salt Road", "Harbor Watch"}}, {Index: 1, Items: []string{"Night Ferry", "Salt Road", "Harbor Watch"}}}},
 
 		{"a result trimmed down to what the library has is dropped", []Kept{
 			director("Cora Mock", "Moon Lantern", "Moon Lantern 2", "Moon Lantern 3"),
 			series("Lanterns", "Moon Lantern", "Moon Lantern 2"),
 			director("Dev Sample", "Crossing", "Low Tide"),
 			director("Dev Sample and friends", "Crossing", "Low Tide", "Moon Lantern", "Salt Road"),
-		}, []Staged{{3, []string{"Crossing", "Low Tide", "Moon Lantern", "Salt Road"}}}},
+		}, []Staged{{Index: 3, Items: []string{"Crossing", "Low Tide", "Moon Lantern", "Salt Road"}}}},
 
 		{"titles that name nothing are not the same name", []Kept{
 			series("The Collection", harbor...),
 			series("Movies", "Night Ferry", "Salt Road"),
-		}, []Staged{{0, harbor}, {1, []string{"Night Ferry", "Salt Road"}}}},
+		}, []Staged{{Index: 0, Items: harbor}, {Index: 1, Items: []string{"Night Ferry", "Salt Road"}}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := Consolidate(tt.kept, lib); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("Consolidate = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestConsolidateAddsToProposalsInReview(t *testing.T) {
+	lib := Library{
+		Items: []Item{
+			film("Harbor Watch", 1988), film("Harbor Watch 2", 1990), film("Harbor Watch III", 1993), film("Harbor Watch 4", 1999),
+			film("Crossing", 1996), film("Low Tide", 2005), film("Night Ferry", 2016), film("Salt Road", 2018),
+		},
+		Existing: []Existing{
+			{ID: "harbor", Type: proposals.TypeSeries, Title: "Harbor Watch", Open: true, Items: []string{"Harbor Watch", "Harbor Watch 2"}},
+			{ID: "dev", Type: proposals.TypeDirector, Title: "Dev Sample Films", Open: true, Items: []string{"Crossing", "Low Tide"}},
+			{ID: "rejected", Type: proposals.TypeStudio, Title: "Tidewater Films", Items: []string{"Low Tide", "Night Ferry"}},
+		},
+	}
+	tests := []struct {
+		name string
+		kept []Kept
+		want []Staged
+	}{
+		{"a result that grew from a proposal in review adds its new films to it", []Kept{
+			{proposals.TypeSeries, "The Harbor Watch Saga", []string{"Harbor Watch", "Harbor Watch 2", "Harbor Watch III"}},
+		}, []Staged{{Index: 0, Items: []string{"Harbor Watch III"}, Into: "harbor"}}},
+
+		{"a result named like a proposal in review adds its films to it", []Kept{
+			{proposals.TypeDirector, "Films of Dev Sample", []string{"Night Ferry", "Salt Road", "Harbor Watch 4"}},
+		}, []Staged{{Index: 0, Items: []string{"Night Ferry", "Salt Road", "Harbor Watch 4"}, Into: "dev"}}},
+
+		{"universe and series are the same kind", []Kept{
+			{proposals.TypeUniverse, "Harbor", []string{"Harbor Watch", "Harbor Watch 2", "Harbor Watch 4"}},
+		}, []Staged{{Index: 0, Items: []string{"Harbor Watch 4"}, Into: "harbor"}}},
+
+		{"two results for one proposal add each film once", []Kept{
+			{proposals.TypeSeries, "Harbor Watch", []string{"Harbor Watch III", "Harbor Watch 4"}},
+			{proposals.TypeSeries, "Harbor", []string{"Harbor Watch", "Harbor Watch 2", "Harbor Watch III"}},
+		}, []Staged{{Index: 0, Items: []string{"Harbor Watch 4"}, Into: "harbor"}, {Index: 1, Items: []string{"Harbor Watch III"}, Into: "harbor"}}},
+
+		{"a result with nothing new for its proposal is not staged", []Kept{
+			{proposals.TypeSeries, "Harbor Watch", []string{"Harbor Watch 2", "Harbor Watch"}},
+		}, nil},
+
+		{"a proposal of another type takes no films", []Kept{
+			{proposals.TypeDirector, "Ada Fixture", []string{"Harbor Watch", "Harbor Watch 2", "Night Ferry", "Salt Road"}},
+		}, []Staged{{Index: 0, Items: []string{"Harbor Watch", "Harbor Watch 2", "Night Ferry", "Salt Road"}}}},
+
+		{"a proposal that is no longer in review takes no films", []Kept{
+			{proposals.TypeStudio, "Tidewater Films", []string{"Low Tide", "Night Ferry", "Salt Road", "Crossing"}},
+		}, []Staged{{Index: 0, Items: []string{"Low Tide", "Night Ferry", "Salt Road", "Crossing"}}}},
+
+		{"a result inside what was just added to is dropped", []Kept{
+			{proposals.TypeSeries, "Harbor Watch", []string{"Harbor Watch", "Harbor Watch 2", "Harbor Watch III", "Harbor Watch 4"}},
+			{proposals.TypeDirector, "Ben Stub", []string{"Harbor Watch III", "Harbor Watch 4"}},
+		}, []Staged{{Index: 0, Items: []string{"Harbor Watch III", "Harbor Watch 4"}, Into: "harbor"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

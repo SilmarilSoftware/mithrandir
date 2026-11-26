@@ -108,7 +108,9 @@ func (s *Service) Status(ctx context.Context, tn *store.Tenant, libraryID string
 	if err != nil {
 		return st, err
 	}
-	st.JudgedBefore, st.Remaining = len(verdicts), len(candidates.Unjudged(candidates.Discover(in), verdicts))
+	// A stopped run's groups are judged but not remembered until it stages.
+	left := len(candidates.Unjudged(candidates.Discover(in), verdicts)) - int(st.Judged)
+	st.JudgedBefore, st.Remaining = len(verdicts), max(0, left)
 	return st, nil
 }
 
@@ -256,7 +258,7 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 		if err != nil {
 			return err
 		}
-		res.JobID, res.LibraryID, res.Position, res.GroupItemIDs = j.ID, libraryID, i, g.Items
+		res.JobID, res.LibraryID, res.Position = j.ID, libraryID, i
 		if err := tn.SaveCategorizeResult(ctx, res); err != nil {
 			return err
 		}
@@ -265,34 +267,36 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 			return err
 		}
 	}
-	_, _, err = tn.StageCategorizeRun(ctx, libraryID, j.ID, stageable(groups, in))
+	_, _, err = tn.StageCategorizeRun(ctx, libraryID, j.ID, stage(groups, in, verdicts))
 	return err
 }
 
-// stageable picks the kept results to stage. Each is first checked against
-// the groups found in this run, because a result saved by an earlier, failed
-// run may be stale: its group may now match a proposal, or a sync may have
-// removed some of its items. Only a result whose group is still a candidate
-// goes on, with the items still in that group, and only if at least MinItems
-// remain. Then candidates.Consolidate makes each collection one proposal.
-func stageable(groups []candidates.Group, lib candidates.Library) func([]store.CategorizeResult) []store.CategorizeResult {
-	members := make(map[string]map[string]bool, len(groups))
+// stage is how a run ends. Every group the run found is remembered if it
+// was judged. Of the kept results, each is first checked against those
+// groups, because a result saved by an earlier, failed run may be stale: its
+// group may now match a proposal, or a sync may have removed some of its
+// items. Only a result whose group is still a candidate goes on, with the
+// items still in that group, and only if at least MinItems remain. Then
+// candidates.Consolidate makes each collection one proposal.
+//
+// A result that belongs to a proposal in review adds its items to it. judged
+// is what earlier runs remember: an item the result's group already had when
+// it was last judged is not added, because the model left it out then or the
+// user has removed it since.
+func stage(groups []candidates.Group, lib candidates.Library, judged map[string][]string) store.CategorizeStage {
+	found := make(map[string][]string, len(groups))
 	for _, g := range groups {
-		in := make(map[string]bool, len(g.Items))
-		for _, id := range g.Items {
-			in[id] = true
-		}
-		members[g.Key] = in
+		found[g.Key] = g.Items
 	}
-	return func(results []store.CategorizeResult) []store.CategorizeResult {
+	pick := func(results []store.CategorizeResult) []store.CategorizeResult {
 		var current []store.CategorizeResult
 		var kept []candidates.Kept
 		for _, r := range results {
-			in, ok := members[r.GroupKey]
+			in, ok := found[r.GroupKey]
 			if !ok {
 				continue
 			}
-			r.ItemIDs = slices.DeleteFunc(slices.Clone(r.ItemIDs), func(id string) bool { return !in[id] })
+			r.ItemIDs = slices.DeleteFunc(slices.Clone(r.ItemIDs), func(id string) bool { return !slices.Contains(in, id) })
 			if len(r.ItemIDs) < candidates.MinItems {
 				continue
 			}
@@ -302,11 +306,19 @@ func stageable(groups []candidates.Group, lib candidates.Library) func([]store.C
 		var out []store.CategorizeResult
 		for _, s := range candidates.Consolidate(kept, lib) {
 			r := current[s.Index]
-			r.ItemIDs = s.Items
+			r.ItemIDs, r.ProposalID = s.Items, s.Into
+			if s.Into != "" {
+				seen := judged[r.GroupKey]
+				r.ItemIDs = slices.DeleteFunc(slices.Clone(s.Items), func(id string) bool { return slices.Contains(seen, id) })
+				if len(r.ItemIDs) == 0 {
+					continue
+				}
+			}
 			out = append(out, r)
 		}
 		return out
 	}
+	return store.CategorizeStage{Groups: found, Pick: pick}
 }
 
 func (s *Service) model(ctx context.Context) (ai.Model, error) {
@@ -323,8 +335,9 @@ func (s *Service) model(ctx context.Context) (ai.Model, error) {
 }
 
 // libraryInput reads what the candidate engine needs: the library's live
-// items, its Plex collections other than Mithrandir's own outputs, and the
-// items every proposal of the library already covers.
+// items, its Plex collections other than Mithrandir's own outputs, and every
+// proposal of the library with its items. A collection proposal that is
+// still staged is open: it can take more items.
 func libraryInput(ctx context.Context, tn *store.Tenant, libraryID string) (candidates.Library, error) {
 	var in candidates.Library
 	items, err := tn.LibraryItems(ctx, libraryID)
@@ -373,7 +386,10 @@ func libraryInput(ctx context.Context, tn *store.Tenant, libraryID string) (cand
 		return in, err
 	}
 	for _, p := range existing {
-		in.Existing = append(in.Existing, candidates.Existing{Items: p.ItemIDs})
+		in.Existing = append(in.Existing, candidates.Existing{
+			ID: p.ID, Type: proposals.Type(p.Type), Title: p.Title, Items: p.ItemIDs,
+			Open: p.State == string(proposals.Staged) && p.Target == string(proposals.TargetCollection),
+		})
 	}
 	return in, nil
 }
