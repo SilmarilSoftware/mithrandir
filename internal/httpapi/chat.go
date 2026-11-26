@@ -217,6 +217,8 @@ func registerChat(api huma.API, d Deps) {
 		}
 		return nil, nil
 	})
+
+	registerChatStage(api, d)
 }
 
 // conversationAccess returns one of the user's conversations if their
