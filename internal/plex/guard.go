@@ -7,13 +7,22 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 )
 
-// ErrBlockedAddress means the guard refused to dial a private, loopback or
-// otherwise internal address for a host that is not a *.plex.direct name.
+// ErrBlockedAddress means the guard refused to dial an address: a link-local
+// or cloud metadata address for any host, or a private, loopback or otherwise
+// internal address for a host that is not a *.plex.direct name.
 var ErrBlockedAddress = errors.New("plex: address not allowed")
+
+// metadataAddrs are cloud instance metadata endpoints outside the link-local
+// ranges, which are blocked anyway. See docs/adr/0013-plex-direct-trust.md.
+var metadataAddrs = []netip.Addr{
+	netip.MustParseAddr("fd00:ec2::254"),   // AWS IMDS over IPv6
+	netip.MustParseAddr("100.100.100.200"), // Alibaba Cloud
+}
 
 // Resolver looks up a host's addresses. *net.Resolver satisfies it.
 type Resolver interface {
@@ -22,8 +31,10 @@ type Resolver interface {
 
 // Guard is the SSRF guard for Plex-advertised server URIs. It dials only
 // public addresses, except for *.plex.direct names, which is how Plex issues
-// certificates for LAN servers. It dials the address it checked, so a second
-// DNS answer cannot swap in an internal one.
+// certificates for LAN servers: those may also reach private and loopback
+// addresses. Link-local and cloud metadata addresses are blocked for every
+// name. It dials the address it checked, so a second DNS answer cannot swap in
+// an internal one.
 type Guard struct {
 	// AllowLoopback lets loopback addresses through. Only tests set it, to
 	// reach fakeplex on 127.0.0.1.
@@ -58,11 +69,9 @@ func (g *Guard) DialContext(ctx context.Context, network, addr string) (net.Conn
 	if len(addrs) == 0 {
 		return nil, fmt.Errorf("plex dial %s: no addresses", host)
 	}
-	if !plexDirect {
-		for _, ip := range addrs {
-			if !g.allowed(ip) {
-				return nil, fmt.Errorf("plex dial %s: %w", host, ErrBlockedAddress)
-			}
+	for _, ip := range addrs {
+		if neverAllowed(ip) || (!plexDirect && !g.allowed(ip)) {
+			return nil, fmt.Errorf("plex dial %s: %w", host, ErrBlockedAddress)
 		}
 	}
 	dial := g.Dial
@@ -70,6 +79,15 @@ func (g *Guard) DialContext(ctx context.Context, network, addr string) (net.Conn
 		dial = (&net.Dialer{Timeout: 10 * time.Second}).DialContext
 	}
 	return dial(ctx, network, net.JoinHostPort(addrs[0].Unmap().String(), port))
+}
+
+// neverAllowed reports addresses blocked even for *.plex.direct names:
+// link-local ranges, where cloud metadata services usually live, and the
+// metadata addresses outside them.
+func neverAllowed(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	return ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
+		slices.Contains(metadataAddrs, ip)
 }
 
 func (g *Guard) allowed(ip netip.Addr) bool {
