@@ -207,3 +207,32 @@ func TestAdminLastAdmin(t *testing.T) {
 		t.Errorf("last admin = %s, want active", got)
 	}
 }
+
+func TestAdminCannotChangeThemselves(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnv(t, testOrigin)
+	first := e.signIn(t, "plex-first", store.RoleAdmin)
+	second := e.signIn(t, "plex-second", store.RoleAdmin)
+
+	// Another active admin exists, so this is not the last-admin rule: an
+	// admin may never disable or remove their own account.
+	for _, r := range []struct{ method, path string }{
+		{"POST", "/api/v1/admin/users/" + first.Session.UserID + "/disable"},
+		{"DELETE", "/api/v1/admin/users/" + first.Session.UserID},
+	} {
+		got, body := e.as(t, first, r.method, r.path)
+		if got != http.StatusConflict {
+			t.Errorf("%s self = %d %v, want 409", r.method, got, body)
+		}
+		if detail, _ := body["detail"].(string); !strings.Contains(detail, "yourself") {
+			t.Errorf("%s self detail = %q, want it to say yourself", r.method, detail)
+		}
+	}
+	if got := e.userStatus(t, second, first.Session.UserID); got != "active" {
+		t.Errorf("admin after changing themselves = %s, want active", got)
+	}
+	// The other admin can still disable them.
+	if got, body := e.as(t, second, "POST", "/api/v1/admin/users/"+first.Session.UserID+"/disable"); got != http.StatusNoContent {
+		t.Errorf("other admin disables first = %d %v, want 204", got, body)
+	}
+}

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import ProviderForm from '../models/ProviderForm.svelte';
-	import RolePicker from '../models/RolePicker.svelte';
+	import JobCard from '../models/JobCard.svelte';
 	import { suggestedEmbedModel, typeLabel, type ModelSettings } from '../models/settings.svelte';
 	import Badge from '../ui/Badge.svelte';
 	import Button from '../ui/Button.svelte';
@@ -45,12 +45,13 @@
 	<div class="flex flex-col gap-3">
 		<h4 class="text-sm font-medium">2. Pick a model for each job</h4>
 		<p class="text-sm text-muted-fg">
-			Chat talks with you, Categorize builds collection ideas in bulk, and Embed indexes your
-			library for search. Embed needs an embedding model; we suggest {suggestedEmbedModel} on Ollama.
+			The search index needs an embedding model; we suggest {suggestedEmbedModel} on Ollama.
 		</p>
-		{#each settings.roles as role (role.role)}
-			<RolePicker {settings} {role} />
-		{/each}
+		<div class="grid gap-3 lg:grid-cols-3">
+			{#each settings.roles as role (role.role)}
+				<JobCard {settings} {role} />
+			{/each}
+		</div>
 	</div>
 {/if}
 

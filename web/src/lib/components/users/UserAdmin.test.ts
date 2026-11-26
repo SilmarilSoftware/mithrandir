@@ -141,19 +141,29 @@ describe('UserAdmin', () => {
 		await expect.poll(() => screen.queryByRole('listitem', { name: 'sam' })).toBeNull();
 	});
 
-	it('says why the last admin cannot be disabled', async () => {
+	it('offers no way to disable or remove yourself', () => {
+		render(UserAdmin, { users, invitations });
+
+		expect(row('mike').getByText('You')).toBeInTheDocument();
+		expect(row('mike').queryByRole('button', { name: 'Disable' })).toBeNull();
+		expect(row('mike').queryByRole('button', { name: 'Remove' })).toBeNull();
+		expect(row('sam').queryByText('You')).toBeNull();
+	});
+
+	it('says why the server refused to disable a user', async () => {
+		const ann = { ...users[0], id: 'u3', username: 'ann', displayName: '' };
 		stubApi({
-			'POST /api/v1/admin/users/u1/disable': {
+			'POST /api/v1/admin/users/u3/disable': {
 				status: 409,
 				body: { detail: 'the last admin cannot be disabled or removed' }
 			}
 		});
-		render(UserAdmin, { users, invitations });
+		render(UserAdmin, { users: [...users, ann], invitations });
 
-		await fireEvent.click(row('mike').getByRole('button', { name: 'Disable' }));
+		await fireEvent.click(row('ann').getByRole('button', { name: 'Disable' }));
 		await fireEvent.click(dialog().getByRole('button', { name: 'Disable user' }));
 
 		expect(await dialog().findByRole('alert')).toHaveTextContent('the last admin');
-		expect(row('mike').queryByText('Disabled')).toBeNull();
+		expect(row('ann').queryByText('Disabled')).toBeNull();
 	});
 });

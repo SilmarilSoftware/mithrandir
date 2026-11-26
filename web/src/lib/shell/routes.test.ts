@@ -33,6 +33,7 @@ describe('legacyPath', () => {
 
 describe('adminOnlySettings', () => {
 	it.each([
+		['/settings/libraries', true],
 		['/settings/models', true],
 		['/settings/people', true],
 		['/settings/debug', true],

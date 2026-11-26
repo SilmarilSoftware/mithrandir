@@ -87,7 +87,11 @@ place lives, the settings menu, and where a pre-redesign route now goes are
 plain data and functions in `web/src/lib/shell/routes.ts`; an old route's
 `+page.ts` only calls `legacyPath`. Settings pages share
 `routes/(app)/settings/+layout.svelte` (the left menu) and its load, which
-sends a member away from admin pages.
+sends a member away from admin pages. AI models is `ModelAdmin` in
+`web/src/lib/components/models`: a `JobCard` per job (also used by setup's
+model step), then the providers. Job names, their one-line descriptions and
+how a provider test or the index summary reads as a job's health are plain
+data and functions in `settings.svelte.ts`.
 
 `AuthLayout` frames the signed-out pages (`/signin`, `/setup`, `/invite`): the
 name, one narrow column and a footer. The sign-in flow's own pieces live in

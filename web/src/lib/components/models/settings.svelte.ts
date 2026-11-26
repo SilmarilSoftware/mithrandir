@@ -18,11 +18,49 @@ export const providerTypes: { value: ProviderType; label: string; needsUrl: bool
 	{ value: 'google', label: 'Google', needsUrl: false }
 ];
 
-export const roleLabels: Record<Role['role'], string> = {
-	chat: 'Chat',
-	categorize: 'Categorize',
-	embed: 'Embed'
+export type IndexSummary = components['schemas']['HomeIndex'];
+
+// Each role as the job it does, in the words the settings page uses.
+export const jobs: Record<Role['role'], { label: string; what: string }> = {
+	chat: { label: 'Chat', what: 'Talks with you and drafts collections.' },
+	categorize: {
+		label: 'Auto-categorize',
+		what: 'Judges groups in bulk. Needs a 4k-token context window; 6k to 8k judges better.'
+	},
+	embed: {
+		label: 'Search index',
+		what: 'Describes each film so chat can find it by what it is about.'
+	}
 };
+
+// Whether a job's model works, as a dot and a line of text.
+export type Health = { tone: 'good' | 'bad' | 'quiet'; text: string };
+
+// The search index's health over every library: how many films are indexed,
+// or that indexing failed or is running.
+export function indexHealth(indexes: IndexSummary[]): Health {
+	const embedded = indexes.reduce((n, i) => n + i.itemsEmbedded, 0);
+	const total = indexes.reduce((n, i) => n + i.itemsTotal, 0);
+	if (indexes.some((i) => i.state === 'failed'))
+		return { tone: 'bad', text: 'Indexing failed. Open the library to see why.' };
+	if (indexes.some((i) => i.state === 'building'))
+		return { tone: 'quiet', text: `Indexing: ${embedded} of ${total} films` };
+	if (total === 0) return { tone: 'quiet', text: 'Nothing indexed yet' };
+	return {
+		tone: embedded === total ? 'good' : 'quiet',
+		text: `${embedded} of ${total} films indexed`
+	};
+}
+
+// Whether a provider test shows a model can do a job: Chat needs tool calls,
+// Auto-categorize needs structured output.
+export function testHealth(role: 'chat' | 'categorize', r: TestResult | string): Health {
+	if (typeof r === 'string') return { tone: 'bad', text: r };
+	const check = role === 'chat' ? r.tools : r.structuredOutput;
+	return check.ok
+		? { tone: 'good', text: 'Working' }
+		: { tone: 'bad', text: `Not working: ${check.error || 'the check failed'}` };
+}
 
 export const typeLabel = (t: ProviderType) => providerTypes.find((p) => p.value === t)?.label ?? t;
 

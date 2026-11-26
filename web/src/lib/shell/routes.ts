@@ -5,6 +5,7 @@
 /** The settings pages, in menu order. `admin` pages are hidden from members. */
 export const settingsPages = [
 	{ path: '/settings/servers', label: 'Plex servers', admin: false },
+	{ path: '/settings/libraries', label: 'Libraries', admin: true },
 	{ path: '/settings/models', label: 'AI models', admin: true },
 	{ path: '/settings/people', label: 'People', admin: true },
 	{ path: '/settings/debug', label: 'Debug', admin: true },
