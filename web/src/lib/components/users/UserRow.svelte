@@ -2,6 +2,7 @@
 	import Badge from '$lib/components/ui/Badge.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import ListItem from '$lib/components/ui/ListItem.svelte';
+	import RelativeTime from '$lib/components/poster/RelativeTime.svelte';
 	import { session } from '$lib/session.svelte';
 	import { userName, type User } from './directory.svelte';
 
@@ -10,12 +11,6 @@
 
 	// An admin cannot disable or remove themselves; the server refuses it too.
 	const self = $derived(session.user?.id === user.id);
-
-	const lastSeen = $derived(
-		user.lastLoginAt
-			? `Last signed in ${new Date(user.lastLoginAt).toLocaleString()}`
-			: 'Never signed in'
-	);
 </script>
 
 <ListItem label={user.username}>
@@ -27,7 +22,10 @@
 		{#if self}<Badge>You</Badge>{/if}
 		{#if user.status === 'disabled'}<Badge tone="danger">Disabled</Badge>{/if}
 	</span>
-	<span class="text-sm text-muted-fg">{lastSeen}</span>
+	<span class="text-sm text-muted-fg">
+		{#if user.lastLoginAt}Last signed in <RelativeTime at={user.lastLoginAt} />{:else}Never signed
+			in{/if}
+	</span>
 	{#snippet actions()}
 		{#if !self}
 			{#if user.status === 'active'}

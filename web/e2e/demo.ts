@@ -1,0 +1,53 @@
+import { readFileSync } from 'node:fs';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
+
+// Helpers shared by the end-to-end tests: what a demo server logged at
+// startup, its fake Plex, and signing in through fake Plex's page. `log` is
+// the server's log file from playwright.config.ts.
+
+/** The first value of `key` the server logged at startup. */
+function logged(log: string, key: string): string {
+	for (const line of readFileSync(log, 'utf8').split('\n')) {
+		if (!line.includes(key)) continue;
+		return (JSON.parse(line) as Record<string, string>)[key];
+	}
+	throw new Error(`no ${key} in ${log}`);
+}
+
+/** The setup link the server logged at startup. It works once. */
+export const setupLink = (log: string) => logged(log, 'setup_link');
+
+/** Reads the demo's fake Plex server API directly, as the server owner. */
+async function plexGet<T>(request: APIRequestContext, log: string, path: string): Promise<T> {
+	const res = await request.get(`${logged(log, 'plex_url')}${path}`, {
+		headers: { Accept: 'application/json', 'X-Plex-Token': 'fake-server-token' }
+	});
+	expect(res.ok()).toBe(true);
+	return ((await res.json()) as { MediaContainer: T }).MediaContainer;
+}
+
+/** Each collection in the demo's movie section with its titles, as Plex holds them. */
+export async function plexCollections(request: APIRequestContext, log: string) {
+	const { Metadata } = await plexGet<{ Metadata: { ratingKey: string; title: string }[] }>(
+		request,
+		log,
+		'/library/sections/1/collections'
+	);
+	return Promise.all(
+		Metadata.map(async (c) => {
+			const children = await plexGet<{ Metadata: { title: string }[] }>(
+				request,
+				log,
+				`/library/collections/${c.ratingKey}/children`
+			);
+			return { title: c.title, items: children.Metadata.map((m) => m.title) };
+		})
+	);
+}
+
+/** Clicks Sign in with Plex and approves as account on fake Plex's page. */
+export async function signInWithPlex(page: Page, account: string) {
+	const popup = page.waitForEvent('popup');
+	await page.getByRole('button', { name: 'Sign in with Plex' }).click();
+	await (await popup).getByRole('button', { name: account }).click();
+}

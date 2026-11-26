@@ -161,6 +161,24 @@ edited). On a phone the conversation list moves into a `Sheet` (a drawer from
 the left) opened from the chat header. Enter sends, Shift+Enter breaks the
 line, and Enter during input-method composition does neither.
 
+## Phones
+
+Every page works at 390px wide: nothing scrolls sideways, the places are a
+bottom tab bar, Settings is in the account menu, and chat's conversation list
+is a drawer. Rows of chips (library filters, the settings menu) scroll inside
+themselves instead of widening the page. A `ListItem`'s actions wrap under
+its text when both do not fit, and a `Badge` never breaks across lines.
+
+`web/e2e/journey.spec.ts` holds this: Playwright's `phone` project runs the
+whole journey (setup with the library pick, Home, a chat that drafts a
+collection, Send to review, Add to Plex, Settings) at 390px against its own
+fresh demo server, and checks each page fits. Its check compares the page's
+scroll width with the layout viewport (`clientWidth`), because a phone zooms
+out to fit a page that is too wide and `innerWidth` grows with it. The
+desktop tests stay in the `chromium` project; helpers both share (the setup
+link, fake Plex, signing in) are in `web/e2e/demo.ts`. A new page joins the
+journey, or at least its Settings loop, so it is checked too.
+
 ## Conventions
 
 - A page is a `PageHeader` plus components. No styling decisions in page

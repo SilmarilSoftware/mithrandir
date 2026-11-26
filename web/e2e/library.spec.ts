@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { serverLog } from '../playwright.config';
+import { plexCollections as collectionsIn, setupLink as setupLinkIn, signInWithPlex } from './demo';
 
 // Sign-in, sync, categorization, review, apply and chat in a real browser: the
 // built binary in demo mode with its in-process fake Plex and fake model.
@@ -8,59 +8,12 @@ import { serverLog } from '../playwright.config';
 // one server, whose setup link works once, so they run in order.
 test.describe.configure({ mode: 'serial' });
 
-/** The setup link the server logged at startup. */
-function setupLink(): string {
-	for (const line of readFileSync(serverLog, 'utf8').split('\n')) {
-		if (!line.includes('setup_link')) continue;
-		return (JSON.parse(line) as { setup_link: string }).setup_link;
-	}
-	throw new Error(`no setup link in ${serverLog}`);
-}
-
-/** The demo's fake Plex, from the line the server logged at startup. */
-function demoPlexURL(): string {
-	for (const line of readFileSync(serverLog, 'utf8').split('\n')) {
-		if (!line.includes('plex_url')) continue;
-		return (JSON.parse(line) as { plex_url: string }).plex_url;
-	}
-	throw new Error(`no Plex URL in ${serverLog}`);
-}
-
-/** Reads fake Plex's server API directly, as the server owner. */
-async function plexGet<T>(request: APIRequestContext, path: string): Promise<T> {
-	const res = await request.get(`${demoPlexURL()}${path}`, {
-		headers: { Accept: 'application/json', 'X-Plex-Token': 'fake-server-token' }
-	});
-	expect(res.ok()).toBe(true);
-	return ((await res.json()) as { MediaContainer: T }).MediaContainer;
-}
-
-/** Each collection in the demo's movie section with its titles, as Plex holds them. */
-async function plexCollections(request: APIRequestContext) {
-	const { Metadata } = await plexGet<{ Metadata: { ratingKey: string; title: string }[] }>(
-		request,
-		'/library/sections/1/collections'
-	);
-	return Promise.all(
-		Metadata.map(async (c) => {
-			const children = await plexGet<{ Metadata: { title: string }[] }>(
-				request,
-				`/library/collections/${c.ratingKey}/children`
-			);
-			return { title: c.title, items: children.Metadata.map((m) => m.title) };
-		})
-	);
-}
+const setupLink = () => setupLinkIn(serverLog);
+const plexCollections = (request: Parameters<typeof collectionsIn>[0]) =>
+	collectionsIn(request, serverLog);
 
 /** The top bar's links to the main places. */
 const mainNav = (page: Page) => page.getByRole('navigation', { name: 'Main' });
-
-/** Clicks Sign in with Plex and approves as account on fake Plex's page. */
-async function signInWithPlex(page: Page, account: string) {
-	const popup = page.waitForEvent('popup');
-	await page.getByRole('button', { name: 'Sign in with Plex' }).click();
-	await (await popup).getByRole('button', { name: account }).click();
-}
 
 test('the owner claims setup, is guided through connecting, picking libraries and a first look, and finds a movie', async ({
 	page

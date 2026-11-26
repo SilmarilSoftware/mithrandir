@@ -3,6 +3,7 @@
 	import Dialog from '$lib/components/ui/Dialog.svelte';
 	import List from '$lib/components/ui/List.svelte';
 	import ListItem from '$lib/components/ui/ListItem.svelte';
+	import RelativeTime from '$lib/components/poster/RelativeTime.svelte';
 	import { toast } from '$lib/components/ui/toast.svelte';
 	import EmptyState from '$lib/components/shell/EmptyState.svelte';
 	import ErrorState from '$lib/components/shell/ErrorState.svelte';
@@ -63,8 +64,6 @@
 	async function revoke(id: string) {
 		failure = await directory.revoke(id);
 	}
-
-	const when = (t: string) => new Date(t).toLocaleString();
 </script>
 
 <div class="flex flex-col gap-6">
@@ -84,7 +83,7 @@
 			<List label="Invitations">
 				{#each directory.invitations as inv (inv.id)}
 					<ListItem label="Invitation {inv.id}">
-						<span class="text-sm">Expires {when(inv.expiresAt)}</span>
+						<span class="text-sm">Expires <RelativeTime at={inv.expiresAt} /></span>
 						{#snippet actions()}
 							<Button size="sm" variant="ghost" onclick={() => revoke(inv.id)}>Revoke</Button>
 						{/snippet}
