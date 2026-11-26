@@ -1,17 +1,36 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { goto } from '$app/navigation';
+import { nav } from '$lib/shell/nav.svelte';
 import { FakeEventSource } from '$lib/testing/eventsource';
 import { stubApi, type Reply } from '$lib/testing/fetch';
 import ChatWorkspace from './ChatWorkspace.svelte';
 
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+
 const at = '2026-11-26T07:00:00Z';
-const conv = (id: string, title = '') => ({
+// Local times, so Today and Earlier split the same in every time zone.
+const now = () => new Date(2026, 10, 26, 15, 0);
+const conv = (id: string, title = '', libraryId = 'l1', updatedAt = at) => ({
 	id,
-	libraryId: 'l1',
+	libraryId,
+	libraryTitle: libraryId === 'l1' ? 'Movies' : 'Anime',
 	title,
-	createdAt: at,
-	updatedAt: at
+	createdAt: updatedAt,
+	updatedAt
 });
+const library = (id: string, title: string, itemCount: number, enabled = true) => ({
+	id,
+	connectionId: 'conn1',
+	serverName: 'Home',
+	title,
+	mediaType: 'movie',
+	enabled,
+	itemCount,
+	syncedAt: at,
+	syncState: 'synced' as const
+});
+const libraries = [library('l1', 'Movies', 21), library('l2', 'Anime', 9)];
 const msg = (id: string, role: string, text: string, toolCalls: unknown[] | null = null) => ({
 	id,
 	role,
@@ -37,17 +56,19 @@ const list = (...cs: unknown[]) => ({
 
 function routes(extra: Record<string, Reply | Reply[] | ((r: Request) => Reply)> = {}) {
 	return stubApi({
-		'GET /api/v1/libraries/l1/conversations': list(conv('c1', 'Heists')),
+		'GET /api/v1/conversations': list(conv('c1', 'Heists')),
 		'GET /api/v1/libraries/l1/index': ready,
+		'GET /api/v1/libraries/l2/index': ready,
 		...extra
 	});
 }
 
-// The page loads once the stream says it is subscribed.
-async function start() {
-	render(ChatWorkspace, { libraryId: 'l1' });
+// The page loads once the stream says it is subscribed. conversationId is
+// the one the URL opens, '' for a new chat.
+async function start(conversationId = '') {
+	const view = render(ChatWorkspace, { conversationId, libraries, now });
 	FakeEventSource.last!.send('ready', {});
-	return FakeEventSource.last!;
+	return { stream: FakeEventSource.last!, view };
 }
 
 const chat = (kind: string, rest: Record<string, string> = {}) => ({
@@ -57,7 +78,11 @@ const chat = (kind: string, rest: Record<string, string> = {}) => ({
 	...rest
 });
 
-beforeEach(() => vi.stubGlobal('EventSource', FakeEventSource));
+beforeEach(() => {
+	vi.stubGlobal('EventSource', FakeEventSource);
+	nav.libraries = libraries;
+	nav.libraryId = 'l1';
+});
 afterEach(() => vi.unstubAllGlobals());
 
 describe('ChatWorkspace', () => {
@@ -70,8 +95,7 @@ describe('ChatWorkspace', () => {
 				msg('m4', 'assistant', 'Here are three.')
 			])
 		});
-		await start();
-		await fireEvent.click(await screen.findByRole('button', { name: 'Heists' }));
+		await start('c1');
 		const view = await screen.findByRole('list', { name: 'Messages' });
 		expect(within(view).getByText('Find heist films')).toBeInTheDocument();
 		expect(within(view).getByText('search_library')).toBeInTheDocument();
@@ -81,8 +105,11 @@ describe('ChatWorkspace', () => {
 
 	it('starts a conversation, streams the reply and reloads when it finishes', async () => {
 		const seen = routes({
-			'GET /api/v1/libraries/l1/conversations': list(),
-			'POST /api/v1/libraries/l1/conversations': { status: 201, body: conv('c1') },
+			'GET /api/v1/conversations': list(),
+			'POST /api/v1/libraries/l1/conversations': {
+				status: 201,
+				body: { id: 'c1', libraryId: 'l1', title: '', createdAt: at, updatedAt: at }
+			},
 			'POST /api/v1/conversations/c1/messages': {
 				status: 202,
 				body: {
@@ -102,13 +129,15 @@ describe('ChatWorkspace', () => {
 				msg('m2', 'assistant', 'Try Paddington.')
 			])
 		});
-		const stream = await start();
+		const { stream } = await start();
+		expect(screen.getByRole('heading', { name: 'New chat' })).toBeInTheDocument();
 		await fireEvent.input(screen.getByRole('textbox', { name: 'Message' }), {
 			target: { value: 'Something cosy' }
 		});
 		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 		expect(await screen.findByText('Something cosy')).toBeInTheDocument();
 		expect(screen.getByText('Thinking…')).toBeInTheDocument();
+		expect(goto).toHaveBeenCalledWith('/chat/c1', { keepFocus: true, noScroll: true });
 
 		stream.send('chat', chat('tool_started', { tool: 'search_library', summary: '“cosy”' }));
 		stream.send('chat', chat('tool_finished', { tool: 'search_library', summary: '12 films' }));
@@ -119,7 +148,11 @@ describe('ChatWorkspace', () => {
 		expect(live).toHaveTextContent('search_library: 12 films');
 
 		stream.send('chat', chat('title', { title: 'Cosy films' }));
-		expect(await screen.findByRole('button', { name: 'Cosy films' })).toBeInTheDocument();
+		expect(await screen.findByRole('link', { name: 'Cosy films' })).toHaveAttribute(
+			'href',
+			'/chat/c1'
+		);
+		expect(screen.getByRole('heading', { name: 'Cosy films' })).toBeInTheDocument();
 
 		stream.send('chat', chat('finished'));
 		expect(await screen.findByText('Try Paddington.')).toBeInTheDocument();
@@ -131,8 +164,7 @@ describe('ChatWorkspace', () => {
 
 	it('says when a reply fails', async () => {
 		routes({ 'GET /api/v1/conversations/c1': detail('c1', [msg('m1', 'user', 'Hi')]) });
-		const stream = await start();
-		await fireEvent.click(await screen.findByRole('button', { name: 'Heists' }));
+		const { stream } = await start('c1');
 		await screen.findByText('Hi');
 		stream.send('chat', chat('failed', { error: 'model timed out' }));
 		expect(await screen.findByRole('alert')).toHaveTextContent('The reply failed: model timed out');
@@ -146,8 +178,8 @@ describe('ChatWorkspace', () => {
 				body: { status: 409, detail: 'a chat reply is already running; wait for it to finish' }
 			}
 		});
-		await start();
-		await fireEvent.click(await screen.findByRole('button', { name: 'Heists' }));
+		await start('c1');
+		await screen.findByRole('heading', { name: 'Heists' });
 		const box = screen.getByRole('textbox', { name: 'Message' });
 		await fireEvent.input(box, { target: { value: 'And comedies?' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
@@ -180,8 +212,7 @@ describe('ChatWorkspace', () => {
 				detail('c1', [msg('m1', 'user', 'Hi'), msg('m2', 'assistant', 'Hello there.')])
 			]
 		});
-		const stream = await start();
-		await fireEvent.click(await screen.findByRole('button', { name: 'Heists' }));
+		const { stream } = await start('c1');
 		await screen.findByText('Hi');
 		stream.send('chat', chat('token', { text: 'Hel' }));
 		await screen.findByText('Hel');
@@ -217,8 +248,7 @@ describe('ChatWorkspace', () => {
 			'GET /api/v1/conversations/c1': [withDraft(), withDraft('p9')],
 			'POST /api/v1/chat-drafts/d1/stage': { status: 201, body: { id: 'p9' } }
 		});
-		const stream = await start();
-		await fireEvent.click(await screen.findByRole('button', { name: 'Heists' }));
+		const { stream } = await start('c1');
 		const card = await screen.findByRole('article', { name: 'Draft: Heist Night' });
 		const before = (a: Node, b: Node) =>
 			Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -243,8 +273,82 @@ describe('ChatWorkspace', () => {
 		const dialog = await screen.findByRole('dialog');
 		await fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
 		await waitFor(() =>
-			expect(screen.queryByRole('button', { name: 'Heists' })).not.toBeInTheDocument()
+			expect(screen.queryByRole('link', { name: 'Heists' })).not.toBeInTheDocument()
 		);
 		expect(seen.some((r) => r.method === 'DELETE')).toBe(true);
+	});
+
+	it('lists conversations from every library under Today and Earlier with their library', async () => {
+		routes({
+			'GET /api/v1/conversations': list(
+				conv('c2', 'Ghibli', 'l2', new Date(2026, 10, 26, 9, 0).toISOString()),
+				conv('c1', 'Heists', 'l1', new Date(2026, 10, 25, 23, 0).toISOString())
+			)
+		});
+		await start();
+		const side = screen.getByRole('navigation', { name: 'Conversations' });
+		expect(within(side).getByRole('link', { name: 'New chat' })).toHaveAttribute('href', '/chat');
+		const today = await within(side).findByRole('region', { name: 'Today' });
+		const earlier = within(side).getByRole('region', { name: 'Earlier' });
+		expect(within(today).getByRole('link', { name: 'Ghibli' })).toHaveAttribute('href', '/chat/c2');
+		expect(within(today).getByText('Anime')).toBeInTheDocument();
+		expect(within(earlier).getByRole('link', { name: 'Heists' })).toHaveAttribute(
+			'href',
+			'/chat/c1'
+		);
+		expect(within(earlier).getByText('Movies')).toBeInTheDocument();
+	});
+
+	it('heads an open chat with its title and library, and follows it in the top bar', async () => {
+		routes({
+			'GET /api/v1/conversations': list(conv('c2', 'Ghibli', 'l2')),
+			'GET /api/v1/conversations/c2': {
+				status: 200,
+				body: { ...conv('c2', 'Ghibli', 'l2'), messages: [], drafts: [] }
+			}
+		});
+		await start('c2');
+		expect(await screen.findByRole('heading', { name: 'Ghibli' })).toBeInTheDocument();
+		expect(screen.getByText('Anime · 9 films')).toBeInTheDocument();
+		expect(screen.getByRole('combobox', { name: 'Chat about' })).toHaveValue('l2');
+		expect(screen.getByRole('link', { name: 'Ghibli' })).toHaveAttribute('aria-current', 'page');
+		await waitFor(() => expect(nav.libraryId).toBe('l2'));
+	});
+
+	it('starts a new chat when another library is picked in the composer', async () => {
+		routes({
+			'GET /api/v1/conversations/c1': detail('c1', [msg('m1', 'user', 'Hi')])
+		});
+		await start('c1');
+		await screen.findByText('Hi');
+		await fireEvent.change(screen.getByRole('combobox', { name: 'Chat about' }), {
+			target: { value: 'l2' }
+		});
+		expect(nav.libraryId).toBe('l2');
+		expect(goto).toHaveBeenCalledWith('/chat');
+	});
+
+	it('starts a new chat in the library picked in the composer', async () => {
+		const seen = routes({
+			'GET /api/v1/conversations': list(),
+			'POST /api/v1/libraries/l2/conversations': {
+				status: 201,
+				body: { id: 'c9', libraryId: 'l2', title: '', createdAt: at, updatedAt: at }
+			},
+			'POST /api/v1/conversations/c9/messages': { status: 409, body: { detail: 'busy' } }
+		});
+		await start();
+		expect(screen.getByText('Movies · 21 films')).toBeInTheDocument();
+		await fireEvent.change(screen.getByRole('combobox', { name: 'Chat about' }), {
+			target: { value: 'l2' }
+		});
+		expect(await screen.findByText('Anime · 9 films')).toBeInTheDocument();
+		expect(goto).not.toHaveBeenCalledWith('/chat');
+		await fireEvent.input(screen.getByRole('textbox', { name: 'Message' }), {
+			target: { value: 'Something by Ghibli' }
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+		await screen.findByRole('alert');
+		expect(seen.some((r) => r.url.endsWith('/libraries/l2/conversations'))).toBe(true);
 	});
 });

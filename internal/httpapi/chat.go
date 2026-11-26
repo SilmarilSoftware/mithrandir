@@ -25,6 +25,26 @@ type ConversationSummary struct {
 	UpdatedAt time.Time `json:"updatedAt" doc:"When the conversation was created or last got a message"`
 }
 
+// ConversationInLibrary is a conversation in the list across libraries,
+// with its library's title.
+type ConversationInLibrary struct {
+	ConversationSummary
+	LibraryTitle string `json:"libraryTitle"`
+}
+
+type listAllConversationsInput struct {
+	Offset int `query:"offset" minimum:"0" default:"0"`
+	Limit  int `query:"limit" minimum:"1" maximum:"200" default:"50"`
+}
+
+type listAllConversationsOutput struct {
+	Body struct {
+		Conversations []ConversationInLibrary `json:"conversations" doc:"Most recently updated first"`
+		Offset        int                     `json:"offset"`
+		Limit         int                     `json:"limit"`
+	}
+}
+
 type chatMessageJSON struct {
 	ID           string             `json:"id"`
 	Role         string             `json:"role" enum:"user,assistant,tool"`
@@ -142,6 +162,35 @@ func registerChat(api huma.API, d Deps) {
 	})
 
 	huma.Register(api, huma.Operation{
+		OperationID: "listAllConversations", Method: http.MethodGet, Path: "/api/v1/conversations",
+		Summary: "A page of the user's conversations in every library, most recently updated first", Tags: tags,
+		Description: "Leaves out conversations in libraries on servers the user can no longer reach.",
+		Errors:      []int{http.StatusUnauthorized, http.StatusBadGateway},
+	}, func(ctx context.Context, in *listAllConversationsInput) (*listAllConversationsOutput, error) {
+		p, ok := auth.PrincipalFrom(ctx)
+		if !ok {
+			return nil, huma.Error401Unauthorized("sign in to continue")
+		}
+		conns, err := reachableConnections(ctx, d, p)
+		if err != nil {
+			return nil, err
+		}
+		list, err := p.Tenant.ConversationsOnConnections(ctx, conns, in.Offset, in.Limit)
+		if err != nil {
+			return nil, internalError(ctx, d, "list conversations", err)
+		}
+		out := &listAllConversationsOutput{}
+		out.Body.Offset, out.Body.Limit = in.Offset, in.Limit
+		out.Body.Conversations = make([]ConversationInLibrary, 0, len(list))
+		for _, c := range list {
+			out.Body.Conversations = append(out.Body.Conversations, ConversationInLibrary{
+				ConversationSummary: toConversationJSON(c.Conversation), LibraryTitle: c.LibraryTitle,
+			})
+		}
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
 		OperationID: "getConversation", Method: http.MethodGet, Path: "/api/v1/conversations/{id}",
 		Summary: "One conversation with its messages and drafts", Tags: tags, Errors: errs,
 	}, func(ctx context.Context, in *conversationIDInput) (*conversationDetailOutput, error) {
@@ -218,6 +267,28 @@ func registerChat(api huma.API, d Deps) {
 	})
 
 	registerChatStage(api, d)
+}
+
+// reachableConnections returns the IDs of the user's connections whose
+// access is fresh, checking stale ones again. A server plex.tv no longer
+// lists for the user is left out; a failed check fails the whole call.
+func reachableConnections(ctx context.Context, d Deps, p auth.Principal) ([]string, error) {
+	conns, err := p.Tenant.PlexConnections(ctx)
+	if err != nil {
+		return nil, internalError(ctx, d, "list connections", err)
+	}
+	ids := make([]string, 0, len(conns))
+	for _, c := range conns {
+		if _, err := entitled(ctx, d, p, c.ID); err != nil {
+			var se huma.StatusError
+			if errors.As(err, &se) && se.GetStatus() == http.StatusNotFound {
+				continue
+			}
+			return nil, err
+		}
+		ids = append(ids, c.ID)
+	}
+	return ids, nil
 }
 
 // conversationAccess returns one of the user's conversations if their

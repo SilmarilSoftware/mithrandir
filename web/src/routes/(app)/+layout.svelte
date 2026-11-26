@@ -26,14 +26,16 @@
 		{ href: resolve('/review'), label: 'Review', badge: nav.staged }
 	]);
 
-	// Picking a library on a library page opens that library; elsewhere the
-	// page follows the selection, and a ?library= link is dropped so it does
-	// not win again on reload.
+	// Picking a library on a library page opens that library, and in an open
+	// chat starts a new chat in it; elsewhere the page follows the selection,
+	// and a ?library= link is dropped so it does not win again on reload.
 	function pick(id: string) {
 		selectLibrary(id);
 		const url = page.url;
 		if (url.pathname.startsWith('/libraries/')) {
 			void goto(resolve(`/libraries/${id}`));
+		} else if (url.pathname.startsWith('/chat/')) {
+			void goto(resolve('/chat'));
 		} else if (url.searchParams.has('library')) {
 			const q = new URLSearchParams(
 				[...url.searchParams].filter(([key]) => key !== 'library')
