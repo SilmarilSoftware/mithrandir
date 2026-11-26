@@ -11,7 +11,12 @@ import (
 // Script is what a Fake answers: the models it lists and, in order, one step
 // per chat completion request.
 type Script struct {
-	Models []string `json:"models"`
+	// Unordered makes each chat request take the first unused step it
+	// matches instead of the next step; a request no step matches gets the
+	// fallback. Demo mode uses it, since its background jobs and the
+	// person's chats ask in no fixed order.
+	Unordered bool     `json:"unordered,omitempty"`
+	Models    []string `json:"models"`
 	// EmbeddingDimensions is the length of each embedding vector. Zero means 8.
 	EmbeddingDimensions int    `json:"embeddingDimensions,omitempty"`
 	Steps               []Step `json:"steps"`

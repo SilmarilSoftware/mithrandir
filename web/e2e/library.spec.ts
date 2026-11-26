@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { serverLog } from '../playwright.config';
 
-// Sign-in, sync, categorization, review and apply in a real browser: the
+// Sign-in, sync, categorization, review, apply and chat in a real browser: the
 // built binary in demo mode with its in-process fake Plex and fake model.
 // Nothing is mocked or intercepted. The tests share
 // one server, whose setup link works once, so they run in order.
@@ -201,4 +201,55 @@ test('the owner disables a shared user', async ({ page }) => {
 	await member.getByRole('button', { name: 'Disable' }).click();
 	await page.getByRole('dialog').getByRole('button', { name: 'Disable user' }).click();
 	await expect(member).toContainText('Disabled');
+});
+
+test('the owner asks chat for silent comedies and stages the draft into the review queue', async ({
+	page
+}) => {
+	await page.goto('/signin');
+	await signInWithPlex(page, 'Demo Owner');
+	await expect(page).toHaveURL(/\/libraries$/);
+	await page
+		.getByRole('listitem', { name: 'Movies' })
+		.getByRole('link', { name: 'Movies' })
+		.click();
+
+	// Demo mode embedded the library after its first sync, so chat starts
+	// with the semantic index ready.
+	await expect(page.getByText(/Ready\. 21 films indexed/)).toBeVisible();
+	await page.getByRole('link', { name: 'Chat' }).click();
+	await expect(page.getByRole('heading', { name: 'Chat: Movies' })).toBeVisible();
+	await page.getByRole('textbox', { name: 'Message' }).fill('Find me some silent comedies');
+	await page.getByRole('button', { name: 'Send' }).click();
+
+	// The demo model filters the library, drafts a collection and says so.
+	const messages = page.getByRole('list', { name: 'Messages' });
+	await expect(messages.getByRole('listitem', { name: 'You' })).toContainText(
+		'Find me some silent comedies'
+	);
+	await expect(messages).toContainText('filter_library');
+	await expect(messages).toContainText('draft_proposal');
+	await expect(messages).toContainText(
+		'I drafted Silent Comedies with the seven comedies from the 1920s.'
+	);
+	const draft = page.getByRole('article', { name: 'Draft: Silent Comedies' });
+	const items = draft.getByRole('list', { name: 'Items' }).getByRole('listitem');
+	await expect(items).toHaveCount(7);
+	await expect(items).toContainText(['Safety Last! (1923)']);
+	await expect(
+		page
+			.getByRole('navigation', { name: 'Conversations' })
+			.getByRole('button', { name: 'Silent comedies', exact: true })
+	).toBeVisible();
+
+	// Staging sends the draft to the review queue.
+	await draft.getByRole('button', { name: 'Stage' }).click();
+	await expect(draft.getByText('Staged', { exact: true })).toBeVisible();
+	await draft.getByRole('link', { name: 'Open in the review queue' }).click();
+	await expect(page.getByRole('heading', { name: 'Silent Comedies' })).toBeVisible();
+	await expect(page.getByRole('list', { name: 'Titles' }).getByRole('listitem')).toHaveCount(7);
+	await page.getByRole('link', { name: '← Review' }).click();
+	await expect(
+		page.getByRole('list', { name: 'Proposals' }).getByRole('link', { name: 'Silent Comedies' })
+	).toBeVisible();
 });
