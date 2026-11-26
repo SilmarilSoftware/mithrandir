@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"log/slog"
 	"net/http"
 	"testing"
 	"time"
@@ -13,6 +15,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/catalog"
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
 	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
+	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
@@ -213,6 +216,56 @@ func TestPlexUnauthorizedSignsOut(t *testing.T) {
 			e.plex.Fail("GET /api/v2/resources", fakeplex.Unauthorized)
 			e.wantSignedOut(t, tt.call(t, e, s), s, other)
 		})
+	}
+}
+
+// A 401 from a Plex Media Server is about its server token, not the user's
+// plex.tv account: it fails that call but keeps the credential and sessions.
+func TestServerUnauthorizedKeepsSignIn(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnv(t, testOrigin)
+	ctx := context.Background()
+	s := e.signInWithPlex(t, "plex-a")
+	other := e.secondSession(t, s)
+
+	// Connecting checks /identity with the server token.
+	e.plex.Fail("GET /identity", fakeplex.Unauthorized)
+	e.plex.Fail("GET /servers/{machineID}/identity", fakeplex.Unauthorized)
+	if status, body := e.connect(t, s, ownedServer); status != http.StatusBadGateway {
+		t.Errorf("connect with the server refusing its token = %d %v, want 502", status, body)
+	}
+	e.plex.Fail("GET /identity", fakeplex.None)
+	e.plex.Fail("GET /servers/{machineID}/identity", fakeplex.None)
+
+	// A sync job reads the libraries with the server token.
+	if status, body := e.connect(t, s, ownedServer); status != http.StatusOK {
+		t.Fatalf("connect = %d %v", status, body)
+	}
+	e.plex.Fail("GET /library/sections", fakeplex.Unauthorized)
+	runner := jobs.New(e.st, jobs.Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), MaxAttempts: 1})
+	runner.Register(catalog.SyncJobType, e.catalog.Sync)
+	if n, err := runner.Drain(ctx); err != nil || n != 1 {
+		t.Fatalf("drain = %d, %v, want one sync run", n, err)
+	}
+	_, body := e.do(t, req{method: "GET", path: "/api/v1/libraries", token: s.Token})
+	if libs, _ := body["libraries"].([]any); len(libs) != 0 {
+		t.Errorf("libraries after a refused sync = %v, want none", libs)
+	}
+
+	tn, err := e.st.Tenant(ctx, s.Session.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tn.PlexCredential(ctx); err != nil {
+		t.Errorf("plex credential after a server 401 = %v, want kept", err)
+	}
+	for _, sess := range []auth.Started{s, other} {
+		if got := e.status(t, req{method: "GET", path: "/api/v1/auth/session", token: sess.Token}); got != http.StatusOK {
+			t.Errorf("session %s after a server 401 = %d, want 200", sess.Session.ID, got)
+		}
+	}
+	if got := e.status(t, req{method: "GET", path: "/api/v1/servers", token: s.Token}); got != http.StatusOK {
+		t.Errorf("GET servers after a server 401 = %d, want 200", got)
 	}
 }
 
