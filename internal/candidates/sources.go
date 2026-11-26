@@ -3,6 +3,7 @@ package candidates
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -160,6 +161,19 @@ func seriesRoots(items []*Item) map[string][]*Item {
 			}
 		}
 	}
+	// A series under a longer name joins the one it is named for: the "Neon
+	// Genesis Evangelion" films join "Evangelion: 1.0". The last word of
+	// every title's root must be the whole root of another series. One
+	// title does not join or gather: "The Lego Batman Movie" is not a
+	// Batman film, and "Rebel Moon" is not a sequel to "Moon".
+	for _, root := range slices.Sorted(maps.Keys(out)) {
+		into := rootTail(out[root])
+		if len(out[root]) < MinItems || into == root || !bare[into] || len(out[into]) < MinItems || len(out[into])+len(out[root]) > MaxItems {
+			continue
+		}
+		out[into] = append(out[into], out[root]...)
+		delete(out, root)
+	}
 	for root, members := range out {
 		same := true
 		for _, it := range members[1:] {
@@ -170,6 +184,21 @@ func seriesRoots(items []*Item) map[string][]*Item {
 		}
 	}
 	return out
+}
+
+// rootTail is the last word of the items' title roots, or "" when they do
+// not all end with the same word.
+func rootTail(items []*Item) string {
+	tail := ""
+	for i, it := range items {
+		root, _ := titleRoot(it.Title)
+		w := strings.Fields(root)
+		if len(w) == 0 || (i > 0 && w[len(w)-1] != tail) {
+			return ""
+		}
+		tail = w[len(w)-1]
+	}
+	return tail
 }
 
 // fold is the key form of a facet value.
@@ -191,9 +220,9 @@ var (
 )
 
 // titleRoot is a title without its subtitle (after ":" or " - "), leading
-// article and trailing sequel number ("2", "III", "Part 2"). sequel reports
-// whether a subtitle or number was removed. A title that is only a number
-// has no root.
+// article, trailing sequel number ("2", "III", "Part 2") and a closing "the
+// Movie": "Inuyasha the Movie 2" is "inuyasha". sequel reports whether a
+// subtitle or number was removed. A title that is only a number has no root.
 func titleRoot(title string) (root string, sequel bool) {
 	t := title
 	if i := strings.Index(t, ":"); i > 0 {
@@ -210,6 +239,11 @@ func titleRoot(title string) (root string, sequel bool) {
 		w, sequel = w[:n-1], true
 		if n := len(w); n > 1 && sequelWords[w[n-1]] {
 			w = w[:n-1]
+		}
+	}
+	if n := len(w); n > 1 && w[n-1] == "movie" {
+		if w = w[:n-1]; n > 2 && articles[w[n-2]] {
+			w = w[:n-2]
 		}
 	}
 	if len(w) == 1 && isNumber(w[0]) {

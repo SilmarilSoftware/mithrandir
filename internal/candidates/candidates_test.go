@@ -128,6 +128,13 @@ func TestSeriesByTitle(t *testing.T) {
 		{"a film and its remake are not a series", []string{"Aladdin", "Aladdin"}, map[string][]string{}},
 		{"a leading numeral is a word", []string{"X-Men", "X-Men: Apocalypse", "Men in Black", "Men in Black II"},
 			map[string][]string{"series:x men": {"X-Men", "X-Men: Apocalypse"}, "series:men black": {"Men in Black", "Men in Black II"}}},
+		{"'the Movie' and a number are not part of the root", []string{"Inuyasha the Movie: Affections", "Inuyasha the Movie 2: The Castle", "Inuyasha the Movie 3: Swords", "Scary Movie", "Scary Movie 2"},
+			map[string][]string{"series:inuyasha": {"Inuyasha the Movie: Affections", "Inuyasha the Movie 2: The Castle", "Inuyasha the Movie 3: Swords"},
+				"series:scary": {"Scary Movie", "Scary Movie 2"}}},
+		{"a series under a longer name joins the bare one", []string{"Evangelion: 1.0 You Are (Not) Alone", "Evangelion: 2.0 You Can (Not) Advance", "Neon Genesis Evangelion: Death and Rebirth", "Neon Genesis Evangelion: The End of Evangelion"},
+			map[string][]string{"series:evangelion": {"Evangelion: 1.0 You Are (Not) Alone", "Evangelion: 2.0 You Can (Not) Advance", "Neon Genesis Evangelion: Death and Rebirth", "Neon Genesis Evangelion: The End of Evangelion"}}},
+		{"a longer name joins only a root that is a series by itself", []string{"Iron Man", "Iron Man 2", "Rain Man", "Rain Man 2", "Moon", "Rebel Moon", "Rebel Moon 2"},
+			map[string][]string{"series:iron man": {"Iron Man", "Iron Man 2"}, "series:rain man": {"Rain Man", "Rain Man 2"}, "series:rebel moon": {"Rebel Moon", "Rebel Moon 2"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -169,6 +176,13 @@ func TestDiscoverFacetGroups(t *testing.T) {
 	for i := range franchise {
 		franchise[i].Directors = []string{"One Trick"}
 	}
+	shows := []Item{film("Star Quest", 1990), film("Star Quest II", 1992), film("Moon Base", 1994), film("Moon Base 2", 1996)}
+	third := []Item{film("Sea Lab", 1998), film("Sea Lab 2", 2000)}
+	for _, its := range [][]Item{shows, third} {
+		for i := range its {
+			its[i].Studio = "Two Shows"
+		}
+	}
 	tests := []struct {
 		name  string
 		items []Item
@@ -180,6 +194,9 @@ func TestDiscoverFacetGroups(t *testing.T) {
 		{"a large library asks for one film in 200", slices.Concat(by(3, 0, director("Ann Three")), by(4, 3, director("Cy Four")), filler), []string{"director:cy four 4"}},
 		{"a bucket over 30 is too broad, not cut into parts", slices.Concat(by(31, 0, studio("Major")), by(30, 31, studio("Still Fits"))), []string{"studio:still fits 30"}},
 		{"a director whose films are one franchise is only the series", franchise, []string{"series:star quest 3"}},
+		{"a studio whose films are two series is only the series", shows, []string{"series:moon base 2", "series:star quest 2"}},
+		{"a studio with films outside its two series stays", slices.Concat(shows, by(2, 0, studio("Two Shows"))), []string{"series:moon base 2", "series:star quest 2", "studio:two shows 6"}},
+		{"a studio whose films are three series stays", slices.Concat(shows, third), []string{"series:moon base 2", "series:sea lab 2", "series:star quest 2", "studio:two shows 6"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -299,6 +316,11 @@ func TestTitleRoot(t *testing.T) {
 		{"The", "the", false},
 		{"Rocky IV", "rocky", true},
 		{"Amélie", "amélie", false},
+		{"Inuyasha the Movie 2: The Castle Beyond the Looking Glass", "inuyasha", true},
+		{"Gurren Lagann the Movie: Childhood's End", "gurren lagann", true},
+		{"Scary Movie", "scary", false},
+		{"The Lego Batman Movie", "lego batman", false},
+		{"Movie 43", "movie", true},
 	}
 	for _, tt := range tests {
 		root, sequel := titleRoot(tt.title)
