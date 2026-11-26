@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import type { components } from '$lib/api/schema';
+	import { session } from '$lib/session.svelte';
 	import DraftCard from './DraftCard.svelte';
 	import type { ChatDraft } from './draft';
 	import type { ToolLine, Turn } from './turn';
@@ -25,6 +27,8 @@
 	const draftsOf = (id: string) => drafts.filter((d) => d.messageId === id);
 	const orphans = $derived(drafts.filter((d) => !shown.some((m) => m.id === d.messageId)));
 	const live = $derived(turn && !turn.done ? turn : null);
+	// Admins can open what each turn sent to the model.
+	const admin = $derived(session.user?.role === 'admin');
 </script>
 
 {#snippet tools(lines: ToolLine[])}
@@ -50,6 +54,14 @@
 				{@render tools(m.toolCalls.map((c) => ({ tool: c.name, summary: '', done: true })))}
 			{/if}
 			{#if m.text}<p class="whitespace-pre-wrap">{m.text}</p>{/if}
+			{#if admin && m.role === 'user'}
+				<a
+					href={resolve(`/admin/chat-turns/${m.id}`)}
+					class="text-xs underline opacity-80 hover:opacity-100"
+				>
+					Debug
+				</a>
+			{/if}
 		</li>
 		{#each draftsOf(m.id) as d (d.id)}
 			<li class="self-stretch">

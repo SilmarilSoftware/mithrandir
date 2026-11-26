@@ -87,7 +87,7 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 		ev.ConversationID, ev.MessageID = conv.ID, last
 		s.Events.Publish(j.UserID, ev)
 	}
-	runErr := s.runTurn(ctx, tn, conv, history, emit)
+	runErr := s.runTurn(ctx, tn, conv, last, history, emit)
 	if conv.Title == "" {
 		runErr = errors.Join(runErr, s.title(ctx, tn, conv.ID, first, runErr == nil, emit))
 	}
@@ -100,8 +100,9 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 }
 
 // runTurn sets up the agent loop and answers the conversation's last
-// message.
-func (s *Service) runTurn(ctx context.Context, tn *store.Tenant, conv store.Conversation, history []ai.Message, emit func(events.Chat)) error {
+// message, the user message messageID, under which it saves the turn's
+// debug, failed turns included.
+func (s *Service) runTurn(ctx context.Context, tn *store.Tenant, conv store.Conversation, messageID string, history []ai.Message, emit func(events.Chat)) error {
 	turn, err := s.turn(ctx, tn, conv)
 	if err != nil {
 		return err
@@ -113,7 +114,24 @@ func (s *Service) runTurn(ctx context.Context, tn *store.Tenant, conv store.Conv
 	if err := tn.SaveChatAliases(ctx, conv.ID, turn.Session.Aliases.IDs()); err != nil {
 		runErr = errors.Join(runErr, err)
 	}
+	if err := saveDebug(ctx, tn, conv.ID, messageID, turn.Debug, runErr); err != nil {
+		runErr = errors.Join(runErr, err)
+	}
 	return runErr
+}
+
+func saveDebug(ctx context.Context, tn *store.Tenant, conversationID, messageID string, d TurnDebug, runErr error) error {
+	if messageID == "" {
+		return nil
+	}
+	if runErr != nil {
+		d.Error = runErr.Error()
+	}
+	raw, err := json.Marshal(d)
+	if err != nil {
+		return fmt.Errorf("encode chat turn debug: %w", err)
+	}
+	return tn.SaveChatTurnDebug(ctx, conversationID, messageID, raw, KeepDebugTurns)
 }
 
 // title names an untitled conversation after its first turn. The chat
