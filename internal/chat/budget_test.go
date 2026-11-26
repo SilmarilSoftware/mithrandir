@@ -77,7 +77,7 @@ func TestOverBudgetErrorIsReadable(t *testing.T) {
 	}
 }
 
-func call(n int, input string) ai.ToolCall {
+func toolCall(n int, input string) ai.ToolCall {
 	return ai.ToolCall{ID: fmt.Sprint("c", n), Name: "filter_library", Input: json.RawMessage(input)}
 }
 
@@ -85,7 +85,7 @@ func calls(n, inputChars int) []ai.ToolCall {
 	input := `{"q":"` + strings.Repeat("x", max(0, inputChars-8)) + `"}`
 	out := make([]ai.ToolCall, n)
 	for i := range out {
-		out[i] = call(i, input)
+		out[i] = toolCall(i, input)
 	}
 	return out
 }
@@ -167,7 +167,7 @@ func conversation(n, size int) []ai.Message {
 	for i := range n {
 		msgs = append(msgs,
 			user(fmt.Sprint(i, text)),
-			ai.Message{Role: ai.RoleAssistant, ToolCalls: []ai.ToolCall{call(i, `{}`)}},
+			ai.Message{Role: ai.RoleAssistant, ToolCalls: []ai.ToolCall{toolCall(i, `{}`)}},
 			ai.Message{Role: ai.RoleTool, ToolResults: []ai.ToolResult{{ID: fmt.Sprint("c", i), Name: "filter_library", Output: json.RawMessage(`"` + text + `"`)}}},
 			assistant(fmt.Sprint(i, text)),
 		)
