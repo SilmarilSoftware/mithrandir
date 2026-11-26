@@ -91,3 +91,30 @@ func (a *Admin) AIUsageByProvider(ctx context.Context, since, until time.Time) (
 	}
 	return out, nil
 }
+
+// JobRunAIUsage is a finished job and the model calls it made.
+type JobRunAIUsage struct {
+	JobID        string
+	Status       JobStatus
+	FinishedAt   time.Time
+	Calls        int64
+	InputTokens  int64
+	OutputTokens int64
+}
+
+// LastJobRunAIUsage returns this user's latest finished job of jobType with
+// payload, with the tokens of the role's calls ai_usage recorded while its
+// last attempt ran. Jobs run one at a time, so those are its calls. With no
+// finished job it is ErrNotFound.
+func (t *Tenant) LastJobRunAIUsage(ctx context.Context, jobType string, payload []byte, role string) (JobRunAIUsage, error) {
+	r, err := t.s.q.TenantLastJobRunAIUsage(ctx, db.TenantLastJobRunAIUsageParams{
+		Role: role, UserID: nullString(t.userID), Type: jobType, Payload: nonNil(payload),
+	})
+	if err != nil {
+		return JobRunAIUsage{}, notFound("finished job run", err)
+	}
+	return JobRunAIUsage{
+		JobID: r.ID, Status: JobStatus(r.Status), FinishedAt: fromMillis(r.FinishedAt.Int64),
+		Calls: r.Calls, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens,
+	}, nil
+}

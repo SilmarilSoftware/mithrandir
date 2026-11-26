@@ -68,6 +68,8 @@ type Settings struct {
 	Clock func() time.Time
 	// Logger reports usage that could not be recorded. Nil discards it.
 	Logger *slog.Logger
+
+	prices priceCache
 }
 
 // CreateProvider validates and adds a provider.

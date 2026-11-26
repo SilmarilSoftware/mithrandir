@@ -92,9 +92,9 @@ func TestListModelsReportedCapabilities(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []ModelInfo{
-		{Name: "meta-llama/llama-3.2-3b-instruct", Caps: &Capabilities{Tools: true, ContextTokens: 131072}},
-		{Name: "qwen/qwen3-8b", Caps: &Capabilities{Tools: true, JSONSchema: true, ContextTokens: 40960}},
-		{Name: "sao10k/l3-euryale-70b", Caps: &Capabilities{ContextTokens: 8192}},
+		{Name: "meta-llama/llama-3.2-3b-instruct", Caps: &Capabilities{Tools: true, ContextTokens: 131072}, Price: &Price{Input: 0.003, Output: 0.006}},
+		{Name: "qwen/qwen3-8b", Caps: &Capabilities{Tools: true, JSONSchema: true, ContextTokens: 40960}, Price: &Price{Input: 0.035, Output: 0.138}},
+		{Name: "sao10k/l3-euryale-70b", Caps: &Capabilities{ContextTokens: 8192}, Price: &Price{Input: 1.48, Output: 1.48}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("models = %+v, want %+v", deref(got), deref(want))
@@ -107,6 +107,9 @@ func deref(ms []ModelInfo) []string {
 		out[i] = m.Name + " <nil>"
 		if m.Caps != nil {
 			out[i] = fmt.Sprintf("%s %+v", m.Name, *m.Caps)
+		}
+		if m.Price != nil {
+			out[i] += fmt.Sprintf(" %+v", *m.Price)
 		}
 	}
 	return out

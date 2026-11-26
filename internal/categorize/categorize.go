@@ -42,6 +42,9 @@ type Service struct {
 	// Model returns the categorize role's model. It returns store.ErrNotFound
 	// when no model is picked.
 	Model func(ctx context.Context) (ai.Model, error)
+	// Quote, if set, returns the categorize model's window and price, for
+	// the estimate of the next run.
+	Quote func(ctx context.Context) (ai.RoleQuote, error)
 	// Wake, if set, tells the job runner a job was queued.
 	Wake func()
 	// BatchSize is how many groups a run judges, at most. Zero means
@@ -76,6 +79,11 @@ type Status struct {
 	// Remaining counts the groups found now that no run has judged, or that
 	// gained an item since: what the next runs would judge.
 	JudgedBefore, Remaining int
+	// Next estimates the next run, when one can run, Quote is set and
+	// groups remain.
+	Next *Estimate
+	// Last is the latest finished run with the tokens its calls used.
+	Last *store.JobRunAIUsage
 }
 
 // Status reports a library's categorization. A foreign library is
@@ -109,9 +117,46 @@ func (s *Service) Status(ctx context.Context, tn *store.Tenant, libraryID string
 		return st, err
 	}
 	// A stopped run's groups are judged but not remembered until it stages.
-	left := len(candidates.Unjudged(candidates.Discover(in), verdicts)) - int(st.Judged)
+	groups := candidates.Discover(in)
+	unjudged := candidates.Unjudged(groups, verdicts)
+	left := len(unjudged) - int(st.Judged)
 	st.JudgedBefore, st.Remaining = len(verdicts), max(0, left)
+	if st.Unavailable == nil && s.Quote != nil && left > 0 {
+		if q, err := s.Quote(ctx); err == nil {
+			// The stopped run's groups are most likely the first unjudged.
+			next := unjudged[st.Judged:][:max(0, min(s.batchSize()-int(st.Judged), left))]
+			batch := make([]candidates.Group, len(next))
+			for i, g := range next {
+				batch[i] = groups[g]
+			}
+			e := estimate(batch, itemsByID(in), q.ContextTokens)
+			e.Price = q.Price
+			st.Next = &e
+		}
+	}
+	last, err := tn.LastJobRunAIUsage(ctx, JobType, []byte(libraryID), ai.ModelRoleCategorize)
+	switch {
+	case err == nil:
+		st.Last = &last
+	case !errors.Is(err, store.ErrNotFound):
+		return st, err
+	}
 	return st, nil
+}
+
+func (s *Service) batchSize() int {
+	if s.BatchSize <= 0 {
+		return DefaultBatchSize
+	}
+	return s.BatchSize
+}
+
+func itemsByID(in candidates.Library) map[string]candidates.Item {
+	items := make(map[string]candidates.Item, len(in.Items))
+	for _, it := range in.Items {
+		items[it.ID] = it
+	}
+	return items
 }
 
 // AfterSync queues a categorization of each synced library of a connection
@@ -263,10 +308,7 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 			judged++
 		}
 	}
-	size := s.BatchSize
-	if size <= 0 {
-		size = DefaultBatchSize
-	}
+	size := s.batchSize()
 	batch := map[int]bool{}
 	for _, i := range candidates.Unjudged(groups, verdicts) {
 		if !done[groups[i].Key] && judged+len(batch) < size {
@@ -277,10 +319,7 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 	if err := j.Progress(ctx, int64(judged), total); err != nil {
 		return err
 	}
-	items := make(map[string]candidates.Item, len(in.Items))
-	for _, it := range in.Items {
-		items[it.ID] = it
-	}
+	items := itemsByID(in)
 	var model ai.Model
 	for i, g := range groups {
 		if !batch[i] {

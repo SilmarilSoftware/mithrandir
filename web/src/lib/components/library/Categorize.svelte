@@ -72,6 +72,26 @@
 	// the next batch.
 	const more = $derived(!!status && status.judgedBefore > 0 && status.remaining > 0);
 	const reviewHref = $derived(`${resolve('/proposals')}?library=${encodeURIComponent(libraryId)}`);
+
+	const count = (n: number) => n.toLocaleString('en-US');
+	const dollars = (n: number) =>
+		n < 0.01 ? 'under $0.01' : n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+	// A rough range for the next run; a local model has no price, so no cost.
+	const estimate = $derived.by(() => {
+		const e = status?.estimate;
+		if (!e) return '';
+		const tokens = `about ${count(e.tokensLow)} to ${count(e.tokensHigh)} tokens`;
+		const cost =
+			e.costLow != null && e.costHigh != null
+				? `, ${dollars(e.costLow)} to ${dollars(e.costHigh)}`
+				: '';
+		return `Next run: ${e.groups} ${e.groups === 1 ? 'group' : 'groups'}, ${tokens}${cost}.`;
+	});
+	const lastRun = $derived.by(() => {
+		const l = status?.lastRun;
+		if (!l) return '';
+		return `Last run: ${count(l.calls)} model ${l.calls === 1 ? 'call' : 'calls'}, ${count(l.inputTokens)} tokens in and ${count(l.outputTokens)} out.`;
+	});
 </script>
 
 <Card
@@ -124,6 +144,13 @@
 		<p class="text-sm text-muted-fg">
 			Every group found in this library has been judged. New films are picked up after a sync.
 		</p>
+	{/if}
+
+	{#if !job && (estimate || lastRun)}
+		<div class="flex flex-col gap-1 text-sm text-muted-fg">
+			{#if estimate}<p>{estimate}</p>{/if}
+			{#if lastRun}<p>{lastRun}</p>{/if}
+		</div>
 	{/if}
 
 	{#snippet footer()}
