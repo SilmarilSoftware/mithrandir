@@ -19,8 +19,8 @@ func TestCategorizeResultsStageOneRun(t *testing.T) {
 		return tn.SaveCategorizeResult(ctx, r)
 	}
 	for _, r := range []CategorizeResult{
-		{JobID: "job-1", GroupKey: "series:b", Position: 1, Outcome: CategorizeKept, Type: "series", Title: "B", Reason: "why b", ItemIDs: []string{items[1], items[2]}},
-		{JobID: "job-1", GroupKey: "director:x", Position: 2, Outcome: CategorizeDropped, Reason: "coincidence"},
+		{JobID: "job-1", GroupKey: "series:b", Position: 1, Outcome: CategorizeKept, Type: "series", Title: "B", Reason: "why b", ItemIDs: []string{items[1], items[2]}, GroupItemIDs: items},
+		{JobID: "job-1", GroupKey: "director:x", Position: 2, Outcome: CategorizeDropped, Reason: "coincidence", GroupItemIDs: items[:2]},
 		{JobID: "job-1", GroupKey: "collection:a", Position: 0, Outcome: CategorizeKept, Type: "plex_collection", Title: "A", ItemIDs: []string{items[0], items[1]}},
 		{JobID: "job-1", GroupKey: "series:b", Position: 1, Outcome: CategorizeSkipped, Reason: "a second save is ignored"},
 	} {
@@ -78,6 +78,29 @@ func TestCategorizeResultsStageOneRun(t *testing.T) {
 	existing, err := tn.LibraryProposalItems(ctx, lib.ID)
 	if err != nil || len(existing) != 2 || len(existing[0].ItemIDs) != 2 {
 		t.Errorf("LibraryProposalItems = %+v, %v", existing, err)
+	}
+
+	// Staging clears the work rows and keeps what was judged, with the items
+	// each group had. The ignored second save of series:b changed nothing.
+	verdicts, err := tn.CategorizeVerdicts(ctx, lib.ID)
+	if err != nil || len(verdicts) != 3 || !slices.Equal(verdicts["series:b"], items) || !slices.Equal(verdicts["director:x"], items[:2]) {
+		t.Errorf("CategorizeVerdicts = %v, %v", verdicts, err)
+	}
+	if got, _ := other.CategorizeVerdicts(ctx, lib.ID); len(got) != 0 {
+		t.Errorf("another user sees %d verdicts", len(got))
+	}
+	// A group judged again replaces its verdict.
+	if err := save(tn, CategorizeResult{JobID: "job-2b", GroupKey: "director:x", Outcome: CategorizeDropped, GroupItemIDs: items}); err != nil {
+		t.Fatal(err)
+	}
+	if verdicts, _ = tn.CategorizeVerdicts(ctx, lib.ID); !slices.Equal(verdicts["director:x"], items) {
+		t.Errorf("verdict after a second judging = %v", verdicts["director:x"])
+	}
+	if n, err := tn.AutoProposalsInReview(ctx, lib.ID); err != nil || n != 2 {
+		t.Errorf("AutoProposalsInReview = %d, %v; want 2", n, err)
+	}
+	if n, _ := other.AutoProposalsInReview(ctx, lib.ID); n != 0 {
+		t.Errorf("another user counts %d proposals in review", n)
 	}
 
 	// Nothing kept: no run, and the rows are still cleared.

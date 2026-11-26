@@ -19,13 +19,16 @@ const (
 
 // CategorizeResult is one judged candidate group of an auto-categorization
 // job. Type, Title and ItemIDs are set when the group was kept. Reason is the
-// model's reason, or why the group was skipped.
+// model's reason, or why the group was skipped. GroupItemIDs are the items
+// the group had when it was judged: they are saved as its verdict and not
+// read back with the result.
 type CategorizeResult struct {
 	JobID, GroupKey, LibraryID string
 	Position                   int
 	Outcome                    string
 	Type, Title, Reason        string
 	ItemIDs                    []string
+	GroupItemIDs               []string
 }
 
 // ProposalItems is a proposal's type and items.
@@ -44,28 +47,73 @@ func (t *Tenant) AdoptCategorizeResults(ctx context.Context, libraryID, jobID st
 	return nil
 }
 
-// SaveCategorizeResult records one judged group. A group the job already
-// saved keeps its first result. A foreign library is ErrNotFound.
+// SaveCategorizeResult records one judged group, and remembers its verdict
+// with the items the group had. A group the job already saved keeps its
+// first result. A foreign library is ErrNotFound.
 func (t *Tenant) SaveCategorizeResult(ctx context.Context, r CategorizeResult) error {
 	items, err := json.Marshal(nonNilIDs(r.ItemIDs))
 	if err != nil {
 		return fmt.Errorf("encode categorize result items: %w", err)
 	}
-	n, err := t.s.q.SaveCategorizeResult(ctx, db.SaveCategorizeResultParams{
-		JobID: r.JobID, GroupKey: r.GroupKey, Position: int64(r.Position), Outcome: r.Outcome,
-		Type: r.Type, Title: r.Title, Reason: r.Reason, ItemIds: string(items), Now: t.s.nowMillis(),
-		LibraryID: r.LibraryID, UserID: t.userID,
+	group, err := json.Marshal(nonNilIDs(r.GroupItemIDs))
+	if err != nil {
+		return fmt.Errorf("encode categorize verdict items: %w", err)
+	}
+	now := t.s.nowMillis()
+	saved := false
+	err = t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		n, err := q.SaveCategorizeResult(ctx, db.SaveCategorizeResultParams{
+			JobID: r.JobID, GroupKey: r.GroupKey, Position: int64(r.Position), Outcome: r.Outcome,
+			Type: r.Type, Title: r.Title, Reason: r.Reason, ItemIds: string(items), Now: now,
+			LibraryID: r.LibraryID, UserID: t.userID,
+		})
+		if err != nil || n == 0 {
+			return err
+		}
+		saved = true
+		return q.SaveCategorizeVerdict(ctx, db.SaveCategorizeVerdictParams{
+			GroupKey: r.GroupKey, Outcome: r.Outcome, ItemIds: string(group), Now: now,
+			LibraryID: r.LibraryID, UserID: t.userID,
+		})
 	})
 	if err != nil {
 		return fmt.Errorf("save categorize result: %w", err)
 	}
-	if n == 0 {
+	if !saved {
 		// Either the group was saved already or the library is not theirs.
 		if _, err := t.Library(ctx, r.LibraryID); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// CategorizeVerdicts returns, for each group of the library that was ever
+// judged, the items the group had when it was last judged.
+func (t *Tenant) CategorizeVerdicts(ctx context.Context, libraryID string) (map[string][]string, error) {
+	rows, err := t.s.q.ListCategorizeVerdicts(ctx, db.ListCategorizeVerdictsParams{LibraryID: libraryID, UserID: t.userID})
+	if err != nil {
+		return nil, fmt.Errorf("list categorize verdicts: %w", err)
+	}
+	out := make(map[string][]string, len(rows))
+	for _, r := range rows {
+		var items []string
+		if err := json.Unmarshal([]byte(r.ItemIds), &items); err != nil {
+			return nil, fmt.Errorf("decode categorize verdict items: %w", err)
+		}
+		out[r.GroupKey] = items
+	}
+	return out, nil
+}
+
+// AutoProposalsInReview counts the library's staged proposals that came
+// from auto-categorization.
+func (t *Tenant) AutoProposalsInReview(ctx context.Context, libraryID string) (int64, error) {
+	n, err := t.s.q.CountAutoProposalsInReview(ctx, db.CountAutoProposalsInReviewParams{LibraryID: libraryID, UserID: t.userID})
+	if err != nil {
+		return 0, fmt.Errorf("count auto proposals in review: %w", err)
+	}
+	return n, nil
 }
 
 // CategorizeResults lists a job's results in judging order.

@@ -35,3 +35,28 @@ WHERE c.library_id = @library_id AND c.user_id = @user_id;
 
 -- name: DeleteCategorizeResults :exec
 DELETE FROM categorize_results WHERE library_id = @library_id AND user_id = @user_id;
+
+-- name: SaveCategorizeVerdict :exec
+-- Remembers that a group of the user's library was judged, with the items it
+-- had. A group judged again replaces its verdict.
+INSERT INTO categorize_verdicts (library_id, user_id, group_key, outcome, item_ids, judged_at)
+SELECT l.id, l.user_id, @group_key, @outcome, @item_ids, @now
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+WHERE l.id = @library_id AND l.user_id = @user_id
+ON CONFLICT (library_id, user_id, group_key) DO UPDATE
+SET outcome = excluded.outcome, item_ids = excluded.item_ids, judged_at = excluded.judged_at;
+
+-- name: ListCategorizeVerdicts :many
+SELECT v.group_key, v.item_ids
+FROM categorize_verdicts v
+JOIN tenant_users t ON t.id = v.user_id
+WHERE v.library_id = @library_id AND v.user_id = @user_id;
+
+-- name: CountAutoProposalsInReview :one
+-- The library's proposals from auto-categorization that wait for review.
+SELECT count(*)
+FROM proposals p
+JOIN tenant_users t ON t.id = p.user_id
+JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
+WHERE r.library_id = @library_id AND p.user_id = @user_id AND r.source = 'auto' AND p.state = 'staged';

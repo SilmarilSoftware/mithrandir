@@ -106,6 +106,22 @@ func Discover(lib Library) []Group {
 	return dropOverlaps(groups)
 }
 
+// Unjudged returns the indexes of the groups that still need a verdict, in
+// order. judged maps a group's key to the items it had when it was last
+// judged. A group needs a verdict when it was never judged, or when it has
+// an item that was not in it then: a new film in a series is worth another
+// look, a film that left is not.
+func Unjudged(groups []Group, judged map[string][]string) []int {
+	var out []int
+	for i, g := range groups {
+		seen, ok := judged[g.Key]
+		if !ok || shared(g.Items, seen) < len(g.Items) {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
 // dropOverlaps keeps groups in order, dropping one that sits within a group
 // already kept. A group is never dropped for containing a stronger, smaller
 // one: a director keeps their group when two of their films are also a

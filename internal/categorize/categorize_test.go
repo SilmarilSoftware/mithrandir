@@ -326,8 +326,6 @@ func TestSyncCategorizesAndStagesValidAnswers(t *testing.T) {
 		answer(tide, `{"keep": true, "members": [3, 1, 2], "title": "  Tidewater Films  ", "type": "studio", "reason": "One studio."}`),
 		// Kept as another kind of collection than the label it is: a drop.
 		answer(rewatch, `{"keep": true, "members": [1, 2], "title": "War Nights", "type": "genre", "reason": "Both are war films."}`),
-		// The later sync.
-		answer(glimmer, dropped), answer(dev, dropped), answer(eli, dropped), answer(rewatch, dropped),
 	)
 	e.sync(t)
 
@@ -347,18 +345,93 @@ func TestSyncCategorizesAndStagesValidAnswers(t *testing.T) {
 		t.Errorf("%d work rows left after staging", judged)
 	}
 
-	// A later sync judges only the groups no proposal covers yet.
+	// A later sync starts no run while proposals from the last one wait for
+	// review, and a run started by hand has nothing left to judge: the kept
+	// groups are proposals, and the dropped and skipped ones are remembered.
 	e.sync(t)
-	if runs := e.categorizeRuns(t); len(runs) != 2 || runs[1].Status != store.JobSucceeded || runs[1].ProgressTotal != 4 {
-		t.Errorf("categorize runs after the second sync = %+v, want a second that judged 4 groups", runs)
+	if runs := e.categorizeRuns(t); len(runs) != 1 {
+		t.Errorf("categorize runs after the second sync = %+v, want still one", runs)
+	}
+	lib := e.library(t)
+	if _, started, err := e.svc.Start(context.Background(), e.tn, lib.ID); err != nil || !started {
+		t.Fatalf("Start = %v, %v", started, err)
+	}
+	e.drain(t)
+	if runs := e.categorizeRuns(t); len(runs) != 2 || runs[1].Status != store.JobSucceeded || runs[1].ProgressTotal != 0 {
+		t.Errorf("categorize runs after a second run = %+v, want a second that judged nothing", runs)
 	}
 	if got := e.staged(t); len(got) != 2 {
-		t.Errorf("staged after the second sync = %v, want the same 2", got)
+		t.Errorf("staged after the second run = %v, want the same 2", got)
 	}
 	if err := e.llm.AssertDone(); err != nil {
 		t.Error(err)
 	}
 	e.checkRequests(t)
+}
+
+func TestARunJudgesOneBatch(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, store.PlexRoleOwner,
+		answer(harbor, `{"keep": true, "members": [1, 2, 3, 4], "title": "Harbor Watch", "type": "series", "reason": "Sequels."}`),
+		answer(glimmer, dropped), answer(dev, dropped), answer(eli, dropped),
+		// The second batch.
+		answer(tide, `{"keep": true, "members": [1, 2, 3], "title": "Tidewater Films", "type": "studio", "reason": "One studio."}`),
+		answer(rewatch, dropped),
+	)
+	e.svc.BatchSize = 4
+	e.sync(t)
+
+	// The four strongest groups are judged, and the other two wait.
+	lib := e.library(t)
+	runs := e.categorizeRuns(t)
+	if len(runs) != 1 || runs[0].Status != store.JobSucceeded || runs[0].ProgressDone != 4 || runs[0].ProgressTotal != 4 {
+		t.Fatalf("categorize runs = %+v, want one that judged 4 of 4 groups", runs)
+	}
+	if st, err := e.svc.Status(ctx, e.tn, lib.ID); err != nil || st.JudgedBefore != 4 || st.Remaining != 2 {
+		t.Errorf("Status = %+v, %v; want 4 groups judged and 2 remaining", st, err)
+	}
+	if got := e.staged(t); len(got) != 1 {
+		t.Errorf("staged = %v, want Harbor Watch only", got)
+	}
+
+	// Running again judges the next batch.
+	if _, started, err := e.svc.Start(ctx, e.tn, lib.ID); err != nil || !started {
+		t.Fatalf("Start = %v, %v", started, err)
+	}
+	e.drain(t)
+	if runs = e.categorizeRuns(t); len(runs) != 2 || runs[1].ProgressDone != 2 || runs[1].ProgressTotal != 2 {
+		t.Fatalf("categorize runs = %+v, want a second that judged 2 of 2 groups", runs)
+	}
+	if st, err := e.svc.Status(ctx, e.tn, lib.ID); err != nil || st.Remaining != 0 {
+		t.Errorf("Status = %+v, %v; want nothing remaining", st, err)
+	}
+	if got := e.staged(t); len(got) != 2 {
+		t.Errorf("staged = %v, want Harbor Watch and Tidewater Films", got)
+	}
+
+	// Once nothing waits for review, a sync starts a run again.
+	prs, err := e.tn.ProposalRuns(ctx, lib.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range prs {
+		ps, err := e.tn.Proposals(ctx, r.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range ps {
+			if err := e.tn.SetProposalState(ctx, p.ID, "staged", "rejected"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	e.sync(t)
+	if runs = e.categorizeRuns(t); len(runs) != 3 || runs[2].Status != store.JobSucceeded || runs[2].ProgressTotal != 0 {
+		t.Errorf("categorize runs = %+v, want a third that found nothing new", runs)
+	}
+	if err := e.llm.AssertDone(); err != nil {
+		t.Error(err)
+	}
 }
 
 func TestFailedRunStagesNothingAndARerunContinues(t *testing.T) {

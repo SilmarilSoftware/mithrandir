@@ -31,6 +31,27 @@ func (q *Queries) AdoptCategorizeResults(ctx context.Context, arg AdoptCategoriz
 	return err
 }
 
+const countAutoProposalsInReview = `-- name: CountAutoProposalsInReview :one
+SELECT count(*)
+FROM proposals p
+JOIN tenant_users t ON t.id = p.user_id
+JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
+WHERE r.library_id = ?1 AND p.user_id = ?2 AND r.source = 'auto' AND p.state = 'staged'
+`
+
+type CountAutoProposalsInReviewParams struct {
+	LibraryID string
+	UserID    string
+}
+
+// The library's proposals from auto-categorization that wait for review.
+func (q *Queries) CountAutoProposalsInReview(ctx context.Context, arg CountAutoProposalsInReviewParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countAutoProposalsInReview, arg.LibraryID, arg.UserID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countCategorizeResults = `-- name: CountCategorizeResults :one
 SELECT count(*) AS judged, CAST(coalesce(sum(c.outcome = 'kept'), 0) AS INTEGER) AS kept
 FROM categorize_results c
@@ -117,6 +138,46 @@ func (q *Queries) ListCategorizeResults(ctx context.Context, arg ListCategorizeR
 	return items, nil
 }
 
+const listCategorizeVerdicts = `-- name: ListCategorizeVerdicts :many
+SELECT v.group_key, v.item_ids
+FROM categorize_verdicts v
+JOIN tenant_users t ON t.id = v.user_id
+WHERE v.library_id = ?1 AND v.user_id = ?2
+`
+
+type ListCategorizeVerdictsParams struct {
+	LibraryID string
+	UserID    string
+}
+
+type ListCategorizeVerdictsRow struct {
+	GroupKey string
+	ItemIds  string
+}
+
+func (q *Queries) ListCategorizeVerdicts(ctx context.Context, arg ListCategorizeVerdictsParams) ([]ListCategorizeVerdictsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCategorizeVerdicts, arg.LibraryID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCategorizeVerdictsRow
+	for rows.Next() {
+		var i ListCategorizeVerdictsRow
+		if err := rows.Scan(&i.GroupKey, &i.ItemIds); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const saveCategorizeResult = `-- name: SaveCategorizeResult :execrows
 INSERT INTO categorize_results (
     job_id, group_key, user_id, library_id, position, outcome, type, title, reason, item_ids, created_at
@@ -162,4 +223,37 @@ func (q *Queries) SaveCategorizeResult(ctx context.Context, arg SaveCategorizeRe
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const saveCategorizeVerdict = `-- name: SaveCategorizeVerdict :exec
+INSERT INTO categorize_verdicts (library_id, user_id, group_key, outcome, item_ids, judged_at)
+SELECT l.id, l.user_id, ?1, ?2, ?3, ?4
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+WHERE l.id = ?5 AND l.user_id = ?6
+ON CONFLICT (library_id, user_id, group_key) DO UPDATE
+SET outcome = excluded.outcome, item_ids = excluded.item_ids, judged_at = excluded.judged_at
+`
+
+type SaveCategorizeVerdictParams struct {
+	GroupKey  string
+	Outcome   string
+	ItemIds   string
+	Now       int64
+	LibraryID string
+	UserID    string
+}
+
+// Remembers that a group of the user's library was judged, with the items it
+// had. A group judged again replaces its verdict.
+func (q *Queries) SaveCategorizeVerdict(ctx context.Context, arg SaveCategorizeVerdictParams) error {
+	_, err := q.db.ExecContext(ctx, saveCategorizeVerdict,
+		arg.GroupKey,
+		arg.Outcome,
+		arg.ItemIds,
+		arg.Now,
+		arg.LibraryID,
+		arg.UserID,
+	)
+	return err
 }

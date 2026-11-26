@@ -19,11 +19,13 @@ type libraryIDInput struct {
 
 type categorizeStatusOutput struct {
 	Body struct {
-		Available   bool        `json:"available" doc:"Whether the user can run a categorization now"`
-		Unavailable string      `json:"unavailable,omitempty" doc:"Why not, when available is false"`
-		Job         *events.Job `json:"job,omitempty" doc:"The queued or running categorization, absent when there is none"`
-		Judged      int64       `json:"judged" doc:"Groups judged so far by the running job, or by a failed run that the next run continues"`
-		Kept        int64       `json:"kept" doc:"Of those, the groups kept as proposals"`
+		Available    bool        `json:"available" doc:"Whether the user can run a categorization now"`
+		Unavailable  string      `json:"unavailable,omitempty" doc:"Why not, when available is false"`
+		Job          *events.Job `json:"job,omitempty" doc:"The queued or running categorization, absent when there is none"`
+		Judged       int64       `json:"judged" doc:"Groups judged so far by the running job, or by a failed run that the next run continues"`
+		Kept         int64       `json:"kept" doc:"Of those, the groups kept as proposals"`
+		JudgedBefore int         `json:"judgedBefore" doc:"Groups that earlier runs judged and remember"`
+		Remaining    int         `json:"remaining" doc:"Groups no run has judged yet, or that gained an item since: what the next runs judge, one batch each"`
 	}
 }
 
@@ -61,6 +63,7 @@ func registerCategorize(api huma.API, d Deps) {
 		}
 		out := &categorizeStatusOutput{}
 		out.Body.Available, out.Body.Judged, out.Body.Kept = st.Unavailable == nil, st.Judged, st.Kept
+		out.Body.JudgedBefore, out.Body.Remaining = st.JudgedBefore, st.Remaining
 		if st.Unavailable != nil {
 			out.Body.Unavailable = reason(st.Unavailable)
 		}

@@ -68,12 +68,15 @@
 	});
 
 	const job = $derived(status?.job);
+	// Earlier runs judged some groups and others are left: the next run is
+	// the next batch.
+	const more = $derived(!!status && status.judgedBefore > 0 && status.remaining > 0);
 	const reviewHref = $derived(`${resolve('/proposals')}?library=${encodeURIComponent(libraryId)}`);
 </script>
 
 <Card
 	title="Auto-categorize"
-	description="Mithrandir finds groups in this library, such as series, directors and actors, asks your categorize model about each one, and stages the good ones for review. Nothing changes in Plex until you approve and apply."
+	description="Mithrandir finds groups in this library, such as series, directors and studios, asks your categorize model about the strongest ones, and stages the good ones for review. Nothing changes in Plex until you approve and apply."
 >
 	{#if failure}
 		<ErrorState message={failure} onretry={() => void load()} />
@@ -99,7 +102,10 @@
 			{/if}
 		</div>
 	{:else if finished?.status === 'succeeded'}
-		<p role="status" class="text-sm">Done. New proposals are waiting for your review.</p>
+		<p role="status" class="text-sm">
+			Done. New proposals are waiting for your review.
+			{#if more}{status?.remaining} more groups are left for another run.{/if}
+		</p>
 		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- builds on a resolved path -->
 		<a href={reviewHref} class="text-sm underline">Open the review queue</a>
 	{:else if finished?.status === 'failed'}
@@ -110,11 +116,19 @@
 		<p class="text-sm text-muted-fg">
 			A run stopped after {status.judged} groups. Running again continues from there.
 		</p>
+	{:else if more}
+		<p class="text-sm text-muted-fg">
+			{status?.remaining} more groups have not been judged yet. Run again for the next batch.
+		</p>
+	{:else if status && status.judgedBefore > 0}
+		<p class="text-sm text-muted-fg">
+			Every group found in this library has been judged. New films are picked up after a sync.
+		</p>
 	{/if}
 
 	{#snippet footer()}
 		<Button onclick={run} disabled={!status?.available || !!job || starting}>
-			Run categorization
+			{more ? 'Find more' : 'Run categorization'}
 		</Button>
 	{/snippet}
 </Card>

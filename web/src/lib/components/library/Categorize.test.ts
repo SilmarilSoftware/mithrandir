@@ -16,7 +16,7 @@ const job = (status: string, progressDone = 0, progressTotal = 0, error?: string
 });
 const state = (body: Record<string, unknown> = {}) => ({
 	status: 200,
-	body: { available: true, judged: 0, kept: 0, ...body }
+	body: { available: true, judged: 0, kept: 0, judgedBefore: 0, remaining: 0, ...body }
 });
 
 beforeEach(() => vi.stubGlobal('EventSource', FakeEventSource));
@@ -88,6 +88,30 @@ describe('Categorize', () => {
 		expect(
 			await screen.findByText('A run stopped after 4 groups. Running again continues from there.')
 		).toBeInTheDocument();
+	});
+
+	it('offers the next batch while groups are left, and says when none are', async () => {
+		stubApi({
+			[`GET ${path}`]: [
+				state({ judgedBefore: 25, remaining: 111 }),
+				state({ judgedBefore: 136, remaining: 0 })
+			]
+		});
+		render(Categorize, { libraryId: 'l1' });
+		expect(
+			await screen.findByText(
+				'111 more groups have not been judged yet. Run again for the next batch.'
+			)
+		).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Find more' })).toBeEnabled();
+
+		FakeEventSource.last!.send('job', { ...job('succeeded', 25, 25), id: 'other' });
+		expect(
+			await screen.findByText(
+				'Every group found in this library has been judged. New films are picked up after a sync.'
+			)
+		).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Run categorization' })).toBeEnabled();
 	});
 
 	it('shows why a run could not start', async () => {
