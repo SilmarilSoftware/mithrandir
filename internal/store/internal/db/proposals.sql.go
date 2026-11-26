@@ -394,6 +394,56 @@ func (q *Queries) ListProposalItemIDs(ctx context.Context, arg ListProposalItemI
 	return items, nil
 }
 
+const listProposalItemPlexCollections = `-- name: ListProposalItemPlexCollections :many
+SELECT pi.item_id, c.id AS collection_id, c.title
+FROM proposal_items pi
+JOIN tenant_users t ON t.id = pi.user_id
+JOIN plex_collection_items m ON m.item_id = pi.item_id AND m.user_id = pi.user_id
+JOIN plex_collections c ON c.id = m.collection_id AND c.user_id = m.user_id
+WHERE pi.proposal_id = ?1 AND pi.user_id = ?2
+    AND NOT EXISTS (
+        SELECT 1 FROM proposal_apply_results a
+        WHERE a.proposal_id = pi.proposal_id AND a.user_id = pi.user_id AND a.rating_key = c.rating_key
+    )
+ORDER BY pi.position, c.title, c.id
+`
+
+type ListProposalItemPlexCollectionsParams struct {
+	ProposalID string
+	UserID     string
+}
+
+type ListProposalItemPlexCollectionsRow struct {
+	ItemID       string
+	CollectionID string
+	Title        string
+}
+
+// The Plex collections that hold each of a proposal's items, leaving out the
+// collection the proposal's own apply created.
+func (q *Queries) ListProposalItemPlexCollections(ctx context.Context, arg ListProposalItemPlexCollectionsParams) ([]ListProposalItemPlexCollectionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listProposalItemPlexCollections, arg.ProposalID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProposalItemPlexCollectionsRow
+	for rows.Next() {
+		var i ListProposalItemPlexCollectionsRow
+		if err := rows.Scan(&i.ItemID, &i.CollectionID, &i.Title); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProposalItemSummaries = `-- name: ListProposalItemSummaries :many
 SELECT i.id, i.title, i.year
 FROM proposal_items pi

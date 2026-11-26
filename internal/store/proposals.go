@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
@@ -255,6 +257,59 @@ func (t *Tenant) ProposalItems(ctx context.Context, proposalID string) ([]Propos
 		out = append(out, ProposalItem{ID: r.ID, Title: r.Title, Year: int(r.Year)})
 	}
 	return out, nil
+}
+
+// CollectionOverlap is an existing Plex collection that holds some of a
+// proposal's items.
+type CollectionOverlap struct {
+	Title     string
+	ItemCount int
+}
+
+// ProposalCollections says how a proposal's items sit in existing Plex
+// collections: how many of them are in at least one, and which collections
+// hold them, most items first. The collection the proposal's own apply
+// created is left out.
+type ProposalCollections struct {
+	InCollection int
+	Collections  []CollectionOverlap
+}
+
+// ProposalPlexCollections returns how a proposal's items sit in the
+// library's Plex collections, as of the last sync. A foreign proposal has
+// none.
+func (t *Tenant) ProposalPlexCollections(ctx context.Context, proposalID string) (ProposalCollections, error) {
+	rows, err := t.s.q.ListProposalItemPlexCollections(ctx, db.ListProposalItemPlexCollectionsParams{ProposalID: proposalID, UserID: t.userID})
+	if err != nil {
+		return ProposalCollections{}, fmt.Errorf("list proposal plex collections: %w", err)
+	}
+	return collectionOverlaps(rows), nil
+}
+
+// collectionOverlaps counts, from (item, collection) pairs, the distinct
+// items in any collection and the items in each collection.
+func collectionOverlaps(rows []db.ListProposalItemPlexCollectionsRow) ProposalCollections {
+	items := map[string]bool{}
+	index := map[string]int{}
+	out := ProposalCollections{Collections: []CollectionOverlap{}}
+	for _, r := range rows {
+		items[r.ItemID] = true
+		i, ok := index[r.CollectionID]
+		if !ok {
+			i = len(out.Collections)
+			index[r.CollectionID] = i
+			out.Collections = append(out.Collections, CollectionOverlap{Title: r.Title})
+		}
+		out.Collections[i].ItemCount++
+	}
+	out.InCollection = len(items)
+	slices.SortStableFunc(out.Collections, func(a, b CollectionOverlap) int {
+		if a.ItemCount != b.ItemCount {
+			return b.ItemCount - a.ItemCount
+		}
+		return strings.Compare(a.Title, b.Title)
+	})
+	return out
 }
 
 // ProposalEdit changes a proposal under review. A nil field stays as it is.

@@ -129,3 +129,18 @@ WHERE proposals.id = @id AND proposals.user_id = @user_id AND proposals.state = 
         SELECT 1 FROM proposal_runs r
         WHERE r.id = proposals.run_id AND r.user_id = proposals.user_id AND r.library_id = @library_id
     );
+
+-- name: ListProposalItemPlexCollections :many
+-- The Plex collections that hold each of a proposal's items, leaving out the
+-- collection the proposal's own apply created.
+SELECT pi.item_id, c.id AS collection_id, c.title
+FROM proposal_items pi
+JOIN tenant_users t ON t.id = pi.user_id
+JOIN plex_collection_items m ON m.item_id = pi.item_id AND m.user_id = pi.user_id
+JOIN plex_collections c ON c.id = m.collection_id AND c.user_id = m.user_id
+WHERE pi.proposal_id = @proposal_id AND pi.user_id = @user_id
+    AND NOT EXISTS (
+        SELECT 1 FROM proposal_apply_results a
+        WHERE a.proposal_id = pi.proposal_id AND a.user_id = pi.user_id AND a.rating_key = c.rating_key
+    )
+ORDER BY pi.position, c.title, c.id;

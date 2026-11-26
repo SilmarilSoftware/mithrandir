@@ -22,5 +22,13 @@ export const detail = (over: Partial<ProposalDetail> = {}): ProposalDetail => ({
 		{ id: 'i1', title: 'Alien', year: 1979 },
 		{ id: 'i2', title: 'Aliens', year: 1986 }
 	],
+	why: {
+		type: 'series',
+		source: 'auto',
+		explanation: 'The Alien films.',
+		itemCount: 2,
+		inCollectionCount: 0,
+		collections: []
+	},
 	...over
 });
