@@ -194,6 +194,43 @@ func (q *Queries) GetJobRun(ctx context.Context, id string) (JobRun, error) {
 	return i, err
 }
 
+const getLatestTenantJobRun = `-- name: GetLatestTenantJobRun :one
+SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at
+FROM job_runs j
+JOIN tenant_users t ON t.id = j.user_id
+WHERE j.user_id = ?1 AND j.type = ?2 AND j.payload = ?3
+ORDER BY j.created_at DESC, j.id DESC
+LIMIT 1
+`
+
+type GetLatestTenantJobRunParams struct {
+	UserID  sql.NullString
+	Type    string
+	Payload []byte
+}
+
+func (q *Queries) GetLatestTenantJobRun(ctx context.Context, arg GetLatestTenantJobRunParams) (JobRun, error) {
+	row := q.db.QueryRowContext(ctx, getLatestTenantJobRun, arg.UserID, arg.Type, arg.Payload)
+	var i JobRun
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Type,
+		&i.Status,
+		&i.MessageID,
+		&i.Payload,
+		&i.Attempts,
+		&i.ProgressDone,
+		&i.ProgressTotal,
+		&i.Error,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.StartedAt,
+		&i.FinishedAt,
+	)
+	return i, err
+}
+
 const getTenantJobRun = `-- name: GetTenantJobRun :one
 SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at
 FROM job_runs j

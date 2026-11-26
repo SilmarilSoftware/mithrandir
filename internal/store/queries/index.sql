@@ -69,6 +69,12 @@ WHERE library_item_embeddings.user_id = @user_id
                 WHERE i.id = library_item_embeddings.item_id AND i.user_id = library_item_embeddings.user_id
                     AND i.library_id = @library_id AND i.deleted_at IS NOT NULL);
 
+-- name: GetEmbeddingIndexInState :one
+SELECT x.*
+FROM library_embedding_indexes x
+JOIN tenant_users t ON t.id = x.user_id
+WHERE x.library_id = @library_id AND x.user_id = @user_id AND x.state = @state;
+
 -- name: ListLibraryEmbeddings :many
 -- The vectors of the library's live items for one model.
 SELECT e.item_id, e.content_hash, e.vector

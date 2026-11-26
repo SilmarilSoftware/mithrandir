@@ -26,6 +26,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
+	"github.com/SilmarilSoftware/mithrandir/internal/index"
 	"github.com/SilmarilSoftware/mithrandir/internal/outputs"
 	"github.com/SilmarilSoftware/mithrandir/internal/plex"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
@@ -64,6 +65,7 @@ type authEnv struct {
 	catalog    *catalog.Service
 	outputs    *outputs.Service
 	categorize *categorize.Service
+	index      *index.Service
 	// plexTransport carries the outputs service's requests to the fake
 	// Plex; a test may wrap it to fail a request.
 	plexTransport http.RoundTripper
@@ -123,6 +125,7 @@ func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 	e.categorize = &categorize.Service{Store: st, Model: func(context.Context) (ai.Model, error) {
 		return nil, errors.New("no model in API tests")
 	}}
+	e.index = &index.Service{Store: st}
 	e.catalog = &catalog.Service{Store: st, Sealer: sealer, NewPMS: newPMS, AfterSync: e.categorize.AfterSync}
 	e.plexTransport = plexSrv.Client().Transport
 	conns := &connections.Service{TV: tv, Sealer: sealer, Clock: e.clock, NewID: newID, NewPMS: newPMS}
@@ -151,6 +154,7 @@ func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 		Catalog:     e.catalog,
 		Outputs:     e.outputs,
 		Categorize:  e.categorize,
+		Index:       e.index,
 		AISettings:  &ai.Settings{Sealer: sealer, NewID: newID, Usage: st, Clock: e.clock},
 		// Chat turns are only queued here; the job runs in its own package's tests.
 		Chat: &chat.Service{Store: st, Model: func(context.Context) (ai.Model, error) {
