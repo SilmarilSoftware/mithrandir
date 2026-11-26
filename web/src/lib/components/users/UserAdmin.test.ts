@@ -104,6 +104,22 @@ describe('UserAdmin', () => {
 		expect(row('sam').queryByRole('button', { name: 'Disable' })).toBeNull();
 	});
 
+	it('shows sign-in and expiry times as relative times with the full time on hover', () => {
+		render(UserAdmin, {
+			users: [{ ...users[0], lastLoginAt: '2026-11-23T12:00:00Z' }, users[1]],
+			invitations
+		});
+
+		const signedIn = row('mike').getByText(/^Last signed in/);
+		expect(signedIn.querySelector('time')).toHaveAttribute('datetime', '2026-11-23T12:00:00.000Z');
+		expect(signedIn.querySelector('time')).toHaveAttribute(
+			'title',
+			expect.stringContaining('Nov 2')
+		);
+		const expires = row('Invitation i1').getByText(/^Expires/);
+		expect(expires.querySelector('time')).toHaveAttribute('datetime', '2026-11-24T10:00:00.000Z');
+	});
+
 	it('disables a user after confirming', async () => {
 		const seen = stubApi({ 'POST /api/v1/admin/users/u2/disable': { status: 204 } });
 		render(UserAdmin, { users, invitations });
