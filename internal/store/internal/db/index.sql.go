@@ -229,6 +229,52 @@ func (q *Queries) ListEmbeddingHashes(ctx context.Context, arg ListEmbeddingHash
 	return items, nil
 }
 
+const listLibraryEmbeddings = `-- name: ListLibraryEmbeddings :many
+SELECT e.item_id, e.content_hash, e.vector
+FROM library_item_embeddings e
+JOIN library_items i ON i.id = e.item_id AND i.user_id = e.user_id
+JOIN tenant_users t ON t.id = e.user_id
+WHERE i.library_id = ?1 AND e.user_id = ?2 AND e.fingerprint = ?3
+  AND i.deleted_at IS NULL
+ORDER BY e.item_id
+`
+
+type ListLibraryEmbeddingsParams struct {
+	LibraryID   string
+	UserID      string
+	Fingerprint string
+}
+
+type ListLibraryEmbeddingsRow struct {
+	ItemID      string
+	ContentHash string
+	Vector      []byte
+}
+
+// The vectors of the library's live items for one model.
+func (q *Queries) ListLibraryEmbeddings(ctx context.Context, arg ListLibraryEmbeddingsParams) ([]ListLibraryEmbeddingsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listLibraryEmbeddings, arg.LibraryID, arg.UserID, arg.Fingerprint)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLibraryEmbeddingsRow
+	for rows.Next() {
+		var i ListLibraryEmbeddingsRow
+		if err := rows.Scan(&i.ItemID, &i.ContentHash, &i.Vector); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const publishEmbeddingIndex = `-- name: PublishEmbeddingIndex :execrows
 UPDATE library_embedding_indexes
 SET state = 'ready', updated_at = ?1, ready_at = ?1

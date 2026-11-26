@@ -155,6 +155,22 @@ func (t *Tenant) ReadyEmbeddingIndex(ctx context.Context, libraryID string) (Emb
 	return embeddingIndexFromRow(row), nil
 }
 
+// Embeddings returns the vectors of the library's live items for the model
+// of fingerprint, by item ID. A foreign library has none.
+func (t *Tenant) Embeddings(ctx context.Context, libraryID, fingerprint string) ([]ItemEmbedding, error) {
+	rows, err := t.s.q.ListLibraryEmbeddings(ctx, db.ListLibraryEmbeddingsParams{
+		LibraryID: libraryID, UserID: t.userID, Fingerprint: fingerprint,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list embeddings: %w", err)
+	}
+	out := make([]ItemEmbedding, len(rows))
+	for i, r := range rows {
+		out[i] = ItemEmbedding{ItemID: r.ItemID, ContentHash: r.ContentHash, Vector: decodeVector(r.Vector)}
+	}
+	return out, nil
+}
+
 func (t *Tenant) embeddingIndex(ctx context.Context, q *db.Queries, id string) (EmbeddingIndex, error) {
 	row, err := q.GetEmbeddingIndex(ctx, db.GetEmbeddingIndexParams{ID: id, UserID: t.userID})
 	if err != nil {
@@ -194,4 +210,12 @@ func encodeVector(v []float32) []byte {
 		binary.LittleEndian.PutUint32(b[i*4:], math.Float32bits(f))
 	}
 	return b
+}
+
+func decodeVector(b []byte) []float32 {
+	v := make([]float32, len(b)/4)
+	for i := range v {
+		v[i] = math.Float32frombits(binary.LittleEndian.Uint32(b[i*4:]))
+	}
+	return v
 }
