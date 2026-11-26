@@ -411,3 +411,13 @@ Chat keeps the same budget function and item card. Instead of a preloaded group,
 the model calls `filter_library`, `search_library` and `inspect_items`, and each
 tool result is capped by the same item budget and returns cards, not raw
 metadata.
+
+Each chat turn is bounded by `chat.NewBudget`: the POC's limits (8 KiB per user
+message, 4 tool calls per response, 16 KiB per tool argument, 32 KiB per tool
+result, 64 KiB of history, 80 KiB per prompt, 48 messages) are the ceiling, and
+every size scales down with the room `candidates.NewBudget` leaves in the
+window, so a 4k model gets about a tenth of each. History always leaves room for
+the system prompt, a full user message and one full tool result. Older turns are
+dropped whole, oldest first; the system prompt and the last user message never
+are. A result over budget goes back to the model as a tool error, and a message
+or prompt over budget is an error the UI shows.
