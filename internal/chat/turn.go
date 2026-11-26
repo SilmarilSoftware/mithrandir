@@ -197,8 +197,11 @@ func (t *Turn) Run(ctx context.Context, history []ai.Message) error {
 		for _, c := range reply.ToolCalls {
 			out, draftErr := t.call(ctx, c)
 			results.ToolResults = append(results.ToolResults, ai.ToolResult{ID: c.ID, Name: c.Name, Output: t.Budget.FitToolResult(out)})
-			if draftErr != "" {
+			switch {
+			case draftErr != "":
 				failed = append(failed, failedDraft{args: c.Input, err: draftErr})
+			case c.Name == draftToolName:
+				failed = nil // the retry worked; a later draft gets its own
 			}
 		}
 		if _, err := t.Save(ctx, results, ai.Usage{}); err != nil {

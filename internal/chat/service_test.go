@@ -47,6 +47,12 @@ type turnEnv struct {
 // role at fakellm following script, and starts a conversation.
 func setupTurn(t *testing.T, script fakellm.Script, provider store.AIProvider) *turnEnv {
 	t.Helper()
+	return setupTurnAs(t, store.PlexRoleOwner, script, provider)
+}
+
+// setupTurnAs is setupTurn for a user with the given role on the server.
+func setupTurnAs(t *testing.T, role store.PlexRole, script fakellm.Script, provider store.AIProvider) *turnEnv {
+	t.Helper()
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "m.db"), store.Options{Clock: func() time.Time { return t0 }})
 	if err != nil {
@@ -79,7 +85,7 @@ func setupTurn(t *testing.T, script fakellm.Script, provider store.AIProvider) *
 		t.Fatal(err)
 	}
 	conn, err := e.tn.SavePlexConnection(ctx, store.PlexConnection{
-		ID: "conn-1", MachineIdentifier: fx.Server.MachineIdentifier, Role: store.PlexRoleOwner,
+		ID: "conn-1", MachineIdentifier: fx.Server.MachineIdentifier, Role: role,
 		BaseURL: plexSrv.URL, EndpointKind: store.EndpointLocal, ServerTokenSealed: token, VerifiedAt: t0,
 	})
 	if err != nil {
@@ -350,5 +356,77 @@ func TestTooManyToolCallsEndTheTurnWithAnswers(t *testing.T) {
 	msgs := e.messages(t)
 	if got := roles(msgs); got != "user,assistant,tool" || len(msgs[2].ToolResults) != 5 {
 		t.Errorf("messages = %s with %d results", got, len(msgs[len(msgs)-1].ToolResults))
+	}
+}
+
+func TestDraftChecksItemsAndTarget(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct {
+		name    string
+		role    store.PlexRole
+		args    string
+		wantErr string // the tool result's error; empty when the draft is saved
+		target  string
+	}{
+		{name: "owner gets a collection", role: store.PlexRoleOwner, args: `"items":[1,2]`, target: "collection"},
+		{name: "shared user gets a playlist", role: store.PlexRoleShared, args: `"items":[1,2]`, target: "playlist"},
+		{name: "shared user cannot have a collection", role: store.PlexRoleShared, args: `"items":[1,2],"target":"collection"`,
+			wantErr: "only the server owner can have collections"},
+		{name: "item outside the library", role: store.PlexRoleOwner, args: `"items":[1,3]`, wantErr: "item 3 is not in this library"},
+		{name: "unknown type", role: store.PlexRoleOwner, args: `"items":[1,2],"type":"mood"`, wantErr: `unknown type \"mood\"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			args := `{"title":"Keaton","type":"director","explanation":"x",` + tt.args + `}`
+			if strings.Contains(tt.args, `"type"`) {
+				args = `{"title":"Keaton","explanation":"x",` + tt.args + `}`
+			}
+			e := setupTurnAs(t, tt.role, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{
+				{Reply: fakellm.Reply{ToolCalls: []fakellm.ToolCall{{Name: "draft_proposal", Arguments: json.RawMessage(args)}}}},
+				{Reply: fakellm.Reply{Text: "Done."}},
+			}}, store.AIProvider{})
+			// Alias 3 is an item ID no library of the user has.
+			if err := e.tn.SaveChatAliases(ctx, e.conv.ID, append(e.keaton[:2:2], "item-elsewhere")); err != nil {
+				t.Fatal(err)
+			}
+			if run := e.send(t, "Keaton please"); run.Status != store.JobSucceeded {
+				t.Fatalf("turn = %s %q", run.Status, run.Error)
+			}
+			result := string(e.messages(t)[2].ToolResults[0].Output)
+			d := drafts(t, e)
+			if tt.wantErr != "" {
+				if len(d) != 0 || !strings.Contains(result, tt.wantErr) {
+					t.Errorf("drafts = %+v, result %s; want no draft and %q", d, result, tt.wantErr)
+				}
+				return
+			}
+			if len(d) != 1 || string(d[0].Target) != tt.target || !slices.Equal(d[0].Items, e.keaton[:2]) {
+				t.Errorf("drafts = %+v, want one %s of two Keaton films", d, tt.target)
+			}
+		})
+	}
+}
+
+func TestAnAcceptedDraftResetsTheRetry(t *testing.T) {
+	draft := func(items string) fakellm.Step {
+		return fakellm.Step{Reply: fakellm.Reply{ToolCalls: []fakellm.ToolCall{{Name: "draft_proposal",
+			Arguments: json.RawMessage(`{"title":"Keaton","type":"director","explanation":"x","items":` + items + `}`)}}}}
+	}
+	// Fail, accept, fail: the last failure is a first failure again, so the
+	// model gets the error and answers; no structured call follows.
+	e := setupTurn(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{
+		draft("[9]"), draft("[1,2]"), draft("[9]"), {Reply: fakellm.Reply{Text: "One draft is ready."}},
+	}}, store.AIProvider{})
+	if err := e.tn.SaveChatAliases(context.Background(), e.conv.ID, e.keaton); err != nil {
+		t.Fatal(err)
+	}
+	if run := e.send(t, "Keaton please"); run.Status != store.JobSucceeded {
+		t.Fatalf("turn = %s %q", run.Status, run.Error)
+	}
+	if d := drafts(t, e); len(d) != 1 {
+		t.Errorf("drafts = %+v, want only the accepted one", d)
+	}
+	if got := roles(e.messages(t)); got != "user,assistant,tool,assistant,tool,assistant,tool,assistant" {
+		t.Errorf("roles = %s", got)
 	}
 }
