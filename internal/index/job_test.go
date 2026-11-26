@@ -411,3 +411,36 @@ func TestAFailedAfterIndexIsRetried(t *testing.T) {
 		t.Errorf("AfterIndex libraries after a later sync = %v, want no new call", e.indexed)
 	}
 }
+
+func TestADisabledLibraryIsNotIndexed(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, map[string]string{ai.ModelRoleEmbed: "fake-embed"})
+	e.sync(t)
+	lib := e.library(t)
+	if runs := e.indexRuns(t); len(runs) != 1 {
+		t.Fatalf("index runs after the first sync = %+v, want one", runs)
+	}
+
+	a, err := e.tn.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetLibraryEnabled(ctx, lib.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	e.sync(t)
+	if runs := e.indexRuns(t); len(runs) != 1 {
+		t.Errorf("index runs after syncing a disabled library = %+v, want still one", runs)
+	}
+
+	// A run queued before the library was turned off embeds nothing.
+	e.texts = 0
+	if _, _, err := e.svc.Start(ctx, e.tn, lib.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.drain(t)
+	runs := e.indexRuns(t)
+	if len(runs) != 2 || runs[1].Status != store.JobSucceeded || e.texts != 0 {
+		t.Errorf("index run of a disabled library = %+v with %d documents embedded, want succeeded with none", runs, e.texts)
+	}
+}

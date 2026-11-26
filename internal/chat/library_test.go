@@ -107,7 +107,7 @@ func saveFixture(dir string) (*store.Store, error) {
 		if err != nil {
 			return tenantLibrary{}, err
 		}
-		lib, err := tn.SaveLibrary(ctx, conn.ID, sec.Key, sec.Title, "movie")
+		lib, err := tn.SaveLibrary(ctx, conn.ID, sec.Key, sec.Title, "movie", true)
 		if err != nil {
 			return tenantLibrary{}, err
 		}

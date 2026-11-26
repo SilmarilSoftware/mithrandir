@@ -11,6 +11,56 @@ import (
 	"strings"
 )
 
+const adminSetLibraryEnabled = `-- name: AdminSetLibraryEnabled :execrows
+UPDATE libraries SET enabled = ?1, updated_at = ?2
+WHERE libraries.id = ?3 AND libraries.user_id = ?4 AND libraries.gone_at IS NULL
+    AND EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = ?4 AND a.role = 'admin')
+`
+
+type AdminSetLibraryEnabledParams struct {
+	Enabled int64
+	Now     int64
+	ID      string
+	AdminID string
+}
+
+// Turns one of the acting admin's own libraries on or off. A gone library,
+// another user's library, or a user who is not an active admin changes
+// nothing.
+func (q *Queries) AdminSetLibraryEnabled(ctx context.Context, arg AdminSetLibraryEnabledParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, adminSetLibraryEnabled,
+		arg.Enabled,
+		arg.Now,
+		arg.ID,
+		arg.AdminID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const connectionHasLibraries = `-- name: ConnectionHasLibraries :one
+SELECT EXISTS (
+    SELECT 1 FROM libraries l
+    JOIN tenant_users t ON t.id = l.user_id
+    WHERE l.connection_id = ?1 AND l.user_id = ?2
+) AS has_libraries
+`
+
+type ConnectionHasLibrariesParams struct {
+	ConnectionID string
+	UserID       string
+}
+
+// Whether any sync of the connection has recorded a library, gone or not.
+func (q *Queries) ConnectionHasLibraries(ctx context.Context, arg ConnectionHasLibrariesParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, connectionHasLibraries, arg.ConnectionID, arg.UserID)
+	var has_libraries bool
+	err := row.Scan(&has_libraries)
+	return has_libraries, err
+}
+
 const countLiveLibraryItems = `-- name: CountLiveLibraryItems :one
 SELECT count(*)
 FROM library_items i
@@ -203,7 +253,7 @@ func (q *Queries) GetItemPosterSource(ctx context.Context, arg GetItemPosterSour
 }
 
 const getLibrary = `-- name: GetLibrary :one
-SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at, l.gone_at
+SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at, l.gone_at, l.enabled
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
 WHERE l.id = ?1 AND l.user_id = ?2 AND l.gone_at IS NULL
@@ -229,12 +279,13 @@ func (q *Queries) GetLibrary(ctx context.Context, arg GetLibraryParams) (Library
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.GoneAt,
+		&i.Enabled,
 	)
 	return i, err
 }
 
 const getLibraryBySection = `-- name: GetLibraryBySection :one
-SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at, l.gone_at
+SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at, l.gone_at, l.enabled
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
 WHERE l.connection_id = ?1 AND l.section_key = ?2 AND l.user_id = ?3
@@ -260,6 +311,7 @@ func (q *Queries) GetLibraryBySection(ctx context.Context, arg GetLibraryBySecti
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.GoneAt,
+		&i.Enabled,
 	)
 	return i, err
 }
@@ -516,7 +568,7 @@ func (q *Queries) ListItemGUIDs(ctx context.Context, arg ListItemGUIDsParams) ([
 }
 
 const listLibraries = `-- name: ListLibraries :many
-SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at, l.gone_at
+SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at, l.gone_at, l.enabled
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
 WHERE l.user_id = ?1 AND l.gone_at IS NULL
@@ -544,6 +596,7 @@ func (q *Queries) ListLibraries(ctx context.Context, userID string) ([]Library, 
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.GoneAt,
+			&i.Enabled,
 		); err != nil {
 			return nil, err
 		}
@@ -734,7 +787,7 @@ func (q *Queries) ListLibraryItems(ctx context.Context, arg ListLibraryItemsPara
 }
 
 const listLibrarySummaries = `-- name: ListLibrarySummaries :many
-SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at, l.gone_at,
+SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at, l.gone_at, l.enabled,
     (SELECT count(*) FROM library_items i
      WHERE i.library_id = l.id AND i.user_id = l.user_id AND i.deleted_at IS NULL) AS item_count
 FROM libraries l
@@ -754,6 +807,7 @@ type ListLibrarySummariesRow struct {
 	CreatedAt    int64
 	UpdatedAt    int64
 	GoneAt       sql.NullInt64
+	Enabled      int64
 	ItemCount    int64
 }
 
@@ -777,6 +831,7 @@ func (q *Queries) ListLibrarySummaries(ctx context.Context, userID string) ([]Li
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.GoneAt,
+			&i.Enabled,
 			&i.ItemCount,
 		); err != nil {
 			return nil, err
@@ -1033,11 +1088,11 @@ func (q *Queries) SoftDeleteUnseenItems(ctx context.Context, arg SoftDeleteUnsee
 
 const upsertLibrary = `-- name: UpsertLibrary :execrows
 
-INSERT INTO libraries (id, user_id, connection_id, section_key, title, media_type, created_at, updated_at)
-SELECT ?1, c.user_id, c.id, ?2, ?3, ?4, ?5, ?5
+INSERT INTO libraries (id, user_id, connection_id, section_key, title, media_type, enabled, created_at, updated_at)
+SELECT ?1, c.user_id, c.id, ?2, ?3, ?4, ?5, ?6, ?6
 FROM plex_connections c
 JOIN tenant_users t ON t.id = c.user_id
-WHERE c.id = ?6 AND c.user_id = ?7
+WHERE c.id = ?7 AND c.user_id = ?8
 ON CONFLICT (connection_id, section_key) DO UPDATE SET
     title = excluded.title,
     media_type = excluded.media_type,
@@ -1049,6 +1104,7 @@ type UpsertLibraryParams struct {
 	SectionKey   string
 	Title        string
 	MediaType    string
+	Enabled      int64
 	Now          int64
 	ConnectionID string
 	UserID       string
@@ -1056,12 +1112,14 @@ type UpsertLibraryParams struct {
 
 // Catalog queries. Every query joins tenant_users and filters by @user_id;
 // child rows reach their parent through the composite (id, user_id) keys.
+// @enabled applies to a new library only; an existing one keeps its flag.
 func (q *Queries) UpsertLibrary(ctx context.Context, arg UpsertLibraryParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, upsertLibrary,
 		arg.ID,
 		arg.SectionKey,
 		arg.Title,
 		arg.MediaType,
+		arg.Enabled,
 		arg.Now,
 		arg.ConnectionID,
 		arg.UserID,

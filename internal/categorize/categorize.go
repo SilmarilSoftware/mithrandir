@@ -34,6 +34,9 @@ var (
 	ErrServerOwnerRequired = errors.New("server_owner_required: only the server owner can auto-categorize its libraries")
 	// ErrNoModel means no model is picked for the categorize role.
 	ErrNoModel = errors.New("no model is picked for categorization; pick one in the model settings")
+	// ErrLibraryDisabled means the library is turned off, so Mithrandir
+	// does not organise it.
+	ErrLibraryDisabled = errors.New("library_disabled: this library is turned off; an admin can turn it on in the library settings")
 )
 
 // Service starts categorizations and runs them as jobs.
@@ -60,7 +63,7 @@ func (s *Service) Start(ctx context.Context, tn *store.Tenant, libraryID string)
 	if err != nil {
 		return store.JobRun{}, false, err
 	}
-	if err := s.ready(ctx, tn, lib.ConnectionID); err != nil {
+	if err := s.readyLibrary(ctx, tn, lib); err != nil {
 		return store.JobRun{}, false, err
 	}
 	return s.enqueue(ctx, tn, libraryID)
@@ -94,8 +97,8 @@ func (s *Service) Status(ctx context.Context, tn *store.Tenant, libraryID string
 	if err != nil {
 		return st, err
 	}
-	st.Unavailable = s.ready(ctx, tn, lib.ConnectionID)
-	if st.Unavailable != nil && !errors.Is(st.Unavailable, ErrServerOwnerRequired) && !errors.Is(st.Unavailable, ErrNoModel) {
+	st.Unavailable = s.readyLibrary(ctx, tn, lib)
+	if st.Unavailable != nil && !unavailable(st.Unavailable) {
 		return st, st.Unavailable
 	}
 	run, err := tn.ActiveJobRun(ctx, JobType, []byte(libraryID))
@@ -185,7 +188,7 @@ func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID 
 		return err
 	}
 	for _, l := range libs {
-		if l.ConnectionID != connectionID || l.SyncedAt.IsZero() {
+		if l.ConnectionID != connectionID || l.SyncedAt.IsZero() || !l.Enabled {
 			continue
 		}
 		if indexed {
@@ -211,8 +214,8 @@ func (s *Service) AfterIndex(ctx context.Context, tn *store.Tenant, libraryID st
 	if err != nil {
 		return err
 	}
-	err = s.ready(ctx, tn, lib.ConnectionID)
-	if errors.Is(err, ErrServerOwnerRequired) || errors.Is(err, ErrNoModel) {
+	err = s.readyLibrary(ctx, tn, lib)
+	if unavailable(err) {
 		return nil
 	}
 	if err != nil {
@@ -230,6 +233,20 @@ func (s *Service) queueUnlessWaiting(ctx context.Context, tn *store.Tenant, libr
 	}
 	_, _, err = s.enqueue(ctx, tn, libraryID)
 	return err
+}
+
+// unavailable reports whether err is a reason the user cannot categorize
+// now, rather than a failure.
+func unavailable(err error) bool {
+	return errors.Is(err, ErrServerOwnerRequired) || errors.Is(err, ErrNoModel) || errors.Is(err, ErrLibraryDisabled)
+}
+
+// readyLibrary checks that the library is enabled and ready's conditions.
+func (s *Service) readyLibrary(ctx context.Context, tn *store.Tenant, lib store.Library) error {
+	if !lib.Enabled {
+		return ErrLibraryDisabled
+	}
+	return s.ready(ctx, tn, lib.ConnectionID)
 }
 
 // ready checks that the user owns the connection's server and that a
@@ -281,6 +298,9 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 	}
 	if conn.Role != store.PlexRoleOwner {
 		return jobs.Permanent(ErrServerOwnerRequired)
+	}
+	if !lib.Enabled {
+		return nil // The library was turned off since the job was queued.
 	}
 	if err := tn.AdoptCategorizeResults(ctx, libraryID, j.ID); err != nil {
 		return err

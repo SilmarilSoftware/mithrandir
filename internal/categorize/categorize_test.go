@@ -689,3 +689,53 @@ func TestSyncWaitsForTheFirstReadyIndexOnceTheIndexExists(t *testing.T) {
 		t.Errorf("categorize runs after a later sync = %+v, want a second one queued", again)
 	}
 }
+
+func TestADisabledLibraryIsNotCategorized(t *testing.T) {
+	ctx := context.Background()
+	e := setupRoles(t, store.PlexRoleOwner, map[string]string{ai.ModelRoleChat: "judge"})
+	e.sync(t)
+	lib := e.library(t)
+	a, err := e.tn.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetLibraryEnabled(ctx, lib.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetAIRoleModel(ctx, store.AIRoleModel{Role: ai.ModelRoleCategorize, ProviderID: "prov-1", Model: "judge"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := e.svc.AfterSync(ctx, e.tn, e.conn.ID); err != nil {
+		t.Fatal(err)
+	}
+	if runs := e.categorizeRuns(t); len(runs) != 0 {
+		t.Errorf("a sync of a disabled library queued %+v", runs)
+	}
+	if _, _, err := e.svc.Start(ctx, e.tn, lib.ID); !errors.Is(err, ErrLibraryDisabled) {
+		t.Errorf("Start for a disabled library = %v, want ErrLibraryDisabled", err)
+	}
+	if st, err := e.svc.Status(ctx, e.tn, lib.ID); err != nil || !errors.Is(st.Unavailable, ErrLibraryDisabled) {
+		t.Errorf("Status of a disabled library = %+v, %v, want unavailable with ErrLibraryDisabled", st, err)
+	}
+
+	// A run queued before the library was turned off asks the model nothing.
+	if _, _, err := e.svc.enqueue(ctx, e.tn, lib.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.drain(t)
+	if runs := e.categorizeRuns(t); len(runs) != 1 || runs[0].Status != store.JobSucceeded || len(e.llm.Requests()) != 0 {
+		t.Errorf("categorize runs = %+v with %d model calls, want one succeeded with none", runs, len(e.llm.Requests()))
+	}
+
+	// Turned on again, the next sync queues a run.
+	if err := a.SetLibraryEnabled(ctx, lib.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.AfterSync(ctx, e.tn, e.conn.ID); err != nil {
+		t.Fatal(err)
+	}
+	if runs := e.categorizeRuns(t); len(runs) != 2 || runs[1].Status != store.JobQueued {
+		t.Errorf("categorize runs after turning the library on = %+v, want a second one queued", runs)
+	}
+}

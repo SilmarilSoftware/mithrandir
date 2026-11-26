@@ -19,6 +19,7 @@ const library = {
 	serverName: 'Basement',
 	title: 'Movies',
 	mediaType: 'movie',
+	enabled: true,
 	itemCount: 20,
 	syncedAt: '2026-11-25T18:00:00Z' as string | null,
 	syncState: 'synced' as 'synced' | 'syncing' | 'never'

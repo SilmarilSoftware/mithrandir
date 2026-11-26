@@ -201,6 +201,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	registerIndex(g.signedIn, d)
 	registerAdmin(g.admin, d)
 	registerAdminAI(g.admin, d)
+	registerAdminLibraries(g.admin, d)
 	registerAdminChat(g.admin, d)
 	return r, g
 }

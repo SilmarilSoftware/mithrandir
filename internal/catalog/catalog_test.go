@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -349,5 +350,96 @@ func TestSyncMarksARemovedSectionGoneAndRestoresIt(t *testing.T) {
 	back, items := e.library(t)
 	if back.ID != lib.ID || len(live(items)) != 125 {
 		t.Errorf("library after the section came back = %+v with %d live items, want %s with 125", back, len(live(items)), lib.ID)
+	}
+}
+
+// withSection returns fx with one more movie section holding copies of the
+// first n movies of its first section, under new rating keys.
+func withSection(fx fakeplex.Fixture, key, title string, n int, firstKey int) fakeplex.Fixture {
+	sec := fakeplex.Section{Key: key, Title: title, Type: "movie"}
+	for i, m := range fx.Sections[0].Movies[:n] {
+		m.RatingKey = strconv.Itoa(firstKey + i)
+		m.GUID = "plex://movie/" + m.RatingKey
+		sec.Movies = append(sec.Movies, m)
+	}
+	fx.Sections = append(slices.Clone(fx.Sections), sec)
+	return fx
+}
+
+func TestSyncReadsOnlyEnabledLibraries(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	byTitle := func() map[string]store.Library {
+		t.Helper()
+		libs, err := e.tn.Libraries(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]store.Library{}
+		for _, l := range libs {
+			out[l.Title] = l
+		}
+		return out
+	}
+	liveCount := func(lib store.Library) int {
+		t.Helper()
+		items, err := e.tn.LibraryItems(ctx, lib.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(live(items))
+	}
+
+	// The server's first sync finds two movie sections and reads both.
+	two := withSection(e.fx, "3", "Silents", 2, 9000)
+	e.serve(t, two)
+	if run := e.sync(t); run.Status != store.JobSucceeded || run.ProgressTotal != 127 {
+		t.Fatalf("first sync = %+v, want succeeded with 127 movies", run)
+	}
+	libs := byTitle()
+	for _, title := range []string{"Movies", "Silents"} {
+		if l := libs[title]; !l.Enabled || l.SyncedAt.IsZero() {
+			t.Errorf("%s after the first sync = %+v, want enabled and synced", title, l)
+		}
+	}
+
+	// A section that appears later is recorded but waits to be turned on.
+	three := withSection(two, "4", "Later", 1, 9100)
+	e.serve(t, three)
+	if run := e.sync(t); run.Status != store.JobSucceeded || run.ProgressTotal != 127 {
+		t.Fatalf("sync with a new section = %+v, want succeeded reading 127 movies", run)
+	}
+	later := byTitle()["Later"]
+	if later.ID == "" || later.Enabled || !later.SyncedAt.IsZero() || liveCount(later) != 0 {
+		t.Errorf("Later = %+v with %d items, want recorded, off, never synced, empty", later, liveCount(later))
+	}
+
+	// A library turned off keeps what it had: its movies are not read again.
+	a, err := e.tn.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	silents := libs["Silents"]
+	if err := a.SetLibraryEnabled(ctx, silents.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	fewer := three
+	fewer.Sections = slices.Clone(three.Sections)
+	fewer.Sections[2].Movies = fewer.Sections[2].Movies[:1]
+	e.serve(t, fewer)
+	if run := e.sync(t); run.Status != store.JobSucceeded || run.ProgressTotal != 125 {
+		t.Fatalf("sync with Silents off = %+v, want succeeded reading 125 movies", run)
+	}
+	if n := liveCount(silents); n != 2 {
+		t.Errorf("Silents live items while off = %d, want the 2 it had", n)
+	}
+
+	// Turned on, the next sync reads it.
+	if err := a.SetLibraryEnabled(ctx, later.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	e.sync(t)
+	if l := byTitle()["Later"]; !l.Enabled || l.SyncedAt.IsZero() || liveCount(l) != 1 {
+		t.Errorf("Later after turning it on = %+v with %d items, want synced with 1", l, liveCount(l))
 	}
 }

@@ -25,11 +25,11 @@ func TestCatalogSyncSoftDeletesAndRestores(t *testing.T) {
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
 	conn := mustConnection(t, tn, "conn-a")
 
-	lib, err := tn.SaveLibrary(ctx, conn.ID, "1", "Movies", "movie")
+	lib, err := tn.SaveLibrary(ctx, conn.ID, "1", "Movies", "movie", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again, err := tn.SaveLibrary(ctx, conn.ID, "1", "Films", "movie"); err != nil || again.ID != lib.ID || again.Title != "Films" {
+	if again, err := tn.SaveLibrary(ctx, conn.ID, "1", "Films", "movie", true); err != nil || again.ID != lib.ID || again.Title != "Films" {
 		t.Fatalf("SaveLibrary again = %+v, %v, want the same library renamed", again, err)
 	}
 	a := CatalogItem{RatingKey: "10", MediaType: "movie", Title: "Alpha", Year: 1950,
@@ -88,7 +88,7 @@ func TestCatalogIsScopedToItsOwner(t *testing.T) {
 	_, a := mustUser(t, s, "plex-a", RoleAdmin)
 	_, b := mustUser(t, s, "plex-b", RoleMember)
 	conn := mustConnection(t, a, "conn-a")
-	lib, err := a.SaveLibrary(ctx, conn.ID, "1", "Movies", "movie")
+	lib, err := a.SaveLibrary(ctx, conn.ID, "1", "Movies", "movie", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +96,7 @@ func TestCatalogIsScopedToItsOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := b.SaveLibrary(ctx, conn.ID, "2", "Mine", "movie"); !errors.Is(err, ErrNotFound) {
+	if _, err := b.SaveLibrary(ctx, conn.ID, "2", "Mine", "movie", true); !errors.Is(err, ErrNotFound) {
 		t.Errorf("SaveLibrary on a foreign connection = %v, want ErrNotFound", err)
 	}
 	if err := b.SaveLibraryItems(ctx, lib.ID, "sync-x", []CatalogItem{{RatingKey: "12", MediaType: "movie"}}); !errors.Is(err, ErrNotFound) {
@@ -154,7 +154,7 @@ func TestCatalogKeepsStudioLabelsAndSummary(t *testing.T) {
 	s, _ := openIdentity(t)
 	_, a := mustUser(t, s, "plex-a", RoleAdmin)
 	_, b := mustUser(t, s, "plex-b", RoleMember)
-	lib, err := a.SaveLibrary(ctx, mustConnection(t, a, "conn-a").ID, "1", "Movies", "movie")
+	lib, err := a.SaveLibrary(ctx, mustConnection(t, a, "conn-a").ID, "1", "Movies", "movie", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,11 +210,11 @@ func TestCatalogGoneLibrariesAreHiddenUntilSeenAgain(t *testing.T) {
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
 	_, other := mustUser(t, s, "plex-b", RoleMember)
 	conn := mustConnection(t, tn, "conn-a")
-	movies, err := tn.SaveLibrary(ctx, conn.ID, "1", "Movies", "movie")
+	movies, err := tn.SaveLibrary(ctx, conn.ID, "1", "Movies", "movie", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	silents, err := tn.SaveLibrary(ctx, conn.ID, "2", "Silents", "movie")
+	silents, err := tn.SaveLibrary(ctx, conn.ID, "2", "Silents", "movie", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +252,7 @@ func TestCatalogGoneLibrariesAreHiddenUntilSeenAgain(t *testing.T) {
 	}
 
 	// The section comes back: its next finished sync clears the mark.
-	again, err := tn.SaveLibrary(ctx, conn.ID, "2", "Silents", "movie")
+	again, err := tn.SaveLibrary(ctx, conn.ID, "2", "Silents", "movie", true)
 	if err != nil || again.ID != silents.ID {
 		t.Fatalf("SaveLibrary of the returning section = %+v, %v, want the same library", again, err)
 	}
@@ -267,5 +267,102 @@ func TestCatalogGoneLibrariesAreHiddenUntilSeenAgain(t *testing.T) {
 	}
 	if libs, _ := tn.Libraries(ctx); len(libs) != 2 {
 		t.Errorf("Libraries after the section came back = %v, want both", libs)
+	}
+}
+
+func TestLibraryEnabledFlag(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, admin := mustUser(t, s, "plex-a", RoleAdmin)
+	_, member := mustUser(t, s, "plex-b", RoleMember)
+	_, otherAdmin := mustUser(t, s, "plex-c", RoleAdmin)
+	conn := mustConnection(t, admin, "conn-a")
+
+	off, err := admin.SaveLibrary(ctx, conn.ID, "1", "Movies", "movie", false)
+	if err != nil || off.Enabled {
+		t.Fatalf("SaveLibrary off = %+v, %v, want a library that is off", off, err)
+	}
+	on, err := admin.SaveLibrary(ctx, conn.ID, "2", "Silents", "movie", true)
+	if err != nil || !on.Enabled {
+		t.Fatalf("SaveLibrary on = %+v, %v, want a library that is on", on, err)
+	}
+	// Saving an existing library again keeps its flag.
+	if again, err := admin.SaveLibrary(ctx, conn.ID, "1", "Films", "movie", true); err != nil || again.Enabled {
+		t.Errorf("SaveLibrary again = %+v, %v, want it still off", again, err)
+	}
+	if has, err := admin.ConnectionHasLibraries(ctx, conn.ID); err != nil || !has {
+		t.Errorf("ConnectionHasLibraries = %v, %v, want true", has, err)
+	}
+	if has, err := member.ConnectionHasLibraries(ctx, conn.ID); err != nil || has {
+		t.Errorf("another user's ConnectionHasLibraries = %v, %v, want false", has, err)
+	}
+
+	a, err := admin.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetLibraryEnabled(ctx, off.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := admin.Library(ctx, off.ID); err != nil || !got.Enabled {
+		t.Errorf("Library after turning it on = %+v, %v", got, err)
+	}
+	if err := a.SetLibraryEnabled(ctx, "no-such-library", true); !errors.Is(err, ErrNotFound) {
+		t.Errorf("SetLibraryEnabled unknown = %v, want ErrNotFound", err)
+	}
+
+	// Another admin cannot reach this admin's library.
+	b, err := otherAdmin.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.SetLibraryEnabled(ctx, on.ID, false); !errors.Is(err, ErrNotFound) {
+		t.Errorf("another admin SetLibraryEnabled = %v, want ErrNotFound", err)
+	}
+	if got, _ := admin.Library(ctx, on.ID); !got.Enabled {
+		t.Errorf("library after another admin's attempt = %+v, want still on", got)
+	}
+
+	// A gone library is not found.
+	if _, err := admin.MarkGoneLibraries(ctx, conn.ID, []string{"1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetLibraryEnabled(ctx, on.ID, false); !errors.Is(err, ErrNotFound) {
+		t.Errorf("SetLibraryEnabled on a gone library = %v, want ErrNotFound", err)
+	}
+}
+
+func TestLibraryEnabledMigrationKeepsLibrariesWithFilms(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	conn := mustConnection(t, tn, "conn-a")
+	p, err := newProvider(s.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.DownTo(ctx, 17); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`INSERT INTO libraries (id, user_id, connection_id, section_key, title, media_type, created_at, updated_at)
+		 VALUES ('lib-films', ?1, ?2, '1', 'Movies', 'movie', 0, 0),
+		        ('lib-empty', ?1, ?2, '2', 'Empty', 'movie', 0, 0),
+		        ('lib-deleted', ?1, ?2, '3', 'Gone films', 'movie', 0, 0)`,
+		`INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, last_sync_id, deleted_at, created_at, updated_at)
+		 VALUES ('it-1', ?1, 'lib-films', '10', 'movie', 's', NULL, 0, 0),
+		        ('it-2', ?1, 'lib-deleted', '11', 'movie', 's', 5, 0, 0)`,
+	} {
+		if _, err := s.db.ExecContext(ctx, stmt, tn.UserID(), conn.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]bool{"lib-films": true, "lib-empty": false, "lib-deleted": false} {
+		if got, err := tn.Library(ctx, id); err != nil || got.Enabled != want {
+			t.Errorf("%s after migrating = %+v, %v, want enabled %v", id, got, err, want)
+		}
 	}
 }

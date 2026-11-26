@@ -122,7 +122,7 @@ func registerCategorize(api huma.API, d Deps) {
 		}
 		run, started, err := d.Categorize.Start(ctx, p.Tenant, in.ID)
 		switch {
-		case errors.Is(err, categorize.ErrServerOwnerRequired), errors.Is(err, categorize.ErrNoModel):
+		case errors.Is(err, categorize.ErrServerOwnerRequired), errors.Is(err, categorize.ErrNoModel), errors.Is(err, categorize.ErrLibraryDisabled):
 			return nil, huma.Error409Conflict(reason(err))
 		case errors.Is(err, store.ErrNotFound):
 			return nil, huma.Error404NotFound("no such library")
