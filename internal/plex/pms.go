@@ -43,6 +43,9 @@ type Movie struct {
 	Studio  string
 	Summary string
 	Labels  []string
+	// Thumb is the poster's path on the server, such as
+	// /library/metadata/100/thumb/1700000000, or empty.
+	Thumb string
 }
 
 // MoviePage is one page of a section's movies.
@@ -69,6 +72,7 @@ type PMS interface {
 	Item(ctx context.Context, ratingKey string) (Movie, error)
 	Collections(ctx context.Context, sectionKey string) ([]Collection, error)
 	CollectionItems(ctx context.Context, ratingKey string) ([]Movie, error)
+	Poster(ctx context.Context, thumb string, width int) (Image, error)
 }
 
 // PMSClient reads one Plex Media Server with one server token.
@@ -111,6 +115,7 @@ type metadataJSON struct {
 	Year       int                   `json:"year"`
 	Studio     string                `json:"studio"`
 	Summary    string                `json:"summary"`
+	Thumb      string                `json:"thumb"`
 	ChildCount int                   `json:"childCount"`
 	Guids      []struct{ ID string } `json:"Guid"`
 	Director   []tagJSON             `json:"Director"`
@@ -135,7 +140,7 @@ func (m metadataJSON) movie() Movie {
 	return Movie{
 		RatingKey: m.RatingKey, GUID: m.GUID, Title: m.Title, Year: m.Year,
 		ExternalIDs: ids, Directors: tags(m.Director), Genres: tags(m.Genre), Cast: tags(m.Role),
-		Studio: m.Studio, Summary: m.Summary, Labels: tags(m.Label),
+		Studio: m.Studio, Summary: m.Summary, Labels: tags(m.Label), Thumb: m.Thumb,
 	}
 }
 

@@ -64,6 +64,8 @@ type Deps struct {
 	Outputs *outputs.Service
 	// Categorize queues auto-categorization.
 	Categorize *categorize.Service
+	// Posters fetches item posters from Plex.
+	Posters *catalog.Posters
 	// Index reports each library's semantic index.
 	Index *index.Service
 	// AISettings stores model provider settings.
@@ -191,6 +193,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	registerPlexSignIn(g.public, d)
 	registerConnections(g.signedIn, d)
 	registerLibraries(g.signedIn, d)
+	registerPosters(g.signedIn, d)
 	registerProposals(g.signedIn, d)
 	registerChat(g.signedIn, d)
 	registerApply(g.signedIn, d)

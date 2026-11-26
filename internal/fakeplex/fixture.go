@@ -72,6 +72,9 @@ type Movie struct {
 	Studio  string   `json:"studio,omitempty"`
 	Labels  []string `json:"labels,omitempty"`
 	Summary string   `json:"summary,omitempty"`
+	// Thumb is the poster path, such as /library/metadata/100/thumb/1. The
+	// photo transcoder serves a generated image for it.
+	Thumb string `json:"thumb,omitempty"`
 }
 
 // LoadFile reads a fixture from a JSON file.

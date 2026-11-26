@@ -68,6 +68,7 @@ type Fake struct {
 	cols     map[string]*collection
 	colOrder []string
 	nextCol  int
+	photos   int
 }
 
 type pin struct {
@@ -92,6 +93,7 @@ func New(fx Fixture, opts Options) *Fake {
 		"GET /library/sections/{key}/collections": f.collections,
 		"GET /library/metadata/{id}":              f.item,
 		"GET /library/collections/{id}/children":  f.collectionItems,
+		"GET /photo/:/transcode":                  f.transcodePhoto,
 
 		"POST /library/collections":                  f.createCollection,
 		"PUT /library/collections/{id}/items":        f.addToCollection,

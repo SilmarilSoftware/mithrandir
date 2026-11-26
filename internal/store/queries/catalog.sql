@@ -47,8 +47,8 @@ WHERE libraries.id = @library_id AND libraries.user_id = @user_id
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = libraries.user_id);
 
 -- name: UpsertLibraryItem :one
-INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, year, summary, last_sync_id, created_at, updated_at)
-SELECT @id, l.user_id, l.id, @rating_key, @media_type, @plex_guid, @title, @year, @summary, @sync_id, @now, @now
+INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, year, summary, thumb, last_sync_id, created_at, updated_at)
+SELECT @id, l.user_id, l.id, @rating_key, @media_type, @plex_guid, @title, @year, @summary, @thumb, @sync_id, @now, @now
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
 WHERE l.id = @library_id AND l.user_id = @user_id
@@ -58,6 +58,7 @@ ON CONFLICT (library_id, rating_key) DO UPDATE SET
     title = excluded.title,
     year = excluded.year,
     summary = excluded.summary,
+    thumb = excluded.thumb,
     last_sync_id = excluded.last_sync_id,
     deleted_at = NULL,
     updated_at = excluded.updated_at
@@ -228,3 +229,11 @@ WHERE i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NU
         JOIN plex_collections c ON c.id = m.collection_id AND c.user_id = m.user_id
         WHERE m.item_id = i.id AND m.user_id = i.user_id AND lower(c.title) = lower(@collection)))
 ORDER BY i.year, i.title, i.id;
+
+-- name: GetItemPosterSource :one
+-- A live item of a library that is not gone, with its library's connection.
+SELECT i.id, i.thumb, l.id AS library_id, l.connection_id
+FROM library_items i
+JOIN libraries l ON l.id = i.library_id AND l.user_id = i.user_id
+JOIN tenant_users t ON t.id = i.user_id
+WHERE i.id = @id AND i.user_id = @user_id AND i.deleted_at IS NULL AND l.gone_at IS NULL;
