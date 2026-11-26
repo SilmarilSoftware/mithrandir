@@ -203,3 +203,69 @@ func TestCatalogKeepsStudioLabelsAndSummary(t *testing.T) {
 		t.Errorf("other user's Item = %v, want ErrNotFound", err)
 	}
 }
+
+func TestCatalogGoneLibrariesAreHiddenUntilSeenAgain(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	_, other := mustUser(t, s, "plex-b", RoleMember)
+	conn := mustConnection(t, tn, "conn-a")
+	movies, err := tn.SaveLibrary(ctx, conn.ID, "1", "Movies", "movie")
+	if err != nil {
+		t.Fatal(err)
+	}
+	silents, err := tn.SaveLibrary(ctx, conn.ID, "2", "Silents", "movie")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, lib := range []Library{movies, silents} {
+		if err := tn.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{{RatingKey: "10" + lib.SectionKey, MediaType: "movie", Title: "Alpha"}}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tn.FinishLibrarySync(ctx, lib.ID, "sync-1", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Another user cannot mark the owner's libraries gone.
+	if n, err := other.MarkGoneLibraries(ctx, conn.ID, nil); err != nil || n != 0 {
+		t.Fatalf("MarkGoneLibraries by another user = %d, %v, want 0 marked", n, err)
+	}
+	// The next sync of the connection no longer sees section 2.
+	if n, err := tn.MarkGoneLibraries(ctx, conn.ID, []string{"1"}); err != nil || n != 1 {
+		t.Fatalf("MarkGoneLibraries = %d, %v, want 1 marked", n, err)
+	}
+	if n, err := tn.MarkGoneLibraries(ctx, conn.ID, []string{"1"}); err != nil || n != 0 {
+		t.Errorf("MarkGoneLibraries again = %d, %v, want 0 newly marked", n, err)
+	}
+	if _, err := tn.Library(ctx, silents.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Library of a gone section = %v, want ErrNotFound", err)
+	}
+	if libs, err := tn.Libraries(ctx); err != nil || len(libs) != 1 || libs[0].ID != movies.ID {
+		t.Errorf("Libraries = %v, %v, want only Movies", libs, err)
+	}
+	if sums, err := tn.LibrarySummaries(ctx); err != nil || len(sums) != 1 || sums[0].ID != movies.ID {
+		t.Errorf("LibrarySummaries = %v, %v, want only Movies", sums, err)
+	}
+	if items, err := tn.LibraryItems(ctx, silents.ID); err != nil || len(items) != 1 || !items[0].DeletedAt.IsZero() {
+		t.Errorf("items of a gone library = %v, %v, want kept and live", items, err)
+	}
+
+	// The section comes back: its next finished sync clears the mark.
+	again, err := tn.SaveLibrary(ctx, conn.ID, "2", "Silents", "movie")
+	if err != nil || again.ID != silents.ID {
+		t.Fatalf("SaveLibrary of the returning section = %+v, %v, want the same library", again, err)
+	}
+	if _, err := tn.Library(ctx, silents.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Library before the returning section finished syncing = %v, want ErrNotFound", err)
+	}
+	if _, err := tn.FinishLibrarySync(ctx, silents.ID, "sync-2", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tn.Library(ctx, silents.ID); err != nil {
+		t.Errorf("Library after the section came back = %v", err)
+	}
+	if libs, _ := tn.Libraries(ctx); len(libs) != 2 {
+		t.Errorf("Libraries after the section came back = %v, want both", libs)
+	}
+}

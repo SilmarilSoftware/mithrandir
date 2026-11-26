@@ -26,8 +26,8 @@ type ItemDetail struct {
 	Collections []string
 }
 
-// LibrarySummaries lists the user's libraries by title with their live item
-// counts.
+// LibrarySummaries lists the user's libraries that are not gone, by title,
+// with their live item counts.
 func (t *Tenant) LibrarySummaries(ctx context.Context) ([]LibrarySummary, error) {
 	rows, err := t.s.q.ListLibrarySummaries(ctx, t.userID)
 	if err != nil {
@@ -43,7 +43,8 @@ func (t *Tenant) LibrarySummaries(ctx context.Context) ([]LibrarySummary, error)
 	return out, nil
 }
 
-// Library returns one of the user's libraries, or ErrNotFound.
+// Library returns one of the user's libraries, or ErrNotFound if it is
+// foreign, unknown or gone.
 func (t *Tenant) Library(ctx context.Context, id string) (Library, error) {
 	row, err := t.s.q.GetLibrary(ctx, db.GetLibraryParams{ID: id, UserID: t.userID})
 	if err != nil {

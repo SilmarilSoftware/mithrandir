@@ -19,14 +19,30 @@ JOIN tenant_users t ON t.id = l.user_id
 WHERE l.connection_id = @connection_id AND l.section_key = @section_key AND l.user_id = @user_id;
 
 -- name: ListLibraries :many
+-- Gone libraries are left out.
 SELECT l.*
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
-WHERE l.user_id = @user_id
+WHERE l.user_id = @user_id AND l.gone_at IS NULL
 ORDER BY l.title, l.id;
 
+-- name: ListConnectionSectionKeys :many
+-- The section keys of a connection's libraries that are not gone yet.
+SELECT l.section_key
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+WHERE l.connection_id = @connection_id AND l.user_id = @user_id AND l.gone_at IS NULL
+ORDER BY l.section_key;
+
+-- name: MarkLibraryGone :execrows
+UPDATE libraries SET gone_at = @now, updated_at = @now
+WHERE libraries.connection_id = @connection_id AND libraries.section_key = @section_key
+    AND libraries.user_id = @user_id AND libraries.gone_at IS NULL
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = libraries.user_id);
+
 -- name: MarkLibrarySynced :execrows
-UPDATE libraries SET synced_at = @now, updated_at = @now
+-- A finished sync also clears the gone mark of a section that came back.
+UPDATE libraries SET synced_at = @now, gone_at = NULL, updated_at = @now
 WHERE libraries.id = @library_id AND libraries.user_id = @user_id
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = libraries.user_id);
 
@@ -136,14 +152,15 @@ SELECT l.*,
      WHERE i.library_id = l.id AND i.user_id = l.user_id AND i.deleted_at IS NULL) AS item_count
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
-WHERE l.user_id = @user_id
+WHERE l.user_id = @user_id AND l.gone_at IS NULL
 ORDER BY l.title, l.id;
 
 -- name: GetLibrary :one
+-- A gone library is not found.
 SELECT l.*
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
-WHERE l.id = @id AND l.user_id = @user_id;
+WHERE l.id = @id AND l.user_id = @user_id AND l.gone_at IS NULL;
 
 -- name: CountLiveLibraryItems :one
 SELECT count(*)
