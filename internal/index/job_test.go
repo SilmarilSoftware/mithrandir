@@ -45,6 +45,8 @@ type env struct {
 	failAfter int
 	// indexed lists the libraries AfterIndex was called for.
 	indexed []string
+	// afterIndexErr, when set, is what the next AfterIndex call returns.
+	afterIndexErr error
 }
 
 type zeros struct{}
@@ -125,7 +127,9 @@ func setup(t *testing.T, roles map[string]string) *env {
 			e.mu.Lock()
 			defer e.mu.Unlock()
 			e.indexed = append(e.indexed, libraryID)
-			return nil
+			err := e.afterIndexErr
+			e.afterIndexErr = nil
+			return err
 		},
 	}
 	e.cat = &catalog.Service{
@@ -378,5 +382,32 @@ func TestSoftDeletedItemsLeaveTheIndex(t *testing.T) {
 	gone := map[string]string{items[0].ID: Hashes(items[:1])[items[0].ID]}
 	if stale, err := e.tn.StaleEmbeddingItems(ctx, lib.ID, idx.Fingerprint, gone); err != nil || len(stale) != 1 {
 		t.Errorf("deleted item stale = %v, %v; want its embedding dropped", stale, err)
+	}
+}
+
+func TestAFailedAfterIndexIsRetried(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, map[string]string{ai.ModelRoleEmbed: "fake-embed"})
+	e.afterIndexErr = errors.New("database busy")
+	e.sync(t)
+
+	lib := e.library(t)
+	// The first attempt published and failed in AfterIndex; the retry sees
+	// the index it published and calls AfterIndex again.
+	if !slices.Equal(e.indexed, []string{lib.ID, lib.ID}) {
+		t.Errorf("AfterIndex libraries = %v, want the library twice", e.indexed)
+	}
+	runs := e.indexRuns(t)
+	if len(runs) != 1 || runs[0].Status != store.JobSucceeded || runs[0].Attempts != 2 {
+		t.Errorf("index runs = %+v, want one that succeeded on its second attempt", runs)
+	}
+	if _, err := e.tn.ReadyEmbeddingIndex(ctx, lib.ID); err != nil {
+		t.Errorf("ReadyEmbeddingIndex = %v", err)
+	}
+
+	// A later sync's index is not the first.
+	e.sync(t)
+	if len(e.indexed) != 2 {
+		t.Errorf("AfterIndex libraries after a later sync = %v, want no new call", e.indexed)
 	}
 }

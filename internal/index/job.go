@@ -132,9 +132,8 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 	if err != nil {
 		return err
 	}
-	_, err = tn.ReadyEmbeddingIndex(ctx, libraryID)
-	first := errors.Is(err, store.ErrNotFound)
-	if err != nil && !first {
+	first, err := s.firstIndex(ctx, tn, j, libraryID)
+	if err != nil {
 		return err
 	}
 
@@ -187,6 +186,26 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 		}
 	}
 	return nil
+}
+
+// firstIndex reports whether publishing now gives the library its first
+// ready index, so AfterIndex must run. A ready index published since this
+// job was queued counts too: only AfterIndex runs after publishing, so an
+// earlier attempt that published and failed failed there, and the retry
+// must call it again.
+func (s *Service) firstIndex(ctx context.Context, tn *store.Tenant, j *jobs.Job, libraryID string) (bool, error) {
+	ready, err := tn.ReadyEmbeddingIndex(ctx, libraryID)
+	if errors.Is(err, store.ErrNotFound) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	run, err := tn.JobRun(ctx, j.ID)
+	if err != nil {
+		return false, err
+	}
+	return !ready.ReadyAt.Before(run.CreatedAt), nil
 }
 
 // Hashes returns the content hash of each item's document, by item ID.
