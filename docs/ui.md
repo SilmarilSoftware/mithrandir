@@ -57,6 +57,19 @@ behaviour is hard (the dialog's focus trap and Escape handling).
 | `Dialog`             | bindable `open`, `title`, `description`, `footer` snippet; closes with its X button, Escape or a click outside |
 | `Toaster`, `toast()` | `toast(message, tone)` from `toast.svelte.ts`; the app layout renders one `Toaster`                            |
 
+Posters and times live in `web/src/lib/components/poster`, shared by every
+page:
+
+| Component      | Props                                                                                                                                |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `Poster`       | `itemId`, `title`, `sizes`; the image comes from Mithrandir's poster route, with a title-initials tile until it loads or if it fails |
+| `PosterStack`  | `items` (`id`, `title`), `max` (default 4); an overlapping fan of posters and a "+N" count, named for screen readers by its titles   |
+| `PosterGrid`   | `items` (`id`, `title`, `year`, `directors`), `label`, `href` (a link per film), `extra` snippet (a badge or button per film)        |
+| `RelativeTime` | `at`, `now` (the clock, injected in tests); "2 minutes ago" with the full time on hover                                              |
+
+`relativeTime(at, now)` and `fullTime(at)` in `web/src/lib/time.ts` are the
+plain functions behind `RelativeTime`, for text that is not a `<time>` element.
+
 The shell lives in `web/src/lib/components/shell`: `AppShell` (the top bar
 with the logo, the main places, a `switcher` snippet and an `actions` snippet;
 on phones the places move to a bottom tab bar, and a link's `badge` count shows
@@ -75,6 +88,7 @@ plain data and functions in `web/src/lib/shell/routes.ts`; an old route's
 `+page.ts` only calls `legacyPath`. Settings pages share
 `routes/(app)/settings/+layout.svelte` (the left menu) and its load, which
 sends a member away from admin pages.
+
 `AuthLayout` frames the signed-out pages (`/signin`, `/setup`, `/invite`): the
 name, one narrow column and a footer. The sign-in flow's own pieces live in
 `web/src/lib/components/signin`, with its wording in `copy.ts`.

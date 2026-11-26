@@ -1,0 +1,46 @@
+import { render, screen, within } from '@testing-library/svelte';
+import { createRawSnippet } from 'svelte';
+import { describe, expect, it } from 'vitest';
+import PosterGrid from './PosterGrid.svelte';
+
+const films = [
+	{
+		id: 'item-1',
+		title: 'The General',
+		year: 1926,
+		directors: ['Buster Keaton', 'Clyde Bruckman']
+	},
+	{ id: 'item-2', title: 'Untitled reel', year: 0 }
+];
+
+describe('PosterGrid', () => {
+	it('shows each film with its poster, title, year and director', () => {
+		render(PosterGrid, { items: films });
+		const list = screen.getByRole('list', { name: 'Films' });
+		const general = within(list).getByRole('listitem', { name: 'The General' });
+		expect(general.querySelector('img')?.getAttribute('src')).toBe(
+			'/api/v1/items/item-1/poster?w=320'
+		);
+		expect(general).toHaveTextContent('1926');
+		expect(general).toHaveTextContent('Buster Keaton, Clyde Bruckman');
+		const untitled = within(list).getByRole('listitem', { name: 'Untitled reel' });
+		expect(untitled).not.toHaveTextContent('0');
+	});
+
+	it('links each film when given a link', () => {
+		render(PosterGrid, { items: films, href: (f) => `/films/${f.id}`, label: 'Keaton' });
+		const list = screen.getByRole('list', { name: 'Keaton' });
+		expect(within(list).getByRole('link', { name: /The General/ })).toHaveAttribute(
+			'href',
+			'/films/item-1'
+		);
+	});
+
+	it('renders per-film extras such as a badge or a remove button', () => {
+		const extra = createRawSnippet((film: () => { title: string }) => ({
+			render: () => `<button>Remove ${film().title}</button>`
+		}));
+		render(PosterGrid, { items: films, extra });
+		expect(screen.getByRole('button', { name: 'Remove The General' })).toBeInTheDocument();
+	});
+});
