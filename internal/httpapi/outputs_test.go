@@ -266,3 +266,57 @@ func TestApplyNeedsTheServerOwner(t *testing.T) {
 		t.Errorf("state %s, creates %d; want approved and no write", got, e.creates())
 	}
 }
+
+func TestGoneLibraryIsHiddenAndItsProposalsCannotApply(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newAuthEnv(t, testOrigin)
+	r := e.newReviewer(t, "plex-a", fakeAccountToken)
+	path := "/api/v1/proposals/" + r.collection
+	if status, _ := e.review(t, r.s, "POST", path+"/state", map[string]any{"state": "approved"}); status != http.StatusOK {
+		t.Fatalf("approve = %d", status)
+	}
+	status, body := e.review(t, r.s, "POST", path+"/apply", nil)
+	if status != http.StatusAccepted {
+		t.Fatalf("apply = %d %v, want 202", status, body)
+	}
+
+	// Before the queued apply runs, a sync no longer sees the section.
+	lib, err := r.tn.Library(ctx, r.libraryID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := r.tn.MarkGoneLibraries(ctx, lib.ConnectionID, nil); err != nil || n != 1 {
+		t.Fatalf("MarkGoneLibraries = %d, %v", n, err)
+	}
+
+	if _, list := e.review(t, r.s, "GET", "/api/v1/libraries", nil); len(list["libraries"].([]any)) != 0 {
+		t.Errorf("libraries = %v, want the gone library left out", list["libraries"])
+	}
+	for _, p := range []string{
+		"/api/v1/libraries/" + r.libraryID + "/items",
+		"/api/v1/libraries/" + r.libraryID + "/proposals",
+		"/api/v1/libraries/" + r.libraryID + "/conversations",
+		"/api/v1/libraries/" + r.libraryID + "/index",
+		"/api/v1/libraries/" + r.libraryID + "/categorize",
+		path,
+	} {
+		if status, _ := e.review(t, r.s, "GET", p, nil); status != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", p, status)
+		}
+	}
+	if status, _ := e.review(t, r.s, "POST", path+"/apply", nil); status != http.StatusNotFound {
+		t.Errorf("apply in a gone library = %d, want 404", status)
+	}
+
+	e.drainApplies(t)
+	if run := e.applyJob(t, r, body); run.Status != store.JobFailed {
+		t.Errorf("queued apply = %s, want failed", run.Status)
+	}
+	if e.creates() != 0 {
+		t.Errorf("creates = %d, want no write to Plex", e.creates())
+	}
+	if got := r.state(t, r.collection); got != "approved" {
+		t.Errorf("state = %s, want still approved", got)
+	}
+}

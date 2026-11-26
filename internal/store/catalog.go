@@ -4,13 +4,15 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
 )
 
 // Library is one library section of a connected server, as this user sees it.
-// SyncedAt is zero until a sync of it has finished.
+// SyncedAt is zero until a sync of it has finished. Gone libraries, whose
+// section a later sync no longer saw, are left out of library lookups.
 type Library struct {
 	ID, ConnectionID, SectionKey, Title, MediaType string
 	SyncedAt, CreatedAt, UpdatedAt                 time.Time
@@ -102,7 +104,7 @@ func (t *Tenant) SaveLibrary(ctx context.Context, connectionID, sectionKey, titl
 	return libraryFromRow(row), nil
 }
 
-// Libraries lists the user's libraries by title.
+// Libraries lists the user's libraries that are not gone, by title.
 func (t *Tenant) Libraries(ctx context.Context) ([]Library, error) {
 	rows, err := t.s.q.ListLibraries(ctx, t.userID)
 	if err != nil {
@@ -113,6 +115,34 @@ func (t *Tenant) Libraries(ctx context.Context) ([]Library, error) {
 		out = append(out, libraryFromRow(r))
 	}
 	return out, nil
+}
+
+// MarkGoneLibraries marks gone each library of the user's connection whose
+// section a finished sync of the connection no longer saw, and returns how
+// many it newly marked. A gone library keeps its items and proposals, but
+// Library, Libraries and LibrarySummaries leave it out until a later sync
+// finishes it again. Another user's connection has nothing to mark.
+func (t *Tenant) MarkGoneLibraries(ctx context.Context, connectionID string, seenSectionKeys []string) (int64, error) {
+	var marked int64
+	err := t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		keys, err := q.ListConnectionSectionKeys(ctx, db.ListConnectionSectionKeysParams{ConnectionID: connectionID, UserID: t.userID})
+		if err != nil {
+			return fmt.Errorf("list connection libraries: %w", err)
+		}
+		now := sql.NullInt64{Int64: t.s.nowMillis(), Valid: true}
+		for _, k := range keys {
+			if slices.Contains(seenSectionKeys, k) {
+				continue
+			}
+			n, err := q.MarkLibraryGone(ctx, db.MarkLibraryGoneParams{Now: now, ConnectionID: connectionID, SectionKey: k, UserID: t.userID})
+			if err != nil {
+				return fmt.Errorf("mark library gone: %w", err)
+			}
+			marked += n
+		}
+		return nil
+	})
+	return marked, err
 }
 
 // SaveLibraryItems upserts items seen by the sync syncID, with their GUIDs
@@ -167,7 +197,7 @@ func (t *Tenant) replaceItemDetails(ctx context.Context, q *db.Queries, itemID s
 
 // FinishLibrarySync ends the sync syncID of a library in one transaction: it
 // soft-deletes items the sync did not see, replaces the library's Plex
-// collections with cols, and records the sync time. It returns how many
+// collections with cols, records the sync time and clears a gone mark. It returns how many
 // items it soft-deleted.
 func (t *Tenant) FinishLibrarySync(ctx context.Context, libraryID, syncID string, cols []CatalogCollection) (removed int64, err error) {
 	err = t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
