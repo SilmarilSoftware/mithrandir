@@ -182,7 +182,7 @@ The service was created and claimed on 2026-11-27.
 | Plex matches the placeholder clips to their titles | Pending: needs the library sections, which the seeder (#275) creates. |
 | A free owner account is enough | **Yes** for claiming and serving (the owner account is free). The API calls are confirmed by the first real-Plex run. |
 | Railway accepts the base image's `VOLUME /config /transcode` | **Yes** (2026-11-27). The first deploy built and passed its `/identity` health check; no flattening needed. |
-| Focused PR Environments skip `plex-test` on a PR that does not touch `deploy/plex-test/` | Pending: Focused PR Environments are on; the next pull request shows it. |
+| Focused PR Environments skip `plex-test` on a PR that does not touch `deploy/plex-test/` | **Yes** (2026-11-27). Railway's comment on PR #294 lists `plex-test` as not affected, and only the demo service deployed. |
 | Real monthly cost after a week (replaces the estimate under Cost) | Pending until 2026-12-04. |
 
 ## Secrets
