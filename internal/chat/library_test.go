@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -269,13 +270,27 @@ func TestFilterLibraryFitsTheItemBudget(t *testing.T) {
 	if got.NextOffset != shown {
 		t.Errorf("nextOffset = %d, want %d so the model can page on", got.NextOffset, shown)
 	}
-	if len(s.Aliases.IDs()) > shown+1 {
-		t.Errorf("aliases handed out = %d, want at most one past the %d shown", len(s.Aliases.IDs()), shown)
+	if n := len(s.Aliases.IDs()); n != shown {
+		t.Errorf("aliases handed out = %d, want one for each of the %d cards shown", n, shown)
 	}
 
+	// The next page carries on from the last alias shown, with no gap.
+	next, errMsg := call[FilterResult](t, FilterLibrary(), s,
+		fmt.Sprintf(`{"director":"Ada Fixture","offset":%d}`, got.NextOffset))
+	if errMsg != "" {
+		t.Fatal(errMsg)
+	}
+	if first, _, _ := strings.Cut(next.Cards, " | "); first != strconv.Itoa(shown+1) {
+		t.Errorf("next page starts at alias %s, want %d:\n%s", first, shown+1, next.Cards)
+	}
+
+	s = NewSession(a.tn, a.lib.ID, 0, nil)
 	s.ItemTokens = 1
 	if _, errMsg := call[FilterResult](t, FilterLibrary(), s, `{"director":"Ada Fixture"}`); !strings.Contains(errMsg, "budget") {
 		t.Errorf("error = %q, want the budget is too small", errMsg)
+	}
+	if n := len(s.Aliases.IDs()); n != 0 {
+		t.Errorf("aliases handed out for a card that did not fit = %d, want 0", n)
 	}
 }
 

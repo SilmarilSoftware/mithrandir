@@ -162,19 +162,26 @@ func inspectItems(ctx context.Context, s *Session, in InspectInput) (any, error)
 
 // fitLines renders the cards of the items with the given IDs, in order,
 // until the next card would go over the session's item budget. Each card
-// shown gets its item's alias. It fails only when not even the first card
-// fits.
+// shown gets its item's alias; a card cut for budget hands out none, so the
+// model never meets a gap in the numbers. It fails only when not even the
+// first card fits.
 func fitLines(s *Session, ids []string, render func(i, alias int) string) ([]string, error) {
 	lines := make([]string, 0, len(ids))
 	total := 0
 	for i, id := range ids {
-		line := render(i, s.Aliases.Alias(id))
-		cost := candidates.EstimateTokens(line + "\n")
-		if total+cost > s.ItemTokens {
+		fits := s.Aliases.AliasIf(id, func(alias int) bool {
+			line := render(i, alias)
+			cost := candidates.EstimateTokens(line + "\n")
+			if total+cost > s.ItemTokens {
+				return false
+			}
+			lines = append(lines, line)
+			total += cost
+			return true
+		})
+		if !fits {
 			break
 		}
-		lines = append(lines, line)
-		total += cost
 	}
 	if len(lines) == 0 && len(ids) > 0 {
 		return nil, errors.New("the item budget is too small for one item card")
