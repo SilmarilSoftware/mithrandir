@@ -253,6 +253,9 @@ func readPlaylists(ctx context.Context, pms plex.PMS) ([]store.CatalogPlaylist, 
 			continue
 		}
 		items, err := r.PlaylistItems(ctx, pl.RatingKey)
+		if errors.Is(err, plex.ErrNotFound) {
+			continue // Deleted since the list was read: gone, as the next list would say.
+		}
 		if err != nil {
 			return nil, fmt.Errorf("read playlist %s: %w", pl.RatingKey, err)
 		}

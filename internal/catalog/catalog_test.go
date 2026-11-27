@@ -606,3 +606,31 @@ func TestAnOffLibraryThatComesBackIsListedAgain(t *testing.T) {
 		t.Errorf("Library after the section came back = %+v, %v, want it listed and off", got, err)
 	}
 }
+
+// staleListPMS lists one more playlist than Plex still has, as when a
+// playlist is deleted between the list and its items being read.
+type staleListPMS struct{ *plex.PMSClient }
+
+func (s staleListPMS) Playlists(ctx context.Context) ([]plex.Playlist, error) {
+	pls, err := s.PMSClient.Playlists(ctx)
+	return append(pls, plex.Playlist{RatingKey: "9999", Title: "Just deleted"}), err
+}
+
+func TestSyncSkipsAPlaylistDeletedWhileItIsRead(t *testing.T) {
+	e := setup(t)
+	newPMS := e.svc.NewPMS
+	e.svc.NewPMS = func(baseURL, token string) (plex.PMS, error) {
+		pms, err := newPMS(baseURL, token)
+		if err != nil {
+			return nil, err
+		}
+		return staleListPMS{pms.(*plex.PMSClient)}, nil
+	}
+	if run := e.sync(t); run.Status != store.JobSucceeded {
+		t.Fatalf("sync = %+v, want succeeded", run)
+	}
+	lib, _ := e.library(t)
+	if pls, err := e.tn.PlexPlaylists(context.Background(), lib.ID); err != nil || len(pls) != 1 || pls[0].Title != "Owner Picks" {
+		t.Errorf("playlists = %+v, %v, want Owner Picks only", pls, err)
+	}
+}
