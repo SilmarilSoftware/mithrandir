@@ -50,6 +50,8 @@ func (s *Settings) Connect(ctx context.Context, p store.AIProvider) (Host, error
 			return nil, fmt.Errorf("%w: an Anthropic provider needs an API key", ErrInvalidSettings)
 		}
 		return NewAnthropic(ctx, AnthropicConfig{APIKey: key, BaseURL: p.BaseURL, HTTPClient: s.HTTPClient})
+	case TypeBuiltin:
+		return s.builtin.host(ctx, s.BuiltinModelDir)
 	}
 	return nil, fmt.Errorf("%w: %s", ErrTypeUnsupported, p.Type)
 }
@@ -79,6 +81,9 @@ type ModelInfo struct {
 // ListModels returns the models p's host serves, sorted by name. A host that
 // cannot list is ErrListUnsupported; a failed request wraps ErrHost.
 func (s *Settings) ListModels(ctx context.Context, p store.AIProvider) ([]ModelInfo, error) {
+	if p.Type == TypeBuiltin {
+		return []ModelInfo{{Name: BuiltinEmbedModel}}, nil
+	}
 	if preset, ok := PresetFor(p); ok && preset.ModelList == ModelListNone {
 		return nil, ErrListUnsupported
 	}

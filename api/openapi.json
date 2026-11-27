@@ -1994,7 +1994,8 @@
               "openai_compatible",
               "ollama",
               "anthropic",
-              "google"
+              "google",
+              "builtin"
             ],
             "type": "string"
           },
@@ -2034,7 +2035,7 @@
             "type": "string"
           },
           "baseUrl": {
-            "description": "Required for openai_compatible and ollama",
+            "description": "Required for openai_compatible and ollama; empty for builtin",
             "maxLength": 2048,
             "type": "string"
           },
@@ -2057,7 +2058,8 @@
               "openai_compatible",
               "ollama",
               "anthropic",
-              "google"
+              "google",
+              "builtin"
             ],
             "type": "string"
           }
@@ -2133,7 +2135,8 @@
               "openai_compatible",
               "ollama",
               "anthropic",
-              "google"
+              "google",
+              "builtin"
             ],
             "type": "string"
           }

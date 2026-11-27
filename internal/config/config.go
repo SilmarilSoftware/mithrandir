@@ -26,6 +26,7 @@ import (
 type Config struct {
 	Server   Server   `yaml:"server"`
 	Database Database `yaml:"database"`
+	Models   Models   `yaml:"models"`
 	// DeploymentKey seals secrets at rest. It is base64 of 32 bytes.
 	DeploymentKey Secret `yaml:"deployment_key"`
 	// Demo runs the app against the bundled fakes. It needs no public URL
@@ -67,11 +68,19 @@ type Database struct {
 	MigrateOnStart bool   `yaml:"migrate_on_start"`
 }
 
+// Models says where bundled model files live.
+type Models struct {
+	// BuiltinDir holds the builtin embedding model's files (docs/adr/0015).
+	// The image ships them; elsewhere `make model` fetches them here.
+	BuiltinDir string `yaml:"builtin_dir"`
+}
+
 // Defaults returns the configuration before the file and environment apply.
 func Defaults() Config {
 	return Config{
 		Server:   Server{Address: ":8080", TrustedProxies: []string{}},
 		Database: Database{Path: "data/mithrandir.db", MigrateOnStart: true},
+		Models:   Models{BuiltinDir: "models/all-minilm-l6-v2"},
 	}
 }
 
@@ -158,6 +167,7 @@ func applyEnv(cfg *Config, lookupEnv func(string) (string, bool)) error {
 	}
 	str(&cfg.Database.Path, "MITHRANDIR_DATABASE_PATH")
 	boolean(&cfg.Database.MigrateOnStart, "MITHRANDIR_DATABASE_MIGRATE_ON_START")
+	str(&cfg.Models.BuiltinDir, "MITHRANDIR_MODELS_BUILTIN_DIR")
 	if v, ok := get("MITHRANDIR_DEPLOYMENT_KEY"); ok {
 		cfg.DeploymentKey = Secret(v)
 	}

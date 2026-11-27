@@ -22,7 +22,7 @@ type modelCapabilities struct {
 
 type modelProvider struct {
 	ID              string            `json:"id"`
-	Type            string            `json:"type" enum:"openai_compatible,ollama,anthropic,google"`
+	Type            string            `json:"type" enum:"openai_compatible,ollama,anthropic,google,builtin"`
 	Name            string            `json:"name"`
 	BaseURL         string            `json:"baseUrl" doc:"Empty for a cloud provider's default endpoint"`
 	APIKeySet       bool              `json:"apiKeySet" doc:"Whether a key is stored. The key itself is never returned."`
@@ -34,9 +34,9 @@ type modelProvider struct {
 }
 
 type modelProviderBody struct {
-	Type            string            `json:"type" enum:"openai_compatible,ollama,anthropic,google"`
+	Type            string            `json:"type" enum:"openai_compatible,ollama,anthropic,google,builtin"`
 	Name            string            `json:"name" minLength:"1" maxLength:"100"`
-	BaseURL         string            `json:"baseUrl,omitempty" maxLength:"2048" doc:"Required for openai_compatible and ollama"`
+	BaseURL         string            `json:"baseUrl,omitempty" maxLength:"2048" doc:"Required for openai_compatible and ollama; empty for builtin"`
 	APIKey          *string           `json:"apiKey,omitempty" maxLength:"4096" doc:"Write-only. Omit to keep the stored key; an empty string removes it."`
 	Capabilities    modelCapabilities `json:"capabilities,omitempty"`
 	MonthlyTokenCap *int64            `json:"monthlyTokenCap,omitempty" minimum:"0" doc:"Tokens per calendar month (UTC) before calls are refused; 0 means no cap. Omit to keep the stored cap (none on create)."`
@@ -247,7 +247,7 @@ type providerModelsOutput struct {
 type modelProviderPreset struct {
 	ID             string            `json:"id"`
 	Name           string            `json:"name"`
-	Type           string            `json:"type" enum:"openai_compatible,ollama,anthropic,google"`
+	Type           string            `json:"type" enum:"openai_compatible,ollama,anthropic,google,builtin"`
 	BaseURL        string            `json:"baseUrl" doc:"Empty for a cloud provider's default endpoint"`
 	AuthHeader     string            `json:"authHeader" doc:"How the host takes the API key, such as 'Authorization: Bearer'; empty when it takes none"`
 	ModelList      string            `json:"modelList" enum:"openai,ollama,anthropic,none" doc:"How the host lists its models; none means type a model name"`
@@ -320,6 +320,9 @@ func registerProviderChecks(api huma.API, d Deps) {
 		p, err := provider(ctx, in.ID)
 		if err != nil {
 			return nil, err
+		}
+		if !ai.CanChat(p.Type) {
+			return nil, huma.Error422UnprocessableEntity(p.Name + " only embeds; it has no chat model to test")
 		}
 		host, err := d.AISettings.Connect(ctx, p)
 		switch {

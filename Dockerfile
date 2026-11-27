@@ -14,6 +14,18 @@ COPY web/ ./
 COPY api/openapi.json /src/api/openapi.json
 RUN pnpm run build
 
+# The builtin embedding model (docs/adr/0015-builtin-embedder.md). Its files
+# are not in the repository: fetchmodel downloads them from their pinned
+# source and checks each sha256 against internal/ai/builtinmodel/pins.sha256.
+# This stage only reruns when the pins or the fetcher change.
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS model
+WORKDIR /src
+COPY go.mod go.su[m] ./
+COPY internal/ai/builtinmodel/ ./internal/ai/builtinmodel/
+COPY internal/ai/cmd/fetchmodel/ ./internal/ai/cmd/fetchmodel/
+RUN go run ./internal/ai/cmd/fetchmodel -dir /out/model \
+ && cp internal/ai/builtinmodel/LICENSE internal/ai/builtinmodel/NOTICE /out/model/
+
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 WORKDIR /src
 COPY go.mod go.su[m] ./
@@ -41,8 +53,10 @@ FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/mithrandir /usr/local/bin/mithrandir
 # /config is owned by the nonroot user (65532) so a fresh volume is writable.
 COPY --from=build --chown=65532:65532 /out/config /config
+COPY --from=model /out/model /usr/share/mithrandir/models/all-minilm-l6-v2
 # The server listens on :8080 by default, or on $PORT when a platform sets it.
 ENV MITHRANDIR_DATABASE_PATH=/config/mithrandir.db
+ENV MITHRANDIR_MODELS_BUILTIN_DIR=/usr/share/mithrandir/models/all-minilm-l6-v2
 USER 65532:65532
 # No VOLUME instruction: Railway rejects it, and homelab users mount /config
 # themselves (docker run -v ...:/config).

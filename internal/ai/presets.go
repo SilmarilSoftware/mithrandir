@@ -92,9 +92,13 @@ func PresetFor(p store.AIProvider) (Preset, bool) {
 }
 
 // ServesRole reports whether p can be picked for role: Anthropic has no
-// embedding models, and a preset can limit its host to some roles.
+// embedding models, the builtin provider has only one, and a preset can
+// limit its host to some roles.
 func ServesRole(p store.AIProvider, role string) bool {
 	if role == ModelRoleEmbed && !CanEmbed(p.Type) {
+		return false
+	}
+	if role != ModelRoleEmbed && !CanChat(p.Type) {
 		return false
 	}
 	if x, ok := PresetFor(p); ok && len(x.Roles) > 0 {

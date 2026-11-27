@@ -134,3 +134,52 @@ func TestBootstrapAIProviderOnlyOnAnEmptyInstance(t *testing.T) {
 		}
 	}
 }
+
+func TestBuiltinProviderMigrationKeepsProvidersRolesAndUsage(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	p, err := newProvider(s.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.DownTo(ctx, 18); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`INSERT INTO ai_providers (id, type, name, base_url, created_at, updated_at, monthly_token_cap)
+		 VALUES ('prov-1', 'ollama', 'Ollama', 'http://ollama:11434', 1, 2, 500)`,
+		`INSERT INTO ai_role_models (role, provider_id, model, updated_at) VALUES ('embed', 'prov-1', 'embeddinggemma', 3)`,
+		`INSERT INTO ai_usage (provider_id, role, model, input_tokens, output_tokens, latency_ms, ok, created_at)
+		 VALUES ('prov-1', 'embed', 'embeddinggemma', 10, 0, 5, 1, 4)`,
+	} {
+		if _, err := s.db.ExecContext(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := s.db.QueryRowContext(ctx, `SELECT p.name || '/' || p.monthly_token_cap || '/' || r.model || '/' || u.input_tokens
+		FROM ai_providers p JOIN ai_role_models r ON r.provider_id = p.id JOIN ai_usage u ON u.provider_id = p.id`).Scan(&got); err != nil || got != "Ollama/500/embeddinggemma/10" {
+		t.Errorf("after migrating = %q, %v, want the provider, its role and its usage kept", got, err)
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO ai_providers (id, type, name, created_at, updated_at) VALUES ('prov-2', 'builtin', 'Built in', 5, 5)`); err != nil {
+		t.Errorf("insert a builtin provider: %v", err)
+	}
+	// The foreign keys still hold: a provider in use cannot go, and its
+	// usage goes with it once its role moves.
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM ai_providers WHERE id = 'prov-1'`); err == nil {
+		t.Error("deleted a provider a role uses")
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE ai_role_models SET provider_id = 'prov-2' WHERE role = 'embed'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM ai_providers WHERE id = 'prov-1'`); err != nil {
+		t.Fatal(err)
+	}
+	var usage int
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM ai_usage`).Scan(&usage); err != nil || usage != 0 {
+		t.Errorf("usage rows after deleting the provider = %d, %v, want 0", usage, err)
+	}
+}

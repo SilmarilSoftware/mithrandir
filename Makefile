@@ -9,7 +9,7 @@ IMAGE ?= mithrandir:dev
 # Extra docker buildx flags, such as the layer cache CI passes.
 BUILDX_FLAGS ?=
 
-.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test contract-plex contract-providers eval-embeddings gen gen-check migrate-check web web-deps web-check build image image-smoke image-multiarch e2e clean
+.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test model contract-plex contract-providers eval-embeddings gen gen-check migrate-check web web-deps web-check build image image-smoke image-multiarch e2e clean
 
 ## dev: run the real setup locally with a live-reloading UI at http://localhost:5173; settings in .env, made on first run
 dev:
@@ -38,9 +38,14 @@ lint:
 	go vet ./...
 	go tool golangci-lint run ./...
 
-## test: Go tests with the race detector
-test:
+## test: Go tests with the race detector (fetches the builtin model first)
+test: model
 	go test -race -count=1 ./...
+
+## model: fetch the builtin embedding model into models/ and check its pinned sha256 (docs/adr/0015)
+MODEL_DIR ?= models/all-minilm-l6-v2
+model:
+	go run ./internal/ai/cmd/fetchmodel -dir $(MODEL_DIR)
 
 ## contract-plex: the read-only Plex contract suite; fakeplex unless MITHRANDIR_CONTRACT_PLEX_TOKEN is set
 contract-plex:

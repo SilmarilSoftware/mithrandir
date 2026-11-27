@@ -62,6 +62,7 @@ func TestLoad(t *testing.T) {
 					TrustedProxies: []string{},
 				},
 				Database:      Database{Path: "data/mithrandir.db", MigrateOnStart: true},
+				Models:        Models{BuiltinDir: "models/all-minilm-l6-v2"},
 				DeploymentKey: Secret(testKey),
 			},
 		},
@@ -75,6 +76,8 @@ server:
 database:
   path: "/config/mithrandir.db"
   migrate_on_start: false
+models:
+  builtin_dir: "/models/minilm"
 deployment_key: "` + testKey + `"
 demo: true
 `,
@@ -85,6 +88,7 @@ demo: true
 					TrustedProxies: []string{"10.0.0.1", "192.168.0.0/16"},
 				},
 				Database:      Database{Path: "/config/mithrandir.db", MigrateOnStart: false},
+				Models:        Models{BuiltinDir: "/models/minilm"},
 				DeploymentKey: Secret(testKey),
 				Demo:          true,
 			},
@@ -107,6 +111,7 @@ deployment_key: "` + testKey + `"
 				"MITHRANDIR_SERVER_TRUSTED_PROXIES":     "172.16.0.0/12, 10.0.0.2",
 				"MITHRANDIR_DATABASE_PATH":              "env.db",
 				"MITHRANDIR_DATABASE_MIGRATE_ON_START":  "false",
+				"MITHRANDIR_MODELS_BUILTIN_DIR":         "/env/minilm",
 				"MITHRANDIR_DEMO":                       "true",
 				"MITHRANDIR_UNRELATED_SETTING_IS_FINE":  "x",
 				"MITHRANDIR_DEPLOYMENT_KEY_IS_NOT_THIS": "x",
@@ -118,6 +123,7 @@ deployment_key: "` + testKey + `"
 					TrustedProxies: []string{"172.16.0.0/12", "10.0.0.2"},
 				},
 				Database:      Database{Path: "env.db", MigrateOnStart: false},
+				Models:        Models{BuiltinDir: "/env/minilm"},
 				DeploymentKey: Secret(testKey),
 				Demo:          true,
 			},
@@ -132,6 +138,7 @@ deployment_key: "` + testKey + `"
 					TrustedProxies: []string{},
 				},
 				Database:      Database{Path: "data/mithrandir.db", MigrateOnStart: true},
+				Models:        Models{BuiltinDir: "models/all-minilm-l6-v2"},
 				DeploymentKey: Secret(testKey),
 			},
 		},
@@ -145,6 +152,7 @@ deployment_key: "` + testKey + `"
 					TrustedProxies: []string{},
 				},
 				Database:      Database{Path: "data/mithrandir.db", MigrateOnStart: true},
+				Models:        Models{BuiltinDir: "models/all-minilm-l6-v2"},
 				DeploymentKey: Secret(testKey),
 			},
 		},
@@ -159,6 +167,7 @@ deployment_key: "` + testKey + `"
 					TrustedProxies: []string{},
 				},
 				Database:      Database{Path: "data/mithrandir.db", MigrateOnStart: true},
+				Models:        Models{BuiltinDir: "models/all-minilm-l6-v2"},
 				DeploymentKey: Secret(testKey),
 			},
 		},
@@ -172,6 +181,7 @@ deployment_key: "` + testKey + `"
 					TrustedProxies: []string{},
 				},
 				Database:      Database{Path: "data/mithrandir.db", MigrateOnStart: true},
+				Models:        Models{BuiltinDir: "models/all-minilm-l6-v2"},
 				DeploymentKey: Secret(testKey),
 			},
 		},
@@ -181,6 +191,7 @@ deployment_key: "` + testKey + `"
 			want: Config{
 				Server:   Server{Address: ":8080", TrustedProxies: []string{}},
 				Database: Database{Path: "data/mithrandir.db", MigrateOnStart: true},
+				Models:   Models{BuiltinDir: "models/all-minilm-l6-v2"},
 				Demo:     true,
 			},
 		},
@@ -194,6 +205,7 @@ deployment_key: "` + testKey + `"
 					TrustedProxies: []string{},
 				},
 				Database:      Database{Path: "data/mithrandir.db", MigrateOnStart: true},
+				Models:        Models{BuiltinDir: "models/all-minilm-l6-v2"},
 				DeploymentKey: Secret(testKey),
 			},
 		},
