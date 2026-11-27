@@ -2,6 +2,7 @@ package chat_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -200,6 +201,65 @@ func TestTitle(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := chat.Title(context.Background(), tt.model, msg); got != tt.want {
 				t.Errorf("Title = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// failConversationWrites makes every later write of column on chat
+// conversations fail, through a trigger added on a second connection.
+func (e *turnEnv) failConversationWrites(t *testing.T, column string) {
+	t.Helper()
+	conn, err := sql.Open("sqlite", e.dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	trigger := fmt.Sprintf(`CREATE TRIGGER fail_%[1]s BEFORE UPDATE OF %[1]s ON chat_conversations
+BEGIN SELECT RAISE(ABORT, 'disk on fire'); END`, column)
+	if _, err := conn.Exec(trigger); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A turn whose reply and draft were saved stands when a bookkeeping write
+// after it fails: the conversation's title or its aliases.
+func TestBookkeepingFailureKeepsAFinishedTurn(t *testing.T) {
+	const want = "tool_started:filter_library tool_finished:filter_library tool_started:draft_proposal tool_finished:draft_proposal draft token finished"
+	for _, tt := range []struct {
+		column   string
+		untitled bool
+	}{
+		{"title", true},
+		{"item_aliases", false},
+	} {
+		t.Run(tt.column, func(t *testing.T) {
+			script, err := fakellm.LoadFile("../../testdata/fakellm/chat-turn-draft.json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.untitled {
+				script.Steps = append(script.Steps, fakellm.Step{
+					Expect: fakellm.Expect{LastUserContains: "Make me a Buster Keaton collection"},
+					Reply:  fakellm.Reply{Text: "Buster Keaton Classics"},
+				})
+			}
+			e := setupTurn(t, script, store.AIProvider{ContextTokens: 8192})
+			if tt.untitled {
+				e.untitled(t)
+			}
+			e.failConversationWrites(t, tt.column)
+			sub := e.events.Subscribe(e.tn.UserID())
+			defer sub.Close()
+
+			if run := e.send(t, "Make me a Buster Keaton collection"); run.Status != store.JobSucceeded {
+				t.Fatalf("turn = %s %q, want succeeded", run.Status, run.Error)
+			}
+			if got := sequence(chatEvents(t, sub)); got != want {
+				t.Fatalf("events = %s\nwant     %s", got, want)
+			}
+			if n := len(drafts(t, e)); n != 1 {
+				t.Errorf("drafts = %d, want 1", n)
 			}
 		})
 	}
