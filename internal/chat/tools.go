@@ -122,6 +122,24 @@ func (a *Aliases) Alias(id string) int {
 	return len(a.ids)
 }
 
+// AliasIf offers keep the item's alias, or the one it would be handed next,
+// and hands it out only if keep returns true. keep runs under the lock, so it
+// must not call back into a.
+func (a *Aliases) AliasIf(id string, keep func(alias int) bool) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if n, ok := a.byID[id]; ok {
+		return keep(n)
+	}
+	n := len(a.ids) + 1
+	if !keep(n) {
+		return false
+	}
+	a.ids = append(a.ids, id)
+	a.byID[id] = n
+	return true
+}
+
 // ID returns the item ID an alias stands for.
 func (a *Aliases) ID(alias int) (string, bool) {
 	a.mu.Lock()
