@@ -1,5 +1,6 @@
 {
-  "user": {"id": 1002, "uuid": "fake-user-0002", "username": "paging-owner", "title": "Paging Owner", "authToken": "fake-account-token"},
+  "user": {"id": 1002, "uuid": "fake-user-0002", "username": "paging-owner", "title": "Paging Owner", "authToken": "fake-account-token",
+           "playlists": [{"ratingKey": "9101", "title": "Owner Picks", "items": ["2001", "2002"]}]},
   "server": {"name": "Paging Plex Server", "machineIdentifier": "fake-pms-0002", "version": "1.41.0.0000-fake", "accessToken": "fake-server-token", "owned": true},
   "sections": [
     {"key": "1", "title": "Movies", "type": "movie",
@@ -135,5 +136,9 @@
        {"ratingKey": "2124", "guid": "plex://movie/fake-2124", "title": "The Midnight Bridge", "year": 1978, "director": "Eli Double", "genres": ["Western"], "guids": ["imdb://tt9002124", "tmdb://92124"], "cast": ["Kai Cameo", "Gus Player"]}
      ]},
     {"key": "2", "title": "TV Shows", "type": "show", "movies": []}
+  ],
+  "members": [
+    {"id": 1003, "uuid": "fake-user-0003", "username": "paging-friend", "title": "Paging Friend", "authToken": "fake-friend-token", "serverToken": "fake-friend-server-token",
+     "playlists": [{"ratingKey": "9102", "title": "Friend Night", "items": ["2003"]}]}
   ]
 }

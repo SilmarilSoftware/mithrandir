@@ -18,7 +18,7 @@ const maxPhotoSide = 2000
 // the requested size, in a color picked from the poster path, for any url
 // that is a movie's thumb.
 func (f *Fake) transcodePhoto(w http.ResponseWriter, r *http.Request) {
-	if !f.token(w, r, f.fx.Server.AccessToken) {
+	if _, ok := f.reader(w, r); !ok {
 		return
 	}
 	q := r.URL.Query()
