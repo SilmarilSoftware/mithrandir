@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fetches the builtin embedding model's files into internal/ai/builtinmodel
-# from their pinned source and checks each sha256 (docs/adr/0014). The files
+# from their pinned source and checks each sha256 (docs/adr/0015). The files
 # are committed, so this is only for re-checking where they came from or
 # restoring them. Hugging Face is the upstream; cloud sessions cannot reach it,
 # so the pinned source is an npm package that carries the same bytes.

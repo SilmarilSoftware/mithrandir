@@ -1,4 +1,4 @@
-# 0014. A builtin embedder: all-MiniLM-L6-v2 in pure Go, weights in the binary
+# 0015. A builtin embedder: all-MiniLM-L6-v2 in pure Go, weights in the binary
 
 Date: 2026-11-27. Status: accepted.
 

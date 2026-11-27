@@ -15,7 +15,7 @@ import (
 )
 
 // BuiltinEmbedModel is the one model a builtin provider serves:
-// all-minilm-l6-v2, run in-process in pure Go (docs/adr/0014).
+// all-minilm-l6-v2, run in-process in pure Go (docs/adr/0015).
 const BuiltinEmbedModel = "all-minilm-l6-v2"
 
 // BuiltinDimensions is the length of a BuiltinEmbedModel vector.

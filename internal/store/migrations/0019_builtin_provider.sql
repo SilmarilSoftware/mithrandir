@@ -1,5 +1,5 @@
 -- Adds the builtin provider type, which runs an embedding model inside
--- Mithrandir (docs/adr/0014-builtin-embedder.md). SQLite cannot change a
+-- Mithrandir (docs/adr/0015-builtin-embedder.md). SQLite cannot change a
 -- CHECK constraint in place, so ai_providers is rebuilt. Foreign keys stay on
 -- inside goose's transaction, and dropping a parent table deletes its rows
 -- first (cascading to ai_usage, refused by ai_role_models), so the two child

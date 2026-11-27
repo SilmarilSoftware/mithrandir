@@ -1,3 +1,3 @@
-# Vendored model files (docs/adr/0014-builtin-embedder.md): no text diffs.
+# Vendored model files (docs/adr/0015-builtin-embedder.md): no text diffs.
 internal/ai/builtinmodel/model.onnx binary
 internal/ai/builtinmodel/tokenizer.json -diff linguist-vendored
