@@ -6,6 +6,7 @@
 	import {
 		canEmbed,
 		jobs,
+		servesRole,
 		suggestedEmbedModel,
 		testHealth,
 		typeLabel,
@@ -115,8 +116,12 @@
 			<Select value={providerId} onchange={(e) => pickProvider(e.currentTarget.value)} required>
 				<option value="" disabled>Pick a provider</option>
 				{#each settings.providers as p (p.id)}
-					<option value={p.id} disabled={embed && !canEmbed(p.type)}>
-						{p.name}{embed && !canEmbed(p.type) ? ' (no embedding models)' : ''}
+					<option value={p.id} disabled={!servesRole(p, role.role)}>
+						{p.name}{embed && !canEmbed(p.type)
+							? ' (no embedding models)'
+							: servesRole(p, role.role)
+								? ''
+								: ' (search index only)'}
 					</option>
 				{/each}
 			</Select>

@@ -1946,6 +1946,21 @@
           "name": {
             "type": "string"
           },
+          "roles": {
+            "description": "The roles the provider can be picked for: Anthropic has no embedding models, and Voyage AI serves only embeddings",
+            "items": {
+              "enum": [
+                "chat",
+                "categorize",
+                "embed"
+              ],
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "type": {
             "enum": [
               "openai_compatible",
@@ -2060,6 +2075,25 @@
             "type": "string"
           },
           "note": {
+            "type": "string"
+          },
+          "roles": {
+            "description": "The only roles the host can serve, such as embed for Voyage AI; absent means every role its type can serve",
+            "items": {
+              "enum": [
+                "chat",
+                "categorize",
+                "embed"
+              ],
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "suggestedModel": {
+            "description": "The model to suggest for a host that cannot list its models",
             "type": "string"
           },
           "supported": {
@@ -2731,6 +2765,10 @@
               "array",
               "null"
             ]
+          },
+          "suggested": {
+            "description": "A model to suggest for a host that cannot list its models, such as voyage-4-lite for Voyage AI",
+            "type": "string"
           }
         },
         "required": [
