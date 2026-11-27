@@ -115,7 +115,7 @@ lists it nowhere. The claim is done once:
 3. Remove `PLEX_CLAIM`. Later restarts and redeploys keep the claim, because
    it lives on the volume.
 
-Name the server `Mithrandir test` (Plex's friendly name setting) so the suite
+Name the server `mithrandir-test` (Plex's friendly name setting) so the suite
 picks it by name.
 
 ### Seed library
@@ -182,14 +182,14 @@ The service was created and claimed on 2026-11-27.
 | Plex matches the placeholder clips to their titles | Pending: needs the library sections, which the seeder (#275) creates. |
 | A free owner account is enough | **Yes** for claiming and serving (the owner account is free). The API calls are confirmed by the first real-Plex run. |
 | Railway accepts the base image's `VOLUME /config /transcode` | **Yes** (2026-11-27). The first deploy built and passed its `/identity` health check; no flattening needed. |
-| Focused PR Environments skip `plex-test` on a PR that does not touch `deploy/plex-test/` | Pending: Focused PR Environments are on; the next pull request shows it. |
+| Focused PR Environments skip `plex-test` on a PR that does not touch `deploy/plex-test/` | **Yes** (2026-11-27). Railway's comment on PR #294 lists `plex-test` as not affected, and only the demo service deployed. |
 | Real monthly cost after a week (replaces the estimate under Cost) | Pending until 2026-12-04. |
 
 ## Secrets
 
 - A GitHub environment named `plex-test` holds the secrets
   `PLEX_TEST_OWNER_TOKEN` (and later `PLEX_TEST_SHARED_TOKEN`), and the variable
-  `PLEX_TEST_SERVER` (`Mithrandir test`). Only the real-Plex workflow names
+  `PLEX_TEST_SERVER` (`mithrandir-test`). Only the real-Plex workflow names
   that environment.
 - `ci.yml` never gets them. Its jobs run on the homelab runners, which run
   pull request code and keep state between jobs (docs/factory.md, CI speed).
