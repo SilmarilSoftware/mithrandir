@@ -244,16 +244,17 @@ from the Actions tab (Run workflow) in the meantime.
 ### Embedding eval
 
 `make eval-embeddings` measures embedding models on the eval set in
-`testdata/evals/embeddings/` and prints recall@10 and timings per model
-(docs/adr/0012-default-embedding-model.md). It needs a real Ollama with the
-models already pulled, so it is a manual step, never part of CI:
+`testdata/evals/embeddings/` and prints recall@10, documents per second and
+timings per model (docs/adr/0012-default-embedding-model.md). By default it
+runs only the builtin model, which needs no Ollama; it takes about 40 seconds
+on a 4-vCPU box, or under 10 with `GOEXPERIMENT=simd`. It is a manual step,
+never part of CI. To compare Ollama models, pull them first and list them in
+`EMBED_MODELS`:
 
 ```sh
 ollama pull qwen3-embedding:0.6b && ollama pull embeddinggemma
-OLLAMA_URL=http://localhost:11434 make eval-embeddings
+EMBED_MODELS=builtin,qwen3-embedding:0.6b,embeddinggemma make eval-embeddings
 ```
-
-Set `EMBED_MODELS` to a comma-separated list to try other models.
 
 ### Railway
 

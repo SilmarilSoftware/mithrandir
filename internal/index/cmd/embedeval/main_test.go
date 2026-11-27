@@ -3,15 +3,22 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/SilmarilSoftware/mithrandir/internal/ai"
 	"github.com/SilmarilSoftware/mithrandir/internal/index"
 )
 
-const shippedSet = "../../../../testdata/evals/embeddings/queries.json"
+const (
+	shippedSet = "../../../../testdata/evals/embeddings/queries.json"
+	// builtinDir is where `make model` puts the builtin model; `make test`
+	// fetches it first.
+	builtinDir = "../../../../models/all-minilm-l6-v2"
+)
 
 // The shipped eval set must load: every wanted movie is in the library.
 func TestShippedSetLoads(t *testing.T) {
@@ -19,8 +26,10 @@ func TestShippedSetLoads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(docs) < 40 || len(queries) < 30 {
-		t.Errorf("got %d movies and %d queries, want at least 40 and 30", len(docs), len(queries))
+	// About 500 movies with look-alikes, the 30 original queries and at
+	// least 20 harder ones (issue #222).
+	if len(docs) < 480 || len(queries) < 50 {
+		t.Errorf("got %d movies and %d queries, want at least 480 and 50", len(docs), len(queries))
 	}
 	for _, d := range docs {
 		if d.Item.Summary == "" {
@@ -67,6 +76,58 @@ func TestDocsUseTheSearchDocument(t *testing.T) {
 			t.Errorf("document %q lacks %q", doc, want)
 		}
 	}
+}
+
+// The builtin model runs the eval with no Ollama: the Ollama URL points
+// nowhere and is never dialled.
+func TestRunBuiltin(t *testing.T) {
+	set := tinySet(t)
+	var out bytes.Buffer
+	err := run(context.Background(), []string{"-set", set, "-models", "builtin",
+		"-builtin-dir", builtinDir, "-ollama", "http://127.0.0.1:1"}, &out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"2 queries over 3 movies",
+		"| Model | Recall@10 | Docs/s | Index time | Mean query time |",
+		"| builtin (all-minilm-l6-v2) | 1.000 |",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+}
+
+func TestRunBuiltinNotInstalled(t *testing.T) {
+	var out bytes.Buffer
+	err := run(context.Background(), []string{"-set", tinySet(t), "-models", "builtin",
+		"-builtin-dir", t.TempDir()}, &out)
+	if !errors.Is(err, ai.ErrBuiltinNotInstalled) {
+		t.Fatalf("err = %v, want ErrBuiltinNotInstalled", err)
+	}
+}
+
+// tinySet writes a three-movie eval set; with three movies every wanted one
+// ranks in the top 10, so any working model scores 1.
+func tinySet(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "library.json"), `{
+		"user": {"id": 1, "uuid": "u", "username": "u", "title": "U", "authToken": "t"},
+		"server": {"name": "S", "machineIdentifier": "m", "version": "1", "accessToken": "a", "owned": true},
+		"sections": [{"key": "1", "title": "Movies", "type": "movie", "movies": [
+			{"ratingKey": "1", "guid": "plex://movie/1", "title": "Jaws", "year": 1975, "summary": "A shark terrorizes a beach town."},
+			{"ratingKey": "2", "guid": "plex://movie/2", "title": "Dracula", "year": 1931, "summary": "A count who drinks blood moves to London."},
+			{"ratingKey": "3", "guid": "plex://movie/3", "title": "Rocky", "year": 1976, "summary": "A club boxer gets a shot at the title."}
+		]}]
+	}`)
+	set := filepath.Join(dir, "queries.json")
+	write(t, set, `{"library": "library.json", "queries": [
+		{"query": "shark attack", "want": ["Jaws"]},
+		{"query": "vampires", "want": ["Dracula"]}
+	]}`)
+	return set
 }
 
 func write(t *testing.T, path, s string) {
