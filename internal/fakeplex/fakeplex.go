@@ -67,8 +67,12 @@ type Fake struct {
 	nextPIN  int64
 	cols     map[string]*collection
 	colOrder []string
-	nextCol  int
-	photos   int
+	// nextKey is the next free rating key, for collections and playlists.
+	nextKey int
+	pls     map[string]*playlist
+	plOrder []string
+	nextPLI int
+	photos  int
 }
 
 type pin struct {
@@ -99,6 +103,16 @@ func New(fx Fixture, opts Options) *Fake {
 		"PUT /library/collections/{id}/items":        f.addToCollection,
 		"PUT /library/collections/{id}/items/{item}": f.removeFromCollection,
 		"DELETE /library/metadata/{id}":              f.deleteMetadata,
+
+		"DELETE /library/sections/{key}/collection/{id}": f.deleteCollection,
+
+		"GET /playlists":                      f.playlists,
+		"POST /playlists":                     f.createPlaylist,
+		"GET /playlists/{id}":                 f.playlist,
+		"DELETE /playlists/{id}":              f.deletePlaylist,
+		"GET /playlists/{id}/items":           f.playlistItems,
+		"PUT /playlists/{id}/items":           f.addToPlaylist,
+		"DELETE /playlists/{id}/items/{item}": f.removeFromPlaylist,
 
 		"GET /auth":  f.authPage,
 		"POST /auth": f.approve,
@@ -288,6 +302,7 @@ func (f *Fake) resources(w http.ResponseWriter, r *http.Request) {
 		// A member sees only the owner's server, shared with them.
 		shared := f.fx.Server
 		shared.Owned = false
+		shared.AccessToken = u.ServerToken
 		writeJSON(w, http.StatusOK, []map[string]any{resource(shared, conn(root, true, false))})
 		return
 	}
@@ -336,7 +351,7 @@ func writeIdentity(w http.ResponseWriter, s Server) {
 }
 
 func (f *Fake) sections(w http.ResponseWriter, r *http.Request) {
-	if !f.token(w, r, f.fx.Server.AccessToken) {
+	if _, ok := f.reader(w, r); !ok {
 		return
 	}
 	dirs := make([]map[string]any, 0, len(f.fx.Sections))
@@ -346,13 +361,32 @@ func (f *Fake) sections(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"MediaContainer": map[string]any{"size": len(dirs), "Directory": dirs}})
 }
 
-// token checks X-Plex-Token (header or query) and answers 401 on mismatch.
-func (f *Fake) token(w http.ResponseWriter, r *http.Request, want string) bool {
-	if requestToken(r) != want {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+// reader checks that X-Plex-Token (header or query) is a token for the
+// server, the owner's or a member's, and returns that account. It answers
+// 401 otherwise.
+func (f *Fake) reader(w http.ResponseWriter, r *http.Request) (User, bool) {
+	token := requestToken(r)
+	if token != "" && token == f.fx.Server.AccessToken {
+		return f.fx.User, true
+	}
+	for _, m := range f.fx.Members {
+		if token == m.ServerToken {
+			return m, true
+		}
+	}
+	http.Error(w, "unauthorized", http.StatusUnauthorized)
+	return User{}, false
+}
+
+// owner checks that the request carries the owner's server token. A
+// member's token gets 403, as Plex refuses shared users collection writes.
+func (f *Fake) owner(w http.ResponseWriter, r *http.Request) bool {
+	u, ok := f.reader(w, r)
+	if ok && u.ID != f.fx.User.ID {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return false
 	}
-	return true
+	return ok
 }
 
 func requestToken(r *http.Request) string {

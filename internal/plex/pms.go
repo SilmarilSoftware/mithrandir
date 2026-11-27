@@ -122,6 +122,29 @@ type metadataJSON struct {
 	Genre      []tagJSON             `json:"Genre"`
 	Role       []tagJSON             `json:"Role"`
 	Label      []tagJSON             `json:"Label"`
+	// LibrarySectionID is the section of an item or collection.
+	LibrarySectionID int `json:"librarySectionID"`
+	// Playlists only.
+	Smart          flexBool `json:"smart"`
+	LeafCount      int      `json:"leafCount"`
+	PlaylistType   string   `json:"playlistType"`
+	PlaylistItemID int64    `json:"playlistItemID"`
+}
+
+// flexBool reads a Plex flag sent as true or false, 1 or 0, or a string
+// of either.
+type flexBool bool
+
+func (b *flexBool) UnmarshalJSON(data []byte) error {
+	switch strings.Trim(string(data), `"`) {
+	case "true", "1":
+		*b = true
+	case "false", "0", "", "null":
+		*b = false
+	default:
+		return fmt.Errorf("plex: %s is not a flag", data)
+	}
+	return nil
 }
 
 func tags(in []tagJSON) []string {

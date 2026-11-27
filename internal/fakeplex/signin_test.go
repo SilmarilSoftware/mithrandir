@@ -75,8 +75,8 @@ func TestMemberSeesOwnersServerAsShared(t *testing.T) {
 		Owned            bool   `json:"owned"`
 	}
 	getJSON(t, http.MethodGet, srv.URL+"/api/v2/resources", "fake-friend-token", http.StatusOK, &resources)
-	if len(resources) != 1 || resources[0].ClientIdentifier != "fake-pms-0001" || resources[0].Owned || resources[0].AccessToken != "fake-server-token" {
-		t.Errorf("resources = %+v, want only the owner's server, not owned", resources)
+	if len(resources) != 1 || resources[0].ClientIdentifier != "fake-pms-0001" || resources[0].Owned || resources[0].AccessToken != "fake-friend-server-token" {
+		t.Errorf("resources = %+v, want only the owner's server, not owned, with the member's own token", resources)
 	}
 }
 

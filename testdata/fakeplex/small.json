@@ -270,7 +270,8 @@
       "uuid": "fake-user-0002",
       "username": "demo-friend",
       "title": "Demo Friend",
-      "authToken": "fake-friend-token"
+      "authToken": "fake-friend-token",
+      "serverToken": "fake-friend-server-token"
     }
   ]
 }

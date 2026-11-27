@@ -33,6 +33,8 @@ type metadataJSON struct {
 	Genre     []tag  `json:"Genre,omitempty"`
 	Role      []tag  `json:"Role,omitempty"`
 	Label     []tag  `json:"Label,omitempty"`
+	// PlaylistItemID names the entry when the movie is listed in a playlist.
+	PlaylistItemID int `json:"playlistItemID,omitempty"`
 }
 
 func movieJSON(m Movie, withGUIDs bool) metadataJSON {
@@ -93,7 +95,7 @@ func containerParam(r *http.Request, name string) (int, bool) {
 }
 
 func (f *Fake) movies(w http.ResponseWriter, r *http.Request) {
-	if !f.token(w, r, f.fx.Server.AccessToken) {
+	if _, ok := f.reader(w, r); !ok {
 		return
 	}
 	s, ok := f.section(r.PathValue("key"))
@@ -122,7 +124,7 @@ func (f *Fake) movies(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *Fake) item(w http.ResponseWriter, r *http.Request) {
-	if !f.token(w, r, f.fx.Server.AccessToken) {
+	if _, ok := f.reader(w, r); !ok {
 		return
 	}
 	if m, ok := f.movie(r.PathValue("id")); ok {
@@ -146,7 +148,7 @@ func (f *Fake) item(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *Fake) collections(w http.ResponseWriter, r *http.Request) {
-	if !f.token(w, r, f.fx.Server.AccessToken) {
+	if _, ok := f.reader(w, r); !ok {
 		return
 	}
 	key := r.PathValue("key")
@@ -166,7 +168,7 @@ func (f *Fake) collections(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *Fake) collectionItems(w http.ResponseWriter, r *http.Request) {
-	if !f.token(w, r, f.fx.Server.AccessToken) {
+	if _, ok := f.reader(w, r); !ok {
 		return
 	}
 	f.mu.Lock()

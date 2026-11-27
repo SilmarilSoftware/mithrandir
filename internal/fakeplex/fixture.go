@@ -30,6 +30,12 @@ type User struct {
 	Title     string `json:"title"`
 	Thumb     string `json:"thumb,omitempty"`
 	AuthToken string `json:"authToken"`
+	// ServerToken is a member's own token for Server, as plex.tv lists it
+	// in their resources. Plex lets it read the library and manage the
+	// member's playlists, and refuses it collection writes.
+	ServerToken string `json:"serverToken,omitempty"`
+	// Playlists are the account's own video playlists on Server.
+	Playlists []Collection `json:"playlists,omitempty"`
 }
 
 // Server is the Plex Media Server the account can reach.
@@ -50,8 +56,8 @@ type Section struct {
 	Collections []Collection `json:"collections,omitempty"`
 }
 
-// Collection is an existing Plex collection in a section. Items are movie
-// rating keys.
+// Collection is an existing Plex collection in a section, or a playlist.
+// Items are movie rating keys.
 type Collection struct {
 	RatingKey string   `json:"ratingKey"`
 	Title     string   `json:"title"`
@@ -118,6 +124,9 @@ func Load(r io.Reader) (Fixture, error) {
 	for i, m := range fx.Members {
 		if m.AuthToken == "" || m.AuthToken == fx.User.AuthToken {
 			errs = append(errs, fmt.Errorf("members[%d] needs its own authToken", i))
+		}
+		if m.ServerToken == "" || m.ServerToken == fx.Server.AccessToken {
+			errs = append(errs, fmt.Errorf("members[%d] needs its own serverToken", i))
 		}
 	}
 	if err := errors.Join(errs...); err != nil {

@@ -8,7 +8,8 @@ import (
 )
 
 // The happy paths are exercised through the real client in
-// internal/plex/collections_test.go; these cover what the fake refuses.
+// internal/plex/collections_test.go and playlists_test.go; these cover what
+// the fake refuses.
 func TestCollectionWriteRefusals(t *testing.T) {
 	fx, err := LoadFile("../../testdata/fakeplex/library.json")
 	if err != nil {
@@ -37,6 +38,15 @@ func TestCollectionWriteRefusals(t *testing.T) {
 		{"remove a non-member", http.MethodPut, srv.URL + "/library/collections/9001/items/2001", "fake-server-token", http.StatusBadRequest},
 		{"delete a movie", http.MethodDelete, srv.URL + "/library/metadata/2001", "fake-server-token", http.StatusBadRequest},
 		{"delete a missing item", http.MethodDelete, srv.URL + "/library/metadata/1", "fake-server-token", http.StatusNotFound},
+		{"create with a member's server token", http.MethodPost, create("type=1&smart=0&sectionId=1&title=X&uri=" + good), "fake-friend-server-token", http.StatusForbidden},
+		{"delete with a member's server token", http.MethodDelete, srv.URL + "/library/sections/1/collection/9001", "fake-friend-server-token", http.StatusForbidden},
+		{"delete from the wrong section", http.MethodDelete, srv.URL + "/library/sections/2/collection/9001", "fake-server-token", http.StatusNotFound},
+		{"delete a movie as a collection", http.MethodDelete, srv.URL + "/library/sections/1/collection/2001", "fake-server-token", http.StatusNotFound},
+		{"create an audio playlist", http.MethodPost, srv.URL + "/playlists?type=audio&smart=0&title=X&uri=" + good, "fake-server-token", http.StatusBadRequest},
+		{"create a playlist with an unknown movie", http.MethodPost, srv.URL + "/playlists?type=video&smart=0&title=X&uri=" + uri(fx.Server.MachineIdentifier, "1"), "fake-server-token", http.StatusBadRequest},
+		{"read another account's playlist", http.MethodGet, srv.URL + "/playlists/9101/items", "fake-friend-server-token", http.StatusNotFound},
+		{"delete another account's playlist", http.MethodDelete, srv.URL + "/playlists/9102", "fake-server-token", http.StatusNotFound},
+		{"list playlists with the account token", http.MethodGet, srv.URL + "/playlists", "fake-account-token", http.StatusUnauthorized},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

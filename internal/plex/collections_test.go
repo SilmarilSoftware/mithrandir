@@ -73,7 +73,7 @@ func TestPMSCollectionWrites(t *testing.T) {
 		{"PUT /library/collections/{id}/items", "/library/collections/" + k + "/items", "uri=" + url.QueryEscape(uri+"2002,2003")},
 		{"PUT /library/collections/{id}/items/{item}", "/library/collections/" + k + "/items/2001", ""},
 		{"PUT /library/collections/{id}/items/{item}", "/library/collections/" + k + "/items/2001", ""},
-		{"DELETE /library/metadata/{id}", "/library/metadata/" + k, ""},
+		{"DELETE /library/sections/{key}/collection/{id}", "/library/sections/1/collection/" + k, ""},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("writes =\n%v\nwant\n%v", got, want)

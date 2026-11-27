@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -54,6 +55,20 @@ func (c *PMSClient) itemsURI(ctx context.Context, op string, ratingKeys []string
 
 func numericKey(k string) bool { return k != "" && strings.Trim(k, "0123456789") == "" }
 
+// ErrServerOwnerRequired means Plex refused a collection write with 403:
+// the token is a shared user's, not the server owner's.
+var ErrServerOwnerRequired = errors.New("plex: server_owner_required")
+
+// ownerWrite is write for calls only the server owner may make.
+func (c *PMSClient) ownerWrite(ctx context.Context, op, method, path string, q url.Values, out any) error {
+	err := c.write(ctx, op, method, path, q, out)
+	var se *StatusError
+	if errors.As(err, &se) && se.Code == http.StatusForbidden {
+		return fmt.Errorf("plex %s: %w", op, ErrServerOwnerRequired)
+	}
+	return err
+}
+
 // write sends a write request. Status 404 becomes ErrNotFound. A nil out
 // ignores the answer's body.
 func (c *PMSClient) write(ctx context.Context, op, method, path string, q url.Values, out any) error {
@@ -82,7 +97,7 @@ func (c *PMSClient) CreateCollection(ctx context.Context, sectionKey, title stri
 	}
 	q := url.Values{"type": {movieType}, "title": {title}, "smart": {"0"}, "sectionId": {sectionKey}, "uri": {uri}}
 	var out containerJSON
-	if err := c.write(ctx, op, http.MethodPost, "/library/collections", q, &out); err != nil {
+	if err := c.ownerWrite(ctx, op, http.MethodPost, "/library/collections", q, &out); err != nil {
 		return Collection{}, err
 	}
 	for _, m := range out.MediaContainer.Metadata {
@@ -106,7 +121,7 @@ func (c *PMSClient) AddToCollection(ctx context.Context, collectionKey string, r
 	if err != nil {
 		return err
 	}
-	return c.write(ctx, op, http.MethodPut, path, url.Values{"uri": {uri}}, nil)
+	return c.ownerWrite(ctx, op, http.MethodPut, path, url.Values{"uri": {uri}}, nil)
 }
 
 // RemoveFromCollection removes one item from a collection. Plex documents
@@ -123,7 +138,7 @@ func (c *PMSClient) RemoveFromCollection(ctx context.Context, collectionKey, rat
 	if path, err = keyPath(op, path, ratingKey, ""); err != nil {
 		return err
 	}
-	err = c.write(ctx, op, http.MethodPut, path, nil, nil)
+	err = c.ownerWrite(ctx, op, http.MethodPut, path, nil, nil)
 	var se *StatusError
 	if errors.As(err, &se) && se.Code == http.StatusBadRequest {
 		return fmt.Errorf("plex %s: %w", op, ErrNotFound)
@@ -136,10 +151,12 @@ func (c *PMSClient) RemoveFromCollection(ctx context.Context, collectionKey, rat
 var ErrNotCollection = errors.New("plex: not a collection")
 
 // DeleteCollection deletes a collection. The movies in it are untouched.
-// A collection is a metadata item, so this is operation
-// libraryMetadataDeleteSlash: DELETE /library/metadata/{ids}. That call
-// deletes a movie and its media files just as readily, so the item is read
-// first and anything but a collection is refused with ErrNotCollection.
+// Operation deleteCollection:
+// DELETE /library/sections/{sectionId}/collection/{collectionId}, which the
+// reference documents for collections only. The item is read first anyway,
+// for its section and because the general delete
+// (DELETE /library/metadata/{ids}) removes a movie and its files just as
+// readily: anything but a collection is refused with ErrNotCollection.
 func (c *PMSClient) DeleteCollection(ctx context.Context, collectionKey string) error {
 	const op = "delete collection"
 	path, err := keyPath(op, "/library/metadata/", collectionKey, "")
@@ -151,8 +168,9 @@ func (c *PMSClient) DeleteCollection(ctx context.Context, collectionKey string) 
 		return err
 	}
 	md := out.MediaContainer.Metadata
-	if len(md) != 1 || md[0].Type != "collection" || md[0].RatingKey != collectionKey {
+	if len(md) != 1 || md[0].Type != "collection" || md[0].RatingKey != collectionKey || md[0].LibrarySectionID <= 0 {
 		return fmt.Errorf("plex %s: %s: %w", op, collectionKey, ErrNotCollection)
 	}
-	return c.write(ctx, op, http.MethodDelete, path, nil, nil)
+	path = "/library/sections/" + strconv.Itoa(md[0].LibrarySectionID) + "/collection/" + collectionKey
+	return c.ownerWrite(ctx, op, http.MethodDelete, path, nil, nil)
 }

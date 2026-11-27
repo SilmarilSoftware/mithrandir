@@ -19,8 +19,8 @@ type collection struct {
 	items     []string
 }
 
-// initCollections copies the fixture's collections into the Fake's own
-// state and picks the next free rating key.
+// initCollections copies the fixture's collections and playlists into the
+// Fake's own state and picks the next free rating key.
 func (f *Fake) initCollections() {
 	f.cols = map[string]*collection{}
 	highest := 0
@@ -39,7 +39,14 @@ func (f *Fake) initCollections() {
 			f.colOrder = append(f.colOrder, c.RatingKey)
 		}
 	}
-	f.nextCol = highest + 1
+	f.pls = map[string]*playlist{}
+	for _, u := range append([]User{f.fx.User}, f.fx.Members...) {
+		for _, p := range u.Playlists {
+			note(p.RatingKey)
+			f.pls[p.RatingKey] = f.newPlaylist(p.RatingKey, u.ID, p.Title, p.Items)
+		}
+	}
+	f.nextKey = highest + 1
 }
 
 // collectionJSON is a collection's metadata. The caller holds f.mu.
@@ -47,6 +54,7 @@ func collectionJSON(c *collection) map[string]any {
 	return map[string]any{
 		"ratingKey": c.ratingKey, "key": "/library/collections/" + c.ratingKey + "/children",
 		"type": "collection", "subtype": "movie", "title": c.title, "childCount": len(c.items),
+		"librarySectionID": mustAtoi(c.section),
 	}
 }
 
@@ -54,8 +62,14 @@ func writeCollection(w http.ResponseWriter, c map[string]any) {
 	writeJSON(w, http.StatusOK, map[string]any{"MediaContainer": map[string]any{"size": 1, "Metadata": []map[string]any{c}}})
 }
 
+func mustAtoi(s string) int {
+	n, _ := strconv.Atoi(s)
+	return n
+}
+
 // itemsFromURI reads a server://{machineIdentifier}/com.plexapp.plugins.library/library/metadata/{keys}
-// URI and returns its keys if each is a movie in section.
+// URI and returns its keys if each is a movie in section, or in any section
+// when section is "".
 func (f *Fake) itemsFromURI(uri, section string) ([]string, bool) {
 	prefix := "server://" + f.fx.Server.MachineIdentifier + "/com.plexapp.plugins.library/library/metadata/"
 	rest, ok := strings.CutPrefix(uri, prefix)
@@ -65,7 +79,9 @@ func (f *Fake) itemsFromURI(uri, section string) ([]string, bool) {
 	s, _ := f.section(section)
 	keys := strings.Split(rest, ",")
 	for _, k := range keys {
-		if !slices.ContainsFunc(s.Movies, func(m Movie) bool { return m.RatingKey == k }) {
+		_, anywhere := f.movie(k)
+		if section == "" && !anywhere ||
+			section != "" && !slices.ContainsFunc(s.Movies, func(m Movie) bool { return m.RatingKey == k }) {
 			return nil, false
 		}
 	}
@@ -73,7 +89,7 @@ func (f *Fake) itemsFromURI(uri, section string) ([]string, bool) {
 }
 
 func (f *Fake) createCollection(w http.ResponseWriter, r *http.Request) {
-	if !f.token(w, r, f.fx.Server.AccessToken) {
+	if !f.owner(w, r) {
 		return
 	}
 	q := r.URL.Query()
@@ -86,8 +102,8 @@ func (f *Fake) createCollection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.mu.Lock()
-	c := &collection{ratingKey: strconv.Itoa(f.nextCol), section: section, title: title}
-	f.nextCol++
+	c := &collection{ratingKey: strconv.Itoa(f.nextKey), section: section, title: title}
+	f.nextKey++
 	for _, k := range items {
 		if !slices.Contains(c.items, k) {
 			c.items = append(c.items, k)
@@ -101,7 +117,7 @@ func (f *Fake) createCollection(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *Fake) addToCollection(w http.ResponseWriter, r *http.Request) {
-	if !f.token(w, r, f.fx.Server.AccessToken) {
+	if !f.owner(w, r) {
 		return
 	}
 	f.mu.Lock()
@@ -125,7 +141,7 @@ func (f *Fake) addToCollection(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *Fake) removeFromCollection(w http.ResponseWriter, r *http.Request) {
-	if !f.token(w, r, f.fx.Server.AccessToken) {
+	if !f.owner(w, r) {
 		return
 	}
 	f.mu.Lock()
@@ -149,7 +165,7 @@ func (f *Fake) removeFromCollection(w http.ResponseWriter, r *http.Request) {
 // its files through the same route; the fake refuses, so a client that
 // sends a movie key here fails loudly.
 func (f *Fake) deleteMetadata(w http.ResponseWriter, r *http.Request) {
-	if !f.token(w, r, f.fx.Server.AccessToken) {
+	if !f.owner(w, r) {
 		return
 	}
 	id := r.PathValue("id")
@@ -160,6 +176,23 @@ func (f *Fake) deleteMetadata(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "fakeplex refuses to delete a movie", http.StatusBadRequest)
 			return
 		}
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	delete(f.cols, id)
+	f.colOrder = slices.DeleteFunc(f.colOrder, func(k string) bool { return k == id })
+	w.WriteHeader(http.StatusOK)
+}
+
+// deleteCollection is the collection-only delete route.
+func (f *Fake) deleteCollection(w http.ResponseWriter, r *http.Request) {
+	if !f.owner(w, r) {
+		return
+	}
+	id := r.PathValue("id")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if c, ok := f.cols[id]; !ok || c.section != r.PathValue("key") {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
