@@ -4,14 +4,17 @@ import { defineConfig, devices } from '@playwright/test';
 // serves the embedded UI and talks to its in-process fakes. Tests never mock
 // or intercept network requests.
 //
-// Two servers start: one for the desktop tests, which share it in order, and
-// a fresh one for the phone journey, which needs its own unused setup link
-// and demo chat script.
+// Three servers start: one for the desktop tests, which share it in order, a
+// fresh one for the phone journey, which needs its own unused setup link and
+// demo chat script, and a fresh one where the demo owner signs in without the
+// setup link.
 const port = Number(process.env.E2E_PORT ?? 4180);
 const phonePort = port + 1;
+const demoLoginPort = port + 2;
 const url = (p: number) => `http://127.0.0.1:${p}`;
 export const serverLog = 'e2e/.server.log';
 export const phoneServerLog = 'e2e/.server-phone.log';
+const demoLoginServerLog = 'e2e/.server-demo-login.log';
 
 // The log goes to a file so the sign-in tests can read the setup link.
 const demoServer = (p: number, log: string) => ({
@@ -37,7 +40,7 @@ export default defineConfig({
 	projects: [
 		{
 			name: 'chromium',
-			testIgnore: /journey\.spec\.ts/,
+			testIgnore: /(journey|demo-login)\.spec\.ts/,
 			use: { ...devices['Desktop Chrome'], baseURL: url(port) }
 		},
 		{
@@ -51,7 +54,16 @@ export default defineConfig({
 				isMobile: true,
 				hasTouch: true
 			}
+		},
+		{
+			name: 'demo-login',
+			testMatch: /demo-login\.spec\.ts/,
+			use: { ...devices['Desktop Chrome'], baseURL: url(demoLoginPort) }
 		}
 	],
-	webServer: [demoServer(port, serverLog), demoServer(phonePort, phoneServerLog)]
+	webServer: [
+		demoServer(port, serverLog),
+		demoServer(phonePort, phoneServerLog),
+		demoServer(demoLoginPort, demoLoginServerLog)
+	]
 });
