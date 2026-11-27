@@ -173,8 +173,15 @@ paging consistent, the server's identity matching its plex.tv resource), not
 library contents. Without a token it runs against fakeplex, as part of
 `make test` on every pull request. With a token it runs against real plex.tv
 and Mike's server. It only reads, and it redacts every token it reports.
-`TestContractPlexWrites` checks collection create, add, remove and delete,
-and always runs against fakeplex, even with a token set.
+`TestContractPlexWrites` checks collection and playlist create, add, remove
+and delete. It runs against fakeplex, even with a token set, unless
+`MITHRANDIR_CONTRACT_PLEX_WRITES=disposable` is set as well. **That switch is
+only for the disposable test server** (`docs/specs/real-plex-test-env.md`):
+never set it with a token for Mike's own server or any library people use.
+With the switch, a token is required and no other value is accepted. Every
+collection and playlist the writes create is named
+`mithrandir-test-<run id>-...` (the GitHub Actions run and attempt, or a
+random ID by hand) and deleted when the test ends, also when a check fails.
 
 To set it up for `nightly.yml`:
 

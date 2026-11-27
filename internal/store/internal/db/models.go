@@ -262,6 +262,20 @@ type ManagedOutput struct {
 	UpdatedAt      int64
 }
 
+type ManagedOutputEdit struct {
+	OutputID string
+	ItemID   string
+	UserID   string
+	Position int64
+}
+
+type ManagedOutputItem struct {
+	OutputID string
+	ItemID   string
+	UserID   string
+	Position int64
+}
+
 type PlexCollection struct {
 	ID         string
 	UserID     string

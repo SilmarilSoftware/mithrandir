@@ -199,6 +199,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	registerChat(g.signedIn, d)
 	registerApply(g.signedIn, d)
 	registerOutputs(g.signedIn, d)
+	registerOutputUpdate(g.signedIn, d)
 	registerCategorize(g.signedIn, d)
 	registerIndex(g.signedIn, d)
 	registerAdmin(g.admin, d)

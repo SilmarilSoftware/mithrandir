@@ -9,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
+	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/outputs"
 	"github.com/SilmarilSoftware/mithrandir/internal/proposals"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
@@ -114,6 +115,57 @@ func registerOutputs(api huma.API, d Deps) {
 			return nil, huma.Error500InternalServerError("")
 		}
 		return &outputOutput{Body: detail}, nil
+	})
+}
+
+type updateOutputInput struct {
+	ID   string `path:"id" maxLength:"64"`
+	Body struct {
+		ItemIDs []string `json:"itemIds" minItems:"1" maxItems:"1000" doc:"The full new film list, in order; films come from the library's catalog search. Repeats are dropped"`
+	}
+}
+
+type updateOutputOutput struct {
+	Body struct {
+		Job events.Job `json:"job"`
+	}
+}
+
+// registerOutputUpdate adds editing a managed output's films. The route
+// saves the edit and queues the output.update job; the job writes to Plex.
+func registerOutputUpdate(api huma.API, d Deps) {
+	huma.Register(api, huma.Operation{
+		OperationID:   "updateOutputItems",
+		Method:        http.MethodPut,
+		Path:          "/api/v1/outputs/{id}/items",
+		Summary:       "Replace a managed collection's or playlist's films: queue the job that adds and removes only the difference in Plex",
+		Description:   "The recorded films change only when the job succeeds. 409 while an update of the output is queued or running.",
+		Tags:          []string{"outputs"},
+		DefaultStatus: http.StatusAccepted,
+		Errors: []int{
+			http.StatusUnauthorized, http.StatusNotFound, http.StatusConflict,
+			http.StatusUnprocessableEntity, http.StatusBadGateway,
+		},
+	}, func(ctx context.Context, in *updateOutputInput) (*updateOutputOutput, error) {
+		p, o, _, err := outputAccess(ctx, d, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		run, err := d.Outputs.StartUpdate(ctx, p.Tenant, o.ID, dedupe(in.Body.ItemIDs))
+		switch {
+		case errors.Is(err, outputs.ErrUpdateRunning):
+			return nil, huma.Error409Conflict("an update of this collection or playlist is already running; wait for it to finish")
+		case errors.Is(err, store.ErrUnknownItem):
+			return nil, huma.Error422UnprocessableEntity("a film is not in this library")
+		case errors.Is(err, store.ErrNotFound):
+			return nil, huma.Error404NotFound("no such collection or playlist")
+		case err != nil:
+			d.Logger.ErrorContext(ctx, "start output update", "err", err)
+			return nil, huma.Error500InternalServerError("")
+		}
+		out := &updateOutputOutput{}
+		out.Body.Job = jobJSON(run)
+		return out, nil
 	})
 }
 
