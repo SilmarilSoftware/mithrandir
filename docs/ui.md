@@ -8,10 +8,17 @@ change it there.
 
 All colors, radii and fonts live in `web/src/app.css`, as CSS variables on
 `:root`. Tailwind's `@theme inline` turns them into utilities, so a component
-writes `bg-surface text-muted-fg`, never `bg-white text-neutral-500`. The
-palette is Twilight from `docs/specs/ui-redesign.md`, and the app is dark only
-(`color-scheme: dark`, no light set). `src/app.css.test.ts` checks the values
-and the contrast pairs below, so change both together.
+writes `bg-surface text-muted-fg`, never `bg-white text-neutral-500`. There
+are two palettes from `docs/specs/ui-redesign.md`: Twilight (dark) on `:root`
+and Linen (light) on `:root[data-theme='light']`, which sets only colors. A
+new color token needs a value in both. `src/app.css.test.ts` checks the
+values and the contrast pairs below in both themes, so change both together.
+
+The theme is chosen in the account menu (System, Light, Dark) and kept in
+local storage. `static/theme.js`, loaded by `app.html` before anything else,
+sets `<html data-theme>` before the first paint so a light page never flashes
+dark; `web/src/lib/shell/theme.svelte.ts` changes it and, on System, follows
+the device while the app is open. Without either script the app is dark.
 
 | Token                     | Use                                                                                   |
 | ------------------------- | ------------------------------------------------------------------------------------- |
@@ -76,7 +83,7 @@ The shell lives in `web/src/lib/components/shell`: `AppShell` (the top bar
 with the logo, the main places, a `switcher` snippet and an `actions` snippet;
 on phones the places move to a bottom tab bar, and a link's `badge` count shows
 on both), `LibrarySwitcher` (the top bar's library picker), `AccountMenu` (the
-signed-in name with Settings and Sign out), `PageHeader` (title, description,
+signed-in name with the theme switch, Settings and Sign out), `PageHeader` (title, description,
 actions), `BackLink` (a link to the parent page), and `EmptyState`,
 `LoadingState` and `ErrorState` for the three states every data page has.
 There is no footer; the server version is on Settings › About.

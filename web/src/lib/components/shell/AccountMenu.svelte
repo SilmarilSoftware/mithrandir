@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { chooseTheme, theme, themeChoices } from '$lib/shell/theme.svelte';
 
 	let {
 		name,
@@ -45,9 +46,26 @@
 	{#if open}
 		<div
 			id="account-menu"
-			class="absolute right-0 z-40 mt-2 flex w-56 flex-col gap-1 rounded-lg border bg-surface p-2 shadow-lg"
+			class="absolute right-0 z-40 mt-2 flex w-60 flex-col gap-1 rounded-lg border bg-surface p-2 shadow-lg"
 		>
 			<p class="truncate px-3 py-2 text-sm text-muted-fg">Signed in as {name}</p>
+			<div role="group" aria-label="Theme" class="flex gap-1 rounded-md bg-raised p-1">
+				{#each themeChoices as choice (choice.value)}
+					<button
+						type="button"
+						aria-pressed={theme.choice === choice.value}
+						class={[
+							'flex-1 rounded-sm px-2 py-1 text-xs font-medium',
+							theme.choice === choice.value
+								? 'bg-surface text-fg shadow-xs'
+								: 'text-muted-fg hover:text-fg'
+						]}
+						onclick={() => chooseTheme(choice.value)}
+					>
+						{choice.label}
+					</button>
+				{/each}
+			</div>
 			<a
 				href={resolve('/settings')}
 				class="rounded-md px-3 py-2 text-sm hover:bg-raised"

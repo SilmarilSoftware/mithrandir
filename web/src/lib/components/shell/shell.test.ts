@@ -117,6 +117,23 @@ describe('AccountMenu', () => {
 		expect(onsignout).toHaveBeenCalledOnce();
 		expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
 	});
+
+	it('switches the theme without closing', async () => {
+		render(AccountMenu, { name: 'Mike', onsignout: vi.fn() });
+		await fireEvent.click(screen.getByRole('button', { name: 'Account' }));
+		const group = within(screen.getByRole('group', { name: 'Theme' }));
+		expect(group.getByRole('button', { name: 'System' })).toHaveAttribute('aria-pressed', 'true');
+		await fireEvent.click(group.getByRole('button', { name: 'Light' }));
+		expect(group.getByRole('button', { name: 'Light' })).toHaveAttribute('aria-pressed', 'true');
+		expect(group.getByRole('button', { name: 'System' })).toHaveAttribute('aria-pressed', 'false');
+		expect(document.documentElement.dataset.theme).toBe('light');
+		expect(screen.getByRole('button', { name: 'Account' })).toHaveAttribute(
+			'aria-expanded',
+			'true'
+		);
+		await fireEvent.click(group.getByRole('button', { name: 'System' }));
+		localStorage.clear();
+	});
 });
 
 describe('PageHeader', () => {
