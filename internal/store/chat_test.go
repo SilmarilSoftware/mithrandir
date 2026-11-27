@@ -145,6 +145,12 @@ func TestConversationsAreScopedToTheirOwner(t *testing.T) {
 	if drafts, _ := b.ChatDrafts(ctx, convA.ID); len(drafts) != 0 {
 		t.Errorf("ChatDrafts of a foreign conversation = %+v, want none", drafts)
 	}
+	if n, err := b.DeleteChatMessagesAfter(ctx, convA.ID, -1); err != nil || n != 0 {
+		t.Errorf("DeleteChatMessagesAfter in a foreign conversation = %d, %v, want nothing deleted", n, err)
+	}
+	if msgs, _ := a.ChatMessages(ctx, convA.ID); len(msgs) != 1 {
+		t.Errorf("the owner lost messages: %+v", msgs)
+	}
 	if err := b.DeleteConversation(ctx, convA.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("DeleteConversation of a foreign conversation = %v, want ErrNotFound", err)
 	}
@@ -293,5 +299,44 @@ func TestConversationsOnConnectionsSpanLibraries(t *testing.T) {
 	}
 	if foreign, _ := b.ConversationsOnConnections(ctx, both, 0, 10); len(foreign) != 0 {
 		t.Errorf("ConversationsOnConnections of another user = %+v, want none", foreign)
+	}
+}
+
+func TestDeleteChatMessagesAfterDropsLaterMessagesAndTheirDrafts(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	lib, _ := mustLibraryItems(t, tn, "conn-a", "Alpha")
+	conv, err := tn.CreateConversation(ctx, lib.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, role := range []string{"user", "assistant", "user", "assistant", "tool"} {
+		m, err := tn.AppendChatMessage(ctx, NewChatMessage{ConversationID: conv.ID, Role: role})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, m.ID)
+	}
+	for _, id := range []string{ids[1], ids[3]} {
+		if _, err := tn.SaveChatDraft(ctx, conv.ID, id, json.RawMessage(`{}`)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if n, err := tn.DeleteChatMessagesAfter(ctx, conv.ID, 2); err != nil || n != 2 {
+		t.Fatalf("DeleteChatMessagesAfter = %d, %v, want 2", n, err)
+	}
+	msgs, _ := tn.ChatMessages(ctx, conv.ID)
+	if len(msgs) != 3 || msgs[2].ID != ids[2] {
+		t.Errorf("messages = %+v, want the first three", msgs)
+	}
+	if drafts, _ := tn.ChatDrafts(ctx, conv.ID); len(drafts) != 1 || drafts[0].MessageID != ids[1] {
+		t.Errorf("drafts = %+v, want only the earlier message's", drafts)
+	}
+	// The next message takes the freed position.
+	if m, err := tn.AppendChatMessage(ctx, NewChatMessage{ConversationID: conv.ID, Role: "assistant"}); err != nil || m.Position != 3 {
+		t.Errorf("AppendChatMessage = %+v, %v, want position 3", m, err)
 	}
 }

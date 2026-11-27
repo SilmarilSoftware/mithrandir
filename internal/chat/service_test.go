@@ -485,3 +485,51 @@ func TestTurnSearchesTheIndex(t *testing.T) {
 		t.Errorf("search result = %+v, want two cards", got)
 	}
 }
+
+func TestARecoveredTurnReplacesTheRoundTheRestartCutOff(t *testing.T) {
+	ctx := context.Background()
+	e := setupTurn(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{
+		{Expect: fakellm.Expect{LastUserContains: "Keaton"}, Reply: fakellm.Reply{Text: "Here is a fresh answer."}},
+	}}, store.AIProvider{})
+	user, run, err := e.svc.Send(ctx, e.tn, e.conv.ID, "Something with Keaton")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A previous process took the turn, saved part of its round and a
+	// draft, and stopped before finishing.
+	if _, ok, err := e.st.ReceiveJob(ctx); err != nil || !ok {
+		t.Fatalf("ReceiveJob = %v, %v", ok, err)
+	}
+	call, err := e.tn.AppendChatMessage(ctx, store.NewChatMessage{
+		ConversationID: e.conv.ID, Role: "assistant",
+		ToolCalls: []store.ToolCall{{ID: "c1", Name: "draft_proposal", Input: json.RawMessage(`{}`)}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.tn.SaveChatDraft(ctx, e.conv.ID, call.ID, json.RawMessage(`{"title":"Stale"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.tn.AppendChatMessage(ctx, store.NewChatMessage{
+		ConversationID: e.conv.ID, Role: "tool",
+		ToolResults: []store.ToolResult{{CallID: "c1", Name: "draft_proposal", Output: json.RawMessage(`{"ok":true}`)}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := e.runner.Recover(ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.drain(t)
+	if run, err = e.tn.JobRun(ctx, run.ID); err != nil || run.Status != store.JobSucceeded || run.Attempts != 2 {
+		t.Fatalf("turn = %+v, %v; want success on attempt 2", run, err)
+	}
+	// The round shows once: the user's message and the rerun's answer.
+	msgs := e.messages(t)
+	if got := roles(msgs); got != "user,assistant" || msgs[0].ID != user.ID || msgs[1].Text != "Here is a fresh answer." {
+		t.Fatalf("messages = %s %+v, want the user's message and one answer", got, msgs)
+	}
+	if d := drafts(t, e); len(d) != 0 {
+		t.Errorf("drafts = %+v, want the cut-off round's draft gone", d)
+	}
+}
