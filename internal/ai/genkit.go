@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/firebase/genkit/go/genkit"
 	"github.com/firebase/genkit/go/plugins/compat_oai"
 	"github.com/firebase/genkit/go/plugins/middleware"
+	"github.com/openai/openai-go/option"
 )
 
 // OpenAICompatibleConfig points at any host that speaks the OpenAI chat
@@ -25,6 +27,9 @@ type OpenAICompatibleConfig struct {
 	BaseURL string
 	// APIKey may be empty for local hosts that need none.
 	APIKey string
+	// HTTPClient, when set, sends every request; tests use it to replay
+	// recorded responses.
+	HTTPClient *http.Client
 }
 
 // Provider is one configured model host. Its models and embedders share a
@@ -64,6 +69,9 @@ func NewOpenAICompatible(ctx context.Context, cfg OpenAICompatibleConfig) (*Prov
 		// The OpenAI client refuses to build without a key; local hosts
 		// ignore it.
 		plugin.APIKey = "none"
+	}
+	if cfg.HTTPClient != nil {
+		plugin.Opts = append(plugin.Opts, option.WithHTTPClient(cfg.HTTPClient))
 	}
 	p := newProvider(genkit.Init(ctx, genkit.WithPlugins(plugin)))
 	p.defineModel = func(name string, caps Capabilities) *gai.ModelAction {

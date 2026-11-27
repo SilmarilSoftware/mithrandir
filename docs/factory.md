@@ -218,6 +218,10 @@ recordings from the live run; they store paths and bodies only, never headers,
 so no key reaches the repository. The leading space keeps the key out of shell
 history.
 
+`MITHRANDIR_CONTRACT_OPENROUTER_KEY` does the same for the OpenRouter preset,
+whose suite embeds through `openai/text-embedding-3-small`. The nightly job
+does not pass it yet, so OpenRouter is only called live from your machine.
+
 The `provider-contract` job in `ci.yml` runs `make contract-providers` on every
 pull request with no keys, so it only replays the recordings. The
 `provider-contract` job in `nightly.yml` runs on a GitHub-hosted runner and
