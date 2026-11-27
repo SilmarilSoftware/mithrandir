@@ -230,7 +230,7 @@ AWS Bedrock is deferred until someone asks for it.
 
 ### Plex
 
-Build a typed client on the official Plex Media Server API documentation Plex published in September 2025 (developer.plex.tv), generated from its spec where one is available, and keep it behind an interface. Plex does not review or endorse third-party tools.
+Build a typed client on the official Plex Media Server API documentation Plex published in September 2025 (developer.plex.tv), generated from its spec where one is available, and keep it behind an interface. No usable spec file is available yet, so the client is hand-written and each call is checked against the reference and named by its operation ID (ADR 0014). Plex does not review or endorse third-party tools.
 
 **plex.tv (cloud):** PIN create and poll, current user, and resources (owned and shared servers with their connections and server tokens). Every call sends the `X-Plex-Client-Identifier`, product, version, platform and device headers from `app_settings`.
 
