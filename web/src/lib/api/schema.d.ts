@@ -661,6 +661,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/libraries/{id}/outputs': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * The collections and playlists Mithrandir manages for the user in a library
+		 * @description The server owner sees collections and their own playlists; a shared user sees their playlists.
+		 */
+		get: operations['listLibraryOutputs'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/libraries/{id}/proposals': {
 		parameters: {
 			query?: never;
@@ -670,6 +690,23 @@ export interface paths {
 		};
 		/** A page of a library's proposals, optionally filtered by state, target or run */
 		get: operations['listProposals'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/outputs/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** One managed collection or playlist, with its films and how Plex has drifted from them */
+		get: operations['getOutput'];
 		put?: never;
 		post?: never;
 		delete?: never;
@@ -1603,6 +1640,16 @@ export interface components {
 			/** Format: int64 */
 			offset: number;
 		};
+		ListOutputsOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ListOutputsOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description Newest first */
+			outputs: components['schemas']['OutputSummary'][] | null;
+		};
 		ListProposalsOutputBody: {
 			/**
 			 * Format: uri
@@ -1768,6 +1815,86 @@ export interface components {
 			 * @example /invite#abc
 			 */
 			path: string;
+		};
+		OutputDetail: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/OutputDetail.json
+			 */
+			readonly $schema?: string;
+			/** Format: date-time */
+			createdAt: string;
+			/** @description How Plex compares with the recorded films, as of the library's last sync */
+			drift: components['schemas']['OutputDrift'];
+			id: string;
+			/**
+			 * Format: int64
+			 * @description How many films Mithrandir recorded for it that are still in the library
+			 */
+			itemCount: number;
+			/** @description The films Mithrandir recorded for it, in order */
+			items: components['schemas']['ItemSummary'][] | null;
+			/** @enum {string} */
+			kind: 'collection' | 'playlist';
+			/**
+			 * Format: date-time
+			 * @description When Mithrandir last wrote it to Plex, or null
+			 */
+			lastSyncedAt: string | null;
+			libraryId: string;
+			/**
+			 * Format: uri
+			 * @description Where to open it in Plex Web
+			 */
+			plexUrl: string;
+			/** @description Its first four films, in order, for a poster stack */
+			posters: components['schemas']['PosterItem'][] | null;
+			/** @description The proposal it was last written from */
+			proposalId?: string;
+			title: string;
+		};
+		OutputDrift: {
+			/**
+			 * Format: date-time
+			 * @description When the library's last sync read Plex, or null
+			 */
+			checkedAt: string | null;
+			/** @description Films Plex holds that Mithrandir did not record */
+			inPlexOnly: components['schemas']['ItemSummary'][] | null;
+			/** @description Recorded films Plex does not hold */
+			notInPlex: components['schemas']['ItemSummary'][] | null;
+			/**
+			 * @description unknown until a sync reads it after Mithrandir's last write (always, for playlists, until their mirror exists); missing when the last sync did not find it in Plex
+			 * @enum {string}
+			 */
+			status: 'unknown' | 'in_sync' | 'drifted' | 'missing';
+		};
+		OutputSummary: {
+			/** Format: date-time */
+			createdAt: string;
+			id: string;
+			/**
+			 * Format: int64
+			 * @description How many films Mithrandir recorded for it that are still in the library
+			 */
+			itemCount: number;
+			/** @enum {string} */
+			kind: 'collection' | 'playlist';
+			/**
+			 * Format: date-time
+			 * @description When Mithrandir last wrote it to Plex, or null
+			 */
+			lastSyncedAt: string | null;
+			libraryId: string;
+			/**
+			 * Format: uri
+			 * @description Where to open it in Plex Web
+			 */
+			plexUrl: string;
+			/** @description Its first four films, in order, for a poster stack */
+			posters: components['schemas']['PosterItem'][] | null;
+			title: string;
 		};
 		PollSignInOutputBody: {
 			/**
@@ -4876,6 +5003,73 @@ export interface operations {
 			};
 		};
 	};
+	listLibraryOutputs: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ListOutputsOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
 	listProposals: {
 		parameters: {
 			query?: {
@@ -4910,6 +5104,73 @@ export interface operations {
 				};
 				content: {
 					'application/json': components['schemas']['ListProposalsOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	getOutput: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['OutputDetail'];
 				};
 			};
 			/** @description Unauthorized */

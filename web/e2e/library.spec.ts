@@ -151,6 +151,25 @@ test('categorization stages proposals; the owner edits one and adds it to Plex',
 	await expect(queue).toHaveCount(1);
 	await expect(queue).toContainText('Keaton at His Best');
 
+	// The library lists it under its collections and playlists, with its
+	// films; no sync has compared it with Plex yet.
+	await mainNav(page).getByRole('link', { name: 'Library' }).click();
+	await page.getByRole('link', { name: 'Collections and playlists' }).click();
+	const outputs = page.getByRole('list', { name: 'Collections and playlists' });
+	await expect(
+		outputs.getByRole('link', { name: 'Keaton at His Best' })
+	).toHaveAccessibleDescription(/^Collection · 2 films · added /);
+	await outputs.getByRole('link', { name: 'Keaton at His Best' }).click();
+	await expect(page.getByRole('heading', { name: 'Keaton at His Best' })).toBeVisible();
+	await expect(page.getByRole('list', { name: 'Titles' }).getByRole('listitem')).toHaveCount(2);
+	await expect(page.getByRole('region', { name: 'Compared with Plex' })).toContainText(
+		'Not compared with Plex yet.'
+	);
+	await expect(page.getByRole('link', { name: 'Open in Plex' })).toHaveAttribute(
+		'href',
+		/^https:\/\/app\.plex\.tv\//
+	);
+
 	// In the library, the films still waiting for review carry a badge, and a
 	// film's page links to its proposal.
 	await mainNav(page).getByRole('link', { name: 'Library' }).click();

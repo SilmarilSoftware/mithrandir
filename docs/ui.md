@@ -105,6 +105,15 @@ left column on the wider Settings page. Job names, their one-line descriptions a
 how a provider test or the index summary reads as a job's health are plain
 data and functions in `settings.svelte.ts`.
 
+A library's managed collections and playlists live in
+`web/src/lib/components/outputs`: `OutputList` (one row per output with a poster
+stack, kind, film count and when it was added; an empty state that points at
+Review) on `/libraries/{id}/outputs`, which the library page header links to as
+"Collections and playlists", and `OutputView` (the films as a `PosterGrid`, Open
+in Plex, and a "Compared with Plex" box with what Plex gained or lost) on
+`/libraries/{id}/outputs/{outputId}`. Labels and the drift wording are plain
+data and functions in `web/src/lib/outputs/drift.ts`.
+
 `AuthLayout` frames the signed-out pages (`/signin`, `/setup`, `/invite`): the
 name, one narrow column and a footer. The sign-in flow's own pieces live in
 `web/src/lib/components/signin`, with its wording in `copy.ts`.

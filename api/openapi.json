@@ -1841,6 +1841,34 @@
         ],
         "type": "object"
       },
+      "ListOutputsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/ListOutputsOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "outputs": {
+            "description": "Newest first",
+            "items": {
+              "$ref": "#/components/schemas/OutputSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "outputs"
+        ],
+        "type": "object"
+      },
       "ListProposalsOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -2307,6 +2335,215 @@
           "id",
           "expiresAt",
           "path"
+        ],
+        "type": "object"
+      },
+      "OutputDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/OutputDetail.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "drift": {
+            "$ref": "#/components/schemas/OutputDrift",
+            "description": "How Plex compares with the recorded films, as of the library's last sync"
+          },
+          "id": {
+            "type": "string"
+          },
+          "itemCount": {
+            "description": "How many films Mithrandir recorded for it that are still in the library",
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "description": "The films Mithrandir recorded for it, in order",
+            "items": {
+              "$ref": "#/components/schemas/ItemSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "kind": {
+            "enum": [
+              "collection",
+              "playlist"
+            ],
+            "type": "string"
+          },
+          "lastSyncedAt": {
+            "description": "When Mithrandir last wrote it to Plex, or null",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "plexUrl": {
+            "description": "Where to open it in Plex Web",
+            "format": "uri",
+            "type": "string"
+          },
+          "posters": {
+            "description": "Its first four films, in order, for a poster stack",
+            "items": {
+              "$ref": "#/components/schemas/PosterItem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "proposalId": {
+            "description": "The proposal it was last written from",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "drift",
+          "id",
+          "libraryId",
+          "kind",
+          "title",
+          "itemCount",
+          "posters",
+          "lastSyncedAt",
+          "createdAt",
+          "plexUrl"
+        ],
+        "type": "object"
+      },
+      "OutputDrift": {
+        "additionalProperties": false,
+        "properties": {
+          "checkedAt": {
+            "description": "When the library's last sync read Plex, or null",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "inPlexOnly": {
+            "description": "Films Plex holds that Mithrandir did not record",
+            "items": {
+              "$ref": "#/components/schemas/ItemSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "notInPlex": {
+            "description": "Recorded films Plex does not hold",
+            "items": {
+              "$ref": "#/components/schemas/ItemSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "unknown until a sync reads it after Mithrandir's last write (always, for playlists, until their mirror exists); missing when the last sync did not find it in Plex",
+            "enum": [
+              "unknown",
+              "in_sync",
+              "drifted",
+              "missing"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "checkedAt",
+          "inPlexOnly",
+          "notInPlex"
+        ],
+        "type": "object"
+      },
+      "OutputSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "itemCount": {
+            "description": "How many films Mithrandir recorded for it that are still in the library",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "collection",
+              "playlist"
+            ],
+            "type": "string"
+          },
+          "lastSyncedAt": {
+            "description": "When Mithrandir last wrote it to Plex, or null",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "plexUrl": {
+            "description": "Where to open it in Plex Web",
+            "format": "uri",
+            "type": "string"
+          },
+          "posters": {
+            "description": "Its first four films, in order, for a poster stack",
+            "items": {
+              "$ref": "#/components/schemas/PosterItem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "libraryId",
+          "kind",
+          "title",
+          "itemCount",
+          "posters",
+          "lastSyncedAt",
+          "createdAt",
+          "plexUrl"
         ],
         "type": "object"
       },
@@ -6747,6 +6984,89 @@
         ]
       }
     },
+    "/api/v1/libraries/{id}/outputs": {
+      "get": {
+        "description": "The server owner sees collections and their own playlists; a shared user sees their playlists.",
+        "operationId": "listLibraryOutputs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListOutputsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "The collections and playlists Mithrandir manages for the user in a library",
+        "tags": [
+          "outputs"
+        ]
+      }
+    },
     "/api/v1/libraries/{id}/proposals": {
       "get": {
         "operationId": "listProposals",
@@ -6893,6 +7213,88 @@
         "summary": "A page of a library's proposals, optionally filtered by state, target or run",
         "tags": [
           "proposals"
+        ]
+      }
+    },
+    "/api/v1/outputs/{id}": {
+      "get": {
+        "operationId": "getOutput",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "One managed collection or playlist, with its films and how Plex has drifted from them",
+        "tags": [
+          "outputs"
         ]
       }
     },
