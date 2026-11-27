@@ -11,8 +11,10 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"sync"
+	"time"
 )
 
 // Failure is an injected failure mode for one route.
@@ -52,6 +54,13 @@ type Options struct {
 	// OnWrite, if set, is called after each write is recorded (with
 	// TimeoutAfterWrite, once the work is done too).
 	OnWrite func(Request)
+	// Now is the clock for the time new collections and playlists are
+	// made. Nil uses time.Now.
+	Now func() time.Time
+	// ScanDelay is how many listings of a section's items pass after a
+	// refresh before the scan's items appear, as a scan takes time on a
+	// real server. Zero applies a refresh at once.
+	ScanDelay int
 }
 
 // Fake is the fake Plex. It is safe for concurrent use.
@@ -59,6 +68,10 @@ type Fake struct {
 	fx   Fixture
 	opts Options
 	mux  *http.ServeMux
+
+	// secMu guards fx.Sections and scans. Take it after mu, never before.
+	secMu sync.RWMutex
+	scans map[string]int
 
 	mu       sync.Mutex
 	writes   []Request
@@ -83,7 +96,10 @@ type pin struct {
 
 // New returns a Fake serving fx.
 func New(fx Fixture, opts Options) *Fake {
-	f := &Fake{fx: fx, opts: opts, mux: http.NewServeMux(), failures: map[string]Failure{}, pins: map[int64]*pin{}}
+	// Sections change when a section is created or scanned; the caller's
+	// fixture must not.
+	fx.Sections = slices.Clone(fx.Sections)
+	f := &Fake{fx: fx, opts: opts, mux: http.NewServeMux(), failures: map[string]Failure{}, pins: map[int64]*pin{}, scans: map[string]int{}}
 	routes := map[string]http.HandlerFunc{
 		"POST /api/v2/pins":                 f.createPIN,
 		"GET /api/v2/pins/{id}":             f.getPIN,
@@ -92,6 +108,9 @@ func New(fx Fixture, opts Options) *Fake {
 		"GET /identity":                     f.identity,
 		"GET /servers/{machineID}/identity": f.sharedIdentity,
 		"GET /library/sections":             f.sections,
+		"POST /library/sections":            f.createSection,
+
+		"GET /library/sections/{key}/refresh": f.refreshSection,
 
 		"GET /library/sections/{key}/all":         f.movies,
 		"GET /library/sections/{key}/collections": f.collections,
@@ -354,10 +373,12 @@ func (f *Fake) sections(w http.ResponseWriter, r *http.Request) {
 	if _, ok := f.reader(w, r); !ok {
 		return
 	}
+	f.secMu.RLock()
 	dirs := make([]map[string]any, 0, len(f.fx.Sections))
 	for _, s := range f.fx.Sections {
 		dirs = append(dirs, map[string]any{"key": s.Key, "title": s.Title, "type": s.Type})
 	}
+	f.secMu.RUnlock()
 	writeJSON(w, http.StatusOK, map[string]any{"MediaContainer": map[string]any{"size": len(dirs), "Directory": dirs}})
 }
 

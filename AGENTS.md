@@ -67,6 +67,7 @@ Follow `.claude/skills/implement-issue/SKILL.md`. In short:
 | --- | --- |
 | `cmd/mithrandir` | The product binary |
 | `cmd/fakeplex`, `cmd/fakellm` | The owned fakes, as small binaries |
+| `cmd/plexseed` | Seeds the real-Plex test server from `testdata/plex-seed/` |
 | `internal/<package>` | App packages, as listed under Architecture in the spec |
 | `internal/store/migrations` | Goose migrations from `0001` |
 | `web/` | SvelteKit app, generated API client, Playwright tests |

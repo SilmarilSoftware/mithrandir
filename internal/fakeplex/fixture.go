@@ -20,6 +20,9 @@ type Fixture struct {
 	// Members are other plex.tv accounts the owner shares Server with. They
 	// sign in with their own token and see Server as not owned.
 	Members []User `json:"members,omitempty"`
+	// Media is what a scan finds on disk, by folder path: refreshing a
+	// section whose location is that path adds the items it lacks.
+	Media map[string][]Movie `json:"media,omitempty"`
 }
 
 // User is the plex.tv account.
@@ -52,16 +55,19 @@ type Section struct {
 	Key         string       `json:"key"`
 	Title       string       `json:"title"`
 	Type        string       `json:"type"`
+	Location    string       `json:"location,omitempty"`
 	Movies      []Movie      `json:"movies"`
 	Collections []Collection `json:"collections,omitempty"`
 }
 
 // Collection is an existing Plex collection in a section, or a playlist.
-// Items are movie rating keys.
+// Items are movie rating keys. AddedAt is when it was made, in Unix
+// seconds.
 type Collection struct {
 	RatingKey string   `json:"ratingKey"`
 	Title     string   `json:"title"`
 	Items     []string `json:"items"`
+	AddedAt   int64    `json:"addedAt,omitempty"`
 }
 
 // Movie is one item in a movie section.

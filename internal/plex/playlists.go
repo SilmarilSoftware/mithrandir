@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // UserPlaylists reads and changes the video playlists of the account whose
@@ -33,12 +34,14 @@ type UserPlaylists interface {
 var _ UserPlaylists = (*PMSClient)(nil)
 
 // Playlist is one of the account's video playlists. A smart playlist's
-// items come from rules and cannot be added or removed.
+// items come from rules and cannot be added or removed. AddedAt is zero
+// when Plex does not say when it was made.
 type Playlist struct {
 	RatingKey string
 	Title     string
 	Smart     bool
 	LeafCount int
+	AddedAt   time.Time
 }
 
 // PlaylistItem is one entry in a playlist. A playlist can hold the same
@@ -54,7 +57,7 @@ type PlaylistItem struct {
 var ErrNotPlaylist = errors.New("plex: not a playlist")
 
 func (m metadataJSON) playlist() Playlist {
-	return Playlist{RatingKey: m.RatingKey, Title: m.Title, Smart: bool(m.Smart), LeafCount: m.LeafCount}
+	return Playlist{RatingKey: m.RatingKey, Title: m.Title, Smart: bool(m.Smart), LeafCount: m.LeafCount, AddedAt: m.addedAt()}
 }
 
 // Playlists lists the account's video playlists. Operation listPlaylists:

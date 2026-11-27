@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // ErrNotFound means the server has no such section, item or collection.
@@ -55,12 +56,14 @@ type MoviePage struct {
 	Total  int
 }
 
-// Collection is an existing collection in a section.
+// Collection is an existing collection in a section. AddedAt is zero when
+// Plex does not say when it was made.
 type Collection struct {
 	RatingKey  string
 	Title      string
 	Subtype    string
 	ChildCount int
+	AddedAt    time.Time
 }
 
 // PMS is the Plex Media Server read API Mithrandir uses. Collection writes
@@ -117,6 +120,7 @@ type metadataJSON struct {
 	Summary    string                `json:"summary"`
 	Thumb      string                `json:"thumb"`
 	ChildCount int                   `json:"childCount"`
+	AddedAt    int64                 `json:"addedAt"`
 	Guids      []struct{ ID string } `json:"Guid"`
 	Director   []tagJSON             `json:"Director"`
 	Genre      []tagJSON             `json:"Genre"`
@@ -145,6 +149,18 @@ func (b *flexBool) UnmarshalJSON(data []byte) error {
 		return fmt.Errorf("plex: %s is not a flag", data)
 	}
 	return nil
+}
+
+// addedAt is when Plex made the item, or zero when it does not say.
+func (m metadataJSON) addedAt() time.Time {
+	if m.AddedAt <= 0 {
+		return time.Time{}
+	}
+	return time.Unix(m.AddedAt, 0).UTC()
+}
+
+func (m metadataJSON) collection() Collection {
+	return Collection{RatingKey: m.RatingKey, Title: m.Title, Subtype: m.Subtype, ChildCount: m.ChildCount, AddedAt: m.addedAt()}
 }
 
 func tags(in []tagJSON) []string {
@@ -295,7 +311,7 @@ func (c *PMSClient) Collections(ctx context.Context, sectionKey string) ([]Colle
 	}
 	cols := make([]Collection, 0, len(out.MediaContainer.Metadata))
 	for _, m := range out.MediaContainer.Metadata {
-		cols = append(cols, Collection{RatingKey: m.RatingKey, Title: m.Title, Subtype: m.Subtype, ChildCount: m.ChildCount})
+		cols = append(cols, m.collection())
 	}
 	return cols, nil
 }

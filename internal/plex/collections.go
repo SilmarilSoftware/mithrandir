@@ -102,7 +102,7 @@ func (c *PMSClient) CreateCollection(ctx context.Context, sectionKey, title stri
 	}
 	for _, m := range out.MediaContainer.Metadata {
 		if m.Type == "collection" && numericKey(m.RatingKey) {
-			return Collection{RatingKey: m.RatingKey, Title: m.Title, Subtype: m.Subtype, ChildCount: m.ChildCount}, nil
+			return m.collection(), nil
 		}
 	}
 	return Collection{}, fmt.Errorf("plex %s: answer has no collection", op)
