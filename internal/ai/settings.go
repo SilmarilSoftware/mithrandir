@@ -20,6 +20,8 @@ const (
 	TypeOllama           = "ollama"
 	TypeAnthropic        = "anthropic"
 	TypeGoogle           = "google"
+	// TypeBuiltin runs BuiltinEmbedModel inside Mithrandir: no host, no key.
+	TypeBuiltin = "builtin"
 )
 
 // Model roles: each has its own provider and model.
@@ -68,8 +70,12 @@ type Settings struct {
 	Clock func() time.Time
 	// Logger reports usage that could not be recorded. Nil discards it.
 	Logger *slog.Logger
+	// BuiltinModelDir holds the builtin embedding model's files; empty means
+	// they are not installed and the builtin provider cannot embed.
+	BuiltinModelDir string
 
-	prices priceCache
+	prices  priceCache
+	builtin builtinRuntime
 }
 
 // CreateProvider validates and adds a provider.
@@ -133,6 +139,10 @@ func (in ProviderSettings) provider(id string) (store.AIProvider, error) {
 			return store.AIProvider{}, fmt.Errorf("%w: a %s provider needs a base URL", ErrInvalidSettings, in.Type)
 		}
 	case TypeAnthropic, TypeGoogle:
+	case TypeBuiltin:
+		if in.BaseURL != "" || (in.APIKey != nil && *in.APIKey != "") {
+			return store.AIProvider{}, fmt.Errorf("%w: the builtin provider takes no base URL or API key", ErrInvalidSettings)
+		}
 	default:
 		return store.AIProvider{}, fmt.Errorf("%w: unknown provider type %q", ErrInvalidSettings, in.Type)
 	}

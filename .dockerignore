@@ -9,3 +9,4 @@ web/node_modules
 web/.svelte-kit
 internal/web/dist/*
 !internal/web/dist/.gitkeep
+models

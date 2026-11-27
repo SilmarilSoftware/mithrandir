@@ -1,0 +1,31 @@
+// Command fetchmodel downloads the builtin embedding model's files into a
+// directory and checks each against its pinned sha256 (make model, and the
+// Dockerfile). It does nothing when the directory already matches.
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/ai/builtinmodel"
+)
+
+func main() {
+	dir := flag.String("dir", "models/all-minilm-l6-v2", "directory to write the model files to")
+	flag.Parse()
+	if err := run(*dir); err != nil {
+		fmt.Fprintln(os.Stderr, "fetchmodel:", err)
+		os.Exit(1)
+	}
+	fmt.Println("builtin model files in", *dir, "match their pinned sha256")
+}
+
+func run(dir string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	defer cancel()
+	return builtinmodel.Fetch(ctx, http.DefaultClient, builtinmodel.Source, dir, builtinmodel.Files())
+}
