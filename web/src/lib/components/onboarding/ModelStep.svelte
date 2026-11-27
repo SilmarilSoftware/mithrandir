@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import ProviderForm from '../models/ProviderForm.svelte';
-	import JobCard from '../models/JobCard.svelte';
+	import JobList from '../models/JobList.svelte';
 	import { suggestedEmbedModel, typeLabel, type ModelSettings } from '../models/settings.svelte';
 	import Badge from '../ui/Badge.svelte';
 	import Button from '../ui/Button.svelte';
@@ -47,11 +47,7 @@
 		<p class="text-sm text-muted-fg">
 			The search index needs an embedding model; we suggest {suggestedEmbedModel} on Ollama.
 		</p>
-		<div class="grid gap-3 lg:grid-cols-3">
-			{#each settings.roles as role (role.role)}
-				<JobCard {settings} {role} />
-			{/each}
-		</div>
+		<JobList {settings} />
 	</div>
 {/if}
 

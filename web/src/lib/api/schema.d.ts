@@ -1650,6 +1650,8 @@ export interface components {
 			 */
 			monthlyTokenCap: number;
 			name: string;
+			/** @description The roles the provider can be picked for: Anthropic has no embedding models, and Voyage AI serves only embeddings */
+			roles?: ('chat' | 'categorize' | 'embed')[] | null;
 			/** @enum {string} */
 			type: 'openai_compatible' | 'ollama' | 'anthropic' | 'google' | 'builtin';
 			/** Format: date-time */
@@ -1692,6 +1694,10 @@ export interface components {
 			modelList: 'openai' | 'ollama' | 'anthropic' | 'none';
 			name: string;
 			note?: string;
+			/** @description The only roles the host can serve, such as embed for Voyage AI; absent means every role its type can serve */
+			roles?: ('chat' | 'categorize' | 'embed')[] | null;
+			/** @description The model to suggest for a host that cannot list its models */
+			suggestedModel?: string;
 			/** @description False for a host Mithrandir cannot call yet */
 			supported: boolean;
 			/** @enum {string} */
@@ -1940,6 +1946,8 @@ export interface components {
 			/** @description False when the host cannot list its models; type a model name instead */
 			listable: boolean;
 			models: string[] | null;
+			/** @description A model to suggest for a host that cannot list its models, such as voyage-4-lite for Voyage AI */
+			suggested?: string;
 		};
 		ProviderUsage: {
 			/** Format: int64 */

@@ -92,8 +92,9 @@ func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 	return newAuthEnvWith(t, publicOrigin, fx)
 }
 
-// newAuthEnvWith is newAuthEnv with the fake Plex serving fx.
-func newAuthEnvWith(t *testing.T, publicOrigin string, fx fakeplex.Fixture) *authEnv {
+// newAuthEnvWith is newAuthEnv with the fake Plex serving fx. Each option
+// adjusts the Plex sign-in before the server starts.
+func newAuthEnvWith(t *testing.T, publicOrigin string, fx fakeplex.Fixture, opts ...func(*auth.PlexSignIn)) *authEnv {
 	t.Helper()
 	ctx := context.Background()
 	e := &authEnv{now: t0}
@@ -149,6 +150,13 @@ func newAuthEnvWith(t *testing.T, publicOrigin string, fx fakeplex.Fixture) *aut
 			return plex.NewPMSClient(baseURL, token, identity, &http.Client{Transport: rt})
 		},
 	}
+	signIn := &auth.PlexSignIn{
+		Store: st, Sealer: sealer, Sessions: e.sessions, TV: tv, Identity: identity,
+		Clock: e.clock, NewID: newID, Random: rnd,
+	}
+	for _, opt := range opts {
+		opt(signIn)
+	}
 	r, g := build(Deps{
 		Ready:        func(context.Context) error { return nil },
 		NewID:        newID,
@@ -159,17 +167,14 @@ func newAuthEnvWith(t *testing.T, publicOrigin string, fx fakeplex.Fixture) *aut
 		Clock:        e.clock,
 		Random:       rnd,
 		Setup:        e.setup,
-		PlexSignIn: &auth.PlexSignIn{
-			Store: st, Sealer: sealer, Sessions: e.sessions, TV: tv, Identity: identity,
-			Clock: e.clock, NewID: newID, Random: rnd,
-		},
-		Connections: conns,
-		Catalog:     e.catalog,
-		Posters:     e.posters,
-		Outputs:     e.outputs,
-		Categorize:  e.categorize,
-		Index:       e.index,
-		AISettings:  &ai.Settings{Sealer: sealer, NewID: newID, Usage: st, Clock: e.clock},
+		PlexSignIn:   signIn,
+		Connections:  conns,
+		Catalog:      e.catalog,
+		Posters:      e.posters,
+		Outputs:      e.outputs,
+		Categorize:   e.categorize,
+		Index:        e.index,
+		AISettings:   &ai.Settings{Sealer: sealer, NewID: newID, Usage: st, Clock: e.clock},
 		// Chat turns are only queued here; the job runs in its own package's tests.
 		Chat: &chat.Service{Store: st, Model: func(context.Context) (ai.Model, error) {
 			return nil, errors.New("no model in API tests")

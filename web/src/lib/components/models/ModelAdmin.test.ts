@@ -111,7 +111,7 @@ describe('ModelAdmin', () => {
 		);
 	});
 
-	it('leads with one card per job, then the providers', () => {
+	it('leads with one row per job, then the providers', () => {
 		stubApi({ ...listing });
 		renderPage();
 		expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual([
@@ -416,6 +416,42 @@ describe('ModelAdmin', () => {
 				'Anthropic has no embedding models. Pick Ollama or OpenAI for the search index.'
 			)
 		).toBeInTheDocument();
+	});
+
+	it('offers Voyage AI for Embed only and suggests its model', async () => {
+		const voyage: Provider = {
+			...ollama,
+			id: 'p3',
+			type: 'openai_compatible',
+			name: 'Voyage AI',
+			baseUrl: 'https://api.voyageai.com/v1',
+			apiKeySet: true,
+			roles: ['embed']
+		};
+		stubApi({
+			...listing,
+			'GET /api/v1/admin/model-providers/p3/models': {
+				status: 200,
+				body: { listable: false, models: [], suggested: 'voyage-4-lite' }
+			}
+		});
+		render(ModelAdmin, {
+			providers: [ollama, claude, voyage],
+			roles: [...roles.slice(0, 2), { role: 'embed', providerId: 'p3', model: 'voyage-4-lite' }]
+		});
+
+		for (const job of ['Chat job', 'Auto-categorize job']) {
+			const form = within(screen.getByRole('form', { name: job }));
+			expect(form.getByRole('option', { name: 'Voyage AI (search index only)' })).toBeDisabled();
+		}
+		const embed = within(screen.getByRole('form', { name: 'Search index job' }));
+		expect(embed.getByRole('option', { name: 'Voyage AI' })).toBeEnabled();
+		expect(
+			await embed.findByText(
+				'This provider does not list its models. Type a model name, such as voyage-4-lite.'
+			)
+		).toBeInTheDocument();
+		expect(embed.getByLabelText('Model')).toHaveAttribute('placeholder', 'voyage-4-lite');
 	});
 
 	it('suggests the default embedding model for Embed', async () => {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -27,6 +28,7 @@ type modelProvider struct {
 	APIKeySet       bool              `json:"apiKeySet" doc:"Whether a key is stored. The key itself is never returned."`
 	Capabilities    modelCapabilities `json:"capabilities"`
 	MonthlyTokenCap int64             `json:"monthlyTokenCap" doc:"Calls are refused once the provider uses this many tokens in a calendar month (UTC); 0 means no cap"`
+	Roles           []string          `json:"roles,omitempty" enum:"chat,categorize,embed" doc:"The roles the provider can be picked for: Anthropic has no embedding models, and Voyage AI serves only embeddings"`
 	CreatedAt       time.Time         `json:"createdAt"`
 	UpdatedAt       time.Time         `json:"updatedAt"`
 }
@@ -200,8 +202,8 @@ func registerAdminAI(api huma.API, d Deps) {
 			return nil, internalError(ctx, d, "load model provider", err)
 		case in.Role == ai.ModelRoleEmbed && !ai.CanEmbed(p.Type):
 			return nil, huma.Error422UnprocessableEntity(p.Name + " has no embedding models; pick another provider for Embed")
-		case in.Role != ai.ModelRoleEmbed && !ai.CanChat(p.Type):
-			return nil, huma.Error422UnprocessableEntity(p.Name + " only embeds; pick another provider for " + in.Role)
+		case !ai.ServesRole(p, in.Role):
+			return nil, huma.Error422UnprocessableEntity(p.Name + " serves only " + strings.Join(servedRoles(p), " and ") + "; pick another provider for " + in.Role)
 		}
 		switch err := a.SetAIRoleModel(ctx, store.AIRoleModel{Role: in.Role, ProviderID: in.Body.ProviderID, Model: in.Body.Model}); {
 		case errors.Is(err, store.ErrNotFound):
@@ -238,20 +240,23 @@ type providerModelsOutput struct {
 		Listable     bool                         `json:"listable" doc:"False when the host cannot list its models; type a model name instead"`
 		Models       []string                     `json:"models"`
 		Capabilities map[string]modelCapabilities `json:"capabilities,omitempty" doc:"What each model supports, by model name, for hosts that report it (such as OpenRouter). Use it to fill the provider's capability flags."`
+		Suggested    string                       `json:"suggested,omitempty" doc:"A model to suggest for a host that cannot list its models, such as voyage-4-lite for Voyage AI"`
 	}
 }
 
 type modelProviderPreset struct {
-	ID           string            `json:"id"`
-	Name         string            `json:"name"`
-	Type         string            `json:"type" enum:"openai_compatible,ollama,anthropic,google,builtin"`
-	BaseURL      string            `json:"baseUrl" doc:"Empty for a cloud provider's default endpoint"`
-	AuthHeader   string            `json:"authHeader" doc:"How the host takes the API key, such as 'Authorization: Bearer'; empty when it takes none"`
-	ModelList    string            `json:"modelList" enum:"openai,ollama,anthropic,none" doc:"How the host lists its models; none means type a model name"`
-	KeyRequired  bool              `json:"keyRequired"`
-	Supported    bool              `json:"supported" doc:"False for a host Mithrandir cannot call yet"`
-	Capabilities modelCapabilities `json:"capabilities" doc:"What the host's models typically support, to fill a new provider's flags; a context of 0 means it varies by model"`
-	Note         string            `json:"note,omitempty"`
+	ID             string            `json:"id"`
+	Name           string            `json:"name"`
+	Type           string            `json:"type" enum:"openai_compatible,ollama,anthropic,google,builtin"`
+	BaseURL        string            `json:"baseUrl" doc:"Empty for a cloud provider's default endpoint"`
+	AuthHeader     string            `json:"authHeader" doc:"How the host takes the API key, such as 'Authorization: Bearer'; empty when it takes none"`
+	ModelList      string            `json:"modelList" enum:"openai,ollama,anthropic,none" doc:"How the host lists its models; none means type a model name"`
+	KeyRequired    bool              `json:"keyRequired"`
+	Supported      bool              `json:"supported" doc:"False for a host Mithrandir cannot call yet"`
+	Capabilities   modelCapabilities `json:"capabilities" doc:"What the host's models typically support, to fill a new provider's flags; a context of 0 means it varies by model"`
+	Note           string            `json:"note,omitempty"`
+	Roles          []string          `json:"roles,omitempty" enum:"chat,categorize,embed" doc:"The only roles the host can serve, such as embed for Voyage AI; absent means every role its type can serve"`
+	SuggestedModel string            `json:"suggestedModel,omitempty" doc:"The model to suggest for a host that cannot list its models"`
 }
 
 type modelProviderPresetsOutput struct {
@@ -284,6 +289,7 @@ func registerProviderChecks(api huma.API, d Deps) {
 			out.Body.Presets = append(out.Body.Presets, modelProviderPreset{
 				ID: p.ID, Name: p.Name, Type: p.Type, BaseURL: p.BaseURL, AuthHeader: p.AuthHeader,
 				ModelList: p.ModelList, KeyRequired: p.KeyRequired, Supported: p.Supported, Note: p.Note,
+				Roles: p.Roles, SuggestedModel: p.SuggestedModel,
 				Capabilities: modelCapabilities{Tools: c.Tools, JSONSchema: c.JSONSchema, Streaming: c.Streaming, ContextTokens: c.ContextTokens},
 			})
 		}
@@ -352,6 +358,9 @@ func registerProviderChecks(api huma.API, d Deps) {
 		models, err := d.AISettings.ListModels(ctx, p)
 		switch {
 		case errors.Is(err, ai.ErrListUnsupported):
+			if preset, ok := ai.PresetFor(p); ok {
+				out.Body.Suggested = preset.SuggestedModel
+			}
 			return out, nil
 		case errors.Is(err, ai.ErrHost):
 			return nil, huma.Error502BadGateway(err.Error())
@@ -384,6 +393,16 @@ func toModelProvider(p store.AIProvider) modelProvider {
 	return modelProvider{
 		ID: p.ID, Type: p.Type, Name: p.Name, BaseURL: p.BaseURL, APIKeySet: len(p.APIKeySealed) > 0,
 		Capabilities:    modelCapabilities{Tools: p.Tools, JSONSchema: p.JSONSchema, Streaming: p.Streaming, ContextTokens: p.ContextTokens},
-		MonthlyTokenCap: p.MonthlyTokenCap, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
+		MonthlyTokenCap: p.MonthlyTokenCap, Roles: servedRoles(p), CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
 	}
+}
+
+func servedRoles(p store.AIProvider) []string {
+	var out []string
+	for _, r := range modelRoles {
+		if ai.ServesRole(p, r) {
+			out = append(out, r)
+		}
+	}
+	return out
 }

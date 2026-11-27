@@ -8,7 +8,7 @@
 	import EmptyState from '$lib/components/shell/EmptyState.svelte';
 	import ProviderForm from './ProviderForm.svelte';
 	import ProviderTest from './ProviderTest.svelte';
-	import JobCard from './JobCard.svelte';
+	import JobList from './JobList.svelte';
 	import {
 		ModelSettings,
 		indexHealth,
@@ -51,11 +51,7 @@
 			<h3 id="jobs-heading" class="text-xl font-semibold">What each job uses</h3>
 			<p class="text-sm text-muted-fg">Changes save as you pick.</p>
 		</div>
-		<div class="grid gap-4 lg:grid-cols-3">
-			{#each settings.roles as role (role.role)}
-				<JobCard {settings} {role} index={indexHealth(indexes)} />
-			{/each}
-		</div>
+		<JobList {settings} index={indexHealth(indexes)} />
 	</section>
 
 	<section aria-labelledby="providers-heading" class="flex flex-col gap-3">

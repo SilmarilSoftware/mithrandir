@@ -198,6 +198,61 @@ func TestPlexSignInLogin(t *testing.T) {
 	})
 }
 
+// In demo mode the demo Plex owner's login makes them the first admin, so a
+// hosted demo needs no setup link from its logs. Nobody else gets that.
+func TestPlexSignInDemoOwner(t *testing.T) {
+	t.Parallel()
+	demoEnv := func(t *testing.T, owner string) *authEnv {
+		t.Helper()
+		fx, err := fakeplex.LoadFile("../../testdata/fakeplex/small.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return newAuthEnvWith(t, testOrigin, fx, func(p *auth.PlexSignIn) { p.DemoOwnerUUID = owner })
+	}
+
+	t.Run("owner on a new instance becomes the admin", func(t *testing.T) {
+		t.Parallel()
+		e := demoEnv(t, fakeAccountUUID)
+		state := e.start(t, auth.KindLogin, "", "")
+		e.approve(t)
+		u := e.signedInAs(t, state, store.RoleAdmin, "/")
+		if u.DisplayName != "Demo Owner" {
+			t.Errorf("new admin = %q, want the Plex account's name", u.DisplayName)
+		}
+		// Signing in again finds the same user.
+		state = e.start(t, auth.KindLogin, "", "")
+		if err := e.plex.AuthorizePIN(2); err != nil {
+			t.Fatal(err)
+		}
+		if again := e.signedInAs(t, state, store.RoleAdmin, "/"); again.ID != u.ID {
+			t.Errorf("second sign-in = %s, want %s", again.ID, u.ID)
+		}
+	})
+	t.Run("owner once someone else is admin", func(t *testing.T) {
+		t.Parallel()
+		e := demoEnv(t, fakeAccountUUID)
+		e.signIn(t, "someone-else", store.RoleAdmin)
+		state := e.start(t, auth.KindLogin, "", "")
+		e.approve(t)
+		if c := e.poll(t, state); c.status != http.StatusForbidden {
+			t.Errorf("poll = %d %v, want 403", c.status, c.body)
+		}
+	})
+	t.Run("another account on a new instance", func(t *testing.T) {
+		t.Parallel()
+		e := demoEnv(t, "fake-user-9999")
+		state := e.start(t, auth.KindLogin, "", "")
+		e.approve(t)
+		if c := e.poll(t, state); c.status != http.StatusForbidden {
+			t.Errorf("poll = %d %v, want 403", c.status, c.body)
+		}
+		if has, _ := e.st.HasUsers(context.Background()); has {
+			t.Error("a login by someone other than the demo owner created a user")
+		}
+	})
+}
+
 func TestPlexSignInMember(t *testing.T) {
 	t.Parallel()
 	e := newAuthEnv(t, testOrigin)

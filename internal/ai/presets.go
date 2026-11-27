@@ -4,6 +4,10 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
 // How a preset's host lists its models (see ListModels).
@@ -39,6 +43,16 @@ type Preset struct {
 	// reports it.
 	Prices map[string]Price `json:"prices,omitempty"`
 	Note   string           `json:"note,omitempty"`
+	// Roles are the only roles the host can serve, such as just Embed for
+	// Voyage AI. Empty means every role its type can serve.
+	Roles []string `json:"roles,omitempty"`
+	// SuggestedModel is the model to suggest for the host, for one that
+	// cannot list its models.
+	SuggestedModel string `json:"suggestedModel,omitempty"`
+	// NullEncodingFormat sends encoding_format null on embedding requests
+	// instead of the "float" Genkit sends: Voyage AI lists only null and
+	// base64.
+	NullEncodingFormat bool `json:"nullEncodingFormat,omitempty"`
 }
 
 // PresetCapabilities are a preset's default capability flags.
@@ -59,4 +73,36 @@ func Presets() ([]Preset, error) {
 		return nil, fmt.Errorf("read provider presets: %w", err)
 	}
 	return ps, nil
+}
+
+// PresetFor returns the preset a stored provider was made from: the one with
+// its type and base URL. A provider filled in by hand matches none.
+func PresetFor(p store.AIProvider) (Preset, bool) {
+	ps, err := Presets()
+	if err != nil {
+		return Preset{}, false
+	}
+	trim := func(u string) string { return strings.TrimRight(u, "/") }
+	for _, x := range ps {
+		if x.Type == p.Type && x.BaseURL != "" && trim(x.BaseURL) == trim(p.BaseURL) {
+			return x, true
+		}
+	}
+	return Preset{}, false
+}
+
+// ServesRole reports whether p can be picked for role: Anthropic has no
+// embedding models, the builtin provider has only one, and a preset can
+// limit its host to some roles.
+func ServesRole(p store.AIProvider, role string) bool {
+	if role == ModelRoleEmbed && !CanEmbed(p.Type) {
+		return false
+	}
+	if role != ModelRoleEmbed && !CanChat(p.Type) {
+		return false
+	}
+	if x, ok := PresetFor(p); ok && len(x.Roles) > 0 {
+		return slices.Contains(x.Roles, role)
+	}
+	return true
 }

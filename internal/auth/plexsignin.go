@@ -74,6 +74,10 @@ type PlexSignIn struct {
 	// AuthURL is where the person approves the PIN. Empty means
 	// PlexAuthURL; demo mode points it at the fake Plex sign-in page.
 	AuthURL string
+	// DemoOwnerUUID, set only in demo mode, is the demo Plex owner's account.
+	// A login as that account on an instance with no users yet makes them
+	// the first admin, so a hosted demo needs no setup link from its logs.
+	DemoOwnerUUID string
 }
 
 // SignInRequest starts a sign-in. Capability is the setup or invitation
@@ -256,20 +260,50 @@ func (p *PlexSignIn) matchUser(ctx context.Context, flow store.AuthFlow, a plex.
 		return user, nil
 	case !errors.Is(err, store.ErrNotFound):
 		return store.User{}, err
+	case flow.Kind == KindLogin && p.DemoOwnerUUID != "" && a.UUID == p.DemoOwnerUUID:
+		return p.demoOwnerSetup(ctx, a)
 	case flow.Kind == KindLogin:
 		return store.User{}, ErrNotAllowed
 	}
-	display := a.Title
-	if display == "" {
-		display = a.Username
-	}
-	user, err = p.Store.ClaimInvitation(ctx, flow.InvitationID, flow.Kind, store.NewUser{
-		PlexUUID: a.UUID, Username: a.Username, DisplayName: display, Email: a.Email, AvatarURL: a.Thumb,
-	})
+	user, err = p.Store.ClaimInvitation(ctx, flow.InvitationID, flow.Kind, newUser(a))
 	if errors.Is(err, store.ErrNotFound) {
 		return store.User{}, ErrInvalidInvitation
 	}
 	return user, err
+}
+
+// demoOwnerSetup makes the demo owner the first admin, as if they had opened
+// the setup link, when the instance has no users yet. Once anyone else holds
+// it, the owner needs an account like everyone else.
+func (p *PlexSignIn) demoOwnerSetup(ctx context.Context, a plex.User) (store.User, error) {
+	has, err := p.Store.HasUsers(ctx)
+	if err != nil {
+		return store.User{}, err
+	}
+	if has {
+		return store.User{}, ErrNotAllowed
+	}
+	capability, err := randomToken(p.Random)
+	if err != nil {
+		return store.User{}, err
+	}
+	if _, err := p.Store.RotateSetupInvitation(ctx, HashCapability(capability), p.Clock().Add(SetupLinkTTL)); err != nil {
+		return store.User{}, err
+	}
+	user, err := p.Store.ClaimSetupInvitation(ctx, HashCapability(capability), newUser(a))
+	if errors.Is(err, store.ErrNotFound) {
+		return store.User{}, ErrNotAllowed // another sign-in made the first admin
+	}
+	return user, err
+}
+
+// newUser is the Mithrandir user for a Plex account.
+func newUser(a plex.User) store.NewUser {
+	display := a.Title
+	if display == "" {
+		display = a.Username
+	}
+	return store.NewUser{PlexUUID: a.UUID, Username: a.Username, DisplayName: display, Email: a.Email, AvatarURL: a.Thumb}
 }
 
 // ValidReturnTo returns returnTo if it is a path on this origin, "/" if it

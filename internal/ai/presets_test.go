@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -27,11 +28,11 @@ func TestPresets(t *testing.T) {
 		TypeAnthropic:        {"X-Api-Key"},
 		TypeGoogle:           {"X-Goog-Api-Key"},
 	}
-	listFor := map[string]string{
-		TypeOpenAICompatible: ModelListOpenAI,
-		TypeOllama:           ModelListOllama,
-		TypeAnthropic:        ModelListAnthropic,
-		TypeGoogle:           ModelListNone,
+	listFor := map[string][]string{
+		TypeOpenAICompatible: {ModelListOpenAI, ModelListNone},
+		TypeOllama:           {ModelListOllama},
+		TypeAnthropic:        {ModelListAnthropic},
+		TypeGoogle:           {ModelListNone},
 	}
 	byID := map[string]Preset{}
 	for _, p := range ps {
@@ -45,8 +46,13 @@ func TestPresets(t *testing.T) {
 		if want, ok := authFor[p.Type]; !ok || !slices.Contains(want, p.AuthHeader) {
 			t.Errorf("preset %s auth header %q, want one of %q", p.ID, p.AuthHeader, want)
 		}
-		if p.ModelList != listFor[p.Type] {
-			t.Errorf("preset %s lists models by %q, want %q", p.ID, p.ModelList, listFor[p.Type])
+		if !slices.Contains(listFor[p.Type], p.ModelList) {
+			t.Errorf("preset %s lists models by %q, want one of %q", p.ID, p.ModelList, listFor[p.Type])
+		}
+		for _, r := range p.Roles {
+			if !slices.Contains([]string{ModelRoleChat, ModelRoleCategorize, ModelRoleEmbed}, r) || (r == ModelRoleEmbed && !CanEmbed(p.Type)) {
+				t.Errorf("preset %s offers role %q it cannot serve", p.ID, r)
+			}
 		}
 		if p.BaseURL == "" {
 			t.Errorf("preset %s has no base URL to fill in", p.ID)
@@ -69,6 +75,66 @@ func TestPresets(t *testing.T) {
 	if byID["google"].Note == "" {
 		t.Error("the Google preset should say why it is not supported")
 	}
+
+	// Voyage serves embeddings only, has no model list and takes no
+	// encoding_format of "float".
+	v := byID["voyage"]
+	if v.Type != TypeOpenAICompatible || v.BaseURL != "https://api.voyageai.com/v1" || v.AuthHeader != "Authorization: Bearer" || !v.KeyRequired ||
+		!slices.Equal(v.Roles, []string{ModelRoleEmbed}) || v.ModelList != ModelListNone || v.SuggestedModel != "voyage-4-lite" || !v.NullEncodingFormat {
+		t.Errorf("voyage preset = %+v", v)
+	}
+}
+
+func TestPresetFor(t *testing.T) {
+	t.Parallel()
+	voyage := store.AIProvider{Type: TypeOpenAICompatible, BaseURL: "https://api.voyageai.com/v1/"}
+	if p, ok := PresetFor(voyage); !ok || p.ID != "voyage" {
+		t.Errorf("PresetFor(voyage) = %q %v, want the voyage preset", p.ID, ok)
+	}
+	if _, ok := PresetFor(store.AIProvider{Type: TypeOpenAICompatible, BaseURL: "http://localhost:1234/v1"}); ok {
+		t.Error("a custom server matched a preset")
+	}
+	if _, ok := PresetFor(store.AIProvider{Type: TypeOllama, BaseURL: "https://api.voyageai.com/v1"}); ok {
+		t.Error("a provider of another type matched the voyage preset by URL")
+	}
+
+	claude := store.AIProvider{Type: TypeAnthropic}
+	local := store.AIProvider{Type: TypeOpenAICompatible, BaseURL: "http://localhost:1234/v1"}
+	for _, tc := range []struct {
+		p    store.AIProvider
+		role string
+		want bool
+	}{
+		{voyage, ModelRoleEmbed, true},
+		{voyage, ModelRoleChat, false},
+		{voyage, ModelRoleCategorize, false},
+		{claude, ModelRoleChat, true},
+		{claude, ModelRoleEmbed, false},
+		{local, ModelRoleChat, true},
+		{local, ModelRoleEmbed, true},
+	} {
+		if got := ServesRole(tc.p, tc.role); got != tc.want {
+			t.Errorf("ServesRole(%s %s, %s) = %v, want %v", tc.p.Type, tc.p.BaseURL, tc.role, got, tc.want)
+		}
+	}
+}
+
+func TestListModelsPresetWithoutList(t *testing.T) {
+	t.Parallel()
+	// Voyage has no /models, so the admin types a model name.
+	s := &Settings{HTTPClient: &http.Client{Transport: noNetwork{t}}}
+	_, err := s.ListModels(context.Background(), store.AIProvider{Type: TypeOpenAICompatible, BaseURL: "https://api.voyageai.com/v1"})
+	if !errors.Is(err, ErrListUnsupported) {
+		t.Errorf("ListModels(voyage) error = %v, want ErrListUnsupported", err)
+	}
+}
+
+// noNetwork fails the test on any request.
+type noNetwork struct{ t *testing.T }
+
+func (n noNetwork) RoundTrip(r *http.Request) (*http.Response, error) {
+	n.t.Errorf("unexpected request to %s", r.URL)
+	return nil, errors.New("no network in tests")
 }
 
 func TestListModelsReportedCapabilities(t *testing.T) {
