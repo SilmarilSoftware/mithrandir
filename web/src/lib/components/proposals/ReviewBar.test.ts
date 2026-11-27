@@ -74,11 +74,37 @@ describe('The review bar', () => {
 		expect(await screen.findByRole('button', { name: 'Move back to Waiting' })).toBeInTheDocument();
 	});
 
-	it('offers Add to Plex only for collections', () => {
-		stubApi({});
+	it("adds a playlist to the person's own Plex account, then links to it", async () => {
+		const playlistUrl =
+			'https://app.plex.tv/desktop/#!/server/pms-1/playlist?key=%2Fplaylists%2F9002';
+		const seen = stubApi({
+			[applyRoute]: started,
+			[getRoute]: {
+				status: 200,
+				body: detail({
+					target: 'playlist',
+					state: 'applied',
+					editable: false,
+					plexUrl: playlistUrl
+				})
+			}
+		});
 		render(ProposalView, { proposal: detail({ target: 'playlist' }) });
-		expect(screen.queryByRole('button', { name: 'Add to Plex' })).not.toBeInTheDocument();
-		expect(screen.getByRole('button', { name: 'Approve for later' })).toBeInTheDocument();
+		await fireEvent.click(addButton());
+		const dialog = await screen.findByRole('dialog', { name: 'Add to Plex?' });
+		expect(dialog).toHaveTextContent(
+			'This creates your playlist “Alien” with 2 films in your Plex account.'
+		);
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Add it' }));
+
+		const progress = await screen.findByRole('status', { name: 'Apply progress' });
+		const stream = FakeEventSource.last!;
+		stream.send('job', job({ status: 'running' }));
+		await vi.waitFor(() => expect(progress).toHaveTextContent('Adding the playlist to Plex'));
+		stream.send('job', job({ status: 'succeeded' }));
+		expect(await screen.findByText('This playlist is in Plex.')).toBeInTheDocument();
+		expect(screen.getByRole('link', { name: 'Open in Plex' })).toHaveAttribute('href', playlistUrl);
+		expect(seen.filter((r) => r.method === 'POST')).toHaveLength(1);
 	});
 
 	it('confirms first, so cancelling sends nothing', async () => {

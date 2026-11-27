@@ -28,7 +28,7 @@ func registerApply(api huma.API, d Deps) {
 		OperationID:   "applyProposal",
 		Method:        http.MethodPost,
 		Path:          "/api/v1/proposals/{id}/apply",
-		Summary:       "Apply an approved collection proposal: queue the job that creates the collection in Plex",
+		Summary:       "Apply an approved proposal: queue the job that creates the collection, or the user's own playlist, in Plex",
 		Tags:          []string{"proposals"},
 		DefaultStatus: http.StatusAccepted,
 		Errors: []int{
@@ -55,7 +55,7 @@ func registerApply(api huma.API, d Deps) {
 		OperationID: "addProposalToPlex",
 		Method:      http.MethodPost,
 		Path:        "/api/v1/proposals/{id}/add-to-plex",
-		Summary:     "Add a collection proposal to Plex in one step: approve it if it is staged, then queue its apply",
+		Summary:     "Add a proposal to Plex in one step: approve it if it is staged, then queue its apply",
 		Description: "A refused step is named in the error: an entry of `errors` with location `step` and value `approve` or `apply`. " +
 			"If the apply step is refused after the approve step ran, the proposal stays approved.",
 		Tags:          []string{"proposals"},
@@ -70,7 +70,7 @@ func registerApply(api huma.API, d Deps) {
 			return nil, err
 		}
 		// Refuse a target that cannot be applied before approving anything.
-		if pr.Target != string(proposals.TargetCollection) {
+		if !outputs.Applicable(pr.Target) {
 			return nil, applyError(ctx, d, outputs.ErrUnsupportedTarget, stepApply)
 		}
 		out := &addToPlexOutput{}
@@ -127,7 +127,7 @@ func applyError(ctx context.Context, d Deps, err error, step string) error {
 	case err == nil:
 		return nil
 	case errors.Is(err, outputs.ErrUnsupportedTarget):
-		return stepError(http.StatusUnprocessableEntity, step, "only collection proposals can be applied for now")
+		return stepError(http.StatusUnprocessableEntity, step, "only collection and playlist proposals can be applied")
 	case errors.Is(err, outputs.ErrNotApproved):
 		return stepError(http.StatusConflict, step, "only an approved proposal can be applied")
 	case errors.Is(err, store.ErrNotFound):

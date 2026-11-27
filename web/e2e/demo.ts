@@ -17,10 +17,20 @@ function logged(log: string, key: string): string {
 /** The setup link the server logged at startup. It works once. */
 export const setupLink = (log: string) => logged(log, 'setup_link');
 
-/** Reads the demo's fake Plex server API directly, as the server owner. */
-async function plexGet<T>(request: APIRequestContext, log: string, path: string): Promise<T> {
+/** The demo owner's server token on fake Plex. */
+export const ownerServerToken = 'fake-server-token';
+/** The demo friend's server token on fake Plex, for their own playlists. */
+export const friendServerToken = 'fake-friend-server-token';
+
+/** Reads the demo's fake Plex server API directly, as the server owner unless another token is given. */
+async function plexGet<T>(
+	request: APIRequestContext,
+	log: string,
+	path: string,
+	token = ownerServerToken
+): Promise<T> {
 	const res = await request.get(`${logged(log, 'plex_url')}${path}`, {
-		headers: { Accept: 'application/json', 'X-Plex-Token': 'fake-server-token' }
+		headers: { Accept: 'application/json', 'X-Plex-Token': token }
 	});
 	expect(res.ok()).toBe(true);
 	return ((await res.json()) as { MediaContainer: T }).MediaContainer;
@@ -41,6 +51,23 @@ export async function plexCollections(request: APIRequestContext, log: string) {
 				`/library/collections/${c.ratingKey}/children`
 			);
 			return { title: c.title, items: children.Metadata.map((m) => m.title) };
+		})
+	);
+}
+
+/** Each of an account's own playlists with its titles, as Plex holds them. */
+export async function plexPlaylists(request: APIRequestContext, log: string, token: string) {
+	type Items = { Metadata?: { ratingKey: string; title: string }[] };
+	const { Metadata = [] } = await plexGet<Items>(
+		request,
+		log,
+		'/playlists?playlistType=video',
+		token
+	);
+	return Promise.all(
+		Metadata.map(async (p) => {
+			const entries = await plexGet<Items>(request, log, `/playlists/${p.ratingKey}/items`, token);
+			return { title: p.title, items: (entries.Metadata ?? []).map((m) => m.title) };
 		})
 	);
 }
