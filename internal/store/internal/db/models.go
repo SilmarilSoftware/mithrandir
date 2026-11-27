@@ -305,6 +305,25 @@ type PlexCredential struct {
 	UpdatedAt          int64
 }
 
+type PlexPlaylist struct {
+	ID         string
+	UserID     string
+	LibraryID  string
+	RatingKey  string
+	Title      string
+	LastSyncID string
+	CreatedAt  int64
+	UpdatedAt  int64
+}
+
+type PlexPlaylistItem struct {
+	PlaylistID     string
+	PlaylistItemID string
+	ItemID         string
+	UserID         string
+	Position       int64
+}
+
 type Proposal struct {
 	ID          string
 	UserID      string

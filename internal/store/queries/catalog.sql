@@ -318,3 +318,65 @@ FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NULL
     AND i.id IN (sqlc.slice('ids'));
+
+-- name: UpsertPlexPlaylist :one
+INSERT INTO plex_playlists (id, user_id, library_id, rating_key, title, last_sync_id, created_at, updated_at)
+SELECT @id, l.user_id, l.id, @rating_key, @title, @sync_id, @now, @now
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+WHERE l.id = @library_id AND l.user_id = @user_id
+ON CONFLICT (library_id, rating_key) DO UPDATE SET
+    title = excluded.title,
+    last_sync_id = excluded.last_sync_id,
+    updated_at = excluded.updated_at
+RETURNING id;
+
+-- name: TouchPlexPlaylist :one
+-- Records that a sync saw a playlist the library already holds.
+UPDATE plex_playlists
+SET title = @title, last_sync_id = @sync_id, updated_at = @now
+WHERE library_id = @library_id AND rating_key = @rating_key AND user_id = @user_id
+RETURNING id;
+
+-- name: DeletePlexPlaylist :exec
+DELETE FROM plex_playlists WHERE id = @id AND user_id = @user_id;
+
+-- name: DeletePlaylistItems :exec
+DELETE FROM plex_playlist_items WHERE playlist_id = @playlist_id AND user_id = @user_id;
+
+-- name: InsertPlaylistItem :execrows
+-- Entries the catalog does not hold as a live item of the library are skipped.
+INSERT INTO plex_playlist_items (playlist_id, playlist_item_id, item_id, user_id, position)
+SELECT @playlist_id, @playlist_item_id, i.id, i.user_id, @position
+FROM library_items i
+WHERE i.library_id = @library_id AND i.rating_key = @rating_key AND i.user_id = @user_id AND i.deleted_at IS NULL
+ON CONFLICT DO NOTHING;
+
+-- name: DeleteUnseenPlaylists :execrows
+DELETE FROM plex_playlists
+WHERE library_id = @library_id AND user_id = @user_id AND last_sync_id <> @sync_id;
+
+-- name: ListPlexPlaylists :many
+SELECT p.*
+FROM plex_playlists p
+JOIN tenant_users t ON t.id = p.user_id
+WHERE p.library_id = @library_id AND p.user_id = @user_id
+ORDER BY p.title, p.id;
+
+-- name: GetPlexPlaylist :one
+SELECT p.*
+FROM plex_playlists p
+JOIN tenant_users t ON t.id = p.user_id
+JOIN libraries l ON l.id = p.library_id AND l.user_id = p.user_id
+WHERE p.id = @id AND p.user_id = @user_id AND l.gone_at IS NULL;
+
+-- name: ListPlaylistEntries :many
+-- The entries of the user's playlists in one library, or of one playlist
+-- when playlist_id is set, in Plex's order.
+SELECT e.playlist_id, e.playlist_item_id, i.rating_key
+FROM plex_playlist_items e
+JOIN plex_playlists p ON p.id = e.playlist_id AND p.user_id = e.user_id
+JOIN library_items i ON i.id = e.item_id AND i.user_id = e.user_id
+WHERE p.library_id = @library_id AND e.user_id = @user_id
+    AND (CAST(@playlist_id AS TEXT) = '' OR e.playlist_id = @playlist_id)
+ORDER BY e.playlist_id, e.position;
