@@ -34,6 +34,11 @@ type RoleQuote struct {
 // priceTTL is how long a host's listed prices are reused.
 const priceTTL = time.Hour
 
+// priceFailTTL is how long a failed model list is remembered before the host
+// is asked again: long enough that a polling page does not ask a broken host
+// on every poll, short enough that one transient failure soon clears.
+const priceFailTTL = time.Minute
+
 // priceListTimeout bounds the model list request that looks up a price, so
 // a slow host only delays the estimate, not the page.
 const priceListTimeout = 5 * time.Second
@@ -47,6 +52,7 @@ type priceCache struct {
 
 type priceEntry struct {
 	at     time.Time
+	ttl    time.Duration
 	prices map[string]Price
 }
 
@@ -107,15 +113,19 @@ func (s *Settings) listedPrices(ctx context.Context, p store.AIProvider) map[str
 	s.prices.mu.Lock()
 	e, ok := s.prices.entries[key]
 	s.prices.mu.Unlock()
-	if ok && now().Sub(e.at) < priceTTL {
+	if ok && now().Sub(e.at) < e.ttl {
 		return e.prices
 	}
 	ctx, cancel := context.WithTimeout(ctx, priceListTimeout)
 	defer cancel()
 	prices := map[string]Price{}
 	models, err := s.ListModels(ctx, p)
-	if err != nil && s.Logger != nil {
-		s.Logger.WarnContext(ctx, "list model prices", "provider", p.ID, "err", err)
+	ttl := priceTTL
+	if err != nil {
+		ttl = priceFailTTL
+		if s.Logger != nil {
+			s.Logger.WarnContext(ctx, "list model prices", "provider", p.ID, "err", err)
+		}
 	}
 	for _, m := range models {
 		if m.Price != nil {
@@ -126,7 +136,7 @@ func (s *Settings) listedPrices(ctx context.Context, p store.AIProvider) map[str
 	if s.prices.entries == nil {
 		s.prices.entries = map[string]priceEntry{}
 	}
-	s.prices.entries[key] = priceEntry{at: now(), prices: prices}
+	s.prices.entries[key] = priceEntry{at: now(), ttl: ttl, prices: prices}
 	s.prices.mu.Unlock()
 	return prices
 }

@@ -102,3 +102,54 @@ func TestPriceCost(t *testing.T) {
 		t.Errorf("cost = %v, want 2", got)
 	}
 }
+
+// A failed model list is remembered for a minute, not an hour, so one
+// transient failure does not hide the price for long.
+func TestRoleQuoteRetriesFailedPriceLookup(t *testing.T) {
+	t.Parallel()
+	recorded, err := os.ReadFile("../../testdata/providers/openrouter/models.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lists atomic.Int32
+	var failing atomic.Bool
+	failing.Store(true)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		lists.Add(1)
+		if failing.Load() {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		_, _ = w.Write(recorded)
+	}))
+	t.Cleanup(srv.Close)
+	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
+	or := store.AIProvider{ID: "or", Type: TypeOpenAICompatible, BaseURL: srv.URL + "/api/v1"}
+	s := &Settings{
+		HTTPClient: srv.Client(),
+		Clock:      func() time.Time { return now },
+		Usage:      &quoteUsage{p: or, model: "qwen/qwen3-8b"},
+	}
+	quote := func() RoleQuote {
+		t.Helper()
+		q, err := s.RoleQuote(context.Background(), ModelRoleCategorize)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return q
+	}
+
+	if q := quote(); q.Price != nil {
+		t.Fatalf("price while host fails = %v, want none", *q.Price)
+	}
+	failing.Store(false)
+	now = now.Add(priceFailTTL - time.Second)
+	if q := quote(); q.Price != nil || lists.Load() != 1 {
+		t.Errorf("within the retry wait: price %v, lists %d; want none, 1", q.Price, lists.Load())
+	}
+	now = now.Add(time.Second)
+	q := quote()
+	if q.Price == nil || *q.Price != (Price{Input: 0.035, Output: 0.138}) || lists.Load() != 2 {
+		t.Errorf("after the retry wait: price %v, lists %d; want qwen price, 2", q.Price, lists.Load())
+	}
+}
