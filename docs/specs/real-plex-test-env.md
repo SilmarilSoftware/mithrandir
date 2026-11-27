@@ -2,7 +2,9 @@
 
 Status: **Reviewed** by Mike on 2026-11-27 (PR #267). He accepted every
 decision, changed decision 1 to keep the server in the existing Railway
-project, and asked for a lower cost estimate. Nothing here is built yet.
+project, and asked for a lower cost estimate. He then chose to start with
+the owner account only; the shared account and its checks come later (#273,
+see "Later: the shared account"). Nothing here is built yet.
 
 Today every automated Plex check runs against fakeplex. The real-Plex contract
 suite exists (`internal/plex/contract_test.go`) but only runs by hand against
@@ -28,9 +30,9 @@ the one-time setup.
    for its life, which costs little and is never tested against. The first
    follow-up checks this behaves as documented.
 2. **Throwaway plex.tv accounts, never Mike's own.** An owner account that
-   owns only the test server, and a shared account that has only the share
-   from it. A leaked token can then reach a server full of blank clips and
-   nothing else. *Accepted*; Mike creates both accounts (#272).
+   owns only the test server, and later a shared account that has only the
+   share from it (#273). A leaked token can then reach a server full of blank
+   clips and nothing else. *Accepted*; Mike creates the owner account now (#272).
 3. **Mithrandir runs inside the GitHub job for the browser journey, not as a
    Railway PR deploy.** PR deploys run `--demo` with no volume, no deployment
    key and no setup link anyone can read. Starting the built binary in the job
@@ -151,8 +153,9 @@ read titles from the manifest, not from code.
 - **Test owner**: a new plex.tv account with its own email address (an alias
   of Mike's is fine), a password in Mike's password manager, and two-factor
   sign-in on. It owns the test server and nothing else.
-- **Test shared account**: a second new plex.tv account. The owner shares the
-  Films section only with it, from Plex Web, and the shared account accepts.
+- **Test shared account** (later, #273): a second new plex.tv account. The
+  owner shares the Films section only with it, from Plex Web, and the shared
+  account accepts.
   The share lives on plex.tv, so it survives every redeploy.
 - Free accounts should be enough: the tests never stream, and remote
   playback is what Plex began charging for in 2025. The first follow-up checks
@@ -164,7 +167,7 @@ read titles from the manifest, not from code.
 ## Secrets
 
 - A GitHub environment named `plex-test` holds the secrets
-  `PLEX_TEST_OWNER_TOKEN` and `PLEX_TEST_SHARED_TOKEN`, and the variable
+  `PLEX_TEST_OWNER_TOKEN` (and later `PLEX_TEST_SHARED_TOKEN`), and the variable
   `PLEX_TEST_SERVER` (`Mithrandir test`). Only the real-Plex workflow names
   that environment.
 - `ci.yml` never gets them. Its jobs run on the homelab runners, which run
@@ -183,12 +186,12 @@ read titles from the manifest, not from code.
 
 | Check | What it proves | When |
 | --- | --- | --- |
-| Health | `/identity` answers on the Railway domain; both tokens are valid; plex.tv lists the server for both accounts | First step of every run |
+| Health | `/identity` answers on the Railway domain; the owner token (and the shared token, once set) is valid; plex.tv lists the server for each account | First step of every run |
 | Seed | The server matches the manifest (creates what is missing) | Every run, after health |
 | Plex contract, read | The existing read-only suite, against this server instead of Mike's | Nightly, on demand, PRs touching Plex code |
 | Plex contract, writes | `TestContractPlexWrites` and #248's playlist writes, against real Plex. Allowed only when `MITHRANDIR_CONTRACT_PLEX_WRITES=disposable` is set, which only this workflow sets, so it can never write to Mike's server | Nightly, on demand, PRs touching Plex code |
-| Shared-account permissions | With the shared token: the server shows as not owned; only Films is visible; the account can create, edit and delete its own playlist; a collection write is refused (the 403 that becomes `server_owner_required`); the owner's playlists are not listed | Nightly, on demand, PRs touching Plex code |
-| Browser journey | The built binary, signed in as the owner then as the shared account: sync, categorize with fakellm, apply a collection, see it in Plex; the shared account makes a playlist and is refused a collection | Nightly and on demand only (about 10 minutes) |
+| Shared-account permissions (later, #273; skipped while `PLEX_TEST_SHARED_TOKEN` is unset) | With the shared token: the server shows as not owned; only Films is visible; the account can create, edit and delete its own playlist; a collection write is refused (the 403 that becomes `server_owner_required`); the owner's playlists are not listed | Nightly, on demand, PRs touching Plex code |
+| Browser journey | The built binary, signed in as the owner: sync, categorize with fakellm, apply a collection, see it in Plex. With #273, the shared account also makes a playlist and is refused a collection | Nightly and on demand only (about 10 minutes) |
 
 Write tests name everything they create `mithrandir-test-<run id>-…` and
 delete it at the end. The seed step also deletes any collection or playlist
@@ -264,20 +267,17 @@ service.
 
 Once, in this order:
 
-1. Create the two plex.tv accounts (owner and shared), each with its own
-   email address, password and two-factor sign-in (#272).
+1. Create the test owner plex.tv account with its own email address,
+   password and two-factor sign-in, and store its token (#272).
 2. Merge the first follow-up. Claude then creates the `plex-test` service,
    its volume and its domain in the `mithrandir` project with the Railway
    connector, and turns on Focused PR Environments.
 3. Claim the server: get the claim token at `https://plex.tv/claim` as the
    owner and set `PLEX_CLAIM` on the service (or paste it to Claude to set),
    within four minutes. Claude removes it after the first start.
-4. In Plex Web as the owner, share the Films section with the shared account;
-   accept the share as the shared account.
-5. Create the GitHub environment `plex-test` and add both accounts' tokens
-   as its secrets (Plex's "Finding an authentication token" article shows
-   how), plus the variable `PLEX_TEST_SERVER`.
-6. Review and merge the workflow pull request (`.github/` is protected).
+4. Create the GitHub environment `plex-test` with the secret
+   `PLEX_TEST_OWNER_TOKEN` and the variable `PLEX_TEST_SERVER` (#272).
+5. Review and merge the workflow pull request (`.github/` is protected).
 
 Afterwards only when the failure issue asks: replace a token, or reclaim the
 server if the volume is lost.
@@ -309,17 +309,25 @@ merges; #272 (Mike's accounts) is already filed.
    `MITHRANDIR_CONTRACT_PLEX_WRITES=disposable` switch, so the write suites
    (collections now, #248's playlists) run against real Plex with prefixed
    names and cleanup. Blocked by #248. *size/s*
-4. **Shared-account contract suite.** `TestContractPlexShared` with
-   `MITHRANDIR_CONTRACT_PLEX_SHARED_TOKEN`: the permission checks in the
-   table above, against fakeplex's shared user on every PR and the test
-   server when the token is set. Blocked by #248. *size/s*
+4. **Shared-account contract suite.** Moved to the backlog as #273 (Mike,
+   2026-11-27: owner testing first).
 5. **Real-Plex workflow.** `.github/workflows/plex-real.yml` as above,
    removes the Plex job from `nightly.yml`, updates the Testing strategy
    table in `docs/spec.md`, and replaces the Plex half of #145. Protected
-   path: needs Mike's review. Blocked by 1 to 4. *size/s*
+   path: needs Mike's review. Blocked by 1 to 3. *size/s*
 6. **Real-Plex browser journey.** Try the two PIN approaches, then the
    journey in the table above as a Playwright project that only runs in this
    workflow. Blocked by 5, #250 and #256. *size/m*
+
+## Later: the shared account
+
+Mike chose to start with the owner account only. Everything above runs with
+`PLEX_TEST_OWNER_TOKEN` alone: the workflow and the suites skip the
+shared-account checks, without failing, while `PLEX_TEST_SHARED_TOKEN` is
+unset, and the health step reports that they were skipped. Backlog #273 adds
+the second account, the Films share, `TestContractPlexShared` and the
+journey's shared-user leg. Until then the shared-user permission rule is
+checked only against fakeplex.
 
 ## Open question for Mike
 
