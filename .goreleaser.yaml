@@ -8,6 +8,8 @@ builds:
     binary: mithrandir
     env:
       - CGO_ENABLED=0
+      # The builtin embedder's SIMD kernels (amd64 only; see ADR 0015).
+      - GOEXPERIMENT=simd
     goos: [linux, darwin]
     goarch: [amd64, arm64]
     flags: [-trimpath]

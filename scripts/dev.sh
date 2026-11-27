@@ -88,7 +88,9 @@ export MITHRANDIR_SERVER_PUBLIC_URL="${MITHRANDIR_SERVER_PUBLIC_URL:-$web_url}"
 export MITHRANDIR_SERVER_ADDRESS="$api_addr"
 
 make --no-print-directory web-deps >/dev/null
-go build -o bin/mithrandir-dev ./cmd/mithrandir
+# The same SIMD experiment as release builds, so the builtin embedder runs
+# at release speed (ADR 0015).
+GOEXPERIMENT=simd go build -o bin/mithrandir-dev ./cmd/mithrandir
 
 log="$(mktemp "${TMPDIR:-/tmp}/mithrandir-dev.XXXXXX")"
 pids=""

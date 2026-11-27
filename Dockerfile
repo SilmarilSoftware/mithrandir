@@ -41,7 +41,9 @@ ARG TARGETARCH
 # no later build can reuse (the COPY above changes on every commit) to the
 # Actions cache. A cache mount would also work, but Railway requires its own
 # id prefix on cache mounts.
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
+# GOEXPERIMENT=simd makes the builtin embedder several times faster on amd64;
+# other architectures build with it and run the plain Go code (ADR 0015).
+RUN CGO_ENABLED=0 GOEXPERIMENT=simd GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
     -ldflags "-s -w \
       -X github.com/SilmarilSoftware/mithrandir/internal/version.Version=${VERSION} \
       -X github.com/SilmarilSoftware/mithrandir/internal/version.Commit=${COMMIT}" \

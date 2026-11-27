@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Starts the image in demo mode with a fresh /config volume and fails unless
 # /readyz answers 200 within 30 seconds, the UI is served, the database was
-# created at /config/mithrandir.db, the container runs as non-root and it
-# listens on $PORT.
+# created at /config/mithrandir.db, the container runs as non-root, it
+# listens on $PORT and the binary was built with GOEXPERIMENT=simd.
 set -euo pipefail
 
 image="${1:-mithrandir:dev}"
@@ -23,6 +23,14 @@ user="$(docker image inspect --format '{{.Config.User}}' "$image")"
 case "$user" in
   "" | 0 | 0:* | root | root:*) echo "image runs as root (User=\"$user\")" >&2; exit 1 ;;
 esac
+
+# The builtin embedder is several times faster with Go's SIMD experiment
+# (ADR 0015). The Go build info inside the binary records the setting.
+# grep -c reads the whole stream; -q would stop early and fail the pipe.
+docker create --name "$name" "$image" >/dev/null
+docker cp "$name:/usr/local/bin/mithrandir" - | grep -ac 'GOEXPERIMENT=simd' >/dev/null \
+  || { echo "binary was not built with GOEXPERIMENT=simd" >&2; exit 1; }
+docker rm "$name" >/dev/null
 
 docker volume create "$volume" >/dev/null
 # PORT is set the way Railway and similar platforms set it, so this also
@@ -49,4 +57,4 @@ curl -fsS "http://127.0.0.1:$port/api/v1/version" | grep -q '"version"' || { ech
 docker run --rm -v "$volume:/config" --entrypoint "" busybox:1.37 test -s /config/mithrandir.db \
   || { echo "/config/mithrandir.db was not created" >&2; exit 1; }
 
-echo "image smoke passed: $image ready, UI served, /config/mithrandir.db created, user $user"
+echo "image smoke passed: $image ready, UI served, /config/mithrandir.db created, user $user, SIMD build"

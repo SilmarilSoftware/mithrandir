@@ -95,8 +95,10 @@ web-check: web-deps
 	cd web && pnpm run lint && pnpm run check && pnpm run test
 
 ## build: build bin/mithrandir
+# GOEXPERIMENT=simd makes the builtin embedder several times faster on amd64,
+# as in the image and release builds (ADR 0015). Tests run without it.
 build: web
-	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/mithrandir ./cmd/mithrandir
+	CGO_ENABLED=0 GOEXPERIMENT=simd go build -trimpath -ldflags "$(LDFLAGS)" -o bin/mithrandir ./cmd/mithrandir
 
 ## image: build the Docker image
 image:

@@ -69,8 +69,10 @@ by default, build flags and UI are separate issues.
   measures 49 documents per second with `GOEXPERIMENT=simd` and 6.6 without,
   so a 5,000-movie library indexes in under 2 minutes with it and about 13
   without. The experiment speeds up amd64 only; arm64 runs at the slower rate
-  until Go's SIMD support covers it. Setting the flag in the Dockerfile and
-  goreleaser is a separate issue; tests run without it.
+  until Go's SIMD support covers it. `make build`, `make dev`, the
+  Dockerfile and goreleaser set the flag for every target (#220): arm64
+  builds compile with it and fall back to the plain Go kernels, so no target
+  needs a separate build. Tests run without it.
 
 ## Consequences
 
