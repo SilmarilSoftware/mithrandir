@@ -318,16 +318,16 @@ the manifest disagree. The tests read titles from the manifest.
    Claude empties `PLEX_CLAIM` (the Railway connector cannot delete a
    variable; delete it in the dashboard if you like) and redeploys.
 4. Set the server's friendly name to match `PLEX_TEST_SERVER`
-   (`Mithrandir test`): in Plex Web as the owner, Settings, General, Friendly
+   (`mithrandir-test`): in Plex Web as the owner, Settings, General, Friendly
    name. With the owner token it is also
-   `curl -X PUT -H "X-Plex-Token: <owner token>" "https://<domain>/:/prefs?FriendlyName=Mithrandir%20test"`.
+   `curl -X PUT -H "X-Plex-Token: <owner token>" "https://<domain>/:/prefs?FriendlyName=mithrandir-test"`.
 
 The service was claimed on 2026-11-27 and serves
 https://plex-test-production.up.railway.app.
 
 **If the volume is lost** (deleted, or the service recreated), the server
 starts unclaimed with a new identity. Signed in to plex.tv as the test owner,
-remove the old `Mithrandir test` from its devices at
+remove the old `mithrandir-test` from its devices at
 `https://app.plex.tv/desktop/#!/settings/devices/all`, then claim again as
 above. The seeder recreates the library sections on its next run. Nothing
 else is lost: the shares and tokens live on plex.tv.

@@ -115,7 +115,7 @@ lists it nowhere. The claim is done once:
 3. Remove `PLEX_CLAIM`. Later restarts and redeploys keep the claim, because
    it lives on the volume.
 
-Name the server `Mithrandir test` (Plex's friendly name setting) so the suite
+Name the server `mithrandir-test` (Plex's friendly name setting) so the suite
 picks it by name.
 
 ### Seed library
@@ -189,7 +189,7 @@ The service was created and claimed on 2026-11-27.
 
 - A GitHub environment named `plex-test` holds the secrets
   `PLEX_TEST_OWNER_TOKEN` (and later `PLEX_TEST_SHARED_TOKEN`), and the variable
-  `PLEX_TEST_SERVER` (`Mithrandir test`). Only the real-Plex workflow names
+  `PLEX_TEST_SERVER` (`mithrandir-test`). Only the real-Plex workflow names
   that environment.
 - `ci.yml` never gets them. Its jobs run on the homelab runners, which run
   pull request code and keep state between jobs (docs/factory.md, CI speed).
