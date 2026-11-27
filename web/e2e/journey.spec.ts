@@ -1,27 +1,11 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { phoneServerLog } from '../playwright.config';
-import { plexCollections, setupLink, signInWithPlex } from './demo';
+import { fitsTheScreen, plexCollections, setupLink, signInWithPlex } from './demo';
 
 // The whole journey on a 390px-wide phone, against its own fresh demo server:
 // first-time setup with the library pick, Home, a chat that drafts a
 // collection, Send to review, Add to Plex, and Settings. Every page it lands
 // on fits the screen.
-
-/**
- * The page fits the phone: nothing scrolls sideways. A phone zooms out to fit
- * a page that is too wide, which widens innerWidth with it, so this compares
- * against the layout viewport's width instead.
- */
-async function fitsTheScreen(page: Page) {
-	await expect
-		.poll(() =>
-			page.evaluate(() => {
-				const root = document.documentElement;
-				return root.scrollWidth - root.clientWidth;
-			})
-		)
-		.toBeLessThanOrEqual(0);
-}
 
 test('a new owner sets up, asks for a collection and adds it to Plex, all on a phone', async ({
 	page,

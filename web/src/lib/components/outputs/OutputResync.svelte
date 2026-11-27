@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { api, problemDetail } from '$lib/api/client';
-	import { subscribeJobs, type Job } from '$lib/events';
+	import { connectJobs, type Job } from '$lib/events';
 	import type { OutputDetail } from '$lib/outputs/drift';
 	import Button from '../ui/Button.svelte';
 	import { toast } from '../ui/toast.svelte';
@@ -27,7 +27,9 @@
 		failure = '';
 		early = {};
 		stop?.();
-		stop = subscribeJobs(onjob, () => {});
+		const stream = connectJobs(onjob);
+		stop = stream.stop;
+		await stream.ready;
 		const { data, error } = await api.POST('/api/v1/outputs/{id}/resync', {
 			params: { path: { id: output.id } }
 		});
