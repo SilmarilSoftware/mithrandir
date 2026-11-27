@@ -21,7 +21,7 @@ type modelCapabilities struct {
 
 type modelProvider struct {
 	ID              string            `json:"id"`
-	Type            string            `json:"type" enum:"openai_compatible,ollama,anthropic,google"`
+	Type            string            `json:"type" enum:"openai_compatible,ollama,anthropic,google,builtin"`
 	Name            string            `json:"name"`
 	BaseURL         string            `json:"baseUrl" doc:"Empty for a cloud provider's default endpoint"`
 	APIKeySet       bool              `json:"apiKeySet" doc:"Whether a key is stored. The key itself is never returned."`
@@ -32,9 +32,9 @@ type modelProvider struct {
 }
 
 type modelProviderBody struct {
-	Type            string            `json:"type" enum:"openai_compatible,ollama,anthropic,google"`
+	Type            string            `json:"type" enum:"openai_compatible,ollama,anthropic,google,builtin"`
 	Name            string            `json:"name" minLength:"1" maxLength:"100"`
-	BaseURL         string            `json:"baseUrl,omitempty" maxLength:"2048" doc:"Required for openai_compatible and ollama"`
+	BaseURL         string            `json:"baseUrl,omitempty" maxLength:"2048" doc:"Required for openai_compatible and ollama; empty for builtin"`
 	APIKey          *string           `json:"apiKey,omitempty" maxLength:"4096" doc:"Write-only. Omit to keep the stored key; an empty string removes it."`
 	Capabilities    modelCapabilities `json:"capabilities,omitempty"`
 	MonthlyTokenCap *int64            `json:"monthlyTokenCap,omitempty" minimum:"0" doc:"Tokens per calendar month (UTC) before calls are refused; 0 means no cap. Omit to keep the stored cap (none on create)."`
@@ -193,15 +193,15 @@ func registerAdminAI(api huma.API, d Deps) {
 		if err != nil {
 			return nil, scopeError(ctx, d, err)
 		}
-		if in.Role == ai.ModelRoleEmbed {
-			switch p, err := a.AIProvider(ctx, in.Body.ProviderID); {
-			case errors.Is(err, store.ErrNotFound):
-				return nil, huma.Error404NotFound("no such model provider")
-			case err != nil:
-				return nil, internalError(ctx, d, "load model provider", err)
-			case !ai.CanEmbed(p.Type):
-				return nil, huma.Error422UnprocessableEntity(p.Name + " has no embedding models; pick another provider for Embed")
-			}
+		switch p, err := a.AIProvider(ctx, in.Body.ProviderID); {
+		case errors.Is(err, store.ErrNotFound):
+			return nil, huma.Error404NotFound("no such model provider")
+		case err != nil:
+			return nil, internalError(ctx, d, "load model provider", err)
+		case in.Role == ai.ModelRoleEmbed && !ai.CanEmbed(p.Type):
+			return nil, huma.Error422UnprocessableEntity(p.Name + " has no embedding models; pick another provider for Embed")
+		case in.Role != ai.ModelRoleEmbed && !ai.CanChat(p.Type):
+			return nil, huma.Error422UnprocessableEntity(p.Name + " only embeds; pick another provider for " + in.Role)
 		}
 		switch err := a.SetAIRoleModel(ctx, store.AIRoleModel{Role: in.Role, ProviderID: in.Body.ProviderID, Model: in.Body.Model}); {
 		case errors.Is(err, store.ErrNotFound):
@@ -244,7 +244,7 @@ type providerModelsOutput struct {
 type modelProviderPreset struct {
 	ID           string            `json:"id"`
 	Name         string            `json:"name"`
-	Type         string            `json:"type" enum:"openai_compatible,ollama,anthropic,google"`
+	Type         string            `json:"type" enum:"openai_compatible,ollama,anthropic,google,builtin"`
 	BaseURL      string            `json:"baseUrl" doc:"Empty for a cloud provider's default endpoint"`
 	AuthHeader   string            `json:"authHeader" doc:"How the host takes the API key, such as 'Authorization: Bearer'; empty when it takes none"`
 	ModelList    string            `json:"modelList" enum:"openai,ollama,anthropic,none" doc:"How the host lists its models; none means type a model name"`

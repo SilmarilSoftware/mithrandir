@@ -158,3 +158,40 @@ func TestModelProvidersAndRoles(t *testing.T) {
 		t.Errorf("providers after delete = %v, want one", out)
 	}
 }
+
+func TestBuiltinProviderOnlyEmbeds(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnv(t, testOrigin)
+	admin := e.signIn(t, "plex-admin", store.RoleAdmin)
+	const base = "/api/v1/admin/model-providers"
+
+	for _, bad := range []string{
+		`{"type":"builtin","name":"Built in","baseUrl":"http://localhost:11434"}`,
+		`{"type":"builtin","name":"Built in","apiKey":"k"}`,
+	} {
+		if code, out := e.send(t, admin, "POST", base, bad); code != http.StatusUnprocessableEntity {
+			t.Errorf("create %s = %d %v, want 422: builtin takes no URL or key", bad, code, out)
+		}
+	}
+	code, p := e.send(t, admin, "POST", base, `{"type":"builtin","name":"Built in"}`)
+	if code != http.StatusCreated || p["type"] != "builtin" {
+		t.Fatalf("create builtin = %d %v", code, p)
+	}
+	id := p["id"].(string)
+	for _, role := range []string{"chat", "categorize"} {
+		if code, out := e.send(t, admin, "PUT", "/api/v1/admin/model-roles/"+role, `{"providerId":"`+id+`","model":"`+ai.BuiltinEmbedModel+`"}`); code != http.StatusUnprocessableEntity {
+			t.Errorf("set %s to builtin = %d %v, want 422: it only embeds", role, code, out)
+		}
+	}
+	if code, out := e.send(t, admin, "PUT", "/api/v1/admin/model-roles/embed", `{"providerId":"`+id+`","model":"`+ai.BuiltinEmbedModel+`"}`); code != http.StatusNoContent {
+		t.Errorf("set embed to builtin = %d %v, want 204", code, out)
+	}
+	if code, out := e.send(t, admin, "GET", base+"/"+id+"/models", ""); code != http.StatusOK || !strings.Contains(fmtJSON(out), `"`+ai.BuiltinEmbedModel+`"`) {
+		t.Errorf("list builtin models = %d %v, want %s", code, out, ai.BuiltinEmbedModel)
+	}
+}
+
+func fmtJSON(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}

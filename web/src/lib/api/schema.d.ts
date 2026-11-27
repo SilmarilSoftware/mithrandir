@@ -1651,7 +1651,7 @@ export interface components {
 			monthlyTokenCap: number;
 			name: string;
 			/** @enum {string} */
-			type: 'openai_compatible' | 'ollama' | 'anthropic' | 'google';
+			type: 'openai_compatible' | 'ollama' | 'anthropic' | 'google' | 'builtin';
 			/** Format: date-time */
 			updatedAt: string;
 		};
@@ -1664,7 +1664,7 @@ export interface components {
 			readonly $schema?: string;
 			/** @description Write-only. Omit to keep the stored key; an empty string removes it. */
 			apiKey?: string;
-			/** @description Required for openai_compatible and ollama */
+			/** @description Required for openai_compatible and ollama; empty for builtin */
 			baseUrl?: string;
 			capabilities?: components['schemas']['ModelCapabilities'];
 			/**
@@ -1674,7 +1674,7 @@ export interface components {
 			monthlyTokenCap?: number;
 			name: string;
 			/** @enum {string} */
-			type: 'openai_compatible' | 'ollama' | 'anthropic' | 'google';
+			type: 'openai_compatible' | 'ollama' | 'anthropic' | 'google' | 'builtin';
 		};
 		ModelProviderPreset: {
 			/** @description How the host takes the API key, such as 'Authorization: Bearer'; empty when it takes none */
@@ -1695,7 +1695,7 @@ export interface components {
 			/** @description False for a host Mithrandir cannot call yet */
 			supported: boolean;
 			/** @enum {string} */
-			type: 'openai_compatible' | 'ollama' | 'anthropic' | 'google';
+			type: 'openai_compatible' | 'ollama' | 'anthropic' | 'google' | 'builtin';
 		};
 		ModelProviderPresetsOutputBody: {
 			/**
