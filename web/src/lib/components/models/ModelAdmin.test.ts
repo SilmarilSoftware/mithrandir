@@ -111,7 +111,7 @@ describe('ModelAdmin', () => {
 		);
 	});
 
-	it('leads with one card per job, then the providers', () => {
+	it('leads with one row per job, then the providers', () => {
 		stubApi({ ...listing });
 		renderPage();
 		expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual([

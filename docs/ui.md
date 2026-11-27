@@ -90,8 +90,11 @@ plain data and functions in `web/src/lib/shell/routes.ts`; an old route's
 `+page.ts` only calls `legacyPath`. Settings pages share
 `routes/(app)/settings/+layout.svelte` (the left menu) and its load, which
 sends a member away from admin pages. AI models is `ModelAdmin` in
-`web/src/lib/components/models`: a `JobCard` per job (also used by setup's
-model step), then the providers. Job names, their one-line descriptions and
+`web/src/lib/components/models`: a `JobList` (also used by setup's model
+step) of one full-width `JobCard` row per job, then the providers. A row's
+layout follows its own width through container queries: stacked on a phone,
+the job on top with Provider and Model side by side in setup, and the job in a
+left column on the wider Settings page. Job names, their one-line descriptions and
 how a provider test or the index summary reads as a job's health are plain
 data and functions in `settings.svelte.ts`.
 
