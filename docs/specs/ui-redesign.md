@@ -165,8 +165,8 @@ the current page does. "Nothing changes in Plex until you add it" stays
 visible.
 
 **Settings.** A left menu (Plex servers, Libraries, AI models, People, Debug,
-About). AI models leads with one card per job (Chat, Auto-categorize, Search
-index) showing the chosen model and whether it works, then the providers.
+About). AI models leads with one full-width row per job (Chat, Auto-categorize,
+Search index), Provider and Model side by side, showing the chosen model and whether it works, then the providers.
 Libraries lists every library on the connected servers with an on/off switch.
 People lists users and invitations; an admin cannot disable or remove
 themselves.

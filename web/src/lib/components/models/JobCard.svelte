@@ -14,7 +14,7 @@
 		type Role
 	} from './settings.svelte';
 
-	// One job's card: what it does, its provider and model, and whether that
+	// One job's row: what it does, its provider and model, and whether that
 	// model works. A pick saves at once and says so, so there is no Save button
 	// to miss. The search index's health comes from the page; Chat and
 	// Auto-categorize check theirs with a provider test on request, because a
@@ -40,6 +40,10 @@
 		if (role.role === 'embed') return index;
 		return checked;
 	});
+	// With nothing to say, the line takes no room but stays, so a screen reader
+	// still hears what a pick does. It sits below the grid, whose gap would
+	// otherwise leave room for it.
+	const noted = $derived(cannotEmbed || !!failure || status !== '');
 	const dot = { good: 'bg-success', bad: 'bg-danger', quiet: 'bg-muted-fg' };
 
 	function pickProvider(id: string) {
@@ -68,34 +72,65 @@
 	}
 </script>
 
-<form
-	aria-label="{job.label} job"
-	class="flex flex-col gap-3 rounded-lg border bg-surface p-5"
-	onsubmit={(e) => e.preventDefault()}
->
-	<div class="flex flex-col gap-1">
-		<h4 class="text-lg font-semibold">{job.label}</h4>
-		<p class="text-sm text-muted-fg">{job.what}</p>
+<!--
+	One row: the job and whether its model works, then Provider and Model side by
+	side, then what the last pick did. The row's own width, not the window's,
+	picks the layout: stacked on a phone, the job on top in the setup step, and
+	the job in a column on the left on the wider Settings page.
+-->
+<form aria-label="{job.label} job" class="@container p-5" onsubmit={(e) => e.preventDefault()}>
+	<div class="grid gap-x-6 gap-y-3 @xl:grid-cols-2 @3xl:grid-cols-[14rem_1fr_1fr]">
+		<!-- Health sits after the description, except top right when the job is on top. -->
+		<div
+			class="grid content-start items-center gap-x-4 gap-y-1 @xl:col-span-2 @xl:grid-cols-[1fr_auto] @3xl:col-span-1 @3xl:row-span-2 @3xl:grid-cols-1"
+		>
+			<h4 class="text-lg font-semibold">{job.label}</h4>
+			<!-- Setup has no index summary, so its Search index row leaves the health out. -->
+			{#if health || !embed}
+				<div
+					class="order-last flex min-h-8 items-center gap-3 text-sm @xl:order-none @3xl:order-last"
+				>
+					<span role="status" aria-label="{job.label} health" class="flex items-center gap-2">
+						{#if health === 'checking'}
+							<span aria-hidden="true" class="size-2 rounded-full bg-muted-fg"></span>Checking…
+						{:else if health}
+							<span aria-hidden="true" class="size-2 shrink-0 rounded-full {dot[health.tone]}"
+							></span>
+							{health.text}
+						{:else}
+							<span aria-hidden="true" class="size-2 rounded-full bg-muted-fg"></span>Not checked
+							yet
+						{/if}
+					</span>
+					{#if !embed && savedModel && health !== 'checking'}
+						<Button size="sm" variant="outline" onclick={check}>
+							{health ? 'Check again' : 'Check'}
+						</Button>
+					{/if}
+				</div>
+			{/if}
+			<p class="text-sm text-muted-fg @xl:col-span-2 @3xl:col-span-1">{job.what}</p>
+		</div>
+		<Field label="Provider">
+			<Select value={providerId} onchange={(e) => pickProvider(e.currentTarget.value)} required>
+				<option value="" disabled>Pick a provider</option>
+				{#each settings.providers as p (p.id)}
+					<option value={p.id} disabled={embed && !canEmbed(p.type)}>
+						{p.name}{embed && !canEmbed(p.type) ? ' (no embedding models)' : ''}
+					</option>
+				{/each}
+			</Select>
+		</Field>
+		<ModelPicker
+			{settings}
+			{providerId}
+			{embed}
+			hint={embed ? `Suggested: ${suggestedEmbedModel} (ollama pull ${suggestedEmbedModel}).` : ''}
+			bind:value={model}
+			onpick={save}
+		/>
 	</div>
-	<Field label="Provider">
-		<Select value={providerId} onchange={(e) => pickProvider(e.currentTarget.value)} required>
-			<option value="" disabled>Pick a provider</option>
-			{#each settings.providers as p (p.id)}
-				<option value={p.id} disabled={embed && !canEmbed(p.type)}>
-					{p.name}{embed && !canEmbed(p.type) ? ' (no embedding models)' : ''}
-				</option>
-			{/each}
-		</Select>
-	</Field>
-	<ModelPicker
-		{settings}
-		{providerId}
-		{embed}
-		hint={embed ? `Suggested: ${suggestedEmbedModel} (ollama pull ${suggestedEmbedModel}).` : ''}
-		bind:value={model}
-		onpick={save}
-	/>
-	<p aria-live="polite" class="min-h-5 text-sm">
+	<p aria-live="polite" class="text-sm @3xl:pl-[calc(14rem+1.5rem)] {noted ? 'mt-3' : ''}">
 		{#if cannotEmbed}
 			<span class="text-danger">
 				{typeLabel(provider!.type)} has no embedding models. Pick Ollama or OpenAI for the search index.
@@ -110,24 +145,4 @@
 			<span class="text-muted-fg">Pick a model to save.</span>
 		{/if}
 	</p>
-	<!-- Setup has no index summary, so its Search index card leaves the line out. -->
-	{#if health || !embed}
-		<div class="mt-auto flex min-h-8 flex-wrap items-center gap-2 text-sm">
-			<span role="status" aria-label="{job.label} health" class="flex items-center gap-2">
-				{#if health === 'checking'}
-					<span aria-hidden="true" class="size-2 rounded-full bg-muted-fg"></span>Checking…
-				{:else if health}
-					<span aria-hidden="true" class="size-2 shrink-0 rounded-full {dot[health.tone]}"></span>
-					{health.text}
-				{:else}
-					<span aria-hidden="true" class="size-2 rounded-full bg-muted-fg"></span>Not checked yet
-				{/if}
-			</span>
-			{#if !embed && savedModel && health !== 'checking'}
-				<Button size="sm" variant="outline" onclick={check}>
-					{health ? 'Check again' : 'Check'}
-				</Button>
-			{/if}
-		</div>
-	{/if}
 </form>
