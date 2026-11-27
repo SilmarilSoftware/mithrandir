@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -116,17 +117,81 @@ func (t *Tenant) ManagedOutputs(ctx context.Context) ([]ManagedOutput, error) {
 	}
 	out := make([]ManagedOutput, 0, len(rows))
 	for _, r := range rows {
-		o := ManagedOutput{
-			ID: r.ID, LibraryID: r.LibraryID, Kind: r.Kind, RatingKey: r.RatingKey, Title: r.Title,
-			LastProposalID: r.LastProposalID.String,
-			CreatedAt:      fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
-		}
-		if r.LastSyncedAt.Valid {
-			o.LastSyncedAt = fromMillis(r.LastSyncedAt.Int64)
-		}
-		out = append(out, o)
+		out = append(out, managedOutputFromRow(r))
 	}
 	return out, nil
+}
+
+// LibraryManagedOutputs lists a library's managed outputs, newest first. A
+// foreign library has none.
+func (t *Tenant) LibraryManagedOutputs(ctx context.Context, libraryID string) ([]ManagedOutput, error) {
+	rows, err := t.s.q.ListLibraryManagedOutputs(ctx, db.ListLibraryManagedOutputsParams{LibraryID: libraryID, UserID: t.userID})
+	if err != nil {
+		return nil, fmt.Errorf("list library managed outputs: %w", err)
+	}
+	out := make([]ManagedOutput, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, managedOutputFromRow(r))
+	}
+	return out, nil
+}
+
+// ManagedOutput returns one of the user's managed outputs, or ErrNotFound.
+func (t *Tenant) ManagedOutput(ctx context.Context, id string) (ManagedOutput, error) {
+	row, err := t.s.q.GetManagedOutput(ctx, db.GetManagedOutputParams{ID: id, UserID: t.userID})
+	if err != nil {
+		return ManagedOutput{}, notFound("managed output", err)
+	}
+	return managedOutputFromRow(row), nil
+}
+
+// ManagedOutputItems returns the live items Mithrandir recorded for one of
+// the user's outputs, those of its last proposal, in order. A foreign
+// output has none.
+func (t *Tenant) ManagedOutputItems(ctx context.Context, id string) ([]ProposalItem, error) {
+	rows, err := t.s.q.ListManagedOutputItems(ctx, db.ListManagedOutputItemsParams{ID: id, UserID: t.userID})
+	if err != nil {
+		return nil, fmt.Errorf("list managed output items: %w", err)
+	}
+	out := make([]ProposalItem, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, ProposalItem{ID: r.ID, Title: r.Title, Year: int(r.Year)})
+	}
+	return out, nil
+}
+
+// MirroredCollectionItems returns the live items the last sync saw in the
+// library's Plex collection with ratingKey, in Plex's order. found is false
+// when the last sync did not see that collection.
+func (t *Tenant) MirroredCollectionItems(ctx context.Context, libraryID, ratingKey string) (items []ProposalItem, found bool, err error) {
+	id, err := t.s.q.GetMirroredCollectionID(ctx, db.GetMirroredCollectionIDParams{LibraryID: libraryID, RatingKey: ratingKey, UserID: t.userID})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("get mirrored collection: %w", err)
+	}
+	rows, err := t.s.q.ListMirroredCollectionItems(ctx, db.ListMirroredCollectionItemsParams{CollectionID: id, UserID: t.userID})
+	if err != nil {
+		return nil, false, fmt.Errorf("list mirrored collection items: %w", err)
+	}
+	items = make([]ProposalItem, 0, len(rows))
+	for _, r := range rows {
+		items = append(items, ProposalItem{ID: r.ID, Title: r.Title, Year: int(r.Year)})
+	}
+	return items, true, nil
+}
+
+func managedOutputFromRow(r db.ManagedOutput) ManagedOutput {
+	o := ManagedOutput{
+		ID: r.ID, LibraryID: r.LibraryID, Kind: r.Kind, RatingKey: r.RatingKey, Title: r.Title,
+		LastProposalID: r.LastProposalID.String,
+		CreatedAt:      fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
+	}
+	if r.LastSyncedAt.Valid {
+		o.LastSyncedAt = fromMillis(r.LastSyncedAt.Int64)
+	}
+	return o
 }
 
 // setState is SetProposalState inside a transaction.

@@ -48,6 +48,57 @@ func (q *Queries) GetApplyResult(ctx context.Context, arg GetApplyResultParams) 
 	return i, err
 }
 
+const getManagedOutput = `-- name: GetManagedOutput :one
+SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at
+FROM managed_outputs m
+JOIN tenant_users t ON t.id = m.user_id
+WHERE m.id = ?1 AND m.user_id = ?2
+`
+
+type GetManagedOutputParams struct {
+	ID     string
+	UserID string
+}
+
+func (q *Queries) GetManagedOutput(ctx context.Context, arg GetManagedOutputParams) (ManagedOutput, error) {
+	row := q.db.QueryRowContext(ctx, getManagedOutput, arg.ID, arg.UserID)
+	var i ManagedOutput
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.LibraryID,
+		&i.Kind,
+		&i.RatingKey,
+		&i.Title,
+		&i.LastProposalID,
+		&i.LastSyncedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getMirroredCollectionID = `-- name: GetMirroredCollectionID :one
+SELECT c.id
+FROM plex_collections c
+JOIN tenant_users t ON t.id = c.user_id
+WHERE c.library_id = ?1 AND c.rating_key = ?2 AND c.user_id = ?3
+`
+
+type GetMirroredCollectionIDParams struct {
+	LibraryID string
+	RatingKey string
+	UserID    string
+}
+
+// The library's Plex collection with @rating_key, as the last sync saw it.
+func (q *Queries) GetMirroredCollectionID(ctx context.Context, arg GetMirroredCollectionIDParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, getMirroredCollectionID, arg.LibraryID, arg.RatingKey, arg.UserID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertApplyResult = `-- name: InsertApplyResult :execrows
 INSERT INTO proposal_apply_results (proposal_id, user_id, rating_key, created_at, updated_at)
 SELECT p.id, p.user_id, ?1, ?2, ?2
@@ -111,6 +162,100 @@ func (q *Queries) InsertManagedOutput(ctx context.Context, arg InsertManagedOutp
 	return result.RowsAffected()
 }
 
+const listLibraryManagedOutputs = `-- name: ListLibraryManagedOutputs :many
+SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at
+FROM managed_outputs m
+JOIN tenant_users t ON t.id = m.user_id
+WHERE m.library_id = ?1 AND m.user_id = ?2
+ORDER BY m.created_at DESC, m.id
+`
+
+type ListLibraryManagedOutputsParams struct {
+	LibraryID string
+	UserID    string
+}
+
+// A library's managed outputs, newest first.
+func (q *Queries) ListLibraryManagedOutputs(ctx context.Context, arg ListLibraryManagedOutputsParams) ([]ManagedOutput, error) {
+	rows, err := q.db.QueryContext(ctx, listLibraryManagedOutputs, arg.LibraryID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ManagedOutput
+	for rows.Next() {
+		var i ManagedOutput
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.LibraryID,
+			&i.Kind,
+			&i.RatingKey,
+			&i.Title,
+			&i.LastProposalID,
+			&i.LastSyncedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listManagedOutputItems = `-- name: ListManagedOutputItems :many
+SELECT i.id, i.title, i.year
+FROM managed_outputs m
+JOIN tenant_users t ON t.id = m.user_id
+JOIN proposal_items pi ON pi.proposal_id = m.last_proposal_id AND pi.user_id = m.user_id
+JOIN library_items i ON i.id = pi.item_id AND i.user_id = pi.user_id
+WHERE m.id = ?1 AND m.user_id = ?2 AND i.deleted_at IS NULL
+ORDER BY pi.position
+`
+
+type ListManagedOutputItemsParams struct {
+	ID     string
+	UserID string
+}
+
+type ListManagedOutputItemsRow struct {
+	ID    string
+	Title string
+	Year  int64
+}
+
+// The live items Mithrandir recorded for an output: those of its last
+// proposal, in order.
+func (q *Queries) ListManagedOutputItems(ctx context.Context, arg ListManagedOutputItemsParams) ([]ListManagedOutputItemsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listManagedOutputItems, arg.ID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListManagedOutputItemsRow
+	for rows.Next() {
+		var i ListManagedOutputItemsRow
+		if err := rows.Scan(&i.ID, &i.Title, &i.Year); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listManagedOutputs = `-- name: ListManagedOutputs :many
 SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at
 FROM managed_outputs m
@@ -140,6 +285,50 @@ func (q *Queries) ListManagedOutputs(ctx context.Context, userID string) ([]Mana
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMirroredCollectionItems = `-- name: ListMirroredCollectionItems :many
+SELECT i.id, i.title, i.year
+FROM plex_collection_items m
+JOIN tenant_users t ON t.id = m.user_id
+JOIN library_items i ON i.id = m.item_id AND i.user_id = m.user_id
+WHERE m.collection_id = ?1 AND m.user_id = ?2 AND i.deleted_at IS NULL
+ORDER BY m.position
+`
+
+type ListMirroredCollectionItemsParams struct {
+	CollectionID string
+	UserID       string
+}
+
+type ListMirroredCollectionItemsRow struct {
+	ID    string
+	Title string
+	Year  int64
+}
+
+// The live items the last sync saw in a Plex collection, in Plex's order.
+func (q *Queries) ListMirroredCollectionItems(ctx context.Context, arg ListMirroredCollectionItemsParams) ([]ListMirroredCollectionItemsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listMirroredCollectionItems, arg.CollectionID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMirroredCollectionItemsRow
+	for rows.Next() {
+		var i ListMirroredCollectionItemsRow
+		if err := rows.Scan(&i.ID, &i.Title, &i.Year); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

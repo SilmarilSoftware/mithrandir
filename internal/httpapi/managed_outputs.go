@@ -1,0 +1,236 @@
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/auth"
+	"github.com/SilmarilSoftware/mithrandir/internal/outputs"
+	"github.com/SilmarilSoftware/mithrandir/internal/proposals"
+	"github.com/SilmarilSoftware/mithrandir/internal/store"
+)
+
+// OutputSummary is a managed collection or playlist without its items. It
+// is exported only so that Huma documents the fields outputDetail adds.
+type OutputSummary struct {
+	ID           string       `json:"id"`
+	LibraryID    string       `json:"libraryId"`
+	Kind         string       `json:"kind" enum:"collection,playlist"`
+	Title        string       `json:"title"`
+	ItemCount    int          `json:"itemCount" doc:"How many films Mithrandir recorded for it that are still in the library"`
+	Posters      []posterItem `json:"posters" doc:"Its first four films, in order, for a poster stack"`
+	LastSyncedAt *time.Time   `json:"lastSyncedAt" doc:"When Mithrandir last wrote it to Plex, or null"`
+	CreatedAt    time.Time    `json:"createdAt"`
+	PlexURL      string       `json:"plexUrl" format:"uri" doc:"Where to open it in Plex Web"`
+}
+
+type outputDetail struct {
+	OutputSummary
+	ProposalID string        `json:"proposalId,omitempty" doc:"The proposal it was last written from"`
+	Items      []itemSummary `json:"items" doc:"The films Mithrandir recorded for it, in order"`
+	Drift      outputDrift   `json:"drift" doc:"How Plex compares with the recorded films, as of the library's last sync"`
+}
+
+type outputDrift struct {
+	Status string `json:"status" enum:"unknown,in_sync,drifted,missing" doc:"unknown until a sync reads it after Mithrandir's last write (always, for playlists, until their mirror exists); missing when the last sync did not find it in Plex"`
+	// CheckedAt is null when the library never finished a sync.
+	CheckedAt  *time.Time    `json:"checkedAt" doc:"When the library's last sync read Plex, or null"`
+	InPlexOnly []itemSummary `json:"inPlexOnly" doc:"Films Plex holds that Mithrandir did not record"`
+	NotInPlex  []itemSummary `json:"notInPlex" doc:"Recorded films Plex does not hold"`
+}
+
+type listOutputsOutput struct {
+	Body struct {
+		Outputs []OutputSummary `json:"outputs" doc:"Newest first"`
+	}
+}
+
+type outputIDInput struct {
+	ID string `path:"id" maxLength:"64"`
+}
+
+type outputOutput struct {
+	Body outputDetail
+}
+
+// registerOutputs adds reading managed outputs: a library's list and one
+// output's detail. Every route checks fresh access to the library's server;
+// collections exist only for a user Plex currently reports as the server
+// owner, and are 404 for anyone else, like a foreign output.
+func registerOutputs(api huma.API, d Deps) {
+	huma.Register(api, huma.Operation{
+		OperationID: "listLibraryOutputs",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/libraries/{id}/outputs",
+		Summary:     "The collections and playlists Mithrandir manages for the user in a library",
+		Description: "The server owner sees collections and their own playlists; a shared user sees their playlists.",
+		Tags:        []string{"outputs"},
+		Errors:      []int{http.StatusUnauthorized, http.StatusNotFound, http.StatusBadGateway},
+	}, func(ctx context.Context, in *libraryIDInput) (*listOutputsOutput, error) {
+		p, conn, err := libraryAccess(ctx, d, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		list, err := p.Tenant.LibraryManagedOutputs(ctx, in.ID)
+		if err != nil {
+			d.Logger.ErrorContext(ctx, "list managed outputs", "err", err)
+			return nil, huma.Error500InternalServerError("")
+		}
+		out := &listOutputsOutput{}
+		out.Body.Outputs = make([]OutputSummary, 0, len(list))
+		for _, o := range list {
+			if !outputVisible(o, conn) {
+				continue
+			}
+			items, err := p.Tenant.ManagedOutputItems(ctx, o.ID)
+			if err != nil {
+				d.Logger.ErrorContext(ctx, "list managed output items", "err", err)
+				return nil, huma.Error500InternalServerError("")
+			}
+			out.Body.Outputs = append(out.Body.Outputs, toOutputSummary(o, conn, items))
+		}
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "getOutput",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/outputs/{id}",
+		Summary:     "One managed collection or playlist, with its films and how Plex has drifted from them",
+		Tags:        []string{"outputs"},
+		Errors:      []int{http.StatusUnauthorized, http.StatusNotFound, http.StatusBadGateway},
+	}, func(ctx context.Context, in *outputIDInput) (*outputOutput, error) {
+		p, o, conn, err := outputAccess(ctx, d, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		detail, err := outputDetailOf(ctx, p.Tenant, o, conn)
+		if err != nil {
+			d.Logger.ErrorContext(ctx, "managed output detail", "err", err)
+			return nil, huma.Error500InternalServerError("")
+		}
+		return &outputOutput{Body: detail}, nil
+	})
+}
+
+// outputAccess returns one of the user's managed outputs and its server
+// connection if they may see it: their access to the library's server is
+// fresh, the library is not gone, and a collection needs Plex to report
+// them as the server owner. Anything else is 404.
+func outputAccess(ctx context.Context, d Deps, id string) (auth.Principal, store.ManagedOutput, store.PlexConnection, error) {
+	p, ok := auth.PrincipalFrom(ctx)
+	if !ok {
+		return p, store.ManagedOutput{}, store.PlexConnection{}, huma.Error401Unauthorized("sign in to continue")
+	}
+	o, err := p.Tenant.ManagedOutput(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return p, o, store.PlexConnection{}, huma.Error404NotFound("no such collection or playlist")
+	}
+	if err != nil {
+		d.Logger.ErrorContext(ctx, "get managed output", "err", err)
+		return p, o, store.PlexConnection{}, huma.Error500InternalServerError("")
+	}
+	_, conn, err := libraryAccess(ctx, d, o.LibraryID)
+	if err != nil {
+		return p, o, conn, err
+	}
+	if !outputVisible(o, conn) {
+		return p, o, conn, huma.Error404NotFound("no such collection or playlist")
+	}
+	return p, o, conn, nil
+}
+
+// outputVisible reports whether the user may see an output on this server:
+// collections are for the server owner only.
+func outputVisible(o store.ManagedOutput, conn store.PlexConnection) bool {
+	return o.Kind != string(proposals.TargetCollection) || conn.Role == store.PlexRoleOwner
+}
+
+func toOutputSummary(o store.ManagedOutput, conn store.PlexConnection, items []store.ProposalItem) OutputSummary {
+	s := OutputSummary{
+		ID: o.ID, LibraryID: o.LibraryID, Kind: o.Kind, Title: o.Title, ItemCount: len(items),
+		Posters: make([]posterItem, 0, min(len(items), 4)), CreatedAt: o.CreatedAt,
+		PlexURL: plexWebURL(conn.MachineIdentifier, o.RatingKey),
+	}
+	for _, it := range items[:min(len(items), 4)] {
+		s.Posters = append(s.Posters, posterItem{ID: it.ID, Title: it.Title})
+	}
+	if !o.LastSyncedAt.IsZero() {
+		s.LastSyncedAt = &o.LastSyncedAt
+	}
+	return s
+}
+
+// outputDetailOf gathers an output's recorded films and compares them with
+// the library's mirror of Plex. Playlists have no mirror yet, so their drift
+// is unknown.
+func outputDetailOf(ctx context.Context, tn *store.Tenant, o store.ManagedOutput, conn store.PlexConnection) (outputDetail, error) {
+	items, err := tn.ManagedOutputItems(ctx, o.ID)
+	if err != nil {
+		return outputDetail{}, err
+	}
+	lib, err := tn.Library(ctx, o.LibraryID)
+	if err != nil {
+		return outputDetail{}, err
+	}
+	var mirror outputs.Mirror
+	var mirrored []store.ProposalItem
+	if o.Kind == string(proposals.TargetCollection) {
+		mirrored, mirror.Found, err = tn.MirroredCollectionItems(ctx, o.LibraryID, o.RatingKey)
+		if err != nil {
+			return outputDetail{}, err
+		}
+		mirror.SyncedAt, mirror.ItemIDs = lib.SyncedAt, itemIDs(mirrored)
+	}
+	drift := outputs.ComputeDrift(itemIDs(items), o.LastSyncedAt, mirror)
+
+	d := outputDetail{
+		OutputSummary: toOutputSummary(o, conn, items),
+		ProposalID:    o.LastProposalID,
+		Items:         summaries(items),
+		Drift: outputDrift{
+			Status:     string(drift.Status),
+			InPlexOnly: pick(mirrored, drift.InPlexOnly),
+			NotInPlex:  pick(items, drift.RecordedOnly),
+		},
+	}
+	if !lib.SyncedAt.IsZero() {
+		d.Drift.CheckedAt = &lib.SyncedAt
+	}
+	return d, nil
+}
+
+func itemIDs(items []store.ProposalItem) []string {
+	ids := make([]string, 0, len(items))
+	for _, it := range items {
+		ids = append(ids, it.ID)
+	}
+	return ids
+}
+
+func summaries(items []store.ProposalItem) []itemSummary {
+	out := make([]itemSummary, 0, len(items))
+	for _, it := range items {
+		out = append(out, itemSummary{ID: it.ID, Title: it.Title, Year: it.Year})
+	}
+	return out
+}
+
+// pick returns the items with the given IDs, in the order of ids.
+func pick(items []store.ProposalItem, ids []string) []itemSummary {
+	byID := make(map[string]store.ProposalItem, len(items))
+	for _, it := range items {
+		byID[it.ID] = it
+	}
+	out := make([]itemSummary, 0, len(ids))
+	for _, id := range ids {
+		if it, ok := byID[id]; ok {
+			out = append(out, itemSummary{ID: it.ID, Title: it.Title, Year: it.Year})
+		}
+	}
+	return out
+}

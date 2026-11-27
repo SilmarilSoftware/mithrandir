@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import ItemList from '$lib/components/library/ItemList.svelte';
 	import LibraryStatus from '$lib/components/library/LibraryStatus.svelte';
 	import ErrorState from '$lib/components/shell/ErrorState.svelte';
@@ -18,7 +19,16 @@
 	);
 </script>
 
-<PageHeader title={data.title} {description} />
+<PageHeader title={data.title} {description}>
+	{#snippet actions()}
+		<a
+			href={resolve(`/libraries/${data.id}/outputs`)}
+			class="inline-flex h-9 items-center rounded-md border bg-surface px-3 text-sm font-medium hover:bg-raised"
+		>
+			Collections and playlists
+		</a>
+	{/snippet}
+</PageHeader>
 {#if data.failure}
 	<ErrorState message={data.failure} />
 {:else}
