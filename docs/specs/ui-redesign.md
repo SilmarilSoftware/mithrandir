@@ -46,10 +46,13 @@ plumbing. An audit of every page in demo mode (2026-11-26) found:
 
 ## Visual system
 
-Dark only in this milestone. A light theme ("Daylight" on the Palettes page)
-is backlog.
+Two themes: Twilight (dark) and Linen (light). Each person picks System,
+Light or Dark in the account menu; the choice is remembered per browser, and
+System (the default) follows the device's light or dark setting. Mike asked
+for the light theme and the switch on 2026-11-27 and picked Linen from four
+options.
 
-The palette is Twilight. Mike first picked Velvet (`bg` `#150E17`, `surface`
+The dark palette is Twilight. Mike first picked Velvet (`bg` `#150E17`, `surface`
 `#1F1622`, `accent` `#FF7D6B`) and on 2026-11-27, after using the built
 screens, found it too dark and switched to Twilight: the same plum and coral
 family, a few steps lighter.
@@ -66,6 +69,22 @@ family, a few steps lighter.
 | `accent-fg` | `#2A0A05` | Text on `accent` |
 | `success` | `#8FE3B9` | "All good" and done states |
 | `danger` | `#FF8C96` | Errors, destructive actions (passes 4.5:1 on `surface`) |
+
+Linen, the light palette, is a warm cream. Its coral is deeper and carries
+white text, so coral text and buttons stay readable on a light page.
+
+| Token | Linen value |
+| --- | --- |
+| `bg` | `#F4EEE6` |
+| `surface` | `#FFFCF7` |
+| `raised` | `#E9E0D4` |
+| `border` | `#D8CBBA` |
+| `fg` | `#2B2126` |
+| `muted-fg` | `#675A5C` |
+| `accent` | `#C0402C` |
+| `accent-fg` | `#FFFFFF` |
+| `success` | `#1A6E44` |
+| `danger` | `#B3283A` |
 
 - Type: Inter Tight (600 and 700) for headings, Inter (400 to 600) for body.
   Both are bundled with the app (for example through `@fontsource`), never
@@ -189,7 +208,6 @@ Every page works at 390px wide.
 ## Out of scope
 
 - Playlists, managed-output lifecycle (milestone 6).
-- A light theme.
 - From the Console direction: a ⌘K command palette, multi-select in the
   library to draft a collection, and editing a chat draft in a side panel.
   Filed as backlog for Mike to place later.

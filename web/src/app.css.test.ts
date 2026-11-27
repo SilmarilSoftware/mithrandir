@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import css from './app.css?raw';
 import html from './app.html?raw';
 
-// The Twilight palette from docs/specs/ui-redesign.md, Visual system.
+// The two palettes from docs/specs/ui-redesign.md, Visual system.
 const twilight: Record<string, string> = {
 	bg: '#3a3140',
 	surface: '#463c4d',
@@ -14,10 +14,22 @@ const twilight: Record<string, string> = {
 	'accent-fg': '#2a0a05',
 	success: '#8fe3b9'
 };
+const linen: Record<string, string> = {
+	bg: '#f4eee6',
+	surface: '#fffcf7',
+	raised: '#e9e0d4',
+	border: '#d8cbba',
+	fg: '#2b2126',
+	'muted-fg': '#675a5c',
+	accent: '#c0402c',
+	'accent-fg': '#ffffff',
+	success: '#1a6e44'
+};
 
-/** The custom properties declared in the first `:root { … }` block. */
-function rootTokens(source: string): Map<string, string> {
-	const block = source.match(/:root\s*\{([^}]*)\}/)?.[1] ?? '';
+/** The custom properties declared in the first block for selector. */
+function rootTokens(source: string, selector = ':root'): Map<string, string> {
+	const escaped = selector.replace(/[[\]]/g, '\\$&');
+	const block = source.match(new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
 	const tokens = new Map<string, string>();
 	for (const [, name, value] of block.matchAll(/--([\w-]+)\s*:\s*([^;]+);/g)) {
 		tokens.set(name, value.trim().toLowerCase());
@@ -49,41 +61,56 @@ function contrast(a: string, b: string): number {
 	return (hi + 0.05) / (lo + 0.05);
 }
 
+const pairs = [
+	['fg', 'bg'],
+	['fg', 'surface'],
+	['fg', 'raised'],
+	['muted-fg', 'bg'],
+	['muted-fg', 'surface'],
+	['muted-fg', 'raised'],
+	['accent-fg', 'accent'],
+	['primary-fg', 'primary'],
+	['primary-fg', 'danger'],
+	['danger', 'surface'],
+	['danger', 'danger-soft'],
+	['success', 'surface'],
+	['success', 'success-soft']
+];
+
 describe('design tokens', () => {
-	const tokens = rootTokens(css);
+	const dark = rootTokens(css);
+	// The light block sets only colors; everything else, and the older names
+	// that alias them, come from :root.
+	const lightTokens = new Map([...dark, ...rootTokens(css, ":root[data-theme='light']")]);
+	const themes = [
+		['Twilight', dark, twilight],
+		['Linen', lightTokens, linen]
+	] as const;
 
-	it.each(Object.entries(twilight))('--%s is the Twilight value', (name, hex) => {
-		expect(resolve(tokens, name)).toBe(hex);
+	describe.each(themes)('%s', (_, tokens, palette) => {
+		it.each(Object.entries(palette))('--%s is the palette value', (name, hex) => {
+			expect(resolve(tokens, name)).toBe(hex);
+		});
+
+		it.each(['muted', 'primary', 'primary-fg', 'success-soft', 'danger', 'danger-soft', 'ring'])(
+			'keeps the existing token --%s',
+			(name) => {
+				expect(() => resolve(tokens, name)).not.toThrow();
+			}
+		);
+
+		it.each(pairs)('--%s on --%s passes 4.5:1', (text, fill) => {
+			expect(contrast(resolve(tokens, text), resolve(tokens, fill))).toBeGreaterThanOrEqual(4.5);
+		});
 	});
 
-	it.each(['muted', 'primary', 'primary-fg', 'success-soft', 'danger', 'danger-soft', 'ring'])(
-		'keeps the existing token --%s',
-		(name) => {
-			expect(() => resolve(tokens, name)).not.toThrow();
-		}
-	);
-
-	it.each([
-		['fg', 'bg'],
-		['fg', 'surface'],
-		['fg', 'raised'],
-		['muted-fg', 'bg'],
-		['muted-fg', 'surface'],
-		['accent-fg', 'accent'],
-		['primary-fg', 'primary'],
-		['primary-fg', 'danger'],
-		['danger', 'surface'],
-		['danger', 'danger-soft'],
-		['success', 'surface'],
-		['success', 'success-soft']
-	])('--%s on --%s passes 4.5:1', (text, fill) => {
-		expect(contrast(resolve(tokens, text), resolve(tokens, fill))).toBeGreaterThanOrEqual(4.5);
-	});
-
-	it('is dark only', () => {
+	it('is dark by default and light under data-theme, set before the first paint', () => {
 		expect(css).not.toMatch(/prefers-color-scheme/);
-		expect(css).toMatch(/color-scheme:\s*dark;/);
-		expect(html).toMatch(/<meta name="color-scheme" content="dark" \/>/);
+		expect(css).toMatch(/:root\s*\{\s*color-scheme:\s*dark;/);
+		expect(css).toMatch(/:root\[data-theme='light'\]\s*\{\s*color-scheme:\s*light;/);
+		expect(html).toMatch(/<meta name="color-scheme" content="dark light" \/>/);
+		expect(html.indexOf('<script src="/theme.js"></script>')).toBeGreaterThan(-1);
+		expect(html.indexOf('/theme.js')).toBeLessThan(html.indexOf('%sveltekit.head%'));
 	});
 
 	it('bundles Inter and Inter Tight instead of loading them at runtime', () => {
@@ -93,7 +120,7 @@ describe('design tokens', () => {
 	});
 
 	it('rounds controls 10 to 12px and cards 16 to 20px', () => {
-		const px = (name: string) => parseFloat(tokens.get(name) ?? '') * 16;
+		const px = (name: string) => parseFloat(dark.get(name) ?? '') * 16;
 		expect(px('radius-control')).toBeGreaterThanOrEqual(10);
 		expect(px('radius-control')).toBeLessThanOrEqual(12);
 		expect(px('radius-card')).toBeGreaterThanOrEqual(16);
