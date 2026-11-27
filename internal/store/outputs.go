@@ -105,6 +105,9 @@ func (t *Tenant) FinishApply(ctx context.Context, proposalID string) error {
 		if n == 0 {
 			return ErrStateChanged
 		}
+		if err := q.InsertManagedOutputItemsFromProposal(ctx, db.InsertManagedOutputItemsFromProposalParams{ID: id, UserID: t.userID}); err != nil {
+			return fmt.Errorf("record managed output items: %w", err)
+		}
 		return setState(ctx, q, t, proposalID, "apply_pending", "applied")
 	})
 }
@@ -146,8 +149,7 @@ func (t *Tenant) ManagedOutput(ctx context.Context, id string) (ManagedOutput, e
 }
 
 // ManagedOutputItems returns the live items Mithrandir recorded for one of
-// the user's outputs, those of its last proposal, in order. A foreign
-// output has none.
+// the user's outputs, in order. A foreign output has none.
 func (t *Tenant) ManagedOutputItems(ctx context.Context, id string) ([]ProposalItem, error) {
 	rows, err := t.s.q.ListManagedOutputItems(ctx, db.ListManagedOutputItemsParams{ID: id, UserID: t.userID})
 	if err != nil {
@@ -158,6 +160,78 @@ func (t *Tenant) ManagedOutputItems(ctx context.Context, id string) ([]ProposalI
 		out = append(out, ProposalItem{ID: r.ID, Title: r.Title, Year: int(r.Year)})
 	}
 	return out, nil
+}
+
+// OutputItem is a library item of a managed output, with its Plex rating key.
+type OutputItem struct{ ID, RatingKey string }
+
+// SaveOutputEdit saves the items an edit of one of the user's outputs asks
+// for, in order, replacing any earlier edit, in one transaction. It returns
+// ErrUnknownItem if an item is not a live item of the output's library, and
+// ErrNotFound for a foreign output.
+func (t *Tenant) SaveOutputEdit(ctx context.Context, id string, itemIDs []string) error {
+	if _, err := t.ManagedOutput(ctx, id); err != nil {
+		return err
+	}
+	return t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		if err := q.DeleteManagedOutputEdit(ctx, db.DeleteManagedOutputEditParams{OutputID: id, UserID: t.userID}); err != nil {
+			return fmt.Errorf("clear output edit: %w", err)
+		}
+		for i, itemID := range itemIDs {
+			n, err := q.InsertManagedOutputEditItem(ctx, db.InsertManagedOutputEditItemParams{
+				Position: int64(i), OutputID: id, UserID: t.userID, ItemID: itemID,
+			})
+			if err != nil {
+				return fmt.Errorf("save output edit item: %w", err)
+			}
+			if n == 0 {
+				return ErrUnknownItem
+			}
+		}
+		return nil
+	})
+}
+
+// OutputEdit returns the live items recorded for one of the user's outputs
+// and those its saved edit asks for, each in order. Without a saved edit,
+// edit is empty.
+func (t *Tenant) OutputEdit(ctx context.Context, id string) (recorded, edit []OutputItem, err error) {
+	rows, err := t.s.q.ListManagedOutputItems(ctx, db.ListManagedOutputItemsParams{ID: id, UserID: t.userID})
+	if err != nil {
+		return nil, nil, fmt.Errorf("list managed output items: %w", err)
+	}
+	for _, r := range rows {
+		recorded = append(recorded, OutputItem{ID: r.ID, RatingKey: r.RatingKey})
+	}
+	edits, err := t.s.q.ListManagedOutputEditItems(ctx, db.ListManagedOutputEditItemsParams{OutputID: id, UserID: t.userID})
+	if err != nil {
+		return nil, nil, fmt.Errorf("list managed output edit: %w", err)
+	}
+	for _, r := range edits {
+		edit = append(edit, OutputItem{ID: r.ID, RatingKey: r.RatingKey})
+	}
+	return recorded, edit, nil
+}
+
+// FinishOutputEdit makes the saved edit of one of the user's outputs its
+// recorded items and stamps it as written now, in one transaction.
+func (t *Tenant) FinishOutputEdit(ctx context.Context, id string) error {
+	return t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		n, err := q.MarkManagedOutputWritten(ctx, db.MarkManagedOutputWrittenParams{Now: t.nullNow(), ID: id, UserID: t.userID})
+		if err := rowsOrNotFound("mark managed output written", n, err); err != nil {
+			return err
+		}
+		if err := q.DeleteManagedOutputItems(ctx, db.DeleteManagedOutputItemsParams{OutputID: id, UserID: t.userID}); err != nil {
+			return fmt.Errorf("clear managed output items: %w", err)
+		}
+		if err := q.MoveManagedOutputEdit(ctx, db.MoveManagedOutputEditParams{OutputID: id, UserID: t.userID}); err != nil {
+			return fmt.Errorf("record managed output items: %w", err)
+		}
+		if err := q.DeleteManagedOutputEdit(ctx, db.DeleteManagedOutputEditParams{OutputID: id, UserID: t.userID}); err != nil {
+			return fmt.Errorf("clear output edit: %w", err)
+		}
+		return nil
+	})
 }
 
 // MirroredCollectionItems returns the live items the last sync saw in the

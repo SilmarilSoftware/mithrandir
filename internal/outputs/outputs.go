@@ -158,14 +158,19 @@ func (s *Service) claimAndWrite(ctx context.Context, tn *store.Tenant, pr store.
 // connection to its server with freshly checked access, and a Plex client
 // for that server.
 func (s *Service) client(ctx context.Context, tn *store.Tenant, pr store.Proposal) (store.Library, store.PlexConnection, plex.PMS, error) {
+	run, err := tn.ProposalRun(ctx, pr.RunID)
+	if err != nil {
+		return store.Library{}, store.PlexConnection{}, nil, permanentIfNotFound("proposal run", err)
+	}
+	return s.libraryClient(ctx, tn, run.LibraryID)
+}
+
+// libraryClient is client for a library.
+func (s *Service) libraryClient(ctx context.Context, tn *store.Tenant, libraryID string) (store.Library, store.PlexConnection, plex.PMS, error) {
 	fail := func(err error) (store.Library, store.PlexConnection, plex.PMS, error) {
 		return store.Library{}, store.PlexConnection{}, nil, err
 	}
-	run, err := tn.ProposalRun(ctx, pr.RunID)
-	if err != nil {
-		return fail(permanentIfNotFound("proposal run", err))
-	}
-	lib, err := tn.Library(ctx, run.LibraryID)
+	lib, err := tn.Library(ctx, libraryID)
 	if err != nil {
 		return fail(permanentIfNotFound("library", err))
 	}

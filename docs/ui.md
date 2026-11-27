@@ -111,8 +111,11 @@ stack, kind, film count and when it was added; an empty state that points at
 Review) on `/libraries/{id}/outputs`, which the library page header links to as
 "Collections and playlists", and `OutputView` (the films as a `PosterGrid`, Open
 in Plex, and a "Compared with Plex" box with what Plex gained or lost) on
-`/libraries/{id}/outputs/{outputId}`. Labels and the drift wording are plain
-data and functions in `web/src/lib/outputs/drift.ts`.
+`/libraries/{id}/outputs/{outputId}`. `OutputFilms` is that page's films
+section: Edit films reuses Review's `ItemGrid` and `ItemSearch` on a local
+draft, and Save to Plex sends the whole list and follows the `output.update`
+job over the event stream. Labels and the drift wording are plain data and
+functions in `web/src/lib/outputs/drift.ts`.
 
 `AuthLayout` frames the signed-out pages (`/signin`, `/setup`, `/invite`): the
 name, one narrow column and a footer. The sign-in flow's own pieces live in
