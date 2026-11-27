@@ -38,7 +38,11 @@ func (s *Settings) Connect(ctx context.Context, p store.AIProvider) (Host, error
 	}
 	switch p.Type {
 	case TypeOpenAICompatible:
-		return NewOpenAICompatible(ctx, OpenAICompatibleConfig{Name: "provider-" + p.ID, BaseURL: p.BaseURL, APIKey: key})
+		preset, _ := PresetFor(p)
+		return NewOpenAICompatible(ctx, OpenAICompatibleConfig{
+			Name: "provider-" + p.ID, BaseURL: p.BaseURL, APIKey: key,
+			NullEncodingFormat: preset.NullEncodingFormat, HTTPClient: s.HTTPClient,
+		})
 	case TypeOllama:
 		return NewOllama(ctx, OllamaConfig{BaseURL: p.BaseURL, APIKey: key})
 	case TypeAnthropic:
@@ -75,6 +79,9 @@ type ModelInfo struct {
 // ListModels returns the models p's host serves, sorted by name. A host that
 // cannot list is ErrListUnsupported; a failed request wraps ErrHost.
 func (s *Settings) ListModels(ctx context.Context, p store.AIProvider) ([]ModelInfo, error) {
+	if preset, ok := PresetFor(p); ok && preset.ModelList == ModelListNone {
+		return nil, ErrListUnsupported
+	}
 	key, err := s.openKey(p)
 	if err != nil {
 		return nil, err

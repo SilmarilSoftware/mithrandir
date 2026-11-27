@@ -101,6 +101,11 @@ export const suggestedEmbedModel = 'embeddinggemma';
 // embedding models (the server refuses the pick too).
 export const canEmbed = (t: ProviderType) => t !== 'anthropic';
 
+// Whether a provider can be picked for a role. The server lists the roles it
+// serves (Voyage AI serves only Embed) and refuses any other pick.
+export const servesRole = (p: Provider, role: Role['role']) =>
+	(role !== 'embed' || canEmbed(p.type)) && (!p.roles || p.roles.includes(role));
+
 // "200k" for a context window; '' when unknown.
 export const contextLabel = (tokens: number) =>
 	tokens <= 0 ? '' : tokens >= 1000 ? `${Math.round(tokens / 1000)}k` : `${tokens}`;
