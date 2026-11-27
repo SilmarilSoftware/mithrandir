@@ -2,7 +2,8 @@
 
 Status: **Approved direction** by Mike on 2026-11-26. He picked the
 "Screening room" direction in the "Velvet" palette and asked to commit to it
-as milestone 5. Playlists and managed outputs move to milestone 6.
+as milestone 5. On 2026-11-27 he swapped Velvet for the lighter "Twilight"
+palette (see Visual system). Playlists and managed outputs move to milestone 6.
 
 Mockups: the Mithrandir style directions canvas
 (https://claude.ai/artifact/F7sZFJVMPGjwtuHPvmt9ip), page "A · Screening
@@ -45,21 +46,45 @@ plumbing. An audit of every page in demo mode (2026-11-26) found:
 
 ## Visual system
 
-Dark only in this milestone. A light theme ("Daylight" on the Palettes page)
-is backlog.
+Two themes: Twilight (dark) and Linen (light). Each person picks System,
+Light or Dark in the account menu; the choice is remembered per browser, and
+System (the default) follows the device's light or dark setting. Mike asked
+for the light theme and the switch on 2026-11-27 and picked Linen from four
+options.
 
-| Token | Velvet value | Use |
+The dark palette is Twilight. Mike first picked Velvet (`bg` `#150E17`, `surface`
+`#1F1622`, `accent` `#FF7D6B`) and on 2026-11-27, after using the built
+screens, found it too dark and switched to Twilight: the same plum and coral
+family, a few steps lighter.
+
+| Token | Twilight value | Use |
 | --- | --- | --- |
-| `bg` | `#150E17` | Page background |
-| `surface` | `#1F1622` | Cards, composer, menus |
-| `raised` | `#2C2030` | Current nav item, secondary buttons, user chat bubble |
-| `border` | `#37293C` | Every border |
-| `fg` | `#F3E9F0` | Body text |
-| `muted-fg` | `#AB9BA9` | Secondary text (meets 4.5:1 on `bg` and `surface`) |
-| `accent` | `#FF7D6B` | Primary action, badges, the logo mark |
+| `bg` | `#3A3140` | Page background |
+| `surface` | `#463C4D` | Cards, composer, menus |
+| `raised` | `#54495B` | Current nav item, secondary buttons, user chat bubble |
+| `border` | `#665A6B` | Every border |
+| `fg` | `#FBF6FA` | Body text |
+| `muted-fg` | `#D4C8D2` | Secondary text (meets 4.5:1 on `bg`, `surface` and `raised`) |
+| `accent` | `#FF9585` | Primary action, badges, the logo mark |
 | `accent-fg` | `#2A0A05` | Text on `accent` |
-| `success` | `#6FD3A0` | "All good" and done states |
-| `danger` | keep a red that passes 4.5:1 on `surface` | Errors, destructive actions |
+| `success` | `#8FE3B9` | "All good" and done states |
+| `danger` | `#FF8C96` | Errors, destructive actions (passes 4.5:1 on `surface`) |
+
+Linen, the light palette, is a warm cream. Its coral is deeper and carries
+white text, so coral text and buttons stay readable on a light page.
+
+| Token | Linen value |
+| --- | --- |
+| `bg` | `#F4EEE6` |
+| `surface` | `#FFFCF7` |
+| `raised` | `#E9E0D4` |
+| `border` | `#D8CBBA` |
+| `fg` | `#2B2126` |
+| `muted-fg` | `#675A5C` |
+| `accent` | `#C0402C` |
+| `accent-fg` | `#FFFFFF` |
+| `success` | `#1A6E44` |
+| `danger` | `#B3283A` |
 
 - Type: Inter Tight (600 and 700) for headings, Inter (400 to 600) for body.
   Both are bundled with the app (for example through `@fontsource`), never
@@ -183,7 +208,6 @@ Every page works at 390px wide.
 ## Out of scope
 
 - Playlists, managed-output lifecycle (milestone 6).
-- A light theme.
 - From the Console direction: a ⌘K command palette, multi-select in the
   library to draft a collection, and editing a chat draft in a side panel.
   Filed as backlog for Mike to place later.
