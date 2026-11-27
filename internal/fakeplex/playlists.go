@@ -18,6 +18,7 @@ type playlist struct {
 	owner     int64
 	title     string
 	items     []playlistItem
+	addedAt   int64
 }
 
 type playlistItem struct {
@@ -27,8 +28,8 @@ type playlistItem struct {
 
 // newPlaylist makes a playlist and remembers it. The caller holds f.mu or
 // is still building the Fake.
-func (f *Fake) newPlaylist(ratingKey string, owner int64, title string, keys []string) *playlist {
-	p := &playlist{ratingKey: ratingKey, owner: owner, title: title}
+func (f *Fake) newPlaylist(ratingKey string, owner int64, title string, keys []string, addedAt int64) *playlist {
+	p := &playlist{ratingKey: ratingKey, owner: owner, title: title, addedAt: addedAt}
 	f.addEntries(p, keys)
 	f.pls[ratingKey] = p
 	f.plOrder = append(f.plOrder, ratingKey)
@@ -45,7 +46,7 @@ func (f *Fake) addEntries(p *playlist, keys []string) {
 func playlistJSON(p *playlist) map[string]any {
 	return map[string]any{
 		"ratingKey": p.ratingKey, "key": "/playlists/" + p.ratingKey + "/items", "type": "playlist",
-		"title": p.title, "playlistType": "video", "smart": false, "leafCount": len(p.items),
+		"title": p.title, "playlistType": "video", "smart": false, "leafCount": len(p.items), "addedAt": p.addedAt,
 	}
 }
 
@@ -106,7 +107,7 @@ func (f *Fake) createPlaylist(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.mu.Lock()
-	p := f.newPlaylist(strconv.Itoa(f.nextKey), u.ID, title, keys)
+	p := f.newPlaylist(strconv.Itoa(f.nextKey), u.ID, title, keys, f.now().Unix())
 	f.nextKey++
 	out := playlistJSON(p)
 	f.mu.Unlock()

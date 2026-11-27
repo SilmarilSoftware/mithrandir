@@ -325,6 +325,21 @@ the manifest disagree. The tests read titles from the manifest.
 The service was claimed on 2026-11-27 and serves
 https://plex-test-production.up.railway.app.
 
+**Seed the library.** `cmd/plexseed` makes the server match the manifest:
+it creates missing sections, scans any section that lacks a manifest title,
+and waits (10 minutes by default) until each holds its titles. It changes
+nothing on a server that already matches and never deletes a section or an
+item. It also deletes collections and playlists named `mithrandir-test-*`
+that are more than a day old, which crashed write tests leave behind. It
+finds the server on plex.tv by the manifest's name, checks that the URL
+answers as that server, and logs whether plex.tv advertises the URL. Every
+token is redacted from its log.
+
+```sh
+PLEX_TEST_OWNER_TOKEN=<owner token> go run ./cmd/plexseed \
+  -server https://plex-test-production.up.railway.app
+```
+
 **If the volume is lost** (deleted, or the service recreated), the server
 starts unclaimed with a new identity. Signed in to plex.tv as the test owner,
 remove the old `mithrandir-test` from its devices at

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // The PMS collection write routes, as the official PMS API reference
@@ -17,6 +18,7 @@ type collection struct {
 	section   string
 	title     string
 	items     []string
+	addedAt   int64
 }
 
 // initCollections copies the fixture's collections and playlists into the
@@ -35,7 +37,7 @@ func (f *Fake) initCollections() {
 		}
 		for _, c := range s.Collections {
 			note(c.RatingKey)
-			f.cols[c.RatingKey] = &collection{ratingKey: c.RatingKey, section: s.Key, title: c.Title, items: slices.Clone(c.Items)}
+			f.cols[c.RatingKey] = &collection{ratingKey: c.RatingKey, section: s.Key, title: c.Title, items: slices.Clone(c.Items), addedAt: c.AddedAt}
 			f.colOrder = append(f.colOrder, c.RatingKey)
 		}
 	}
@@ -43,7 +45,7 @@ func (f *Fake) initCollections() {
 	for _, u := range append([]User{f.fx.User}, f.fx.Members...) {
 		for _, p := range u.Playlists {
 			note(p.RatingKey)
-			f.pls[p.RatingKey] = f.newPlaylist(p.RatingKey, u.ID, p.Title, p.Items)
+			f.newPlaylist(p.RatingKey, u.ID, p.Title, p.Items, p.AddedAt)
 		}
 	}
 	f.nextKey = highest + 1
@@ -54,8 +56,16 @@ func collectionJSON(c *collection) map[string]any {
 	return map[string]any{
 		"ratingKey": c.ratingKey, "key": "/library/collections/" + c.ratingKey + "/children",
 		"type": "collection", "subtype": "movie", "title": c.title, "childCount": len(c.items),
-		"librarySectionID": mustAtoi(c.section),
+		"librarySectionID": mustAtoi(c.section), "addedAt": c.addedAt,
 	}
+}
+
+// now is the Fake's clock.
+func (f *Fake) now() time.Time {
+	if f.opts.Now != nil {
+		return f.opts.Now()
+	}
+	return time.Now()
 }
 
 func writeCollection(w http.ResponseWriter, c map[string]any) {
@@ -102,7 +112,7 @@ func (f *Fake) createCollection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.mu.Lock()
-	c := &collection{ratingKey: strconv.Itoa(f.nextKey), section: section, title: title}
+	c := &collection{ratingKey: strconv.Itoa(f.nextKey), section: section, title: title, addedAt: f.now().Unix()}
 	f.nextKey++
 	for _, k := range items {
 		if !slices.Contains(c.items, k) {

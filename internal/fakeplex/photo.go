@@ -60,6 +60,8 @@ func (f *Fake) hasThumb(thumb string) bool {
 	if thumb == "" {
 		return false
 	}
+	f.secMu.RLock()
+	defer f.secMu.RUnlock()
 	for _, s := range f.fx.Sections {
 		for _, m := range s.Movies {
 			if m.Thumb == thumb {

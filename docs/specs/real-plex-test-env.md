@@ -7,8 +7,8 @@ the owner account only; the shared account and its checks come later (#273,
 see "Later: the shared account"). Built so far: the
 `MITHRANDIR_CONTRACT_PLEX_WRITES=disposable` switch for the write suites
 (#276), and the server's files (#274: `deploy/plex-test/`,
-`testdata/plex-seed/`, `.railway/railway.ts`, runbook in docs/factory.md). The
-service itself, the seeder and the workflow are not built yet.
+`testdata/plex-seed/`, `.railway/railway.ts`, runbook in docs/factory.md), and
+the seeder `cmd/plexseed` (#275). The workflow is not built yet.
 
 Today every automated Plex check runs against fakeplex. The real-Plex contract
 suite exists (`internal/plex/contract_test.go`) but only runs by hand against

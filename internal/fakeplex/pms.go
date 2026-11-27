@@ -66,6 +66,8 @@ func movieJSON(m Movie, withGUIDs bool) metadataJSON {
 }
 
 func (f *Fake) section(key string) (Section, bool) {
+	f.secMu.RLock()
+	defer f.secMu.RUnlock()
 	for _, s := range f.fx.Sections {
 		if s.Key == key {
 			return s, true
@@ -81,6 +83,8 @@ func (f *Fake) movie(ratingKey string) (Movie, bool) {
 
 // movieIn is movie with the key of the section that holds it.
 func (f *Fake) movieIn(ratingKey string) (Movie, string, bool) {
+	f.secMu.RLock()
+	defer f.secMu.RUnlock()
 	for _, s := range f.fx.Sections {
 		for _, m := range s.Movies {
 			if m.RatingKey == ratingKey {
@@ -106,6 +110,7 @@ func (f *Fake) movies(w http.ResponseWriter, r *http.Request) {
 	if _, ok := f.reader(w, r); !ok {
 		return
 	}
+	f.tickScan(r.PathValue("key"))
 	s, ok := f.section(r.PathValue("key"))
 	if !ok {
 		http.Error(w, "not found", http.StatusNotFound)
