@@ -168,6 +168,28 @@ func (q *Queries) DeleteChatConversation(ctx context.Context, arg DeleteChatConv
 	return result.RowsAffected()
 }
 
+const deleteChatMessagesAfter = `-- name: DeleteChatMessagesAfter :execrows
+DELETE FROM chat_messages
+WHERE chat_messages.conversation_id = ?1 AND chat_messages.user_id = ?2
+    AND chat_messages.position > ?3
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = chat_messages.user_id)
+`
+
+type DeleteChatMessagesAfterParams struct {
+	ConversationID string
+	UserID         string
+	Position       int64
+}
+
+// Deletes the conversation's messages after @position, with their drafts.
+func (q *Queries) DeleteChatMessagesAfter(ctx context.Context, arg DeleteChatMessagesAfterParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteChatMessagesAfter, arg.ConversationID, arg.UserID, arg.Position)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getChatConversation = `-- name: GetChatConversation :one
 SELECT c.id, c.user_id, c.library_id, c.title, c.created_at, c.updated_at, c.item_aliases
 FROM chat_conversations c

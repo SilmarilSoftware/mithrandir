@@ -275,6 +275,20 @@ func (t *Tenant) ChatMessages(ctx context.Context, conversationID string) ([]Cha
 	return out, nil
 }
 
+// DeleteChatMessagesAfter deletes the messages of one of the user's
+// conversations that come after position, with their drafts, and returns how
+// many it deleted. Proposals staged from those drafts stay. A foreign
+// conversation loses nothing.
+func (t *Tenant) DeleteChatMessagesAfter(ctx context.Context, conversationID string, position int64) (int64, error) {
+	n, err := t.s.q.DeleteChatMessagesAfter(ctx, db.DeleteChatMessagesAfterParams{
+		ConversationID: conversationID, UserID: t.userID, Position: position,
+	})
+	if err != nil {
+		return 0, fmt.Errorf("delete chat messages: %w", err)
+	}
+	return n, nil
+}
+
 // SaveChatDraft keeps a proposal draft produced by one of the conversation's
 // messages. draft must be a JSON object.
 func (t *Tenant) SaveChatDraft(ctx context.Context, conversationID, messageID string, draft json.RawMessage) (ChatDraft, error) {

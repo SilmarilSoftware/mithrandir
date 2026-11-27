@@ -76,6 +76,9 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 	if err != nil {
 		return jobs.Permanent(err)
 	}
+	if stored, err = dropCutOffRound(ctx, tn, conv.ID, stored); err != nil {
+		return jobs.Permanent(err)
+	}
 	var first, last string // the conversation's first user message and the one this turn answers
 	history := make([]ai.Message, 0, len(stored))
 	for _, m := range stored {
@@ -105,6 +108,25 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 		emit(events.Chat{Kind: events.ChatFinished})
 	}
 	return jobs.Permanent(runErr)
+}
+
+// dropCutOffRound deletes, with their drafts, the messages after the
+// conversation's last user message and returns the rest. A turn answers the
+// last user message, so messages after it were saved by an earlier attempt
+// at this turn that a restart cut off; the rerun replaces them rather than
+// showing the round twice.
+func dropCutOffRound(ctx context.Context, tn *store.Tenant, conversationID string, stored []store.ChatMessage) ([]store.ChatMessage, error) {
+	i := len(stored) - 1
+	for i >= 0 && stored[i].Role != string(ai.RoleUser) {
+		i--
+	}
+	if i < 0 || i == len(stored)-1 {
+		return stored, nil
+	}
+	if _, err := tn.DeleteChatMessagesAfter(ctx, conversationID, stored[i].Position); err != nil {
+		return nil, err
+	}
+	return stored[:i+1], nil
 }
 
 // runTurn sets up the agent loop and answers the conversation's last

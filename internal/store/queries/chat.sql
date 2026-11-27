@@ -65,6 +65,13 @@ JOIN tenant_users t ON t.id = m.user_id
 WHERE m.conversation_id = @conversation_id AND m.user_id = @user_id
 ORDER BY m.position;
 
+-- name: DeleteChatMessagesAfter :execrows
+-- Deletes the conversation's messages after @position, with their drafts.
+DELETE FROM chat_messages
+WHERE chat_messages.conversation_id = @conversation_id AND chat_messages.user_id = @user_id
+    AND chat_messages.position > @position
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = chat_messages.user_id);
+
 -- name: CreateChatProposal :execrows
 -- The message must be in the same conversation.
 INSERT INTO chat_proposals (id, user_id, conversation_id, message_id, draft, created_at, updated_at)
