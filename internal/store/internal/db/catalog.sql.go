@@ -1327,7 +1327,8 @@ const listPlexPlaylists = `-- name: ListPlexPlaylists :many
 SELECT p.id, p.user_id, p.library_id, p.rating_key, p.title, p.last_sync_id, p.created_at, p.updated_at
 FROM plex_playlists p
 JOIN tenant_users t ON t.id = p.user_id
-WHERE p.library_id = ?1 AND p.user_id = ?2
+JOIN libraries l ON l.id = p.library_id AND l.user_id = p.user_id
+WHERE p.library_id = ?1 AND p.user_id = ?2 AND l.gone_at IS NULL
 ORDER BY p.title, p.id
 `
 
@@ -1336,6 +1337,7 @@ type ListPlexPlaylistsParams struct {
 	UserID    string
 }
 
+// A gone library has none, as GetPlexPlaylist finds none under it.
 func (q *Queries) ListPlexPlaylists(ctx context.Context, arg ListPlexPlaylistsParams) ([]PlexPlaylist, error) {
 	rows, err := q.db.QueryContext(ctx, listPlexPlaylists, arg.LibraryID, arg.UserID)
 	if err != nil {

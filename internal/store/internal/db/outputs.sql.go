@@ -151,6 +151,48 @@ func (q *Queries) GetMirroredCollectionID(ctx context.Context, arg GetMirroredCo
 	return id, err
 }
 
+const insertAdoptedOutput = `-- name: InsertAdoptedOutput :execrows
+INSERT INTO managed_outputs (id, user_id, library_id, kind, rating_key, title, created_at, updated_at)
+SELECT ?1, l.user_id, l.id, ?2, ?3, ?4, ?5, ?5
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+WHERE l.id = ?6 AND l.user_id = ?7 AND l.gone_at IS NULL
+    AND NOT EXISTS (
+        SELECT 1 FROM managed_outputs m
+        WHERE m.user_id = l.user_id AND m.kind = 'playlist' AND ?2 = 'playlist' AND m.rating_key = ?3
+    )
+ON CONFLICT DO NOTHING
+`
+
+type InsertAdoptedOutputParams struct {
+	ID        string
+	Kind      string
+	RatingKey string
+	Title     string
+	Now       int64
+	LibraryID string
+	UserID    string
+}
+
+// A managed output for an existing Plex collection or playlist, in a live
+// library of the user. Nothing was written to Plex, so last_synced_at stays
+// null. A playlist is managed in one library at most.
+func (q *Queries) InsertAdoptedOutput(ctx context.Context, arg InsertAdoptedOutputParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, insertAdoptedOutput,
+		arg.ID,
+		arg.Kind,
+		arg.RatingKey,
+		arg.Title,
+		arg.Now,
+		arg.LibraryID,
+		arg.UserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const insertApplyResult = `-- name: InsertApplyResult :execrows
 INSERT INTO proposal_apply_results (proposal_id, user_id, rating_key, created_at, updated_at)
 SELECT p.id, p.user_id, ?1, ?2, ?2
@@ -244,6 +286,37 @@ func (q *Queries) InsertManagedOutputEditItem(ctx context.Context, arg InsertMan
 	return result.RowsAffected()
 }
 
+const insertManagedOutputItemByKey = `-- name: InsertManagedOutputItemByKey :execrows
+INSERT INTO managed_output_items (output_id, item_id, user_id, position)
+SELECT m.id, i.id, m.user_id, ?1
+FROM managed_outputs m
+JOIN tenant_users t ON t.id = m.user_id
+JOIN library_items i ON i.library_id = m.library_id AND i.user_id = m.user_id
+WHERE m.id = ?2 AND m.user_id = ?3 AND i.rating_key = ?4 AND i.deleted_at IS NULL
+ON CONFLICT DO NOTHING
+`
+
+type InsertManagedOutputItemByKeyParams struct {
+	Position  int64
+	OutputID  string
+	UserID    string
+	RatingKey string
+}
+
+// Records the live item of the output's library with @rating_key.
+func (q *Queries) InsertManagedOutputItemByKey(ctx context.Context, arg InsertManagedOutputItemByKeyParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, insertManagedOutputItemByKey,
+		arg.Position,
+		arg.OutputID,
+		arg.UserID,
+		arg.RatingKey,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const insertManagedOutputItemsFromProposal = `-- name: InsertManagedOutputItemsFromProposal :exec
 INSERT INTO managed_output_items (output_id, item_id, user_id, position)
 SELECT m.id, pi.item_id, m.user_id, pi.position
@@ -262,6 +335,106 @@ type InsertManagedOutputItemsFromProposalParams struct {
 func (q *Queries) InsertManagedOutputItemsFromProposal(ctx context.Context, arg InsertManagedOutputItemsFromProposalParams) error {
 	_, err := q.db.ExecContext(ctx, insertManagedOutputItemsFromProposal, arg.ID, arg.UserID)
 	return err
+}
+
+const listAdoptableCollections = `-- name: ListAdoptableCollections :many
+SELECT c.id, c.rating_key, c.title
+FROM plex_collections c
+JOIN tenant_users t ON t.id = c.user_id
+WHERE c.library_id = ?1 AND c.user_id = ?2
+    AND NOT EXISTS (
+        SELECT 1 FROM managed_outputs m
+        WHERE m.user_id = c.user_id AND m.library_id = c.library_id AND m.kind = 'collection' AND m.rating_key = c.rating_key
+    )
+ORDER BY c.title, c.id
+`
+
+type ListAdoptableCollectionsParams struct {
+	LibraryID string
+	UserID    string
+}
+
+type ListAdoptableCollectionsRow struct {
+	ID        string
+	RatingKey string
+	Title     string
+}
+
+// The library's Plex collections, as the last sync saw them, that
+// Mithrandir does not manage (or once managed).
+func (q *Queries) ListAdoptableCollections(ctx context.Context, arg ListAdoptableCollectionsParams) ([]ListAdoptableCollectionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAdoptableCollections, arg.LibraryID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAdoptableCollectionsRow
+	for rows.Next() {
+		var i ListAdoptableCollectionsRow
+		if err := rows.Scan(&i.ID, &i.RatingKey, &i.Title); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAdoptablePlaylists = `-- name: ListAdoptablePlaylists :many
+SELECT p.id, p.rating_key, p.title
+FROM plex_playlists p
+JOIN tenant_users t ON t.id = p.user_id
+WHERE p.library_id = ?1 AND p.user_id = ?2
+    AND NOT EXISTS (
+        SELECT 1 FROM plex_playlists o
+        WHERE o.user_id = p.user_id AND o.rating_key = p.rating_key AND o.library_id <> p.library_id
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM managed_outputs m
+        WHERE m.user_id = p.user_id AND m.kind = 'playlist' AND m.rating_key = p.rating_key
+    )
+ORDER BY p.title, p.id
+`
+
+type ListAdoptablePlaylistsParams struct {
+	LibraryID string
+	UserID    string
+}
+
+type ListAdoptablePlaylistsRow struct {
+	ID        string
+	RatingKey string
+	Title     string
+}
+
+// The user's own playlists the last sync saw under the library and under no
+// other, that Mithrandir does not manage (or once managed) in any library.
+func (q *Queries) ListAdoptablePlaylists(ctx context.Context, arg ListAdoptablePlaylistsParams) ([]ListAdoptablePlaylistsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAdoptablePlaylists, arg.LibraryID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAdoptablePlaylistsRow
+	for rows.Next() {
+		var i ListAdoptablePlaylistsRow
+		if err := rows.Scan(&i.ID, &i.RatingKey, &i.Title); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listLibraryManagedOutputs = `-- name: ListLibraryManagedOutputs :many
@@ -486,6 +659,52 @@ func (q *Queries) ListMirroredCollectionItems(ctx context.Context, arg ListMirro
 	var items []ListMirroredCollectionItemsRow
 	for rows.Next() {
 		var i ListMirroredCollectionItemsRow
+		if err := rows.Scan(&i.ID, &i.Title, &i.Year); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMirroredPlaylistItems = `-- name: ListMirroredPlaylistItems :many
+SELECT i.id, i.title, i.year
+FROM plex_playlist_items e
+JOIN tenant_users t ON t.id = e.user_id
+JOIN library_items i ON i.id = e.item_id AND i.user_id = e.user_id
+WHERE e.playlist_id = ?1 AND e.user_id = ?2 AND i.deleted_at IS NULL
+GROUP BY i.id
+ORDER BY min(e.position)
+`
+
+type ListMirroredPlaylistItemsParams struct {
+	PlaylistID string
+	UserID     string
+}
+
+type ListMirroredPlaylistItemsRow struct {
+	ID    string
+	Title string
+	Year  int64
+}
+
+// The live items the last sync saw in one of the user's playlists, in
+// Plex's order, once each.
+func (q *Queries) ListMirroredPlaylistItems(ctx context.Context, arg ListMirroredPlaylistItemsParams) ([]ListMirroredPlaylistItemsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listMirroredPlaylistItems, arg.PlaylistID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMirroredPlaylistItemsRow
+	for rows.Next() {
+		var i ListMirroredPlaylistItemsRow
 		if err := rows.Scan(&i.ID, &i.Title, &i.Year); err != nil {
 			return nil, err
 		}

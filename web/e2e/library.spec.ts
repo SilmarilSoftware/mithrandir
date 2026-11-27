@@ -166,6 +166,14 @@ test('categorization stages proposals; the owner edits one and adds it to Plex',
 	await expect(
 		outputs.getByRole('link', { name: 'Keaton at His Best' })
 	).toHaveAccessibleDescription(/^Collection · 2 films · added /);
+
+	// A playlist the owner made in Plex can be adopted without changing Plex.
+	const madeInPlex = page.getByRole('list', { name: 'Made in Plex' });
+	await madeInPlex.getByRole('button', { name: 'Adopt Silent Horror' }).click();
+	await expect(outputs.getByRole('link', { name: 'Silent Horror' })).toHaveAccessibleDescription(
+		'Playlist · 2 films'
+	);
+	await expect(madeInPlex).toHaveCount(0);
 	await outputs.getByRole('link', { name: 'Keaton at His Best' }).click();
 	await expect(page.getByRole('heading', { name: 'Keaton at His Best' })).toBeVisible();
 	await expect(page.getByRole('list', { name: 'Titles' }).getByRole('listitem')).toHaveCount(2);

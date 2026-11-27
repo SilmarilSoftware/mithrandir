@@ -4,7 +4,17 @@
     "uuid": "fake-user-0001",
     "username": "demo-owner",
     "title": "Demo Owner",
-    "authToken": "fake-account-token"
+    "authToken": "fake-account-token",
+    "playlists": [
+      {
+        "ratingKey": "9101",
+        "title": "Silent Horror",
+        "items": [
+          "100",
+          "110"
+        ]
+      }
+    ]
   },
   "server": {
     "name": "Demo Plex Server",

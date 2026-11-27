@@ -103,7 +103,7 @@ func (t *Tenant) clearPlaylist(ctx context.Context, q *db.Queries, playlistID st
 }
 
 // PlexPlaylists lists the user's own playlists under a library by title,
-// with their entries. A foreign library has none.
+// with their entries. A foreign or gone library has none.
 func (t *Tenant) PlexPlaylists(ctx context.Context, libraryID string) ([]PlexPlaylist, error) {
 	rows, err := t.s.q.ListPlexPlaylists(ctx, db.ListPlexPlaylistsParams{LibraryID: libraryID, UserID: t.userID})
 	if err != nil {
