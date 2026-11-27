@@ -142,7 +142,7 @@ GitHub auto-merge (squash) when both of these hold:
   | `web/` | `lint` (web half), `generated`, `image`, `e2e` |
   | `internal/store/migrations/` | the Go jobs and `migrations` |
   | `ci.yml`, `.github/actions/`, `Makefile`, `go.mod`, `go.sum`, `Dockerfile`, `.dockerignore`, or any file the script does not know | everything |
-  | `docs/`, Markdown, `.claude/`, other workflows, `.goreleaser.yaml`, `.railway/` | nothing but `ai-review` |
+  | `docs/`, Markdown, `.claude/`, other workflows, `.goreleaser.yaml`, `.railway/`, `deploy/` | nothing but `ai-review` |
 
   GitHub counts a job skipped this way as a passing required check. If the
   `changes` job fails, every job runs. Pushes to `main` always run
@@ -262,8 +262,9 @@ volume, and its database is thrown away on every deploy. Run one replica only.
 `.railway/railway.ts` has not been through `railway config plan` yet; run it
 once from a machine with the Railway CLI linked to the project.
 
-The Railway project `mithrandir` has one service, `mithrandir`, linked to this
-repository:
+The Railway project `mithrandir` has the demo service, `mithrandir`, linked to
+this repository, and the real-Plex test server, `plex-test` (see "Plex test
+server" below):
 
 - The `production` environment deploys `main` on every push. This is the
   `main` demo, at https://mithrandir-production-3a8b5f63.up.railway.app.
@@ -276,3 +277,52 @@ To change the service, edit `.railway/railway.ts`, then run
 `railway config plan` and `railway config apply` from a machine linked to the
 project. Mike approves creating the project and changing its settings. Agents
 only edit the file.
+
+### Plex test server
+
+`plex-test` is a real Plex Media Server for the real-Plex checks
+(docs/specs/real-plex-test-env.md). Railway builds
+`deploy/plex-test/Dockerfile`: a pinned `plexinc/pms-docker` with the seed
+library from `testdata/plex-seed/` baked in at `/media`. Its 1 GB volume at
+`/config` holds Plex's database, its identity and its claim, so the volume is
+the only state that matters. `.railway/railway.ts` declares the service, the
+volume, `ADVERTISE_IP` and one replica. Three settings live on the service
+instead, because the file does not declare them:
+
+- watch paths `deploy/plex-test/**` only, so Focused PR Environments (turned
+  on for the project) deploy it only on a pull request that changes it;
+- a generated `*.up.railway.app` domain targeting port 32400;
+- `PLEX_CLAIM`, only for the first start.
+
+**Seed media.** `scripts/plex-seed-media.sh` reads
+`testdata/plex-seed/manifest.json` and writes one two-second black clip per
+film and episode, named after a public-domain title so Plex matches it. Edit
+the manifest, run the script, and commit both; `--check` fails if the clips and
+the manifest disagree. The tests read titles from the manifest.
+
+**Claim the server (Mike, once, about four minutes).**
+
+1. Sign in to plex.tv as the test owner account (#272), not your own, and open
+   `https://plex.tv/claim`. The token lasts four minutes.
+2. Set it as `PLEX_CLAIM` on the `plex-test` service in the Railway dashboard
+   (or paste it to Claude to set) and let the service redeploy.
+3. Once the deploy is healthy, Claude checks that plex.tv lists the server for
+   the owner, removes `PLEX_CLAIM`, and sets the friendly name:
+   `curl -X PUT -H "X-Plex-Token: <owner token>" "https://<domain>/:/prefs?FriendlyName=Mithrandir%20test"`.
+
+**If the volume is lost** (deleted, or the service recreated), the server
+starts unclaimed with a new identity. Signed in to plex.tv as the test owner,
+remove the old `Mithrandir test` from its devices at
+`https://app.plex.tv/desktop/#!/settings/devices/all`, then claim again as
+above. The seeder recreates the library sections on its next run. Nothing
+else is lost: the shares and tokens live on plex.tv.
+
+**If a deploy fails:**
+
+- Railway refuses the base image's `VOLUME /config /transcode`: flatten the
+  image in the Dockerfile (`FROM scratch`, `COPY --from=<pinned image> / /`,
+  then repeat its `ENV` lines and `ENTRYPOINT ["/init"]`), which drops the
+  `VOLUME` lines.
+- Plex cannot write `/config`: set `RAILWAY_RUN_UID=0` on the service.
+- Health check times out on the first start: Plex creates its database then;
+  redeploy once before digging further.

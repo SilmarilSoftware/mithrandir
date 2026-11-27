@@ -43,7 +43,8 @@ else
       docs/* | *.md | .claude/* | .github/ISSUE_TEMPLATE/* | .github/CODEOWNERS | \
         .github/dependabot.yml | .github/workflows/ai-review.yml | \
         .github/workflows/nightly.yml | .github/workflows/release.yml | \
-        .goreleaser.yaml | .railway/* | scripts/dev.sh | scripts/setup-env.sh)
+        .goreleaser.yaml | .railway/* | deploy/* | scripts/dev.sh | scripts/setup-env.sh | \
+        scripts/plex-seed-media.sh)
         ;;
       *)
         all ;;

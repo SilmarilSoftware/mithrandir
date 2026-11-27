@@ -1,0 +1,42 @@
+{
+  "server": "Mithrandir test",
+  "sections": [
+    {
+      "name": "Films",
+      "type": "movie",
+      "path": "/media/Films",
+      "shared": true,
+      "items": [
+        { "title": "Our Hospitality", "year": 1923, "director": "Buster Keaton", "file": "Our Hospitality (1923)/Our Hospitality (1923).mp4" },
+        { "title": "Sherlock Jr.", "year": 1924, "director": "Buster Keaton", "file": "Sherlock Jr. (1924)/Sherlock Jr. (1924).mp4" },
+        { "title": "The Navigator", "year": 1924, "director": "Buster Keaton", "file": "The Navigator (1924)/The Navigator (1924).mp4" },
+        { "title": "The General", "year": 1926, "director": "Buster Keaton", "file": "The General (1926)/The General (1926).mp4" },
+        { "title": "Steamboat Bill, Jr.", "year": 1928, "director": "Buster Keaton", "file": "Steamboat Bill, Jr. (1928)/Steamboat Bill, Jr. (1928).mp4" },
+        { "title": "The Kid", "year": 1921, "director": "Charlie Chaplin", "file": "The Kid (1921)/The Kid (1921).mp4" },
+        { "title": "The Pilgrim", "year": 1923, "director": "Charlie Chaplin", "file": "The Pilgrim (1923)/The Pilgrim (1923).mp4" },
+        { "title": "The Gold Rush", "year": 1925, "director": "Charlie Chaplin", "file": "The Gold Rush (1925)/The Gold Rush (1925).mp4" },
+        { "title": "The Circus", "year": 1928, "director": "Charlie Chaplin", "file": "The Circus (1928)/The Circus (1928).mp4" },
+        { "title": "Nosferatu", "year": 1922, "director": "F. W. Murnau", "file": "Nosferatu (1922)/Nosferatu (1922).mp4" },
+        { "title": "The Cabinet of Dr. Caligari", "year": 1920, "director": "Robert Wiene", "file": "The Cabinet of Dr. Caligari (1920)/The Cabinet of Dr. Caligari (1920).mp4" },
+        { "title": "Metropolis", "year": 1927, "director": "Fritz Lang", "file": "Metropolis (1927)/Metropolis (1927).mp4" }
+      ]
+    },
+    {
+      "name": "Shows",
+      "type": "show",
+      "path": "/media/Shows",
+      "shared": false,
+      "items": [
+        {
+          "title": "One Step Beyond",
+          "year": 1959,
+          "episodes": [
+            { "season": 1, "episode": 1, "file": "One Step Beyond (1959)/Season 01/One Step Beyond (1959) - s01e01.mp4" },
+            { "season": 1, "episode": 2, "file": "One Step Beyond (1959)/Season 01/One Step Beyond (1959) - s01e02.mp4" },
+            { "season": 1, "episode": 3, "file": "One Step Beyond (1959)/Season 01/One Step Beyond (1959) - s01e03.mp4" }
+          ]
+        }
+      ]
+    }
+  ]
+}
