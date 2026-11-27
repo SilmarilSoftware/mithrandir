@@ -1,7 +1,8 @@
 # Real-Plex test environment on Railway
 
-Status: **Draft** for Mike's review (issue #257). Nothing here is built yet.
-Each decision below has a recommended answer; the follow-up issues assume it.
+Status: **Reviewed** by Mike on 2026-11-27 (PR #267). He accepted every
+decision, changed decision 1 to keep the server in the existing Railway
+project, and asked for a lower cost estimate. Nothing here is built yet.
 
 Today every automated Plex check runs against fakeplex. The real-Plex contract
 suite exists (`internal/plex/contract_test.go`) but only runs by hand against
@@ -17,22 +18,25 @@ the one-time setup.
 
 ## Decisions
 
-1. **A separate Railway project, `mithrandir-plex-test`.** Railway's PR
-   environments copy every service in the base environment, so a Plex service
-   inside the existing `mithrandir` project would be cloned, unclaimed, into
-   every PR deploy. *Recommended.* The alternative, a service in the existing
-   project with PR deploys excluding it, depends on settings that are easy to
-   lose when `.railway/railway.ts` is reapplied.
+1. **A `plex-test` service in the existing `mithrandir` Railway project.**
+   *Mike's choice*: Railway is only for testing, and nothing customer-facing
+   is planned there. Railway's PR environments copy the base environment's
+   services, so a PR deploy must not get its own unclaimed Plex. Railway's
+   Focused PR Environments deploy only the services whose files a PR changes:
+   turn it on, and give the Plex service watch paths of `deploy/plex-test/**`
+   only. A PR that does change those files gets a throwaway, unclaimed Plex
+   for its life, which costs little and is never tested against. The first
+   follow-up checks this behaves as documented.
 2. **Throwaway plex.tv accounts, never Mike's own.** An owner account that
    owns only the test server, and a shared account that has only the share
    from it. A leaked token can then reach a server full of blank clips and
-   nothing else. *Recommended, and required by the design below.*
+   nothing else. *Accepted*; Mike creates both accounts (#272).
 3. **Mithrandir runs inside the GitHub job for the browser journey, not as a
    Railway PR deploy.** PR deploys run `--demo` with no volume, no deployment
    key and no setup link anyone can read. Starting the built binary in the job
    (as `make e2e` does today) gives the test the setup link from the log, a
    private database, and no public Mithrandir signed in to real Plex.
-   *Recommended.* The alternative, a non-demo PR deploy pointed at the test
+   *Accepted, to start with and revisit.* The alternative, a non-demo PR deploy pointed at the test
    server, means reading the setup link from Railway's logs and leaving a real
    sign-in reachable on the internet while the PR is open.
 4. **The real-Plex workflow also runs on pull requests that touch the Plex
@@ -40,18 +44,17 @@ the one-time setup.
    workflow's secrets, so code in such a PR could read the test tokens. With
    decision 2 that is acceptable; fork PRs never get secrets. An outside
    server going down must never block a merge, so the check reports but does
-   not gate. *Recommended.* The stricter alternative runs only nightly and on
-   demand, and finds Plex drift a day later.
+   not gate. *Accepted.* Nightly runs catch Plex changing its API; runs on
+   Plex client changes catch us breaking our own client.
 5. **Always on.** Plex keeps its presence on plex.tv only while it runs, and
-   the suite reads the server through plex.tv's resource list. *Recommended*,
-   at an estimated $3 to $6 a month (see Cost). Railway's serverless sleep
-   would cost less but adds a cold start and may drop the server from plex.tv
-   until it wakes; try it later if the cost matters.
+   the suite reads the server through plex.tv's resource list. *Accepted*,
+   at an estimated $1 to $3 a month (see Cost), measured once it runs.
+   Railway's serverless sleep is not worth its cold starts at that price.
 6. **The nightly Plex contract job moves to this server.** The existing
    `nightly.yml` job then needs no homelab runner and no token for Mike's real
    server. A second run against Mike's real library can come back later if
    real-library drift (odd metadata, large libraries) proves worth catching.
-   *Recommended.*
+   *Accepted.*
 
 ## The server
 
@@ -62,7 +65,8 @@ the one-time setup.
   change or a Plex change we chose to take, never a surprise update.
 - A small `deploy/plex-test/Dockerfile` builds `FROM` that tag and copies the
   seed media to `/media` (read-only, in the image). Railway builds it from the
-  repository, with `deploy/plex-test/railway.ts` for the service settings. It
+  repository; the service is added to `.railway/railway.ts` next to the demo
+  service, with its own Dockerfile path and watch paths. The Dockerfile
   sits outside the protected root `Dockerfile`, but the first PR still asks
   for Mike's review.
 - One Railway volume of 1 GB at `/config`, which holds Plex's database,
@@ -238,31 +242,33 @@ every build.
 
 ## Cost
 
-Estimates at Railway's per-minute rates when this was written (about $10 per
-GB of memory a month, $20 per vCPU a month, $0.15 per GB of volume a month);
-check Railway's pricing page before approving.
+Railway bills by the minute for memory, CPU, volume and egress (about $10
+per GB of memory a month, $20 per vCPU a month and $0.15 per GB of volume a
+month when this was written). An idle Plex with a dozen tiny clips uses very
+little, so memory is nearly the whole bill. The first follow-up measures the
+real numbers from Railway's metrics after a week and updates this table.
 
 | Item | Estimate |
 | --- | --- |
-| Plex idle, about 250 MB of memory | about $2.50 a month |
-| CPU, mostly idle with short scans | about $0.50 to $2 a month |
+| Plex idle, about 100 to 200 MB of memory | about $1 to $2 a month |
+| CPU, idle apart from a scan per run | under $0.50 a month |
 | 1 GB volume | under $0.25 a month |
 | Egress (API answers only, no streaming) | negligible |
-| **Railway total** | **about $3 to $6 a month** |
+| **Railway total** | **about $1 to $3 a month**, likely inside the Hobby plan's included $5 of usage alongside the demo service |
 | GitHub-hosted minutes: about 5 minutes per contract run, 10 per journey | about 600 minutes a month at one PR run a day plus nightly |
 
-A separate Railway usage limit on the `mithrandir-plex-test` project (Railway
-cost control) caps a runaway service.
+The project's Railway usage limit (Railway cost control) caps a runaway
+service.
 
 ## What Mike does by hand
 
 Once, in this order:
 
 1. Create the two plex.tv accounts (owner and shared), each with its own
-   email address, password and two-factor sign-in.
-2. Approve the Railway spend. Claude then creates the `mithrandir-plex-test`
-   project, the service, the volume and the domain with the Railway
-   connector, from the first follow-up's files.
+   email address, password and two-factor sign-in (#272).
+2. Merge the first follow-up. Claude then creates the `plex-test` service,
+   its volume and its domain in the `mithrandir` project with the Railway
+   connector, and turns on Focused PR Environments.
 3. Claim the server: get the claim token at `https://plex.tv/claim` as the
    owner and set `PLEX_CLAIM` on the service (or paste it to Claude to set),
    within four minutes. Claude removes it after the first start.
@@ -278,23 +284,25 @@ server if the volume is lost.
 
 ## What is automated
 
-Creating the Railway project and service once Mike approves; seeding and
+Creating the Railway service once the first follow-up merges; seeding and
 re-seeding the library; cleaning up after write tests; health checks; the
 contract, write and permission suites on every run; the browser journey
 nightly; the failure issue; and, later, Plex image bumps.
 
 ## Follow-up issues (proposed, not filed)
 
-Each is sized for one pull request. None is filed until Mike approves this
-design.
+Each is sized for one pull request. They are filed when this document
+merges; #272 (Mike's accounts) is already filed.
 
-1. **Railway Plex test service.** `deploy/plex-test/` (Dockerfile,
-   `railway.ts`), the seed media script and clips, the manifest, and a runbook
+1. **Railway Plex test service.** `deploy/plex-test/Dockerfile`, the
+   `plex-test` service in `.railway/railway.ts` with its watch paths, the seed
+   media script and clips, the manifest, and a runbook
    in `docs/factory.md` with Mike's hand steps. Includes the checks this
    design assumes: the claim survives a redeploy, plex.tv advertises the
    Railway domain, Plex matches the placeholder clips, free accounts suffice,
-   and Railway accepts the base image's `VOLUME`. Needs Mike for the
-   accounts, the claim and the spend. *size/m*
+   Railway accepts the base image's `VOLUME`, Focused PR Environments skip
+   the service, and the real monthly cost. Needs Mike for the claim; blocked
+   by #272. *size/m*
 2. **Seeder.** `cmd/plexseed`: make the server match the manifest, idempotent,
    with stale-test cleanup; tested against fakeplex. Blocked by 1. *size/s*
 3. **Contract writes on a disposable server.** The
@@ -313,9 +321,7 @@ design.
    journey in the table above as a Playwright project that only runs in this
    workflow. Blocked by 5, #250 and #256. *size/m*
 
-## Open questions for Mike
+## Open question for Mike
 
-- Do decisions 1 to 6 stand as recommended?
-- Is about $3 to $6 a month on Railway, plus GitHub-hosted minutes, fine?
 - Should a run against your real library stay as an occasional, by-hand
   check after the nightly job moves to this server?
