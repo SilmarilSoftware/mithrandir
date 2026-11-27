@@ -76,8 +76,7 @@ func TestStageChatDraft(t *testing.T) {
 		t.Errorf("conversation drafts = %v, want the draft linked to %s", drafts, proposalID)
 	}
 
-	// A playlist draft stages as a playlist proposal, which cannot be
-	// applied yet.
+	// A playlist draft stages as a playlist proposal, which can be applied.
 	playlistDraft, _ := r.saveDraft(t, map[string]any{"title": "Late night", "type": "genre", "items": r.items[:2], "target": "playlist"})
 	status, pl := e.review(t, r.s, "POST", stagePath(playlistDraft), nil)
 	plID, _ := pl["id"].(string)
@@ -87,8 +86,8 @@ func TestStageChatDraft(t *testing.T) {
 	if status, body := e.review(t, r.s, "POST", "/api/v1/proposals/"+plID+"/state", map[string]any{"state": "approved"}); status != http.StatusOK {
 		t.Fatalf("approve playlist = %d %v", status, body)
 	}
-	if status, body := e.review(t, r.s, "POST", "/api/v1/proposals/"+plID+"/apply", nil); status != http.StatusUnprocessableEntity {
-		t.Errorf("apply playlist = %d %v, want 422", status, body)
+	if status, body := e.review(t, r.s, "POST", "/api/v1/proposals/"+plID+"/apply", nil); status != http.StatusAccepted || body["started"] != true {
+		t.Errorf("apply playlist = %d %v, want 202 started", status, body)
 	}
 
 	// An item outside the library is 422 and stages nothing.

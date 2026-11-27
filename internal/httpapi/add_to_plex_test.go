@@ -103,20 +103,11 @@ func TestAddToPlexRefusals(t *testing.T) {
 	e := newAuthEnv(t, testOrigin)
 	r := e.newReviewer(t, "plex-a", fakeAccountToken)
 
-	// A playlist cannot be applied yet; it stays staged.
-	status, body := e.review(t, r.s, "POST", "/api/v1/proposals/"+r.playlist+"/add-to-plex", nil)
-	if status != http.StatusUnprocessableEntity || refusedStep(body) != "apply" {
-		t.Errorf("add a playlist = %d %v, want 422 at the apply step", status, body)
-	}
-	if got := r.state(t, r.playlist); got != "staged" {
-		t.Errorf("playlist state = %s, want still staged", got)
-	}
-
 	// A rejected proposal is not approved by this action.
 	if err := r.tn.SetProposalState(ctx, r.collection, "staged", "rejected"); err != nil {
 		t.Fatal(err)
 	}
-	status, body = e.review(t, r.s, "POST", "/api/v1/proposals/"+r.collection+"/add-to-plex", nil)
+	status, body := e.review(t, r.s, "POST", "/api/v1/proposals/"+r.collection+"/add-to-plex", nil)
 	if status != http.StatusConflict || refusedStep(body) != "approve" {
 		t.Errorf("add a rejected proposal = %d %v, want 409 at the approve step", status, body)
 	}

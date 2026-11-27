@@ -7652,7 +7652,7 @@
             "description": "Bad Gateway"
           }
         },
-        "summary": "Add a collection proposal to Plex in one step: approve it if it is staged, then queue its apply",
+        "summary": "Add a proposal to Plex in one step: approve it if it is staged, then queue its apply",
         "tags": [
           "proposals"
         ]
@@ -7744,7 +7744,7 @@
             "description": "Bad Gateway"
           }
         },
-        "summary": "Apply an approved collection proposal: queue the job that creates the collection in Plex",
+        "summary": "Apply an approved proposal: queue the job that creates the collection, or the user's own playlist, in Plex",
         "tags": [
           "proposals"
         ]

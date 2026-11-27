@@ -16,6 +16,36 @@
       }
     },
     {
+      "expect": { "model": "demo-chat", "lastUserContains": "playlist for movie night" },
+      "reply": {
+        "toolCalls": [{ "name": "filter_library", "arguments": { "genre": "Comedy", "yearTo": 1929 } }]
+      }
+    },
+    {
+      "expect": { "model": "demo-chat", "lastUserContains": "playlist for movie night" },
+      "reply": {
+        "toolCalls": [
+          {
+            "name": "draft_proposal",
+            "arguments": {
+              "title": "Movie Night",
+              "type": "genre",
+              "items": [1, 2, 3],
+              "explanation": "Three silent comedies for one evening."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "expect": { "model": "demo-chat", "lastUserContains": "Message: Make me a playlist for movie night" },
+      "reply": { "text": "Movie night" }
+    },
+    {
+      "expect": { "model": "demo-chat", "lastUserContains": "playlist for movie night" },
+      "reply": { "text": "I drafted Movie Night with three silent comedies. Send it to review if it looks right." }
+    },
+    {
       "expect": { "model": "demo-chat", "lastUserContains": "silent comedies" },
       "reply": {
         "toolCalls": [{ "name": "filter_library", "arguments": { "genre": "Comedy", "yearTo": 1929 } }]

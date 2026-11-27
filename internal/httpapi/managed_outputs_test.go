@@ -24,6 +24,13 @@ func (e *authEnv) resyncLater(t *testing.T, r reviewer) {
 // test to change Plex behind Mithrandir's back.
 func (e *authEnv) plexWriter(t *testing.T, r reviewer) plex.CollectionWriter {
 	t.Helper()
+	return e.plexAs(t, r).(plex.CollectionWriter)
+}
+
+// plexAs is a client for the reviewer's server with the reviewer's own
+// server token.
+func (e *authEnv) plexAs(t *testing.T, r reviewer) plex.PMS {
+	t.Helper()
 	conns, err := r.tn.PlexConnections(context.Background())
 	if err != nil || len(conns) != 1 {
 		t.Fatalf("PlexConnections = %v, %v", conns, err)
@@ -36,7 +43,7 @@ func (e *authEnv) plexWriter(t *testing.T, r reviewer) plex.CollectionWriter {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return pms.(plex.CollectionWriter)
+	return pms
 }
 
 // applyCollection approves and applies the reviewer's collection proposal a

@@ -129,13 +129,6 @@ func TestApplyCreatesTheCollectionOnce(t *testing.T) {
 		t.Errorf("creates after a rerun = %d, want 1", e.creates())
 	}
 
-	// Playlists are not applied yet.
-	if status, _ := e.review(t, r.s, "POST", "/api/v1/proposals/"+r.playlist+"/state", map[string]any{"state": "approved"}); status != http.StatusOK {
-		t.Fatal("approve playlist")
-	}
-	if status, _ := e.review(t, r.s, "POST", "/api/v1/proposals/"+r.playlist+"/apply", nil); status != http.StatusUnprocessableEntity {
-		t.Errorf("apply a playlist = %d, want 422", status)
-	}
 	// Another user's proposal is 404.
 	other := e.signInWithPlex(t, "plex-b")
 	if status, _ := e.review(t, other, "POST", path+"/apply", nil); status != http.StatusNotFound {

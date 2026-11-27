@@ -350,7 +350,7 @@ func proposalDetailOutput(ctx context.Context, d Deps, tn *store.Tenant, pr stor
 		return nil, huma.Error500InternalServerError("")
 	}
 	if pr.State == string(proposals.Applied) {
-		u, err := appliedURL(ctx, tn, pr.ID, libraryID)
+		u, err := appliedURL(ctx, tn, pr, libraryID)
 		if err != nil {
 			d.Logger.ErrorContext(ctx, "applied proposal link", "err", err)
 			return nil, huma.Error500InternalServerError("")
@@ -383,8 +383,8 @@ func whyOf(ctx context.Context, tn *store.Tenant, pr store.Proposal, itemCount i
 
 // appliedURL links to an applied proposal's output in Plex Web, from the
 // rating key its apply recorded and the server's machine identifier.
-func appliedURL(ctx context.Context, tn *store.Tenant, proposalID, libraryID string) (string, error) {
-	key, err := tn.ApplyResult(ctx, proposalID)
+func appliedURL(ctx context.Context, tn *store.Tenant, pr store.Proposal, libraryID string) (string, error) {
+	key, err := tn.ApplyResult(ctx, pr.ID)
 	if err != nil {
 		return "", err
 	}
@@ -396,13 +396,17 @@ func appliedURL(ctx context.Context, tn *store.Tenant, proposalID, libraryID str
 	if err != nil {
 		return "", err
 	}
-	return plexWebURL(conn.MachineIdentifier, key), nil
+	return plexWebURL(conn.MachineIdentifier, pr.Target, key), nil
 }
 
-// plexWebURL is the Plex Web page of one metadata item on a server.
-func plexWebURL(machineID, ratingKey string) string {
-	return "https://app.plex.tv/desktop/#!/server/" + url.PathEscape(machineID) +
-		"/details?key=" + url.QueryEscape("/library/metadata/"+ratingKey)
+// plexWebURL is the Plex Web page of a collection or playlist on a server.
+// A playlist has its own page, under /playlists.
+func plexWebURL(machineID, kind, ratingKey string) string {
+	server := "https://app.plex.tv/desktop/#!/server/" + url.PathEscape(machineID)
+	if kind == string(proposals.TargetPlaylist) {
+		return server + "/playlist?key=" + url.QueryEscape("/playlists/"+ratingKey)
+	}
+	return server + "/details?key=" + url.QueryEscape("/library/metadata/"+ratingKey)
 }
 
 func toProposalJSON(pr store.Proposal, libraryID string, itemCount int64) ProposalSummary {

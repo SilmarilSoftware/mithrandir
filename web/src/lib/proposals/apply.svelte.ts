@@ -11,8 +11,8 @@ export type ApplyOutcome = 'applied' | 'uncertain' | 'failed';
 const finished = (job: Job) => job.status === 'succeeded' || job.status === 'failed';
 
 /**
- * Adds one collection proposal to Plex (approving it first if it is still
- * staged) and follows its apply job over the event stream until it ends. The proposal itself is the source of truth:
+ * Adds one collection or playlist proposal to Plex (approving it first if it
+ * is still staged) and follows its apply job over the event stream until it ends. The proposal itself is the source of truth:
  * when the job ends the editor reloads it, and its state says how it went.
  */
 export class ApplyTracker {

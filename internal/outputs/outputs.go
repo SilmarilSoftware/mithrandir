@@ -1,6 +1,8 @@
 // Package outputs writes approved proposals to Plex and keeps track of what
 // it wrote. Applying is a background job and the only code path that
-// creates collections in Plex. It follows claim-then-apply: the job claims
+// creates collections and playlists in Plex. A collection needs Plex to
+// report the user as the server owner; a playlist is made with the user's
+// own server token, so it is theirs alone. It follows claim-then-apply: the job claims
 // the proposal (approved -> applying), writes once, records the durable
 // remote result (apply_pending), then records the managed output (applied).
 // A retry resumes from the recorded state and never writes a second time.
@@ -30,9 +32,9 @@ var (
 	ErrServerOwnerRequired = errors.New("server_owner_required: Plex does not report you as the server owner")
 	// ErrNotApproved means only an approved proposal can be applied.
 	ErrNotApproved = errors.New("only an approved proposal can be applied")
-	// ErrUnsupportedTarget means the proposal's target cannot be applied yet.
-	// v1 applies collections; playlists come later.
-	ErrUnsupportedTarget = errors.New("only collection proposals can be applied")
+	// ErrUnsupportedTarget means the proposal's target is neither a
+	// collection nor a playlist, so it cannot be applied.
+	ErrUnsupportedTarget = errors.New("only collection and playlist proposals can be applied")
 	// ErrNoItems means none of the proposal's items are still in the library.
 	ErrNoItems = errors.New("none of the proposal's items are in the library")
 	// ErrUncertain means a write to Plex may or may not have happened. The
@@ -52,14 +54,18 @@ type Service struct {
 	Sealer      *seal.Sealer
 	Connections Entitler
 	// NewPMS returns a client for one server endpoint. It must also be a
-	// plex.CollectionWriter. Outside tests it dials through the SSRF guard.
+	// plex.CollectionWriter and a plex.UserPlaylists. Outside tests it dials through the SSRF guard.
 	NewPMS func(baseURL, token string) (plex.PMS, error)
 	// Wake, if set, tells the job runner a job was queued.
 	Wake func()
 }
 
-// StartApply queues the apply of one of the user's approved collection
-// proposals. If an apply of it is already queued or running, it returns
+// Applicable reports whether a proposal with this target can be applied.
+func Applicable(target string) bool {
+	return target == string(proposals.TargetCollection) || target == string(proposals.TargetPlaylist)
+}
+
+// StartApply queues the apply of one of the user's approved proposals. If an apply of it is already queued or running, it returns
 // that run and started is false. The caller has checked that the user may
 // see the proposal; the job checks ownership again before it writes.
 func (s *Service) StartApply(ctx context.Context, tn *store.Tenant, proposalID string) (run store.JobRun, started bool, err error) {
@@ -67,7 +73,7 @@ func (s *Service) StartApply(ctx context.Context, tn *store.Tenant, proposalID s
 	if err != nil {
 		return store.JobRun{}, false, err
 	}
-	if pr.Target != string(proposals.TargetCollection) {
+	if !Applicable(pr.Target) {
 		return store.JobRun{}, false, ErrUnsupportedTarget
 	}
 	if active, err := tn.ActiveJobRun(ctx, ApplyJobType, []byte(proposalID)); err == nil {
@@ -98,7 +104,7 @@ func (s *Service) Apply(ctx context.Context, j *jobs.Job) error {
 	if err != nil {
 		return permanentIfNotFound("apply proposal", err)
 	}
-	if pr.Target != string(proposals.TargetCollection) {
+	if !Applicable(pr.Target) {
 		return jobs.Permanent(ErrUnsupportedTarget)
 	}
 	switch proposals.State(pr.State) {
@@ -123,8 +129,9 @@ func (s *Service) claimAndWrite(ctx context.Context, tn *store.Tenant, pr store.
 	if err != nil {
 		return err
 	}
-	if conn.Role != store.PlexRoleOwner {
-		return jobs.Permanent(ErrServerOwnerRequired)
+	create, err := creator(pr, lib, conn, pms)
+	if err != nil {
+		return err
 	}
 	keys, err := tn.ProposalRatingKeys(ctx, pr.ID)
 	if err != nil {
@@ -133,25 +140,57 @@ func (s *Service) claimAndWrite(ctx context.Context, tn *store.Tenant, pr store.
 	if len(keys) == 0 {
 		return jobs.Permanent(ErrNoItems)
 	}
-	writer, ok := pms.(plex.CollectionWriter)
-	if !ok {
-		return jobs.Permanent(errors.New("plex client cannot write collections"))
-	}
 
 	// Claim: from here on a retry must not write again.
 	if err := tn.SetProposalState(ctx, pr.ID, string(proposals.Approved), string(proposals.Applying)); err != nil {
 		return jobs.Permanent(fmt.Errorf("claim proposal: %w", err))
 	}
-	col, err := writer.CreateCollection(ctx, lib.SectionKey, pr.Title, keys)
+	ratingKey, err := create(ctx, keys)
 	if err != nil {
 		// The request may have reached Plex even though no answer came back.
 		return s.uncertain(ctx, tn, pr.ID, err)
 	}
-	if err := tn.RecordApplyResult(ctx, pr.ID, col.RatingKey); err != nil {
+	if err := tn.RecordApplyResult(ctx, pr.ID, ratingKey); err != nil {
 		// Still applying with no result: a retry marks it uncertain.
 		return fmt.Errorf("record apply result: %w", err)
 	}
 	return finish(ctx, tn, pr.ID)
+}
+
+// createFunc makes a proposal's output in Plex with the given items and
+// returns its rating key.
+type createFunc func(ctx context.Context, ratingKeys []string) (string, error)
+
+// creator checks that the user may write the proposal's target and returns
+// the write that makes it. A collection needs Plex to report the user as
+// the server owner. A playlist needs nothing more: pms holds the user's own
+// server token, so Plex makes the playlist in their account.
+func creator(pr store.Proposal, lib store.Library, conn store.PlexConnection, pms plex.PMS) (createFunc, error) {
+	switch proposals.Target(pr.Target) {
+	case proposals.TargetCollection:
+		if conn.Role != store.PlexRoleOwner {
+			return nil, jobs.Permanent(ErrServerOwnerRequired)
+		}
+		writer, ok := pms.(plex.CollectionWriter)
+		if !ok {
+			return nil, jobs.Permanent(errors.New("plex client cannot write collections"))
+		}
+		return func(ctx context.Context, keys []string) (string, error) {
+			col, err := writer.CreateCollection(ctx, lib.SectionKey, pr.Title, keys)
+			return col.RatingKey, err
+		}, nil
+	case proposals.TargetPlaylist:
+		writer, ok := pms.(plex.UserPlaylists)
+		if !ok {
+			return nil, jobs.Permanent(errors.New("plex client cannot write playlists"))
+		}
+		return func(ctx context.Context, keys []string) (string, error) {
+			pl, err := writer.CreatePlaylist(ctx, pr.Title, keys)
+			return pl.RatingKey, err
+		}, nil
+	default:
+		return nil, jobs.Permanent(ErrUnsupportedTarget)
+	}
 }
 
 // client returns the library a proposal's run belongs to, the user's

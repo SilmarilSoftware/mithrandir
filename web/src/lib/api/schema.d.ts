@@ -760,7 +760,7 @@ export interface paths {
 		get?: never;
 		put?: never;
 		/**
-		 * Add a collection proposal to Plex in one step: approve it if it is staged, then queue its apply
+		 * Add a proposal to Plex in one step: approve it if it is staged, then queue its apply
 		 * @description A refused step is named in the error: an entry of `errors` with location `step` and value `approve` or `apply`. If the apply step is refused after the approve step ran, the proposal stays approved.
 		 */
 		post: operations['addProposalToPlex'];
@@ -779,7 +779,7 @@ export interface paths {
 		};
 		get?: never;
 		put?: never;
-		/** Apply an approved collection proposal: queue the job that creates the collection in Plex */
+		/** Apply an approved proposal: queue the job that creates the collection, or the user's own playlist, in Plex */
 		post: operations['applyProposal'];
 		delete?: never;
 		options?: never;
