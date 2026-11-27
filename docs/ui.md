@@ -114,7 +114,9 @@ in Plex, and a "Compared with Plex" box with what Plex gained or lost) on
 `/libraries/{id}/outputs/{outputId}`. `OutputFilms` is that page's films
 section: Edit films reuses Review's `ItemGrid` and `ItemSearch` on a local
 draft, and Save to Plex sends the whole list and follows the `output.update`
-job over the event stream. `OutputDelete` ends the page: Delete opens a
+job over the event stream. `OutputResync` sits at the foot of the "Compared
+with Plex" box: Re-sync queues `output.resync`, follows the job and reloads the
+page once Plex matches the recorded films. `OutputDelete` ends the page: Delete opens a
 confirmation naming the output and saying its films stay, then follows the
 `output.delete` job and goes back to the list once it succeeds. Labels and the
 drift wording are plain data and functions in `web/src/lib/outputs/drift.ts`.

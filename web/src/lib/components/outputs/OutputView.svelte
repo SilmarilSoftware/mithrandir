@@ -5,6 +5,7 @@
 	import PosterGrid from '../poster/PosterGrid.svelte';
 	import OutputDelete from './OutputDelete.svelte';
 	import OutputFilms from './OutputFilms.svelte';
+	import OutputResync from './OutputResync.svelte';
 	import RelativeTime from '../poster/RelativeTime.svelte';
 	import PageHeader from '../shell/PageHeader.svelte';
 	import Badge from '../ui/Badge.svelte';
@@ -72,6 +73,7 @@
 			<h3 class="mt-2 text-sm font-semibold">Added by Mithrandir, no longer in Plex</h3>
 			<PosterGrid items={notInPlex} label="Not in Plex" href={filmHref} />
 		{/if}
+		<OutputResync {output} onsynced={onsaved} />
 	</section>
 
 	<OutputFilms {output} {onsaved} />

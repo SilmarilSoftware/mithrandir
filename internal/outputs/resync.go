@@ -1,0 +1,200 @@
+package outputs
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
+	"github.com/SilmarilSoftware/mithrandir/internal/proposals"
+	"github.com/SilmarilSoftware/mithrandir/internal/store"
+)
+
+// ResyncJobType is the job type that puts a managed output in Plex back in
+// line with its recorded items. Its payload is the output ID.
+const ResyncJobType = "output.resync"
+
+// StartResync queues a re-sync of one of the user's outputs. If one is
+// already queued or running, it returns that run and started is false. It
+// returns ErrUpdateRunning or ErrDeleteRunning while an update or delete of
+// the output is queued or running. The caller has checked that the user may
+// see the output; the job checks again before it writes.
+func (s *Service) StartResync(ctx context.Context, tn *store.Tenant, outputID string) (run store.JobRun, started bool, err error) {
+	if err := s.idle(ctx, tn, outputID); err != nil {
+		return store.JobRun{}, false, err
+	}
+	run, started, err = tn.EnqueueJobOnce(ctx, ResyncJobType, []byte(outputID))
+	if err != nil {
+		return store.JobRun{}, false, fmt.Errorf("start re-sync: %w", err)
+	}
+	if started && s.Wake != nil {
+		s.Wake()
+	}
+	return run, started, nil
+}
+
+// idle returns ErrUpdateRunning or ErrDeleteRunning while an update or
+// delete of the output is queued or running.
+func (s *Service) idle(ctx context.Context, tn *store.Tenant, outputID string) error {
+	for _, b := range []struct {
+		jobType string
+		err     error
+	}{{UpdateJobType, ErrUpdateRunning}, {DeleteJobType, ErrDeleteRunning}} {
+		if _, err := tn.ActiveJobRun(ctx, b.jobType, []byte(outputID)); err == nil {
+			return b.err
+		} else if !errors.Is(err, store.ErrNotFound) {
+			return err
+		}
+	}
+	return nil
+}
+
+// Resync is the job handler for ResyncJobType. It reads the output in Plex,
+// adds recorded items Plex lacks and removes items Plex holds that were not
+// recorded, then drops recorded items that left the library. With nothing
+// to change it writes nothing. A collection needs Plex to report the user as
+// the server owner; a playlist is changed with the user's own token.
+func (s *Service) Resync(ctx context.Context, j *jobs.Job) error {
+	tn, err := s.Store.Tenant(ctx, j.UserID)
+	if err != nil {
+		return permanentIfNotFound("re-sync owner", err)
+	}
+	o, err := tn.ManagedOutput(ctx, string(j.Payload))
+	if err != nil {
+		return permanentIfNotFound("managed output", err)
+	}
+	recorded, _, err := tn.OutputEdit(ctx, o.ID)
+	if err != nil {
+		return err
+	}
+	if len(recorded) == 0 {
+		return jobs.Permanent(fmt.Errorf("none of the films recorded for the %s %q are in the library, so nothing was changed", o.Kind, o.Title))
+	}
+	_, conn, pms, err := s.libraryClient(ctx, tn, o.LibraryID)
+	if err != nil {
+		return err
+	}
+	w, err := s.writer(ctx, o, conn, pms)
+	if err != nil {
+		return err
+	}
+
+	want := map[string]bool{}
+	var adds []string
+	for _, it := range recorded {
+		want[it.RatingKey] = true
+		if !w.live[it.RatingKey] {
+			adds = append(adds, it.RatingKey)
+		}
+	}
+	var removes []string
+	for key := range w.live {
+		if !want[key] {
+			removes = append(removes, key)
+		}
+	}
+
+	total, done := int64(len(removes)+min(len(adds), 1)), int64(0)
+	for _, key := range removes {
+		if err := w.remove(ctx, key); err != nil {
+			return writeError(o, err)
+		}
+		done++
+		_ = j.Progress(ctx, done, total)
+	}
+	if len(adds) > 0 {
+		if err := w.add(ctx, adds); err != nil {
+			return writeError(o, err)
+		}
+		_ = j.Progress(ctx, total, total)
+	}
+	if err := tn.FinishOutputResync(ctx, o.ID, total > 0); err != nil {
+		return fmt.Errorf("record re-sync: %w", err)
+	}
+	return nil
+}
+
+// AfterSync queues a re-sync of each managed output of a connection's
+// synced libraries whose items the sync found changed in Plex: Plex holds
+// items Mithrandir did not record, or lacks some it did. An output the sync
+// did not find, one with an update or delete in flight, and collections of a
+// user Plex does not report as the server owner are left alone.
+func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID string) error {
+	conn, err := tn.PlexConnection(ctx, connectionID)
+	if err != nil {
+		return err
+	}
+	libs, err := tn.Libraries(ctx)
+	if err != nil {
+		return err
+	}
+	for _, lib := range libs {
+		if lib.ConnectionID != connectionID || lib.SyncedAt.IsZero() || !lib.Enabled {
+			continue
+		}
+		outs, err := tn.LibraryManagedOutputs(ctx, lib.ID)
+		if err != nil {
+			return err
+		}
+		for _, o := range outs {
+			if o.Kind == string(proposals.TargetCollection) && conn.Role != store.PlexRoleOwner {
+				continue
+			}
+			changed, err := driftedAfterSync(ctx, tn, lib, o)
+			if err != nil {
+				return err
+			}
+			if !changed {
+				continue
+			}
+			_, _, err = s.StartResync(ctx, tn, o.ID)
+			if err != nil && !errors.Is(err, ErrUpdateRunning) && !errors.Is(err, ErrDeleteRunning) {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// driftedAfterSync reports whether the library's last sync saw the output
+// in Plex with items other than those recorded. The collection mirror names
+// items by ID, the playlist mirror by rating key.
+func driftedAfterSync(ctx context.Context, tn *store.Tenant, lib store.Library, o store.ManagedOutput) (bool, error) {
+	recorded, _, err := tn.OutputEdit(ctx, o.ID)
+	if err != nil {
+		return false, err
+	}
+	m := Mirror{SyncedAt: lib.SyncedAt}
+	keys := make([]string, 0, len(recorded))
+	if o.Kind == string(proposals.TargetCollection) {
+		items, found, err := tn.MirroredCollectionItems(ctx, lib.ID, o.RatingKey)
+		if err != nil {
+			return false, err
+		}
+		m.Found = found
+		for _, it := range items {
+			m.ItemIDs = append(m.ItemIDs, it.ID)
+		}
+		for _, it := range recorded {
+			keys = append(keys, it.ID)
+		}
+	} else {
+		pls, err := tn.PlexPlaylists(ctx, lib.ID)
+		if err != nil {
+			return false, err
+		}
+		for _, p := range pls {
+			if p.RatingKey != o.RatingKey {
+				continue
+			}
+			m.Found = true
+			for _, e := range p.Entries {
+				m.ItemIDs = append(m.ItemIDs, e.RatingKey)
+			}
+		}
+		for _, it := range recorded {
+			keys = append(keys, it.RatingKey)
+		}
+	}
+	return ComputeDrift(keys, o.LastSyncedAt, m).Status == DriftChanged, nil
+}

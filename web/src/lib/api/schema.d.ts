@@ -739,6 +739,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/outputs/{id}/resync': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Put a managed collection or playlist back in line with its recorded films: queue the job that adds and removes the difference in Plex
+		 * @description 409 while an update or delete of the output is queued or running.
+		 */
+		post: operations['resyncOutput'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/proposal-runs/{id}': {
 		parameters: {
 			query?: never;
@@ -2134,6 +2154,17 @@ export interface components {
 			providerName: string;
 		};
 		ReadyEvent: Record<string, never>;
+		ResyncOutputOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ResyncOutputOutputBody.json
+			 */
+			readonly $schema?: string;
+			job: components['schemas']['Job'];
+			/** @description False when a re-sync of this output was already queued or running; job is that one */
+			started: boolean;
+		};
 		SendMessageInputBody: {
 			/**
 			 * Format: uri
@@ -5372,6 +5403,82 @@ export interface operations {
 				};
 				content: {
 					'application/json': components['schemas']['UpdateOutputOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	resyncOutput: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Accepted */
+			202: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ResyncOutputOutputBody'];
 				};
 			};
 			/** @description Unauthorized */

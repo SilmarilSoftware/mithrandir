@@ -213,6 +213,48 @@ func registerOutputDelete(api huma.API, d Deps) {
 	})
 }
 
+type resyncOutputOutput struct {
+	Body struct {
+		Job     events.Job `json:"job"`
+		Started bool       `json:"started" doc:"False when a re-sync of this output was already queued or running; job is that one"`
+	}
+}
+
+// registerOutputResync adds re-syncing a managed output: the route queues
+// the output.resync job, which makes Plex match the recorded films.
+func registerOutputResync(api huma.API, d Deps) {
+	huma.Register(api, huma.Operation{
+		OperationID:   "resyncOutput",
+		Method:        http.MethodPost,
+		Path:          "/api/v1/outputs/{id}/resync",
+		Summary:       "Put a managed collection or playlist back in line with its recorded films: queue the job that adds and removes the difference in Plex",
+		Description:   "409 while an update or delete of the output is queued or running.",
+		Tags:          []string{"outputs"},
+		DefaultStatus: http.StatusAccepted,
+		Errors: []int{
+			http.StatusUnauthorized, http.StatusNotFound, http.StatusConflict, http.StatusBadGateway,
+		},
+	}, func(ctx context.Context, in *outputIDInput) (*resyncOutputOutput, error) {
+		p, o, _, err := outputAccess(ctx, d, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		run, started, err := d.Outputs.StartResync(ctx, p.Tenant, o.ID)
+		switch {
+		case errors.Is(err, outputs.ErrUpdateRunning):
+			return nil, huma.Error409Conflict("an update of this collection or playlist is running; wait for it to finish")
+		case errors.Is(err, outputs.ErrDeleteRunning):
+			return nil, huma.Error409Conflict("this collection or playlist is being deleted")
+		case err != nil:
+			d.Logger.ErrorContext(ctx, "start output re-sync", "err", err)
+			return nil, huma.Error500InternalServerError("")
+		}
+		out := &resyncOutputOutput{}
+		out.Body.Job, out.Body.Started = jobJSON(run), started
+		return out, nil
+	})
+}
+
 // outputAccess returns one of the user's managed outputs and its server
 // connection if they may see it: their access to the library's server is
 // fresh, the library is not gone, and a collection needs Plex to report

@@ -1,0 +1,78 @@
+import { fireEvent, render, screen } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Job } from '$lib/events';
+import type { OutputDetail } from '$lib/outputs/drift';
+import { FakeEventSource } from '$lib/testing/eventsource';
+import { stubApi } from '$lib/testing/fetch';
+import OutputResync from './OutputResync.svelte';
+
+const post = 'POST /api/v1/outputs/o1/resync';
+const output = {
+	id: 'o1',
+	libraryId: 'l1',
+	kind: 'collection',
+	title: 'Keaton at His Best',
+	items: [{ id: 'i1', title: 'Sherlock Jr.', year: 1924 }]
+} as OutputDetail;
+const job = (over: Partial<Job> = {}): Job => ({
+	id: 'j1',
+	type: 'output.resync',
+	status: 'queued',
+	attempts: 0,
+	progressDone: 0,
+	progressTotal: 0,
+	...over
+});
+
+beforeEach(() => {
+	FakeEventSource.last = undefined;
+	vi.stubGlobal('EventSource', FakeEventSource);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe('OutputResync', () => {
+	it('re-syncs, follows the job and reloads when it succeeds', async () => {
+		const seen = stubApi({ [post]: { status: 202, body: { job: job(), started: true } } });
+		const onsynced = vi.fn();
+		render(OutputResync, { output, onsynced });
+		await fireEvent.click(screen.getByRole('button', { name: 'Re-sync' }));
+		expect(seen.filter((r) => r.method === 'POST')).toHaveLength(1);
+		await vi.waitFor(() =>
+			expect(screen.getByText('Waiting to re-sync it in Plex…')).toBeInTheDocument()
+		);
+		expect(screen.getByRole('button', { name: 'Re-sync' })).toBeDisabled();
+		FakeEventSource.last!.send('job', job({ status: 'running' }));
+		await vi.waitFor(() => expect(screen.getByText('Re-syncing it in Plex…')).toBeInTheDocument());
+		FakeEventSource.last!.send('job', job({ status: 'succeeded' }));
+		await vi.waitFor(() => expect(onsynced).toHaveBeenCalledOnce());
+		expect(FakeEventSource.last!.closed).toBe(true);
+	});
+
+	it('says why when the re-sync fails', async () => {
+		stubApi({ [post]: { status: 202, body: { job: job(), started: true } } });
+		const onsynced = vi.fn();
+		render(OutputResync, { output, onsynced });
+		await fireEvent.click(screen.getByRole('button', { name: 'Re-sync' }));
+		await vi.waitFor(() =>
+			expect(screen.getByText('Waiting to re-sync it in Plex…')).toBeInTheDocument()
+		);
+		FakeEventSource.last!.send(
+			'job',
+			job({ status: 'failed', error: 'server_owner_required: Plex does not report you' })
+		);
+		expect(await screen.findByRole('alert')).toHaveTextContent(
+			'The collection was not re-synced: server_owner_required'
+		);
+		expect(onsynced).not.toHaveBeenCalled();
+		expect(screen.getByRole('button', { name: 'Re-sync' })).toBeEnabled();
+	});
+
+	it('shows a refused re-sync', async () => {
+		stubApi({
+			[post]: { status: 409, body: { detail: 'this collection or playlist is being deleted' } }
+		});
+		render(OutputResync, { output, onsynced: vi.fn() });
+		await fireEvent.click(screen.getByRole('button', { name: 'Re-sync' }));
+		expect(await screen.findByRole('alert')).toHaveTextContent('being deleted');
+	});
+});
