@@ -313,9 +313,16 @@ the manifest disagree. The tests read titles from the manifest.
    `https://plex.tv/claim`. The token lasts four minutes.
 2. Set it as `PLEX_CLAIM` on the `plex-test` service in the Railway dashboard
    (or paste it to Claude to set) and let the service redeploy.
-3. Once the deploy is healthy, Claude checks that plex.tv lists the server for
-   the owner, removes `PLEX_CLAIM`, and sets the friendly name:
+3. Once the deploy is healthy (the log says "Token obtained successfully"),
+   Claude empties `PLEX_CLAIM` (the Railway connector cannot delete a
+   variable; delete it in the dashboard if you like) and redeploys.
+4. Set the server's friendly name to match `PLEX_TEST_SERVER`
+   (`Mithrandir test`): in Plex Web as the owner, Settings, General, Friendly
+   name. With the owner token it is also
    `curl -X PUT -H "X-Plex-Token: <owner token>" "https://<domain>/:/prefs?FriendlyName=Mithrandir%20test"`.
+
+The service was claimed on 2026-11-27 and serves
+https://plex-test-production.up.railway.app.
 
 **If the volume is lost** (deleted, or the service recreated), the server
 starts unclaimed with a new identity. Signed in to plex.tv as the test owner,

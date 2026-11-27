@@ -173,16 +173,17 @@ read titles from the manifest, not from code.
 ### First-run checks
 
 Checked once the service is created and claimed (#274), and filled in here.
+The service was created and claimed on 2026-11-27.
 
 | Check | Result |
 | --- | --- |
-| The claim survives a redeploy | Pending |
-| plex.tv lists the Railway domain as a remote connection | Pending |
-| Plex matches the placeholder clips to their titles | Pending |
-| A free owner account is enough | Pending |
-| Railway accepts the base image's `VOLUME /config /transcode` | Pending |
-| Focused PR Environments skip `plex-test` on a PR that does not touch `deploy/plex-test/` | Pending |
-| Real monthly cost after a week (replaces the estimate under Cost) | Pending |
+| The claim survives a redeploy | **Yes** (2026-11-27). Redeployed with `PLEX_CLAIM` empty; the server stayed claimed and the image made no new claim. |
+| plex.tv lists the Railway domain as a remote connection | Pending: needs the owner token, so the seeder's health step (#275) checks it. Mike loaded Plex Web on the Railway domain, so the domain itself serves Plex. |
+| Plex matches the placeholder clips to their titles | Pending: needs the library sections, which the seeder (#275) creates. |
+| A free owner account is enough | **Yes** for claiming and serving (the owner account is free). The API calls are confirmed by the first real-Plex run. |
+| Railway accepts the base image's `VOLUME /config /transcode` | **Yes** (2026-11-27). The first deploy built and passed its `/identity` health check; no flattening needed. |
+| Focused PR Environments skip `plex-test` on a PR that does not touch `deploy/plex-test/` | Pending: Focused PR Environments are on; the next pull request shows it. |
+| Real monthly cost after a week (replaces the estimate under Cost) | Pending until 2026-12-04. |
 
 ## Secrets
 
