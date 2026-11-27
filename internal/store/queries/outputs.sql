@@ -149,3 +149,14 @@ JOIN tenant_users t ON t.id = m.user_id
 JOIN library_items i ON i.id = m.item_id AND i.user_id = m.user_id
 WHERE m.collection_id = @collection_id AND m.user_id = @user_id AND i.deleted_at IS NULL
 ORDER BY m.position;
+
+-- name: DeleteGoneManagedOutputItems :exec
+-- Drops the recorded items of an output that left the library.
+DELETE FROM managed_output_items
+WHERE managed_output_items.output_id = @output_id AND managed_output_items.user_id = @user_id
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = managed_output_items.user_id)
+    AND EXISTS (
+        SELECT 1 FROM library_items i
+        WHERE i.id = managed_output_items.item_id AND i.user_id = managed_output_items.user_id
+            AND i.deleted_at IS NOT NULL
+    );

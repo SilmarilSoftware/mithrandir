@@ -269,6 +269,28 @@ func (t *Tenant) MarkOutputDeleted(ctx context.Context, id string) error {
 	return rowsOrNotFound("mark managed output deleted", n, err)
 }
 
+// FinishOutputResync drops the recorded items of one of the user's outputs
+// that left the library and, if the re-sync wrote to Plex, stamps the
+// output as written now, in one transaction. A foreign output is
+// ErrNotFound.
+func (t *Tenant) FinishOutputResync(ctx context.Context, id string, wrote bool) error {
+	if _, err := t.ManagedOutput(ctx, id); err != nil {
+		return err
+	}
+	return t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		if wrote {
+			n, err := q.MarkManagedOutputWritten(ctx, db.MarkManagedOutputWrittenParams{Now: t.nullNow(), ID: id, UserID: t.userID})
+			if err := rowsOrNotFound("mark managed output written", n, err); err != nil {
+				return err
+			}
+		}
+		if err := q.DeleteGoneManagedOutputItems(ctx, db.DeleteGoneManagedOutputItemsParams{OutputID: id, UserID: t.userID}); err != nil {
+			return fmt.Errorf("drop gone managed output items: %w", err)
+		}
+		return nil
+	})
+}
+
 // MirroredCollectionItems returns the live items the last sync saw in the
 // library's Plex collection with ratingKey, in Plex's order. found is false
 // when the last sync did not see that collection.

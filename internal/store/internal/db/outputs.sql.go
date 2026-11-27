@@ -23,6 +23,28 @@ func (q *Queries) AbandonApplyClaims(ctx context.Context, now int64) error {
 	return err
 }
 
+const deleteGoneManagedOutputItems = `-- name: DeleteGoneManagedOutputItems :exec
+DELETE FROM managed_output_items
+WHERE managed_output_items.output_id = ?1 AND managed_output_items.user_id = ?2
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = managed_output_items.user_id)
+    AND EXISTS (
+        SELECT 1 FROM library_items i
+        WHERE i.id = managed_output_items.item_id AND i.user_id = managed_output_items.user_id
+            AND i.deleted_at IS NOT NULL
+    )
+`
+
+type DeleteGoneManagedOutputItemsParams struct {
+	OutputID string
+	UserID   string
+}
+
+// Drops the recorded items of an output that left the library.
+func (q *Queries) DeleteGoneManagedOutputItems(ctx context.Context, arg DeleteGoneManagedOutputItemsParams) error {
+	_, err := q.db.ExecContext(ctx, deleteGoneManagedOutputItems, arg.OutputID, arg.UserID)
+	return err
+}
+
 const deleteManagedOutputEdit = `-- name: DeleteManagedOutputEdit :exec
 DELETE FROM managed_output_edits WHERE output_id = ?1 AND user_id = ?2
 `
