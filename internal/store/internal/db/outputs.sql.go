@@ -23,6 +23,34 @@ func (q *Queries) AbandonApplyClaims(ctx context.Context, now int64) error {
 	return err
 }
 
+const deleteManagedOutputEdit = `-- name: DeleteManagedOutputEdit :exec
+DELETE FROM managed_output_edits WHERE output_id = ?1 AND user_id = ?2
+`
+
+type DeleteManagedOutputEditParams struct {
+	OutputID string
+	UserID   string
+}
+
+func (q *Queries) DeleteManagedOutputEdit(ctx context.Context, arg DeleteManagedOutputEditParams) error {
+	_, err := q.db.ExecContext(ctx, deleteManagedOutputEdit, arg.OutputID, arg.UserID)
+	return err
+}
+
+const deleteManagedOutputItems = `-- name: DeleteManagedOutputItems :exec
+DELETE FROM managed_output_items WHERE output_id = ?1 AND user_id = ?2
+`
+
+type DeleteManagedOutputItemsParams struct {
+	OutputID string
+	UserID   string
+}
+
+func (q *Queries) DeleteManagedOutputItems(ctx context.Context, arg DeleteManagedOutputItemsParams) error {
+	_, err := q.db.ExecContext(ctx, deleteManagedOutputItems, arg.OutputID, arg.UserID)
+	return err
+}
+
 const getApplyResult = `-- name: GetApplyResult :one
 SELECT r.proposal_id, r.user_id, r.rating_key, r.created_at, r.updated_at
 FROM proposal_apply_results r
@@ -162,6 +190,56 @@ func (q *Queries) InsertManagedOutput(ctx context.Context, arg InsertManagedOutp
 	return result.RowsAffected()
 }
 
+const insertManagedOutputEditItem = `-- name: InsertManagedOutputEditItem :execrows
+INSERT INTO managed_output_edits (output_id, item_id, user_id, position)
+SELECT m.id, i.id, m.user_id, ?1
+FROM managed_outputs m
+JOIN tenant_users t ON t.id = m.user_id
+JOIN library_items i ON i.library_id = m.library_id AND i.user_id = m.user_id
+WHERE m.id = ?2 AND m.user_id = ?3 AND i.id = ?4 AND i.deleted_at IS NULL
+`
+
+type InsertManagedOutputEditItemParams struct {
+	Position int64
+	OutputID string
+	UserID   string
+	ItemID   string
+}
+
+// The item must be a live item of the output's library.
+func (q *Queries) InsertManagedOutputEditItem(ctx context.Context, arg InsertManagedOutputEditItemParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, insertManagedOutputEditItem,
+		arg.Position,
+		arg.OutputID,
+		arg.UserID,
+		arg.ItemID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const insertManagedOutputItemsFromProposal = `-- name: InsertManagedOutputItemsFromProposal :exec
+INSERT INTO managed_output_items (output_id, item_id, user_id, position)
+SELECT m.id, pi.item_id, m.user_id, pi.position
+FROM managed_outputs m
+JOIN tenant_users t ON t.id = m.user_id
+JOIN proposal_items pi ON pi.proposal_id = m.last_proposal_id AND pi.user_id = m.user_id
+WHERE m.id = ?1 AND m.user_id = ?2
+`
+
+type InsertManagedOutputItemsFromProposalParams struct {
+	ID     string
+	UserID string
+}
+
+// Records an output's items as those of the proposal it was written from.
+func (q *Queries) InsertManagedOutputItemsFromProposal(ctx context.Context, arg InsertManagedOutputItemsFromProposalParams) error {
+	_, err := q.db.ExecContext(ctx, insertManagedOutputItemsFromProposal, arg.ID, arg.UserID)
+	return err
+}
+
 const listLibraryManagedOutputs = `-- name: ListLibraryManagedOutputs :many
 SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at
 FROM managed_outputs m
@@ -210,14 +288,63 @@ func (q *Queries) ListLibraryManagedOutputs(ctx context.Context, arg ListLibrary
 	return items, nil
 }
 
+const listManagedOutputEditItems = `-- name: ListManagedOutputEditItems :many
+SELECT i.id, i.title, i.year, i.rating_key
+FROM managed_output_edits e
+JOIN tenant_users t ON t.id = e.user_id
+JOIN library_items i ON i.id = e.item_id AND i.user_id = e.user_id
+WHERE e.output_id = ?1 AND e.user_id = ?2 AND i.deleted_at IS NULL
+ORDER BY e.position
+`
+
+type ListManagedOutputEditItemsParams struct {
+	OutputID string
+	UserID   string
+}
+
+type ListManagedOutputEditItemsRow struct {
+	ID        string
+	Title     string
+	Year      int64
+	RatingKey string
+}
+
+// The live items an edit of an output asks for, in order.
+func (q *Queries) ListManagedOutputEditItems(ctx context.Context, arg ListManagedOutputEditItemsParams) ([]ListManagedOutputEditItemsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listManagedOutputEditItems, arg.OutputID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListManagedOutputEditItemsRow
+	for rows.Next() {
+		var i ListManagedOutputEditItemsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Year,
+			&i.RatingKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listManagedOutputItems = `-- name: ListManagedOutputItems :many
-SELECT i.id, i.title, i.year
-FROM managed_outputs m
-JOIN tenant_users t ON t.id = m.user_id
-JOIN proposal_items pi ON pi.proposal_id = m.last_proposal_id AND pi.user_id = m.user_id
-JOIN library_items i ON i.id = pi.item_id AND i.user_id = pi.user_id
-WHERE m.id = ?1 AND m.user_id = ?2 AND i.deleted_at IS NULL
-ORDER BY pi.position
+SELECT i.id, i.title, i.year, i.rating_key
+FROM managed_output_items mi
+JOIN tenant_users t ON t.id = mi.user_id
+JOIN library_items i ON i.id = mi.item_id AND i.user_id = mi.user_id
+WHERE mi.output_id = ?1 AND mi.user_id = ?2 AND i.deleted_at IS NULL
+ORDER BY mi.position
 `
 
 type ListManagedOutputItemsParams struct {
@@ -226,13 +353,13 @@ type ListManagedOutputItemsParams struct {
 }
 
 type ListManagedOutputItemsRow struct {
-	ID    string
-	Title string
-	Year  int64
+	ID        string
+	Title     string
+	Year      int64
+	RatingKey string
 }
 
-// The live items Mithrandir recorded for an output: those of its last
-// proposal, in order.
+// The live items Mithrandir recorded for an output, in order.
 func (q *Queries) ListManagedOutputItems(ctx context.Context, arg ListManagedOutputItemsParams) ([]ListManagedOutputItemsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listManagedOutputItems, arg.ID, arg.UserID)
 	if err != nil {
@@ -242,7 +369,12 @@ func (q *Queries) ListManagedOutputItems(ctx context.Context, arg ListManagedOut
 	var items []ListManagedOutputItemsRow
 	for rows.Next() {
 		var i ListManagedOutputItemsRow
-		if err := rows.Scan(&i.ID, &i.Title, &i.Year); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Year,
+			&i.RatingKey,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -419,4 +551,43 @@ func (q *Queries) ListUncertainProposals(ctx context.Context) ([]ListUncertainPr
 		return nil, err
 	}
 	return items, nil
+}
+
+const markManagedOutputWritten = `-- name: MarkManagedOutputWritten :execrows
+UPDATE managed_outputs SET last_synced_at = ?1, updated_at = ?1
+WHERE managed_outputs.id = ?2 AND managed_outputs.user_id = ?3
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = managed_outputs.user_id)
+`
+
+type MarkManagedOutputWrittenParams struct {
+	Now    sql.NullInt64
+	ID     string
+	UserID string
+}
+
+func (q *Queries) MarkManagedOutputWritten(ctx context.Context, arg MarkManagedOutputWrittenParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, markManagedOutputWritten, arg.Now, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const moveManagedOutputEdit = `-- name: MoveManagedOutputEdit :exec
+INSERT INTO managed_output_items (output_id, item_id, user_id, position)
+SELECT e.output_id, e.item_id, e.user_id, e.position
+FROM managed_output_edits e
+JOIN tenant_users t ON t.id = e.user_id
+WHERE e.output_id = ?1 AND e.user_id = ?2
+`
+
+type MoveManagedOutputEditParams struct {
+	OutputID string
+	UserID   string
+}
+
+// Makes an edit's items the output's recorded items.
+func (q *Queries) MoveManagedOutputEdit(ctx context.Context, arg MoveManagedOutputEditParams) error {
+	_, err := q.db.ExecContext(ctx, moveManagedOutputEdit, arg.OutputID, arg.UserID)
+	return err
 }

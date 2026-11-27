@@ -73,15 +73,59 @@ JOIN tenant_users t ON t.id = m.user_id
 WHERE m.id = @id AND m.user_id = @user_id;
 
 -- name: ListManagedOutputItems :many
--- The live items Mithrandir recorded for an output: those of its last
--- proposal, in order.
-SELECT i.id, i.title, i.year
+-- The live items Mithrandir recorded for an output, in order.
+SELECT i.id, i.title, i.year, i.rating_key
+FROM managed_output_items mi
+JOIN tenant_users t ON t.id = mi.user_id
+JOIN library_items i ON i.id = mi.item_id AND i.user_id = mi.user_id
+WHERE mi.output_id = @id AND mi.user_id = @user_id AND i.deleted_at IS NULL
+ORDER BY mi.position;
+
+-- name: InsertManagedOutputItemsFromProposal :exec
+-- Records an output's items as those of the proposal it was written from.
+INSERT INTO managed_output_items (output_id, item_id, user_id, position)
+SELECT m.id, pi.item_id, m.user_id, pi.position
 FROM managed_outputs m
 JOIN tenant_users t ON t.id = m.user_id
 JOIN proposal_items pi ON pi.proposal_id = m.last_proposal_id AND pi.user_id = m.user_id
-JOIN library_items i ON i.id = pi.item_id AND i.user_id = pi.user_id
-WHERE m.id = @id AND m.user_id = @user_id AND i.deleted_at IS NULL
-ORDER BY pi.position;
+WHERE m.id = @id AND m.user_id = @user_id;
+
+-- name: DeleteManagedOutputEdit :exec
+DELETE FROM managed_output_edits WHERE output_id = @output_id AND user_id = @user_id;
+
+-- name: InsertManagedOutputEditItem :execrows
+-- The item must be a live item of the output's library.
+INSERT INTO managed_output_edits (output_id, item_id, user_id, position)
+SELECT m.id, i.id, m.user_id, @position
+FROM managed_outputs m
+JOIN tenant_users t ON t.id = m.user_id
+JOIN library_items i ON i.library_id = m.library_id AND i.user_id = m.user_id
+WHERE m.id = @output_id AND m.user_id = @user_id AND i.id = @item_id AND i.deleted_at IS NULL;
+
+-- name: ListManagedOutputEditItems :many
+-- The live items an edit of an output asks for, in order.
+SELECT i.id, i.title, i.year, i.rating_key
+FROM managed_output_edits e
+JOIN tenant_users t ON t.id = e.user_id
+JOIN library_items i ON i.id = e.item_id AND i.user_id = e.user_id
+WHERE e.output_id = @output_id AND e.user_id = @user_id AND i.deleted_at IS NULL
+ORDER BY e.position;
+
+-- name: DeleteManagedOutputItems :exec
+DELETE FROM managed_output_items WHERE output_id = @output_id AND user_id = @user_id;
+
+-- name: MoveManagedOutputEdit :exec
+-- Makes an edit's items the output's recorded items.
+INSERT INTO managed_output_items (output_id, item_id, user_id, position)
+SELECT e.output_id, e.item_id, e.user_id, e.position
+FROM managed_output_edits e
+JOIN tenant_users t ON t.id = e.user_id
+WHERE e.output_id = @output_id AND e.user_id = @user_id;
+
+-- name: MarkManagedOutputWritten :execrows
+UPDATE managed_outputs SET last_synced_at = @now, updated_at = @now
+WHERE managed_outputs.id = @id AND managed_outputs.user_id = @user_id
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = managed_outputs.user_id);
 
 -- name: GetMirroredCollectionID :one
 -- The library's Plex collection with @rating_key, as the last sync saw it.

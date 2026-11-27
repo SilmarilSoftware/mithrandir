@@ -261,6 +261,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	outs := &outputs.Service{Store: st, Sealer: sealer, Connections: conns, NewPMS: newPMS, Wake: runner.Wake}
 	runner.Register(outputs.ApplyJobType, outs.Apply)
 	runner.Register(outputs.ReconcileJobType, outs.Reconcile)
+	runner.Register(outputs.UpdateJobType, outs.Update)
 	if migrated.Load() {
 		if _, err := outs.RecoverApplies(startCtx); err != nil {
 			return err

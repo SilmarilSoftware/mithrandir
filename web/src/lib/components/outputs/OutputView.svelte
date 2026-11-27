@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { driftNote, films, kindLabel, type OutputDetail } from '$lib/outputs/drift';
 	import PosterGrid from '../poster/PosterGrid.svelte';
+	import OutputFilms from './OutputFilms.svelte';
 	import RelativeTime from '../poster/RelativeTime.svelte';
 	import PageHeader from '../shell/PageHeader.svelte';
 	import Badge from '../ui/Badge.svelte';
@@ -9,7 +11,11 @@
 
 	// One managed collection or playlist: its films, and how Plex compares
 	// with what Mithrandir added, as of the library's last sync.
-	let { output, now = () => new Date() }: { output: OutputDetail; now?: () => Date } = $props();
+	let {
+		output,
+		now = () => new Date(),
+		onsaved = () => invalidateAll()
+	}: { output: OutputDetail; now?: () => Date; onsaved?: () => Promise<void> | void } = $props();
 
 	const note = $derived(driftNote(output.drift, output.kind));
 	const items = $derived(output.items ?? []);
@@ -61,8 +67,5 @@
 		{/if}
 	</section>
 
-	<section aria-label="Films" class="flex flex-col gap-3">
-		<h3 class="text-lg font-semibold">{films(items.length)}</h3>
-		<PosterGrid {items} label="Titles" href={filmHref} />
-	</section>
+	<OutputFilms {output} {onsaved} />
 </div>
