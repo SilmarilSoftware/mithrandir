@@ -186,6 +186,9 @@ func TestBuiltinProviderOnlyEmbeds(t *testing.T) {
 	if code, out := e.send(t, admin, "PUT", "/api/v1/admin/model-roles/embed", `{"providerId":"`+id+`","model":"`+ai.BuiltinEmbedModel+`"}`); code != http.StatusNoContent {
 		t.Errorf("set embed to builtin = %d %v, want 204", code, out)
 	}
+	if code, out := e.send(t, admin, "POST", base+"/"+id+"/test", `{"model":"`+ai.BuiltinEmbedModel+`"}`); code != http.StatusUnprocessableEntity {
+		t.Errorf("test the builtin provider = %d %v, want 422: it has no chat model", code, out)
+	}
 	if code, out := e.send(t, admin, "GET", base+"/"+id+"/models", ""); code != http.StatusOK || !strings.Contains(fmtJSON(out), `"`+ai.BuiltinEmbedModel+`"`) {
 		t.Errorf("list builtin models = %d %v, want %s", code, out, ai.BuiltinEmbedModel)
 	}

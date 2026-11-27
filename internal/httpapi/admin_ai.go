@@ -315,6 +315,9 @@ func registerProviderChecks(api huma.API, d Deps) {
 		if err != nil {
 			return nil, err
 		}
+		if !ai.CanChat(p.Type) {
+			return nil, huma.Error422UnprocessableEntity(p.Name + " only embeds; it has no chat model to test")
+		}
 		host, err := d.AISettings.Connect(ctx, p)
 		switch {
 		case errors.Is(err, ai.ErrInvalidSettings), errors.Is(err, ai.ErrTypeUnsupported):
