@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { driftNote, films, kindLabel, type OutputDetail } from '$lib/outputs/drift';
 	import PosterGrid from '../poster/PosterGrid.svelte';
+	import OutputDelete from './OutputDelete.svelte';
 	import OutputFilms from './OutputFilms.svelte';
 	import RelativeTime from '../poster/RelativeTime.svelte';
 	import PageHeader from '../shell/PageHeader.svelte';
@@ -14,8 +15,14 @@
 	let {
 		output,
 		now = () => new Date(),
-		onsaved = () => invalidateAll()
-	}: { output: OutputDetail; now?: () => Date; onsaved?: () => Promise<void> | void } = $props();
+		onsaved = () => invalidateAll(),
+		ondeleted = () => goto(resolve(`/libraries/${output.libraryId}/outputs`))
+	}: {
+		output: OutputDetail;
+		now?: () => Date;
+		onsaved?: () => Promise<void> | void;
+		ondeleted?: () => Promise<void> | void;
+	} = $props();
 
 	const note = $derived(driftNote(output.drift, output.kind));
 	const items = $derived(output.items ?? []);
@@ -68,4 +75,6 @@
 	</section>
 
 	<OutputFilms {output} {onsaved} />
+
+	<OutputDelete {output} {ondeleted} />
 </div>

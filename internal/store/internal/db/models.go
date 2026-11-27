@@ -260,6 +260,7 @@ type ManagedOutput struct {
 	LastSyncedAt   sql.NullInt64
 	CreatedAt      int64
 	UpdatedAt      int64
+	DeletedAt      sql.NullInt64
 }
 
 type ManagedOutputEdit struct {

@@ -709,7 +709,11 @@ export interface paths {
 		get: operations['getOutput'];
 		put?: never;
 		post?: never;
-		delete?: never;
+		/**
+		 * Delete a managed collection or playlist from Plex: queue the job that deletes it
+		 * @description The films in it stay in the library. The output disappears from Mithrandir once the job succeeds. 409 while an update of the output is queued or running.
+		 */
+		delete: operations['deleteOutput'];
 		options?: never;
 		head?: never;
 		patch?: never;
@@ -725,7 +729,7 @@ export interface paths {
 		get?: never;
 		/**
 		 * Replace a managed collection's or playlist's films: queue the job that adds and removes only the difference in Plex
-		 * @description The recorded films change only when the job succeeds. 409 while an update of the output is queued or running.
+		 * @description The recorded films change only when the job succeeds. 409 while an update or delete of the output is queued or running.
 		 */
 		put: operations['updateOutputItems'];
 		post?: never;
@@ -1298,6 +1302,17 @@ export interface components {
 			readonly $schema?: string;
 			/** @description Optional; left empty for an automatic title later */
 			title?: string;
+		};
+		DeleteOutputOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/DeleteOutputOutputBody.json
+			 */
+			readonly $schema?: string;
+			job: components['schemas']['Job'];
+			/** @description False when a delete of this output was already queued or running; job is that one */
+			started: boolean;
 		};
 		EditProposalInputBody: {
 			/**
@@ -5223,6 +5238,82 @@ export interface operations {
 			};
 			/** @description Not Found */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	deleteOutput: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Accepted */
+			202: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['DeleteOutputOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Conflict */
+			409: {
 				headers: {
 					[name: string]: unknown;
 				};

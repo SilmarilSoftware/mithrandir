@@ -40,7 +40,7 @@ WHERE p.id = @proposal_id AND p.user_id = @user_id AND p.state = 'apply_pending'
 SELECT m.*
 FROM managed_outputs m
 JOIN tenant_users t ON t.id = m.user_id
-WHERE m.user_id = @user_id
+WHERE m.user_id = @user_id AND m.deleted_at IS NULL
 ORDER BY m.created_at, m.id;
 
 -- name: AbandonApplyClaims :exec
@@ -63,14 +63,15 @@ ORDER BY p.created_at, p.id;
 SELECT m.*
 FROM managed_outputs m
 JOIN tenant_users t ON t.id = m.user_id
-WHERE m.library_id = @library_id AND m.user_id = @user_id
+WHERE m.library_id = @library_id AND m.user_id = @user_id AND m.deleted_at IS NULL
 ORDER BY m.created_at DESC, m.id;
 
 -- name: GetManagedOutput :one
+-- A deleted output is not found.
 SELECT m.*
 FROM managed_outputs m
 JOIN tenant_users t ON t.id = m.user_id
-WHERE m.id = @id AND m.user_id = @user_id;
+WHERE m.id = @id AND m.user_id = @user_id AND m.deleted_at IS NULL;
 
 -- name: ListManagedOutputItems :many
 -- The live items Mithrandir recorded for an output, in order.
@@ -125,6 +126,12 @@ WHERE e.output_id = @output_id AND e.user_id = @user_id;
 -- name: MarkManagedOutputWritten :execrows
 UPDATE managed_outputs SET last_synced_at = @now, updated_at = @now
 WHERE managed_outputs.id = @id AND managed_outputs.user_id = @user_id
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = managed_outputs.user_id);
+
+-- name: MarkManagedOutputDeleted :execrows
+UPDATE managed_outputs SET deleted_at = @now, updated_at = @now
+WHERE managed_outputs.id = @id AND managed_outputs.user_id = @user_id
+    AND managed_outputs.deleted_at IS NULL
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = managed_outputs.user_id);
 
 -- name: GetMirroredCollectionID :one

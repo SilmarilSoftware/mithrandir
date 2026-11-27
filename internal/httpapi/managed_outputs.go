@@ -139,7 +139,7 @@ func registerOutputUpdate(api huma.API, d Deps) {
 		Method:        http.MethodPut,
 		Path:          "/api/v1/outputs/{id}/items",
 		Summary:       "Replace a managed collection's or playlist's films: queue the job that adds and removes only the difference in Plex",
-		Description:   "The recorded films change only when the job succeeds. 409 while an update of the output is queued or running.",
+		Description:   "The recorded films change only when the job succeeds. 409 while an update or delete of the output is queued or running.",
 		Tags:          []string{"outputs"},
 		DefaultStatus: http.StatusAccepted,
 		Errors: []int{
@@ -155,6 +155,8 @@ func registerOutputUpdate(api huma.API, d Deps) {
 		switch {
 		case errors.Is(err, outputs.ErrUpdateRunning):
 			return nil, huma.Error409Conflict("an update of this collection or playlist is already running; wait for it to finish")
+		case errors.Is(err, outputs.ErrDeleteRunning):
+			return nil, huma.Error409Conflict("this collection or playlist is being deleted")
 		case errors.Is(err, store.ErrUnknownItem):
 			return nil, huma.Error422UnprocessableEntity("a film is not in this library")
 		case errors.Is(err, store.ErrNotFound):
@@ -165,6 +167,48 @@ func registerOutputUpdate(api huma.API, d Deps) {
 		}
 		out := &updateOutputOutput{}
 		out.Body.Job = jobJSON(run)
+		return out, nil
+	})
+}
+
+type deleteOutputOutput struct {
+	Body struct {
+		Job     events.Job `json:"job"`
+		Started bool       `json:"started" doc:"False when a delete of this output was already queued or running; job is that one"`
+	}
+}
+
+// registerOutputDelete adds deleting a managed output from Plex. The route
+// queues the output.delete job; the job reads the target back, refuses
+// anything that is not the recorded collection or playlist, deletes it and
+// marks the output deleted.
+func registerOutputDelete(api huma.API, d Deps) {
+	huma.Register(api, huma.Operation{
+		OperationID:   "deleteOutput",
+		Method:        http.MethodDelete,
+		Path:          "/api/v1/outputs/{id}",
+		Summary:       "Delete a managed collection or playlist from Plex: queue the job that deletes it",
+		Description:   "The films in it stay in the library. The output disappears from Mithrandir once the job succeeds. 409 while an update of the output is queued or running.",
+		Tags:          []string{"outputs"},
+		DefaultStatus: http.StatusAccepted,
+		Errors: []int{
+			http.StatusUnauthorized, http.StatusNotFound, http.StatusConflict, http.StatusBadGateway,
+		},
+	}, func(ctx context.Context, in *outputIDInput) (*deleteOutputOutput, error) {
+		p, o, _, err := outputAccess(ctx, d, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		run, started, err := d.Outputs.StartDelete(ctx, p.Tenant, o.ID)
+		switch {
+		case errors.Is(err, outputs.ErrUpdateRunning):
+			return nil, huma.Error409Conflict("an update of this collection or playlist is running; wait for it to finish")
+		case err != nil:
+			d.Logger.ErrorContext(ctx, "start output delete", "err", err)
+			return nil, huma.Error500InternalServerError("")
+		}
+		out := &deleteOutputOutput{}
+		out.Body.Job, out.Body.Started = jobJSON(run), started
 		return out, nil
 	})
 }

@@ -948,6 +948,32 @@
         },
         "type": "object"
       },
+      "DeleteOutputOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/DeleteOutputOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job": {
+            "$ref": "#/components/schemas/Job"
+          },
+          "started": {
+            "description": "False when a delete of this output was already queued or running; job is that one",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "job",
+          "started"
+        ],
+        "type": "object"
+      },
       "EditProposalInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -7271,6 +7297,97 @@
       }
     },
     "/api/v1/outputs/{id}": {
+      "delete": {
+        "description": "The films in it stay in the library. The output disappears from Mithrandir once the job succeeds. 409 while an update of the output is queued or running.",
+        "operationId": "deleteOutput",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteOutputOutputBody"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Delete a managed collection or playlist from Plex: queue the job that deletes it",
+        "tags": [
+          "outputs"
+        ]
+      },
       "get": {
         "operationId": "getOutput",
         "parameters": [
@@ -7354,7 +7471,7 @@
     },
     "/api/v1/outputs/{id}/items": {
       "put": {
-        "description": "The recorded films change only when the job succeeds. 409 while an update of the output is queued or running.",
+        "description": "The recorded films change only when the job succeeds. 409 while an update or delete of the output is queued or running.",
         "operationId": "updateOutputItems",
         "parameters": [
           {

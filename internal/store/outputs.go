@@ -261,6 +261,14 @@ func (t *Tenant) FinishOutputEdit(ctx context.Context, id string) error {
 	})
 }
 
+// MarkOutputDeleted records that one of the user's outputs was deleted from
+// Plex. Reads leave it out from then on. A foreign or already deleted
+// output is ErrNotFound.
+func (t *Tenant) MarkOutputDeleted(ctx context.Context, id string) error {
+	n, err := t.s.q.MarkManagedOutputDeleted(ctx, db.MarkManagedOutputDeletedParams{Now: t.nullNow(), ID: id, UserID: t.userID})
+	return rowsOrNotFound("mark managed output deleted", n, err)
+}
+
 // MirroredCollectionItems returns the live items the last sync saw in the
 // library's Plex collection with ratingKey, in Plex's order. found is false
 // when the last sync did not see that collection.

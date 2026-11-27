@@ -77,10 +77,10 @@ func (q *Queries) GetApplyResult(ctx context.Context, arg GetApplyResultParams) 
 }
 
 const getManagedOutput = `-- name: GetManagedOutput :one
-SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at
+SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at, m.deleted_at
 FROM managed_outputs m
 JOIN tenant_users t ON t.id = m.user_id
-WHERE m.id = ?1 AND m.user_id = ?2
+WHERE m.id = ?1 AND m.user_id = ?2 AND m.deleted_at IS NULL
 `
 
 type GetManagedOutputParams struct {
@@ -88,6 +88,7 @@ type GetManagedOutputParams struct {
 	UserID string
 }
 
+// A deleted output is not found.
 func (q *Queries) GetManagedOutput(ctx context.Context, arg GetManagedOutputParams) (ManagedOutput, error) {
 	row := q.db.QueryRowContext(ctx, getManagedOutput, arg.ID, arg.UserID)
 	var i ManagedOutput
@@ -102,6 +103,7 @@ func (q *Queries) GetManagedOutput(ctx context.Context, arg GetManagedOutputPara
 		&i.LastSyncedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DeletedAt,
 	)
 	return i, err
 }
@@ -241,10 +243,10 @@ func (q *Queries) InsertManagedOutputItemsFromProposal(ctx context.Context, arg 
 }
 
 const listLibraryManagedOutputs = `-- name: ListLibraryManagedOutputs :many
-SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at
+SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at, m.deleted_at
 FROM managed_outputs m
 JOIN tenant_users t ON t.id = m.user_id
-WHERE m.library_id = ?1 AND m.user_id = ?2
+WHERE m.library_id = ?1 AND m.user_id = ?2 AND m.deleted_at IS NULL
 ORDER BY m.created_at DESC, m.id
 `
 
@@ -274,6 +276,7 @@ func (q *Queries) ListLibraryManagedOutputs(ctx context.Context, arg ListLibrary
 			&i.LastSyncedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.DeletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -389,10 +392,10 @@ func (q *Queries) ListManagedOutputItems(ctx context.Context, arg ListManagedOut
 }
 
 const listManagedOutputs = `-- name: ListManagedOutputs :many
-SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at
+SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at, m.deleted_at
 FROM managed_outputs m
 JOIN tenant_users t ON t.id = m.user_id
-WHERE m.user_id = ?1
+WHERE m.user_id = ?1 AND m.deleted_at IS NULL
 ORDER BY m.created_at, m.id
 `
 
@@ -416,6 +419,7 @@ func (q *Queries) ListManagedOutputs(ctx context.Context, userID string) ([]Mana
 			&i.LastSyncedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.DeletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -551,6 +555,27 @@ func (q *Queries) ListUncertainProposals(ctx context.Context) ([]ListUncertainPr
 		return nil, err
 	}
 	return items, nil
+}
+
+const markManagedOutputDeleted = `-- name: MarkManagedOutputDeleted :execrows
+UPDATE managed_outputs SET deleted_at = ?1, updated_at = ?1
+WHERE managed_outputs.id = ?2 AND managed_outputs.user_id = ?3
+    AND managed_outputs.deleted_at IS NULL
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = managed_outputs.user_id)
+`
+
+type MarkManagedOutputDeletedParams struct {
+	Now    sql.NullInt64
+	ID     string
+	UserID string
+}
+
+func (q *Queries) MarkManagedOutputDeleted(ctx context.Context, arg MarkManagedOutputDeletedParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, markManagedOutputDeleted, arg.Now, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const markManagedOutputWritten = `-- name: MarkManagedOutputWritten :execrows
