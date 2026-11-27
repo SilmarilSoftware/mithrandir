@@ -227,6 +227,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	}
 	if demoFakes != nil {
 		signIn.AuthURL = httpapi.DemoPlexAuthPath
+		signIn.DemoOwnerUUID = demoFakes.OwnerUUID
 	}
 	// Demo mode's fake Plex listens on loopback, which the guard otherwise
 	// refuses.

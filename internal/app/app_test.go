@@ -354,17 +354,36 @@ func post(t *testing.T, url, contentType string, body []byte, out any, cookies .
 }
 
 func TestDemoSignInClaimsTheSetupLink(t *testing.T) {
+	base, setupLink := startDemo(t)
+	_, capability, _ := strings.Cut(setupLink, "#")
+	demoSignIn(t, base, map[string]string{"kind": "setup", "capability": capability})
+}
+
+// A hosted demo's logs are out of reach, so the demo owner's plain login
+// makes them the first admin without the setup link.
+func TestDemoOwnerSignsInWithoutTheSetupLink(t *testing.T) {
+	base, _ := startDemo(t)
+	demoSignIn(t, base, map[string]string{"kind": "login"})
+}
+
+// startDemo runs a fresh demo and returns its base URL and setup link.
+func startDemo(t *testing.T) (string, string) {
+	t.Helper()
 	cfg := testConfig(t, true)
 	cfg.Server.PublicURL = "https://mithrandir.example.com"
 	info, stop := startWith(t, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	t.Cleanup(func() { _ = stop() })
-	base := "http://" + info.Addr
-	_, capability, _ := strings.Cut(info.SetupLink, "#")
+	return "http://" + info.Addr, info.SetupLink
+}
 
+// demoSignIn starts a sign-in with body, approves it on the demo's fake
+// Plex page as the demo owner, and checks the poll starts a session.
+func demoSignIn(t *testing.T, base string, body map[string]string) {
+	t.Helper()
 	var started struct {
 		AuthURL string `json:"authUrl"`
 	}
-	b, _ := json.Marshal(map[string]string{"kind": "setup", "capability": capability})
+	b, _ := json.Marshal(body)
 	code, cookies := post(t, base+"/api/v1/auth/plex/start", "application/json", b, &started)
 	if code != http.StatusCreated || len(cookies) != 1 {
 		t.Fatalf("start = %d with cookies %v, want 201 and the sign-in cookie", code, cookies)

@@ -35,7 +35,10 @@ type Fakes struct {
 	// account to approve a PIN with. The app serves it on its own origin,
 	// since the fakes listen on loopback.
 	PlexAuth http.Handler
-	servers  []*http.Server
+	// OwnerUUID is the demo Plex owner's account, who may sign in as the
+	// first admin without a setup link.
+	OwnerUUID string
+	servers   []*http.Server
 }
 
 // Start serves fakeplex and fakellm on loopback ports chosen by the OS.
@@ -49,7 +52,7 @@ func Start(_ context.Context) (*Fakes, error) {
 		return nil, fmt.Errorf("demo model script: %w", err)
 	}
 	plex := fakeplex.New(fx, fakeplex.Options{})
-	f := &Fakes{PlexAuth: plex.AuthPage()}
+	f := &Fakes{PlexAuth: plex.AuthPage(), OwnerUUID: fx.User.UUID}
 	if f.PlexURL, err = f.serve(plex); err != nil {
 		return nil, err
 	}
