@@ -35,6 +35,8 @@ type metadataJSON struct {
 	Label     []tag  `json:"Label,omitempty"`
 	// PlaylistItemID names the entry when the movie is listed in a playlist.
 	PlaylistItemID int `json:"playlistItemID,omitempty"`
+	// LibrarySectionID is set on a single item's answer, as Plex does.
+	LibrarySectionID int `json:"librarySectionID,omitempty"`
 }
 
 func movieJSON(m Movie, withGUIDs bool) metadataJSON {
@@ -73,14 +75,20 @@ func (f *Fake) section(key string) (Section, bool) {
 }
 
 func (f *Fake) movie(ratingKey string) (Movie, bool) {
+	m, _, ok := f.movieIn(ratingKey)
+	return m, ok
+}
+
+// movieIn is movie with the key of the section that holds it.
+func (f *Fake) movieIn(ratingKey string) (Movie, string, bool) {
 	for _, s := range f.fx.Sections {
 		for _, m := range s.Movies {
 			if m.RatingKey == ratingKey {
-				return m, true
+				return m, s.Key, true
 			}
 		}
 	}
-	return Movie{}, false
+	return Movie{}, "", false
 }
 
 // containerParam reads a paging value from the query or, as Plex also
@@ -127,9 +135,11 @@ func (f *Fake) item(w http.ResponseWriter, r *http.Request) {
 	if _, ok := f.reader(w, r); !ok {
 		return
 	}
-	if m, ok := f.movie(r.PathValue("id")); ok {
+	if m, section, ok := f.movieIn(r.PathValue("id")); ok {
+		md := movieJSON(m, true)
+		md.LibrarySectionID, _ = strconv.Atoi(section)
 		writeJSON(w, http.StatusOK, map[string]any{"MediaContainer": map[string]any{
-			"size": 1, "Metadata": []metadataJSON{movieJSON(m, true)},
+			"size": 1, "Metadata": []metadataJSON{md},
 		}})
 		return
 	}

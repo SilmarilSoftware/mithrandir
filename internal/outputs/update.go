@@ -23,8 +23,14 @@ var ErrUpdateRunning = errors.New("an update of this collection or playlist is a
 // and queues the update that writes the difference to Plex. The caller has
 // checked that the user may see the output; the job checks again before it
 // writes. It returns ErrUpdateRunning if an update is already queued or
-// running, and store.ErrUnknownItem if an item is not in the library.
+// running, ErrDeleteRunning while the output is being deleted, and
+// store.ErrUnknownItem if an item is not in the library.
 func (s *Service) StartUpdate(ctx context.Context, tn *store.Tenant, outputID string, itemIDs []string) (store.JobRun, error) {
+	if _, err := tn.ActiveJobRun(ctx, DeleteJobType, []byte(outputID)); err == nil {
+		return store.JobRun{}, ErrDeleteRunning
+	} else if !errors.Is(err, store.ErrNotFound) {
+		return store.JobRun{}, err
+	}
 	run, err := tn.StartOutputEdit(ctx, outputID, itemIDs, UpdateJobType)
 	if errors.Is(err, store.ErrJobActive) {
 		return store.JobRun{}, ErrUpdateRunning

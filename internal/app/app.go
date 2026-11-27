@@ -262,6 +262,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	runner.Register(outputs.ApplyJobType, outs.Apply)
 	runner.Register(outputs.ReconcileJobType, outs.Reconcile)
 	runner.Register(outputs.UpdateJobType, outs.Update)
+	runner.Register(outputs.DeleteJobType, outs.Delete)
 	if migrated.Load() {
 		if _, err := outs.RecoverApplies(startCtx); err != nil {
 			return err
