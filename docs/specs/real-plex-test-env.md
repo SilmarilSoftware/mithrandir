@@ -4,7 +4,9 @@ Status: **Reviewed** by Mike on 2026-11-27 (PR #267). He accepted every
 decision, changed decision 1 to keep the server in the existing Railway
 project, and asked for a lower cost estimate. He then chose to start with
 the owner account only; the shared account and its checks come later (#273,
-see "Later: the shared account"). Nothing here is built yet.
+see "Later: the shared account"). Built so far: the
+`MITHRANDIR_CONTRACT_PLEX_WRITES=disposable` switch for the write suites
+(#276).
 
 Today every automated Plex check runs against fakeplex. The real-Plex contract
 suite exists (`internal/plex/contract_test.go`) but only runs by hand against

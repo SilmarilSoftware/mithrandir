@@ -47,7 +47,7 @@ MODEL_DIR ?= models/all-minilm-l6-v2
 model:
 	go run ./internal/ai/cmd/fetchmodel -dir $(MODEL_DIR)
 
-## contract-plex: the read-only Plex contract suite; fakeplex unless MITHRANDIR_CONTRACT_PLEX_TOKEN is set
+## contract-plex: the Plex contract suites; fakeplex unless MITHRANDIR_CONTRACT_PLEX_TOKEN is set (writes also need MITHRANDIR_CONTRACT_PLEX_WRITES=disposable, test server only)
 contract-plex:
 	go test -race -count=1 -run '^TestContract' -v ./internal/plex/
 

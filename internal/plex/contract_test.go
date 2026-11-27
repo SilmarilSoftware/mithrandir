@@ -2,6 +2,8 @@ package plex
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http/httptest"
@@ -23,7 +25,10 @@ import (
 const (
 	envContractToken  = "MITHRANDIR_CONTRACT_PLEX_TOKEN"
 	envContractServer = "MITHRANDIR_CONTRACT_PLEX_SERVER"
-	contractPageSize  = 5
+	envContractWrites = "MITHRANDIR_CONTRACT_PLEX_WRITES"
+	// contractWritesDisposable is the only value of envContractWrites.
+	contractWritesDisposable = "disposable"
+	contractPageSize         = 5
 )
 
 // contractTarget is where the suite points the clients.
@@ -349,13 +354,24 @@ func checkCollections(ctx context.Context, c checker, p *PMSClient, key string) 
 	}
 }
 
-// TestContractPlexWrites checks the collection writes end to end through
-// plex.tv discovery, the way apply will use them. It always runs against
-// fakeplex, never real Plex, even when the contract token is set: writing to
-// a real library needs a disposable test server first.
+// TestContractPlexWrites checks the collection and playlist writes end to
+// end through plex.tv discovery, the way apply uses them. It runs against
+// fakeplex, even when the contract token is set, unless
+// MITHRANDIR_CONTRACT_PLEX_WRITES=disposable is set too: that switch is only
+// for the disposable test server (docs/specs/real-plex-test-env.md), never a
+// real library. Everything it creates is named mithrandir-test-<run id>-...
+// and deleted when the test ends, also when a check fails.
 func TestContractPlexWrites(t *testing.T) {
+	onReal, err := contractWriteMode(os.Getenv(envContractWrites), os.Getenv(envContractToken))
+	if err != nil {
+		t.Fatal(err)
+	}
 	target := fakeTarget(t)
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	if onReal {
+		target = contractTargetFromEnv(t)
+	}
+	t.Logf("Plex contract writes against %s", target.name)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	r := &redactor{}
 	r.add(target.token)
@@ -368,13 +384,114 @@ func TestContractPlexWrites(t *testing.T) {
 	server := checkTV(ctx, c, tv, target)
 	r.add(server.AccessToken)
 	pms := connect(ctx, c, server, target.guard)
-	checkCollectionWrites(ctx, c, pms)
+	key := movieSectionKey(ctx, c, pms)
+
+	prefix := contractRunPrefix(contractRunID(t))
+	t.Cleanup(func() {
+		// The test's context may have run out; cleanup gets its own.
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := cleanupContractWrites(ctx, pms, key, prefix); err != nil {
+			c.errorf("cleanup of %s*: %v", prefix, err)
+		}
+	})
+	checkCollectionWrites(ctx, c, pms, key, prefix+"collection")
+	checkPlaylistWrites(ctx, c, pms, key, prefix+"playlist")
 }
 
-// checkCollectionWrites creates a collection from a section's first movies,
-// changes its membership and deletes it, checking each step through the
-// read calls. It leaves the section's collections as it found them.
-func checkCollectionWrites(ctx context.Context, c checker, p *PMSClient) {
+// contractWriteMode reports whether the write suites run against real Plex.
+// Only the exact value "disposable" turns them on, and then a token is
+// required, so a typo or a missing secret fails instead of quietly testing
+// fakeplex.
+func contractWriteMode(writes, token string) (bool, error) {
+	switch writes {
+	case "":
+		return false, nil
+	case contractWritesDisposable:
+		if token == "" {
+			return false, fmt.Errorf("%s=%s needs %s set", envContractWrites, contractWritesDisposable, envContractToken)
+		}
+		return true, nil
+	}
+	return false, fmt.Errorf("%s=%q: the only value is %q, and only for the disposable test server", envContractWrites, writes, contractWritesDisposable)
+}
+
+// contractRunID names this run: the GitHub Actions run and attempt when
+// there is one, otherwise random.
+func contractRunID(t *testing.T) string {
+	t.Helper()
+	if id := os.Getenv("GITHUB_RUN_ID"); id != "" {
+		if attempt := os.Getenv("GITHUB_RUN_ATTEMPT"); attempt != "" {
+			return id + "-" + attempt
+		}
+		return id
+	}
+	b := make([]byte, 4)
+	if _, err := rand.Read(b); err != nil {
+		t.Fatalf("rand: %v", err)
+	}
+	return hex.EncodeToString(b)
+}
+
+// contractRunPrefix starts the name of everything a run creates.
+func contractRunPrefix(runID string) string { return "mithrandir-test-" + runID + "-" }
+
+// cleanupContractWrites deletes the section's collections and the account's
+// playlists whose titles start with prefix, then checks none is left.
+// Anything already gone is fine.
+func cleanupContractWrites(ctx context.Context, p *PMSClient, sectionKey, prefix string) error {
+	var errs []error
+	cols, err := p.Collections(ctx, sectionKey)
+	if err != nil {
+		return fmt.Errorf("Collections: %w", err)
+	}
+	for _, col := range cols {
+		if strings.HasPrefix(col.Title, prefix) {
+			if err := p.DeleteCollection(ctx, col.RatingKey); err != nil && !errors.Is(err, ErrNotFound) {
+				errs = append(errs, fmt.Errorf("DeleteCollection(%s): %w", col.RatingKey, err))
+			}
+		}
+	}
+	pls, err := p.Playlists(ctx)
+	if err != nil {
+		return errors.Join(append(errs, fmt.Errorf("Playlists: %w", err))...)
+	}
+	for _, pl := range pls {
+		if strings.HasPrefix(pl.Title, prefix) {
+			if err := p.DeletePlaylist(ctx, pl.RatingKey); err != nil && !errors.Is(err, ErrNotFound) {
+				errs = append(errs, fmt.Errorf("DeletePlaylist(%s): %w", pl.RatingKey, err))
+			}
+		}
+	}
+	if len(errs) > 0 {
+		return errors.Join(errs...)
+	}
+	if cols, err = p.Collections(ctx, sectionKey); err != nil {
+		return fmt.Errorf("Collections after deleting: %w", err)
+	}
+	if pls, err = p.Playlists(ctx); err != nil {
+		return fmt.Errorf("Playlists after deleting: %w", err)
+	}
+	left := countPrefixed(cols, func(c Collection) string { return c.Title }, prefix) +
+		countPrefixed(pls, func(p Playlist) string { return p.Title }, prefix)
+	if left > 0 {
+		return fmt.Errorf("%d left after deleting", left)
+	}
+	return nil
+}
+
+func countPrefixed[T any](xs []T, title func(T) string, prefix string) int {
+	n := 0
+	for _, x := range xs {
+		if strings.HasPrefix(title(x), prefix) {
+			n++
+		}
+	}
+	return n
+}
+
+// movieSectionKey returns the key of the server's first movie section.
+func movieSectionKey(ctx context.Context, c checker, p *PMSClient) string {
 	c.t.Helper()
 	sections, err := p.Sections(ctx)
 	if err != nil {
@@ -384,12 +501,26 @@ func checkCollectionWrites(ctx context.Context, c checker, p *PMSClient) {
 	if i < 0 {
 		c.fatalf("no movie section")
 	}
-	key := sections[i].Key
+	return sections[i].Key
+}
+
+// firstMovies returns the rating keys of a section's first three movies.
+func firstMovies(ctx context.Context, c checker, p *PMSClient, key string) (string, string, string) {
+	c.t.Helper()
 	page, err := p.Movies(ctx, key, 0, 3)
 	if err != nil || len(page.Movies) < 3 {
 		c.fatalf("Movies(%s) = %d movies, %v; need 3", key, len(page.Movies), err)
 	}
-	a, b, d := page.Movies[0].RatingKey, page.Movies[1].RatingKey, page.Movies[2].RatingKey
+	return page.Movies[0].RatingKey, page.Movies[1].RatingKey, page.Movies[2].RatingKey
+}
+
+// checkCollectionWrites creates a collection named title from a section's
+// first movies, changes its membership and deletes it, checking each step
+// through the read calls. It leaves the section's collections as it found
+// them.
+func checkCollectionWrites(ctx context.Context, c checker, p *PMSClient, key, title string) {
+	c.t.Helper()
+	a, b, d := firstMovies(ctx, c, p, key)
 	before, err := p.Collections(ctx, key)
 	if err != nil {
 		c.fatalf("Collections: %v", err)
@@ -412,11 +543,11 @@ func checkCollectionWrites(ctx context.Context, c checker, p *PMSClient) {
 		}
 	}
 
-	col, err := p.CreateCollection(ctx, key, "Mithrandir contract check", []string{a, b})
+	col, err := p.CreateCollection(ctx, key, title, []string{a, b})
 	if err != nil {
 		c.fatalf("CreateCollection: %v", err)
 	}
-	if !numeric(col.RatingKey) || col.Title != "Mithrandir contract check" {
+	if !numeric(col.RatingKey) || col.Title != title {
 		c.errorf("CreateCollection() = %+v", col)
 	}
 	members(col.RatingKey, a, b)
@@ -440,5 +571,152 @@ func checkCollectionWrites(ctx context.Context, c checker, p *PMSClient) {
 	}
 	if _, err := p.Item(ctx, a); err != nil {
 		c.errorf("Item(%s) after the collection was deleted: %v", a, err)
+	}
+}
+
+// checkPlaylistWrites creates a playlist named title from a section's first
+// movies, adds and removes an entry and deletes it, checking each step
+// through the read calls. It leaves the account's playlists as it found
+// them.
+func checkPlaylistWrites(ctx context.Context, c checker, p *PMSClient, key, title string) {
+	c.t.Helper()
+	a, b, d := firstMovies(ctx, c, p, key)
+	before, err := p.Playlists(ctx)
+	if err != nil {
+		c.fatalf("Playlists: %v", err)
+	}
+
+	entries := func(pl string, want ...string) []string {
+		c.t.Helper()
+		items, err := p.PlaylistItems(ctx, pl)
+		if err != nil {
+			c.fatalf("PlaylistItems(%s): %v", pl, err)
+		}
+		var got, ids []string
+		for _, it := range items {
+			got = append(got, it.Movie.RatingKey)
+			ids = append(ids, it.PlaylistItemID)
+		}
+		if !slices.Equal(got, want) {
+			c.fatalf("playlist %s holds %v; want %v in that order", pl, got, want)
+		}
+		return ids
+	}
+
+	pl, err := p.CreatePlaylist(ctx, title, []string{a, b})
+	if err != nil {
+		c.fatalf("CreatePlaylist: %v", err)
+	}
+	if !numeric(pl.RatingKey) || pl.Title != title || pl.Smart {
+		c.errorf("CreatePlaylist() = %+v", pl)
+	}
+	entries(pl.RatingKey, a, b)
+	if err := p.AddToPlaylist(ctx, pl.RatingKey, []string{d}); err != nil {
+		c.fatalf("AddToPlaylist: %v", err)
+	}
+	ids := entries(pl.RatingKey, a, b, d)
+	if err := p.RemoveFromPlaylist(ctx, pl.RatingKey, ids[0]); err != nil {
+		c.fatalf("RemoveFromPlaylist: %v", err)
+	}
+	entries(pl.RatingKey, b, d)
+	if err := p.DeletePlaylist(ctx, pl.RatingKey); err != nil {
+		c.fatalf("DeletePlaylist: %v", err)
+	}
+	if _, err := p.PlaylistItems(ctx, pl.RatingKey); !errors.Is(err, ErrNotFound) {
+		c.errorf("PlaylistItems(deleted) error = %v; want ErrNotFound", err)
+	}
+	after, err := p.Playlists(ctx)
+	if err != nil || !slices.Equal(after, before) {
+		c.errorf("Playlists after delete = %+v, %v; want %+v", after, err, before)
+	}
+	if _, err := p.Item(ctx, a); err != nil {
+		c.errorf("Item(%s) after the playlist was deleted: %v", a, err)
+	}
+}
+
+func TestContractWriteMode(t *testing.T) {
+	tests := []struct {
+		name, writes, token string
+		onReal              bool
+		wantErr             bool
+	}{
+		{name: "no switch", onReal: false},
+		{name: "token without the switch stays on fakeplex", token: "tok", onReal: false},
+		{name: "switch and token", writes: "disposable", token: "tok", onReal: true},
+		{name: "switch without token", writes: "disposable", wantErr: true},
+		{name: "any other value", writes: "1", token: "tok", wantErr: true},
+		{name: "case matters", writes: "Disposable", token: "tok", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			onReal, err := contractWriteMode(tt.writes, tt.token)
+			if onReal != tt.onReal || (err != nil) != tt.wantErr {
+				t.Errorf("contractWriteMode(%q, %q) = %v, %v; want %v, error %v", tt.writes, tt.token, onReal, err, tt.onReal, tt.wantErr)
+			}
+		})
+	}
+}
+
+// Cleanup removes only this run's collections and playlists.
+func TestContractCleanup(t *testing.T) {
+	ctx := context.Background()
+	p, _, _, _ := newPMS(t, "fake-server-token")
+	mine, other := contractRunPrefix("run1"), contractRunPrefix("run2")
+	var keep []string
+	for _, title := range []string{mine + "collection", other + "collection", "Keep me"} {
+		col, err := p.CreateCollection(ctx, "1", title, []string{"2001"})
+		if err != nil {
+			t.Fatalf("CreateCollection(%s): %v", title, err)
+		}
+		if title != mine+"collection" {
+			keep = append(keep, col.RatingKey)
+		}
+	}
+	for _, title := range []string{mine + "playlist", mine + "playlist", other + "playlist", "Keep me"} {
+		pl, err := p.CreatePlaylist(ctx, title, []string{"2001"})
+		if err != nil {
+			t.Fatalf("CreatePlaylist(%s): %v", title, err)
+		}
+		if title != mine+"playlist" {
+			keep = append(keep, pl.RatingKey)
+		}
+	}
+
+	if err := cleanupContractWrites(ctx, p, "1", mine); err != nil {
+		t.Fatalf("cleanupContractWrites: %v", err)
+	}
+	var left []string
+	cols, _ := p.Collections(ctx, "1")
+	for _, col := range cols {
+		if strings.HasPrefix(col.Title, "mithrandir-test-") || col.Title == "Keep me" {
+			left = append(left, col.RatingKey)
+		}
+	}
+	pls, _ := p.Playlists(ctx)
+	for _, pl := range pls {
+		if strings.HasPrefix(pl.Title, "mithrandir-test-") || pl.Title == "Keep me" {
+			left = append(left, pl.RatingKey)
+		}
+	}
+	slices.Sort(left)
+	slices.Sort(keep)
+	if !slices.Equal(left, keep) {
+		t.Errorf("left after cleanup = %v; want %v", left, keep)
+	}
+	if err := cleanupContractWrites(ctx, p, "1", mine); err != nil {
+		t.Errorf("second cleanup: %v", err)
+	}
+}
+
+func TestContractRunPrefix(t *testing.T) {
+	t.Setenv("GITHUB_RUN_ID", "")
+	a, b := contractRunID(t), contractRunID(t)
+	if a == b || len(a) != 8 {
+		t.Errorf("random run IDs %q, %q; want two different 8-character IDs", a, b)
+	}
+	t.Setenv("GITHUB_RUN_ID", "123")
+	t.Setenv("GITHUB_RUN_ATTEMPT", "2")
+	if got := contractRunPrefix(contractRunID(t)); got != "mithrandir-test-123-2-" {
+		t.Errorf("prefix = %q", got)
 	}
 }
