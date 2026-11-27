@@ -357,10 +357,12 @@ DELETE FROM plex_playlists
 WHERE library_id = @library_id AND user_id = @user_id AND last_sync_id <> @sync_id;
 
 -- name: ListPlexPlaylists :many
+-- A gone library has none, as GetPlexPlaylist finds none under it.
 SELECT p.*
 FROM plex_playlists p
 JOIN tenant_users t ON t.id = p.user_id
-WHERE p.library_id = @library_id AND p.user_id = @user_id
+JOIN libraries l ON l.id = p.library_id AND l.user_id = p.user_id
+WHERE p.library_id = @library_id AND p.user_id = @user_id AND l.gone_at IS NULL
 ORDER BY p.title, p.id;
 
 -- name: GetPlexPlaylist :one

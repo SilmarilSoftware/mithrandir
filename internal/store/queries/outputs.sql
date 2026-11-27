@@ -160,3 +160,69 @@ WHERE managed_output_items.output_id = @output_id AND managed_output_items.user_
         WHERE i.id = managed_output_items.item_id AND i.user_id = managed_output_items.user_id
             AND i.deleted_at IS NOT NULL
     );
+
+-- name: ListAdoptableCollections :many
+-- The library's Plex collections, as the last sync saw them, that
+-- Mithrandir does not manage (or once managed).
+SELECT c.id, c.rating_key, c.title
+FROM plex_collections c
+JOIN tenant_users t ON t.id = c.user_id
+WHERE c.library_id = @library_id AND c.user_id = @user_id
+    AND NOT EXISTS (
+        SELECT 1 FROM managed_outputs m
+        WHERE m.user_id = c.user_id AND m.library_id = c.library_id AND m.kind = 'collection' AND m.rating_key = c.rating_key
+    )
+ORDER BY c.title, c.id;
+
+-- name: ListAdoptablePlaylists :many
+-- The user's own playlists the last sync saw under the library and under no
+-- other, that Mithrandir does not manage (or once managed) in any library.
+SELECT p.id, p.rating_key, p.title
+FROM plex_playlists p
+JOIN tenant_users t ON t.id = p.user_id
+WHERE p.library_id = @library_id AND p.user_id = @user_id
+    AND NOT EXISTS (
+        SELECT 1 FROM plex_playlists o
+        WHERE o.user_id = p.user_id AND o.rating_key = p.rating_key AND o.library_id <> p.library_id
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM managed_outputs m
+        WHERE m.user_id = p.user_id AND m.kind = 'playlist' AND m.rating_key = p.rating_key
+    )
+ORDER BY p.title, p.id;
+
+-- name: ListMirroredPlaylistItems :many
+-- The live items the last sync saw in one of the user's playlists, in
+-- Plex's order, once each.
+SELECT i.id, i.title, i.year
+FROM plex_playlist_items e
+JOIN tenant_users t ON t.id = e.user_id
+JOIN library_items i ON i.id = e.item_id AND i.user_id = e.user_id
+WHERE e.playlist_id = @playlist_id AND e.user_id = @user_id AND i.deleted_at IS NULL
+GROUP BY i.id
+ORDER BY min(e.position);
+
+-- name: InsertAdoptedOutput :execrows
+-- A managed output for an existing Plex collection or playlist, in a live
+-- library of the user. Nothing was written to Plex, so last_synced_at stays
+-- null. A playlist is managed in one library at most.
+INSERT INTO managed_outputs (id, user_id, library_id, kind, rating_key, title, created_at, updated_at)
+SELECT @id, l.user_id, l.id, @kind, @rating_key, @title, @now, @now
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+WHERE l.id = @library_id AND l.user_id = @user_id AND l.gone_at IS NULL
+    AND NOT EXISTS (
+        SELECT 1 FROM managed_outputs m
+        WHERE m.user_id = l.user_id AND m.kind = 'playlist' AND @kind = 'playlist' AND m.rating_key = @rating_key
+    )
+ON CONFLICT DO NOTHING;
+
+-- name: InsertManagedOutputItemByKey :execrows
+-- Records the live item of the output's library with @rating_key.
+INSERT INTO managed_output_items (output_id, item_id, user_id, position)
+SELECT m.id, i.id, m.user_id, @position
+FROM managed_outputs m
+JOIN tenant_users t ON t.id = m.user_id
+JOIN library_items i ON i.library_id = m.library_id AND i.user_id = m.user_id
+WHERE m.id = @output_id AND m.user_id = @user_id AND i.rating_key = @rating_key AND i.deleted_at IS NULL
+ON CONFLICT DO NOTHING;

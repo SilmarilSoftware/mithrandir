@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
@@ -337,4 +338,107 @@ func setState(ctx context.Context, q *db.Queries, t *Tenant, id, from, to string
 		return ErrStateChanged
 	}
 	return nil
+}
+
+// ErrAlreadyManaged means Mithrandir already manages, or once managed, the
+// collection or playlist, so it cannot be adopted.
+var ErrAlreadyManaged = errors.New("store: this collection or playlist is already managed")
+
+// Adoptable is a Plex collection, or one of the user's own playlists, that
+// the last sync saw in a library and Mithrandir does not manage.
+type Adoptable struct {
+	Kind, RatingKey, Title string
+	// Items are its live items as the sync saw them, in Plex's order,
+	// once each.
+	Items []ProposalItem
+}
+
+// AdoptableOutputs lists what the user could adopt in a library: its Plex
+// collections when collections is true, then the user's own playlists that
+// the last sync saw under this library and no other, each by title. A
+// foreign library has none.
+func (t *Tenant) AdoptableOutputs(ctx context.Context, libraryID string, collections bool) ([]Adoptable, error) {
+	out := []Adoptable{}
+	if collections {
+		rows, err := t.s.q.ListAdoptableCollections(ctx, db.ListAdoptableCollectionsParams{LibraryID: libraryID, UserID: t.userID})
+		if err != nil {
+			return nil, fmt.Errorf("list adoptable collections: %w", err)
+		}
+		for _, r := range rows {
+			items, err := t.s.q.ListMirroredCollectionItems(ctx, db.ListMirroredCollectionItemsParams{CollectionID: r.ID, UserID: t.userID})
+			if err != nil {
+				return nil, fmt.Errorf("list mirrored collection items: %w", err)
+			}
+			a := Adoptable{Kind: "collection", RatingKey: r.RatingKey, Title: r.Title, Items: []ProposalItem{}}
+			for _, it := range items {
+				a.Items = append(a.Items, ProposalItem{ID: it.ID, Title: it.Title, Year: int(it.Year)})
+			}
+			out = append(out, a)
+		}
+	}
+	rows, err := t.s.q.ListAdoptablePlaylists(ctx, db.ListAdoptablePlaylistsParams{LibraryID: libraryID, UserID: t.userID})
+	if err != nil {
+		return nil, fmt.Errorf("list adoptable playlists: %w", err)
+	}
+	for _, r := range rows {
+		items, err := t.s.q.ListMirroredPlaylistItems(ctx, db.ListMirroredPlaylistItemsParams{PlaylistID: r.ID, UserID: t.userID})
+		if err != nil {
+			return nil, fmt.Errorf("list mirrored playlist items: %w", err)
+		}
+		a := Adoptable{Kind: "playlist", RatingKey: r.RatingKey, Title: r.Title, Items: []ProposalItem{}}
+		for _, it := range items {
+			a.Items = append(a.Items, ProposalItem{ID: it.ID, Title: it.Title, Year: int(it.Year)})
+		}
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+// Adoption is an existing Plex collection or playlist to record as a
+// managed output, with the rating keys of the films Plex holds in it now.
+type Adoption struct {
+	LibraryID, Kind, RatingKey, Title string
+	ItemRatingKeys                    []string
+}
+
+// AdoptOutput records an existing Plex collection or playlist as one of
+// the user's managed outputs, with its films in order (repeats once), in
+// one transaction. Nothing was written to Plex, so it has no lastSyncedAt
+// and no proposal. It returns ErrAlreadyManaged if Mithrandir manages, or
+// once managed, it (a playlist in any library), ErrUnknownItem if a film is
+// not a live item of the library, and ErrNotFound for a foreign or gone
+// library.
+func (t *Tenant) AdoptOutput(ctx context.Context, a Adoption) (ManagedOutput, error) {
+	if _, err := t.Library(ctx, a.LibraryID); err != nil {
+		return ManagedOutput{}, err
+	}
+	id := t.s.newID()
+	err := t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		n, err := q.InsertAdoptedOutput(ctx, db.InsertAdoptedOutputParams{
+			ID: id, Kind: a.Kind, RatingKey: a.RatingKey, Title: a.Title, Now: t.s.nowMillis(),
+			LibraryID: a.LibraryID, UserID: t.userID,
+		})
+		if err != nil {
+			return fmt.Errorf("record adopted output: %w", err)
+		}
+		if n == 0 {
+			return ErrAlreadyManaged
+		}
+		for i, key := range a.ItemRatingKeys {
+			n, err := q.InsertManagedOutputItemByKey(ctx, db.InsertManagedOutputItemByKeyParams{
+				Position: int64(i), OutputID: id, UserID: t.userID, RatingKey: key,
+			})
+			if err != nil {
+				return fmt.Errorf("record adopted output item: %w", err)
+			}
+			if n == 0 && !slices.Contains(a.ItemRatingKeys[:i], key) {
+				return ErrUnknownItem
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return ManagedOutput{}, err
+	}
+	return t.ManagedOutput(ctx, id)
 }

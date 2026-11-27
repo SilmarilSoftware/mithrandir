@@ -109,7 +109,10 @@ A library's managed collections and playlists live in
 `web/src/lib/components/outputs`: `OutputList` (one row per output with a poster
 stack, kind, film count and when it was added; an empty state that points at
 Review) on `/libraries/{id}/outputs`, which the library page header links to as
-"Collections and playlists", and `OutputView` (the films as a `PosterGrid`, Open
+"Collections and playlists". Below the list, `OutputAdopt` ("Made in Plex",
+hidden when empty) lists the collections and the user's own playlists made in
+Plex that Mithrandir does not manage, each with an Adopt button that records it
+and reloads the page. Then `OutputView` (the films as a `PosterGrid`, Open
 in Plex, and a "Compared with Plex" box with what Plex gained or lost) on
 `/libraries/{id}/outputs/{outputId}`. `OutputFilms` is that page's films
 section: Edit films reuses Review's `ItemGrid` and `ItemSearch` on a local

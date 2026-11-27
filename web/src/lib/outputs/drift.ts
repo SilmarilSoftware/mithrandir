@@ -34,3 +34,5 @@ export function driftNote(
 				: { tone: 'neutral', text: 'Not compared with Plex yet. The next sync checks it.' };
 	}
 }
+
+export type Adoptable = components['schemas']['AdoptableOutput'];

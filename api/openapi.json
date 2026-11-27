@@ -99,6 +99,79 @@
         ],
         "type": "object"
       },
+      "AdoptOutputInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/AdoptOutputInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "collection",
+              "playlist"
+            ],
+            "type": "string"
+          },
+          "ratingKey": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "ratingKey"
+        ],
+        "type": "object"
+      },
+      "AdoptableOutput": {
+        "additionalProperties": false,
+        "properties": {
+          "itemCount": {
+            "description": "How many of the library's films the last sync saw in it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "collection",
+              "playlist"
+            ],
+            "type": "string"
+          },
+          "posters": {
+            "description": "Its first four films, in order, for a poster stack",
+            "items": {
+              "$ref": "#/components/schemas/PosterItem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "ratingKey": {
+            "description": "Its Plex rating key, to pass when adopting it",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "ratingKey",
+          "title",
+          "itemCount",
+          "posters"
+        ],
+        "type": "object"
+      },
       "ApplyOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -1791,6 +1864,34 @@
         ],
         "type": "object"
       },
+      "ListAdoptableOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/ListAdoptableOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "adoptable": {
+            "description": "Collections first (server owner only), then playlists, each by title",
+            "items": {
+              "$ref": "#/components/schemas/AdoptableOutput"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "adoptable"
+        ],
+        "type": "object"
+      },
       "ListAllConversationsOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -2514,6 +2615,15 @@
       "OutputSummary": {
         "additionalProperties": false,
         "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/OutputSummary.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -7168,6 +7278,190 @@
           }
         },
         "summary": "The collections and playlists Mithrandir manages for the user in a library",
+        "tags": [
+          "outputs"
+        ]
+      },
+      "post": {
+        "description": "Nothing is written to Plex. 409 server_owner_required for a collection unless Plex reports the user as the server owner, or when it is already managed; 422 when Plex holds something that is not a film of this library (sync the library first; a playlist mixing libraries cannot be adopted).",
+        "operationId": "adoptOutput",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdoptOutputInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputSummary"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Adopt an existing Plex collection or one of the user's own playlists: record the films Plex holds in it now as a managed output",
+        "tags": [
+          "outputs"
+        ]
+      }
+    },
+    "/api/v1/libraries/{id}/outputs/adoptable": {
+      "get": {
+        "description": "As the library's last sync saw them. The server owner sees collections and their own playlists; a shared user sees their playlists. A playlist holding films of more than one library is left out.",
+        "operationId": "listAdoptableOutputs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListAdoptableOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Existing Plex collections and the user's own playlists in a library that Mithrandir could manage",
         "tags": [
           "outputs"
         ]

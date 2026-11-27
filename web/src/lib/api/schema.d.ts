@@ -674,6 +674,30 @@ export interface paths {
 		 */
 		get: operations['listLibraryOutputs'];
 		put?: never;
+		/**
+		 * Adopt an existing Plex collection or one of the user's own playlists: record the films Plex holds in it now as a managed output
+		 * @description Nothing is written to Plex. 409 server_owner_required for a collection unless Plex reports the user as the server owner, or when it is already managed; 422 when Plex holds something that is not a film of this library (sync the library first; a playlist mixing libraries cannot be adopted).
+		 */
+		post: operations['adoptOutput'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/libraries/{id}/outputs/adoptable': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Existing Plex collections and the user's own playlists in a library that Mithrandir could manage
+		 * @description As the library's last sync saw them. The server owner sees collections and their own playlists; a shared user sees their playlists. A playlist holding films of more than one library is left out.
+		 */
+		get: operations['listAdoptableOutputs'];
+		put?: never;
 		post?: never;
 		delete?: never;
 		options?: never;
@@ -990,6 +1014,31 @@ export interface components {
 			status: 'active' | 'disabled';
 			/** @description Plex username */
 			username: string;
+		};
+		AdoptOutputInputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/AdoptOutputInputBody.json
+			 */
+			readonly $schema?: string;
+			/** @enum {string} */
+			kind: 'collection' | 'playlist';
+			ratingKey: string;
+		};
+		AdoptableOutput: {
+			/**
+			 * Format: int64
+			 * @description How many of the library's films the last sync saw in it
+			 */
+			itemCount: number;
+			/** @enum {string} */
+			kind: 'collection' | 'playlist';
+			/** @description Its first four films, in order, for a poster stack */
+			posters: components['schemas']['PosterItem'][] | null;
+			/** @description Its Plex rating key, to pass when adopting it */
+			ratingKey: string;
+			title: string;
 		};
 		ApplyOutputBody: {
 			/**
@@ -1667,6 +1716,16 @@ export interface components {
 			/** @description The genres of the library's items, the most common first */
 			genres: string[] | null;
 		};
+		ListAdoptableOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ListAdoptableOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description Collections first (server owner only), then playlists, each by title */
+			adoptable: components['schemas']['AdoptableOutput'][] | null;
+		};
 		ListAllConversationsOutputBody: {
 			/**
 			 * Format: uri
@@ -1926,6 +1985,12 @@ export interface components {
 			status: 'unknown' | 'in_sync' | 'drifted' | 'missing';
 		};
 		OutputSummary: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/OutputSummary.json
+			 */
+			readonly $schema?: string;
 			/** Format: date-time */
 			createdAt: string;
 			id: string;
@@ -5106,6 +5171,153 @@ export interface operations {
 				};
 				content: {
 					'application/json': components['schemas']['ListOutputsOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	adoptOutput: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['AdoptOutputInputBody'];
+			};
+		};
+		responses: {
+			/** @description Created */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['OutputSummary'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	listAdoptableOutputs: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ListAdoptableOutputBody'];
 				};
 			};
 			/** @description Unauthorized */
