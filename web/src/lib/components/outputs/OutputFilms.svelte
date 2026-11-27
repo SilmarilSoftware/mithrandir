@@ -2,7 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { api, problemDetail } from '$lib/api/client';
 	import type { components } from '$lib/api/schema';
-	import { subscribeJobs, type Job } from '$lib/events';
+	import { connectJobs, type Job } from '$lib/events';
 	import { films, type OutputDetail } from '$lib/outputs/drift';
 	import PosterGrid from '../poster/PosterGrid.svelte';
 	import ItemGrid from '../proposals/ItemGrid.svelte';
@@ -48,7 +48,9 @@
 		failure = '';
 		early = {};
 		stop?.();
-		stop = subscribeJobs(onjob, () => {});
+		const stream = connectJobs(onjob);
+		stop = stream.stop;
+		await stream.ready;
 		const { data, error } = await api.PUT('/api/v1/outputs/{id}/items', {
 			params: { path: { id: output.id } },
 			body: { itemIds: ids }

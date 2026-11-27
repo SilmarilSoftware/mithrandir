@@ -14,6 +14,18 @@ export function subscribeJobs(onjob: (job: Job) => void, onready: () => void): (
 	return () => stream.close();
 }
 
+/**
+ * Listens to the event stream for a job the caller is about to start. The
+ * stream holds no history, so the caller waits for `ready` before starting
+ * the job: a job that ends before the stream connects would otherwise end
+ * unseen.
+ */
+export function connectJobs(onjob: (job: Job) => void): { stop: () => void; ready: Promise<void> } {
+	let connected = () => {};
+	const ready = new Promise<void>((resolve) => (connected = resolve));
+	return { stop: subscribeJobs(onjob, () => connected()), ready };
+}
+
 export type ChatEvent = components['schemas']['Chat'];
 
 /**

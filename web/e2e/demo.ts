@@ -78,3 +78,19 @@ export async function signInWithPlex(page: Page, account: string) {
 	await page.getByRole('button', { name: 'Sign in with Plex' }).click();
 	await (await popup).getByRole('button', { name: account }).click();
 }
+
+/**
+ * The page fits the screen: nothing scrolls sideways. A phone zooms out to fit
+ * a page that is too wide, which widens innerWidth with it, so this compares
+ * against the layout viewport's width instead.
+ */
+export async function fitsTheScreen(page: Page) {
+	await expect
+		.poll(() =>
+			page.evaluate(() => {
+				const root = document.documentElement;
+				return root.scrollWidth - root.clientWidth;
+			})
+		)
+		.toBeLessThanOrEqual(0);
+}

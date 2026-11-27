@@ -58,7 +58,10 @@ describe('OutputDelete', () => {
 		const ondeleted = vi.fn();
 		render(OutputDelete, { output, ondeleted });
 		await confirm();
-		expect(seen.filter((r) => r.method === 'DELETE')).toHaveLength(1);
+		// The job starts only once the stream listens, so its end is not missed.
+		expect(seen.filter((r) => r.method === 'DELETE')).toHaveLength(0);
+		await FakeEventSource.connect();
+		await vi.waitFor(() => expect(seen.filter((r) => r.method === 'DELETE')).toHaveLength(1));
 		await vi.waitFor(() =>
 			expect(screen.getByText('Waiting to delete it from Plex…')).toBeInTheDocument()
 		);
@@ -75,6 +78,7 @@ describe('OutputDelete', () => {
 		const ondeleted = vi.fn();
 		render(OutputDelete, { output, ondeleted });
 		await confirm();
+		await FakeEventSource.connect();
 		await vi.waitFor(() =>
 			expect(screen.getByText('Waiting to delete it from Plex…')).toBeInTheDocument()
 		);
@@ -98,6 +102,7 @@ describe('OutputDelete', () => {
 		});
 		render(OutputDelete, { output, ondeleted: vi.fn() });
 		await confirm();
+		await FakeEventSource.connect();
 		expect(await screen.findByRole('alert')).toHaveTextContent('an update');
 	});
 });

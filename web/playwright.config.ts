@@ -4,17 +4,23 @@ import { defineConfig, devices } from '@playwright/test';
 // serves the embedded UI and talks to its in-process fakes. Tests never mock
 // or intercept network requests.
 //
-// Three servers start: one for the desktop tests, which share it in order, a
+// Five servers start: one for the desktop tests, which share it in order, a
 // fresh one for the phone journey, which needs its own unused setup link and
-// demo chat script, and a fresh one where the demo owner signs in without the
-// setup link.
+// demo chat script, a fresh one where the demo owner signs in without the
+// setup link, and a fresh one for each run of the shared-user journey, on the
+// desktop and on the phone.
 const port = Number(process.env.E2E_PORT ?? 4180);
 const phonePort = port + 1;
 const demoLoginPort = port + 2;
-const url = (p: number) => `http://127.0.0.1:${p}`;
+export const url = (p: number) => `http://127.0.0.1:${p}`;
 export const serverLog = 'e2e/.server.log';
 export const phoneServerLog = 'e2e/.server-phone.log';
 const demoLoginServerLog = 'e2e/.server-demo-login.log';
+/** The shared-user journey's own server in each project that runs it. */
+export const sharedServers: Record<string, { port: number; log: string }> = {
+	chromium: { port: port + 3, log: 'e2e/.server-shared.log' },
+	phone: { port: port + 4, log: 'e2e/.server-shared-phone.log' }
+};
 
 // The log goes to a file so the sign-in tests can read the setup link.
 const demoServer = (p: number, log: string) => ({
@@ -46,7 +52,7 @@ export default defineConfig({
 		{
 			// A 390px-wide phone, the narrowest width the spec promises.
 			name: 'phone',
-			testMatch: /journey\.spec\.ts/,
+			testMatch: /(journey|shared)\.spec\.ts/,
 			use: {
 				...devices['Desktop Chrome'],
 				baseURL: url(phonePort),
@@ -64,6 +70,7 @@ export default defineConfig({
 	webServer: [
 		demoServer(port, serverLog),
 		demoServer(phonePort, phoneServerLog),
-		demoServer(demoLoginPort, demoLoginServerLog)
+		demoServer(demoLoginPort, demoLoginServerLog),
+		...Object.values(sharedServers).map((s) => demoServer(s.port, s.log))
 	]
 });

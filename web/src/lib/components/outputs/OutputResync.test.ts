@@ -36,7 +36,10 @@ describe('OutputResync', () => {
 		const onsynced = vi.fn();
 		render(OutputResync, { output, onsynced });
 		await fireEvent.click(screen.getByRole('button', { name: 'Re-sync' }));
-		expect(seen.filter((r) => r.method === 'POST')).toHaveLength(1);
+		// The job starts only once the stream listens, so its end is not missed.
+		expect(seen.filter((r) => r.method === 'POST')).toHaveLength(0);
+		await FakeEventSource.connect();
+		await vi.waitFor(() => expect(seen.filter((r) => r.method === 'POST')).toHaveLength(1));
 		await vi.waitFor(() =>
 			expect(screen.getByText('Waiting to re-sync it in Plex…')).toBeInTheDocument()
 		);
@@ -53,6 +56,7 @@ describe('OutputResync', () => {
 		const onsynced = vi.fn();
 		render(OutputResync, { output, onsynced });
 		await fireEvent.click(screen.getByRole('button', { name: 'Re-sync' }));
+		await FakeEventSource.connect();
 		await vi.waitFor(() =>
 			expect(screen.getByText('Waiting to re-sync it in Plex…')).toBeInTheDocument()
 		);
@@ -73,6 +77,7 @@ describe('OutputResync', () => {
 		});
 		render(OutputResync, { output, onsynced: vi.fn() });
 		await fireEvent.click(screen.getByRole('button', { name: 'Re-sync' }));
+		await FakeEventSource.connect();
 		expect(await screen.findByRole('alert')).toHaveTextContent('being deleted');
 	});
 });

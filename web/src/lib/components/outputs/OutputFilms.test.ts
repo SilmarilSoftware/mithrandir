@@ -65,6 +65,10 @@ describe('OutputFilms', () => {
 		expect(screen.getByText('Nothing changes in Plex until you save.')).toBeInTheDocument();
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Save to Plex' }));
+		// The job starts only once the stream listens, so its end is not missed.
+		expect(seen.find((r) => r.method === 'PUT')).toBeUndefined();
+		await FakeEventSource.connect();
+		await vi.waitFor(() => expect(seen.find((r) => r.method === 'PUT')).toBeDefined());
 		const sent = seen.find((r) => r.method === 'PUT')!;
 		expect(JSON.parse(await sent.text())).toEqual({ itemIds: ['i1', 'i3'] });
 		await vi.waitFor(() =>
@@ -90,7 +94,7 @@ describe('OutputFilms', () => {
 		render(OutputFilms, { output, onsaved });
 		await editTo('Seven Chances');
 		await fireEvent.click(screen.getByRole('button', { name: 'Save to Plex' }));
-		await vi.waitFor(() => expect(FakeEventSource.last).toBeDefined());
+		await FakeEventSource.connect();
 		await vi.waitFor(() =>
 			expect(screen.getByText('Waiting to change it in Plex…')).toBeInTheDocument()
 		);
@@ -117,6 +121,7 @@ describe('OutputFilms', () => {
 		render(OutputFilms, { output, onsaved: vi.fn() });
 		await editTo('Seven Chances');
 		await fireEvent.click(screen.getByRole('button', { name: 'Save to Plex' }));
+		await FakeEventSource.connect();
 		expect(await screen.findByRole('alert')).toHaveTextContent('already running');
 	});
 });
