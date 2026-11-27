@@ -115,6 +115,16 @@ func TestEvalRun(t *testing.T) {
 	if got.IndexTime != time.Second || got.QueryTime != time.Second {
 		t.Errorf("IndexTime, QueryTime = %v, %v, want 1s each", got.IndexTime, got.QueryTime)
 	}
+	// Three documents embedded in one tick of the clock.
+	if got.Docs != 3 || got.DocsPerSecond() != 3 {
+		t.Errorf("Docs, DocsPerSecond = %d, %v, want 3 and 3", got.Docs, got.DocsPerSecond())
+	}
+}
+
+func TestDocsPerSecondWithoutTime(t *testing.T) {
+	if got := (EvalResult{Docs: 5}).DocsPerSecond(); got != 0 {
+		t.Errorf("DocsPerSecond with no index time = %v, want 0", got)
+	}
 }
 
 func TestEvalRunFails(t *testing.T) {

@@ -15,7 +15,8 @@ import (
 // The embedding eval measures how well a model finds the right items for
 // search queries, the way search_library uses it: documents are built with
 // Document, the query is embedded as typed, and items are ranked by Cosine.
-// `make eval-embeddings` runs it against a local Ollama (docs/adr/0012).
+// `make eval-embeddings` runs it against the builtin model or a local Ollama
+// (docs/adr/0012).
 
 // EvalDoc is one item of the eval library.
 type EvalDoc struct {
@@ -42,9 +43,19 @@ type EvalResult struct {
 	// Recall is the mean recall@K over the queries.
 	Recall  float64
 	Queries []QueryResult
-	// IndexTime is how long embedding every document took; QueryTime is the
-	// mean time to embed and rank one query.
+	// Docs is the number of documents embedded. IndexTime is how long
+	// embedding them took; QueryTime is the mean time to embed and rank one
+	// query.
+	Docs                 int
 	IndexTime, QueryTime time.Duration
+}
+
+// DocsPerSecond is the indexing throughput, or 0 when no time passed.
+func (r EvalResult) DocsPerSecond() float64 {
+	if r.IndexTime <= 0 {
+		return 0
+	}
+	return float64(r.Docs) / r.IndexTime.Seconds()
 }
 
 // DefaultEvalK is the rank cutoff of the eval: search_library's default
@@ -80,7 +91,7 @@ func (e Eval) Run(ctx context.Context, docs []EvalDoc, queries []EvalQuery) (Eva
 		}
 		vecs = append(vecs, got...)
 	}
-	res := EvalResult{IndexTime: e.Now().Sub(start)}
+	res := EvalResult{Docs: len(docs), IndexTime: e.Now().Sub(start)}
 
 	var spent time.Duration
 	for _, q := range queries {

@@ -55,11 +55,11 @@ contract-plex:
 contract-providers:
 	go test -race -count=1 -run '^TestContract' -v ./internal/ai/
 
-## eval-embeddings: recall@10 of embedding models on a local Ollama (not in CI; pull the models first)
+## eval-embeddings: recall@10 and speed of embedding models (not in CI); builtin by default, add Ollama models to EMBED_MODELS (pull them first)
 OLLAMA_URL ?= http://localhost:11434
-EMBED_MODELS ?= qwen3-embedding:0.6b,embeddinggemma
-eval-embeddings:
-	go run ./internal/index/cmd/embedeval -ollama $(OLLAMA_URL) -models $(EMBED_MODELS) -v
+EMBED_MODELS ?= builtin
+eval-embeddings: model
+	go run ./internal/index/cmd/embedeval -builtin-dir $(MODEL_DIR) -ollama $(OLLAMA_URL) -models $(EMBED_MODELS) -v
 
 ## gen: regenerate generated code and tidy modules (tools pinned in go.mod)
 gen:
