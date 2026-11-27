@@ -1,8 +1,8 @@
 // Package catalog syncs the movie libraries of a user's connected Plex
 // servers into the store. A sync is a background job: it pages each movie
 // section with GUIDs, cast and crew, studio, labels and summary in the page,
-// records the section's existing collections, and soft-deletes items it no
-// longer sees. It reads only enabled libraries. A movie section the server
+// records the section's existing collections and the user's own playlists,
+// and soft-deletes items it no longer sees. It reads only enabled libraries. A movie section the server
 // no longer lists marks its library gone, which hides it but keeps its items
 // and proposals.
 package catalog
@@ -110,6 +110,10 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 		libs = append(libs, lib)
 		seen = append(seen, sec.Key)
 	}
+	pls, err := readPlaylists(ctx, pms)
+	if err != nil {
+		return err
+	}
 	all := libs
 	p := &progress{j: j}
 	read := map[string]bool{}
@@ -118,7 +122,7 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 			if !lib.Enabled || read[lib.ID] {
 				continue // An off library keeps what an earlier sync read, and its synced time.
 			}
-			if err := s.syncLibrary(ctx, tn, pms, lib, j.ID, p); err != nil {
+			if err := s.syncLibrary(ctx, tn, pms, lib, pls, j.ID, p); err != nil {
 				return fmt.Errorf("sync section %s: %w", lib.SectionKey, err)
 			}
 			read[lib.ID] = true
@@ -171,8 +175,9 @@ type progress struct {
 	done, total int64
 }
 
-// syncLibrary reads one library's movies and collections.
-func (s *Service) syncLibrary(ctx context.Context, tn *store.Tenant, pms plex.PMS, lib store.Library, syncID string, p *progress) error {
+// syncLibrary reads one library's movies and collections, and records the
+// user's playlists pls under it.
+func (s *Service) syncLibrary(ctx context.Context, tn *store.Tenant, pms plex.PMS, lib store.Library, pls []store.CatalogPlaylist, syncID string, p *progress) error {
 	size := s.PageSize
 	if size <= 0 {
 		size = DefaultPageSize
@@ -212,8 +217,55 @@ func (s *Service) syncLibrary(ctx context.Context, tn *store.Tenant, pms plex.PM
 	if err != nil {
 		return err
 	}
-	_, err = tn.FinishLibrarySync(ctx, lib.ID, syncID, cols)
-	return err
+	if _, err := tn.FinishLibrarySync(ctx, lib.ID, syncID, cols); err != nil {
+		return err
+	}
+	if pls == nil {
+		return nil // The client cannot read playlists, so the mirror stays as it was.
+	}
+	return tn.SaveLibraryPlaylists(ctx, lib.ID, syncID, pls)
+}
+
+// playlistReader is the part of plex.UserPlaylists a sync uses.
+type playlistReader interface {
+	Playlists(ctx context.Context) ([]plex.Playlist, error)
+	PlaylistItems(ctx context.Context, playlistKey string) ([]plex.PlaylistItem, error)
+}
+
+// readPlaylists reads the regular video playlists of the account whose
+// token the client holds, with their entries. Plex keeps playlists per
+// account, so each user's sync sees only their own. Smart playlists are
+// left out: their entries come from rules, so Mithrandir cannot manage
+// them. A client that cannot read playlists, such as a test double, gives
+// nil; an account with none gives an empty slice.
+func readPlaylists(ctx context.Context, pms plex.PMS) ([]store.CatalogPlaylist, error) {
+	r, ok := pms.(playlistReader)
+	if !ok {
+		return nil, nil
+	}
+	pls, err := r.Playlists(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read playlists: %w", err)
+	}
+	out := []store.CatalogPlaylist{}
+	for _, pl := range pls {
+		if pl.Smart {
+			continue
+		}
+		items, err := r.PlaylistItems(ctx, pl.RatingKey)
+		if errors.Is(err, plex.ErrNotFound) {
+			continue // Deleted since the list was read: gone, as the next list would say.
+		}
+		if err != nil {
+			return nil, fmt.Errorf("read playlist %s: %w", pl.RatingKey, err)
+		}
+		entries := make([]store.PlaylistEntry, 0, len(items))
+		for _, it := range items {
+			entries = append(entries, store.PlaylistEntry{PlaylistItemID: it.PlaylistItemID, RatingKey: it.Movie.RatingKey})
+		}
+		out = append(out, store.CatalogPlaylist{RatingKey: pl.RatingKey, Title: pl.Title, Entries: entries})
+	}
+	return out, nil
 }
 
 func readCollections(ctx context.Context, pms plex.PMS, sectionKey string) ([]store.CatalogCollection, error) {

@@ -163,6 +163,34 @@ func (q *Queries) DeleteItemGUIDs(ctx context.Context, arg DeleteItemGUIDsParams
 	return err
 }
 
+const deletePlaylistItems = `-- name: DeletePlaylistItems :exec
+DELETE FROM plex_playlist_items WHERE playlist_id = ?1 AND user_id = ?2
+`
+
+type DeletePlaylistItemsParams struct {
+	PlaylistID string
+	UserID     string
+}
+
+func (q *Queries) DeletePlaylistItems(ctx context.Context, arg DeletePlaylistItemsParams) error {
+	_, err := q.db.ExecContext(ctx, deletePlaylistItems, arg.PlaylistID, arg.UserID)
+	return err
+}
+
+const deletePlexPlaylist = `-- name: DeletePlexPlaylist :exec
+DELETE FROM plex_playlists WHERE id = ?1 AND user_id = ?2
+`
+
+type DeletePlexPlaylistParams struct {
+	ID     string
+	UserID string
+}
+
+func (q *Queries) DeletePlexPlaylist(ctx context.Context, arg DeletePlexPlaylistParams) error {
+	_, err := q.db.ExecContext(ctx, deletePlexPlaylist, arg.ID, arg.UserID)
+	return err
+}
+
 const deleteUnseenCollections = `-- name: DeleteUnseenCollections :execrows
 DELETE FROM plex_collections
 WHERE library_id = ?1 AND user_id = ?2 AND last_sync_id <> ?3
@@ -176,6 +204,25 @@ type DeleteUnseenCollectionsParams struct {
 
 func (q *Queries) DeleteUnseenCollections(ctx context.Context, arg DeleteUnseenCollectionsParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, deleteUnseenCollections, arg.LibraryID, arg.UserID, arg.SyncID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteUnseenPlaylists = `-- name: DeleteUnseenPlaylists :execrows
+DELETE FROM plex_playlists
+WHERE library_id = ?1 AND user_id = ?2 AND last_sync_id <> ?3
+`
+
+type DeleteUnseenPlaylistsParams struct {
+	LibraryID string
+	UserID    string
+	SyncID    string
+}
+
+func (q *Queries) DeleteUnseenPlaylists(ctx context.Context, arg DeleteUnseenPlaylistsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteUnseenPlaylists, arg.LibraryID, arg.UserID, arg.SyncID)
 	if err != nil {
 		return 0, err
 	}
@@ -390,6 +437,35 @@ func (q *Queries) GetLiveLibraryItem(ctx context.Context, arg GetLiveLibraryItem
 	return i, err
 }
 
+const getPlexPlaylist = `-- name: GetPlexPlaylist :one
+SELECT p.id, p.user_id, p.library_id, p.rating_key, p.title, p.last_sync_id, p.created_at, p.updated_at
+FROM plex_playlists p
+JOIN tenant_users t ON t.id = p.user_id
+JOIN libraries l ON l.id = p.library_id AND l.user_id = p.user_id
+WHERE p.id = ?1 AND p.user_id = ?2 AND l.gone_at IS NULL
+`
+
+type GetPlexPlaylistParams struct {
+	ID     string
+	UserID string
+}
+
+func (q *Queries) GetPlexPlaylist(ctx context.Context, arg GetPlexPlaylistParams) (PlexPlaylist, error) {
+	row := q.db.QueryRowContext(ctx, getPlexPlaylist, arg.ID, arg.UserID)
+	var i PlexPlaylist
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.LibraryID,
+		&i.RatingKey,
+		&i.Title,
+		&i.LastSyncID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const insertCollectionItem = `-- name: InsertCollectionItem :exec
 INSERT INTO plex_collection_items (collection_id, item_id, user_id, position)
 SELECT ?1, i.id, i.user_id, ?2
@@ -458,6 +534,39 @@ type InsertItemGUIDParams struct {
 func (q *Queries) InsertItemGUID(ctx context.Context, arg InsertItemGUIDParams) error {
 	_, err := q.db.ExecContext(ctx, insertItemGUID, arg.ItemID, arg.UserID, arg.Guid)
 	return err
+}
+
+const insertPlaylistItem = `-- name: InsertPlaylistItem :execrows
+INSERT INTO plex_playlist_items (playlist_id, playlist_item_id, item_id, user_id, position)
+SELECT ?1, ?2, i.id, i.user_id, ?3
+FROM library_items i
+WHERE i.library_id = ?4 AND i.rating_key = ?5 AND i.user_id = ?6 AND i.deleted_at IS NULL
+ON CONFLICT DO NOTHING
+`
+
+type InsertPlaylistItemParams struct {
+	PlaylistID     string
+	PlaylistItemID string
+	Position       int64
+	LibraryID      string
+	RatingKey      string
+	UserID         string
+}
+
+// Entries the catalog does not hold as a live item of the library are skipped.
+func (q *Queries) InsertPlaylistItem(ctx context.Context, arg InsertPlaylistItemParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, insertPlaylistItem,
+		arg.PlaylistID,
+		arg.PlaylistItemID,
+		arg.Position,
+		arg.LibraryID,
+		arg.RatingKey,
+		arg.UserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const listConnectionSectionKeys = `-- name: ListConnectionSectionKeys :many
@@ -1121,6 +1230,53 @@ func (q *Queries) ListLiveItemSummaries(ctx context.Context, arg ListLiveItemSum
 	return items, nil
 }
 
+const listPlaylistEntries = `-- name: ListPlaylistEntries :many
+SELECT e.playlist_id, e.playlist_item_id, i.rating_key
+FROM plex_playlist_items e
+JOIN plex_playlists p ON p.id = e.playlist_id AND p.user_id = e.user_id
+JOIN library_items i ON i.id = e.item_id AND i.user_id = e.user_id
+WHERE p.library_id = ?1 AND e.user_id = ?2
+    AND (CAST(?3 AS TEXT) = '' OR e.playlist_id = ?3)
+ORDER BY e.playlist_id, e.position
+`
+
+type ListPlaylistEntriesParams struct {
+	LibraryID  string
+	UserID     string
+	PlaylistID string
+}
+
+type ListPlaylistEntriesRow struct {
+	PlaylistID     string
+	PlaylistItemID string
+	RatingKey      string
+}
+
+// The entries of the user's playlists in one library, or of one playlist
+// when playlist_id is set, in Plex's order.
+func (q *Queries) ListPlaylistEntries(ctx context.Context, arg ListPlaylistEntriesParams) ([]ListPlaylistEntriesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPlaylistEntries, arg.LibraryID, arg.UserID, arg.PlaylistID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPlaylistEntriesRow
+	for rows.Next() {
+		var i ListPlaylistEntriesRow
+		if err := rows.Scan(&i.PlaylistID, &i.PlaylistItemID, &i.RatingKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPlexCollections = `-- name: ListPlexCollections :many
 SELECT c.id, c.user_id, c.library_id, c.rating_key, c.title, c.subtype, c.last_sync_id, c.created_at, c.updated_at
 FROM plex_collections c
@@ -1150,6 +1306,51 @@ func (q *Queries) ListPlexCollections(ctx context.Context, arg ListPlexCollectio
 			&i.RatingKey,
 			&i.Title,
 			&i.Subtype,
+			&i.LastSyncID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPlexPlaylists = `-- name: ListPlexPlaylists :many
+SELECT p.id, p.user_id, p.library_id, p.rating_key, p.title, p.last_sync_id, p.created_at, p.updated_at
+FROM plex_playlists p
+JOIN tenant_users t ON t.id = p.user_id
+WHERE p.library_id = ?1 AND p.user_id = ?2
+ORDER BY p.title, p.id
+`
+
+type ListPlexPlaylistsParams struct {
+	LibraryID string
+	UserID    string
+}
+
+func (q *Queries) ListPlexPlaylists(ctx context.Context, arg ListPlexPlaylistsParams) ([]PlexPlaylist, error) {
+	rows, err := q.db.QueryContext(ctx, listPlexPlaylists, arg.LibraryID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PlexPlaylist
+	for rows.Next() {
+		var i PlexPlaylist
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.LibraryID,
+			&i.RatingKey,
+			&i.Title,
 			&i.LastSyncID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -1318,6 +1519,37 @@ func (q *Queries) SoftDeleteUnseenItems(ctx context.Context, arg SoftDeleteUnsee
 	return result.RowsAffected()
 }
 
+const touchPlexPlaylist = `-- name: TouchPlexPlaylist :one
+UPDATE plex_playlists
+SET title = ?1, last_sync_id = ?2, updated_at = ?3
+WHERE library_id = ?4 AND rating_key = ?5 AND user_id = ?6
+RETURNING id
+`
+
+type TouchPlexPlaylistParams struct {
+	Title     string
+	SyncID    string
+	Now       int64
+	LibraryID string
+	RatingKey string
+	UserID    string
+}
+
+// Records that a sync saw a playlist the library already holds.
+func (q *Queries) TouchPlexPlaylist(ctx context.Context, arg TouchPlexPlaylistParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, touchPlexPlaylist,
+		arg.Title,
+		arg.SyncID,
+		arg.Now,
+		arg.LibraryID,
+		arg.RatingKey,
+		arg.UserID,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const upsertLibrary = `-- name: UpsertLibrary :execrows
 
 INSERT INTO libraries (id, user_id, connection_id, section_key, title, media_type, enabled, created_at, updated_at)
@@ -1447,6 +1679,44 @@ func (q *Queries) UpsertPlexCollection(ctx context.Context, arg UpsertPlexCollec
 		arg.RatingKey,
 		arg.Title,
 		arg.Subtype,
+		arg.SyncID,
+		arg.Now,
+		arg.LibraryID,
+		arg.UserID,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const upsertPlexPlaylist = `-- name: UpsertPlexPlaylist :one
+INSERT INTO plex_playlists (id, user_id, library_id, rating_key, title, last_sync_id, created_at, updated_at)
+SELECT ?1, l.user_id, l.id, ?2, ?3, ?4, ?5, ?5
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+WHERE l.id = ?6 AND l.user_id = ?7
+ON CONFLICT (library_id, rating_key) DO UPDATE SET
+    title = excluded.title,
+    last_sync_id = excluded.last_sync_id,
+    updated_at = excluded.updated_at
+RETURNING id
+`
+
+type UpsertPlexPlaylistParams struct {
+	ID        string
+	RatingKey string
+	Title     string
+	SyncID    string
+	Now       int64
+	LibraryID string
+	UserID    string
+}
+
+func (q *Queries) UpsertPlexPlaylist(ctx context.Context, arg UpsertPlexPlaylistParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, upsertPlexPlaylist,
+		arg.ID,
+		arg.RatingKey,
+		arg.Title,
 		arg.SyncID,
 		arg.Now,
 		arg.LibraryID,

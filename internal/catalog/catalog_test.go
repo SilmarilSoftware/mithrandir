@@ -31,6 +31,7 @@ type env struct {
 	runner  *jobs.Runner
 	conn    store.PlexConnection
 	fx      fakeplex.Fixture
+	sealer  *seal.Sealer
 	plexURL string // the fake Plex the sync reads; a test may swap it
 }
 
@@ -63,7 +64,7 @@ func setup(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{st: st, tn: tn, fx: fx}
+	e := &env{st: st, tn: tn, fx: fx, sealer: sealer}
 	e.serve(t, fx)
 	token, err := sealer.Seal([]byte(fx.Server.AccessToken), connections.ServerTokenAD("conn-1"))
 	if err != nil {
@@ -170,6 +171,89 @@ func TestSyncReadsMoviesAndCollections(t *testing.T) {
 	if cols[1].Title != "Westerns" || !slices.Equal(cols[1].ItemRatingKeys, []string{"2004", "2012", "2020", "2028", "2036"}) {
 		t.Errorf("Westerns = %+v", cols[1])
 	}
+}
+
+func TestSyncMirrorsEachUsersOwnPlaylists(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	if run := e.sync(t); run.Status != store.JobSucceeded {
+		t.Fatalf("sync = %+v", run)
+	}
+	lib, _ := e.library(t)
+	pls, err := e.tn.PlexPlaylists(ctx, lib.ID)
+	if err != nil || len(pls) != 1 || pls[0].Title != "Owner Picks" || !slices.Equal(entryKeys(pls[0]), []string{"2001", "2002"}) {
+		t.Fatalf("owner's playlists = %+v, %v, want Owner Picks with 2001 and 2002", pls, err)
+	}
+	ownerPicks := pls[0]
+
+	// The friend syncs the same server with their own token and sees only
+	// their own playlist.
+	friend := e.fx.Members[0]
+	u, err := e.st.CreateUser(ctx, store.NewUser{PlexUUID: friend.UUID, Role: store.RoleMember})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ftn, err := e.st.Tenant(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := e.sealer.Seal([]byte(friend.ServerToken), connections.ServerTokenAD("conn-friend"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fconn, err := ftn.SavePlexConnection(ctx, store.PlexConnection{
+		ID: "conn-friend", MachineIdentifier: e.fx.Server.MachineIdentifier, Role: store.PlexRoleShared,
+		BaseURL: e.plexURL, EndpointKind: store.EndpointLocal, ServerTokenSealed: token, VerifiedAt: t0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, started, err := e.svc.StartSync(ctx, ftn, fconn.ID)
+	if err != nil || !started {
+		t.Fatalf("StartSync = %v, %v", started, err)
+	}
+	if _, err := e.runner.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if run, _ = ftn.JobRun(ctx, run.ID); run.Status != store.JobSucceeded {
+		t.Fatalf("friend's sync = %+v", run)
+	}
+	flibs, err := ftn.Libraries(ctx)
+	if err != nil || len(flibs) != 1 {
+		t.Fatalf("friend's libraries = %+v, %v", flibs, err)
+	}
+	fpls, err := ftn.PlexPlaylists(ctx, flibs[0].ID)
+	if err != nil || len(fpls) != 1 || fpls[0].Title != "Friend Night" || !slices.Equal(entryKeys(fpls[0]), []string{"2003"}) {
+		t.Fatalf("friend's playlists = %+v, %v, want Friend Night with 2003", fpls, err)
+	}
+	if _, err := ftn.PlexPlaylist(ctx, ownerPicks.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("owner's playlist for the friend = %v, want ErrNotFound", err)
+	}
+	if _, err := e.tn.PlexPlaylist(ctx, fpls[0].ID); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("friend's playlist for the owner = %v, want ErrNotFound", err)
+	}
+
+	// The owner deletes Owner Picks in Plex; the next sync drops it.
+	fx := e.fx
+	fx.User.Playlists = nil
+	e.serve(t, fx)
+	if run := e.sync(t); run.Status != store.JobSucceeded {
+		t.Fatalf("resync = %+v", run)
+	}
+	if pls, err := e.tn.PlexPlaylists(ctx, lib.ID); err != nil || len(pls) != 0 {
+		t.Errorf("owner's playlists after the delete = %+v, %v, want none", pls, err)
+	}
+	if fpls, _ := ftn.PlexPlaylists(ctx, flibs[0].ID); len(fpls) != 1 {
+		t.Errorf("friend's playlists after the owner's resync = %+v, want Friend Night kept", fpls)
+	}
+}
+
+func entryKeys(p store.PlexPlaylist) []string {
+	out := make([]string, 0, len(p.Entries))
+	for _, e := range p.Entries {
+		out = append(out, e.RatingKey)
+	}
+	return out
 }
 
 func TestResyncSoftDeletesRemovedItems(t *testing.T) {
@@ -520,5 +604,33 @@ func TestAnOffLibraryThatComesBackIsListedAgain(t *testing.T) {
 	e.sync(t)
 	if got, err := e.tn.Library(ctx, lib.ID); err != nil || got.Enabled {
 		t.Errorf("Library after the section came back = %+v, %v, want it listed and off", got, err)
+	}
+}
+
+// staleListPMS lists one more playlist than Plex still has, as when a
+// playlist is deleted between the list and its items being read.
+type staleListPMS struct{ *plex.PMSClient }
+
+func (s staleListPMS) Playlists(ctx context.Context) ([]plex.Playlist, error) {
+	pls, err := s.PMSClient.Playlists(ctx)
+	return append(pls, plex.Playlist{RatingKey: "9999", Title: "Just deleted"}), err
+}
+
+func TestSyncSkipsAPlaylistDeletedWhileItIsRead(t *testing.T) {
+	e := setup(t)
+	newPMS := e.svc.NewPMS
+	e.svc.NewPMS = func(baseURL, token string) (plex.PMS, error) {
+		pms, err := newPMS(baseURL, token)
+		if err != nil {
+			return nil, err
+		}
+		return staleListPMS{pms.(*plex.PMSClient)}, nil
+	}
+	if run := e.sync(t); run.Status != store.JobSucceeded {
+		t.Fatalf("sync = %+v, want succeeded", run)
+	}
+	lib, _ := e.library(t)
+	if pls, err := e.tn.PlexPlaylists(context.Background(), lib.ID); err != nil || len(pls) != 1 || pls[0].Title != "Owner Picks" {
+		t.Errorf("playlists = %+v, %v, want Owner Picks only", pls, err)
 	}
 }
