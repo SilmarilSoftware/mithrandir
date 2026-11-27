@@ -16,10 +16,10 @@
 	let confirming = $state(false);
 	const p = $derived(editor.proposal);
 	const job = $derived(apply.job);
-	// Playlists reach Plex in milestone 6; only collections can be added now.
-	const addable = $derived(
-		p.target === 'collection' && (p.state === 'staged' || p.state === 'approved')
-	);
+	const addable = $derived(p.state === 'staged' || p.state === 'approved');
+	// A collection is the server's, for everyone with the library; a playlist
+	// is made in the person's own Plex account.
+	const kind = $derived(p.target === 'playlist' ? 'playlist' : 'collection');
 	const films = $derived(p.itemCount === 1 ? '1 film' : `${p.itemCount} films`);
 
 	function confirm() {
@@ -34,9 +34,7 @@
 	{#if apply.active}
 		<div class="flex flex-col gap-2" role="status" aria-label="Apply progress">
 			<p class="text-sm">
-				{job?.status === 'running'
-					? 'Adding the collection to Plex…'
-					: 'Waiting to add it to Plex…'}
+				{job?.status === 'running' ? `Adding the ${kind} to Plex…` : 'Waiting to add it to Plex…'}
 			</p>
 			{#if job && job.progressTotal > 0}
 				<progress
@@ -49,7 +47,7 @@
 		</div>
 	{:else if p.state === 'applied'}
 		<div class="flex flex-wrap items-center justify-between gap-3">
-			<p class="text-sm text-success">This collection is in Plex.</p>
+			<p class="text-sm text-success">This {kind} is in Plex.</p>
 			{#if p.plexUrl}
 				<!-- eslint-disable svelte/no-navigation-without-resolve -- Plex Web, not an app route -->
 				<a
@@ -65,8 +63,9 @@
 		</div>
 	{:else if p.state === 'apply_uncertain'}
 		<p class="text-sm text-danger" role="alert">
-			Plex did not confirm the write, so the collection may or may not exist. Check Plex before
-			trying again.{apply.error ? ` (${apply.error})` : ''}
+			Plex did not confirm the write, so the {kind} may or may not exist. Check Plex before trying again.{apply.error
+				? ` (${apply.error})`
+				: ''}
 		</p>
 	{:else}
 		{#if apply.outcome === 'failed'}
@@ -112,7 +111,9 @@
 <Dialog
 	bind:open={confirming}
 	title="Add to Plex?"
-	description={`This creates the collection “${p.title}” with ${films} in Plex.`}
+	description={kind === 'playlist'
+		? `This creates your playlist “${p.title}” with ${films} in your Plex account.`
+		: `This creates the collection “${p.title}” with ${films} in Plex.`}
 >
 	{#snippet footer()}
 		<Button variant="ghost" onclick={() => (confirming = false)}>Cancel</Button>

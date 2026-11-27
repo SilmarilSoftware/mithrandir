@@ -206,7 +206,7 @@ func toOutputSummary(o store.ManagedOutput, conn store.PlexConnection, items []s
 	s := OutputSummary{
 		ID: o.ID, LibraryID: o.LibraryID, Kind: o.Kind, Title: o.Title, ItemCount: len(items),
 		Posters: make([]posterItem, 0, min(len(items), 4)), CreatedAt: o.CreatedAt,
-		PlexURL: plexWebURL(conn.MachineIdentifier, o.RatingKey),
+		PlexURL: plexWebURL(conn.MachineIdentifier, o.Kind, o.RatingKey),
 	}
 	for _, it := range items[:min(len(items), 4)] {
 		s.Posters = append(s.Posters, posterItem{ID: it.ID, Title: it.Title})

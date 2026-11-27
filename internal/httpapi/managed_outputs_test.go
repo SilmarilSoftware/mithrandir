@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SilmarilSoftware/mithrandir/internal/connections"
 	"github.com/SilmarilSoftware/mithrandir/internal/plex"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
@@ -23,7 +24,26 @@ func (e *authEnv) resyncLater(t *testing.T, r reviewer) {
 // test to change Plex behind Mithrandir's back.
 func (e *authEnv) plexWriter(t *testing.T, r reviewer) plex.CollectionWriter {
 	t.Helper()
-	return e.plexClient(t, r).(plex.CollectionWriter)
+	return e.plexAs(t, r).(plex.CollectionWriter)
+}
+
+// plexAs is a client for the reviewer's server with the reviewer's own
+// server token.
+func (e *authEnv) plexAs(t *testing.T, r reviewer) plex.PMS {
+	t.Helper()
+	conns, err := r.tn.PlexConnections(context.Background())
+	if err != nil || len(conns) != 1 {
+		t.Fatalf("PlexConnections = %v, %v", conns, err)
+	}
+	token, err := e.sealer.Open(conns[0].ServerTokenSealed, connections.ServerTokenAD(conns[0].ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pms, err := e.outputs.NewPMS(conns[0].BaseURL, string(token))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pms
 }
 
 // applyCollection approves and applies the reviewer's collection proposal a

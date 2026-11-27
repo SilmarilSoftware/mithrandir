@@ -1,6 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { serverLog } from '../playwright.config';
-import { plexCollections as collectionsIn, setupLink as setupLinkIn, signInWithPlex } from './demo';
+import {
+	friendServerToken,
+	ownerServerToken,
+	plexCollections as collectionsIn,
+	plexPlaylists,
+	setupLink as setupLinkIn,
+	signInWithPlex
+} from './demo';
 
 // Sign-in, sync, categorization, review, apply and chat in a real browser: the
 // built binary in demo mode with its in-process fake Plex and fake model.
@@ -191,9 +198,10 @@ test('categorization stages proposals; the owner edits one and adds it to Plex',
 	await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue("Chaplin's Tramp");
 });
 
-test('a shared user joins through an invitation and sees no collection proposals', async ({
+test('a shared user joins through an invitation, sees no collection proposals and adds a playlist', async ({
 	page,
-	browser
+	browser,
+	request
 }) => {
 	await page.goto('/signin');
 	await signInWithPlex(page, 'Demo Owner');
@@ -243,6 +251,33 @@ test('a shared user joins through an invitation and sees no collection proposals
 	await friend.goto(proposalPath);
 	await expect(friend.getByRole('heading', { name: "Chaplin's Tramp" })).toHaveCount(0);
 	await expect(friend.getByRole('alert')).toBeVisible();
+
+	// Chat drafts a playlist for them, and Add to Plex makes it in their own
+	// Plex account, not the owner's.
+	await mainNav(friend).getByRole('link', { name: 'Chat' }).click();
+	await expect(friend.getByRole('heading', { name: 'New chat' })).toBeVisible();
+	await friend.getByRole('textbox', { name: 'Message' }).fill('Make me a playlist for movie night');
+	await friend.getByRole('button', { name: 'Send' }).click();
+	const draft = friend
+		.getByRole('list', { name: 'Messages' })
+		.getByRole('article', { name: 'Draft: Movie Night' });
+	await expect(draft.getByRole('list', { name: 'Items' }).getByRole('listitem')).toHaveCount(3);
+	await draft.getByRole('button', { name: 'Send to review' }).click();
+	await draft.getByRole('link', { name: 'Open in Review' }).click();
+	await expect(friend.getByRole('textbox', { name: 'Title' })).toHaveValue('Movie Night');
+	await friend.getByRole('button', { name: 'Add to Plex' }).click();
+	const confirm = friend.getByRole('dialog', { name: 'Add to Plex?' });
+	await expect(confirm).toContainText('your playlist “Movie Night” with 3 films');
+	await confirm.getByRole('button', { name: 'Add it' }).click();
+	await expect(friend.getByText('This playlist is in Plex.')).toBeVisible();
+	await expect(friend.getByRole('link', { name: 'Open in Plex' })).toHaveAttribute(
+		'href',
+		/^https:\/\/app\.plex\.tv\/desktop\/#!\/server\/.+\/playlist\?key=%2Fplaylists%2F\d+$/
+	);
+	const theirs = await plexPlaylists(request, serverLog, friendServerToken);
+	expect(theirs.map((p) => [p.title, p.items.length])).toEqual([['Movie Night', 3]]);
+	const owners = await plexPlaylists(request, serverLog, ownerServerToken);
+	expect(owners.map((p) => p.title)).not.toContain('Movie Night');
 	await friend.context().close();
 });
 

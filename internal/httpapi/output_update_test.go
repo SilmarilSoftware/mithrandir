@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SilmarilSoftware/mithrandir/internal/connections"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
 	"github.com/SilmarilSoftware/mithrandir/internal/outputs"
 	"github.com/SilmarilSoftware/mithrandir/internal/plex"
@@ -25,24 +24,6 @@ func (e *authEnv) drainUpdates(t *testing.T) {
 	if _, err := runner.Drain(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-}
-
-// plexClient is a client for the reviewer's server with their own token.
-func (e *authEnv) plexClient(t *testing.T, r reviewer) plex.PMS {
-	t.Helper()
-	conns, err := r.tn.PlexConnections(context.Background())
-	if err != nil || len(conns) != 1 {
-		t.Fatalf("PlexConnections = %v, %v", conns, err)
-	}
-	token, err := e.sealer.Open(conns[0].ServerTokenSealed, connections.ServerTokenAD(conns[0].ID))
-	if err != nil {
-		t.Fatal(err)
-	}
-	pms, err := e.outputs.NewPMS(conns[0].BaseURL, string(token))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return pms
 }
 
 // ratingKeys maps the reviewer's item IDs to their Plex rating keys.
@@ -117,7 +98,7 @@ func TestUpdateOutputWritesOnlyTheDifference(t *testing.T) {
 	if got := e.writesSince(before); !slices.Equal(got, wantWrites) {
 		t.Errorf("Plex writes = %v, want %v", got, wantWrites)
 	}
-	inPlex, err := e.plexClient(t, r).CollectionItems(ctx, o.RatingKey)
+	inPlex, err := e.plexAs(t, r).CollectionItems(ctx, o.RatingKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +203,7 @@ func TestUpdatePlaylistUsesTheUsersOwnPlaylist(t *testing.T) {
 	ctx := context.Background()
 	e := newAuthEnv(t, testOrigin)
 	r := e.newReviewer(t, "plex-a", fakeAccountToken)
-	pw := e.plexClient(t, r).(plex.UserPlaylists)
+	pw := e.plexAs(t, r).(plex.UserPlaylists)
 	pl, err := pw.CreatePlaylist(ctx, "A playlist", ratingKeys(t, r, r.items[:2]...))
 	if err != nil {
 		t.Fatal(err)
