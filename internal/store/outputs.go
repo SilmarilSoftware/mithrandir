@@ -165,15 +165,34 @@ func (t *Tenant) ManagedOutputItems(ctx context.Context, id string) ([]ProposalI
 // OutputItem is a library item of a managed output, with its Plex rating key.
 type OutputItem struct{ ID, RatingKey string }
 
-// SaveOutputEdit saves the items an edit of one of the user's outputs asks
-// for, in order, replacing any earlier edit, in one transaction. It returns
-// ErrUnknownItem if an item is not a live item of the output's library, and
-// ErrNotFound for a foreign output.
-func (t *Tenant) SaveOutputEdit(ctx context.Context, id string, itemIDs []string) error {
+// ErrJobActive means a job of the same type for the same thing is already
+// queued or running.
+var ErrJobActive = errors.New("store: a job for this is already queued or running")
+
+// StartOutputEdit saves the items an edit of one of the user's outputs asks
+// for, in order, and queues jobType with the output ID as its payload, in
+// one write transaction. If such a job is already queued or running it
+// saves nothing and returns ErrJobActive, so a running job's edit cannot
+// change under it. It returns ErrUnknownItem if an item is not a live item
+// of the output's library, and ErrNotFound for a foreign output.
+func (t *Tenant) StartOutputEdit(ctx context.Context, id string, itemIDs []string, jobType string) (JobRun, error) {
 	if _, err := t.ManagedOutput(ctx, id); err != nil {
-		return err
+		return JobRun{}, err
 	}
-	return t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+	active := func(q *db.Queries) (string, error) {
+		row, err := q.GetActiveTenantJobRun(ctx, db.GetActiveTenantJobRunParams{
+			UserID: nullString(t.userID), Type: jobType, Payload: []byte(id),
+		})
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", nil
+		}
+		if err != nil {
+			return "", fmt.Errorf("find active job run: %w", err)
+		}
+		return row.ID, nil
+	}
+	insertRun := t.insertJobRun(ctx, jobType, []byte(id))
+	insert := func(q *db.Queries, runID, messageID string) error {
 		if err := q.DeleteManagedOutputEdit(ctx, db.DeleteManagedOutputEditParams{OutputID: id, UserID: t.userID}); err != nil {
 			return fmt.Errorf("clear output edit: %w", err)
 		}
@@ -188,8 +207,16 @@ func (t *Tenant) SaveOutputEdit(ctx context.Context, id string, itemIDs []string
 				return ErrUnknownItem
 			}
 		}
-		return nil
-	})
+		return insertRun(q, runID, messageID)
+	}
+	run, created, err := t.s.enqueueJob(ctx, jobType, active, insert)
+	if err != nil {
+		return JobRun{}, err
+	}
+	if !created {
+		return JobRun{}, ErrJobActive
+	}
+	return run, nil
 }
 
 // OutputEdit returns the live items recorded for one of the user's outputs

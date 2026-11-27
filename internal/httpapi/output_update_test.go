@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -231,5 +232,45 @@ func TestUpdatePlaylistUsesTheUsersOwnPlaylist(t *testing.T) {
 	}
 	if _, body := e.review(t, r.s, "GET", "/api/v1/outputs/"+o.ID, nil); !slices.Equal(idsOf(body["items"]), want) {
 		t.Errorf("recorded items = %v, want %v", idsOf(body["items"]), want)
+	}
+}
+
+func TestConcurrentOutputEditsCannotReplaceAQueuedOne(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnv(t, testOrigin)
+	r := e.newReviewer(t, "plex-a", fakeAccountToken)
+	o := e.applyCollection(t, r)
+	path := "/api/v1/outputs/" + o.ID + "/items"
+
+	edits := [][]string{r.items[:1], r.items[1:2], r.items[2:3], {r.items[0], r.items[2]}}
+	statuses := make([]int, len(edits))
+	var wg sync.WaitGroup
+	for i, items := range edits {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			statuses[i], _ = e.review(t, r.s, "PUT", path, map[string]any{"itemIds": items})
+		}()
+	}
+	wg.Wait()
+	var won []string
+	for i, status := range statuses {
+		switch status {
+		case http.StatusAccepted:
+			if won != nil {
+				t.Fatalf("two edits were accepted: %v", statuses)
+			}
+			won = edits[i]
+		case http.StatusConflict:
+		default:
+			t.Fatalf("PUT %d = %d", i, status)
+		}
+	}
+	if won == nil {
+		t.Fatalf("no edit was accepted: %v", statuses)
+	}
+	e.drainUpdates(t)
+	if _, body := e.review(t, r.s, "GET", "/api/v1/outputs/"+o.ID, nil); !slices.Equal(idsOf(body["items"]), won) {
+		t.Errorf("recorded items = %v, want the accepted edit %v", idsOf(body["items"]), won)
 	}
 }

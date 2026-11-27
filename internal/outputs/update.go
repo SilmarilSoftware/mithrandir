@@ -25,19 +25,14 @@ var ErrUpdateRunning = errors.New("an update of this collection or playlist is a
 // writes. It returns ErrUpdateRunning if an update is already queued or
 // running, and store.ErrUnknownItem if an item is not in the library.
 func (s *Service) StartUpdate(ctx context.Context, tn *store.Tenant, outputID string, itemIDs []string) (store.JobRun, error) {
-	if _, err := tn.ActiveJobRun(ctx, UpdateJobType, []byte(outputID)); err == nil {
+	run, err := tn.StartOutputEdit(ctx, outputID, itemIDs, UpdateJobType)
+	if errors.Is(err, store.ErrJobActive) {
 		return store.JobRun{}, ErrUpdateRunning
-	} else if !errors.Is(err, store.ErrNotFound) {
-		return store.JobRun{}, err
 	}
-	if err := tn.SaveOutputEdit(ctx, outputID, itemIDs); err != nil {
-		return store.JobRun{}, err
-	}
-	run, started, err := tn.EnqueueJobOnce(ctx, UpdateJobType, []byte(outputID))
 	if err != nil {
 		return store.JobRun{}, fmt.Errorf("start update: %w", err)
 	}
-	if started && s.Wake != nil {
+	if s.Wake != nil {
 		s.Wake()
 	}
 	return run, nil
