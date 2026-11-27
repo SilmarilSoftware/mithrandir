@@ -6,7 +6,9 @@ project, and asked for a lower cost estimate. He then chose to start with
 the owner account only; the shared account and its checks come later (#273,
 see "Later: the shared account"). Built so far: the
 `MITHRANDIR_CONTRACT_PLEX_WRITES=disposable` switch for the write suites
-(#276).
+(#276), and the server's files (#274: `deploy/plex-test/`,
+`testdata/plex-seed/`, `.railway/railway.ts`, runbook in docs/factory.md). The
+service itself, the seeder and the workflow are not built yet.
 
 Today every automated Plex check runs against fakeplex. The real-Plex contract
 suite exists (`internal/plex/contract_test.go`) but only runs by hand against
@@ -70,7 +72,9 @@ the one-time setup.
 - A small `deploy/plex-test/Dockerfile` builds `FROM` that tag and copies the
   seed media to `/media` (read-only, in the image). Railway builds it from the
   repository; the service is added to `.railway/railway.ts` next to the demo
-  service, with its own Dockerfile path and watch paths. The Dockerfile
+  service, with its own Dockerfile path (`RAILWAY_DOCKERFILE_PATH`). Its watch
+  paths and generated domain are set on the service, because the file does not
+  declare them (docs/factory.md, "Plex test server"). The Dockerfile
   sits outside the protected root `Dockerfile`, but the first PR still asks
   for Mike's review.
 - One Railway volume of 1 GB at `/config`, which holds Plex's database,
@@ -165,6 +169,20 @@ read titles from the manifest, not from code.
 - A Plex token lasts until its account signs out everywhere or changes its
   password. If either happens, the next run's health step fails and the
   failure issue says which token to replace.
+
+### First-run checks
+
+Checked once the service is created and claimed (#274), and filled in here.
+
+| Check | Result |
+| --- | --- |
+| The claim survives a redeploy | Pending |
+| plex.tv lists the Railway domain as a remote connection | Pending |
+| Plex matches the placeholder clips to their titles | Pending |
+| A free owner account is enough | Pending |
+| Railway accepts the base image's `VOLUME /config /transcode` | Pending |
+| Focused PR Environments skip `plex-test` on a PR that does not touch `deploy/plex-test/` | Pending |
+| Real monthly cost after a week (replaces the estimate under Cost) | Pending |
 
 ## Secrets
 

@@ -1,9 +1,10 @@
-// Railway Infrastructure as Code for the demo-mode previews. Apply changes
-// with `railway config plan` then `railway config apply` (see docs/factory.md).
-// Railway builds the repository's Dockerfile, which it finds on its own.
-import { defineRailway, github, project, service } from 'railway/iac';
+// Railway Infrastructure as Code for the demo-mode previews and the real-Plex
+// test server. Apply changes with `railway config plan` then
+// `railway config apply` (see docs/factory.md).
+import { defineRailway, github, project, service, volume } from 'railway/iac';
 
 export default defineRailway(() => {
+	// Railway builds the repository's root Dockerfile, which it finds on its own.
 	const app = service('mithrandir', {
 		source: github('SilmarilSoftware/mithrandir'),
 		// Replaces the image's entrypoint. Demo mode runs against the built-in
@@ -16,5 +17,34 @@ export default defineRailway(() => {
 		replicas: 1
 	});
 
-	return project('mithrandir', { resources: [app] });
+	// A real Plex Media Server for the real-Plex checks
+	// (docs/specs/real-plex-test-env.md). Its claim, identity and database live
+	// on this volume: losing it means claiming the server again.
+	const plexConfig = volume('plex-test-config', { sizeMB: 1024 });
+
+	// Set on the service, outside this file (IaC does not declare them; the
+	// runbook in docs/factory.md lists them):
+	// - watch paths `deploy/plex-test/**` only, so Focused PR Environments
+	//   skip this service on pull requests that do not touch it;
+	// - a generated `*.up.railway.app` domain on port 32400;
+	// - PLEX_CLAIM, set by hand for the first start, then removed.
+	const plex = service('plex-test', {
+		source: github('SilmarilSoftware/mithrandir'),
+		// The image's own entrypoint starts Plex, so there is no start command.
+		healthcheck: '/identity',
+		env: {
+			RAILWAY_DOCKERFILE_PATH: 'deploy/plex-test/Dockerfile',
+			PORT: '32400',
+			// Railway's edge serves the domain with TLS on 443 and forwards plain
+			// HTTP to 32400. Plex publishes this URL to plex.tv as a remote
+			// connection, the only one reachable from outside Railway.
+			ADVERTISE_IP: 'https://${{RAILWAY_PUBLIC_DOMAIN}}:443',
+			TZ: 'UTC'
+		},
+		volumeMounts: { '/config': plexConfig },
+		// Plex's database is SQLite: never more than one replica.
+		replicas: 1
+	});
+
+	return project('mithrandir', { resources: [app, plexConfig, plex] });
 });
