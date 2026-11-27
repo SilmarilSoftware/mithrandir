@@ -7,7 +7,9 @@ Model:    sentence-transformers/all-MiniLM-L6-v2
 Licence:  Apache License 2.0, the text in LICENSE beside this file.
 
 Files, exported to ONNX by Xenova for Transformers.js
-(https://huggingface.co/Xenova/all-MiniLM-L6-v2), unmodified:
+(https://huggingface.co/Xenova/all-MiniLM-L6-v2), unmodified. They are not in
+the repository: `make model` and the Dockerfile fetch them and check them
+against pins.sha256, and the image ships them with this NOTICE and LICENSE.
 
   model.onnx      90387606 bytes
                   sha256 759c3cd2b7fe7e93933ad23c4c9181b7396442a2ed746ec7c1d46192c469c46e
@@ -17,8 +19,8 @@ Files, exported to ONNX by Xenova for Transformers.js
 Upstream revision, as recorded by the package these bytes were taken from:
 Xenova/all-MiniLM-L6-v2 at 751bff37182d3f1213fa05d7196b954e230abad9.
 
-Where they came from: the npm package @maycombhq/embed-model@2.0.0-beta.1
-(scripts/fetch-builtin-model.sh fetches and checks it). A second, unrelated
+Where they come from: the npm package @maycombhq/embed-model@2.0.0-beta.1
+(builtinmodel.Source; internal/ai/cmd/fetchmodel fetches and checks it). A second, unrelated
 package, @alvix/all-minilm-l6-v2@1.0.1, carries byte-identical files. The
 model's output matches sentence-transformers' published vector for "This is an
 example sentence" (0.0676569, 0.0634959, 0.0487131, ...), and

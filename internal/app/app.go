@@ -236,7 +236,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	}
 	conns := &connections.Service{TV: signIn.TV, Sealer: sealer, Clock: opts.Clock, NewID: opts.NewID, NewPMS: newPMS}
 	runner := jobs.New(st, jobs.Options{Logger: log, Events: broker})
-	aiSettings := &ai.Settings{Sealer: sealer, NewID: opts.NewID, Usage: st, Clock: opts.Clock, Logger: log}
+	aiSettings := &ai.Settings{Sealer: sealer, NewID: opts.NewID, Usage: st, Clock: opts.Clock, Logger: log, BuiltinModelDir: cfg.Models.BuiltinDir}
 	categorizer := &categorize.Service{Store: st, Wake: runner.Wake, Model: func(ctx context.Context) (ai.Model, error) {
 		return aiSettings.RoleModel(ctx, ai.ModelRoleCategorize)
 	}, Quote: func(ctx context.Context) (ai.RoleQuote, error) {

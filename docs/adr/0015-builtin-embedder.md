@@ -1,4 +1,4 @@
-# 0015. A builtin embedder: all-MiniLM-L6-v2 in pure Go, weights in the binary
+# 0015. A builtin embedder: all-MiniLM-L6-v2 in pure Go, weights fetched and pinned
 
 Date: 2026-11-27. Status: accepted.
 
@@ -34,22 +34,31 @@ by default, build flags and UI are separate issues.
   each text after 254 word pieces (256 with `[CLS]` and `[SEP]`), which is
   sentence-transformers' `max_seq_length` for this model. A search document
   is about 130 tokens, so this only touches unusually long summaries.
-- **Weights: committed and embedded with `go:embed`.** `internal/ai/builtinmodel`
-  holds Xenova's fp32 ONNX export (90 MB) and its tokenizer, unmodified, with
-  the Apache 2.0 licence and a NOTICE. A test checks each file's sha256, so a
-  changed file has to change the NOTICE, this ADR and the sums together.
-  Nothing is downloaded at run time, which keeps the spec's "never auto-pull
-  models" rule, and "one binary" stays true. The binary grows from about
-  24 MB to about 171 MB (unstripped; the model is 90 MB and hugot with GoMLX
-  about 57 MB).
+- **Weights: not in git; fetched, pinned and shipped in the image.** Mike
+  chose on 2026-11-27 to keep the 90 MB weights out of the repository's
+  history. `internal/ai/builtinmodel` holds only `pins.sha256`, the Apache
+  2.0 licence and a NOTICE. `internal/ai/cmd/fetchmodel` downloads the files,
+  writes each one only if its sha256 matches its pin, and does nothing when
+  the directory already matches. `make model` fetches into
+  `models/all-minilm-l6-v2` (gitignored), and `make test` runs it first, so
+  CI and cloud sessions get the files without a workflow change. The
+  Dockerfile fetches them in a stage of its own, which reruns only when the
+  pins or the fetcher change, and the image ships them with the NOTICE and
+  licence at `/usr/share/mithrandir/models/all-minilm-l6-v2`
+  (`MITHRANDIR_MODELS_BUILTIN_DIR`). At run time the files are read from
+  `models.builtin_dir` and checked against the pins again before loading;
+  missing or changed files are `ErrBuiltinNotInstalled`. Nothing is
+  downloaded at run time, which keeps the spec's "never auto-pull models"
+  rule. The binary grows from about 24 MB to about 80 MB unstripped (55 MB
+  stripped, as the image builds it) for hugot and GoMLX, and
+  the image by about 150 MB.
 - **Pinned source: npm.** Hugging Face is the upstream, but the cloud sessions
   that build Mithrandir cannot reach huggingface.co. The files come from the
   npm package `@maycombhq/embed-model@2.0.0-beta.1` (npm versions are
   immutable), which records the upstream revision
   `751bff37182d3f1213fa05d7196b954e230abad9`; an unrelated package carries
   byte-identical files, and the output matches sentence-transformers'
-  published vector. `scripts/fetch-builtin-model.sh` re-fetches and checks
-  them.
+  published vector.
 - **Reference vectors from an independent runtime.**
   `testdata/embeddings/builtin/reference.py` computes vectors for five texts
   with ONNX Runtime and Hugging Face tokenizers in Python, one of them longer
@@ -65,9 +74,14 @@ by default, build flags and UI are separate issues.
 
 ## Consequences
 
-- The repository carries a 90 MB file in its history for good. A later model
-  swap adds another; an exported int8 file would be about a quarter of the
-  size, once onnx-gomlx runs quantized graphs well.
+- Builds need the npm registry: `make test`, `make image` and Railway's image
+  build fetch about 90 MB (once per CI job; `make model` skips the download
+  when the files already match). If the package ever disappears, the pins
+  still say exactly which bytes to restore from another copy.
+- `go test ./internal/ai/` without `make model` fails with "run make model"
+  rather than skipping. The release binaries from goreleaser do not carry
+  the model, so the builtin provider works in the image only until goreleaser
+  packs it too (separate issue, with the build flags).
 - Every image is about 150 MB bigger, whether or not the admin uses the
   builtin provider. Loading the model costs about a second and a few hundred
   MB of memory, only once the provider is used.

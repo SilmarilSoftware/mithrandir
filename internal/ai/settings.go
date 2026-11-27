@@ -70,6 +70,9 @@ type Settings struct {
 	Clock func() time.Time
 	// Logger reports usage that could not be recorded. Nil discards it.
 	Logger *slog.Logger
+	// BuiltinModelDir holds the builtin embedding model's files; empty means
+	// they are not installed and the builtin provider cannot embed.
+	BuiltinModelDir string
 
 	prices  priceCache
 	builtin builtinRuntime

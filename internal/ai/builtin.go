@@ -2,16 +2,18 @@ package ai
 
 import (
 	"context"
-	"embed"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sync"
 
 	"github.com/gomlx/go-huggingface/tokenizers/api"
 	"github.com/gomlx/go-huggingface/tokenizers/hftokenizer"
 	"github.com/knights-analytics/hugot"
-	"github.com/knights-analytics/hugot/options"
 	"github.com/knights-analytics/hugot/pipelines"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/ai/builtinmodel"
 )
 
 // BuiltinEmbedModel is the one model a builtin provider serves:
@@ -26,12 +28,10 @@ const BuiltinDimensions = 384
 // texts are cut, as sentence-transformers cuts them.
 const builtinMaxTokens = 256
 
-// builtinModelDir holds the weights and tokenizer, from a pinned upstream
-// file with a checked sha256 (builtinmodel/NOTICE).
-const builtinModelDir = "builtinmodel"
-
-//go:embed builtinmodel/model.onnx builtinmodel/tokenizer.json
-var builtinModelFS embed.FS
+// ErrBuiltinNotInstalled is returned when the builtin model's files are not
+// where Settings.BuiltinModelDir points, or do not match their pins. The
+// image ships them; elsewhere `make model` fetches them.
+var ErrBuiltinNotInstalled = errors.New("ai: the builtin model's files are not installed (models.builtin_dir, MITHRANDIR_MODELS_BUILTIN_DIR)")
 
 // ErrChatUnsupported is returned by Chat on a provider that serves only
 // embedding models.
@@ -51,12 +51,19 @@ type BuiltinEmbedder struct {
 	tok      *hftokenizer.Tokenizer
 }
 
-// NewBuiltinEmbedder loads the embedded model. It takes about a second and
-// a few hundred megabytes; Close releases them.
-func NewBuiltinEmbedder(ctx context.Context) (*BuiltinEmbedder, error) {
+// NewBuiltinEmbedder checks the model files in dir against their pinned
+// sha256 and loads them. It takes about a second and a few hundred
+// megabytes; Close releases them.
+func NewBuiltinEmbedder(ctx context.Context, dir string) (*BuiltinEmbedder, error) {
+	if dir == "" {
+		return nil, ErrBuiltinNotInstalled
+	}
+	if err := builtinmodel.Verify(dir, builtinmodel.Files()); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrBuiltinNotInstalled, err)
+	}
 	// The session outlives the call that loads it.
 	ctx = context.WithoutCancel(ctx)
-	tokJSON, err := builtinModelFS.ReadFile(builtinModelDir + "/tokenizer.json")
+	tokJSON, err := os.ReadFile(filepath.Join(dir, "tokenizer.json"))
 	if err != nil {
 		return nil, fmt.Errorf("read builtin tokenizer: %w", err)
 	}
@@ -67,12 +74,12 @@ func NewBuiltinEmbedder(ctx context.Context) (*BuiltinEmbedder, error) {
 	if err := tok.With(api.EncodeOptions{IncludeSpans: true}); err != nil {
 		return nil, fmt.Errorf("load builtin tokenizer: %w", err)
 	}
-	session, err := hugot.NewGoSession(ctx, options.WithFileSystem(readOnlyFS{builtinModelFS}))
+	session, err := hugot.NewGoSession(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("start builtin model session: %w", err)
 	}
 	pipeline, err := session.NewPipeline(hugot.FeatureExtractionConfig{
-		ModelPath:    builtinModelDir,
+		ModelPath:    dir,
 		Name:         BuiltinEmbedModel,
 		OnnxFilename: "model.onnx",
 		Options:      []hugot.FeatureExtractionOption{pipelines.WithNormalization()},
@@ -147,15 +154,16 @@ func (e unknownEmbedder) Embed(context.Context, []string) ([][]float32, error) {
 	return nil, fmt.Errorf("%w: the builtin provider has no model %q, only %q", ErrInvalidSettings, e.name, BuiltinEmbedModel)
 }
 
-// builtinRuntime loads the shared BuiltinEmbedder on first use.
+// builtinRuntime loads the shared BuiltinEmbedder on first use. A failed
+// load is kept: the files do not change while the process runs.
 type builtinRuntime struct {
 	once     sync.Once
 	embedder *BuiltinEmbedder
 	err      error
 }
 
-func (r *builtinRuntime) host(ctx context.Context) (Host, error) {
-	r.once.Do(func() { r.embedder, r.err = NewBuiltinEmbedder(ctx) })
+func (r *builtinRuntime) host(ctx context.Context, dir string) (Host, error) {
+	r.once.Do(func() { r.embedder, r.err = NewBuiltinEmbedder(ctx, dir) })
 	if r.err != nil {
 		return nil, r.err
 	}

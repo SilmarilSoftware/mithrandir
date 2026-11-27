@@ -2,7 +2,7 @@
 
 The vectors come from a runtime independent of Mithrandir's: ONNX Runtime and
 Hugging Face tokenizers in Python, on the same model.onnx and tokenizer.json
-that internal/ai/builtinmodel ships, with sentence-transformers' recipe:
+that `make model` fetches into models/all-minilm-l6-v2, with sentence-transformers' recipe:
 truncate to 256 tokens, mean-pool over the attention mask, L2-normalize.
 
     python3 -m venv /tmp/refenv
@@ -18,7 +18,7 @@ import onnxruntime
 from tokenizers import Tokenizer
 
 here = pathlib.Path(__file__).parent
-model_dir = here.parents[2] / "internal" / "ai" / "builtinmodel"
+model_dir = here.parents[2] / "models" / "all-minilm-l6-v2"
 
 texts = [
     "This is an example sentence",

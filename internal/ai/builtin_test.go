@@ -2,10 +2,9 @@ package ai_test
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"os"
 	"strings"
@@ -17,30 +16,21 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
-// The pinned upstream files (builtinmodel/NOTICE). A changed file must be a
-// deliberate change to the NOTICE, the ADR and these sums together.
-var builtinModelSums = map[string]string{
-	"builtinmodel/model.onnx":     "759c3cd2b7fe7e93933ad23c4c9181b7396442a2ed746ec7c1d46192c469c46e",
-	"builtinmodel/tokenizer.json": "da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0",
-}
-
-func TestBuiltinModelFilesArePinned(t *testing.T) {
-	for name, want := range builtinModelSums {
-		b, err := os.ReadFile(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if sum := sha256.Sum256(b); hex.EncodeToString(sum[:]) != want {
-			t.Errorf("sha256 of %s = %x, want %s", name, sum, want)
-		}
+// builtinModelDir is where `make model` puts the model files, which make
+// test fetches first. MITHRANDIR_MODELS_BUILTIN_DIR points elsewhere.
+func builtinModelDir() string {
+	if dir := os.Getenv("MITHRANDIR_MODELS_BUILTIN_DIR"); dir != "" {
+		return dir
 	}
+	return "../../models/all-minilm-l6-v2"
 }
 
 // builtinEmbedder loads the model once for every test in the package.
 var builtinEmbedder = sync.OnceValues(func() (ai.Embedder, error) {
-	host, err := (&ai.Settings{}).Connect(context.Background(), store.AIProvider{ID: "builtin", Type: ai.TypeBuiltin, Name: "Built in"})
+	s := &ai.Settings{BuiltinModelDir: builtinModelDir()}
+	host, err := s.Connect(context.Background(), store.AIProvider{ID: "builtin", Type: ai.TypeBuiltin, Name: "Built in"})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w (run make model)", err)
 	}
 	return host.Embedder(ai.BuiltinEmbedModel), nil
 })
@@ -52,6 +42,15 @@ func loadBuiltin(tb testing.TB) ai.Embedder {
 		tb.Fatal(err)
 	}
 	return e
+}
+
+func TestBuiltinModelNotInstalled(t *testing.T) {
+	p := store.AIProvider{ID: "builtin", Type: ai.TypeBuiltin, Name: "Built in"}
+	for _, dir := range []string{"", t.TempDir()} {
+		if _, err := (&ai.Settings{BuiltinModelDir: dir}).Connect(context.Background(), p); !errors.Is(err, ai.ErrBuiltinNotInstalled) {
+			t.Errorf("Connect with model dir %q = %v, want ErrBuiltinNotInstalled", dir, err)
+		}
+	}
 }
 
 // TestBuiltinEmbedderMatchesReference compares against vectors from ONNX
@@ -107,7 +106,7 @@ func TestBuiltinEmbedderMatchesReference(t *testing.T) {
 }
 
 func TestBuiltinHost(t *testing.T) {
-	s := &ai.Settings{}
+	s := &ai.Settings{BuiltinModelDir: builtinModelDir()}
 	p := store.AIProvider{ID: "builtin", Type: ai.TypeBuiltin, Name: "Built in"}
 	if !ai.CanEmbed(ai.TypeBuiltin) || ai.CanChat(ai.TypeBuiltin) {
 		t.Errorf("CanEmbed, CanChat = %v, %v, want true, false", ai.CanEmbed(ai.TypeBuiltin), ai.CanChat(ai.TypeBuiltin))

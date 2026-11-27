@@ -47,7 +47,7 @@ func (s *Settings) Connect(ctx context.Context, p store.AIProvider) (Host, error
 		}
 		return NewAnthropic(ctx, AnthropicConfig{APIKey: key, BaseURL: p.BaseURL, HTTPClient: s.HTTPClient})
 	case TypeBuiltin:
-		return s.builtin.host(ctx)
+		return s.builtin.host(ctx, s.BuiltinModelDir)
 	}
 	return nil, fmt.Errorf("%w: %s", ErrTypeUnsupported, p.Type)
 }
