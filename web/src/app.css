@@ -7,23 +7,23 @@
  * Design tokens: the only place colors, type, radius and shadows are defined.
  * Components use the Tailwind utilities these generate (bg-surface,
  * text-muted-fg, rounded-lg, …), never raw palette colors. docs/ui.md lists
- * them. The palette is Velvet from docs/specs/ui-redesign.md, dark only.
+ * them. The palette is Twilight from docs/specs/ui-redesign.md, dark only.
  */
 :root {
 	color-scheme: dark;
 
-	--bg: #150e17;
-	--surface: #1f1622;
-	--raised: #2c2030;
-	--border: #37293c;
-	--fg: #f3e9f0;
-	--muted-fg: #ab9ba9;
-	--accent: #ff7d6b;
+	--bg: #3a3140;
+	--surface: #463c4d;
+	--raised: #54495b;
+	--border: #665a6b;
+	--fg: #fbf6fa;
+	--muted-fg: #d4c8d2;
+	--accent: #ff9585;
 	--accent-fg: #2a0a05;
-	--success: #6fd3a0;
-	--success-soft: #183128;
-	--danger: #f25f6e;
-	--danger-soft: #3a1a24;
+	--success: #8fe3b9;
+	--success-soft: #2c4a3e;
+	--danger: #ff8c96;
+	--danger-soft: #5a3038;
 
 	/* Older names, kept so existing components read the new palette. */
 	--muted: var(--raised);

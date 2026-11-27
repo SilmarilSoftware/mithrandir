@@ -2,17 +2,17 @@ import { describe, expect, it } from 'vitest';
 import css from './app.css?raw';
 import html from './app.html?raw';
 
-// The Velvet palette from docs/specs/ui-redesign.md, Visual system.
-const velvet: Record<string, string> = {
-	bg: '#150e17',
-	surface: '#1f1622',
-	raised: '#2c2030',
-	border: '#37293c',
-	fg: '#f3e9f0',
-	'muted-fg': '#ab9ba9',
-	accent: '#ff7d6b',
+// The Twilight palette from docs/specs/ui-redesign.md, Visual system.
+const twilight: Record<string, string> = {
+	bg: '#3a3140',
+	surface: '#463c4d',
+	raised: '#54495b',
+	border: '#665a6b',
+	fg: '#fbf6fa',
+	'muted-fg': '#d4c8d2',
+	accent: '#ff9585',
 	'accent-fg': '#2a0a05',
-	success: '#6fd3a0'
+	success: '#8fe3b9'
 };
 
 /** The custom properties declared in the first `:root { … }` block. */
@@ -52,7 +52,7 @@ function contrast(a: string, b: string): number {
 describe('design tokens', () => {
 	const tokens = rootTokens(css);
 
-	it.each(Object.entries(velvet))('--%s is the Velvet value', (name, hex) => {
+	it.each(Object.entries(twilight))('--%s is the Twilight value', (name, hex) => {
 		expect(resolve(tokens, name)).toBe(hex);
 	});
 

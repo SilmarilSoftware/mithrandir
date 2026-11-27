@@ -9,7 +9,7 @@ change it there.
 All colors, radii and fonts live in `web/src/app.css`, as CSS variables on
 `:root`. Tailwind's `@theme inline` turns them into utilities, so a component
 writes `bg-surface text-muted-fg`, never `bg-white text-neutral-500`. The
-palette is Velvet from `docs/specs/ui-redesign.md`, and the app is dark only
+palette is Twilight from `docs/specs/ui-redesign.md`, and the app is dark only
 (`color-scheme: dark`, no light set). `src/app.css.test.ts` checks the values
 and the contrast pairs below, so change both together.
 
