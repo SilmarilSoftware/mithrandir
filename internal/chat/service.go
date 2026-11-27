@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/ai"
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
@@ -32,6 +33,9 @@ type Service struct {
 	// Events, if set, carries each turn's steps to the user's event
 	// streams.
 	Events *events.Broker
+	// Logger reports writes that failed after a turn without failing it.
+	// Nil discards them.
+	Logger *slog.Logger
 }
 
 // Send saves the user's message to one of their conversations and queues a
@@ -89,7 +93,11 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 	}
 	runErr := s.runTurn(ctx, tn, conv, last, history, emit)
 	if conv.Title == "" {
-		runErr = errors.Join(runErr, s.title(ctx, tn, conv.ID, first, runErr == nil, emit))
+		// A title that cannot be saved does not undo the turn: the
+		// conversation stays untitled and the next turn tries again.
+		if err := s.title(ctx, tn, conv.ID, first, runErr == nil, emit); err != nil {
+			s.warn(ctx, "save chat title", conv.ID, err)
+		}
 	}
 	if runErr != nil {
 		emit(events.Chat{Kind: events.ChatFailed, Error: runErr.Error()})
@@ -110,14 +118,23 @@ func (s *Service) runTurn(ctx context.Context, tn *store.Tenant, conv store.Conv
 	turn.Emit = emit
 	runErr := turn.Run(ctx, history)
 	// The aliases handed out are kept even when the turn failed, since the
-	// saved tool results already show them.
+	// saved tool results already show them. Aliases that cannot be saved do
+	// not fail the turn, whose messages and drafts are saved already and
+	// would stay saved either way.
 	if err := tn.SaveChatAliases(ctx, conv.ID, turn.Session.Aliases.IDs()); err != nil {
-		runErr = errors.Join(runErr, err)
+		s.warn(ctx, "save chat aliases", conv.ID, err)
 	}
 	if err := saveDebug(ctx, tn, conv.ID, messageID, turn.Debug, runErr); err != nil {
 		runErr = errors.Join(runErr, err)
 	}
 	return runErr
+}
+
+// warn logs a write that failed after a turn.
+func (s *Service) warn(ctx context.Context, msg, conversationID string, err error) {
+	if s.Logger != nil {
+		s.Logger.WarnContext(ctx, msg, "conversation", conversationID, "err", err)
+	}
 }
 
 func saveDebug(ctx context.Context, tn *store.Tenant, conversationID, messageID string, d TurnDebug, runErr error) error {

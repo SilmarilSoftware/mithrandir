@@ -36,6 +36,7 @@ func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }
 
 type turnEnv struct {
 	st     *store.Store
+	dbPath string
 	tn     *store.Tenant
 	svc    *chat.Service
 	runner *jobs.Runner
@@ -57,7 +58,8 @@ func setupTurn(t *testing.T, script fakellm.Script, provider store.AIProvider) *
 func setupTurnAs(t *testing.T, role store.PlexRole, script fakellm.Script, provider store.AIProvider) *turnEnv {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "m.db"), store.Options{Clock: func() time.Time { return t0 }})
+	dbPath := filepath.Join(t.TempDir(), "m.db")
+	st, err := store.Open(ctx, dbPath, store.Options{Clock: func() time.Time { return t0 }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +71,7 @@ func setupTurnAs(t *testing.T, role store.PlexRole, script fakellm.Script, provi
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &turnEnv{st: st}
+	e := &turnEnv{st: st, dbPath: dbPath}
 	if e.tn, err = st.Tenant(ctx, u.ID); err != nil {
 		t.Fatal(err)
 	}
