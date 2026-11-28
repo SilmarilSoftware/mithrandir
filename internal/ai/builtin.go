@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/gomlx/go-huggingface/tokenizers/api"
 	"github.com/gomlx/go-huggingface/tokenizers/hftokenizer"
@@ -17,16 +20,18 @@ import (
 )
 
 // BuiltinEmbedModel is the one model a builtin provider serves:
-// all-minilm-l6-v2, run in-process in pure Go (docs/adr/0015).
-const BuiltinEmbedModel = "all-minilm-l6-v2"
+// IBM's granite-embedding-small-english-r2, run in-process in pure Go
+// (docs/adr/0015).
+const BuiltinEmbedModel = "granite-embedding-small-english-r2"
 
 // BuiltinDimensions is the length of a BuiltinEmbedModel vector.
 const BuiltinDimensions = 384
 
-// builtinMaxTokens is the longest input the model reads, counting [CLS] and
-// [SEP]: sentence-transformers' max_seq_length for all-MiniLM-L6-v2. Longer
-// texts are cut, as sentence-transformers cuts them.
-const builtinMaxTokens = 256
+// builtinMaxTokens is the longest input Mithrandir gives the model, counting
+// [CLS] and [SEP]. The model reads up to 8,192 tokens, but an index document
+// is about 130 and attention costs grow with the square of the length, so
+// longer texts are cut here.
+const builtinMaxTokens = 512
 
 // ErrBuiltinNotInstalled is returned when the builtin model's files are not
 // where Settings.BuiltinModelDir points, or do not match their pins. The
@@ -42,7 +47,8 @@ var ErrChatUnsupported = errors.New("ai: this provider has no chat models")
 func CanChat(providerType string) bool { return providerType != TypeBuiltin }
 
 // BuiltinEmbedder runs BuiltinEmbedModel in-process: tokenize, run the
-// network, mean-pool over the attention mask, L2-normalize. Load it once and
+// network, take the first token's hidden state (the model's CLS pooling),
+// L2-normalize. Load it once and
 // share it; it is safe for concurrent use and runs one batch at a time.
 type BuiltinEmbedder struct {
 	mu       sync.Mutex
@@ -82,7 +88,6 @@ func NewBuiltinEmbedder(ctx context.Context, dir string) (*BuiltinEmbedder, erro
 		ModelPath:    dir,
 		Name:         BuiltinEmbedModel,
 		OnnxFilename: "model.onnx",
-		Options:      []hugot.FeatureExtractionOption{pipelines.WithNormalization()},
 	})
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("load builtin model: %w", err), session.Destroy())
@@ -104,14 +109,40 @@ func (e *BuiltinEmbedder) Embed(ctx context.Context, texts []string) ([][]float3
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	out, err := e.pipeline.RunPipeline(ctx, in)
+	// hugot only mean-pools, so take the raw hidden states and pool them as
+	// the model does: the vector of the first token, [CLS].
+	out, err := e.pipeline.RunRaw(ctx, in)
 	if err != nil {
 		return nil, fmt.Errorf("builtin embed: %w", err)
 	}
-	if len(out.Embeddings) != len(texts) {
-		return nil, fmt.Errorf("builtin embed: got %d vectors for %d texts", len(out.Embeddings), len(texts))
+	if len(out.HiddenStates) != len(texts) {
+		return nil, fmt.Errorf("builtin embed: got %d outputs for %d texts", len(out.HiddenStates), len(texts))
 	}
-	return out.Embeddings, nil
+	vecs := make([][]float32, len(texts))
+	for i, tokens := range out.HiddenStates {
+		if len(tokens) == 0 || len(tokens[0]) != BuiltinDimensions {
+			return nil, fmt.Errorf("builtin embed: output %d has no %d-dimension first token", i, BuiltinDimensions)
+		}
+		vecs[i] = normalize(tokens[0])
+	}
+	return vecs, nil
+}
+
+// normalize returns v scaled to unit length, in a new slice.
+func normalize(v []float32) []float32 {
+	var sum float64
+	for _, x := range v {
+		sum += float64(x) * float64(x)
+	}
+	out := make([]float32, len(v))
+	if sum == 0 {
+		return out
+	}
+	scale := 1 / math.Sqrt(sum)
+	for i, x := range v {
+		out[i] = float32(float64(x) * scale)
+	}
+	return out
 }
 
 // truncate cuts text after the last word piece that fits the model, since
@@ -122,7 +153,8 @@ func (e *BuiltinEmbedder) truncate(text string) string {
 	if len(enc.Spans) <= keep {
 		return text
 	}
-	return text[:enc.Spans[keep-1].End]
+	// A byte-level tokenizer makes a token of a trailing space, so drop it.
+	return strings.TrimRightFunc(text[:enc.Spans[keep-1].End], unicode.IsSpace)
 }
 
 // Close releases the model.

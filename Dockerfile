@@ -55,10 +55,10 @@ FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/mithrandir /usr/local/bin/mithrandir
 # /config is owned by the nonroot user (65532) so a fresh volume is writable.
 COPY --from=build --chown=65532:65532 /out/config /config
-COPY --from=model /out/model /usr/share/mithrandir/models/all-minilm-l6-v2
+COPY --from=model /out/model /usr/share/mithrandir/models/granite-embedding-small-english-r2
 # The server listens on :8080 by default, or on $PORT when a platform sets it.
 ENV MITHRANDIR_DATABASE_PATH=/config/mithrandir.db
-ENV MITHRANDIR_MODELS_BUILTIN_DIR=/usr/share/mithrandir/models/all-minilm-l6-v2
+ENV MITHRANDIR_MODELS_BUILTIN_DIR=/usr/share/mithrandir/models/granite-embedding-small-english-r2
 USER 65532:65532
 # No VOLUME instruction: Railway rejects it, and homelab users mount /config
 # themselves (docker run -v ...:/config).

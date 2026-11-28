@@ -80,7 +80,7 @@ func Defaults() Config {
 	return Config{
 		Server:   Server{Address: ":8080", TrustedProxies: []string{}},
 		Database: Database{Path: "data/mithrandir.db", MigrateOnStart: true},
-		Models:   Models{BuiltinDir: "models/all-minilm-l6-v2"},
+		Models:   Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
 	}
 }
 

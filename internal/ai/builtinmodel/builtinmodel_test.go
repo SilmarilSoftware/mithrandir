@@ -1,9 +1,6 @@
 package builtinmodel
 
 import (
-	"archive/tar"
-	"bytes"
-	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -12,20 +9,28 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
 
 func TestFilesArePinned(t *testing.T) {
-	want := map[string]bool{"model.onnx": true, "tokenizer.json": true}
+	want := map[string]string{
+		"model.onnx":      "onnx/model.onnx",
+		"model.onnx_data": "onnx/model.onnx_data",
+		"tokenizer.json":  "tokenizer.json",
+	}
 	files := Files()
 	if len(files) != len(want) {
 		t.Fatalf("Files() = %v, want %d files", files, len(want))
 	}
 	for _, f := range files {
-		if !want[f.Name] || len(f.SHA256) != 64 {
+		if want[f.Name] != f.Path || len(f.SHA256) != 64 {
 			t.Errorf("pin %+v, want one of %v with a sha256", f, want)
 		}
+	}
+	if !strings.HasPrefix(Source, "https://") || !strings.HasSuffix(Source, "/") {
+		t.Errorf("Source = %q, want an https URL ending in /", Source)
 	}
 }
 
@@ -34,45 +39,35 @@ func sum(b string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// npmPackage is a gzipped tar laid out as npm packs one, under package/.
-func npmPackage(t *testing.T, files map[string]string) []byte {
-	t.Helper()
-	var buf bytes.Buffer
-	gz := gzip.NewWriter(&buf)
-	tw := tar.NewWriter(gz)
-	for name, body := range files {
-		if err := tw.WriteHeader(&tar.Header{Name: "package/" + name, Mode: 0o644, Size: int64(len(body)), Typeflag: tar.TypeReg}); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := tw.Write([]byte(body)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := tw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := gz.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
-}
-
-func serve(t *testing.T, body []byte) (string, *atomic.Int32) {
+// serve answers each path in files with its body, and 404 otherwise.
+func serve(t *testing.T, files map[string]string) (string, *atomic.Int32) {
 	t.Helper()
 	var hits atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
-		_, _ = w.Write(body)
+		body, ok := files[strings.TrimPrefix(r.URL.Path, "/rev/")]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(body))
 	}))
 	t.Cleanup(srv.Close)
-	return srv.URL + "/pkg.tgz", &hits
+	return srv.URL + "/rev/", &hits
+}
+
+func testPins() []File {
+	return []File{
+		{Path: "onnx/model.onnx", Name: "model.onnx", SHA256: sum("graph")},
+		{Path: "tokenizer.json", Name: "tokenizer.json", SHA256: sum("{}")},
+	}
 }
 
 func TestFetchWritesPinnedFilesOnce(t *testing.T) {
 	ctx := context.Background()
-	pins := []File{{Name: "model.onnx", SHA256: sum("weights")}, {Name: "tokenizer.json", SHA256: sum("{}")}}
-	url, hits := serve(t, npmPackage(t, map[string]string{"model.onnx": "weights", "tokenizer.json": "{}", "README.md": "skip me"}))
-	dir := filepath.Join(t.TempDir(), "minilm")
+	pins := testPins()
+	url, hits := serve(t, map[string]string{"onnx/model.onnx": "graph", "tokenizer.json": "{}", "README.md": "skip me"})
+	dir := filepath.Join(t.TempDir(), "granite")
 
 	if err := Fetch(ctx, http.DefaultClient, url, dir, pins); err != nil {
 		t.Fatal(err)
@@ -84,19 +79,22 @@ func TestFetchWritesPinnedFilesOnce(t *testing.T) {
 	if len(entries) != 2 {
 		t.Errorf("dir holds %d entries, want only the 2 pinned files", len(entries))
 	}
-	if err := Fetch(ctx, http.DefaultClient, url, dir, pins); err != nil || hits.Load() != 1 {
-		t.Errorf("second Fetch = %v after %d downloads, want no new download", err, hits.Load())
+	if n := hits.Load(); n != 2 {
+		t.Errorf("first Fetch made %d requests, want one per file", n)
+	}
+	if err := Fetch(ctx, http.DefaultClient, url, dir, pins); err != nil || hits.Load() != 2 {
+		t.Errorf("second Fetch = %v after %d requests, want no new download", err, hits.Load())
 	}
 }
 
 func TestFetchRefusesWrongOrMissingFiles(t *testing.T) {
 	ctx := context.Background()
-	pins := []File{{Name: "model.onnx", SHA256: sum("weights")}, {Name: "tokenizer.json", SHA256: sum("{}")}}
+	pins := testPins()
 	for name, files := range map[string]map[string]string{
-		"tampered": {"model.onnx": "other weights", "tokenizer.json": "{}"},
-		"missing":  {"model.onnx": "weights"},
+		"tampered": {"onnx/model.onnx": "other graph", "tokenizer.json": "{}"},
+		"missing":  {"onnx/model.onnx": "graph"},
 	} {
-		url, _ := serve(t, npmPackage(t, files))
+		url, _ := serve(t, files)
 		dir := t.TempDir()
 		if err := Fetch(ctx, http.DefaultClient, url, dir, pins); !errors.Is(err, ErrMismatch) {
 			t.Errorf("%s: Fetch = %v, want ErrMismatch", name, err)
@@ -109,7 +107,7 @@ func TestFetchRefusesWrongOrMissingFiles(t *testing.T) {
 
 func TestVerify(t *testing.T) {
 	dir := t.TempDir()
-	pins := []File{{Name: "model.onnx", SHA256: sum("weights")}}
+	pins := []File{{Path: "onnx/model.onnx", Name: "model.onnx", SHA256: sum("weights")}}
 	if err := Verify(dir, pins); !errors.Is(err, ErrMismatch) {
 		t.Errorf("Verify of an empty dir = %v, want ErrMismatch", err)
 	}

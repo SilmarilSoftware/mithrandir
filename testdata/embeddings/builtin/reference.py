@@ -1,9 +1,11 @@
-"""Writes reference.json: all-MiniLM-L6-v2 vectors for a few fixed texts.
+"""Writes reference.json: granite-embedding-small-english-r2 vectors for a few fixed texts.
 
 The vectors come from a runtime independent of Mithrandir's: ONNX Runtime and
 Hugging Face tokenizers in Python, on the same model.onnx and tokenizer.json
-that `make model` fetches into models/all-minilm-l6-v2, with sentence-transformers' recipe:
-truncate to 256 tokens, mean-pool over the attention mask, L2-normalize.
+that `make model` fetches into models/granite-embedding-small-english-r2, with
+sentence-transformers' recipe for this model: take the first token's hidden
+state (CLS pooling) and L2-normalize, truncating to 512 tokens as Mithrandir
+does (the model itself reads up to 8,192).
 
     python3 -m venv /tmp/refenv
     /tmp/refenv/bin/pip install onnxruntime tokenizers numpy
@@ -18,7 +20,7 @@ import onnxruntime
 from tokenizers import Tokenizer
 
 here = pathlib.Path(__file__).parent
-model_dir = here.parents[2] / "models" / "all-minilm-l6-v2"
+model_dir = here.parents[2] / "models" / "granite-embedding-small-english-r2"
 
 texts = [
     "This is an example sentence",
@@ -28,13 +30,13 @@ texts = [
     "Actors: Buster Keaton, Marion Mack, Glen Cavender\nStudio: United Artists\n"
     "Summary: A Southern railroad engineer chases the Union spies who stole his locomotive, "
     "with his sweetheart still aboard.",
-    # Longer than 256 tokens, so the reference shows the truncation.
-    " ".join(["A projectionist dreams of being a detective and walks into the film on the screen."] * 25),
+    # Longer than 512 tokens, so the reference shows the truncation.
+    " ".join(["A projectionist dreams of being a detective and walks into the film on the screen."] * 40),
 ]
 
 tok = Tokenizer.from_file(str(model_dir / "tokenizer.json"))
 tok.no_padding()
-tok.enable_truncation(max_length=256)
+tok.enable_truncation(max_length=512)
 session = onnxruntime.InferenceSession(str(model_dir / "model.onnx"))
 
 vectors = []
@@ -42,10 +44,9 @@ for text in texts:
     enc = tok.encode(text)
     ids = np.array([enc.ids], dtype=np.int64)
     mask = np.array([enc.attention_mask], dtype=np.int64)
-    types = np.array([enc.type_ids], dtype=np.int64)
-    hidden = session.run(None, {"input_ids": ids, "attention_mask": mask, "token_type_ids": types})[0]
-    pooled = (hidden * mask[..., None]).sum(axis=1) / mask.sum(axis=1, keepdims=True)
-    vec = pooled[0] / np.linalg.norm(pooled[0])
+    hidden = session.run(None, {"input_ids": ids, "attention_mask": mask})[0]
+    cls = hidden[0, 0]
+    vec = cls / np.linalg.norm(cls)
     vectors.append({"text": text, "tokens": len(enc.ids), "vector": [round(float(x), 7) for x in vec]})
 
 lines = ",\n".join(json.dumps(v, ensure_ascii=False) for v in vectors)
