@@ -203,7 +203,15 @@ ones, since only it gets the test tokens.
 2. `plex-contract`: `make contract-plex` with the owner token and
    `MITHRANDIR_CONTRACT_PLEX_WRITES=disposable`, so the read suite and the
    write suites run against the test server.
-3. On a failed scheduled run, `report` opens one issue titled "Real-Plex
+3. `plex-journey`, on schedule and on demand only (about ten minutes):
+   `make e2e-plex-real` starts the built binary, not in demo mode, with
+   fakellm, and Playwright (`web/e2e/plex-real.spec.ts`) signs in as the test
+   owner through the setup link, approving the plex.tv PIN with the owner's
+   token, connects the server, waits for the first sync and auto-categorize,
+   adds the Keaton collection to Plex, checks the server holds it, then
+   deletes it. It runs with `--trace off` and uploads only failure
+   screenshots.
+4. On a failed scheduled run, `report` opens one issue titled "Real-Plex
    tests failed", labelled `plex-contract`, or comments on the one already
    open, with what the health step found.
 

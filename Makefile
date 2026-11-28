@@ -9,7 +9,7 @@ IMAGE ?= mithrandir:dev
 # Extra docker buildx flags, such as the layer cache CI passes.
 BUILDX_FLAGS ?=
 
-.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test model contract-plex contract-providers eval-embeddings gen gen-check migrate-check web web-deps web-check build image image-smoke image-multiarch e2e clean
+.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test model contract-plex contract-providers eval-embeddings gen gen-check migrate-check web web-deps web-check build image image-smoke image-multiarch e2e e2e-plex-real clean
 
 ## dev: run the real setup locally with a live-reloading UI at http://localhost:5173; settings in .env, made on first run
 dev:
@@ -115,6 +115,11 @@ image-multiarch:
 ## e2e: build the binary and run Playwright against it in demo mode
 e2e: build
 	cd web && pnpm exec playwright test
+
+## e2e-plex-real: the owner's browser journey against the real Plex test server (plex-real.yml; needs PLEX_TEST_OWNER_TOKEN)
+e2e-plex-real: build
+	go build -o bin/fakellm ./cmd/fakellm
+	cd web && PLEX_REAL=1 pnpm exec playwright test --trace off
 
 clean:
 	rm -rf bin dist
