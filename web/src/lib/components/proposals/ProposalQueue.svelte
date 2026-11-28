@@ -14,13 +14,24 @@
 	import LoadingState from '../shell/LoadingState.svelte';
 	import StateBadge from './StateBadge.svelte';
 
-	// The Review page's left pane: one library's proposals under three tabs,
-	// each row a link that opens the proposal on the right.
+	// The Review page's left pane: the proposals of every library under three
+	// tabs, each row a link that opens the proposal on the right. With two or
+	// more libraries a filter narrows it to one, and rows name their library
+	// while it shows all of them.
 	let {
 		queue,
+		libraries = [],
 		currentId = '',
 		tab = $bindable('waiting')
-	}: { queue: ReviewQueue; currentId?: string; tab?: ReviewTab } = $props();
+	}: {
+		queue: ReviewQueue;
+		libraries?: { id: string; title: string }[];
+		currentId?: string;
+		tab?: ReviewTab;
+	} = $props();
+
+	const filtered = $derived(libraries.length > 1);
+	const named = $derived(filtered && !queue.library);
 
 	const shown = $derived(queue.inTab(tab));
 	// Rows say their state only where the tab does not: approved among the
@@ -52,6 +63,19 @@
 </script>
 
 <div class="flex flex-col gap-4">
+	{#if filtered}
+		<select
+			aria-label="Library"
+			class="h-10 rounded-xl bg-raised px-3 text-sm font-medium"
+			bind:value={queue.library}
+		>
+			<option value="">All libraries</option>
+			{#each libraries as l (l.id)}
+				<option value={l.id}>{l.title}</option>
+			{/each}
+		</select>
+	{/if}
+
 	<div role="group" aria-label="Show" class="flex flex-wrap gap-1.5">
 		{#each reviewTabs as t (t.id)}
 			<button
@@ -88,9 +112,9 @@
 						<span class="flex min-w-0 flex-1 flex-col gap-0.5">
 							<span class="truncate text-sm font-medium">{p.title}</span>
 							<span id={`row-${p.id}`} class="text-xs text-muted-fg">
-								{sourceLabel[p.source]} · {films(p.itemCount)}{#if badged(p.state)}<span
-										class="sr-only"
-									>
+								{#if named}{`${p.libraryTitle} · `}{/if}{sourceLabel[p.source]} · {films(
+									p.itemCount
+								)}{#if badged(p.state)}<span class="sr-only">
 										, {stateLabel[p.state]}
 									</span>{/if}
 							</span>

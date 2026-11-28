@@ -7,7 +7,7 @@
 	import ErrorState from '$lib/components/shell/ErrorState.svelte';
 	import { ReviewQueue } from '$lib/proposals/queue.svelte';
 	import { tabOf, type ProposalDetail, type ReviewTab } from '$lib/proposals/states';
-	import { nav, refreshNav, selectLibrary } from '$lib/shell/nav.svelte';
+	import { refreshNav } from '$lib/shell/nav.svelte';
 
 	let { data, children } = $props();
 
@@ -16,18 +16,15 @@
 	const openId = $derived(page.params.id ?? '');
 	const open = $derived(page.data.proposal as ProposalDetail | null | undefined);
 
-	// Opening a proposal of another library makes that library the selected
-	// one, so the queue beside it is its library's.
+	// One queue for every library. A ?library= link narrows it; after that the
+	// filter is the person's to change, and opening a proposal keeps it.
+	const queue = new ReviewQueue(untrack(() => data.library));
 	$effect(() => {
-		const lib = open?.libraryId;
+		const want = data.library;
 		untrack(() => {
-			if (lib && lib !== nav.libraryId) selectLibrary(lib);
+			if (want) queue.library = want;
 		});
 	});
-
-	// The top bar's switcher picks the library whose queue this is.
-	const libraryId = $derived(nav.libraryId || data.libraryId);
-	const queue = $derived(libraryId ? new ReviewQueue(libraryId) : undefined);
 
 	// The tab opens on the open proposal's (or a ?state= link's), then is the
 	// person's to change.
@@ -41,7 +38,7 @@
 
 	// The proposal pane tells the queue and the top bar's count what changed.
 	setContext('review:changed', (p: ProposalDetail) => {
-		queue?.update(p);
+		queue.update(p);
 		void refreshNav();
 	});
 </script>
@@ -54,15 +51,13 @@
 		<h1 class="text-2xl font-bold">Review</h1>
 		{#if data.failure}
 			<ErrorState message={data.failure} />
-		{:else if !queue}
+		{:else if !data.libraries.length}
 			<EmptyState title="No libraries yet">
 				<a href={resolve('/settings/servers')} class="underline">Connect a Plex server</a> and sync a
 				library first.
 			</EmptyState>
 		{:else}
-			{#key queue}
-				<ProposalQueue {queue} currentId={openId} bind:tab />
-			{/key}
+			<ProposalQueue {queue} libraries={data.libraries} currentId={openId} bind:tab />
 		{/if}
 	</aside>
 	<div class={['min-w-0', !openId && 'hidden lg:block']}>

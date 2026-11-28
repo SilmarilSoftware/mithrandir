@@ -1,8 +1,8 @@
 import type { components } from '$lib/api/schema';
 
 export type ProposalSummary = components['schemas']['ProposalSummary'];
-/** A row of a library's proposal list: a summary with its source and poster stack. */
-export type ProposalRow = components['schemas']['ProposalListItem'];
+/** A row of the review queue: a summary with its library, source and poster stack. */
+export type ProposalRow = components['schemas']['LibraryProposalItem'];
 export type ProposalDetail = components['schemas']['ProposalDetail'];
 export type ProposalState = ProposalSummary['state'];
 export type Tone = 'neutral' | 'accent' | 'success' | 'danger';

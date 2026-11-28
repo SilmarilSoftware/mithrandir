@@ -156,8 +156,10 @@ link on the assistant's message, never inside the user's bubble. A draft is
 a card with its posters, Edit and Send to review. On a phone the conversation
 list is a drawer opened from the header.
 
-**Review.** A two-pane page: the queue on the left (tabs Waiting, In Plex,
-Rejected; each row with a poster stack, title, source and count), the open
+**Review.** A two-pane page: the queue of every library on the left (tabs
+Waiting, In Plex, Rejected; each row with a poster stack, title, source and
+count, and its library while the "All libraries" filter shows; the filter
+appears with two or more libraries), the open
 proposal on the right. The proposal shows its kind and source, the title and
 description edited in place, a "Why Mithrandir suggested this" box, the films
 as posters with a remove button each and an "Add a film" tile, and a sticky
