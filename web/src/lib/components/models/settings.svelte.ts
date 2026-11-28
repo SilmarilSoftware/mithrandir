@@ -98,6 +98,25 @@ export const isEmbedding = (model: string) => /embed|minilm|(^|[/:-])bge|(^|[/-]
 // (docs/adr/0012-default-embedding-model.md).
 export const suggestedEmbedModel = 'embeddinggemma';
 
+// OpenAI's small embedding model, suggested for Embed on a provider that has
+// it (issue #223): on the OpenAI and OpenRouter presets by name, and on any
+// other OpenAI-compatible host that lists it. It costs $0.02 per million
+// tokens on both.
+export const cloudEmbedModels: Record<string, string> = {
+	openai: 'text-embedding-3-small',
+	openrouter: 'openai/text-embedding-3-small'
+};
+const cloudEmbedDollarsPerMillion = 0.02;
+// Tokens in one film's document: its title, cast and summary (index.Document).
+const tokensPerFilm = 130;
+
+// The one-time cost of embedding films with the cloud model, such as
+// "under $0.01" or "about $0.26".
+export function cloudEmbedCost(films: number): string {
+	const dollars = (films * tokensPerFilm * cloudEmbedDollarsPerMillion) / 1e6;
+	return dollars < 0.01 ? 'under $0.01' : `about $${dollars.toFixed(2)}`;
+}
+
 // The builtin provider runs the default embedding model inside Mithrandir
 // (docs/adr/0015-builtin-embedder.md). Startup picks it for Embed, and it
 // has nothing to test or edit.
@@ -201,6 +220,27 @@ export class ModelSettings {
 				};
 			});
 		return this.modelLists[id];
+	}
+
+	// The cloud embedding model each provider offers, by provider ID, for the
+	// providers that offer one. An OpenAI-compatible host made from neither
+	// the OpenAI nor the OpenRouter preset offers it when it lists it.
+	async cloudEmbeds(): Promise<Record<string, string>> {
+		const hosts = this.providers.filter(
+			(p) => p.type === 'openai_compatible' && servesRole(p, 'embed')
+		);
+		if (hosts.length === 0) return {};
+		const presets = await this.presets();
+		const found = await Promise.all(
+			hosts.map(async (p): Promise<[string, string] | null> => {
+				const named = cloudEmbedModels[presetFor(p, presets).id];
+				if (named) return [p.id, named];
+				const { models } = await this.models(p.id);
+				const listed = Object.values(cloudEmbedModels).find((m) => models?.includes(m));
+				return listed ? [p.id, listed] : null;
+			})
+		);
+		return Object.fromEntries(found.filter((f) => f !== null));
 	}
 
 	async assign(role: Role['role'], providerId: string, model: string): Outcome {

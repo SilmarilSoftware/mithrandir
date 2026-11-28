@@ -7,11 +7,14 @@ export const load: PageLoad = async () => {
 		api.GET('/api/v1/admin/model-roles'),
 		api.GET('/api/v1/home')
 	]);
+	const libraries = home.data?.libraries ?? [];
 	return {
 		providers: providers.data?.providers ?? [],
 		roles: roles.data?.roles ?? [],
 		// The search index's state is extra: without it the card says nothing is indexed.
-		indexes: (home.data?.libraries ?? []).map((l) => l.index),
+		indexes: libraries.map((l) => l.index),
+		// For the cost of a cloud embedding model.
+		films: libraries.filter((l) => l.enabled).reduce((n, l) => n + l.itemCount, 0),
 		failure:
 			providers.data && roles.data
 				? ''

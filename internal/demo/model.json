@@ -1,5 +1,5 @@
 {
-  "models": ["demo-chat", "demo-embed"],
+  "models": ["demo-chat", "demo-embed", "text-embedding-3-small"],
   "embeddingDimensions": 8,
   "unordered": true,
   "steps": [
