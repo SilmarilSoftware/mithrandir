@@ -71,7 +71,8 @@ const (
 // ItemQuery narrows a library's live items for browsing. Unset fields
 // (empty or zero) do not filter.
 type ItemQuery struct {
-	// Text matches titles that contain it, ignoring ASCII case.
+	// Text matches titles that contain it, ignoring case, accents and
+	// punctuation (searchKey).
 	Text string
 	// Decade, such as 1920, keeps the items from 1920 to 1929.
 	Decade int
@@ -102,17 +103,18 @@ type LibraryFilters struct {
 }
 
 // BrowseItems returns a page of a library's live items that match q,
-// ordered by title, with their directors and whether each is in a staged
-// proposal. A foreign library has no items.
+// titles that start with q.Text first and then by title, with their
+// directors and whether each is in a staged proposal. A foreign library has no items.
 func (t *Tenant) BrowseItems(ctx context.Context, libraryID string, q ItemQuery, offset, limit int) (BrowsePage, error) {
+	key := searchKey(q.Text)
 	total, err := t.s.q.CountLiveLibraryItems(ctx, db.CountLiveLibraryItemsParams{
-		LibraryID: libraryID, UserID: t.userID, Query: q.Text, Decade: int64(q.Decade), Genre: q.Genre, Collection: q.Collection,
+		LibraryID: libraryID, UserID: t.userID, Query: key, Decade: int64(q.Decade), Genre: q.Genre, Collection: q.Collection,
 	})
 	if err != nil {
 		return BrowsePage{}, fmt.Errorf("count library items: %w", err)
 	}
 	rows, err := t.s.q.SearchLiveLibraryItems(ctx, db.SearchLiveLibraryItemsParams{
-		LibraryID: libraryID, UserID: t.userID, Query: q.Text, Decade: int64(q.Decade), Genre: q.Genre, Collection: q.Collection,
+		LibraryID: libraryID, UserID: t.userID, Query: key, Decade: int64(q.Decade), Genre: q.Genre, Collection: q.Collection,
 		Off: int64(offset), Lim: int64(limit),
 	})
 	if err != nil {
@@ -124,7 +126,7 @@ func (t *Tenant) BrowseItems(ctx context.Context, libraryID string, q ItemQuery,
 	}
 	ids := make([]string, 0, len(rows))
 	for _, r := range rows {
-		ids = append(ids, r.ID)
+		ids = append(ids, r.LibraryItem.ID)
 	}
 	directors, err := t.s.q.ListItemsFacetValues(ctx, db.ListItemsFacetValuesParams{UserID: t.userID, Kind: facetDirector, Ids: ids})
 	if err != nil {
@@ -138,7 +140,8 @@ func (t *Tenant) BrowseItems(ctx context.Context, libraryID string, q ItemQuery,
 	if err != nil {
 		return BrowsePage{}, fmt.Errorf("list items in proposals: %w", err)
 	}
-	for _, r := range rows {
+	for _, row := range rows {
+		r := row.LibraryItem
 		it := BrowseItem{LibraryItem: itemFromRow(r), InProposal: slices.Contains(staged, r.ID)}
 		it.Directors = byItem[r.ID]
 		page.Items = append(page.Items, it)

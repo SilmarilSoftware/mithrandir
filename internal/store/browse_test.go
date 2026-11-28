@@ -150,3 +150,67 @@ func TestBrowseItemsFiltersAndMarksProposals(t *testing.T) {
 		t.Errorf("other user's LibraryFilters = %+v, %v, want nothing", f, err)
 	}
 }
+
+func TestBrowseItemsMatchesTitlesForgivingly(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, a := mustUser(t, s, "plex-a", RoleAdmin)
+	_, b := mustUser(t, s, "plex-b", RoleMember)
+	lib, _ := mustLibraryItems(t, a, "conn-a", "Amélie", "Berserk: The Golden Age Arc I", "Pokémon: The First Movie", "Detective Pikachu", "Pokémon Detective Pikachu")
+
+	tests := []struct {
+		name, text string
+		want       []string
+	}{
+		{"upper case accented", "AMÉLIE", []string{"Amélie"}},
+		{"no accent", "amelie", []string{"Amélie"}},
+		{"exact", "Amélie", []string{"Amélie"}},
+		{"punctuation ignored", "berserk the golden", []string{"Berserk: The Golden Age Arc I"}},
+		{"accent folded both ways", "POKEMON", []string{"Pokémon Detective Pikachu", "Pokémon: The First Movie"}},
+		{"prefix first", "detective", []string{"Detective Pikachu", "Pokémon Detective Pikachu"}},
+		{"query punctuation only matches all", "...", []string{"Amélie", "Berserk: The Golden Age Arc I", "Detective Pikachu", "Pokémon Detective Pikachu", "Pokémon: The First Movie"}},
+	}
+	for _, tt := range tests {
+		page, err := a.BrowseItems(ctx, lib.ID, ItemQuery{Text: tt.text}, 0, 10)
+		got := make([]string, 0, len(page.Items))
+		for _, it := range page.Items {
+			got = append(got, it.Title)
+		}
+		if err != nil || !slices.Equal(got, tt.want) || page.Total != int64(len(tt.want)) {
+			t.Errorf("%s: BrowseItems(%q) = %v total %d, %v, want %v", tt.name, tt.text, got, page.Total, err, tt.want)
+		}
+	}
+
+	// A synced title change is searchable under its new name.
+	if err := a.SaveLibraryItems(ctx, lib.ID, "sync-2", []CatalogItem{{RatingKey: "a", MediaType: "movie", Title: "Le Fabuleux Destin d'Amélie Poulain"}}); err != nil {
+		t.Fatal(err)
+	}
+	if page, err := a.BrowseItems(ctx, lib.ID, ItemQuery{Text: "destin d amelie"}, 0, 10); err != nil || len(page.Items) != 1 {
+		t.Errorf("BrowseItems after a rename = %+v, %v, want the renamed film", page.Items, err)
+	}
+
+	// Another user still sees nothing of a foreign library.
+	if page, err := b.BrowseItems(ctx, lib.ID, ItemQuery{Text: "amelie"}, 0, 10); err != nil || page.Total != 0 || len(page.Items) != 0 {
+		t.Errorf("other user's BrowseItems = %+v, %v, want nothing", page, err)
+	}
+}
+
+func TestMigrateFillsMissingSearchTitles(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, a := mustUser(t, s, "plex-a", RoleAdmin)
+	lib, _ := mustLibraryItems(t, a, "conn-a", "Amélie", "Brazil")
+	// Rows from before the column existed have no search title.
+	if _, err := s.db.ExecContext(ctx, `UPDATE library_items SET search_title = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	page, err := a.BrowseItems(ctx, lib.ID, ItemQuery{Text: "AMELIE"}, 0, 10)
+	if err != nil || len(page.Items) != 1 || page.Items[0].Title != "Amélie" {
+		t.Errorf("BrowseItems after Migrate = %+v, %v, want Amélie", page.Items, err)
+	}
+}

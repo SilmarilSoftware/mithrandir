@@ -209,20 +209,21 @@ type LibraryEmbeddingIndex struct {
 }
 
 type LibraryItem struct {
-	ID         string
-	UserID     string
-	LibraryID  string
-	RatingKey  string
-	MediaType  string
-	PlexGuid   string
-	Title      string
-	Year       int64
-	LastSyncID string
-	DeletedAt  sql.NullInt64
-	CreatedAt  int64
-	UpdatedAt  int64
-	Summary    string
-	Thumb      string
+	ID          string
+	UserID      string
+	LibraryID   string
+	RatingKey   string
+	MediaType   string
+	PlexGuid    string
+	Title       string
+	Year        int64
+	LastSyncID  string
+	DeletedAt   sql.NullInt64
+	CreatedAt   int64
+	UpdatedAt   int64
+	Summary     string
+	Thumb       string
+	SearchTitle sql.NullString
 }
 
 type LibraryItemEmbedding struct {
