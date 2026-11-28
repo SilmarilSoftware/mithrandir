@@ -76,14 +76,6 @@ export function waitingLine(libs: HomeLibrary[]): string {
 	return libs.some(categorizing) ? `${count} · auto-categorize is running` : count;
 }
 
-/** Takes one from each list in turn: [a1, b1, a2, b2, …]. */
-export function interleave<T>(lists: T[][]): T[] {
-	const out: T[] = [];
-	const longest = Math.max(0, ...lists.map((l) => l.length));
-	for (let i = 0; i < longest; i++) for (const l of lists) if (i < l.length) out.push(l[i]);
-	return out;
-}
-
 /** "Collection · director" for a proposal card. */
 export function proposalKind(target: string, type: string): string {
 	const t = target.charAt(0).toUpperCase() + target.slice(1);
