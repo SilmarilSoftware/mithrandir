@@ -35,7 +35,10 @@ const plexApp = 'https://app.plex.tv';
 async function approveOnPlex(popup: Page, authURL: string) {
 	// Any page on Plex's origin gives the session somewhere to live.
 	await popup.goto(`${plexApp}/robots.txt`);
-	await popup.evaluate((token) => localStorage.setItem('myPlexAccessToken', token), ownerToken);
+	await popup.evaluate((token) => {
+		localStorage.setItem('myPlexAccessToken', token);
+		localStorage.setItem('clientID', 'mithrandir-plex-real-journey');
+	}, ownerToken);
 	// PROBE (temporary): why Plex's page renders nothing.
 	popup.on('console', (m) => {
 		if (m.type() === 'error' || m.type() === 'warning')
@@ -70,7 +73,10 @@ async function approveOnPlex(popup: Page, authURL: string) {
 			text: document.body.innerText.replace(/\S+@\S+/g, '<email>').slice(0, 400),
 			ua: navigator.userAgent,
 			iframes: document.querySelectorAll('iframe').length,
-			html: document.body.innerHTML.slice(0, 300)
+			elements: document.querySelectorAll('#plex *').length,
+			content: (document.getElementById('plex')?.textContent ?? '')
+				.replace(/\S+@\S+/g, '<email>')
+				.slice(0, 400)
 		}));
 		console.log(`PROBE ${JSON.stringify(seen)}`);
 	}
