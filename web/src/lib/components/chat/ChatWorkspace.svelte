@@ -264,6 +264,7 @@
 {#snippet list()}
 	<ConversationList
 		{conversations}
+		{libraries}
 		{current}
 		{now}
 		ondelete={(c) => ([deleting, confirming] = [c, true])}
