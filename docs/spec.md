@@ -367,11 +367,11 @@ The POC was hard to test in CI: its Playwright tests mocked the API inside the b
 | Workflow | First sync → index → auto-categorize → review → apply; chat → draft → stage; shared user → playlist; failures during apply | Same wiring, queue drained | Every PR |
 | End to end | One browser happy path per feature, no API mocking | Built binary + fakes, Playwright | Every PR |
 | Image smoke | Image starts, migrates `/config`, passes `/readyz`, completes one sync | Built image + fakes | Every PR |
-| Plex contract | fakeplex still matches real Plex: one read-only suite of shape and invariant checks | fakeplex on every PR; real plex.tv and Mike's own server nightly (decided 2026-11-23) | Every PR (fakeplex), nightly (real) |
+| Plex contract | fakeplex still matches real Plex: a read-only suite of shape and invariant checks, plus collection and playlist writes on a disposable server | fakeplex on every PR; real plex.tv and the Plex test server on Railway (docs/specs/real-plex-test-env.md) | Every PR (fakeplex); nightly, on demand and on PRs touching Plex code (real, `plex-real.yml`, not required) |
 | Provider contract | Each Genkit plugin against recorded responses; optional live calls when keys are set | Recordings, or live APIs | Every PR (recordings), nightly (live) |
 | AI eval | Proposal precision and recall on 3 to 5 fixture libraries; valid tool calls | Real Ollama with pinned models | Nightly or on demand; never blocks a PR |
 
-PR CI should stay under about 10 minutes. The nightly rows report drift in systems Mithrandir does not control; they do not block merges. Models do not run on GitHub-hosted runners (no GPU); the eval and live Plex jobs run on a self-hosted homelab runner. A `plexinc/pms-docker` variant of the contract job can follow later; verify which PMS endpoints work in that container without a short-lived claim token before relying on it.
+PR CI should stay under about 10 minutes. The nightly rows report drift in systems Mithrandir does not control; they do not block merges. Models do not run on GitHub-hosted runners (no GPU); the eval job runs on a self-hosted homelab runner. The real-Plex checks run on GitHub-hosted runners against a claimed `plexinc/pms-docker` server on Railway seeded with a fixed library (docs/specs/real-plex-test-env.md).
 
 ### Build and delivery
 

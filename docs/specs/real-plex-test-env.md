@@ -8,7 +8,9 @@ see "Later: the shared account"). Built so far: the
 `MITHRANDIR_CONTRACT_PLEX_WRITES=disposable` switch for the write suites
 (#276), and the server's files (#274: `deploy/plex-test/`,
 `testdata/plex-seed/`, `.railway/railway.ts`, runbook in docs/factory.md), and
-the seeder `cmd/plexseed` (#275). The workflow is not built yet.
+the seeder `cmd/plexseed` (#275), and the workflow
+`.github/workflows/plex-real.yml` with its health check
+`scripts/plex-test-health.sh` (#277). The browser journey is not built yet.
 
 Today every automated Plex check runs against fakeplex. The real-Plex contract
 suite exists (`internal/plex/contract_test.go`) but only runs by hand against
@@ -237,7 +239,7 @@ A new `.github/workflows/plex-real.yml`, separate from `ci.yml`:
   and, on schedule or dispatch, `plex-journey`.
 - On a failed scheduled run it opens one issue titled "Real-Plex tests
   failed", labelled `plex-contract`, or comments on the open one, as
-  `nightly.yml` does today. A failed health step says which part failed
+  `nightly.yml` did for the old Plex job. A failed health step says which part failed
   (server down, owner token, shared token, not listed on plex.tv) so the
   issue tells Mike what to fix.
 - The `plex-contract` job in `nightly.yml` is removed in the same change.

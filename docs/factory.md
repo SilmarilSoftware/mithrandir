@@ -162,17 +162,17 @@ GitHub auto-merge (squash) when both of these hold:
   `scripts/setup-env.sh`. It holds no secrets.
 - Railway runs the app in demo mode: one environment per open pull request and
   one that tracks `main`. It is for looking, not for pass or fail.
-- Nightly Plex contract and AI eval jobs run on the homelab runner and never
-  block a merge.
+- The real-Plex workflow runs on GitHub-hosted runners against the Plex test
+  server; the AI eval job runs on the homelab runner. Neither blocks a merge.
 
-### Nightly Plex contract
+### Plex contract suite
 
 `internal/plex/contract_test.go` is one read-only suite for the plex.tv and
 Plex Media Server clients. It checks shapes and invariants (fields present,
 paging consistent, the server's identity matching its plex.tv resource), not
 library contents. Without a token it runs against fakeplex, as part of
 `make test` on every pull request. With a token it runs against real plex.tv
-and Mike's server. It only reads, and it redacts every token it reports.
+and the server the token owns. It only reads, and it redacts every token it reports.
 `TestContractPlexWrites` checks collection and playlist create, add, remove
 and delete. It runs against fakeplex, even with a token set, unless
 `MITHRANDIR_CONTRACT_PLEX_WRITES=disposable` is set as well. **That switch is
@@ -183,22 +183,45 @@ collection and playlist the writes create is named
 `mithrandir-test-<run id>-...` (the GitHub Actions run and attempt, or a
 random ID by hand) and deleted when the test ends, also when a check fails.
 
-To set it up for `nightly.yml`:
+### Real-Plex workflow
 
-1. Get a plex.tv token for the account that owns the server (Plex's
-   "Finding an authentication token" support article shows how).
-2. Add it as the repository secret `MITHRANDIR_CONTRACT_PLEX_TOKEN`
-   (Settings, Secrets and variables, Actions).
-3. Optionally add the repository variable `MITHRANDIR_CONTRACT_PLEX_SERVER`
-   with the server's name. Without it the suite uses the first server the
-   account owns.
+`.github/workflows/plex-real.yml` runs the Plex checks against the Plex test
+server (see "Plex test server") nightly, on demand (Actions, plex-real, Run
+workflow), and on pull requests that change `internal/plex/`,
+`internal/fakeplex/`, `internal/connections/`, `cmd/plexseed/`,
+`deploy/plex-test/`, `testdata/plex-seed/` or the workflow itself. It is
+never a required check, and runs queue (`concurrency: plex-test`) because
+they share one server. It runs on GitHub-hosted runners, never the homelab
+ones, since only it gets the test tokens.
 
-The job runs on the homelab runner, which must reach the server through one
-of the connections plex.tv advertises. On failure it opens one issue titled
-"Nightly Plex contract failed", labelled `plex-contract`, or comments on the
-one already open.
+1. `plex-health-and-seed`: `scripts/plex-test-health.sh` checks that the
+   server answers `/identity`, that the owner token is valid, and that
+   plex.tv lists the server for the owner at the test URL. Each failure says
+   what broke. With `PLEX_TEST_SHARED_TOKEN` set it checks the shared account
+   too; without it those checks are skipped, not failed (#273). Then
+   `cmd/plexseed` makes the server match the manifest.
+2. `plex-contract`: `make contract-plex` with the owner token and
+   `MITHRANDIR_CONTRACT_PLEX_WRITES=disposable`, so the read suite and the
+   write suites run against the test server.
+3. On a failed scheduled run, `report` opens one issue titled "Real-Plex
+   tests failed", labelled `plex-contract`, or comments on the one already
+   open, with what the health step found.
 
-To run it by hand:
+Setup (Mike, once): in Settings, Environments, create `plex-test` with the
+secret `PLEX_TEST_OWNER_TOKEN` (the test owner's plex.tv token, #272) and the
+variable `PLEX_TEST_SERVER` (`mithrandir-test`). Leave its deployment
+branches unrestricted, or pull request runs cannot read the secret.
+Optional: `PLEX_TEST_URL` if the server's Railway domain changes (default
+https://plex-test-production.up.railway.app), and later
+`PLEX_TEST_SHARED_TOKEN` (#273). No other workflow names the environment.
+
+When the failure issue opens: a token that is "not valid" means its account
+signed out everywhere or changed its password, so replace the secret; "down"
+or "lists no server" means the `plex-test` service on Railway needs a look
+(see "If a deploy fails" and "If the volume is lost" below); otherwise a suite
+failed, and Plex or our client changed.
+
+To run the suite by hand against a server you own:
 
 ```sh
 MITHRANDIR_CONTRACT_PLEX_TOKEN=... MITHRANDIR_CONTRACT_PLEX_SERVER="My Server" make contract-plex
@@ -338,6 +361,12 @@ token is redacted from its log.
 ```sh
 PLEX_TEST_OWNER_TOKEN=<owner token> go run ./cmd/plexseed \
   -server https://plex-test-production.up.railway.app
+```
+
+To check the server by hand the way the workflow's first step does:
+
+```sh
+PLEX_TEST_OWNER_TOKEN=<owner token> scripts/plex-test-health.sh
 ```
 
 **If the volume is lost** (deleted, or the service recreated), the server
