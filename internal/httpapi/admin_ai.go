@@ -47,6 +47,7 @@ type modelProviderOutput struct{ Body modelProvider }
 type modelProvidersOutput struct {
 	Body struct {
 		Providers []modelProvider `json:"providers"`
+		Fixed     bool            `json:"fixed" doc:"True on a demo instance, whose model settings cannot be changed and only call the bundled fake model"`
 	}
 }
 
@@ -92,6 +93,7 @@ func registerAdminAI(api huma.API, d Deps) {
 			return nil, internalError(ctx, d, "list model providers", err)
 		}
 		out := &modelProvidersOutput{}
+		out.Body.Fixed = d.AISettings.Fixed()
 		out.Body.Providers = make([]modelProvider, 0, len(ps))
 		for _, p := range ps {
 			out.Body.Providers = append(out.Body.Providers, toModelProvider(p))
@@ -101,6 +103,8 @@ func registerAdminAI(api huma.API, d Deps) {
 
 	saved := func(ctx context.Context, id string, p store.AIProvider, err error) (*modelProviderOutput, error) {
 		switch {
+		case errors.Is(err, ai.ErrSettingsFixed):
+			return nil, errSettingsFixed()
 		case errors.Is(err, ai.ErrInvalidSettings):
 			return nil, huma.Error422UnprocessableEntity(err.Error())
 		case errors.Is(err, store.ErrNotFound):
@@ -150,6 +154,9 @@ func registerAdminAI(api huma.API, d Deps) {
 		if err != nil {
 			return nil, scopeError(ctx, d, err)
 		}
+		if d.AISettings.Fixed() {
+			return nil, errSettingsFixed()
+		}
 		switch err := a.DeleteAIProvider(ctx, in.ID); {
 		case errors.Is(err, store.ErrNotFound):
 			return nil, huma.Error404NotFound("no such model provider")
@@ -194,6 +201,9 @@ func registerAdminAI(api huma.API, d Deps) {
 		a, err := adminScope(ctx)
 		if err != nil {
 			return nil, scopeError(ctx, d, err)
+		}
+		if d.AISettings.Fixed() {
+			return nil, errSettingsFixed()
 		}
 		switch p, err := a.AIProvider(ctx, in.Body.ProviderID); {
 		case errors.Is(err, store.ErrNotFound):
@@ -326,6 +336,8 @@ func registerProviderChecks(api huma.API, d Deps) {
 		}
 		host, err := d.AISettings.Connect(ctx, p)
 		switch {
+		case errors.Is(err, ai.ErrSettingsFixed):
+			return nil, errSettingsFixed()
 		case errors.Is(err, ai.ErrInvalidSettings), errors.Is(err, ai.ErrTypeUnsupported):
 			return nil, huma.Error422UnprocessableEntity(err.Error())
 		case err != nil:
@@ -362,6 +374,8 @@ func registerProviderChecks(api huma.API, d Deps) {
 				out.Body.Suggested = preset.SuggestedModel
 			}
 			return out, nil
+		case errors.Is(err, ai.ErrSettingsFixed):
+			return nil, errSettingsFixed()
 		case errors.Is(err, ai.ErrHost):
 			return nil, huma.Error502BadGateway(err.Error())
 		case err != nil:
@@ -380,6 +394,10 @@ func registerProviderChecks(api huma.API, d Deps) {
 		return out, nil
 	})
 }
+
+// errSettingsFixed refuses a change to a demo instance's model settings, or
+// a call to a host other than its bundled fake model.
+func errSettingsFixed() error { return huma.Error403Forbidden(ai.ErrSettingsFixed.Error()) }
 
 func (b modelProviderBody) settings() ai.ProviderSettings {
 	c := b.Capabilities

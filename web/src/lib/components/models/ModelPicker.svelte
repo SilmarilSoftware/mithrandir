@@ -22,6 +22,7 @@
 		embed = false,
 		hint = '',
 		suggestion = '',
+		disabled = false,
 		onpick
 	}: {
 		settings: ModelSettings;
@@ -30,6 +31,8 @@
 		embed?: boolean;
 		hint?: string;
 		suggestion?: string;
+		// A demo instance's fixed settings: the model shows but cannot change.
+		disabled?: boolean;
 		onpick?: (model: string) => void;
 	} = $props();
 
@@ -93,7 +96,7 @@
 
 <Field label="Model" hint={status}>
 	{#if listed && !typing}
-		<Select {value} onchange={(e) => choose(e.currentTarget.value)} required>
+		<Select {value} onchange={(e) => choose(e.currentTarget.value)} required {disabled}>
 			<option value="" disabled>Pick a model</option>
 			{#if unlisted}<option {value}>{value} (not listed)</option>{/if}
 			{#each groups as g (g.label)}
@@ -111,7 +114,7 @@
 		<Input
 			bind:value
 			required
-			disabled={!providerId}
+			disabled={disabled || !providerId}
 			placeholder={suggested}
 			onchange={() => value && onpick?.(value)}
 		/>

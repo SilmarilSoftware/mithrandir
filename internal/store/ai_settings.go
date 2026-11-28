@@ -154,6 +154,18 @@ func (s *Store) BootstrapAIProvider(ctx context.Context, p AIProvider, models ma
 	return true, tx.Commit()
 }
 
+// RepointDemoModel moves the provider demo mode seeded to baseURL, the fake
+// model's address at this start, since the fake gets a new loopback port each
+// time. Demo mode calls it at startup so a demo on a kept database still
+// reaches its fake model.
+func (s *Store) RepointDemoModel(ctx context.Context, baseURL string) error {
+	_, err := s.q.BootstrapRepointDemoModel(ctx, db.BootstrapRepointDemoModelParams{BaseUrl: baseURL, Now: s.nowMillis()})
+	if err != nil {
+		return fmt.Errorf("repoint demo model: %w", err)
+	}
+	return nil
+}
+
 // BootstrapAIRole picks model for role while no model is picked for it,
 // on the first provider of p's type, adding p when there is none. A picked
 // role is never changed. It reports whether it picked the role. Startup

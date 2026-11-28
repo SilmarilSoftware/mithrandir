@@ -11,6 +11,7 @@ export const load: PageLoad = async () => {
 	return {
 		providers: providers.data?.providers ?? [],
 		roles: roles.data?.roles ?? [],
+		fixed: providers.data?.fixed ?? false,
 		// The search index's state is extra: without it the card says nothing is indexed.
 		indexes: libraries.map((l) => l.index),
 		// For the cost of a cloud embedding model.

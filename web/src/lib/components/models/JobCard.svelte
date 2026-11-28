@@ -56,7 +56,7 @@
 	// ID. The first one is offered as a one-click switch unless Embed uses it.
 	let cloud = $state<Record<string, string>>({});
 	$effect(() => {
-		if (!embed) return;
+		if (!embed || settings.fixed) return;
 		void settings.providers.length;
 		settings.cloudEmbeds().then((c) => (cloud = c));
 	});
@@ -151,7 +151,12 @@
 			<p class="text-sm text-muted-fg @xl:col-span-2 @3xl:col-span-1">{job.what}</p>
 		</div>
 		<Field label="Provider">
-			<Select value={providerId} onchange={(e) => pickProvider(e.currentTarget.value)} required>
+			<Select
+				value={providerId}
+				onchange={(e) => pickProvider(e.currentTarget.value)}
+				required
+				disabled={settings.fixed}
+			>
 				<option value="" disabled>Pick a provider</option>
 				{#each providers as p (p.id)}
 					<option value={p.id} disabled={!servesRole(p, role.role)}>
@@ -178,6 +183,7 @@
 						? `Suggested: ${cloud[providerId]}.`
 						: `Suggested: ${suggestedEmbedModel} (ollama pull ${suggestedEmbedModel}).`}
 			suggestion={cloud[providerId]}
+			disabled={settings.fixed}
 			bind:value={model}
 			onpick={save}
 		/>

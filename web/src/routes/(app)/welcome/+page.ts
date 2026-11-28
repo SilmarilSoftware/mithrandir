@@ -24,7 +24,11 @@ export const load: PageLoad = async ({ parent }) => {
 		syncs: libraries.data?.syncs ?? [],
 		home: home.data?.libraries ?? [],
 		models: admin
-			? { providers: providers?.data?.providers ?? [], roles: roles?.data?.roles ?? [] }
+			? {
+					providers: providers?.data?.providers ?? [],
+					roles: roles?.data?.roles ?? [],
+					fixed: providers?.data?.fixed ?? false
+				}
 			: null,
 		failure: failed ? problemDetail(failed.error, 'Could not load your setup.') : ''
 	};
