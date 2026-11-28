@@ -93,7 +93,7 @@ func TestUpdateOutputWritesOnlyTheDifference(t *testing.T) {
 	}
 	keys := ratingKeys(t, r, r.items[1], r.items[2])
 	wantWrites := []string{
-		"PUT /library/collections/" + o.RatingKey + "/items/" + keys[0],
+		"DELETE /library/collections/" + o.RatingKey + "/items/" + keys[0],
 		"PUT /library/collections/" + o.RatingKey + "/items",
 	}
 	if got := e.writesSince(before); !slices.Equal(got, wantWrites) {

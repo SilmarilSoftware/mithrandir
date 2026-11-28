@@ -92,7 +92,7 @@ func TestDeleteCollectionRemovesItFromPlex(t *testing.T) {
 	if run := e.deleteJob(t, r, o.ID); run.Status != "succeeded" {
 		t.Fatalf("delete job = %+v", run)
 	}
-	if got := e.writesSince(before); len(got) != 1 || !strings.HasPrefix(got[0], "DELETE /library/sections/") || !strings.HasSuffix(got[0], "/collection/"+o.RatingKey) {
+	if got := e.writesSince(before); len(got) != 1 || got[0] != "DELETE /library/collections/"+o.RatingKey {
 		t.Errorf("Plex writes = %v, want one collection delete", got)
 	}
 	if _, err := e.plexAs(t, r).CollectionItems(ctx, o.RatingKey); !errors.Is(err, plex.ErrNotFound) {
