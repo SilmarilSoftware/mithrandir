@@ -10,7 +10,9 @@ see "Later: the shared account"). Built so far: the
 `testdata/plex-seed/`, `.railway/railway.ts`, runbook in docs/factory.md), and
 the seeder `cmd/plexseed` (#275), and the workflow
 `.github/workflows/plex-real.yml` with its health check
-`scripts/plex-test-health.sh` (#277). The browser journey is not built yet.
+`scripts/plex-test-health.sh` (#277), and the browser journey
+`web/e2e/plex-real.spec.ts` (#278, see "Signing in from the browser
+journey").
 
 Today every automated Plex check runs against fakeplex. The real-Plex contract
 suite exists (`internal/plex/contract_test.go`) but only runs by hand against
@@ -264,7 +266,26 @@ before the journey is written:
    changes its page.
 
 If neither works, the journey is dropped and the API-level checks above still
-cover the server. Mithrandir's sign-in code does not change for tests: no
+cover the server.
+
+**Tried on 2026-11-28 (#278).** plex.tv's call is `PUT
+https://plex.tv/api/v2/pins/link` with the form field `code` (the PIN code
+from the auth URL) and the account's token.
+
+- Way 1 as Mithrandir's own client (`X-Plex-Product` naming the journey):
+  **403** "This action is not available for this device". plex.tv links PINs
+  only for Plex Web.
+- Way 2: with the owner token in app.plex.tv's `localStorage`
+  (`myPlexAccessToken`, also with `clientID`), the auth page calls
+  `clients.plex.tv/api/v2/users/signin`, gets **400**, and stays an empty
+  shell with nothing to press.
+- Way 1 with the request presenting as Plex Web (`X-Plex-Product: Plex Web`,
+  a Chrome platform, a fixed client identifier): **204**, and the whole
+  journey passes.
+
+*Mike's choice*: the journey presents as Plex Web, for the throwaway test
+owner only. If plex.tv tightens the check, the nightly run fails and opens
+the usual failure issue. Mithrandir's sign-in code does not change for tests: no
 test-only login path, since that would live in `internal/auth` and ship in
 every build.
 
