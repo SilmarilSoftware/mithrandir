@@ -125,7 +125,7 @@ white text, so coral text and buttons stay readable on a light page.
 greeting and the ask box ("Ask about [Movies ▾]: a mood, a theme, a
 person…", the library a dropdown inside the box, just the name when there is
 one library) with a few suggestion chips; sending opens a new chat in the
-picked library with that message. "Waiting for you": the newest staged
+picked library with that message. "Waiting for you": the six newest staged
 proposals from all libraries as cards with a poster stack, the library, a
 one-line reason, Approve and Look closer; above them how many wait and where
 ("12 proposals waiting across 2 libraries") and a link to Review. "Your libraries": one card
@@ -133,7 +133,8 @@ per library with an overall badge (all good, working, problem), synced time,
 how many films are ready for chat, when auto-categorize last ran, and quick
 actions Auto-categorize, Sync now, Ask about it and Browse. A running job
 shows its progress on the card. A library that is not turned on shows as a
-dashed card with Turn on. "From your library": a row of posters from all enabled libraries.
+dashed card with Turn on. Home has no row of posters (removed in M7: it gave
+nothing to act on).
 
 **Libraries.** The Library tab lists the libraries, one row each with its
 title, film count, server and last sync; with one library it opens that

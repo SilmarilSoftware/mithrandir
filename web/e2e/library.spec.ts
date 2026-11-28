@@ -563,14 +563,10 @@ test('Home shows what waits for review and each library, and asks in a new chat'
 	await expect(tramp).toHaveCount(0);
 	await expect(waiting).toContainText('1 proposal waiting in Movies');
 
-	// The library's card, and a row of its posters.
+	// The library's card; Home shows no row of posters.
 	const movies = page.getByRole('article', { name: 'Movies' });
 	await expect(movies).toContainText('21 of 21');
-	const shelf = page.getByRole('list', { name: 'From your library' }).getByRole('listitem');
-	await expect(shelf).toHaveCount(8);
-	await shelf.first().getByRole('link').click();
-	await expect(page).toHaveURL(/\/libraries\/[^/]+\/items\/[^/]+$/);
-	await page.goBack();
+	await expect(page.getByRole('heading', { name: 'From your library' })).toHaveCount(0);
 
 	// Asking opens a new chat with the question on its way. (The demo model
 	// has used up its chat script, so its reply is not checked here.)

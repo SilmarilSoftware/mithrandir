@@ -3,9 +3,8 @@
 	import { api, problemDetail } from '$lib/api/client';
 	import type { components } from '$lib/api/schema';
 	import { subscribeJobs, type Job } from '$lib/events';
-	import { greeting, interleave, waitingLine, type HomeLibrary } from '$lib/home/home';
+	import { greeting, waitingLine, type HomeLibrary } from '$lib/home/home';
 	import { refreshNav, offeredLibraries } from '$lib/shell/nav.svelte';
-	import PosterGrid from '../poster/PosterGrid.svelte';
 	import EmptyState from '../shell/EmptyState.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import AskBox from './AskBox.svelte';
@@ -13,7 +12,6 @@
 	import ProposalCard from './ProposalCard.svelte';
 
 	type Proposal = components['schemas']['ProposalDetail'] & { libraryTitle: string };
-	type Film = components['schemas']['BrowseItem'];
 
 	let {
 		libraries,
@@ -32,18 +30,13 @@
 	// svelte-ignore state_referenced_locally
 	let libs = $state([...libraries]);
 	let proposals = $state<Proposal[]>([]);
-	let shelf = $state<Film[]>([]);
 	let failure = $state('');
 	let approving = $state('');
 
 	// Home is about every library: the ask box offers the ones Mithrandir
-	// organises (all of them when none is on), the cards and posters come from
-	// all enabled libraries. The top bar's selection plays no part.
+	// organises (all of them when none is on) and the cards cover every
+	// library. The top bar's selection plays no part.
 	const choices = $derived(offeredLibraries(libs));
-	const enabled = $derived(libs.filter((l) => l.enabled));
-	const enabledIds = $derived(enabled.map((l) => l.id).join(' '));
-	// Where a poster links to: its film page in its own library.
-	let filmLibrary = new Map<string, string>();
 
 	let loads = 0;
 	async function reload() {
@@ -52,14 +45,15 @@
 		if (n === loads && data) libs = data.libraries ?? [];
 	}
 
-	// The cards show the newest staged proposals across all libraries.
+	// The cards show the six newest staged proposals across all libraries.
+	const waitingCards = 6;
 	let proposalLoads = 0;
 	async function loadProposals() {
 		const n = ++proposalLoads;
 		const { data } = await api.GET('/api/v1/proposals', {
-			params: { query: { state: 'staged', limit: 4 } }
+			params: { query: { state: 'staged', limit: waitingCards } }
 		});
-		const rows = data?.proposals ?? [];
+		const rows = (data?.proposals ?? []).slice(0, waitingCards);
 		const details = await Promise.all(
 			rows.map((p) => api.GET('/api/v1/proposals/{id}', { params: { path: { id: p.id } } }))
 		);
@@ -67,25 +61,6 @@
 		proposals = details.flatMap((d, i) =>
 			d.data ? [{ ...d.data, libraryTitle: rows[i].libraryTitle }] : []
 		);
-	}
-
-	// Eight posters, taken in turn from each enabled library.
-	let shelfLoads = 0;
-	async function loadShelf() {
-		const n = ++shelfLoads;
-		const ids = enabledIds ? enabledIds.split(' ') : [];
-		const pages = await Promise.all(
-			ids.map((id) =>
-				api.GET('/api/v1/libraries/{id}/items', {
-					params: { path: { id }, query: { limit: 8 } }
-				})
-			)
-		);
-		if (n !== shelfLoads) return;
-		const films = pages.map((p) => p.data?.items ?? []);
-		const picked = interleave(films).slice(0, 8);
-		filmLibrary = new Map(films.flatMap((fs, i) => fs.map((f) => [f.id, ids[i]] as const)));
-		shelf = picked;
 	}
 
 	async function approve(p: Proposal) {
@@ -118,12 +93,6 @@
 	$effect(() => subscribeJobs(onjob, () => void reload()));
 
 	$effect(() => void loadProposals());
-
-	// Turning a library on or off redraws the posters.
-	$effect(() => {
-		void enabledIds;
-		void loadShelf();
-	});
 </script>
 
 <div class="flex flex-col gap-14 py-4">
@@ -180,25 +149,4 @@
 			</EmptyState>
 		{/if}
 	</section>
-
-	{#if shelf.length}
-		<section aria-labelledby="home-shelf" class="flex flex-col gap-4">
-			<div class="flex flex-wrap items-baseline justify-between gap-3">
-				<h2 id="home-shelf" class="text-2xl font-semibold">From your library</h2>
-				{#if enabled.length === 1}
-					<a
-						href={resolve(`/libraries/${enabled[0].id}`)}
-						class="text-sm text-muted-fg hover:text-fg"
-					>
-						All {enabled[0].itemCount} films
-					</a>
-				{/if}
-			</div>
-			<PosterGrid
-				items={shelf}
-				label="From your library"
-				href={(f) => resolve(`/libraries/${filmLibrary.get(f.id)}/items/${f.id}`)}
-			/>
-		</section>
-	{/if}
 </div>
