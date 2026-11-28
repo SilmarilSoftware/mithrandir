@@ -243,7 +243,7 @@ Build a typed client on the official Plex Media Server API documentation Plex pu
 
 **Freshness:** scheduled sync on an interval is the baseline. Plex webhooks need Plex Pass and a public endpoint, so they are optional. The PMS notification stream may allow reacting to library changes; verify it before relying on it.
 
-**Endpoint safety (kept):** the dialer rejects private and loopback addresses unless the host is a `*.plex.direct` name, which is how Plex issues certificates for LAN servers. Link-local addresses (169.254.0.0/16, fe80::/10) and cloud metadata addresses are rejected for every name, `*.plex.direct` included. This is the SSRF guard for Plex-advertised URIs; ADR 0013 records why `*.plex.direct` is trusted.
+**Endpoint safety (kept):** the dialer rejects private, loopback and other non-public addresses (including carrier-grade NAT, NAT64 and 6to4) unless the host is a `*.plex.direct` name reached over HTTPS, which is how Plex issues certificates for LAN servers; that connection is used only after the certificate verifies for the name. Plain HTTP gets no `*.plex.direct` exception. Link-local addresses (169.254.0.0/16, fe80::/10) and cloud metadata addresses are rejected for every name, `*.plex.direct` included. The Plex client never follows redirects; a 3xx answer is an error. This is the SSRF guard for Plex-advertised URIs; ADR 0013 records why `*.plex.direct` is trusted.
 
 ### Auth and security
 
