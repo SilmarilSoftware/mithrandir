@@ -25,8 +25,13 @@ const nouns: Record<string, [string, string]> = {
 	show: ['show', 'shows']
 };
 
+/** A library's size in its own words: "21 films", "1 show". */
+export function librarySize(library: Pick<Library, 'itemCount' | 'mediaType'>): string {
+	const [one, many] = nouns[library.mediaType] ?? ['item', 'items'];
+	return `${library.itemCount} ${library.itemCount === 1 ? one : many}`;
+}
+
 /** A library and its size for a chat header: "Movies · 21 films". */
 export function libraryLine(library: Pick<Library, 'title' | 'itemCount' | 'mediaType'>): string {
-	const [one, many] = nouns[library.mediaType] ?? ['item', 'items'];
-	return `${library.title} · ${library.itemCount} ${library.itemCount === 1 ? one : many}`;
+	return `${library.title} · ${librarySize(library)}`;
 }

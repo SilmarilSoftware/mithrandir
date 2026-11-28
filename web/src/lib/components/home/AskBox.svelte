@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { api, problemDetail } from '$lib/api/client';
 	import { suggestions } from '$lib/home/home';
-	import { pickLibrary, selectLibrary, storedLibrary } from '$lib/shell/nav.svelte';
+	import { defaultLibrary, rememberLibrary, storedLibrary } from '$lib/shell/nav.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import Button from '../ui/Button.svelte';
 	import LibraryPicker from '../ui/LibraryPicker.svelte';
@@ -16,14 +16,14 @@
 	let { libraries }: { libraries: Choice[] } = $props();
 
 	// svelte-ignore state_referenced_locally
-	let picked = $state(pickLibrary(libraries, storedLibrary()));
+	let picked = $state(defaultLibrary(libraries, storedLibrary()));
 	const library = $derived(libraries.find((l) => l.id === picked) ?? libraries[0]);
 	const libraryId = $derived(library?.id ?? '');
 	const libraryTitle = $derived(library?.title ?? '');
 
 	function pick(id: string) {
 		picked = id;
-		selectLibrary(id);
+		rememberLibrary(id);
 	}
 
 	let text = $state('');
