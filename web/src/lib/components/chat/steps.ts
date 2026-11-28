@@ -93,7 +93,10 @@ export function savedSteps(messages: Message[]): Step[] {
 
 const films = (n: number) => (n === 1 ? '1 film' : `${n} films`);
 
-/** What a filter asked for, in words: "comedy films by Buster Keaton before 1930". */
+/**
+ * What a filter asked for, in words: "comedy films by Buster Keaton before
+ * 1930", "films of 90 minutes or less".
+ */
 function filterWords(input: Record<string, unknown>): string {
 	const genre = str(input.genre).toLowerCase();
 	const parts = [genre ? `${genre} films` : 'films'];
@@ -108,6 +111,10 @@ function filterWords(input: Record<string, unknown>): string {
 	else if (from && to) parts.push(from === to ? `from ${from}` : `from ${from} to ${to}`);
 	else if (to) parts.push(`before ${to + 1}`);
 	else if (from) parts.push(`from ${from} on`);
+	const [least, most] = [num(input.minMinutes), num(input.maxMinutes)];
+	if (least && most) parts.push(`of ${least} to ${most} minutes`);
+	else if (most) parts.push(`of ${most} minutes or less`);
+	else if (least) parts.push(`of ${least} minutes or more`);
 	return genre || parts.length > 1 ? parts.join(' ') : '';
 }
 

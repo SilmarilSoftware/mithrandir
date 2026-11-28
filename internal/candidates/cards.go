@@ -76,17 +76,13 @@ func (t Tier) style() cardStyle {
 
 // Card renders one item as a line, with its alias first:
 //
-//	3 | Alien (1979) | Sci-Fi, Horror | dir. Ridley Scott | Sigourney Weaver, Tom Skerritt
+//	3 | Alien (1979, 117 min) | Sci-Fi, Horror | dir. Ridley Scott | Sigourney Weaver, Tom Skerritt
 //
 // Empty fields are left out.
 func Card(alias int, it Item, tier Tier) string { return card(alias, it, tier.style()) }
 
 func card(alias int, it Item, s cardStyle) string {
-	title := it.Title
-	if it.Year > 0 {
-		title += " (" + strconv.Itoa(it.Year) + ")"
-	}
-	f := []string{strconv.Itoa(alias), title}
+	f := []string{strconv.Itoa(alias), TitleLine(it.Title, it.Year, it.Minutes)}
 	if s.genres && len(it.Genres) > 0 {
 		f = append(f, strings.Join(it.Genres[:min(3, len(it.Genres))], ", "))
 	}
@@ -153,4 +149,20 @@ func fitted(items []Item, lines []string, tokens int) (Fitted, bool) {
 		return Fitted{}, false
 	}
 	return Fitted{Cards: strings.Join(lines, "\n"), Items: items, Tokens: tokens}, true
+}
+
+// TitleLine is a card's title with its year and runtime, when known:
+// "Alien (1979, 117 min)", "Alien (1979)" or "Alien".
+func TitleLine(title string, year, minutes int) string {
+	var in []string
+	if year > 0 {
+		in = append(in, strconv.Itoa(year))
+	}
+	if minutes > 0 {
+		in = append(in, strconv.Itoa(minutes)+" min")
+	}
+	if len(in) == 0 {
+		return title
+	}
+	return title + " (" + strings.Join(in, ", ") + ")"
 }

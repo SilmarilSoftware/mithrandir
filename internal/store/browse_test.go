@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 )
 
 func TestLiveItemsKeepsOrderAndLeavesOutGoneItems(t *testing.T) {
@@ -212,5 +213,50 @@ func TestMigrateFillsMissingSearchTitles(t *testing.T) {
 	page, err := a.BrowseItems(ctx, lib.ID, ItemQuery{Text: "AMELIE"}, 0, 10)
 	if err != nil || len(page.Items) != 1 || page.Items[0].Title != "Amélie" {
 		t.Errorf("BrowseItems after Migrate = %+v, %v, want Amélie", page.Items, err)
+	}
+}
+
+func TestFilterItemsByRuntime(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, a := mustUser(t, s, "plex-a", RoleAdmin)
+	conn := mustConnection(t, a, "conn-a")
+	lib, err := a.SaveLibrary(ctx, conn.ID, "1", "Movies", "movie", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{
+		{RatingKey: "a", MediaType: "movie", Title: "Short", Year: 1990, Duration: 89*time.Minute + 29*time.Second},
+		{RatingKey: "b", MediaType: "movie", Title: "Rounds up", Year: 1991, Duration: 89*time.Minute + 30*time.Second},
+		{RatingKey: "c", MediaType: "movie", Title: "Long", Year: 1992, Duration: 2 * time.Hour},
+		{RatingKey: "d", MediaType: "movie", Title: "Unknown", Year: 1993},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name string
+		f    ItemFilter
+		want []string
+	}{
+		{"no bound", ItemFilter{}, []string{"Short", "Rounds up", "Long", "Unknown"}},
+		{"max on the rounded minute", ItemFilter{MaxMinutes: 89}, []string{"Short"}},
+		{"max inclusive", ItemFilter{MaxMinutes: 90}, []string{"Short", "Rounds up"}},
+		{"min", ItemFilter{MinMinutes: 90}, []string{"Rounds up", "Long"}},
+		{"range", ItemFilter{MinMinutes: 90, MaxMinutes: 119}, []string{"Rounds up"}},
+	}
+	for _, tt := range tests {
+		page, err := a.FilterItems(ctx, lib.ID, tt.f, 0, 10)
+		got := make([]string, 0, len(page.Items))
+		for _, it := range page.Items {
+			got = append(got, it.Title)
+		}
+		if err != nil || !slices.Equal(got, tt.want) {
+			t.Errorf("%s: FilterItems = %v, %v, want %v", tt.name, got, err, tt.want)
+		}
+	}
+	page, err := a.FilterItems(ctx, lib.ID, ItemFilter{MinMinutes: 120}, 0, 10)
+	if err != nil || len(page.Items) != 1 || page.Items[0].Duration != 2*time.Hour {
+		t.Errorf("FilterItems min 120 = %+v, %v, want Long with its runtime", page.Items, err)
 	}
 }

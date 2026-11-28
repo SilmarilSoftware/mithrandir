@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
 )
@@ -56,6 +57,7 @@ func TestPMSReads(t *testing.T) {
 		RatingKey: "2005", GUID: "plex://movie/fake-2005", Title: fx.Sections[0].Movies[5].Title, Year: fx.Sections[0].Movies[5].Year,
 		ExternalIDs: []string{"imdb://tt9002005", "tmdb://92005"}, Directors: []string{"Ada Fixture"},
 		Genres: fx.Sections[0].Movies[5].Genres, Cast: fx.Sections[0].Movies[5].Cast, Studio: "Northlight Films",
+		Duration: 75 * time.Minute,
 	}
 	if err != nil || !movieEqual(m, want) {
 		t.Errorf("Item() = %+v, %v; want %+v", m, err, want)
@@ -80,7 +82,7 @@ func movieEqual(a, b Movie) bool {
 	return a.RatingKey == b.RatingKey && a.GUID == b.GUID && a.Title == b.Title && a.Year == b.Year &&
 		slices.Equal(a.ExternalIDs, b.ExternalIDs) && slices.Equal(a.Directors, b.Directors) &&
 		slices.Equal(a.Genres, b.Genres) && slices.Equal(a.Cast, b.Cast) &&
-		a.Studio == b.Studio && a.Summary == b.Summary && slices.Equal(a.Labels, b.Labels)
+		a.Studio == b.Studio && a.Summary == b.Summary && slices.Equal(a.Labels, b.Labels) && a.Duration == b.Duration
 }
 
 func TestPMSPaging(t *testing.T) {

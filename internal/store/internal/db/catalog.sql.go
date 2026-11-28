@@ -237,19 +237,21 @@ WHERE i.library_id = ?1 AND i.user_id = ?2 AND i.deleted_at IS NULL
     AND (CAST(?3 AS INTEGER) = 0 OR i.year = ?3)
     AND (CAST(?4 AS INTEGER) = 0 OR i.year >= ?4)
     AND (CAST(?5 AS INTEGER) = 0 OR i.year <= ?5)
-    AND (CAST(?6 AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
-        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'actor' AND lower(f.value) = lower(?6)))
-    AND (CAST(?7 AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
-        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'director' AND lower(f.value) = lower(?7)))
+    AND (CAST(?6 AS INTEGER) = 0 OR (i.duration_ms > 0 AND (i.duration_ms + 30000) / 60000 >= ?6))
+    AND (CAST(?7 AS INTEGER) = 0 OR (i.duration_ms > 0 AND (i.duration_ms + 30000) / 60000 <= ?7))
     AND (CAST(?8 AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
-        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'genre' AND lower(f.value) = lower(?8)))
+        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'actor' AND lower(f.value) = lower(?8)))
     AND (CAST(?9 AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
-        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'studio' AND lower(f.value) = lower(?9)))
+        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'director' AND lower(f.value) = lower(?9)))
     AND (CAST(?10 AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
-        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'label' AND lower(f.value) = lower(?10)))
-    AND (CAST(?11 AS TEXT) = '' OR EXISTS (SELECT 1 FROM plex_collection_items m
+        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'genre' AND lower(f.value) = lower(?10)))
+    AND (CAST(?11 AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
+        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'studio' AND lower(f.value) = lower(?11)))
+    AND (CAST(?12 AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
+        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'label' AND lower(f.value) = lower(?12)))
+    AND (CAST(?13 AS TEXT) = '' OR EXISTS (SELECT 1 FROM plex_collection_items m
         JOIN plex_collections c ON c.id = m.collection_id AND c.user_id = m.user_id
-        WHERE m.item_id = i.id AND m.user_id = i.user_id AND lower(c.title) = lower(?11)))
+        WHERE m.item_id = i.id AND m.user_id = i.user_id AND lower(c.title) = lower(?13)))
 ORDER BY i.year, i.title, i.id
 `
 
@@ -259,6 +261,8 @@ type FilterLiveLibraryItemIDsParams struct {
 	Year       int64
 	YearFrom   int64
 	YearTo     int64
+	MinMinutes int64
+	MaxMinutes int64
 	Actor      string
 	Director   string
 	Genre      string
@@ -270,6 +274,9 @@ type FilterLiveLibraryItemIDsParams struct {
 // The IDs of a library's live items that match every filter that is set,
 // by year, then title. A text filter matches a facet value or a Plex
 // collection title exactly, ignoring ASCII case; a zero year bound is unset.
+// A runtime bound is in minutes and compares the runtime rounded to the
+// minute; a zero bound is unset, and an item with no runtime never matches
+// a set one.
 func (q *Queries) FilterLiveLibraryItemIDs(ctx context.Context, arg FilterLiveLibraryItemIDsParams) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, filterLiveLibraryItemIDs,
 		arg.LibraryID,
@@ -277,6 +284,8 @@ func (q *Queries) FilterLiveLibraryItemIDs(ctx context.Context, arg FilterLiveLi
 		arg.Year,
 		arg.YearFrom,
 		arg.YearTo,
+		arg.MinMinutes,
+		arg.MaxMinutes,
 		arg.Actor,
 		arg.Director,
 		arg.Genre,
@@ -403,7 +412,7 @@ func (q *Queries) GetLibraryBySection(ctx context.Context, arg GetLibraryBySecti
 }
 
 const getLiveLibraryItem = `-- name: GetLiveLibraryItem :one
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.id = ?1 AND i.library_id = ?2 AND i.user_id = ?3 AND i.deleted_at IS NULL
@@ -434,6 +443,7 @@ func (q *Queries) GetLiveLibraryItem(ctx context.Context, arg GetLiveLibraryItem
 		&i.Summary,
 		&i.Thumb,
 		&i.SearchTitle,
+		&i.DurationMs,
 	)
 	return i, err
 }
@@ -1098,7 +1108,7 @@ func (q *Queries) ListLibraryGenres(ctx context.Context, arg ListLibraryGenresPa
 }
 
 const listLibraryItems = `-- name: ListLibraryItems :many
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.library_id = ?1 AND i.user_id = ?2
@@ -1135,6 +1145,7 @@ func (q *Queries) ListLibraryItems(ctx context.Context, arg ListLibraryItemsPara
 			&i.Summary,
 			&i.Thumb,
 			&i.SearchTitle,
+			&i.DurationMs,
 		); err != nil {
 			return nil, err
 		}
@@ -1455,7 +1466,7 @@ func (q *Queries) MarkLibrarySynced(ctx context.Context, arg MarkLibrarySyncedPa
 }
 
 const searchLiveLibraryItems = `-- name: SearchLiveLibraryItems :many
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, CAST(coalesce(instr(i.search_title, ?1) = 1, 0) AS INTEGER) AS prefix
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, CAST(coalesce(instr(i.search_title, ?1) = 1, 0) AS INTEGER) AS prefix
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.library_id = ?2 AND i.user_id = ?3 AND i.deleted_at IS NULL
@@ -1525,6 +1536,7 @@ func (q *Queries) SearchLiveLibraryItems(ctx context.Context, arg SearchLiveLibr
 			&i.LibraryItem.Summary,
 			&i.LibraryItem.Thumb,
 			&i.LibraryItem.SearchTitle,
+			&i.LibraryItem.DurationMs,
 			&i.Prefix,
 		); err != nil {
 			return nil, err
@@ -1655,11 +1667,11 @@ func (q *Queries) UpsertLibrary(ctx context.Context, arg UpsertLibraryParams) (i
 }
 
 const upsertLibraryItem = `-- name: UpsertLibraryItem :one
-INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, search_title, year, summary, thumb, last_sync_id, created_at, updated_at)
-SELECT ?1, l.user_id, l.id, ?2, ?3, ?4, ?5, CAST(?6 AS TEXT), ?7, ?8, ?9, ?10, ?11, ?11
+INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, search_title, year, summary, thumb, duration_ms, last_sync_id, created_at, updated_at)
+SELECT ?1, l.user_id, l.id, ?2, ?3, ?4, ?5, CAST(?6 AS TEXT), ?7, ?8, ?9, ?10, ?11, ?12, ?12
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
-WHERE l.id = ?12 AND l.user_id = ?13
+WHERE l.id = ?13 AND l.user_id = ?14
 ON CONFLICT (library_id, rating_key) DO UPDATE SET
     media_type = excluded.media_type,
     plex_guid = excluded.plex_guid,
@@ -1668,6 +1680,7 @@ ON CONFLICT (library_id, rating_key) DO UPDATE SET
     year = excluded.year,
     summary = excluded.summary,
     thumb = excluded.thumb,
+    duration_ms = excluded.duration_ms,
     last_sync_id = excluded.last_sync_id,
     deleted_at = NULL,
     updated_at = excluded.updated_at
@@ -1684,6 +1697,7 @@ type UpsertLibraryItemParams struct {
 	Year        int64
 	Summary     string
 	Thumb       string
+	DurationMs  int64
 	SyncID      string
 	Now         int64
 	LibraryID   string
@@ -1701,6 +1715,7 @@ func (q *Queries) UpsertLibraryItem(ctx context.Context, arg UpsertLibraryItemPa
 		arg.Year,
 		arg.Summary,
 		arg.Thumb,
+		arg.DurationMs,
 		arg.SyncID,
 		arg.Now,
 		arg.LibraryID,
