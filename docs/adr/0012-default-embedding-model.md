@@ -51,11 +51,12 @@ by hand where Ollama runs: Mike's machine or the homelab runner.
   Ollama or OpenAI-compatible host (`suggestedEmbedModel` in
   `web/src/lib/components/models/settings.svelte.ts`).
 - **The instance default is the builtin model (2026-11-28, issue #221).**
-  Mike decided on 2026-11-26 that the in-process `all-minilm-l6-v2` of
-  ADR 0015 is the default, so a new instance builds its index with no
-  model server. While no Embed model is picked and the model's files are
-  installed, startup adds a `builtin` provider, "Built-in
-  (all-MiniLM-L6-v2)", or reuses one, and picks it for Embed
+  Mike decided on 2026-11-26 that the in-process builtin model of ADR 0015
+  is the default (since 2026-11-28 `granite-embedding-small-english-r2`), so
+  a new instance builds its index with no model server. While no Embed model
+  is picked and the model's files are installed, startup adds a `builtin`
+  provider, "Built-in (Granite small r2)", or reuses one, and picks it for
+  Embed
   (`seedBuiltinEmbed` in `internal/app`). It never changes a picked Embed
   model, so an instance already on Ollama stays there; demo mode keeps its
   fake model; without the files Embed stays unpicked, as before. The rule

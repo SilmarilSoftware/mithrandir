@@ -455,7 +455,7 @@ func TestDemoModeSeedsTheFakeModelForEveryRole(t *testing.T) {
 
 // builtinModelDir is where `make model` (which `make test` runs first) puts
 // the builtin embedding model's files.
-const builtinModelDir = "../../models/all-minilm-l6-v2"
+const builtinModelDir = "../../models/granite-embedding-small-english-r2"
 
 // realConfig is testConfig for the real setup rather than demo mode, with
 // the builtin model's files in dir.
@@ -503,11 +503,11 @@ func TestStartupPicksTheBuiltinEmbedderForEmbed(t *testing.T) {
 	ctx := context.Background()
 	st, a := runOnce(t, realConfig(t, builtinModelDir))
 	providers, err := a.AIProviders(ctx)
-	if err != nil || len(providers) != 1 || providers[0].Type != "builtin" || providers[0].Name != "Built-in (all-MiniLM-L6-v2)" {
+	if err != nil || len(providers) != 1 || providers[0].Type != "builtin" || providers[0].Name != "Built-in (Granite small r2)" {
 		t.Fatalf("AIProviders = %+v, %v; want the builtin provider", providers, err)
 	}
 	roles, err := a.AIRoleModels(ctx)
-	if err != nil || len(roles) != 1 || roles[0].Role != "embed" || roles[0].ProviderID != providers[0].ID || roles[0].Model != "all-minilm-l6-v2" {
+	if err != nil || len(roles) != 1 || roles[0].Role != "embed" || roles[0].ProviderID != providers[0].ID || roles[0].Model != "granite-embedding-small-english-r2" {
 		t.Fatalf("AIRoleModels = %+v, %v; want only Embed, on the builtin model", roles, err)
 	}
 	// So the first sync queues index.library.

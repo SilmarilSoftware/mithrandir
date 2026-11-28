@@ -162,19 +162,19 @@ describe('SetupFlow', () => {
 		stubApi({
 			'GET /api/v1/admin/model-providers/p9/models': {
 				status: 200,
-				body: { listable: true, models: ['all-minilm-l6-v2'] }
+				body: { listable: true, models: ['granite-embedding-small-english-r2'] }
 			}
 		});
 		const builtin: Provider = {
 			...ollama,
 			id: 'p9',
 			type: 'builtin',
-			name: 'Built-in (all-MiniLM-L6-v2)',
+			name: 'Built-in (Granite small r2)',
 			baseUrl: '',
 			roles: ['embed']
 		};
 		const roles = unset.map((r) =>
-			r.role === 'embed' ? { ...r, providerId: 'p9', model: 'all-minilm-l6-v2' } : r
+			r.role === 'embed' ? { ...r, providerId: 'p9', model: 'granite-embedding-small-english-r2' } : r
 		);
 		renderFlow({
 			servers: [{ ...server, connectionId: 'c1' }],
