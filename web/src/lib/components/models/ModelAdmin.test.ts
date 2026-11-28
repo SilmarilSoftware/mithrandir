@@ -275,6 +275,42 @@ describe('ModelAdmin', () => {
 		expect(await json(seen.find((r) => r.method === 'PUT')!)).not.toHaveProperty('apiKey');
 	});
 
+	it('asks for the key again when the base URL moves to another host', async () => {
+		const seen = stubApi({
+			...listing,
+			...listing,
+			'PUT /api/v1/admin/model-providers/p2': {
+				status: 200,
+				body: { ...claude, baseUrl: 'https://proxy.example' }
+			}
+		});
+		renderPage();
+
+		await fireEvent.click(row('Claude').getByRole('button', { name: 'Edit' }));
+		await expect
+			.poll(() => dialog().getByLabelText(/Base URL/))
+			.toHaveValue('https://api.anthropic.com');
+		const url = dialog().getByLabelText(/Base URL/);
+		await fireEvent.input(url, { target: { value: 'https://api.anthropic.com/v1/' } });
+		expect(dialog().getByText('A key is stored. Leave empty to keep it.')).toBeInTheDocument();
+
+		await fireEvent.input(url, { target: { value: 'https://proxy.example' } });
+		expect(
+			dialog().getByText(
+				'The base URL points at another host, so the stored key will be removed. Enter the key again.'
+			)
+		).toBeInTheDocument();
+		expect(dialog().getByLabelText(/API key/)).toBeRequired();
+		await fireEvent.input(dialog().getByLabelText(/API key/), { target: { value: 'sk-new' } });
+		await fireEvent.click(dialog().getByRole('button', { name: 'Save provider' }));
+
+		await expect.poll(() => seen.some((r) => r.method === 'PUT')).toBe(true);
+		expect(await json(seen.find((r) => r.method === 'PUT')!)).toMatchObject({
+			baseUrl: 'https://proxy.example',
+			apiKey: 'sk-new'
+		});
+	});
+
 	it('removes a stored key with an empty key', async () => {
 		const seen = stubApi({
 			...listing,

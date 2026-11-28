@@ -76,4 +76,5 @@ redirect to `http://10-0-0-5.<anything>.plex.direct/...`, and Go forwarded the
   names, as above. Narrowing that further (for example only addresses
   plex.tv lists for that server) would be a separate change.
 - New metadata addresses are added to `metadataAddrs` in
-  `internal/plex/guard.go`, with a test.
+  `internal/netguard`, with a test; model provider requests use the same
+  list (ADR 0016).

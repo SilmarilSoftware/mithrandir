@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/netguard"
 )
 
 // ErrBlockedAddress means the guard refused to dial an address: a link-local
@@ -23,13 +25,6 @@ var ErrBlockedAddress = errors.New("plex: address not allowed")
 // never follows one, so a server cannot point Mithrandir, with its token, at
 // another host.
 var ErrRedirect = errors.New("plex: server answered with a redirect")
-
-// metadataAddrs are cloud instance metadata endpoints outside the link-local
-// ranges, which are blocked anyway. See docs/adr/0013-plex-direct-trust.md.
-var metadataAddrs = []netip.Addr{
-	netip.MustParseAddr("fd00:ec2::254"),   // AWS IMDS over IPv6
-	netip.MustParseAddr("100.100.100.200"), // Alibaba Cloud
-}
 
 // internalPrefixes are non-public ranges that netip's Is* methods miss: they
 // are refused for names that are not *.plex.direct. NAT64 and 6to4 can embed
@@ -129,7 +124,7 @@ func (g *Guard) dial(ctx context.Context, network, host, port string, plexDirect
 		return nil, fmt.Errorf("plex dial %s: no addresses", host)
 	}
 	for _, ip := range addrs {
-		if neverAllowed(ip) || (!plexDirect && !g.allowed(ip)) {
+		if netguard.Blocked(ip) || (!plexDirect && !g.allowed(ip)) {
 			return nil, fmt.Errorf("plex dial %s: %w", host, ErrBlockedAddress)
 		}
 	}
@@ -138,15 +133,6 @@ func (g *Guard) dial(ctx context.Context, network, host, port string, plexDirect
 		dial = (&net.Dialer{Timeout: 10 * time.Second}).DialContext
 	}
 	return dial(ctx, network, net.JoinHostPort(addrs[0].Unmap().String(), port))
-}
-
-// neverAllowed reports addresses blocked even for *.plex.direct names:
-// link-local ranges, where cloud metadata services usually live, and the
-// metadata addresses outside them.
-func neverAllowed(ip netip.Addr) bool {
-	ip = ip.Unmap()
-	return ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
-		slices.Contains(metadataAddrs, ip)
 }
 
 func (g *Guard) allowed(ip netip.Addr) bool {

@@ -204,7 +204,7 @@ func (t *Turn) Run(ctx context.Context, history []ai.Message) error {
 		resp, err := t.Model.Chat(ctx, ai.Request{System: SystemPrompt, Messages: msgs, Tools: tools, ReturnToolCalls: true,
 			OnText: func(chunk string) error { t.reply(chunk); return nil }})
 		if err != nil {
-			return fmt.Errorf("the model did not answer: %w", err)
+			return &ModelError{What: "the model did not answer", Err: err}
 		}
 		reply := ai.Message{Role: ai.RoleAssistant, Text: resp.Text}
 		if n := len(resp.Messages); n > 0 {
@@ -296,7 +296,7 @@ func (t *Turn) structuredDraft(ctx context.Context, request string, f failedDraf
 	sent := []ai.Message{{Role: ai.RoleUser, Text: prompt}}
 	in, resp, err := ai.Structured[DraftInput](ctx, t.Model, ai.Request{System: SystemPrompt, Messages: sent})
 	if err != nil {
-		return fmt.Errorf("the model could not draft a valid proposal: %w", err)
+		return &ModelError{What: "the model could not draft a valid proposal", Err: err}
 	}
 	t.Debug.round(sent, ai.Message{Role: ai.RoleAssistant, Text: resp.Text}, resp.Usage)
 	d, err := t.Session.Draft(ctx, in)

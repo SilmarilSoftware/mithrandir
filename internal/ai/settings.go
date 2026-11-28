@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
@@ -65,8 +67,9 @@ type ProviderSettings struct {
 type Settings struct {
 	Sealer *seal.Sealer
 	NewID  func() string
-	// HTTPClient, when set, sends model list requests and Anthropic calls.
-	// Nil means http.DefaultClient.
+	// HTTPClient, when set, sends every request to a model host. Nil means
+	// the guarded client, which refuses link-local and cloud metadata
+	// addresses and redirects to another host. Only tests set it.
 	HTTPClient *http.Client
 	// Usage records every metered call and holds the token caps.
 	Usage UsageStore
@@ -85,6 +88,18 @@ type Settings struct {
 
 	prices  priceCache
 	builtin builtinRuntime
+
+	guardOnce sync.Once
+	guarded   *http.Client
+}
+
+// client returns HTTPClient, or the guarded client when it is nil.
+func (s *Settings) client() *http.Client {
+	if s.HTTPClient != nil {
+		return s.HTTPClient
+	}
+	s.guardOnce.Do(func() { s.guarded = newGuardedClient(nil, nil) })
+	return s.guarded
 }
 
 // Fixed reports whether the model settings are fixed (see FixedBaseURL).
@@ -114,7 +129,9 @@ func (s *Settings) CreateProvider(ctx context.Context, a *store.Admin, in Provid
 }
 
 // UpdateProvider validates and replaces a provider's settings, keeping its
-// key unless in.APIKey is set. An unknown provider is store.ErrNotFound.
+// key unless in.APIKey is set or the base URL now names another scheme, host
+// or port: a key only ever goes to the host it was entered for. An unknown
+// provider is store.ErrNotFound.
 func (s *Settings) UpdateProvider(ctx context.Context, a *store.Admin, id string, in ProviderSettings) (store.AIProvider, error) {
 	if s.Fixed() {
 		return store.AIProvider{}, ErrSettingsFixed
@@ -127,7 +144,9 @@ func (s *Settings) UpdateProvider(ctx context.Context, a *store.Admin, id string
 	if err != nil {
 		return store.AIProvider{}, err
 	}
-	p.APIKeySealed = old.APIKeySealed
+	if sameHost(old, p) {
+		p.APIKeySealed = old.APIKeySealed
+	}
 	if in.MonthlyTokenCap == nil {
 		p.MonthlyTokenCap = old.MonthlyTokenCap
 	}
@@ -135,6 +154,29 @@ func (s *Settings) UpdateProvider(ctx context.Context, a *store.Admin, id string
 		return store.AIProvider{}, err
 	}
 	return a.UpdateAIProvider(ctx, p)
+}
+
+// sameHost reports whether two provider rows send requests to the same
+// scheme, host and port. A cloud provider's empty base URL means its
+// default endpoint.
+func sameHost(a, b store.AIProvider) bool {
+	return origin(a) == origin(b)
+}
+
+func origin(p store.AIProvider) string {
+	base := p.BaseURL
+	if base == "" && p.Type == TypeAnthropic {
+		base = AnthropicBaseURL
+	}
+	u, err := url.Parse(base)
+	if err != nil || u.Host == "" {
+		return base
+	}
+	scheme, port := strings.ToLower(u.Scheme), u.Port()
+	if port == "" {
+		port = map[string]string{"http": "80", "https": "443"}[scheme]
+	}
+	return scheme + "://" + net.JoinHostPort(strings.ToLower(u.Hostname()), port)
 }
 
 func (s *Settings) sealKey(p *store.AIProvider, key *string) error {

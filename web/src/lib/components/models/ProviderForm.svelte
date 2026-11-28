@@ -6,6 +6,7 @@
 	import {
 		capabilitySummary,
 		presetFor,
+		sameHost,
 		type ModelSettings,
 		type Preset,
 		type Provider,
@@ -26,6 +27,8 @@
 	let type = $state(start?.type ?? 'ollama');
 	let name = $state(start?.name ?? '');
 	let baseUrl = $state(start?.baseUrl ?? '');
+	// The host the stored key was entered for.
+	let keyUrl = $state(start?.baseUrl ?? '');
 	let apiKey = $state('');
 	let removeKey = $state(false);
 	let caps = $state({
@@ -45,6 +48,8 @@
 	const local = $derived(type === 'ollama' || preset?.id === 'custom');
 	const needsUrl = $derived(type === 'ollama' || type === 'openai_compatible');
 	const keyRequired = $derived(Boolean(preset?.keyRequired));
+	// Saving with another host drops the stored key, so it must be entered again.
+	const keyKept = $derived(Boolean(provider?.apiKeySet) && sameHost(baseUrl, keyUrl));
 
 	// svelte-ignore state_referenced_locally
 	settings.presets().then((list) => {
@@ -53,7 +58,7 @@
 		const match = presetFor(start, list);
 		presetId = match.id;
 		// A cloud provider saved with an empty base URL uses the preset's.
-		if (!baseUrl && match.type === start.type) baseUrl = match.baseUrl;
+		if (!baseUrl && match.type === start.type) baseUrl = keyUrl = match.baseUrl;
 	});
 
 	// Picking a host fills in its endpoint, name and what its models support.
@@ -73,7 +78,7 @@
 		// Input binds through `...rest`, so Svelte does not coerce number fields.
 		const capabilities = { ...caps, contextTokens: Number(caps.contextTokens) || 0 };
 		const body: ProviderBody = { type, name, baseUrl, capabilities };
-		if (removeKey) body.apiKey = '';
+		if (removeKey && keyKept) body.apiKey = '';
 		else if (apiKey) body.apiKey = apiKey;
 		saving = true;
 		failure = await settings.save(body, provider?.id);
@@ -82,11 +87,13 @@
 	}
 
 	const keyHint = $derived(
-		provider?.apiKeySet
+		keyKept
 			? 'A key is stored. Leave empty to keep it.'
-			: keyRequired
-				? `${preset?.name ?? 'This provider'} needs an API key.`
-				: 'Optional for local servers.'
+			: provider?.apiKeySet
+				? 'The base URL points at another host, so the stored key will be removed. Enter the key again.'
+				: keyRequired
+					? `${preset?.name ?? 'This provider'} needs an API key.`
+					: 'Optional for local servers.'
 	);
 	const urlHint = $derived(
 		preset?.note ??
@@ -123,11 +130,11 @@
 				bind:value={apiKey}
 				type="password"
 				autocomplete="off"
-				disabled={removeKey}
-				required={keyRequired && !provider?.apiKeySet}
+				disabled={removeKey && keyKept}
+				required={keyRequired && !keyKept}
 			/>
 		</Field>
-		{#if provider?.apiKeySet && !keyRequired}
+		{#if keyKept && !keyRequired}
 			<label class="flex items-center gap-2 text-sm">
 				<input type="checkbox" bind:checked={removeKey} /> Remove the stored key
 			</label>

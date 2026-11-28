@@ -23,6 +23,8 @@ type OllamaConfig struct {
 	APIKey string
 	// Timeout bounds one model request. Zero means DefaultOllamaTimeout.
 	Timeout time.Duration
+	// HTTPClient, when set, sends every request.
+	HTTPClient *http.Client
 }
 
 // DefaultOllamaTimeout bounds one request to a local model, which can be
@@ -66,6 +68,7 @@ func NewOllama(ctx context.Context, cfg OllamaConfig) (*OllamaProvider, error) {
 		ServerAddress: strings.TrimSuffix(cfg.BaseURL, "/"),
 		Timeout:       int(timeout.Round(time.Second) / time.Second),
 		Headers:       http.Header{"Authorization": {auth}},
+		HTTPClient:    cfg.HTTPClient,
 	}
 	g := genkit.Init(ctx, genkit.WithPlugins(plugin))
 	return &OllamaProvider{
