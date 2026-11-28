@@ -2,7 +2,12 @@
 	import { resolve } from '$app/paths';
 	import ProviderForm from '../models/ProviderForm.svelte';
 	import JobList from '../models/JobList.svelte';
-	import { suggestedEmbedModel, typeLabel, type ModelSettings } from '../models/settings.svelte';
+	import {
+		isBuiltin,
+		suggestedEmbedModel,
+		typeLabel,
+		type ModelSettings
+	} from '../models/settings.svelte';
 	import Badge from '../ui/Badge.svelte';
 	import Button from '../ui/Button.svelte';
 	import Dialog from '../ui/Dialog.svelte';
@@ -10,6 +15,11 @@
 	let { settings }: { settings: ModelSettings } = $props();
 
 	let adding = $state(false);
+	// The built-in embedder is there from the start, but chat needs a host.
+	const hosts = $derived(settings.providers.filter((p) => !isBuiltin(p)));
+	const builtinEmbed = $derived(
+		isBuiltin(settings.provider(settings.roles.find((r) => r.role === 'embed')?.providerId ?? null))
+	);
 </script>
 
 <p class="text-sm">
@@ -32,11 +42,11 @@
 	{/if}
 	<div>
 		<Button
-			variant={settings.providers.length > 0 ? 'outline' : 'primary'}
+			variant={hosts.length > 0 ? 'outline' : 'primary'}
 			size="sm"
 			onclick={() => (adding = true)}
 		>
-			{settings.providers.length > 0 ? 'Add another provider' : 'Add a provider'}
+			{hosts.length > 0 ? 'Add another provider' : 'Add a provider'}
 		</Button>
 	</div>
 </div>
@@ -45,7 +55,11 @@
 	<div class="flex flex-col gap-3">
 		<h4 class="text-sm font-medium">2. Pick a model for each job</h4>
 		<p class="text-sm text-muted-fg">
-			The search index needs an embedding model; we suggest {suggestedEmbedModel} on Ollama.
+			{#if builtinEmbed}
+				The search index already uses the built-in embedding model, which runs inside Mithrandir.
+			{:else}
+				The search index needs an embedding model; we suggest {suggestedEmbedModel} on Ollama.
+			{/if}
 		</p>
 		<JobList {settings} />
 	</div>

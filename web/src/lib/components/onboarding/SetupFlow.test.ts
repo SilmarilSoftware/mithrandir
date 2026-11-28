@@ -158,6 +158,40 @@ describe('SetupFlow', () => {
 		expect(header(pick)).toHaveTextContent('Organising Movies.');
 	});
 
+	it('says the search index already has the built-in model', () => {
+		stubApi({
+			'GET /api/v1/admin/model-providers/p9/models': {
+				status: 200,
+				body: { listable: true, models: ['all-minilm-l6-v2'] }
+			}
+		});
+		const builtin: Provider = {
+			...ollama,
+			id: 'p9',
+			type: 'builtin',
+			name: 'Built-in (all-MiniLM-L6-v2)',
+			baseUrl: '',
+			roles: ['embed']
+		};
+		const roles = unset.map((r) =>
+			r.role === 'embed' ? { ...r, providerId: 'p9', model: 'all-minilm-l6-v2' } : r
+		);
+		renderFlow({
+			servers: [{ ...server, connectionId: 'c1' }],
+			libraries: [library],
+			home: [status()],
+			models: new ModelSettings([builtin], roles)
+		});
+		const models = within(step('Choose an AI model'));
+		expect(
+			models.getByText(
+				'The search index already uses the built-in embedding model, which runs inside Mithrandir.'
+			)
+		).toBeInTheDocument();
+		// The built-in model is not where chat runs, so adding one is still the first step.
+		expect(models.getByRole('button', { name: 'Add a provider' })).toBeInTheDocument();
+	});
+
 	it('finishes once every job has a model', async () => {
 		stubApi({
 			'GET /api/v1/admin/model-providers/p1/models': {

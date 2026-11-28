@@ -217,6 +217,10 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		if err := seedDemoModels(startCtx, st, info.ModelURL, opts.NewID()); err != nil {
 			return err
 		}
+	} else if migrated.Load() {
+		if err := seedBuiltinEmbed(startCtx, st, cfg.Models.BuiltinDir, opts.NewID(), log); err != nil {
+			return err
+		}
 	}
 
 	setup := &auth.Setup{Store: st, Clock: opts.Clock, Random: opts.Random}
@@ -360,6 +364,29 @@ func seedDemoModels(ctx context.Context, st *store.Store, modelURL, id string) e
 	}, map[string]string{ai.ModelRoleChat: "demo-chat", ai.ModelRoleCategorize: "demo-chat", ai.ModelRoleEmbed: "demo-embed"})
 	if err != nil {
 		return fmt.Errorf("seed demo models: %w", err)
+	}
+	return nil
+}
+
+// seedBuiltinEmbed makes the builtin model the Embed model while none is
+// picked and its files are installed, so a new instance builds its semantic
+// index on the first sync with no setup. A picked Embed model is never
+// changed, and demo mode keeps its fake model.
+func seedBuiltinEmbed(ctx context.Context, st *store.Store, dir, id string, log *slog.Logger) error {
+	_, _, err := st.AIRoleProvider(ctx, ai.ModelRoleEmbed)
+	if !errors.Is(err, store.ErrNotFound) {
+		return err
+	}
+	if !ai.BuiltinInstalled(dir) {
+		log.Info("no embedding model is picked and the builtin model is not installed; the semantic index is off", "models_builtin_dir", dir)
+		return nil
+	}
+	added, err := st.BootstrapAIRole(ctx, store.AIProvider{ID: id, Type: ai.TypeBuiltin, Name: ai.BuiltinProviderName}, ai.ModelRoleEmbed, ai.BuiltinEmbedModel)
+	if err != nil {
+		return fmt.Errorf("pick the builtin embedding model: %w", err)
+	}
+	if added {
+		log.Info("the builtin model is now the embedding model", "model", ai.BuiltinEmbedModel)
 	}
 	return nil
 }

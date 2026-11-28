@@ -473,4 +473,46 @@ describe('ModelAdmin', () => {
 			form.getByText('Suggested: embeddinggemma (ollama pull embeddinggemma).')
 		).toBeInTheDocument();
 	});
+
+	it('marks the built-in embedder as the default for Embed', async () => {
+		const builtin: Provider = {
+			...ollama,
+			id: 'p4',
+			type: 'builtin',
+			name: 'Built-in (all-MiniLM-L6-v2)',
+			baseUrl: '',
+			roles: ['embed']
+		};
+		stubApi({
+			...listing,
+			'GET /api/v1/admin/model-providers/p4/models': {
+				status: 200,
+				body: { listable: true, models: ['all-minilm-l6-v2'] }
+			}
+		});
+		render(ModelAdmin, {
+			providers: [ollama, claude, builtin],
+			roles: [...roles.slice(0, 2), { role: 'embed', providerId: 'p4', model: 'all-minilm-l6-v2' }]
+		});
+
+		const chat = within(screen.getByRole('form', { name: 'Chat job' }));
+		expect(
+			chat.getByRole('option', { name: 'Built-in (all-MiniLM-L6-v2) (search index only)' })
+		).toBeDisabled();
+		const embed = within(screen.getByRole('form', { name: 'Search index job' }));
+		expect(
+			embed.getByRole('option', { name: 'Built-in (all-MiniLM-L6-v2), the default' })
+		).toBeEnabled();
+		expect(embed.getByRole('option', { name: 'Home Ollama' })).toBeEnabled();
+		expect(
+			await embed.findByText(
+				'The default. It runs inside Mithrandir, so nothing leaves your server.'
+			)
+		).toBeInTheDocument();
+
+		// It runs in-process: nothing to test, edit or delete.
+		const item = row('Built-in (all-MiniLM-L6-v2)');
+		expect(item.getByText('Built-in')).toBeInTheDocument();
+		expect(item.queryByRole('button')).toBeNull();
+	});
 });

@@ -154,6 +154,37 @@ func (s *Store) BootstrapAIProvider(ctx context.Context, p AIProvider, models ma
 	return true, tx.Commit()
 }
 
+// BootstrapAIRole picks model for role while no model is picked for it,
+// on the first provider of p's type, adding p when there is none. A picked
+// role is never changed. It reports whether it picked the role. Startup
+// uses it to make the builtin embedder the default Embed model.
+func (s *Store) BootstrapAIRole(ctx context.Context, p AIProvider, role, model string) (bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("bootstrap ai role %s: %w", role, err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	q, now := s.q.WithTx(tx), s.nowMillis()
+	picked, err := q.BootstrapAIRolePicked(ctx, role)
+	if err != nil || picked {
+		return false, err
+	}
+	ids, err := q.BootstrapAIProviderOfType(ctx, p.Type)
+	if err != nil {
+		return false, err
+	}
+	providerID := p.ID
+	if len(ids) > 0 {
+		providerID = ids[0]
+	} else if err := q.BootstrapAddAIProvider(ctx, db.BootstrapAddAIProviderParams(aiProviderParams(p, now))); err != nil {
+		return false, fmt.Errorf("bootstrap ai provider: %w", err)
+	}
+	if err := q.BootstrapAIRoleModel(ctx, db.BootstrapAIRoleModelParams{Role: role, ProviderID: providerID, Model: model, Now: now}); err != nil {
+		return false, fmt.Errorf("bootstrap ai role %s: %w", role, err)
+	}
+	return true, tx.Commit()
+}
+
 func aiProviderParams(p AIProvider, now int64) db.BootstrapAIProviderParams {
 	return db.BootstrapAIProviderParams{
 		ID: p.ID, Type: p.Type, Name: p.Name, BaseUrl: p.BaseURL, ApiKeySealed: p.APIKeySealed,

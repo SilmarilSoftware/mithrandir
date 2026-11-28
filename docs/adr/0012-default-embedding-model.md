@@ -1,7 +1,8 @@
 # 0012. Default embedding model, chosen with an eval set
 
-Date: 2026-11-26, eval set grown 2026-11-27. Status: accepted; the
-Ollama benchmark result is pending a run on real hardware.
+Date: 2026-11-26, eval set grown 2026-11-27, builtin default 2026-11-28.
+Status: accepted; the Ollama benchmark result is pending a run on real
+hardware.
 
 ## Context
 
@@ -45,9 +46,21 @@ by hand where Ollama runs: Mike's machine or the homelab runner.
   default. Within 0.03 of each other, `embeddinggemma` wins because it is the
   smaller model (about 300M parameters and 768 dimensions against 600M and
   1,024), which embeds a library faster on a CPU and stores smaller vectors.
-- Until the run below is recorded, the default stays `embeddinggemma`, the
-  spec's hard default. The model settings page suggests it for the Embed
-  role (`suggestedEmbedModel` in `web/src/lib/components/models/settings.svelte.ts`).
+- Until the run below is recorded, `embeddinggemma` is the model suggested
+  on Ollama. The model settings page suggests it for the Embed role on an
+  Ollama or OpenAI-compatible host (`suggestedEmbedModel` in
+  `web/src/lib/components/models/settings.svelte.ts`).
+- **The instance default is the builtin model (2026-11-28, issue #221).**
+  Mike decided on 2026-11-26 that the in-process `all-minilm-l6-v2` of
+  ADR 0015 is the default, so a new instance builds its index with no
+  model server. While no Embed model is picked and the model's files are
+  installed, startup adds a `builtin` provider, "Built-in
+  (all-MiniLM-L6-v2)", or reuses one, and picks it for Embed
+  (`seedBuiltinEmbed` in `internal/app`). It never changes a picked Embed
+  model, so an instance already on Ollama stays there; demo mode keeps its
+  fake model; without the files Embed stays unpicked, as before. The rule
+  above now only picks which Ollama model to suggest to an admin who wants
+  a larger model than the builtin one.
 
 ## Result
 
@@ -79,5 +92,8 @@ The default can be re-checked whenever a new candidate appears by adding it to
 `EMBED_MODELS`. The eval sends documents and queries without the task prefixes
 both model cards recommend, because `search_library` sends none; trying
 prefixes is a separate change to indexing and search that this eval can then
-measure. Changing the suggested model never changes an instance's picked
-model; an admin who switches re-embeds through the fingerprint as before.
+measure. Changing the suggested model, or the default, never changes an
+instance's picked model; an admin who switches re-embeds through the
+fingerprint as before. The builtin model scores lower on the harder
+queries than a larger Ollama model may; the Ollama rows above will show by
+how much, and an admin can switch at any time.
