@@ -107,13 +107,15 @@ white text, so coral text and buttons stay readable on a light page.
 | Settings | `/settings/servers`, `/settings/libraries`, `/settings/models`, `/settings/people`, `/settings/debug`, `/settings/about` | Servers for everyone; the rest admins only |
 | First-time setup | `/welcome` | As today |
 
-- Top bar: logo, then Home, Library, Chat, Review (with a count of staged
-  proposals), then a Settings button and the account menu. There is no
+- Top bar: logo, then Home, Chat, Review (with a count of staged
+  proposals), Library and Settings (a tab like the others since M7, which
+  removed the gear button), then the account menu, which also links to
+  Settings. There is no
   library picker in the top bar (M7 removed the switcher): pages that need a
   library offer their own, and the ask box and chat composer open on the
   library this browser used last.
-- Phone: the top bar keeps the logo; Home, Library, Chat and Review move to a
-  bottom tab bar.
+- Phone: the top bar keeps the logo; Home, Chat, Review and Library move to a
+  bottom tab bar of four tabs. Settings is in the account menu.
 - Old routes (`/libraries/{id}/chat`, `/proposals…`,
   `/servers`, `/admin/…`) redirect to their new place so bookmarks keep
   working.

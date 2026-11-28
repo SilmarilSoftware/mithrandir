@@ -2,6 +2,23 @@
 // (docs/specs/ui-redesign.md, Information architecture) send a bookmark now.
 // Plain functions so the route files stay one line each.
 
+import { resolve } from '$app/paths';
+
+/**
+ * The app's main places, in top bar order, with the review count on Review.
+ * Settings is a tab on desktop only: the phone tab bar keeps four places and
+ * reaches Settings from the account menu.
+ */
+export function mainPlaces(staged: number) {
+	return [
+		{ href: resolve('/'), label: 'Home' },
+		{ href: resolve('/chat'), label: 'Chat' },
+		{ href: resolve('/review'), label: 'Review', badge: staged },
+		{ href: resolve('/libraries'), label: 'Library' },
+		{ href: resolve('/settings'), label: 'Settings', desktopOnly: true }
+	];
+}
+
 /** The settings pages, in menu order. `admin` pages are hidden from members. */
 export const settingsPages = [
 	{ path: '/settings/servers', label: 'Plex servers', admin: false },

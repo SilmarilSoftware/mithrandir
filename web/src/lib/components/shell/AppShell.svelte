@@ -9,6 +9,8 @@
 		badge?: number;
 		/** The path the link stands for, when its href is one page under it. */
 		match?: string;
+		/** Shown in the top bar only, not in the phone tab bar. */
+		desktopOnly?: boolean;
 	};
 
 	let {
@@ -21,7 +23,7 @@
 		nav: Link[];
 		/** The current path; the link it starts with is marked as the current page. */
 		current: string;
-		/** Settings and the account menu, at the end of the top bar. */
+		/** The account menu, at the end of the top bar. */
 		actions?: Snippet;
 		children: Snippet;
 	} = $props();
@@ -33,6 +35,8 @@
 		const path = link.match ?? link.href;
 		return current === path || (path !== '/' && current.startsWith(path + '/'));
 	}
+
+	const tabs = $derived(nav.filter((link) => !link.desktopOnly));
 </script>
 
 {#snippet badge(count: number | undefined, tab: boolean)}
@@ -85,7 +89,7 @@
 		aria-label="Tabs"
 		class="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
 	>
-		{#each nav as link (link.label)}
+		{#each tabs as link (link.label)}
 			<!-- eslint-disable svelte/no-navigation-without-resolve -->
 			<a
 				href={link.href}
