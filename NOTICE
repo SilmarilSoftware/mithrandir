@@ -1,0 +1,13 @@
+Mithrandir
+Copyright 2026 The Mithrandir Authors
+
+This product is licensed under the Apache License, Version 2.0. The full text
+is in the LICENSE file beside this one.
+
+Third-party components keep their own licences and notices:
+
+- The built-in embedding model, granite-embedding-small-english-r2 by IBM, is
+  Apache 2.0. Its notice and licence are in internal/ai/builtinmodel/, and the
+  Docker image ships them beside the model files.
+- Go modules are listed in go.mod and web packages in web/package.json; each
+  carries its own licence.
