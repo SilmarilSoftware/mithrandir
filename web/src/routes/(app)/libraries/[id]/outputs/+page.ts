@@ -1,11 +1,11 @@
 import { api, problemDetail } from '$lib/api/client';
-import { selectLibrary } from '$lib/shell/nav.svelte';
+import { rememberLibrary } from '$lib/shell/nav.svelte';
 import type { PageLoad } from './$types';
 
 // The collections and playlists Mithrandir manages in one library, and
 // those made in Plex that it could adopt.
 export const load: PageLoad = async ({ params }) => {
-	selectLibrary(params.id);
+	rememberLibrary(params.id);
 	const path = { params: { path: { id: params.id } } };
 	const [libraries, outputs, adoptable] = await Promise.all([
 		api.GET('/api/v1/libraries'),

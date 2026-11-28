@@ -3,8 +3,6 @@ import { adminOnlySettings, legacyPath } from './routes';
 
 describe('legacyPath', () => {
 	it.each([
-		['/libraries', '', '/'],
-		['/libraries/', '', '/'],
 		['/libraries/l1/chat', '', '/chat?library=l1'],
 		['/proposals', '', '/review'],
 		['/proposals', '?library=l1&state=applied', '/review?library=l1&state=applied'],
@@ -21,6 +19,7 @@ describe('legacyPath', () => {
 
 	it.each([
 		'/',
+		'/libraries',
 		'/libraries/l1',
 		'/libraries/l1/items/i1',
 		'/chat',

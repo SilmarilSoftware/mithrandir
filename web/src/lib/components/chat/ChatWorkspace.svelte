@@ -5,7 +5,12 @@
 	import { api, problemDetail } from '$lib/api/client';
 	import type { components } from '$lib/api/schema';
 	import { subscribeChat, type ChatEvent, type Job } from '$lib/events';
-	import { nav, selectLibrary, switcherLibraries } from '$lib/shell/nav.svelte';
+	import {
+		defaultLibrary,
+		offeredLibraries,
+		rememberLibrary,
+		storedLibrary
+	} from '$lib/shell/nav.svelte';
 	import EmptyState from '../shell/EmptyState.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import Button from '../ui/Button.svelte';
@@ -27,12 +32,15 @@
 	let {
 		conversationId,
 		libraries,
+		wanted = '',
 		now = () => new Date()
 	}: {
 		/** The conversation the URL opens, or '' for a new chat. */
 		conversationId: string;
 		/** Every library of the user, for the header and the picker. */
 		libraries: Library[];
+		/** The library a ?library= link names for a new chat, or ''. */
+		wanted?: string;
 		now?: () => Date;
 	} = $props();
 
@@ -54,17 +62,22 @@
 	// On a phone the conversation list is a drawer opened from the header.
 	let drawer = $state(false);
 
+	// A new chat's library: picked in the composer, opening on the one a link
+	// names or else the last library this browser used.
+	// svelte-ignore state_referenced_locally
+	let picked = $state(defaultLibrary(offeredLibraries(libraries), wanted || storedLibrary()));
+
 	// A chat belongs to one library: the open conversation's, or for a new
-	// chat the library selected in the top bar or the composer.
+	// chat the composer's.
 	const listed = $derived(conversations.find((c) => c.id === current));
-	const libraryId = $derived(current ? (listed?.libraryId ?? opened.libraryId) : nav.libraryId);
+	const libraryId = $derived(current ? (listed?.libraryId ?? opened.libraryId) : picked);
 	const library = $derived(libraries.find((l) => l.id === libraryId));
 	const title = $derived(current ? listed?.title || opened.title || 'New chat' : 'New chat');
 	// The picker offers the libraries the switcher does, and the open
 	// conversation's even when it is turned off.
 	const choices = $derived(
-		switcherLibraries(libraries).concat(
-			library && !switcherLibraries(libraries).includes(library) ? [library] : []
+		offeredLibraries(libraries).concat(
+			library && !offeredLibraries(libraries).includes(library) ? [library] : []
 		)
 	);
 
@@ -102,9 +115,8 @@
 		messages = data.messages ?? [];
 		drafts = data.drafts ?? [];
 		opened = { libraryId: data.libraryId, title: data.title };
-		// The top bar follows the open chat, when it offers its library.
-		if (nav.libraries.some((l) => l.id === data.libraryId) && nav.libraryId !== data.libraryId)
-			selectLibrary(data.libraryId);
+		// A new chat from here opens on the open chat's library, when it is offered.
+		if (offeredLibraries(libraries).some((l) => l.id === data.libraryId)) picked = data.libraryId;
 		// The saved messages now hold the turn's reply, unless it is still running.
 		if (turn?.done && !turn.error) turn = null;
 		else if (turn && answered(turn.messageId)) turn = null;
@@ -131,10 +143,13 @@
 		loads++;
 	}
 
-	// Picking another library starts a new chat in it.
+	// Picking another library starts a new chat in it, and becomes the
+	// default next time.
 	function pickLibrary(id: string) {
-		selectLibrary(id);
-		if (current && id !== libraryId) void goto(resolve('/chat'));
+		const switching = current && id !== libraryId;
+		picked = id;
+		rememberLibrary(id);
+		if (switching) void goto(resolve('/chat'));
 	}
 
 	async function send(e: Event) {

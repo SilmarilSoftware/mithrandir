@@ -1,13 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubApi } from '$lib/testing/fetch';
-import {
-	nav,
-	pickLibrary,
-	refreshNav,
-	selectLibrary,
-	selectedLibrary,
-	storedLibrary
-} from './nav.svelte';
+import * as navModule from './nav.svelte';
+
+const { defaultLibrary, nav, offeredLibraries, refreshNav, rememberLibrary, storedLibrary } =
+	navModule;
 
 const lib = (id: string, enabled = true) => ({
 	id,
@@ -23,34 +19,49 @@ const lib = (id: string, enabled = true) => ({
 
 beforeEach(() => {
 	localStorage.clear();
-	nav.libraries = [];
-	nav.libraryId = '';
 	nav.staged = 0;
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe('pickLibrary', () => {
-	it('keeps the wanted library when it exists', () => {
-		expect(pickLibrary([lib('l1'), lib('l2')], 'l2')).toBe('l2');
-	});
-	it('falls back to the first enabled library, then the first', () => {
-		expect(pickLibrary([lib('l1', false), lib('l2')], 'gone')).toBe('l2');
-		expect(pickLibrary([lib('l1', false)], '')).toBe('l1');
-		expect(pickLibrary([], 'l1')).toBe('');
+describe('the top bar state', () => {
+	it('holds no library selection, only the review count', () => {
+		expect(Object.keys(nav)).toEqual(['staged']);
+		for (const gone of ['selectLibrary', 'pickLibrary', 'libraryFor', 'selectedLibrary'])
+			expect(navModule).not.toHaveProperty(gone);
 	});
 });
 
-describe('selectLibrary', () => {
-	it('remembers the choice in this browser', () => {
-		selectLibrary('l2');
-		expect(nav.libraryId).toBe('l2');
+describe('defaultLibrary', () => {
+	it('keeps the wanted library when it exists', () => {
+		expect(defaultLibrary([lib('l1'), lib('l2')], 'l2')).toBe('l2');
+	});
+	it('falls back to the first enabled library, then the first', () => {
+		expect(defaultLibrary([lib('l1', false), lib('l2')], 'gone')).toBe('l2');
+		expect(defaultLibrary([lib('l1', false)], '')).toBe('l1');
+		expect(defaultLibrary([], 'l1')).toBe('');
+	});
+});
+
+describe('offeredLibraries', () => {
+	it('offers the enabled libraries, or all of them when none is', () => {
+		expect(offeredLibraries([lib('l1'), lib('l2', false)]).map((l) => l.id)).toEqual(['l1']);
+		expect(offeredLibraries([lib('l1', false), lib('l2', false)]).map((l) => l.id)).toEqual([
+			'l1',
+			'l2'
+		]);
+	});
+});
+
+describe('rememberLibrary', () => {
+	it('remembers the last library used in this browser', () => {
+		expect(storedLibrary()).toBe('');
+		rememberLibrary('l2');
 		expect(storedLibrary()).toBe('l2');
 	});
 });
 
 describe('refreshNav', () => {
-	it('loads the enabled libraries, keeps the stored choice and counts staged proposals', async () => {
-		localStorage.setItem('mithrandir.library', 'l2');
+	it('counts staged proposals in every library', async () => {
 		const seen = stubApi({
 			'GET /api/v1/libraries': {
 				status: 200,
@@ -61,23 +72,10 @@ describe('refreshNav', () => {
 			'GET /api/v1/libraries/l3/proposals': { status: 200, body: { proposals: [] } }
 		});
 		await refreshNav();
-		expect(nav.libraries.map((l) => l.id)).toEqual(['l1', 'l2']);
-		expect(nav.libraryId).toBe('l2');
-		expect(selectedLibrary()?.title).toBe('Anime');
 		expect(nav.staged).toBe(3);
 		const query = new URL(seen[1].url).searchParams;
 		expect(query.get('state')).toBe('staged');
-	});
-
-	it('selects the first library when the stored one is gone', async () => {
-		localStorage.setItem('mithrandir.library', 'gone');
-		stubApi({
-			'GET /api/v1/libraries': { status: 200, body: { libraries: [lib('l1')], syncs: [] } },
-			'GET /api/v1/libraries/l1/proposals': { status: 200, body: { proposals: [] } }
-		});
-		await refreshNav();
-		expect(nav.libraryId).toBe('l1');
-		expect(storedLibrary()).toBe('l1');
+		expect(storedLibrary()).toBe('');
 	});
 
 	it('leaves the bar as it was when the libraries do not load', async () => {

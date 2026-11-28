@@ -4,7 +4,7 @@
 	import type { components } from '$lib/api/schema';
 	import { subscribeJobs, type Job } from '$lib/events';
 	import { greeting, interleave, waitingLine, type HomeLibrary } from '$lib/home/home';
-	import { refreshNav, switcherLibraries } from '$lib/shell/nav.svelte';
+	import { refreshNav, offeredLibraries } from '$lib/shell/nav.svelte';
 	import PosterGrid from '../poster/PosterGrid.svelte';
 	import EmptyState from '../shell/EmptyState.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
@@ -39,7 +39,7 @@
 	// Home is about every library: the ask box offers the ones Mithrandir
 	// organises (all of them when none is on), the cards and posters come from
 	// all enabled libraries. The top bar's selection plays no part.
-	const choices = $derived(switcherLibraries(libs));
+	const choices = $derived(offeredLibraries(libs));
 	const enabled = $derived(libs.filter((l) => l.enabled));
 	const enabledIds = $derived(enabled.map((l) => l.id).join(' '));
 	// Where a poster links to: its film page in its own library.

@@ -80,18 +80,21 @@ page:
 plain functions behind `RelativeTime`, for text that is not a `<time>` element.
 
 The shell lives in `web/src/lib/components/shell`: `AppShell` (the top bar
-with the logo, the main places, a `switcher` snippet and an `actions` snippet;
-on phones the places move to a bottom tab bar, and a link's `badge` count shows
-on both), `LibrarySwitcher` (the top bar's library picker), `AccountMenu` (the
+with the logo, the main places and an `actions` snippet; on phones the places
+move to a bottom tab bar, and a link's `badge` count shows on both; there is no
+library picker in the top bar), `AccountMenu` (the
 signed-in name with the theme switch, Settings and Sign out), `PageHeader` (title, description,
 actions), `BackLink` (a link to the parent page), and `EmptyState`,
 `LoadingState` and `ErrorState` for the three states every data page has.
 There is no footer; the server version is on Settings › About.
 
-The top bar's state lives in `web/src/lib/shell/nav.svelte.ts`: the
-switcher's libraries, the selected library (remembered in local storage;
-`selectLibrary`, and `libraryFor` for a page that takes `?library=`) and the
-review count. The app layout refreshes it after every navigation. Where each
+The top bar's state lives in `web/src/lib/shell/nav.svelte.ts`: the review
+count, which the app layout refreshes after every navigation. The same file
+keeps the library this browser used last (`storedLibrary`, `rememberLibrary`,
+in local storage), the default for the ask box and chat composer pickers
+(`defaultLibrary`), and `offeredLibraries` (the enabled libraries, or all
+when none is on). The Library tab's list is `LibraryList` in
+`web/src/lib/components/library`. Where each
 place lives, the settings menu, and where a pre-redesign route now goes are
 plain data and functions in `web/src/lib/shell/routes.ts`; an old route's
 `+page.ts` only calls `legacyPath`. Settings pages share
@@ -143,7 +146,7 @@ Auto-categorize now button when no run has finished.
 
 Home (`/`) lives in `web/src/lib/components/home`: `Home` holds the page's
 state (the home summary from `GET /api/v1/home`, kept current by the job
-stream, plus the selected library's staged proposals and a row of its
+stream, plus the staged proposals of every library and a row of their
 posters), `AskBox` starts a new chat with the question already sent,
 `ProposalCard` is a staged proposal with Approve and Look closer, and
 `LibraryCard` is one library with its state, running jobs and quick actions

@@ -17,5 +17,9 @@
 		first.
 	</EmptyState>
 {:else}
-	<ChatWorkspace conversationId={data.conversationId} libraries={data.libraries} />
+	<ChatWorkspace
+		conversationId={data.conversationId}
+		libraries={data.libraries}
+		wanted={data.wanted}
+	/>
 {/if}

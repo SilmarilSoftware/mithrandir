@@ -2,7 +2,6 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import type { HomeLibrary } from '$lib/home/home';
-import { nav } from '$lib/shell/nav.svelte';
 import { FakeEventSource } from '$lib/testing/eventsource';
 import { stubApi, type Reply } from '$lib/testing/fetch';
 import Home from './Home.svelte';
@@ -101,7 +100,6 @@ async function show(admin = true) {
 }
 
 beforeEach(() => {
-	nav.libraryId = '';
 	localStorage.clear();
 	vi.stubGlobal('EventSource', FakeEventSource);
 });
@@ -291,8 +289,7 @@ describe('Home', () => {
 		expect(seen.some((r) => r.url.endsWith('/libraries/l3/conversations'))).toBe(false);
 	});
 
-	it('shows what waits across libraries and posters from each, whatever the top bar holds', async () => {
-		nav.libraryId = 'l2';
+	it('shows what waits across libraries and posters from each', async () => {
 		const tumbleweeds = {
 			...keaton,
 			id: 'p2',
@@ -337,10 +334,5 @@ describe('Home', () => {
 				'/libraries/l3/items/i8'
 			])
 		);
-
-		// The top bar's library is not Home's business.
-		nav.libraryId = 'l1';
-		await Promise.resolve();
-		expect(waiting.getByText('3 proposals waiting across 2 libraries')).toBeInTheDocument();
 	});
 });

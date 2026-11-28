@@ -101,26 +101,27 @@ white text, so coral text and buttons stay readable on a light page.
 | Place | Route | Who |
 | --- | --- | --- |
 | Home | `/` | Everyone |
-| Library | `/libraries/{id}` (the selected library), items under it as today | Everyone |
+| Library | `/libraries` (the list, or straight to the only library), `/libraries/{id}` and items under it as today | Everyone |
 | Chat | `/chat` and `/chat/{conversationId}` | Everyone |
 | Review | `/review` and `/review/{proposalId}` | Admins (owners); shared users see their own once playlists land in M6 |
 | Settings | `/settings/servers`, `/settings/libraries`, `/settings/models`, `/settings/people`, `/settings/debug`, `/settings/about` | Servers for everyone; the rest admins only |
 | First-time setup | `/welcome` | As today |
 
 - Top bar: logo, then Home, Library, Chat, Review (with a count of staged
-  proposals), then a library switcher, a Settings button and the account menu.
-  The selected library is remembered per browser and is what Home, Library and
-  a new chat use.
-- Phone: the top bar keeps the logo and the library switcher; Home, Library,
-  Chat and Review move to a bottom tab bar.
-- Old routes (`/libraries`, `/libraries/{id}/chat`, `/proposals…`,
+  proposals), then a Settings button and the account menu. There is no
+  library picker in the top bar (M7 removed the switcher): pages that need a
+  library offer their own, and the ask box and chat composer open on the
+  library this browser used last.
+- Phone: the top bar keeps the logo; Home, Library, Chat and Review move to a
+  bottom tab bar.
+- Old routes (`/libraries/{id}/chat`, `/proposals…`,
   `/servers`, `/admin/…`) redirect to their new place so bookmarks keep
   working.
 - The server version moves from the footer to Settings › About.
 
 ## Screens
 
-**Home.** Home is about every library, not the one in the top bar. A
+**Home.** Home is about every library. A
 greeting and the ask box ("Ask about [Movies ▾]: a mood, a theme, a
 person…", the library a dropdown inside the box, just the name when there is
 one library) with a few suggestion chips; sending opens a new chat in the
@@ -133,6 +134,10 @@ how many films are ready for chat, when auto-categorize last ran, and quick
 actions Auto-categorize, Sync now, Ask about it and Browse. A running job
 shows its progress on the card. A library that is not turned on shows as a
 dashed card with Turn on. "From your library": a row of posters from all enabled libraries.
+
+**Libraries.** The Library tab lists the libraries, one row each with its
+title, film count, server and last sync; with one library it opens that
+library instead.
 
 **Library.** Title, count and server; a search box; filter chips (All films,
 Collections, decades and genres present in the library, Not in a
@@ -149,8 +154,8 @@ proposals or collections it is in.
 library under its title, grouped by Today and Earlier, with New chat on top.
 The open chat has a header with its title and library ("Movies · 21 films").
 Messages are centred with the composer pinned to the bottom. The composer has
-a library picker; a chat belongs to one library and picking another starts a
-new chat. Tool calls collapse into one quiet line per turn ("Looked through
+a library picker, opening on the library used last; a chat belongs to one
+library and picking another starts a new chat. Tool calls collapse into one quiet line per turn ("Looked through
 Movies for comedies before 1930 · 7 films"); admins get a "Debug this turn"
 link on the assistant's message, never inside the user's bubble. A draft is
 a card with its posters, Edit and Send to review. On a phone the conversation

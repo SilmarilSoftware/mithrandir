@@ -1,59 +1,28 @@
 <script lang="ts">
-	import { afterNavigate, goto } from '$app/navigation';
+	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { signOut } from '$lib/auth';
 	import AccountMenu from '$lib/components/shell/AccountMenu.svelte';
 	import AppShell from '$lib/components/shell/AppShell.svelte';
-	import LibrarySwitcher from '$lib/components/shell/LibrarySwitcher.svelte';
 	import Toaster from '$lib/components/ui/Toaster.svelte';
-	import { nav, refreshNav, selectLibrary } from '$lib/shell/nav.svelte';
+	import { nav, refreshNav } from '$lib/shell/nav.svelte';
 
 	let { data, children } = $props();
 
-	// The switcher and the review count follow every navigation, so a sync or
-	// a decision shows up on the next page.
+	// The review count follows every navigation, so a decision shows up on
+	// the next page.
 	afterNavigate(() => void refreshNav());
 
 	const links = $derived([
 		{ href: resolve('/'), label: 'Home' },
-		{
-			href: nav.libraryId ? resolve(`/libraries/${nav.libraryId}`) : resolve('/'),
-			label: 'Library',
-			match: '/libraries'
-		},
+		{ href: resolve('/libraries'), label: 'Library' },
 		{ href: resolve('/chat'), label: 'Chat' },
 		{ href: resolve('/review'), label: 'Review', badge: nav.staged }
 	]);
-
-	// Picking a library on a library page opens that library, in an open
-	// chat starts a new chat in it, and on a proposal goes back to the Review
-	// queue; elsewhere the page follows the selection, and a ?library= link is
-	// dropped so it does not win again on reload.
-	function pick(id: string) {
-		selectLibrary(id);
-		const url = page.url;
-		if (url.pathname.startsWith('/libraries/')) {
-			void goto(resolve(`/libraries/${id}`));
-		} else if (url.pathname.startsWith('/chat/')) {
-			void goto(resolve('/chat'));
-		} else if (url.pathname.startsWith('/review/')) {
-			// The open proposal belongs to the old library: show the new queue.
-			void goto(resolve('/review'));
-		} else if (url.searchParams.has('library')) {
-			const q = new URLSearchParams(
-				[...url.searchParams].filter(([key]) => key !== 'library')
-			).toString();
-			// eslint-disable-next-line svelte/no-navigation-without-resolve -- the current path
-			void goto(q ? `${url.pathname}?${q}` : url.pathname, { replaceState: true });
-		}
-	}
 </script>
 
 <AppShell nav={links} current={page.url.pathname}>
-	{#snippet switcher()}
-		<LibrarySwitcher libraries={nav.libraries} value={nav.libraryId} onpick={pick} />
-	{/snippet}
 	{#snippet actions()}
 		<a
 			href={resolve('/settings')}

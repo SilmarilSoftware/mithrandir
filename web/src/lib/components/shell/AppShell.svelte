@@ -14,7 +14,6 @@
 	let {
 		nav,
 		current,
-		switcher,
 		actions,
 		children
 	}: {
@@ -22,8 +21,6 @@
 		nav: Link[];
 		/** The current path; the link it starts with is marked as the current page. */
 		current: string;
-		/** The library switcher, kept in the top bar on phones. */
-		switcher?: Snippet;
 		/** Settings and the account menu, at the end of the top bar. */
 		actions?: Snippet;
 		children: Snippet;
@@ -77,7 +74,6 @@
 				{/each}
 			</nav>
 			<div class="ml-auto flex min-w-0 items-center gap-2">
-				{@render switcher?.()}
 				{@render actions?.()}
 			</div>
 		</div>

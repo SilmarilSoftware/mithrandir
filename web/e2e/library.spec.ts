@@ -477,7 +477,7 @@ test('the owner asks chat for silent comedies and stages the draft into the revi
 	).toBeVisible();
 });
 
-test('the top bar follows the selected library, old links still work, and the version is in About', async ({
+test('the top bar has no library picker, old links still work, and the version is in About', async ({
 	page,
 	request
 }) => {
@@ -485,18 +485,22 @@ test('the top bar follows the selected library, old links still work, and the ve
 	await signInWithPlex(page, 'Demo Owner');
 	await expect(page).toHaveURL(/:\d+\/$/);
 
-	// The switcher holds the selected library, and Library and Chat open it.
-	await expect(page.getByRole('combobox', { name: 'Library' })).toHaveValue(/.+/);
-	await expect(page.getByRole('option', { name: 'Movies' })).toBeAttached();
+	// No page picks a library in the top bar. With one library, the Library
+	// tab opens it, and a new chat is about it.
+	const topBar = page.getByRole('banner');
+	await expect(topBar.getByRole('combobox')).toHaveCount(0);
 	await mainNav(page).getByRole('link', { name: 'Library' }).click();
+	await expect(page).toHaveURL(/\/libraries\/[^/]+$/);
 	await expect(page.getByRole('heading', { name: 'Movies', exact: true })).toBeVisible();
+	await expect(topBar.getByRole('combobox')).toHaveCount(0);
+	const movies = new URL(page.url()).pathname.split('/').pop();
 	await mainNav(page).getByRole('link', { name: 'Chat' }).click();
 	await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
 	await expect(page.getByText(/^Movies · \d+ films$/)).toBeVisible();
+	await expect(topBar.getByRole('combobox')).toHaveCount(0);
 
 	// Bookmarks from before the redesign land on the new places.
 	for (const [from, to, heading] of [
-		['/libraries', /:\d+\/$/, 'Your libraries'],
 		['/servers', /\/settings\/servers$/, 'Plex servers'],
 		['/admin/users', /\/settings\/people$/, 'People'],
 		['/admin/models', /\/settings\/models$/, 'AI models'],
@@ -506,7 +510,6 @@ test('the top bar follows the selected library, old links still work, and the ve
 		await expect(page).toHaveURL(to);
 		await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
 	}
-	const movies = await page.getByRole('combobox', { name: 'Library' }).inputValue();
 	await page.goto(`/libraries/${movies}/chat`);
 	await expect(page).toHaveURL(/\/chat\?library=/);
 	await expect(page.getByText(/^Movies · \d+ films$/)).toBeVisible();
@@ -521,12 +524,14 @@ test('the top bar follows the selected library, old links still work, and the ve
 	await expect(page.getByTestId('server-version')).toContainText(version);
 	await expect(page.getByRole('contentinfo')).toHaveCount(0);
 
-	// On a phone the places move to a tab bar; the logo and switcher stay on top.
+	// On a phone the places move to a tab bar; the logo stays on top.
 	await page.setViewportSize({ width: 390, height: 844 });
 	await expect(mainNav(page)).toBeHidden();
 	const tabs = page.getByRole('navigation', { name: 'Tabs' });
 	await expect(tabs.getByRole('link')).toHaveText(['Home', 'Library', 'Chat', /^Review/]);
-	await expect(page.getByRole('combobox', { name: 'Library' })).toBeVisible();
+	await expect(topBar.getByRole('combobox')).toHaveCount(0);
+	await tabs.getByRole('link', { name: 'Library' }).click();
+	await expect(page.getByRole('heading', { name: 'Movies', exact: true })).toBeVisible();
 	await tabs.getByRole('link', { name: 'Home' }).click();
 	await expect(page.getByRole('heading', { name: 'Your libraries' })).toBeVisible();
 });

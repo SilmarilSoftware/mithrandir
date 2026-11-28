@@ -31,7 +31,6 @@ export function legacyPath(pathname: string, search = ''): string | null {
 		return q ? `${to}?${q}` : to;
 	};
 
-	if (path === '/libraries') return '/';
 	const chat = path.match(/^\/libraries\/([^/]+)\/chat$/);
 	if (chat) {
 		query.set('library', decodeURIComponent(chat[1]));
