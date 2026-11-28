@@ -63,7 +63,6 @@ const keaton = {
 	createdAt: minutesAgo(5),
 	updatedAt: minutesAgo(5)
 };
-const film = (id: string, title: string) => ({ id, title, year: 1927, directors: ['Fritz Lang'] });
 const job = (id: string, status: string, done: number, total: number) => ({
 	id,
 	type: 'proposals.categorize',
@@ -78,25 +77,37 @@ function stub(extra: Record<string, Reply | Reply[] | ((r: Request) => Reply)> =
 		'GET /api/v1/home': { status: 200, body: { libraries: [movies, anime], stagedProposals: 1 } },
 		'GET /api/v1/proposals': {
 			status: 200,
-			body: { proposals: [{ ...keaton, libraryTitle: 'Movies' }], offset: 0, limit: 4 }
+			body: { proposals: [{ ...keaton, libraryTitle: 'Movies' }], offset: 0, limit: 6 }
 		},
 		'GET /api/v1/proposals/p1': { status: 200, body: keaton },
-		'GET /api/v1/libraries/l1/items': {
-			status: 200,
-			body: { items: [film('i3', 'Metropolis'), film('i4', 'Sunrise')], total: 21 }
-		},
 		'GET /api/v1/libraries': { status: 200, body: { libraries: [], syncs: [] } },
 		...extra
 	});
 }
 
-// Renders Home and waits for the loads it starts: the proposal cards and the
-// poster row.
+// Renders Home and waits for the load it starts: the proposal cards.
 async function show(admin = true) {
 	const view = render(Home, { libraries: [movies, anime], name: 'Mike', admin, now });
 	await screen.findByRole('article', { name: 'Buster Keaton Comedies' });
-	await screen.findByRole('list', { name: 'From your library' });
 	return view;
+}
+
+// n staged proposals; the stub answers with at most the limit asked for.
+function staged(n: number) {
+	const all = Array.from({ length: n }, (_, i) => ({
+		...keaton,
+		id: `s${i + 1}`,
+		title: `Group ${i + 1}`
+	}));
+	const routes: Record<string, Reply | ((r: Request) => Reply)> = {
+		'GET /api/v1/proposals': (r) => {
+			const limit = Number(new URL(r.url).searchParams.get('limit'));
+			const rows = all.slice(0, limit).map((p) => ({ ...p, libraryTitle: 'Movies' }));
+			return { status: 200, body: { proposals: rows, offset: 0, limit } };
+		}
+	};
+	for (const p of all) routes[`GET /api/v1/proposals/${p.id}`] = { status: 200, body: p };
+	return routes;
 }
 
 beforeEach(() => {
@@ -127,12 +138,26 @@ describe('Home', () => {
 		const off = within(screen.getByRole('article', { name: 'Anime' }));
 		expect(off.getByText('Not organised yet')).toBeInTheDocument();
 		expect(off.queryByRole('button', { name: 'Sync now' })).not.toBeInTheDocument();
+	});
 
-		const shelf = within(await screen.findByRole('list', { name: 'From your library' }));
-		expect(shelf.getByRole('link', { name: /Metropolis/ })).toHaveAttribute(
-			'href',
-			'/libraries/l1/items/i3'
-		);
+	it('shows no posters from the library and asks for no films', async () => {
+		const seen = stub();
+		await show();
+		expect(screen.queryByRole('heading', { name: 'From your library' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('list', { name: 'From your library' })).not.toBeInTheDocument();
+		expect(seen.some((r) => /\/libraries\/[^/]+\/items/.test(new URL(r.url).pathname))).toBe(false);
+	});
+
+	it.each([
+		[8, 6],
+		[3, 3]
+	])('with %i staged proposals shows %i cards', async (count, cards) => {
+		stub(staged(count));
+		render(Home, { libraries: [movies, anime], name: 'Mike', admin: true, now });
+		const waiting = within(screen.getByRole('region', { name: 'Waiting for you' }));
+		await waiting.findByRole('article', { name: 'Group 1' });
+		await waitFor(() => expect(waiting.getAllByRole('article')).toHaveLength(cards));
+		expect(waiting.queryByRole('article', { name: `Group ${cards + 1}` })).not.toBeInTheDocument();
 	});
 
 	it('shows staged proposals; Approve approves one and Look closer opens it', async () => {
@@ -144,7 +169,7 @@ describe('Home', () => {
 		const card = within(await screen.findByRole('article', { name: 'Buster Keaton Comedies' }));
 		expect(card.getByText('Movies · Collection · director · 2 films')).toBeInTheDocument();
 		const list = seen.find((r) => new URL(r.url).pathname === '/api/v1/proposals')!;
-		expect(new URL(list.url).searchParams.toString()).toBe('state=staged&limit=4');
+		expect(new URL(list.url).searchParams.toString()).toBe('state=staged&limit=6');
 		expect(card.getByText('Three Keaton features, none in a collection yet.')).toBeInTheDocument();
 		expect(card.getByRole('img', { name: 'Sherlock Jr. and The General' })).toBeInTheDocument();
 		expect(card.getByRole('link', { name: 'Look closer' })).toHaveAttribute('href', '/review/p1');
@@ -262,7 +287,6 @@ describe('Home', () => {
 		localStorage.setItem('mithrandir.library', 'l3');
 		const seen = stub({
 			'GET /api/v1/home': { status: 200, body: { libraries: [movies, anime, westerns] } },
-			'GET /api/v1/libraries/l3/items': { status: 200, body: { items: [], total: 0 } },
 			'POST /api/v1/libraries/l1/conversations': {
 				status: 201,
 				body: { id: 'c9', libraryId: 'l1', title: '', createdAt: '', updatedAt: '' }
@@ -289,7 +313,7 @@ describe('Home', () => {
 		expect(seen.some((r) => r.url.endsWith('/libraries/l3/conversations'))).toBe(false);
 	});
 
-	it('shows what waits across libraries and posters from each', async () => {
+	it('shows what waits across libraries', async () => {
 		const tumbleweeds = {
 			...keaton,
 			id: 'p2',
@@ -308,14 +332,10 @@ describe('Home', () => {
 						{ ...keaton, libraryTitle: 'Movies' }
 					],
 					offset: 0,
-					limit: 4
+					limit: 6
 				}
 			},
-			'GET /api/v1/proposals/p2': { status: 200, body: tumbleweeds },
-			'GET /api/v1/libraries/l3/items': {
-				status: 200,
-				body: { items: [film('i7', 'Stagecoach'), film('i8', 'Red River')], total: 9 }
-			}
+			'GET /api/v1/proposals/p2': { status: 200, body: tumbleweeds }
 		});
 		render(Home, { libraries: [movies, anime, westerns], name: 'Mike', admin: true, now });
 		const waiting = within(screen.getByRole('region', { name: 'Waiting for you' }));
@@ -324,15 +344,5 @@ describe('Home', () => {
 		expect(trails.getByText('Westerns · Playlist · mood · 2 films')).toBeInTheDocument();
 		const keatons = within(waiting.getByRole('article', { name: 'Buster Keaton Comedies' }));
 		expect(keatons.getByText('Movies · Collection · director · 2 films')).toBeInTheDocument();
-
-		const shelf = within(await screen.findByRole('list', { name: 'From your library' }));
-		await waitFor(() =>
-			expect(shelf.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
-				'/libraries/l1/items/i3',
-				'/libraries/l3/items/i7',
-				'/libraries/l1/items/i4',
-				'/libraries/l3/items/i8'
-			])
-		);
 	});
 });

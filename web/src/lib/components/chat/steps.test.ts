@@ -48,6 +48,12 @@ describe('turnLine', () => {
 			'Looked through Movies for films labelled Halloween from 1978'
 		],
 		[{ genre: 'Western' }, 'Looked through Movies for western films'],
+		[{ maxMinutes: 90 }, 'Looked through Movies for films of 90 minutes or less'],
+		[{ minMinutes: 150 }, 'Looked through Movies for films of 150 minutes or more'],
+		[
+			{ genre: 'Thriller', minMinutes: 80, maxMinutes: 100 },
+			'Looked through Movies for thriller films of 80 to 100 minutes'
+		],
 		[{}, 'Looked through Movies']
 	])('words filter %j', (input, want) => {
 		expect(turnLine([step('filter_library', input)], 'Movies')).toBe(want);

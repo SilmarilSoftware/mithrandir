@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
 )
@@ -202,6 +203,9 @@ func (t *Tenant) Item(ctx context.Context, libraryID, id string) (ItemDetail, er
 type ItemFilter struct {
 	Actor, Director, Genre, Collection, Label, Studio string
 	Year, YearFrom, YearTo                            int
+	// MinMinutes and MaxMinutes bound the runtime, rounded to the minute,
+	// inclusive. Zero is unset; an item with no runtime matches no set bound.
+	MinMinutes, MaxMinutes int
 }
 
 // FilterItems returns a page of a library's live items that match every set
@@ -210,6 +214,7 @@ type ItemFilter struct {
 func (t *Tenant) FilterItems(ctx context.Context, libraryID string, f ItemFilter, offset, limit int) (ItemPage, error) {
 	ids, err := t.s.q.FilterLiveLibraryItemIDs(ctx, db.FilterLiveLibraryItemIDsParams{
 		LibraryID: libraryID, UserID: t.userID, Year: int64(f.Year), YearFrom: int64(f.YearFrom), YearTo: int64(f.YearTo),
+		MinMinutes: int64(f.MinMinutes), MaxMinutes: int64(f.MaxMinutes),
 		Actor: f.Actor, Director: f.Director, Genre: f.Genre, Studio: f.Studio, Label: f.Label, Collection: f.Collection,
 	})
 	if err != nil {
@@ -250,7 +255,7 @@ func (t *Tenant) liveItem(ctx context.Context, libraryID, id string) (LibraryIte
 func itemFromRow(r db.LibraryItem) LibraryItem {
 	it := LibraryItem{ID: r.ID, LibraryID: r.LibraryID, CatalogItem: CatalogItem{
 		RatingKey: r.RatingKey, MediaType: r.MediaType, PlexGUID: r.PlexGuid, Title: r.Title, Year: int(r.Year),
-		Summary: r.Summary, Thumb: r.Thumb,
+		Summary: r.Summary, Thumb: r.Thumb, Duration: time.Duration(r.DurationMs) * time.Millisecond,
 	}}
 	if r.DeletedAt.Valid {
 		it.DeletedAt = fromMillis(r.DeletedAt.Int64)

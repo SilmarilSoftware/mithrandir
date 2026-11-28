@@ -224,6 +224,7 @@ type LibraryItem struct {
 	Summary     string
 	Thumb       string
 	SearchTitle sql.NullString
+	DurationMs  int64
 }
 
 type LibraryItemEmbedding struct {

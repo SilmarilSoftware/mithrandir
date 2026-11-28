@@ -87,6 +87,9 @@ type Movie struct {
 	// Thumb is the poster path, such as /library/metadata/100/thumb/1. The
 	// photo transcoder serves a generated image for it.
 	Thumb string `json:"thumb,omitempty"`
+	// Minutes is the runtime, served as Plex's duration in milliseconds.
+	// Zero leaves the duration out.
+	Minutes int `json:"minutes,omitempty"`
 }
 
 // LoadFile reads a fixture from a JSON file.

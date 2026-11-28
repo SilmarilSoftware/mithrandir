@@ -37,6 +37,9 @@ type Item struct {
 	Studio    string
 	Labels    []string
 	Summary   string
+	// Minutes is the runtime, shown after the year when set. Chat sets it;
+	// categorization leaves it out.
+	Minutes int
 }
 
 // Collection is a collection Plex already has. Items are item IDs. The caller
