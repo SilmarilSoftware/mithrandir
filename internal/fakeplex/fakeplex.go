@@ -118,12 +118,11 @@ func New(fx Fixture, opts Options) *Fake {
 		"GET /library/collections/{id}/children":  f.collectionItems,
 		"GET /photo/:/transcode":                  f.transcodePhoto,
 
-		"POST /library/collections":                  f.createCollection,
-		"PUT /library/collections/{id}/items":        f.addToCollection,
-		"PUT /library/collections/{id}/items/{item}": f.removeFromCollection,
-		"DELETE /library/metadata/{id}":              f.deleteMetadata,
-
-		"DELETE /library/sections/{key}/collection/{id}": f.deleteCollection,
+		"POST /library/collections":                     f.createCollection,
+		"PUT /library/collections/{id}/items":           f.addToCollection,
+		"DELETE /library/collections/{id}/items/{item}": f.removeFromCollection,
+		"DELETE /library/collections/{id}":              f.deleteCollection,
+		"DELETE /library/metadata/{id}":                 f.deleteMetadata,
 
 		"GET /playlists":                      f.playlists,
 		"POST /playlists":                     f.createPlaylist,

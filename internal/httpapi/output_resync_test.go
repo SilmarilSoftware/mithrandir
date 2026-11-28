@@ -106,7 +106,7 @@ func TestResyncPutsACollectionBackInLine(t *testing.T) {
 		t.Fatalf("re-sync job = %+v", run)
 	}
 	wantWrites := []string{
-		"PUT /library/collections/" + o.RatingKey + "/items/" + keys[2],
+		"DELETE /library/collections/" + o.RatingKey + "/items/" + keys[2],
 		"PUT /library/collections/" + o.RatingKey + "/items",
 	}
 	if got := e.writesSince(before); !slices.Equal(got, wantWrites) {

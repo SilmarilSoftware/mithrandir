@@ -187,7 +187,7 @@ func TestSeedDeletesOnlyStaleTestOutputs(t *testing.T) {
 		t.Fatalf("run: %v\n%s", err, logs)
 	}
 	got := strings.Join(routes(f), ", ")
-	if got != "DELETE /library/sections/1/collection/9001, DELETE /playlists/9101" {
+	if got != "DELETE /library/collections/9001, DELETE /playlists/9101" {
 		t.Errorf("writes = %s, want only the two stale test outputs deleted", got)
 	}
 }

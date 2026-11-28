@@ -71,9 +71,9 @@ func TestPMSCollectionWrites(t *testing.T) {
 	want := []call{
 		{"POST /library/collections", "/library/collections", "sectionId=1&smart=0&title=Ada+%26+Friends&type=1&uri=" + url.QueryEscape(uri+"2001,2002")},
 		{"PUT /library/collections/{id}/items", "/library/collections/" + k + "/items", "uri=" + url.QueryEscape(uri+"2002,2003")},
-		{"PUT /library/collections/{id}/items/{item}", "/library/collections/" + k + "/items/2001", ""},
-		{"PUT /library/collections/{id}/items/{item}", "/library/collections/" + k + "/items/2001", ""},
-		{"DELETE /library/sections/{key}/collection/{id}", "/library/sections/1/collection/" + k, ""},
+		{"DELETE /library/collections/{id}/items/{item}", "/library/collections/" + k + "/items/2001", ""},
+		{"DELETE /library/collections/{id}/items/{item}", "/library/collections/" + k + "/items/2001", ""},
+		{"DELETE /library/collections/{id}", "/library/collections/" + k, ""},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("writes =\n%v\nwant\n%v", got, want)

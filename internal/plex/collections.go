@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 )
 
@@ -124,11 +123,12 @@ func (c *PMSClient) AddToCollection(ctx context.Context, collectionKey string, r
 	return c.ownerWrite(ctx, op, http.MethodPut, path, url.Values{"uri": {uri}}, nil)
 }
 
-// RemoveFromCollection removes one item from a collection. Plex documents
-// this as a PUT, not a DELETE, and answers 400 when the item is not in the
-// collection, which this reports as ErrNotFound. Operation
-// libraryCollectionCollectionPutItemsItem:
-// PUT /library/collections/{collectionId}/items/{itemId}.
+// RemoveFromCollection removes one item from a collection, with
+// DELETE /library/collections/{collectionId}/items/{itemId} as
+// python-plexapi does. The reference (operation updateCollectionItem)
+// documents a PUT on this path, but real Plex answers that PUT with not found
+// (issue 301). Plex answers 400 when the item is not in the collection, which
+// this reports as ErrNotFound.
 func (c *PMSClient) RemoveFromCollection(ctx context.Context, collectionKey, ratingKey string) error {
 	const op = "remove from collection"
 	path, err := keyPath(op, "/library/collections/", collectionKey, "/items/")
@@ -138,7 +138,7 @@ func (c *PMSClient) RemoveFromCollection(ctx context.Context, collectionKey, rat
 	if path, err = keyPath(op, path, ratingKey, ""); err != nil {
 		return err
 	}
-	err = c.ownerWrite(ctx, op, http.MethodPut, path, nil, nil)
+	err = c.ownerWrite(ctx, op, http.MethodDelete, path, nil, nil)
 	var se *StatusError
 	if errors.As(err, &se) && se.Code == http.StatusBadRequest {
 		return fmt.Errorf("plex %s: %w", op, ErrNotFound)
@@ -151,12 +151,13 @@ func (c *PMSClient) RemoveFromCollection(ctx context.Context, collectionKey, rat
 var ErrNotCollection = errors.New("plex: not a collection")
 
 // DeleteCollection deletes a collection. The movies in it are untouched.
-// Operation deleteCollection:
-// DELETE /library/sections/{sectionId}/collection/{collectionId}, which the
-// reference documents for collections only. The item is read first anyway,
-// for its section and because the general delete
-// (DELETE /library/metadata/{ids}) removes a movie and its files just as
-// readily: anything but a collection is refused with ErrNotCollection.
+// It sends DELETE /library/collections/{collectionId}, as python-plexapi
+// does. The reference's collection-only
+// DELETE /library/sections/{sectionId}/collection/{collectionId} (operation
+// deleteCollection) left the collection in place on real Plex without an
+// error (issue 301). The item is read first anyway, because the general
+// delete (DELETE /library/metadata/{ids}) removes a movie and its files just
+// as readily: anything but a collection is refused with ErrNotCollection.
 func (c *PMSClient) DeleteCollection(ctx context.Context, collectionKey string) error {
 	const op = "delete collection"
 	path, err := keyPath(op, "/library/metadata/", collectionKey, "")
@@ -168,9 +169,8 @@ func (c *PMSClient) DeleteCollection(ctx context.Context, collectionKey string) 
 		return err
 	}
 	md := out.MediaContainer.Metadata
-	if len(md) != 1 || md[0].Type != "collection" || md[0].RatingKey != collectionKey || md[0].LibrarySectionID <= 0 {
+	if len(md) != 1 || md[0].Type != "collection" || md[0].RatingKey != collectionKey {
 		return fmt.Errorf("plex %s: %s: %w", op, collectionKey, ErrNotCollection)
 	}
-	path = "/library/sections/" + strconv.Itoa(md[0].LibrarySectionID) + "/collection/" + collectionKey
-	return c.ownerWrite(ctx, op, http.MethodDelete, path, nil, nil)
+	return c.ownerWrite(ctx, op, http.MethodDelete, "/library/collections/"+collectionKey, nil, nil)
 }

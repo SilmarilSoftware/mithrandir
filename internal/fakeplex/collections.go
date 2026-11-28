@@ -150,6 +150,8 @@ func (f *Fake) addToCollection(w http.ResponseWriter, r *http.Request) {
 	writeCollection(w, collectionJSON(c))
 }
 
+// removeFromCollection removes one item. Real Plex answers a PUT on this
+// path with not found, so the fake takes only DELETE.
 func (f *Fake) removeFromCollection(w http.ResponseWriter, r *http.Request) {
 	if !f.owner(w, r) {
 		return
@@ -194,7 +196,9 @@ func (f *Fake) deleteMetadata(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
-// deleteCollection is the collection-only delete route.
+// deleteCollection is the collection-only delete route. Real Plex also
+// answers DELETE /library/sections/{key}/collection/{id} without deleting
+// the collection, so the fake has no such route.
 func (f *Fake) deleteCollection(w http.ResponseWriter, r *http.Request) {
 	if !f.owner(w, r) {
 		return
@@ -202,7 +206,7 @@ func (f *Fake) deleteCollection(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if c, ok := f.cols[id]; !ok || c.section != r.PathValue("key") {
+	if _, ok := f.cols[id]; !ok {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
