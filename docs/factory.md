@@ -132,6 +132,12 @@ GitHub auto-merge (squash) when both of these hold:
   arm64 build runs only on main, so an arm64-only break shows up after merge,
   on main's `ci` run, not on the pull request.
 - Runs on main are never cancelled by a newer merge.
+- The `security` job runs `govulncheck` for Go and `make web-audit`
+  (`pnpm audit --prod --audit-level high`) for `web/`. To accept an advisory
+  that cannot apply to what ships, add its GHSA to `auditConfig.ignoreGhsas`
+  in `web/pnpm-workspace.yaml` with a comment giving the reason and what
+  removes it. Dependabot opens weekly update pull requests for Go modules,
+  Actions, the Docker base image and `web/`.
 - A pull request runs only the jobs its files need. The `changes` job feeds
   the diff to `scripts/ci-changes.sh`, and each job runs or is skipped on
   its answer:
@@ -139,7 +145,7 @@ GitHub auto-merge (squash) when both of these hold:
   | Changed | Jobs that run |
   | --- | --- |
   | Go code, `internal/`, `cmd/`, `testdata/`, `api/` | `lint` (Go half), `generated`, `go-test`, `security`, `provider-contract`, `image`, `e2e` |
-  | `web/` | `lint` (web half), `generated`, `image`, `e2e` |
+  | `web/` | `lint` (web half), `generated`, `security` (web half), `image`, `e2e` |
   | `internal/store/migrations/` | the Go jobs and `migrations` |
   | `ci.yml`, `.github/actions/`, `Makefile`, `go.mod`, `go.sum`, `Dockerfile`, `.dockerignore`, or any file the script does not know | everything |
   | `docs/`, Markdown, `.claude/`, other workflows, `.goreleaser.yaml`, `.railway/`, `deploy/` | nothing but `ai-review` |

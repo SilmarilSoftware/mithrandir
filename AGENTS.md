@@ -23,6 +23,7 @@ Run everything through `make`. CI runs the same targets.
 | `make lint` | `go vet` and golangci-lint |
 | `make test` | Go tests with the race detector |
 | `make gen` | Regenerate generated code (sqlc, `api/openapi.json`, later the TypeScript client) and tidy modules |
+| `make web-audit` | `pnpm audit` of the web app's shipped dependencies; accepted advisories live in `web/pnpm-workspace.yaml` |
 | `make migrate-check` | Run every migration from empty, down to zero, then up again |
 | `make build` | Build `bin/mithrandir` |
 | `make image` | Build the Docker image |

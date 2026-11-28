@@ -133,13 +133,21 @@ jobs:
 
   security:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.go != 'false' }}
+    if: ${{ !cancelled() && (needs.changes.outputs.go != 'false' || needs.changes.outputs.web != 'false') }}
     runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup-go
+      - if: needs.changes.outputs.go != 'false'
+        uses: ./.github/actions/setup-go
       # govulncheck is pinned in go.mod and runs through go tool.
-      - run: go tool govulncheck ./...
+      - if: needs.changes.outputs.go != 'false'
+        run: go tool govulncheck ./...
+      # pnpm audit of web/'s shipped dependencies. Accepted advisories, each
+      # with its reason, are in web/pnpm-workspace.yaml.
+      - if: needs.changes.outputs.web != 'false'
+        uses: ./.github/actions/setup-web
+      - if: needs.changes.outputs.web != 'false'
+        run: make web-audit
 
   # The jobs below are placeholders so the required check names exist from day
   # one. Each is filled in by the milestone 1 issue that adds what it tests.
