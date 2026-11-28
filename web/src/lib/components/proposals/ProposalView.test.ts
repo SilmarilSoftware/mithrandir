@@ -94,15 +94,19 @@ describe('ProposalView', () => {
 		render(ProposalView, { proposal: detail() });
 		await fireEvent.click(screen.getByRole('button', { name: 'Add a film' }));
 		const dialog = within(await screen.findByRole('dialog', { name: 'Add a film' }));
-		await fireEvent.input(dialog.getByRole('searchbox', { name: 'Search the library' }), {
+		await fireEvent.input(dialog.getByRole('combobox', { name: 'Search the library' }), {
 			target: { value: 'alien' }
 		});
-		await fireEvent.click(dialog.getByRole('button', { name: 'Search' }));
-		const results = within(await dialog.findByRole('list', { name: 'Search results' }));
+		const results = within(dialog.getByRole('listbox', { name: 'Search results' }));
+		const alien3 = await results.findByRole('option', { name: /Alien 3/ });
 		expect(new URL(seen[0].url).searchParams.get('q')).toBe('alien');
-		expect(results.queryByText('Aliens')).not.toBeInTheDocument();
+		// Aliens is already in the proposal, so it shows as added.
+		expect(results.getByRole('option', { name: /Aliens/ })).toHaveAttribute(
+			'aria-disabled',
+			'true'
+		);
 
-		await fireEvent.click(results.getByRole('button', { name: 'Add Alien 3' }));
+		await fireEvent.click(alien3);
 		expect(await bodyOf(seen[1])).toEqual({ itemIds: ['i1', 'i2', 'i3'] });
 		expect(
 			await screen.findByRole('listitem', { name: 'Alien 3' }, { timeout: 1000 })

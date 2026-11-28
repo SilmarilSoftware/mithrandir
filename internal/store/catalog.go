@@ -188,7 +188,7 @@ func (t *Tenant) SaveLibraryItems(ctx context.Context, libraryID, syncID string,
 		for _, it := range items {
 			id, err := q.UpsertLibraryItem(ctx, db.UpsertLibraryItemParams{
 				ID: t.s.newID(), RatingKey: it.RatingKey, MediaType: it.MediaType, PlexGuid: it.PlexGUID,
-				Title: it.Title, Year: int64(it.Year), Summary: it.Summary, Thumb: it.Thumb, SyncID: syncID, Now: t.s.nowMillis(),
+				Title: it.Title, SearchTitle: searchKey(it.Title), Year: int64(it.Year), Summary: it.Summary, Thumb: it.Thumb, SyncID: syncID, Now: t.s.nowMillis(),
 				LibraryID: libraryID, UserID: t.userID,
 			})
 			if err != nil {

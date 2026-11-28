@@ -57,7 +57,7 @@ type browseItem struct {
 
 type itemsInput struct {
 	ID         string `path:"id" maxLength:"64"`
-	Query      string `query:"q" maxLength:"200" doc:"Only items whose title contains this, ignoring case"`
+	Query      string `query:"q" maxLength:"200" doc:"Only items whose title contains this, ignoring case, accents and punctuation; titles that start with it come first"`
 	Decade     int    `query:"decade" minimum:"0" maximum:"9990" multipleOf:"10" doc:"Only items from this decade, such as 1920"`
 	Genre      string `query:"genre" maxLength:"200" doc:"Only items of this genre, ignoring case"`
 	Collection string `query:"collection" enum:"in,none" doc:"Only items in a Plex collection (in) or in none (none)"`

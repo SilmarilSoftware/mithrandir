@@ -37,11 +37,10 @@ async function editTo(add: string) {
 	expect(screen.getByRole('button', { name: 'Save to Plex' })).toBeDisabled();
 	await fireEvent.click(screen.getByRole('button', { name: 'Remove The General' }));
 	await fireEvent.click(screen.getByRole('button', { name: 'Add a film' }));
-	await fireEvent.input(screen.getByRole('searchbox', { name: 'Search the library' }), {
+	await fireEvent.input(screen.getByRole('combobox', { name: 'Search the library' }), {
 		target: { value: 'seven' }
 	});
-	await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
-	await fireEvent.click(await screen.findByRole('button', { name: `Add ${add}` }));
+	await fireEvent.click(await screen.findByRole('option', { name: new RegExp(add) }));
 }
 
 describe('OutputFilms', () => {

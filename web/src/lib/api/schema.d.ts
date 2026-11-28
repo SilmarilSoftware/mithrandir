@@ -5080,7 +5080,7 @@ export interface operations {
 	listLibraryItems: {
 		parameters: {
 			query?: {
-				/** @description Only items whose title contains this, ignoring case */
+				/** @description Only items whose title contains this, ignoring case, accents and punctuation; titles that start with it come first */
 				q?: string;
 				/** @description Only items from this decade, such as 1920 */
 				decade?: number;

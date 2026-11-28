@@ -7106,12 +7106,12 @@
             }
           },
           {
-            "description": "Only items whose title contains this, ignoring case",
+            "description": "Only items whose title contains this, ignoring case, accents and punctuation; titles that start with it come first",
             "explode": false,
             "in": "query",
             "name": "q",
             "schema": {
-              "description": "Only items whose title contains this, ignoring case",
+              "description": "Only items whose title contains this, ignoring case, accents and punctuation; titles that start with it come first",
               "maxLength": 200,
               "type": "string"
             }
