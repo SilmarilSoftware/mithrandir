@@ -8,6 +8,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"strings"
 )
 
 const createProposal = `-- name: CreateProposal :execrows
@@ -581,6 +582,64 @@ func (q *Queries) ListProposalItemSummaries(ctx context.Context, arg ListProposa
 	return items, nil
 }
 
+const listProposalPosters = `-- name: ListProposalPosters :many
+SELECT pi.proposal_id, i.id, i.title
+FROM proposal_items pi
+JOIN tenant_users t ON t.id = pi.user_id
+JOIN library_items i ON i.id = pi.item_id AND i.user_id = pi.user_id
+WHERE pi.user_id = ?1 AND pi.position < ?2 AND pi.proposal_id IN (/*SLICE:ids*/?)
+ORDER BY pi.proposal_id, pi.position
+`
+
+type ListProposalPostersParams struct {
+	UserID string
+	Per    int64
+	Ids    []string
+}
+
+type ListProposalPostersRow struct {
+	ProposalID string
+	ID         string
+	Title      string
+}
+
+// The first @per items of each of @ids, for poster stacks. The slice comes
+// last so that sqlc numbers the parameters before it.
+func (q *Queries) ListProposalPosters(ctx context.Context, arg ListProposalPostersParams) ([]ListProposalPostersRow, error) {
+	query := listProposalPosters
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.UserID)
+	queryParams = append(queryParams, arg.Per)
+	if len(arg.Ids) > 0 {
+		for _, v := range arg.Ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(arg.Ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProposalPostersRow
+	for rows.Next() {
+		var i ListProposalPostersRow
+		if err := rows.Scan(&i.ProposalID, &i.ID, &i.Title); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProposalRuns = `-- name: ListProposalRuns :many
 SELECT r.id, r.user_id, r.library_id, r.source, r.created_at, r.updated_at
 FROM proposal_runs r
@@ -657,6 +716,101 @@ func (q *Queries) ListProposals(ctx context.Context, arg ListProposalsParams) ([
 			&i.State,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTenantProposals = `-- name: ListTenantProposals :many
+SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, r.source, r.library_id, l.title AS library_title,
+    (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count
+FROM proposals p
+JOIN tenant_users t ON t.id = p.user_id
+JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
+JOIN libraries l ON l.id = r.library_id AND l.user_id = r.user_id
+JOIN plex_connections c ON c.id = l.connection_id AND c.user_id = l.user_id
+WHERE p.user_id = ?1 AND l.gone_at IS NULL
+    AND (p.target = 'playlist' OR c.role = 'owner')
+    AND (CAST(?2 AS TEXT) = '' OR r.library_id = ?2)
+    AND (CAST(?3 AS TEXT) = '' OR p.state = ?3)
+    AND (CAST(?4 AS TEXT) = '' OR p.target = ?4)
+    AND (CAST(?5 AS TEXT) = '' OR p.run_id = ?5)
+ORDER BY p.created_at DESC, p.id
+LIMIT ?7 OFFSET ?6
+`
+
+type ListTenantProposalsParams struct {
+	UserID    string
+	LibraryID string
+	State     string
+	Target    string
+	RunID     string
+	Off       int64
+	Lim       int64
+}
+
+type ListTenantProposalsRow struct {
+	ID           string
+	UserID       string
+	RunID        string
+	Type         string
+	Title        string
+	Explanation  string
+	Target       string
+	State        string
+	CreatedAt    int64
+	UpdatedAt    int64
+	Source       string
+	LibraryID    string
+	LibraryTitle string
+	ItemCount    int64
+}
+
+// Proposals of every live library, newest first, with their library's title
+// and item counts. A collection proposal is listed only on a server Plex
+// last reported the user owns, as CountStagedProposalsByLibrary counts them.
+// An empty @library_id, @state, @target or @run_id matches every value.
+func (q *Queries) ListTenantProposals(ctx context.Context, arg ListTenantProposalsParams) ([]ListTenantProposalsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTenantProposals,
+		arg.UserID,
+		arg.LibraryID,
+		arg.State,
+		arg.Target,
+		arg.RunID,
+		arg.Off,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTenantProposalsRow
+	for rows.Next() {
+		var i ListTenantProposalsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.RunID,
+			&i.Type,
+			&i.Title,
+			&i.Explanation,
+			&i.Target,
+			&i.State,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Source,
+			&i.LibraryID,
+			&i.LibraryTitle,
+			&i.ItemCount,
 		); err != nil {
 			return nil, err
 		}

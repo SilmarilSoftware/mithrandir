@@ -1864,6 +1864,106 @@
         ],
         "type": "object"
       },
+      "LibraryProposalItem": {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "editable": {
+            "description": "Whether the title and items can change: only while staged or approved",
+            "type": "boolean"
+          },
+          "explanation": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "itemCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "libraryTitle": {
+            "type": "string"
+          },
+          "posters": {
+            "description": "Its first four films, in order, for a poster stack",
+            "items": {
+              "$ref": "#/components/schemas/PosterItem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "runId": {
+            "type": "string"
+          },
+          "source": {
+            "description": "Auto-categorization or a chat draft",
+            "enum": [
+              "auto",
+              "chat"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "staged",
+              "approved",
+              "rejected",
+              "applying",
+              "apply_pending",
+              "applied",
+              "apply_uncertain"
+            ],
+            "type": "string"
+          },
+          "target": {
+            "enum": [
+              "collection",
+              "playlist"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "examples": [
+              "series"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "libraryTitle",
+          "source",
+          "posters",
+          "id",
+          "runId",
+          "libraryId",
+          "type",
+          "title",
+          "explanation",
+          "target",
+          "state",
+          "editable",
+          "itemCount",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
       "ListAdoptableOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -1925,6 +2025,44 @@
         },
         "required": [
           "conversations",
+          "offset",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "ListAllProposalsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/ListAllProposalsOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "limit": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "offset": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "proposals": {
+            "description": "Newest first, from every library",
+            "items": {
+              "$ref": "#/components/schemas/LibraryProposalItem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "proposals",
           "offset",
           "limit"
         ],
@@ -8062,6 +8200,158 @@
           }
         },
         "summary": "One proposal run with its proposals",
+        "tags": [
+          "proposals"
+        ]
+      }
+    },
+    "/api/v1/proposals": {
+      "get": {
+        "description": "Collection proposals are listed only on a server Plex last reported the user owns, as getHome counts them; naming a library checks again with Plex, as listProposals does.",
+        "operationId": "listAllProposals",
+        "parameters": [
+          {
+            "description": "Only proposals of this library",
+            "explode": false,
+            "in": "query",
+            "name": "library",
+            "schema": {
+              "description": "Only proposals of this library",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only proposals in this state",
+            "explode": false,
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "description": "Only proposals in this state",
+              "enum": [
+                "staged",
+                "approved",
+                "rejected",
+                "applying",
+                "apply_pending",
+                "applied",
+                "apply_uncertain"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only proposals with this target",
+            "explode": false,
+            "in": "query",
+            "name": "target",
+            "schema": {
+              "description": "Only proposals with this target",
+              "enum": [
+                "collection",
+                "playlist"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only proposals of this run",
+            "explode": false,
+            "in": "query",
+            "name": "runId",
+            "schema": {
+              "description": "Only proposals of this run",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListAllProposalsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "A page of the proposals of every library, optionally narrowed to one library, state, target or run",
         "tags": [
           "proposals"
         ]

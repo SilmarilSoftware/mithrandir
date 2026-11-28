@@ -800,6 +800,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/proposals': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * A page of the proposals of every library, optionally narrowed to one library, state, target or run
+		 * @description Collection proposals are listed only on a server Plex last reported the user owns, as getHome counts them; naming a library checks again with Plex, as listProposals does.
+		 */
+		get: operations['listAllProposals'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/proposals/{id}': {
 		parameters: {
 			query?: never;
@@ -1716,6 +1736,42 @@ export interface components {
 			/** @description The genres of the library's items, the most common first */
 			genres: string[] | null;
 		};
+		LibraryProposalItem: {
+			/** Format: date-time */
+			createdAt: string;
+			/** @description Whether the title and items can change: only while staged or approved */
+			editable: boolean;
+			explanation: string;
+			id: string;
+			/** Format: int64 */
+			itemCount: number;
+			libraryId: string;
+			libraryTitle: string;
+			/** @description Its first four films, in order, for a poster stack */
+			posters: components['schemas']['PosterItem'][] | null;
+			runId: string;
+			/**
+			 * @description Auto-categorization or a chat draft
+			 * @enum {string}
+			 */
+			source: 'auto' | 'chat';
+			/** @enum {string} */
+			state:
+				| 'staged'
+				| 'approved'
+				| 'rejected'
+				| 'applying'
+				| 'apply_pending'
+				| 'applied'
+				| 'apply_uncertain';
+			/** @enum {string} */
+			target: 'collection' | 'playlist';
+			title: string;
+			/** @example series */
+			type: string;
+			/** Format: date-time */
+			updatedAt: string;
+		};
 		ListAdoptableOutputBody: {
 			/**
 			 * Format: uri
@@ -1739,6 +1795,20 @@ export interface components {
 			limit: number;
 			/** Format: int64 */
 			offset: number;
+		};
+		ListAllProposalsOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ListAllProposalsOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** Format: int64 */
+			limit: number;
+			/** Format: int64 */
+			offset: number;
+			/** @description Newest first, from every library */
+			proposals: components['schemas']['LibraryProposalItem'][] | null;
 		};
 		ListConversationsOutputBody: {
 			/**
@@ -5767,6 +5837,89 @@ export interface operations {
 				};
 				content: {
 					'application/json': components['schemas']['ProposalRunOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	listAllProposals: {
+		parameters: {
+			query?: {
+				/** @description Only proposals of this library */
+				library?: string;
+				/** @description Only proposals in this state */
+				state?:
+					| 'staged'
+					| 'approved'
+					| 'rejected'
+					| 'applying'
+					| 'apply_pending'
+					| 'applied'
+					| 'apply_uncertain';
+				/** @description Only proposals with this target */
+				target?: 'collection' | 'playlist';
+				/** @description Only proposals of this run */
+				runId?: string;
+				offset?: number;
+				limit?: number;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ListAllProposalsOutputBody'];
 				};
 			};
 			/** @description Unauthorized */

@@ -267,6 +267,57 @@ func (t *Tenant) LibraryProposals(ctx context.Context, libraryID string, f Propo
 	return out, nil
 }
 
+// LibraryProposal is a proposal in a list across libraries: a summary with
+// its library.
+type LibraryProposal struct {
+	ProposalSummary
+	LibraryID, LibraryTitle string
+}
+
+// AllProposals lists the proposals of every live library, newest first, or
+// of libraryID alone when it is not empty. A collection proposal is listed
+// only on a server Plex last reported the user owns, as Home counts them.
+// A foreign library has none.
+func (t *Tenant) AllProposals(ctx context.Context, libraryID string, f ProposalFilter) ([]LibraryProposal, error) {
+	rows, err := t.s.q.ListTenantProposals(ctx, db.ListTenantProposalsParams{
+		UserID: t.userID, LibraryID: libraryID, State: f.State, Target: f.Target, RunID: f.RunID,
+		Off: int64(f.Offset), Lim: int64(f.Limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list proposals: %w", err)
+	}
+	posters := map[string][]ProposalPoster{}
+	if len(rows) > 0 {
+		ids := make([]string, 0, len(rows))
+		for _, r := range rows {
+			ids = append(ids, r.ID)
+		}
+		prow, err := t.s.q.ListProposalPosters(ctx, db.ListProposalPostersParams{
+			Ids: ids, UserID: t.userID, Per: postersPerProposal,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("list proposal posters: %w", err)
+		}
+		for _, r := range prow {
+			posters[r.ProposalID] = append(posters[r.ProposalID], ProposalPoster{ID: r.ID, Title: r.Title})
+		}
+	}
+	out := make([]LibraryProposal, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, LibraryProposal{
+			LibraryID: r.LibraryID, LibraryTitle: r.LibraryTitle,
+			ProposalSummary: ProposalSummary{
+				Source: r.Source, ItemCount: r.ItemCount, Posters: posters[r.ID],
+				Proposal: proposalFromRow(db.Proposal{
+					ID: r.ID, UserID: r.UserID, RunID: r.RunID, Type: r.Type, Title: r.Title, Explanation: r.Explanation,
+					Target: r.Target, State: r.State, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+				}),
+			},
+		})
+	}
+	return out, nil
+}
+
 // ProposalItem is an item of a proposal, for review.
 type ProposalItem struct {
 	ID, Title string
