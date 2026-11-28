@@ -10,8 +10,8 @@ import { setupLink } from './demo';
 // runs it (`make e2e-plex-real`), nightly and on demand.
 //
 // The owner's plex.tv token comes from the environment. It goes only to
-// plex.tv and the test server from this process: never into the page, a log
-// line or an error message.
+// plex.tv's own web app (to approve the sign-in) and to the test server from
+// this process: never into Mithrandir's page, a log line or an error message.
 
 const ownerToken = process.env.PLEX_TEST_OWNER_TOKEN ?? '';
 const serverName = process.env.PLEX_TEST_SERVER || 'mithrandir-test';
@@ -24,66 +24,39 @@ const plexURL = (
 const runPrefix = `mithrandir-test-${process.env.GITHUB_RUN_ID ?? 'local'}-journey-`;
 const collectionTitle = `${runPrefix}keaton`;
 
-const plexTV = 'https://plex.tv';
-// This process's own identity to plex.tv when it approves a PIN, as a
-// signed-in browser on app.plex.tv has its own.
-const journeyClient = {
-	'X-Plex-Client-Identifier': 'mithrandir-plex-real-journey',
-	'X-Plex-Product': 'Mithrandir real-Plex journey'
-};
-
-/** plex.tv's error messages from a refused call, without anything else it said. */
-async function plexErrors(res: Response): Promise<string> {
-	try {
-		const body = (await res.json()) as { errors?: { message?: string }[] };
-		return (body.errors ?? []).map((e) => e.message ?? '').join('; ');
-	} catch {
-		return '';
-	}
-}
+const plexApp = 'https://app.plex.tv';
 
 /**
- * Approves the PIN in an app.plex.tv/auth URL as the owner, through plex.tv's
- * API with the owner's token: the call a signed-in person's browser makes on
- * accepting (the spec's first way). No password and no Plex web page.
+ * Approves the sign-in on Plex's own page (the spec's second way): the popup
+ * Mithrandir opened loads app.plex.tv signed in as the owner, the way Plex
+ * Web keeps a session (its `myPlexAccessToken`), and accepts there. No
+ * password, and the token stays on Plex's origin, never Mithrandir's page.
  */
-async function approvePin(authURL: string) {
-	const params = new URLSearchParams(new URL(authURL).hash.replace(/^#\??/, ''));
-	const code = params.get('code');
-	expect(code, 'the auth URL carries the PIN code').toBeTruthy();
-	// PROBE (temporary): which client identity plex.tv lets link a PIN.
-	const variants: [string, Record<string, string>][] = [
-		['journey client', journeyClient],
-		['no client headers', {}],
-		[
-			'plex-web-like',
-			{
-				'X-Plex-Client-Identifier': crypto.randomUUID(),
-				'X-Plex-Product': 'Plex Web',
-				'X-Plex-Version': '4.145.0',
-				'X-Plex-Platform': 'Chrome',
-				'X-Plex-Platform-Version': '130.0',
-				'X-Plex-Device': 'Linux',
-				'X-Plex-Device-Name': 'Chrome',
-				'X-Plex-Model': 'hosted'
-			}
-		],
-		['pin client id', { 'X-Plex-Client-Identifier': params.get('clientID') ?? '' }]
-	];
-	const seen: string[] = [];
-	for (const [name, headers] of variants) {
-		const res = await fetch(`${plexTV}/api/v2/pins/link`, {
-			method: 'PUT',
-			headers: { Accept: 'application/json', 'X-Plex-Token': ownerToken, ...headers },
-			body: new URLSearchParams({ code: code! })
-		});
-		seen.push(`${name}: HTTP ${res.status} ${res.ok ? '' : await plexErrors(res)}`);
-		if (res.ok) {
-			console.log(`PROBE ${seen.join(' | ')}`);
-			return;
-		}
+async function approveOnPlex(popup: Page, authURL: string) {
+	// Any page on Plex's origin gives the session somewhere to live.
+	await popup.goto(`${plexApp}/robots.txt`);
+	await popup.evaluate((token) => localStorage.setItem('myPlexAccessToken', token), ownerToken);
+	await popup.goto(authURL);
+	// PROBE (temporary): what Plex's page offers a signed-in owner.
+	await popup.waitForTimeout(15_000);
+	if (popup.isClosed()) {
+		console.log('PROBE popup closed by itself');
+		return;
 	}
-	throw new Error(`plex.tv refused to link the PIN: ${seen.join(' | ')}`);
+	await popup.screenshot({ path: 'test-results/probe-auth.png' });
+	const buttons = await popup.getByRole('button').allInnerTexts();
+	console.log(`PROBE url=${new URL(popup.url()).pathname} buttons=${JSON.stringify(buttons)}`);
+	const accept = popup.getByRole('button', { name: /accept|allow|approve|continue|sign in/i });
+	if ((await accept.count()) > 0) {
+		await accept.first().click();
+		console.log(
+			'PROBE clicked',
+			await accept
+				.first()
+				.innerText()
+				.catch(() => '?')
+		);
+	}
 }
 
 /** Calls the test server's API as the owner. */
@@ -120,17 +93,15 @@ async function journeyCollections(): Promise<(Metadata & { items: string[] })[]>
 	return out;
 }
 
-/** Signs in from the page's Sign in with Plex button, approving the PIN through plex.tv. */
+/** Signs in from the page's Sign in with Plex button, approving on app.plex.tv as the owner. */
 async function signInAsOwner(page: Page) {
 	const popup = page.waitForEvent('popup');
 	await page.getByRole('button', { name: 'Sign in with Plex' }).click();
-	// The waiting card links the same URL the popup opens; the popup is not
-	// needed, so it closes before Plex's web app loads in it.
-	const approve = page.getByRole('link', { name: 'Open Plex to approve' });
-	const authURL = await approve.getAttribute('href', { timeout: 30_000 });
+	const authURL = await page
+		.getByRole('link', { name: 'Open Plex to approve' })
+		.getAttribute('href', { timeout: 30_000 });
 	expect(authURL).toMatch(/^https:\/\/app\.plex\.tv\/auth#\?/);
-	await (await popup).close();
-	await approvePin(authURL!);
+	await approveOnPlex(await popup, authURL!);
 }
 
 test.beforeAll(() => {
