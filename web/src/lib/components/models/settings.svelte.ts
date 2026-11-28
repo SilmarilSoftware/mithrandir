@@ -15,7 +15,8 @@ export const providerTypes: { value: ProviderType; label: string; needsUrl: bool
 	{ value: 'ollama', label: 'Ollama', needsUrl: true },
 	{ value: 'openai_compatible', label: 'OpenAI-compatible', needsUrl: true },
 	{ value: 'anthropic', label: 'Anthropic', needsUrl: false },
-	{ value: 'google', label: 'Google', needsUrl: false }
+	{ value: 'google', label: 'Google', needsUrl: false },
+	{ value: 'builtin', label: 'Built-in', needsUrl: false }
 ];
 
 export type IndexSummary = components['schemas']['HomeIndex'];
@@ -96,6 +97,11 @@ export const isEmbedding = (model: string) => /embed|minilm|(^|[/:-])bge|(^|[/-]
 // The embedding model to suggest for Embed, picked with the eval set
 // (docs/adr/0012-default-embedding-model.md).
 export const suggestedEmbedModel = 'embeddinggemma';
+
+// The builtin provider runs the default embedding model inside Mithrandir
+// (docs/adr/0015-builtin-embedder.md). Startup picks it for Embed, and it
+// has nothing to test or edit.
+export const isBuiltin = (p: Pick<Provider, 'type'> | undefined) => p?.type === 'builtin';
 
 // Whether a provider type can serve the Embed role. Anthropic has no
 // embedding models (the server refuses the pick too).

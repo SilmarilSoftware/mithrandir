@@ -12,6 +12,7 @@
 	import {
 		ModelSettings,
 		indexHealth,
+		isBuiltin,
 		typeLabel,
 		type IndexSummary,
 		type Provider,
@@ -80,17 +81,22 @@
 						{#if p.baseUrl}<span class="truncate font-mono text-xs text-muted-fg">
 								{p.baseUrl}
 							</span>{/if}
+						{#if isBuiltin(p)}<span class="text-xs text-muted-fg">
+								Runs inside Mithrandir, for the search index only. Nothing to test or edit.
+							</span>{/if}
 						{#snippet actions()}
-							<Button size="sm" variant="outline" onclick={() => openTest(p)}>Test</Button>
-							<Button size="sm" variant="outline" onclick={() => openForm(p)}>Edit</Button>
-							{#if confirmDelete === p.id}
-								<Button size="sm" variant="danger" onclick={() => remove(p)}>
-									Delete for good
-								</Button>
-							{:else}
-								<Button size="sm" variant="ghost" onclick={() => (confirmDelete = p.id)}>
-									Delete
-								</Button>
+							{#if !isBuiltin(p)}
+								<Button size="sm" variant="outline" onclick={() => openTest(p)}>Test</Button>
+								<Button size="sm" variant="outline" onclick={() => openForm(p)}>Edit</Button>
+								{#if confirmDelete === p.id}
+									<Button size="sm" variant="danger" onclick={() => remove(p)}>
+										Delete for good
+									</Button>
+								{:else}
+									<Button size="sm" variant="ghost" onclick={() => (confirmDelete = p.id)}>
+										Delete
+									</Button>
+								{/if}
 							{/if}
 						{/snippet}
 					</ListItem>

@@ -135,6 +135,83 @@ func TestBootstrapAIProviderOnlyOnAnEmptyInstance(t *testing.T) {
 	}
 }
 
+func TestBootstrapAIRoleOnlyWhileTheRoleIsUnpicked(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	a, err := tn.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.CreateAIProvider(ctx, AIProvider{ID: "ollama", Type: "ollama", Name: "Ollama", BaseURL: "http://ollama:11434"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetAIRoleModel(ctx, AIRoleModel{Role: "chat", ProviderID: "ollama", Model: "qwen3"}); err != nil {
+		t.Fatal(err)
+	}
+	builtin := AIProvider{ID: "builtin", Type: "builtin", Name: "Built-in"}
+
+	added, err := s.BootstrapAIRole(ctx, builtin, "embed", "all-minilm-l6-v2")
+	if err != nil || !added {
+		t.Fatalf("BootstrapAIRole = %v, %v; want added", added, err)
+	}
+	// A second run finds the role picked and adds nothing.
+	added, err = s.BootstrapAIRole(ctx, AIProvider{ID: "builtin-2", Type: "builtin", Name: "Built-in"}, "embed", "all-minilm-l6-v2")
+	if err != nil || added {
+		t.Fatalf("second BootstrapAIRole = %v, %v; want not added", added, err)
+	}
+	// A picked role is never changed.
+	added, err = s.BootstrapAIRole(ctx, builtin, "chat", "all-minilm-l6-v2")
+	if err != nil || added {
+		t.Fatalf("BootstrapAIRole(chat) = %v, %v; want not added", added, err)
+	}
+	providers, err := a.AIProviders(ctx)
+	if err != nil || len(providers) != 2 {
+		t.Fatalf("AIProviders = %+v, %v; want Ollama and one builtin", providers, err)
+	}
+	roles, err := a.AIRoleModels(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]AIRoleModel{
+		"chat":  {Role: "chat", ProviderID: "ollama", Model: "qwen3"},
+		"embed": {Role: "embed", ProviderID: "builtin", Model: "all-minilm-l6-v2"},
+	}
+	if len(roles) != len(want) {
+		t.Fatalf("AIRoleModels = %+v", roles)
+	}
+	for _, r := range roles {
+		if w := want[r.Role]; r.ProviderID != w.ProviderID || r.Model != w.Model {
+			t.Errorf("role %s = %+v, want %+v", r.Role, r, w)
+		}
+	}
+}
+
+func TestBootstrapAIRoleReusesAProviderOfTheSameType(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	a, err := tn.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.CreateAIProvider(ctx, AIProvider{ID: "mine", Type: "builtin", Name: "My builtin"}); err != nil {
+		t.Fatal(err)
+	}
+	added, err := s.BootstrapAIRole(ctx, AIProvider{ID: "new", Type: "builtin", Name: "Built-in"}, "embed", "all-minilm-l6-v2")
+	if err != nil || !added {
+		t.Fatalf("BootstrapAIRole = %v, %v; want added", added, err)
+	}
+	providers, err := a.AIProviders(ctx)
+	if err != nil || len(providers) != 1 {
+		t.Fatalf("AIProviders = %+v, %v; want only the existing builtin", providers, err)
+	}
+	roles, err := a.AIRoleModels(ctx)
+	if err != nil || len(roles) != 1 || roles[0].ProviderID != "mine" {
+		t.Fatalf("AIRoleModels = %+v, %v; want embed on the existing builtin", roles, err)
+	}
+}
+
 func TestBuiltinProviderMigrationKeepsProvidersRolesAndUsage(t *testing.T) {
 	ctx := context.Background()
 	s, _ := openIdentity(t)

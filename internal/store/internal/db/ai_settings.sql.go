@@ -306,6 +306,33 @@ func (q *Queries) BootstrapAIProvider(ctx context.Context, arg BootstrapAIProvid
 	return result.RowsAffected()
 }
 
+const bootstrapAIProviderOfType = `-- name: BootstrapAIProviderOfType :many
+SELECT id FROM ai_providers WHERE type = ?1 ORDER BY created_at, id LIMIT 1
+`
+
+func (q *Queries) BootstrapAIProviderOfType(ctx context.Context, type_ string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, bootstrapAIProviderOfType, type_)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const bootstrapAIRoleModel = `-- name: BootstrapAIRoleModel :exec
 INSERT INTO ai_role_models (role, provider_id, model, updated_at)
 VALUES (?1, ?2, ?3, ?4)
@@ -323,6 +350,53 @@ func (q *Queries) BootstrapAIRoleModel(ctx context.Context, arg BootstrapAIRoleM
 		arg.Role,
 		arg.ProviderID,
 		arg.Model,
+		arg.Now,
+	)
+	return err
+}
+
+const bootstrapAIRolePicked = `-- name: BootstrapAIRolePicked :one
+SELECT EXISTS (SELECT 1 FROM ai_role_models WHERE role = ?1)
+`
+
+func (q *Queries) BootstrapAIRolePicked(ctx context.Context, role string) (bool, error) {
+	row := q.db.QueryRowContext(ctx, bootstrapAIRolePicked, role)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const bootstrapAddAIProvider = `-- name: BootstrapAddAIProvider :exec
+INSERT INTO ai_providers (id, type, name, base_url, api_key_sealed, supports_tools, supports_json_schema, supports_streaming, context_tokens, monthly_token_cap, created_at, updated_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11)
+`
+
+type BootstrapAddAIProviderParams struct {
+	ID                 string
+	Type               string
+	Name               string
+	BaseUrl            string
+	ApiKeySealed       []byte
+	SupportsTools      int64
+	SupportsJsonSchema int64
+	SupportsStreaming  int64
+	ContextTokens      int64
+	MonthlyTokenCap    int64
+	Now                int64
+}
+
+func (q *Queries) BootstrapAddAIProvider(ctx context.Context, arg BootstrapAddAIProviderParams) error {
+	_, err := q.db.ExecContext(ctx, bootstrapAddAIProvider,
+		arg.ID,
+		arg.Type,
+		arg.Name,
+		arg.BaseUrl,
+		arg.ApiKeySealed,
+		arg.SupportsTools,
+		arg.SupportsJsonSchema,
+		arg.SupportsStreaming,
+		arg.ContextTokens,
+		arg.MonthlyTokenCap,
 		arg.Now,
 	)
 	return err

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/config"
+	"github.com/SilmarilSoftware/mithrandir/internal/index"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
@@ -448,5 +450,105 @@ func TestDemoModeSeedsTheFakeModelForEveryRole(t *testing.T) {
 		if r.ProviderID != providers[0].ID {
 			t.Errorf("role %s uses provider %s, want %s", r.Role, r.ProviderID, providers[0].ID)
 		}
+	}
+}
+
+// builtinModelDir is where `make model` (which `make test` runs first) puts
+// the builtin embedding model's files.
+const builtinModelDir = "../../models/all-minilm-l6-v2"
+
+// realConfig is testConfig for the real setup rather than demo mode, with
+// the builtin model's files in dir.
+func realConfig(t *testing.T, dir string) config.Config {
+	t.Helper()
+	cfg := testConfig(t, true)
+	cfg.Demo = false
+	cfg.DeploymentKey = config.Secret(base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	cfg.Models.BuiltinDir = dir
+	return cfg
+}
+
+// runOnce starts the app with cfg, stops it, and opens its database as an
+// admin.
+func runOnce(t *testing.T, cfg config.Config) (*store.Store, *store.Admin) {
+	t.Helper()
+	if err := func() error { _, stop := start(t, cfg); return stop() }(); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	ctx := context.Background()
+	st, err := store.Open(ctx, cfg.Database.Path, store.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	u, err := st.UserByPlexUUID(ctx, "plex-admin")
+	if errors.Is(err, store.ErrNotFound) {
+		u, err = st.CreateUser(ctx, store.NewUser{PlexUUID: "plex-admin", Username: "admin", Role: store.RoleAdmin})
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	tn, err := st.Tenant(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := tn.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st, a
+}
+
+func TestStartupPicksTheBuiltinEmbedderForEmbed(t *testing.T) {
+	ctx := context.Background()
+	st, a := runOnce(t, realConfig(t, builtinModelDir))
+	providers, err := a.AIProviders(ctx)
+	if err != nil || len(providers) != 1 || providers[0].Type != "builtin" || providers[0].Name != "Built-in (all-MiniLM-L6-v2)" {
+		t.Fatalf("AIProviders = %+v, %v; want the builtin provider", providers, err)
+	}
+	roles, err := a.AIRoleModels(ctx)
+	if err != nil || len(roles) != 1 || roles[0].Role != "embed" || roles[0].ProviderID != providers[0].ID || roles[0].Model != "all-minilm-l6-v2" {
+		t.Fatalf("AIRoleModels = %+v, %v; want only Embed, on the builtin model", roles, err)
+	}
+	// So the first sync queues index.library.
+	if on, err := index.Enabled(ctx, st); err != nil || !on {
+		t.Errorf("index.Enabled = %v, %v; want true", on, err)
+	}
+}
+
+func TestStartupLeavesEmbedUnpickedWithoutTheBuiltinModel(t *testing.T) {
+	ctx := context.Background()
+	_, a := runOnce(t, realConfig(t, t.TempDir()))
+	providers, err := a.AIProviders(ctx)
+	if err != nil || len(providers) != 0 {
+		t.Fatalf("AIProviders = %+v, %v; want none", providers, err)
+	}
+	roles, err := a.AIRoleModels(ctx)
+	if err != nil || len(roles) != 0 {
+		t.Fatalf("AIRoleModels = %+v, %v; want none", roles, err)
+	}
+}
+
+func TestStartupNeverChangesAnEmbedPick(t *testing.T) {
+	ctx := context.Background()
+	cfg := realConfig(t, t.TempDir())
+	st, a := runOnce(t, cfg)
+	if _, err := a.CreateAIProvider(ctx, store.AIProvider{ID: "ollama", Type: "ollama", Name: "Ollama", BaseURL: "http://ollama:11434"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetAIRoleModel(ctx, store.AIRoleModel{Role: "embed", ProviderID: "ollama", Model: "embeddinggemma"}); err != nil {
+		t.Fatal(err)
+	}
+	_ = st.Close()
+
+	cfg.Models.BuiltinDir = builtinModelDir
+	_, a = runOnce(t, cfg)
+	providers, err := a.AIProviders(ctx)
+	if err != nil || len(providers) != 1 || providers[0].ID != "ollama" {
+		t.Fatalf("AIProviders = %+v, %v; want only Ollama", providers, err)
+	}
+	roles, err := a.AIRoleModels(ctx)
+	if err != nil || len(roles) != 1 || roles[0].ProviderID != "ollama" || roles[0].Model != "embeddinggemma" {
+		t.Fatalf("AIRoleModels = %+v, %v; want Embed still on Ollama", roles, err)
 	}
 }

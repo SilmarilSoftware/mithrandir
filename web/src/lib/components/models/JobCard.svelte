@@ -5,6 +5,7 @@
 	import ModelPicker from './ModelPicker.svelte';
 	import {
 		canEmbed,
+		isBuiltin,
 		jobs,
 		servesRole,
 		suggestedEmbedModel,
@@ -119,9 +120,11 @@
 					<option value={p.id} disabled={!servesRole(p, role.role)}>
 						{p.name}{embed && !canEmbed(p.type)
 							? ' (no embedding models)'
-							: servesRole(p, role.role)
-								? ''
-								: ' (search index only)'}
+							: !servesRole(p, role.role)
+								? ' (search index only)'
+								: embed && isBuiltin(p)
+									? ', the default'
+									: ''}
 					</option>
 				{/each}
 			</Select>
@@ -130,7 +133,11 @@
 			{settings}
 			{providerId}
 			{embed}
-			hint={embed ? `Suggested: ${suggestedEmbedModel} (ollama pull ${suggestedEmbedModel}).` : ''}
+			hint={!embed
+				? ''
+				: isBuiltin(provider)
+					? 'The default. It runs inside Mithrandir, so nothing leaves your server.'
+					: `Suggested: ${suggestedEmbedModel} (ollama pull ${suggestedEmbedModel}).`}
 			bind:value={model}
 			onpick={save}
 		/>

@@ -60,3 +60,13 @@ WHERE NOT EXISTS (SELECT 1 FROM ai_providers);
 -- name: BootstrapAIRoleModel :exec
 INSERT INTO ai_role_models (role, provider_id, model, updated_at)
 VALUES (@role, @provider_id, @model, @now);
+
+-- name: BootstrapAIRolePicked :one
+SELECT EXISTS (SELECT 1 FROM ai_role_models WHERE role = @role);
+
+-- name: BootstrapAIProviderOfType :many
+SELECT id FROM ai_providers WHERE type = @type ORDER BY created_at, id LIMIT 1;
+
+-- name: BootstrapAddAIProvider :exec
+INSERT INTO ai_providers (id, type, name, base_url, api_key_sealed, supports_tools, supports_json_schema, supports_streaming, context_tokens, monthly_token_cap, created_at, updated_at)
+VALUES (@id, @type, @name, @base_url, @api_key_sealed, @supports_tools, @supports_json_schema, @supports_streaming, @context_tokens, @monthly_token_cap, @now, @now);
