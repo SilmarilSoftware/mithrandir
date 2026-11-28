@@ -5459,11 +5459,20 @@
         "operationId": "pollPlexSignIn",
         "parameters": [
           {
-            "description": "Set by the start operation",
+            "description": "Set by the start operation when the public URL is HTTPS",
+            "in": "cookie",
+            "name": "__Host-mithrandir_signin",
+            "schema": {
+              "description": "Set by the start operation when the public URL is HTTPS",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Set by the start operation when the public URL is not HTTPS",
             "in": "cookie",
             "name": "mithrandir_signin",
             "schema": {
-              "description": "Set by the start operation",
+              "description": "Set by the start operation when the public URL is not HTTPS",
               "type": "string"
             }
           }

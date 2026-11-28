@@ -38,9 +38,9 @@ func (e *authEnv) call(t *testing.T, path string, body any, state string) signIn
 		t.Fatal(err)
 	}
 	r.Header.Set("Content-Type", "application/json")
-	r.Header.Set("Origin", testOrigin)
+	r.Header.Set("Origin", e.origin)
 	if state != "" {
-		r.AddCookie(&http.Cookie{Name: auth.SignInCookieName, Value: state})
+		r.AddCookie(&http.Cookie{Name: e.cookies.SignInName(), Value: state})
 	}
 	resp, err := http.DefaultClient.Do(r)
 	if err != nil {
@@ -62,9 +62,14 @@ func (e *authEnv) start(t *testing.T, kind, capability, returnTo string) string 
 	if c.status != http.StatusCreated {
 		t.Fatalf("start %s = %d %v, want 201", kind, c.status, c.body)
 	}
-	cookie := c.cookies[auth.SignInCookieName]
-	if cookie == nil || cookie.Value == "" || !cookie.HttpOnly || !cookie.Secure || cookie.Path != "/api/v1/auth/plex" {
-		t.Fatalf("start set sign-in cookie %+v, want HttpOnly, Secure, scoped to the sign-in routes", cookie)
+	// A __Host- cookie must use Path=/; a plain one stays on the sign-in routes.
+	wantPath := "/api/v1/auth/plex"
+	if e.cookies.HostPrefixed() {
+		wantPath = "/"
+	}
+	cookie := c.cookies[e.cookies.SignInName()]
+	if cookie == nil || cookie.Value == "" || !cookie.HttpOnly || !cookie.Secure || cookie.Path != wantPath {
+		t.Fatalf("start set sign-in cookie %+v, want HttpOnly, Secure, on %s", cookie, wantPath)
 	}
 	authURL, _ := c.body["authUrl"].(string)
 	if !strings.HasPrefix(authURL, auth.PlexAuthURL+"#?") || !strings.Contains(authURL, "clientID=test-client") || !strings.Contains(authURL, "code=FAKEPIN") {
@@ -94,11 +99,11 @@ func (e *authEnv) signedInAs(t *testing.T, state string, role store.Role, return
 	if c.status != http.StatusOK || c.body["status"] != "signedIn" || c.body["returnTo"] != returnTo {
 		t.Fatalf("poll after approval = %d %v, want 200 signedIn to %s", c.status, c.body, returnTo)
 	}
-	session := c.cookies[auth.CookieName]
+	session := c.cookies[e.cookies.SessionName()]
 	if session == nil || session.Value == "" {
 		t.Fatalf("poll set no session cookie: %v", c.cookies)
 	}
-	if cleared := c.cookies[auth.SignInCookieName]; cleared == nil || cleared.MaxAge >= 0 {
+	if cleared := c.cookies[e.cookies.SignInName()]; cleared == nil || cleared.MaxAge >= 0 {
 		t.Errorf("poll did not clear the sign-in cookie: %+v", cleared)
 	}
 	resp, body := e.do(t, req{method: "GET", path: "/api/v1/auth/session", token: session.Value})
@@ -158,6 +163,25 @@ func TestPlexSignInSetup(t *testing.T) {
 	}
 }
 
+// Without an HTTPS public URL the cookies keep their plain names, and the
+// sign-in cookie stays on the sign-in routes.
+func TestPlexSignInOverPlainHTTP(t *testing.T) {
+	t.Parallel()
+	const origin = "http://mithrandir.local:8080"
+	e := newAuthEnv(t, origin)
+	if e.cookies.SessionName() != auth.CookieName {
+		t.Fatalf("session cookie name = %q, want %q", e.cookies.SessionName(), auth.CookieName)
+	}
+	link, err := e.setup.IssueLink(context.Background(), origin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, capability, _ := strings.Cut(link, "#")
+	state := e.start(t, auth.KindSetup, capability, "/")
+	e.approve(t)
+	e.signedInAs(t, state, store.RoleAdmin, "/")
+}
+
 func TestPlexSignInLogin(t *testing.T) {
 	t.Parallel()
 
@@ -175,7 +199,7 @@ func TestPlexSignInLogin(t *testing.T) {
 		e.signIn(t, "someone-else", store.RoleAdmin)
 		state := e.start(t, auth.KindLogin, "", "")
 		e.approve(t)
-		if c := e.poll(t, state); c.status != http.StatusForbidden || c.cookies[auth.CookieName] != nil {
+		if c := e.poll(t, state); c.status != http.StatusForbidden || c.cookies[e.cookies.SessionName()] != nil {
 			t.Errorf("poll = %d %v, want 403 and no session", c.status, c.body)
 		}
 		if _, err := e.st.UserByPlexUUID(context.Background(), fakeAccountUUID); err == nil {
@@ -305,7 +329,7 @@ func TestPlexSignInRefused(t *testing.T) {
 		state := e.start(t, auth.KindLogin, "", "")
 		e.approve(t)
 		e.advance(auth.SignInTTL)
-		if c := e.poll(t, state); c.status != http.StatusNotFound || c.cookies[auth.CookieName] != nil {
+		if c := e.poll(t, state); c.status != http.StatusNotFound || c.cookies[e.cookies.SessionName()] != nil {
 			t.Errorf("poll an expired flow = %d %v, want 404 and no session", c.status, c.body)
 		}
 	})

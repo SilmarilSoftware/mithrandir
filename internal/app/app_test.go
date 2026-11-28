@@ -408,7 +408,7 @@ func demoSignIn(t *testing.T, base string, body map[string]string) {
 	}
 	var session bool
 	for _, c := range cookies {
-		session = session || (c.Name == "mithrandir_session" && c.Value != "")
+		session = session || (c.Name == "__Host-mithrandir_session" && c.Value != "")
 	}
 	if !session {
 		t.Errorf("poll set cookies %v, want a session", cookies)

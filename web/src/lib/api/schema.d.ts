@@ -3827,7 +3827,9 @@ export interface operations {
 			header?: never;
 			path?: never;
 			cookie?: {
-				/** @description Set by the start operation */
+				/** @description Set by the start operation when the public URL is HTTPS */
+				'__Host-mithrandir_signin'?: string;
+				/** @description Set by the start operation when the public URL is not HTTPS */
 				mithrandir_signin?: string;
 			};
 		};

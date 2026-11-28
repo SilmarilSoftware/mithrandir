@@ -24,7 +24,7 @@ type sessionOutput struct {
 }
 
 type logoutOutput struct {
-	SetCookie http.Cookie `header:"Set-Cookie"`
+	SetCookie []http.Cookie `header:"Set-Cookie"`
 }
 
 // registerSession adds the operations on the caller's own session.
@@ -64,6 +64,6 @@ func registerSession(api huma.API, d Deps) {
 			d.Logger.ErrorContext(ctx, "logout", "err", err)
 			return nil, huma.Error500InternalServerError("")
 		}
-		return &logoutOutput{SetCookie: *auth.ClearedCookie()}, nil
+		return &logoutOutput{SetCookie: d.cookies.ClearedSession()}, nil
 	})
 }

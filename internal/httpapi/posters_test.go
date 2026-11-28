@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 	"github.com/SilmarilSoftware/mithrandir/internal/catalog"
 	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
@@ -29,7 +28,7 @@ func (e *authEnv) getRaw(t *testing.T, path, token string) (rawAnswer, []byte) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
+	r.AddCookie(&http.Cookie{Name: e.cookies.SessionName(), Value: token})
 	resp, err := http.DefaultClient.Do(r)
 	if err != nil {
 		t.Fatal(err)
@@ -97,6 +96,9 @@ func TestItemPoster(t *testing.T) {
 	}
 	if got := resp.Header.Get("X-Content-Type-Options"); got != "nosniff" {
 		t.Errorf("X-Content-Type-Options = %q, want nosniff", got)
+	}
+	if got := resp.Header.Get("Content-Security-Policy"); got != "default-src 'none'; frame-ancestors 'none'" {
+		t.Errorf("Content-Security-Policy = %q, want the poster's own policy, still refusing framing", got)
 	}
 	decoded, err := png.Decode(bytes.NewReader(img))
 	if err != nil {

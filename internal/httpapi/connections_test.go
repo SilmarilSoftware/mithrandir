@@ -299,7 +299,7 @@ func (e *authEnv) wantSignedOut(t *testing.T, resp result, sessions ...auth.Star
 	}
 	cleared := false
 	for _, c := range resp.Cookies() {
-		cleared = cleared || (c.Name == auth.CookieName && c.Value == "" && c.MaxAge < 0)
+		cleared = cleared || (c.Name == e.cookies.SessionName() && c.Value == "" && c.MaxAge < 0)
 	}
 	if !cleared {
 		t.Errorf("cookies = %v, want the session cookie cleared", resp.Cookies())

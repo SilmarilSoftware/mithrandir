@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
@@ -35,7 +34,7 @@ func (e *authEnv) openEvents(t *testing.T, token string) *eventStream {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
+	r.AddCookie(&http.Cookie{Name: e.cookies.SessionName(), Value: token})
 	resp, err := http.DefaultClient.Do(r) //nolint:bodyclose // closed in t.Cleanup below
 	if err != nil {
 		t.Fatal(err)

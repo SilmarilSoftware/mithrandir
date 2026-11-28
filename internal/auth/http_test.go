@@ -6,15 +6,63 @@ import (
 	"time"
 )
 
-func TestSessionCookieAttributes(t *testing.T) {
+func TestCookieAttributes(t *testing.T) {
 	exp := time.Date(2027, 2, 21, 10, 0, 0, 0, time.UTC)
-	c := SessionCookie("tok", exp)
-	if c.Name != CookieName || c.Value != "tok" || c.Path != "/" || !c.Expires.Equal(exp) ||
-		!c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode || c.Domain != "" {
-		t.Errorf("SessionCookie = %+v, want HttpOnly; Secure; SameSite=Lax on / until %v", c, exp)
+	tests := []struct {
+		origin                string
+		session, signIn, path string
+	}{
+		{"https://mithrandir.example", "__Host-mithrandir_session", "__Host-mithrandir_signin", "/"},
+		{"http://127.0.0.1:8080", "mithrandir_session", "mithrandir_signin", "/api/v1/auth/plex"},
+		{"", "mithrandir_session", "mithrandir_signin", "/api/v1/auth/plex"},
 	}
-	if c := ClearedCookie(); c.MaxAge >= 0 || !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode {
-		t.Errorf("ClearedCookie = %+v", c)
+	for _, tt := range tests {
+		t.Run(tt.origin, func(t *testing.T) {
+			cs := NewCookies(tt.origin)
+			c := cs.Session("tok", exp)
+			if c.Name != tt.session || c.Value != "tok" || c.Path != "/" || !c.Expires.Equal(exp) ||
+				!c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode || c.Domain != "" {
+				t.Errorf("Session = %+v, want %s; HttpOnly; Secure; SameSite=Lax on / until %v", c, tt.session, exp)
+			}
+			s := cs.SignIn("state", exp)
+			if s.Name != tt.signIn || s.Path != tt.path || !s.HttpOnly || !s.Secure || s.Domain != "" {
+				t.Errorf("SignIn = %+v, want %s on %s", s, tt.signIn, tt.path)
+			}
+			for _, c := range append(cs.ClearedSession(), cs.ClearedSignIn()...) {
+				if c.MaxAge >= 0 || c.Value != "" || !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode {
+					t.Errorf("cleared cookie = %+v", c)
+				}
+			}
+		})
+	}
+}
+
+func TestPrefixedCookiesClearThePlainNames(t *testing.T) {
+	cs := NewCookies("https://mithrandir.example")
+	names := func(cs []http.Cookie) map[string]string {
+		out := map[string]string{}
+		for _, c := range cs {
+			out[c.Name] = c.Path
+		}
+		return out
+	}
+	if got := names(cs.ClearedSession()); got[CookieName] != "/" || got[HostPrefix+CookieName] != "/" {
+		t.Errorf("ClearedSession names = %v, want both session names on /", got)
+	}
+	if got := names(cs.ClearedSignIn()); got[SignInCookieName] != "/api/v1/auth/plex" || got[HostPrefix+SignInCookieName] != "/" {
+		t.Errorf("ClearedSignIn names = %v, want the plain one on its old path", got)
+	}
+	signedIn := cs.SignedIn("tok", time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC))
+	var session, plainCleared bool
+	for _, c := range signedIn {
+		session = session || (c.Name == HostPrefix+CookieName && c.Value == "tok")
+		plainCleared = plainCleared || (c.Name == CookieName && c.MaxAge < 0)
+	}
+	if !session || !plainCleared {
+		t.Errorf("SignedIn = %+v, want the prefixed session set and the plain one cleared", signedIn)
+	}
+	if got := len(NewCookies("http://m.example").ClearedSession()); got != 1 {
+		t.Errorf("plain ClearedSession has %d cookies, want 1", got)
 	}
 }
 
