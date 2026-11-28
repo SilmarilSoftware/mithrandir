@@ -189,9 +189,10 @@ The service was created and claimed on 2026-11-27.
 
 ## Secrets
 
-- A GitHub environment named `plex-test` holds the secrets
-  `PLEX_TEST_OWNER_TOKEN` (and later `PLEX_TEST_SHARED_TOKEN`), and the variable
-  `PLEX_TEST_SERVER` (`mithrandir-test`). Only the real-Plex workflow names
+- A GitHub environment (built as `mithrandir / plex-test`, see
+  docs/factory.md) holds the secrets
+  `PLEX_TEST_OWNER_TOKEN` (and later `PLEX_TEST_SHARED_TOKEN`), and
+  `PLEX_TEST_SERVER` (`mithrandir-test`, a variable or a secret). Only the real-Plex workflow names
   that environment.
 - `ci.yml` never gets them. Its jobs run on the homelab runners, which run
   pull request code and keep state between jobs (docs/factory.md, CI speed).

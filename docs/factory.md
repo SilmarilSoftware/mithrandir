@@ -207,10 +207,14 @@ ones, since only it gets the test tokens.
    tests failed", labelled `plex-contract`, or comments on the one already
    open, with what the health step found.
 
-Setup (Mike, once): in Settings, Environments, create `plex-test` with the
-secret `PLEX_TEST_OWNER_TOKEN` (the test owner's plex.tv token, #272) and the
-variable `PLEX_TEST_SERVER` (`mithrandir-test`). Leave its deployment
-branches unrestricted, or pull request runs cannot read the secret.
+Setup (Mike, done 2026-11-27): the GitHub environment is named
+`mithrandir / plex-test` (Settings, Environments), and the workflow's jobs
+name it exactly so. It holds the secret `PLEX_TEST_OWNER_TOKEN` (the test
+owner's plex.tv token, #272) and `PLEX_TEST_SERVER` (`mithrandir-test`), which
+the workflow reads as a variable or, as now, a secret. Its deployment
+branches stay unrestricted, or pull request runs cannot read the secret. A job
+that names an environment that does not exist makes an empty one, so a run
+that sees no token usually means the name in the workflow is off.
 Optional: `PLEX_TEST_URL` if the server's Railway domain changes (default
 https://plex-test-production.up.railway.app), and later
 `PLEX_TEST_SHARED_TOKEN` (#273). No other workflow names the environment.
