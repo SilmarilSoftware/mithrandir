@@ -40,15 +40,19 @@
 			{/each}
 		</ul>
 	{/if}
-	<div>
-		<Button
-			variant={hosts.length > 0 ? 'outline' : 'primary'}
-			size="sm"
-			onclick={() => (adding = true)}
-		>
-			{hosts.length > 0 ? 'Add another provider' : 'Add a provider'}
-		</Button>
-	</div>
+	{#if settings.fixed}
+		<p class="text-sm text-muted-fg">This is a demo: it uses the bundled demo model.</p>
+	{:else}
+		<div>
+			<Button
+				variant={hosts.length > 0 ? 'outline' : 'primary'}
+				size="sm"
+				onclick={() => (adding = true)}
+			>
+				{hosts.length > 0 ? 'Add another provider' : 'Add a provider'}
+			</Button>
+		</div>
+	{/if}
 </div>
 
 {#if settings.providers.length > 0}

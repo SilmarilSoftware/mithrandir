@@ -30,8 +30,11 @@ var ErrListUnsupported = errors.New("ai: this provider cannot list its models")
 
 // Connect opens p's API key and returns a client for its host. A setup
 // mistake, such as an Anthropic provider without a key, wraps
-// ErrInvalidSettings.
+// ErrInvalidSettings; a host other than the fixed one is ErrSettingsFixed.
 func (s *Settings) Connect(ctx context.Context, p store.AIProvider) (Host, error) {
+	if err := s.reachable(p); err != nil {
+		return nil, err
+	}
 	key, err := s.openKey(p)
 	if err != nil {
 		return nil, err
@@ -81,6 +84,9 @@ type ModelInfo struct {
 // ListModels returns the models p's host serves, sorted by name. A host that
 // cannot list is ErrListUnsupported; a failed request wraps ErrHost.
 func (s *Settings) ListModels(ctx context.Context, p store.AIProvider) ([]ModelInfo, error) {
+	if err := s.reachable(p); err != nil {
+		return nil, err
+	}
 	if p.Type == TypeBuiltin {
 		return []ModelInfo{{Name: BuiltinEmbedModel}}, nil
 	}

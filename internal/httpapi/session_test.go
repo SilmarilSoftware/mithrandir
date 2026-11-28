@@ -68,6 +68,8 @@ type authEnv struct {
 	outputs    *outputs.Service
 	categorize *categorize.Service
 	index      *index.Service
+	// aiSettings are the model settings; a demo test fixes them.
+	aiSettings *ai.Settings
 	// plexTransport carries the outputs service's requests to the fake
 	// Plex; a test may wrap it to fail a request.
 	plexTransport http.RoundTripper
@@ -164,6 +166,7 @@ func newAuthEnvDeps(t *testing.T, publicOrigin string, fx fakeplex.Fixture, deps
 	for _, opt := range opts {
 		opt(signIn)
 	}
+	e.aiSettings = &ai.Settings{Sealer: sealer, NewID: newID, Usage: st, Clock: e.clock}
 	d := Deps{
 		Ready:        func(context.Context) error { return nil },
 		NewID:        newID,
@@ -181,7 +184,7 @@ func newAuthEnvDeps(t *testing.T, publicOrigin string, fx fakeplex.Fixture, deps
 		Outputs:      e.outputs,
 		Categorize:   e.categorize,
 		Index:        e.index,
-		AISettings:   &ai.Settings{Sealer: sealer, NewID: newID, Usage: st, Clock: e.clock},
+		AISettings:   e.aiSettings,
 		// Chat turns are only queued here; the job runs in its own package's tests.
 		Chat: &chat.Service{Store: st, Model: func(context.Context) (ai.Model, error) {
 			return nil, errors.New("no model in API tests")

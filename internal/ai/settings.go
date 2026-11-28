@@ -38,6 +38,10 @@ func CanEmbed(providerType string) bool { return providerType != TypeAnthropic }
 // ErrInvalidSettings wraps every validation failure of provider settings.
 var ErrInvalidSettings = errors.New("ai: invalid provider settings")
 
+// ErrSettingsFixed refuses a change to fixed model settings, and a call to
+// any host but the fixed one (see Settings.FixedBaseURL).
+var ErrSettingsFixed = errors.New("the demo's model settings are fixed")
+
 // APIKeyAD binds a sealed API key to its provider row.
 func APIKeyAD(providerID string) seal.AD {
 	return seal.AD{Table: "ai_providers", Column: "api_key_sealed", ID: providerID}
@@ -73,13 +77,32 @@ type Settings struct {
 	// BuiltinModelDir holds the builtin embedding model's files; empty means
 	// they are not installed and the builtin provider cannot embed.
 	BuiltinModelDir string
+	// FixedBaseURL, when set (demo mode), fixes the model settings: providers
+	// cannot be added or changed, and Connect and ListModels refuse every
+	// provider whose base URL is not this one, so no model call goes anywhere
+	// but the bundled fake. The builtin provider calls no host and is allowed.
+	FixedBaseURL string
 
 	prices  priceCache
 	builtin builtinRuntime
 }
 
+// Fixed reports whether the model settings are fixed (see FixedBaseURL).
+func (s *Settings) Fixed() bool { return s != nil && s.FixedBaseURL != "" }
+
+// reachable refuses a provider whose host is not the fixed one.
+func (s *Settings) reachable(p store.AIProvider) error {
+	if s.Fixed() && p.Type != TypeBuiltin && p.BaseURL != s.FixedBaseURL {
+		return ErrSettingsFixed
+	}
+	return nil
+}
+
 // CreateProvider validates and adds a provider.
 func (s *Settings) CreateProvider(ctx context.Context, a *store.Admin, in ProviderSettings) (store.AIProvider, error) {
+	if s.Fixed() {
+		return store.AIProvider{}, ErrSettingsFixed
+	}
 	p, err := in.provider(s.NewID())
 	if err != nil {
 		return store.AIProvider{}, err
@@ -93,6 +116,9 @@ func (s *Settings) CreateProvider(ctx context.Context, a *store.Admin, in Provid
 // UpdateProvider validates and replaces a provider's settings, keeping its
 // key unless in.APIKey is set. An unknown provider is store.ErrNotFound.
 func (s *Settings) UpdateProvider(ctx context.Context, a *store.Admin, id string, in ProviderSettings) (store.AIProvider, error) {
+	if s.Fixed() {
+		return store.AIProvider{}, ErrSettingsFixed
+	}
 	p, err := in.provider(id)
 	if err != nil {
 		return store.AIProvider{}, err

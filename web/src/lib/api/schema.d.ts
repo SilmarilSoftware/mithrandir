@@ -1951,6 +1951,8 @@ export interface components {
 			 * @example https://example.com/api/v1/schemas/ModelProvidersOutputBody.json
 			 */
 			readonly $schema?: string;
+			/** @description True on a demo instance, whose model settings cannot be changed and only call the bundled fake model */
+			fixed: boolean;
 			providers: components['schemas']['ModelProvider'][] | null;
 		};
 		ModelRole: {

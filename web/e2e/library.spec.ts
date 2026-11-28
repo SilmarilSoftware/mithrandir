@@ -354,45 +354,24 @@ test('settings lead with what each job uses, and the owner cannot disable themse
 	await expect(self.getByRole('button')).toHaveCount(0);
 });
 
-test('the search index offers a cloud embedding model with its cost, and switches in one click', async ({
-	page
-}) => {
+test('the demo shows its model settings read-only', async ({ page }) => {
 	await page.goto('/signin');
 	await signInWithPlex(page, 'Demo Owner');
 	await expect(page).toHaveURL(/:\d+\/$/);
-	// The library's index settles first, so no index runs on the other model.
-	await expect
-		.poll(async () => {
-			const home = (await (await page.request.get('/api/v1/home')).json()) as {
-				libraries: { index: { state: string } }[];
-			};
-			return home.libraries.length > 0 && home.libraries.every((l) => l.index.state === 'ready');
-		})
-		.toBe(true);
 
-	// The demo's OpenAI-compatible host lists text-embedding-3-small, so the
-	// search index row suggests it, with what it costs and what it sends.
+	// Any visitor is the demo's admin, so its models stay on the bundled fake.
 	await page.goto('/settings/models');
+	await expect(page.getByText(/its model settings are fixed/)).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Add provider' })).toHaveCount(0);
+	const demo = page.getByRole('listitem', { name: 'Demo model' });
+	await expect(demo.getByRole('button', { name: 'Test' })).toBeVisible();
+	await expect(demo.getByRole('button', { name: 'Edit' })).toHaveCount(0);
+	await expect(demo.getByRole('button', { name: 'Delete' })).toHaveCount(0);
 	const embed = page.getByRole('form', { name: 'Search index job' });
-	const suggestion = embed.getByRole('region', { name: 'Suggested cloud model' });
-	await expect(suggestion).toContainText('text-embedding-3-small on Demo model');
-	await expect(suggestion).toContainText('Embedding your 21 films costs under $0.01, once.');
-	await expect(suggestion).toContainText('titles, cast and summaries are sent to Demo model');
-	await suggestion.getByRole('button', { name: 'Use text-embedding-3-small' }).click();
-	await expect(embed).toContainText('Saved. Search index now uses text-embedding-3-small.');
-	await expect(suggestion).toBeHidden();
-
-	// The pick is saved like any other.
-	await page.reload();
-	await expect(embed.getByRole('combobox', { name: 'Model' })).toHaveValue(
-		'text-embedding-3-small'
-	);
-	await expect(suggestion).toBeHidden();
-
-	// Back to the demo's own embedding model, so chat finds the index it built.
-	await embed.getByRole('combobox', { name: 'Model' }).selectOption('demo-embed');
-	await expect(embed).toContainText('Saved. Search index now uses demo-embed.');
-	await expect(suggestion).toBeVisible();
+	await expect(embed.getByRole('combobox', { name: 'Provider' })).toBeDisabled();
+	await expect(embed.getByRole('combobox', { name: 'Model' })).toBeDisabled();
+	await expect(embed.getByRole('combobox', { name: 'Model' })).toHaveValue('demo-embed');
+	await expect(embed.getByRole('region', { name: 'Suggested cloud model' })).toHaveCount(0);
 });
 
 test('the owner asks chat for silent comedies and stages the draft into the review queue', async ({
