@@ -10,7 +10,9 @@
 	// svelte-ignore state_referenced_locally
 	const flow = new SetupFlow({
 		...data,
-		models: data.models ? new ModelSettings(data.models.providers, data.models.roles) : null
+		models: data.models
+			? new ModelSettings(data.models.providers, data.models.roles, data.models.fixed)
+			: null
 	});
 	const name = $derived(data.user.displayName || data.user.username);
 </script>

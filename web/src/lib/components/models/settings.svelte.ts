@@ -154,13 +154,16 @@ type Outcome = Promise<string>;
 export class ModelSettings {
 	providers = $state<Provider[]>([]);
 	roles = $state<Role[]>([]);
+	// A demo instance's settings are fixed: the page shows them read-only.
+	readonly fixed: boolean;
 	// A plain cache, not state: nothing renders from it directly.
 	private modelLists: Record<string, Promise<ModelList>> = {};
 	private presetList?: Promise<Preset[]>;
 
-	constructor(providers: Provider[], roles: Role[]) {
+	constructor(providers: Provider[], roles: Role[], fixed = false) {
 		this.providers = providers;
 		this.roles = roles;
+		this.fixed = fixed;
 	}
 
 	provider(id: string | null): Provider | undefined {

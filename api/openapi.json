@@ -2459,6 +2459,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "fixed": {
+            "description": "True on a demo instance, whose model settings cannot be changed and only call the bundled fake model",
+            "type": "boolean"
+          },
           "providers": {
             "items": {
               "$ref": "#/components/schemas/ModelProvider"
@@ -2470,7 +2474,8 @@
           }
         },
         "required": [
-          "providers"
+          "providers",
+          "fixed"
         ],
         "type": "object"
       },

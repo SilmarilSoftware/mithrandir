@@ -341,6 +341,19 @@ describe('ModelAdmin', () => {
 		await expect.poll(() => screen.queryByRole('listitem', { name: 'Home Ollama' })).toBeNull();
 	});
 
+	it('shows a demo’s fixed settings read-only', async () => {
+		stubApi({ ...listing });
+		render(ModelAdmin, { providers: [ollama], roles, fixed: true });
+		expect(screen.getByText(/its model settings are fixed/)).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Add provider' })).toBeNull();
+		expect(row('Home Ollama').queryByRole('button', { name: 'Edit' })).toBeNull();
+		expect(row('Home Ollama').queryByRole('button', { name: 'Delete' })).toBeNull();
+		expect(row('Home Ollama').getByRole('button', { name: 'Test' })).toBeInTheDocument();
+		const embed = within(screen.getByRole('form', { name: 'Search index job' }));
+		expect(embed.getByRole('combobox', { name: 'Provider' })).toBeDisabled();
+		await expect.poll(() => embed.getByRole('combobox', { name: 'Model' })).toBeDisabled();
+	});
+
 	it('saves a role as soon as a model is picked from the list', async () => {
 		const seen = stubApi({
 			...listing,

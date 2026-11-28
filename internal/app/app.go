@@ -213,8 +213,14 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		return err
 	}
 
+	// The demo's model settings are fixed to its bundled fake model, so a
+	// visitor cannot point the instance's model calls anywhere else.
+	var demoModelBaseURL string
+	if demoFakes != nil {
+		demoModelBaseURL = info.ModelURL + "/v1"
+	}
 	if demoFakes != nil && migrated.Load() {
-		if err := seedDemoModels(startCtx, st, info.ModelURL, opts.NewID()); err != nil {
+		if err := seedDemoModels(startCtx, st, demoModelBaseURL, opts.NewID()); err != nil {
 			return err
 		}
 	} else if migrated.Load() {
@@ -241,7 +247,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	}
 	conns := &connections.Service{TV: signIn.TV, Sealer: sealer, Clock: opts.Clock, NewID: opts.NewID, NewPMS: newPMS}
 	runner := jobs.New(st, jobs.Options{Logger: log, Events: broker})
-	aiSettings := &ai.Settings{Sealer: sealer, NewID: opts.NewID, Usage: st, Clock: opts.Clock, Logger: log, BuiltinModelDir: cfg.Models.BuiltinDir}
+	aiSettings := &ai.Settings{Sealer: sealer, NewID: opts.NewID, Usage: st, Clock: opts.Clock, Logger: log, BuiltinModelDir: cfg.Models.BuiltinDir, FixedBaseURL: demoModelBaseURL}
 	categorizer := &categorize.Service{Store: st, Wake: runner.Wake, Model: func(ctx context.Context) (ai.Model, error) {
 		return aiSettings.RoleModel(ctx, ai.ModelRoleCategorize)
 	}, Quote: func(ctx context.Context) (ai.RoleQuote, error) {
@@ -357,9 +363,9 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 
 // seedDemoModels points every model role at the demo's fake model server,
 // unless an admin already configured a provider.
-func seedDemoModels(ctx context.Context, st *store.Store, modelURL, id string) error {
+func seedDemoModels(ctx context.Context, st *store.Store, baseURL, id string) error {
 	_, err := st.BootstrapAIProvider(ctx, store.AIProvider{
-		ID: id, Type: ai.TypeOpenAICompatible, Name: "Demo model", BaseURL: modelURL + "/v1",
+		ID: id, Type: ai.TypeOpenAICompatible, Name: "Demo model", BaseURL: baseURL,
 		Tools: true, JSONSchema: true, Streaming: true,
 	}, map[string]string{ai.ModelRoleChat: "demo-chat", ai.ModelRoleCategorize: "demo-chat", ai.ModelRoleEmbed: "demo-embed"})
 	if err != nil {
