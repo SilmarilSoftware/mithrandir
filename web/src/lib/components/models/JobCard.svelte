@@ -5,6 +5,7 @@
 	import ModelPicker from './ModelPicker.svelte';
 	import {
 		canEmbed,
+		cloudEmbedCost,
 		isBuiltin,
 		jobs,
 		servesRole,
@@ -20,8 +21,14 @@
 	// model works. A pick saves at once and says so, so there is no Save button
 	// to miss. The search index's health comes from the page; Chat and
 	// Auto-categorize check theirs with a provider test on request, because a
-	// test is a model call that may cost money.
-	let { settings, role, index }: { settings: ModelSettings; role: Role; index?: Health } = $props();
+	// test is a model call that may cost money. films is how many films the
+	// enabled libraries hold, for the cost of a cloud embedding model.
+	let {
+		settings,
+		role,
+		index,
+		films = 0
+	}: { settings: ModelSettings; role: Role; index?: Health; films?: number } = $props();
 
 	// svelte-ignore state_referenced_locally
 	let providerId = $state(role.providerId ?? '');
@@ -29,6 +36,8 @@
 	let model = $state(role.model ?? '');
 	// svelte-ignore state_referenced_locally
 	let savedModel = $state(role.model ?? '');
+	// svelte-ignore state_referenced_locally
+	let savedProviderId = $state(role.providerId ?? '');
 	let status = $state<'' | 'saving' | 'saved' | 'pick'>('');
 	let failure = $state('');
 	let checked = $state<Health | 'checking' | undefined>();
@@ -36,6 +45,26 @@
 	const embed = $derived(role.role === 'embed');
 	const provider = $derived(settings.provider(providerId));
 	const cannotEmbed = $derived(embed && provider !== undefined && !canEmbed(provider.type));
+	// For Embed, the built-in default comes first in the provider list.
+	const providers = $derived(
+		embed
+			? [...settings.providers].sort((a, b) => Number(isBuiltin(b)) - Number(isBuiltin(a)))
+			: settings.providers
+	);
+
+	// A cloud embedding model on a provider the admin already has, by provider
+	// ID. The first one is offered as a one-click switch unless Embed uses it.
+	let cloud = $state<Record<string, string>>({});
+	$effect(() => {
+		if (!embed) return;
+		void settings.providers.length;
+		settings.cloudEmbeds().then((c) => (cloud = c));
+	});
+	const offer = $derived.by(() => {
+		const p = providers.find((p) => cloud[p.id]);
+		if (!p || (savedProviderId === p.id && savedModel === cloud[p.id])) return undefined;
+		return { provider: p, model: cloud[p.id] };
+	});
 
 	const health = $derived.by((): Health | 'checking' | undefined => {
 		if (!savedModel) return { tone: 'quiet', text: 'No model picked' };
@@ -62,8 +91,16 @@
 		status = failure ? '' : 'saved';
 		if (!failure) {
 			savedModel = picked;
+			savedProviderId = providerId;
 			checked = undefined;
 		}
+	}
+
+	function useCloud(p: { id: string }, picked: string) {
+		providerId = p.id;
+		model = picked;
+		failure = '';
+		void save(picked);
 	}
 
 	async function check() {
@@ -116,7 +153,7 @@
 		<Field label="Provider">
 			<Select value={providerId} onchange={(e) => pickProvider(e.currentTarget.value)} required>
 				<option value="" disabled>Pick a provider</option>
-				{#each settings.providers as p (p.id)}
+				{#each providers as p (p.id)}
 					<option value={p.id} disabled={!servesRole(p, role.role)}>
 						{p.name}{embed && !canEmbed(p.type)
 							? ' (no embedding models)'
@@ -137,7 +174,10 @@
 				? ''
 				: isBuiltin(provider)
 					? 'The default. It runs inside Mithrandir, so nothing leaves your server.'
-					: `Suggested: ${suggestedEmbedModel} (ollama pull ${suggestedEmbedModel}).`}
+					: cloud[providerId]
+						? `Suggested: ${cloud[providerId]}.`
+						: `Suggested: ${suggestedEmbedModel} (ollama pull ${suggestedEmbedModel}).`}
+			suggestion={cloud[providerId]}
 			bind:value={model}
 			onpick={save}
 		/>
@@ -157,4 +197,22 @@
 			<span class="text-muted-fg">Pick a model to save.</span>
 		{/if}
 	</p>
+	{#if offer}
+		<section
+			aria-label="Suggested cloud model"
+			class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-dashed p-4 text-sm @3xl:ml-[calc(14rem+1.5rem)]"
+		>
+			<div class="flex max-w-prose flex-col gap-1">
+				<p class="font-medium">Sharper search: {offer.model} on {offer.provider.name}</p>
+				<p class="text-muted-fg">
+					Embedding {films > 0 ? `your ${films.toLocaleString('en-US')}` : '10,000'} films costs
+					{cloudEmbedCost(films > 0 ? films : 10_000)}, once. Your films' titles, cast and summaries
+					are sent to {offer.provider.name}; later syncs send only the films that changed.
+				</p>
+			</div>
+			<Button size="sm" variant="outline" onclick={() => useCloud(offer.provider, offer.model)}>
+				Use {offer.model}
+			</Button>
+		</section>
+	{/if}
 </form>

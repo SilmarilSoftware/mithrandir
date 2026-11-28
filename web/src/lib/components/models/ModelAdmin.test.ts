@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { setSession } from '$lib/session.svelte';
 import { stubApi } from '$lib/testing/fetch';
 import ModelAdmin from './ModelAdmin.svelte';
-import type { Provider, Role } from './settings.svelte';
+import { cloudEmbedCost, type Provider, type Role } from './settings.svelte';
 
 const caps = { tools: true, jsonSchema: false, streaming: false, contextTokens: 0 };
 const ollama: Provider = {
@@ -514,5 +514,86 @@ describe('ModelAdmin', () => {
 		const item = row('Built-in (all-MiniLM-L6-v2)');
 		expect(item.getByText('Built-in')).toBeInTheDocument();
 		expect(item.queryByRole('button')).toBeNull();
+	});
+});
+
+describe('cloud embedding suggestion', () => {
+	const builtin: Provider = {
+		...ollama,
+		id: 'p4',
+		type: 'builtin',
+		name: 'Built-in',
+		baseUrl: '',
+		roles: ['embed']
+	};
+	const openrouter: Provider = {
+		...ollama,
+		id: 'p5',
+		type: 'openai_compatible',
+		name: 'OpenRouter',
+		baseUrl: 'https://openrouter.ai/api/v1',
+		apiKeySet: true
+	};
+	const routerPreset = { ...presets[0], id: 'openrouter', name: 'OpenRouter' };
+
+	it('costs a cent or so per 10,000 films', () => {
+		expect(cloudEmbedCost(21)).toBe('under $0.01');
+		expect(cloudEmbedCost(10_000)).toBe('about $0.03');
+		expect(cloudEmbedCost(100_000)).toBe('about $0.26');
+	});
+
+	it('offers OpenRouter’s text-embedding-3-small next to the built-in default and saves it', async () => {
+		const seen = stubApi({
+			'GET /api/v1/admin/model-provider-presets': {
+				status: 200,
+				body: { presets: [{ ...routerPreset, baseUrl: 'https://openrouter.ai/api/v1' }] }
+			},
+			'GET /api/v1/admin/model-providers/p4/models': {
+				status: 200,
+				body: { listable: true, models: ['granite'] }
+			},
+			'GET /api/v1/admin/model-providers/p5/models': {
+				status: 200,
+				body: { listable: true, models: ['openai/gpt-5'] }
+			},
+			'PUT /api/v1/admin/model-roles/embed': { status: 204 }
+		});
+		render(ModelAdmin, {
+			providers: [openrouter, builtin],
+			roles: [
+				{ role: 'chat', providerId: null, model: null },
+				{ role: 'categorize', providerId: null, model: null },
+				{ role: 'embed', providerId: 'p4', model: 'granite' }
+			],
+			films: 4200
+		});
+
+		const embed = within(screen.getByRole('form', { name: 'Search index job' }));
+		const options = embed.getAllByRole('option').map((o) => o.textContent?.trim());
+		expect(options.slice(1, 3)).toEqual(['Built-in, the default', 'OpenRouter']);
+		const offer = within(await embed.findByRole('region', { name: 'Suggested cloud model' }));
+		expect(offer.getByText(/openai\/text-embedding-3-small on OpenRouter/)).toBeInTheDocument();
+		expect(
+			offer.getByText(/Embedding your 4,200 films costs about \$0\.01, once\./)
+		).toBeInTheDocument();
+		expect(
+			offer.getByText(/titles, cast and summaries are sent to OpenRouter/)
+		).toBeInTheDocument();
+
+		await fireEvent.click(offer.getByRole('button', { name: 'Use openai/text-embedding-3-small' }));
+		expect(
+			await embed.findByText('✓ Saved. Search index now uses openai/text-embedding-3-small.')
+		).toBeInTheDocument();
+		const put = seen.find((r) => r.method === 'PUT')!;
+		expect(await json(put)).toEqual({ providerId: 'p5', model: 'openai/text-embedding-3-small' });
+		expect(embed.queryByRole('region', { name: 'Suggested cloud model' })).toBeNull();
+	});
+
+	it('offers nothing without a provider that has the model', async () => {
+		stubApi(listing);
+		renderPage();
+		const embed = within(screen.getByRole('form', { name: 'Search index job' }));
+		await embed.findByRole('combobox', { name: 'Model' });
+		expect(embed.queryByRole('region', { name: 'Suggested cloud model' })).toBeNull();
 	});
 });

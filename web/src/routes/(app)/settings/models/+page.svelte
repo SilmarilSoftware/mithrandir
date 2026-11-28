@@ -13,5 +13,10 @@
 {#if data.failure}
 	<ErrorState message={data.failure} />
 {:else}
-	<ModelAdmin providers={data.providers} roles={data.roles} indexes={data.indexes} />
+	<ModelAdmin
+		providers={data.providers}
+		roles={data.roles}
+		indexes={data.indexes}
+		films={data.films}
+	/>
 {/if}

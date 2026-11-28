@@ -13,12 +13,15 @@
 	// Picks one of the models a provider's host lists, or a typed name when the
 	// host cannot list them. onpick runs when a choice is made: a pick from the
 	// list, or a typed name once the field is left or Enter is pressed.
+	// suggestion replaces the default embedding model as the one to suggest
+	// for Embed, such as a cloud provider's own.
 	let {
 		settings,
 		providerId,
 		value = $bindable(''),
 		embed = false,
 		hint = '',
+		suggestion = '',
 		onpick
 	}: {
 		settings: ModelSettings;
@@ -26,6 +29,7 @@
 		value?: string;
 		embed?: boolean;
 		hint?: string;
+		suggestion?: string;
 		onpick?: (model: string) => void;
 	} = $props();
 
@@ -57,9 +61,10 @@
 	});
 	const unlisted = $derived(Boolean(listed && value && !listed.includes(value)));
 	const reported = $derived(list?.capabilities?.[value]);
-	// The host's own suggestion (voyage-4-lite for Voyage AI), else the default
-	// embedding model for Embed.
-	const suggested = $derived(list?.suggested || (embed ? suggestedEmbedModel : ''));
+	const embedModel = $derived(suggestion || suggestedEmbedModel);
+	// The host's own suggestion (voyage-4-lite for Voyage AI), else the
+	// embedding model to suggest for Embed.
+	const suggested = $derived(list?.suggested || (embed ? embedModel : ''));
 	const status = $derived(
 		!providerId
 			? 'Pick a provider first.'
@@ -74,7 +79,7 @@
 							: hint
 	);
 
-	const name = (m: string) => (embed && m === suggestedEmbedModel ? `${m} (suggested)` : m);
+	const name = (m: string) => (embed && m === embedModel ? `${m} (suggested)` : m);
 
 	function choose(v: string) {
 		if (v === other) {

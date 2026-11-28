@@ -20,11 +20,13 @@
 	} from './settings.svelte';
 
 	// indexes: each library's search index, for the Search index card.
+	// films: how many films the enabled libraries hold.
 	let {
 		providers,
 		roles,
-		indexes = []
-	}: { providers: Provider[]; roles: Role[]; indexes?: IndexSummary[] } = $props();
+		indexes = [],
+		films = 0
+	}: { providers: Provider[]; roles: Role[]; indexes?: IndexSummary[]; films?: number } = $props();
 
 	// svelte-ignore state_referenced_locally
 	const settings = new ModelSettings(providers, roles);
@@ -52,7 +54,7 @@
 			<h3 id="jobs-heading" class="text-xl font-semibold">What each job uses</h3>
 			<p class="text-sm text-muted-fg">Changes save as you pick.</p>
 		</div>
-		<JobList {settings} index={indexHealth(indexes)} />
+		<JobList {settings} index={indexHealth(indexes)} {films} />
 	</section>
 
 	<section aria-labelledby="providers-heading" class="flex flex-col gap-3">
