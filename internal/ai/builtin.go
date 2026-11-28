@@ -44,7 +44,7 @@ var ErrChatUnsupported = errors.New("ai: this provider has no chat models")
 
 // BuiltinProviderName names the builtin provider that startup adds when it
 // makes the builtin model the default Embed model.
-const BuiltinProviderName = "Built-in (all-MiniLM-L6-v2)"
+const BuiltinProviderName = "Built-in (Granite small r2)"
 
 // BuiltinInstalled reports whether dir holds the builtin model's files with
 // their pinned sha256, so the builtin provider can embed.
