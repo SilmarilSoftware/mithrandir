@@ -10,6 +10,7 @@
 	import ErrorState from '../shell/ErrorState.svelte';
 	import Button from '../ui/Button.svelte';
 	import Dialog from '../ui/Dialog.svelte';
+	import LibraryPicker from '../ui/LibraryPicker.svelte';
 	import Sheet from '../ui/Sheet.svelte';
 	import ConversationList from './ConversationList.svelte';
 	import { libraryLine } from './conversations';
@@ -350,16 +351,12 @@
 			class="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] mx-auto w-full max-w-3xl bg-bg pt-2 pb-3 md:bottom-0 md:pb-6"
 		>
 			<div class="flex items-end gap-2 rounded-2xl border bg-surface p-2">
-				<select
-					aria-label="Chat about"
-					class="h-11 max-w-36 min-w-0 shrink truncate rounded-xl bg-raised px-3 text-sm font-medium"
+				<LibraryPicker
+					libraries={choices}
 					value={libraryId}
-					onchange={(e) => pickLibrary(e.currentTarget.value)}
-				>
-					{#each choices as l (l.id)}
-						<option value={l.id}>{l.title}</option>
-					{/each}
-				</select>
+					label="Chat about"
+					onpick={pickLibrary}
+				/>
 				<textarea
 					bind:value={text}
 					{onkeydown}

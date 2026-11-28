@@ -76,13 +76,17 @@ describe('jobLine', () => {
 });
 
 describe('waitingLine', () => {
-	it('says how many proposals wait and whether auto-categorize ran', () => {
-		expect(waitingLine(lib())).toBe('Nothing waiting in Movies');
-		const ran = { jobId: 'j', status: 'succeeded' as const, finishedAt: '' };
-		expect(waitingLine(lib({ stagedProposals: 2, lastCategorize: ran }))).toBe(
-			'2 proposals waiting in Movies · auto-categorize last ran'
+	it('says how many proposals wait and in which libraries', () => {
+		const westerns = lib({ id: 'l2', title: 'Westerns' });
+		expect(waitingLine([lib()])).toBe('Nothing waiting in Movies');
+		expect(waitingLine([lib(), westerns])).toBe('Nothing waiting');
+		expect(waitingLine([lib({ stagedProposals: 2 }), westerns])).toBe(
+			'2 proposals waiting in Movies'
 		);
-		expect(waitingLine(lib({ stagedProposals: 1, jobs: [job('proposals.categorize')] }))).toBe(
+		expect(waitingLine([lib({ stagedProposals: 1 }), { ...westerns, stagedProposals: 11 }])).toBe(
+			'12 proposals waiting across 2 libraries'
+		);
+		expect(waitingLine([lib({ stagedProposals: 1, jobs: [job('proposals.categorize')] })])).toBe(
 			'1 proposal waiting in Movies · auto-categorize is running'
 		);
 	});
