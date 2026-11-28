@@ -32,10 +32,6 @@ concurrency:
   group: plex-test
   cancel-in-progress: false
 
-env:
-  PLEX_TEST_URL: ${{ vars.PLEX_TEST_URL || 'https://plex-test-production.up.railway.app' }}
-  PLEX_TEST_SERVER: ${{ vars.PLEX_TEST_SERVER || 'mithrandir-test' }}
-
 jobs:
   plex-health-and-seed:
     runs-on: ubuntu-latest
@@ -43,7 +39,11 @@ jobs:
     timeout-minutes: 20
     outputs:
       broke: ${{ steps.health.outputs.broke }}
+    # Job-level env, not workflow-level: only jobs that name the environment
+    # can read its variables and secrets.
     env:
+      PLEX_TEST_URL: ${{ vars.PLEX_TEST_URL || 'https://plex-test-production.up.railway.app' }}
+      PLEX_TEST_SERVER: ${{ vars.PLEX_TEST_SERVER || 'mithrandir-test' }}
       # GitHub masks secrets in logs; the script and the seeder redact them too.
       PLEX_TEST_OWNER_TOKEN: ${{ secrets.PLEX_TEST_OWNER_TOKEN }}
       PLEX_TEST_SHARED_TOKEN: ${{ secrets.PLEX_TEST_SHARED_TOKEN }}
