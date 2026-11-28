@@ -492,7 +492,10 @@ describe('ModelAdmin', () => {
 		});
 		render(ModelAdmin, {
 			providers: [ollama, claude, builtin],
-			roles: [...roles.slice(0, 2), { role: 'embed', providerId: 'p4', model: 'granite-embedding-small-english-r2' }]
+			roles: [
+				...roles.slice(0, 2),
+				{ role: 'embed', providerId: 'p4', model: 'granite-embedding-small-english-r2' }
+			]
 		});
 
 		const chat = within(screen.getByRole('form', { name: 'Chat job' }));

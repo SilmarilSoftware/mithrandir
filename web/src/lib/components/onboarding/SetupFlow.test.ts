@@ -174,7 +174,9 @@ describe('SetupFlow', () => {
 			roles: ['embed']
 		};
 		const roles = unset.map((r) =>
-			r.role === 'embed' ? { ...r, providerId: 'p9', model: 'granite-embedding-small-english-r2' } : r
+			r.role === 'embed'
+				? { ...r, providerId: 'p9', model: 'granite-embedding-small-english-r2' }
+				: r
 		);
 		renderFlow({
 			servers: [{ ...server, connectionId: 'c1' }],
