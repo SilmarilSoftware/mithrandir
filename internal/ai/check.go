@@ -44,15 +44,15 @@ func (s *Settings) Connect(ctx context.Context, p store.AIProvider) (Host, error
 		preset, _ := PresetFor(p)
 		return NewOpenAICompatible(ctx, OpenAICompatibleConfig{
 			Name: "provider-" + p.ID, BaseURL: p.BaseURL, APIKey: key,
-			NullEncodingFormat: preset.NullEncodingFormat, HTTPClient: s.HTTPClient,
+			NullEncodingFormat: preset.NullEncodingFormat, HTTPClient: s.client(),
 		})
 	case TypeOllama:
-		return NewOllama(ctx, OllamaConfig{BaseURL: p.BaseURL, APIKey: key})
+		return NewOllama(ctx, OllamaConfig{BaseURL: p.BaseURL, APIKey: key, HTTPClient: s.client()})
 	case TypeAnthropic:
 		if key == "" {
 			return nil, fmt.Errorf("%w: an Anthropic provider needs an API key", ErrInvalidSettings)
 		}
-		return NewAnthropic(ctx, AnthropicConfig{APIKey: key, BaseURL: p.BaseURL, HTTPClient: s.HTTPClient})
+		return NewAnthropic(ctx, AnthropicConfig{APIKey: key, BaseURL: p.BaseURL, HTTPClient: s.client()})
 	case TypeBuiltin:
 		return s.builtin.host(ctx, s.BuiltinModelDir)
 	}
@@ -132,11 +132,7 @@ func (s *Settings) ListModels(ctx context.Context, p store.AIProvider) ([]ModelI
 		return nil, fmt.Errorf("%w: %w", ErrHost, err)
 	}
 	req.Header = header
-	hc := s.HTTPClient
-	if hc == nil {
-		hc = http.DefaultClient
-	}
-	resp, err := hc.Do(req)
+	resp, err := s.client().Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrHost, err)
 	}

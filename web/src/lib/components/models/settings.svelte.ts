@@ -90,6 +90,13 @@ export function presetFor(p: Pick<Provider, 'type' | 'baseUrl'>, presets: Preset
 	);
 }
 
+// Whether two base URLs name the same scheme, host and port. The server keeps a
+// stored key only while they do; a key only ever goes to the host it was entered for.
+export function sameHost(a: string, b: string): boolean {
+	const origin = (u: string) => URL.parse(u)?.origin ?? u;
+	return origin(a) === origin(b);
+}
+
 // Whether a model name looks like an embedding model (nomic-embed-text,
 // text-embedding-3-small, all-minilm, bge-m3). Only used to sort the list.
 export const isEmbedding = (model: string) => /embed|minilm|(^|[/:-])bge|(^|[/-])e5-/i.test(model);

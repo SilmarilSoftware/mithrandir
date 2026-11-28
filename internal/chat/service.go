@@ -164,7 +164,7 @@ func saveDebug(ctx context.Context, tn *store.Tenant, conversationID, messageID 
 		return nil
 	}
 	if runErr != nil {
-		d.Error = runErr.Error()
+		d.Error = errorDetail(runErr)
 	}
 	raw, err := json.Marshal(d)
 	if err != nil {
