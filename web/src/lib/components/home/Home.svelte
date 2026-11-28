@@ -1,13 +1,17 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { api, problemDetail } from '$lib/api/client';
 	import type { components } from '$lib/api/schema';
 	import { subscribeJobs, type Job } from '$lib/events';
-	import { categorizing, greeting, waitingLine, type HomeLibrary } from '$lib/home/home';
-	import { nav, refreshNav } from '$lib/shell/nav.svelte';
+	import {
+		categorizing,
+		greeting,
+		interleave,
+		waitingLine,
+		type HomeLibrary
+	} from '$lib/home/home';
+	import { refreshNav, switcherLibraries } from '$lib/shell/nav.svelte';
 	import PosterGrid from '../poster/PosterGrid.svelte';
-	import RelativeTime from '../poster/RelativeTime.svelte';
 	import EmptyState from '../shell/EmptyState.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import Button from '../ui/Button.svelte';
@@ -15,7 +19,7 @@
 	import LibraryCard from './LibraryCard.svelte';
 	import ProposalCard from './ProposalCard.svelte';
 
-	type Proposal = components['schemas']['ProposalDetail'];
+	type Proposal = components['schemas']['ProposalDetail'] & { libraryTitle: string };
 	type Film = components['schemas']['BrowseItem'];
 
 	let {
@@ -40,10 +44,14 @@
 	let approving = $state('');
 	let looking = $state(false);
 
-	// Home is about the library selected in the top bar.
-	const lib = $derived(libs.find((l) => l.id === nav.libraryId) ?? libs.find((l) => l.enabled));
-	const libId = $derived(lib?.id ?? '');
-	const libOn = $derived(!!lib?.enabled);
+	// Home is about every library: the ask box offers the ones Mithrandir
+	// organises (all of them when none is on), the cards and posters come from
+	// all enabled libraries. The top bar's selection plays no part.
+	const choices = $derived(switcherLibraries(libs));
+	const enabled = $derived(libs.filter((l) => l.enabled));
+	const enabledIds = $derived(enabled.map((l) => l.id).join(' '));
+	// Where a poster links to: its film page in its own library.
+	let filmLibrary = new Map<string, string>();
 
 	let loads = 0;
 	async function reload() {
@@ -52,32 +60,40 @@
 		if (n === loads && data) libs = data.libraries ?? [];
 	}
 
-	// The cards show the newest staged proposals of the selected library.
+	// The cards show the newest staged proposals across all libraries.
 	let proposalLoads = 0;
 	async function loadProposals() {
 		const n = ++proposalLoads;
-		const id = libId;
-		if (!id) return void (proposals = []);
-		const { data } = await api.GET('/api/v1/libraries/{id}/proposals', {
-			params: { path: { id }, query: { state: 'staged', limit: 4 } }
+		const { data } = await api.GET('/api/v1/proposals', {
+			params: { query: { state: 'staged', limit: 4 } }
 		});
+		const rows = data?.proposals ?? [];
 		const details = await Promise.all(
-			(data?.proposals ?? []).map((p) =>
-				api.GET('/api/v1/proposals/{id}', { params: { path: { id: p.id } } })
-			)
+			rows.map((p) => api.GET('/api/v1/proposals/{id}', { params: { path: { id: p.id } } }))
 		);
-		if (n === proposalLoads) proposals = details.flatMap((d) => (d.data ? [d.data] : []));
+		if (n !== proposalLoads) return;
+		proposals = details.flatMap((d, i) =>
+			d.data ? [{ ...d.data, libraryTitle: rows[i].libraryTitle }] : []
+		);
 	}
 
+	// Eight posters, taken in turn from each enabled library.
 	let shelfLoads = 0;
 	async function loadShelf() {
 		const n = ++shelfLoads;
-		const id = libOn ? libId : '';
-		if (!id) return void (shelf = []);
-		const { data } = await api.GET('/api/v1/libraries/{id}/items', {
-			params: { path: { id }, query: { limit: 8 } }
-		});
-		if (n === shelfLoads) shelf = data?.items ?? [];
+		const ids = enabledIds ? enabledIds.split(' ') : [];
+		const pages = await Promise.all(
+			ids.map((id) =>
+				api.GET('/api/v1/libraries/{id}/items', {
+					params: { path: { id }, query: { limit: 8 } }
+				})
+			)
+		);
+		if (n !== shelfLoads) return;
+		const films = pages.map((p) => p.data?.items ?? []);
+		const picked = interleave(films).slice(0, 8);
+		filmLibrary = new Map(films.flatMap((fs, i) => fs.map((f) => [f.id, ids[i]] as const)));
+		shelf = picked;
 	}
 
 	async function approve(p: Proposal) {
@@ -93,14 +109,19 @@
 		void refreshNav();
 	}
 
+	// Queues a categorization in every enabled library not already running one.
 	async function lookForMore() {
-		if (!lib) return;
 		looking = true;
-		const { error, response } = await api.POST('/api/v1/libraries/{id}/categorize', {
-			params: { path: { id: lib.id } }
-		});
+		const results = await Promise.all(
+			enabled
+				.filter((l) => !categorizing(l))
+				.map((l) =>
+					api.POST('/api/v1/libraries/{id}/categorize', { params: { path: { id: l.id } } })
+				)
+		);
 		looking = false;
-		failure = response.ok ? '' : problemDetail(error, 'Could not start auto-categorize.');
+		const failed = results.find((r) => !r.response.ok);
+		failure = failed ? problemDetail(failed.error, 'Could not start auto-categorize.') : '';
 		void reload();
 	}
 
@@ -120,14 +141,12 @@
 
 	$effect(() => subscribeJobs(onjob, () => void reload()));
 
-	// Picking another library in the top bar reloads its cards and posters.
+	$effect(() => void loadProposals());
+
+	// Turning a library on or off redraws the posters.
 	$effect(() => {
-		void libId;
-		void libOn;
-		untrack(() => {
-			void loadProposals();
-			void loadShelf();
-		});
+		void enabledIds;
+		void loadShelf();
 	});
 </script>
 
@@ -137,28 +156,27 @@
 			<span class="hidden sm:inline">{greeting(now(), name)}<br /></span>
 			<span class="sm:text-muted-fg">What are we watching?</span>
 		</h1>
-		{#if lib}
-			<AskBox libraryId={lib.id} libraryTitle={lib.title} />
+		{#if choices.length}
+			<AskBox libraries={choices} />
 		{/if}
 	</section>
 
 	{#if failure}<ErrorState message={failure} />{/if}
 
-	{#if lib}
+	{#if libs.length}
 		<section aria-labelledby="home-waiting" class="flex flex-col gap-4">
 			<div class="flex flex-wrap items-end justify-between gap-3">
 				<div class="flex flex-col gap-1">
 					<h2 id="home-waiting" class="text-2xl font-semibold">Waiting for you</h2>
-					<p class="text-sm text-muted-fg">
-						{waitingLine(lib)}
-						{#if lib.lastCategorize && !categorizing(lib)}
-							<RelativeTime at={lib.lastCategorize.finishedAt} {now} />
-						{/if}
-					</p>
+					<p class="text-sm text-muted-fg">{waitingLine(libs)}</p>
 				</div>
 				<div class="flex items-center gap-4">
-					{#if admin && lib.enabled}
-						<Button variant="outline" onclick={lookForMore} disabled={looking || categorizing(lib)}>
+					{#if admin && enabled.length}
+						<Button
+							variant="outline"
+							onclick={lookForMore}
+							disabled={looking || enabled.every(categorizing)}
+						>
 							Look for more groups
 						</Button>
 					{/if}
@@ -168,7 +186,12 @@
 			{#if proposals.length}
 				<div class="grid gap-5 md:grid-cols-2">
 					{#each proposals as p (p.id)}
-						<ProposalCard proposal={p} busy={approving === p.id} onapprove={() => approve(p)} />
+						<ProposalCard
+							proposal={p}
+							library={p.libraryTitle}
+							busy={approving === p.id}
+							onapprove={() => approve(p)}
+						/>
 					{/each}
 				</div>
 			{/if}
@@ -191,18 +214,23 @@
 		{/if}
 	</section>
 
-	{#if lib && shelf.length}
+	{#if shelf.length}
 		<section aria-labelledby="home-shelf" class="flex flex-col gap-4">
 			<div class="flex flex-wrap items-baseline justify-between gap-3">
 				<h2 id="home-shelf" class="text-2xl font-semibold">From your library</h2>
-				<a href={resolve(`/libraries/${lib.id}`)} class="text-sm text-muted-fg hover:text-fg">
-					All {lib.itemCount} films
-				</a>
+				{#if enabled.length === 1}
+					<a
+						href={resolve(`/libraries/${enabled[0].id}`)}
+						class="text-sm text-muted-fg hover:text-fg"
+					>
+						All {enabled[0].itemCount} films
+					</a>
+				{/if}
 			</div>
 			<PosterGrid
 				items={shelf}
 				label="From your library"
-				href={(f) => resolve(`/libraries/${lib.id}/items/${f.id}`)}
+				href={(f) => resolve(`/libraries/${filmLibrary.get(f.id)}/items/${f.id}`)}
 			/>
 		</section>
 	{/if}

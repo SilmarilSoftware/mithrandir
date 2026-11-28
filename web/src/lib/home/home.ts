@@ -57,15 +57,31 @@ export function jobLine(job: Job): string {
 export const categorizing = (lib: HomeLibrary | undefined) =>
 	!!lib?.jobs?.some((j) => j.type === 'proposals.categorize');
 
-/** The line above "Waiting for you": how many and from which library. */
-export function waitingLine(lib: HomeLibrary): string {
-	const n = lib.stagedProposals;
+/**
+ * The line under "Waiting for you": how many proposals wait and where, from
+ * every library on Home.
+ */
+export function waitingLine(libs: HomeLibrary[]): string {
+	const n = libs.reduce((sum, l) => sum + l.stagedProposals, 0);
+	const holding = libs.filter((l) => l.stagedProposals > 0);
+	const proposals = `${n} ${n === 1 ? 'proposal' : 'proposals'} waiting`;
 	const count =
 		n === 0
-			? `Nothing waiting in ${lib.title}`
-			: `${n} ${n === 1 ? 'proposal' : 'proposals'} waiting in ${lib.title}`;
-	if (categorizing(lib)) return `${count} · auto-categorize is running`;
-	return lib.lastCategorize ? `${count} · auto-categorize last ran` : `${count}`;
+			? libs.length === 1
+				? `Nothing waiting in ${libs[0].title}`
+				: 'Nothing waiting'
+			: holding.length === 1
+				? `${proposals} in ${holding[0].title}`
+				: `${proposals} across ${holding.length} libraries`;
+	return libs.some(categorizing) ? `${count} · auto-categorize is running` : count;
+}
+
+/** Takes one from each list in turn: [a1, b1, a2, b2, …]. */
+export function interleave<T>(lists: T[][]): T[] {
+	const out: T[] = [];
+	const longest = Math.max(0, ...lists.map((l) => l.length));
+	for (let i = 0; i < longest; i++) for (const l of lists) if (i < l.length) out.push(l[i]);
+	return out;
 }
 
 /** "Collection · director" for a proposal card. */

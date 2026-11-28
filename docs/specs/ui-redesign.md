@@ -120,17 +120,20 @@ white text, so coral text and buttons stay readable on a light page.
 
 ## Screens
 
-**Home.** A greeting and the ask box ("Ask about Movies: a mood, a theme, a
-person…") with a few suggestion chips; sending opens a new chat in the
-selected library with that message. "Waiting for you": staged proposals as
-cards with a poster stack, a one-line reason, Approve and Look closer; above
-them the source ("Auto-categorize found 2 new groups in Movies · last run 2
-minutes ago") and a "Look for more groups" button. "Your libraries": one card
+**Home.** Home is about every library, not the one in the top bar. A
+greeting and the ask box ("Ask about [Movies ▾]: a mood, a theme, a
+person…", the library a dropdown inside the box, just the name when there is
+one library) with a few suggestion chips; sending opens a new chat in the
+picked library with that message. "Waiting for you": the newest staged
+proposals from all libraries as cards with a poster stack, the library, a
+one-line reason, Approve and Look closer; above them how many wait and where
+("12 proposals waiting across 2 libraries") and a "Look for more groups"
+button. "Your libraries": one card
 per library with an overall badge (all good, working, problem), synced time,
 how many films are ready for chat, when auto-categorize last ran, and quick
 actions Auto-categorize, Sync now, Ask about it and Browse. A running job
 shows its progress on the card. A library that is not turned on shows as a
-dashed card with Turn on. "From your library": a row of posters.
+dashed card with Turn on. "From your library": a row of posters from all enabled libraries.
 
 **Library.** Title, count and server; a search box; filter chips (All films,
 Collections, decades and genres present in the library, Not in a
