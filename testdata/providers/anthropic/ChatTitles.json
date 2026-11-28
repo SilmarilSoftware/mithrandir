@@ -1,0 +1,187 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/messages",
+        "body": {
+          "max_tokens": 4096,
+          "messages": [
+            {
+              "content": [
+                {
+                  "text": "Find me some happy, feel-good movies.",
+                  "type": "text"
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "model": "claude-haiku-4-5",
+          "system": [
+            {
+              "text": "You help the user build collections and playlists from their own movie library.\nFind items with the tools; never name an item you have not seen in a tool result.\nEach item card starts with the item's alias, a number. Use aliases only in tool calls; in your reply, name films by title, adding the year when two share a title, and never show an alias.\nWhen you have a good set, call draft_proposal. It creates nothing: the user reviews the draft and stages it.\nIf the request is unclear, call ask_user with one short question.\nKeep replies short.",
+              "type": "text"
+            }
+          ],
+          "tools": [
+            {
+              "description": "Search the library by meaning, such as \"heist films with a twist\" or \"quiet films about grief\". Returns item cards, one per line, starting with the item's alias, most relevant first.",
+              "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "limit": {
+                    "description": "Most items to return, up to 30 (default 10)",
+                    "type": "integer"
+                  },
+                  "query": {
+                    "description": "What to look for, in plain words, such as a theme, mood or kind of story",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "type": "object"
+              },
+              "name": "search_library",
+              "strict": true
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "msg_01ChatTitlesSearch00001",
+          "type": "message",
+          "role": "assistant",
+          "model": "claude-haiku-4-5-20251001",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_01SearchFeelGood000001",
+              "name": "search_library",
+              "input": {
+                "query": "happy feel-good uplifting movies"
+              }
+            }
+          ],
+          "stop_reason": "tool_use",
+          "stop_sequence": null,
+          "usage": {
+            "input_tokens": 701,
+            "output_tokens": 58,
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "service_tier": "standard"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/messages",
+        "body": {
+          "max_tokens": 4096,
+          "messages": [
+            {
+              "content": [
+                {
+                  "text": "Find me some happy, feel-good movies.",
+                  "type": "text"
+                }
+              ],
+              "role": "user"
+            },
+            {
+              "content": [
+                {
+                  "id": "toolu_01SearchFeelGood000001",
+                  "input": {
+                    "query": "happy feel-good uplifting movies"
+                  },
+                  "name": "search_library",
+                  "type": "tool_use"
+                }
+              ],
+              "role": "assistant"
+            },
+            {
+              "content": [
+                {
+                  "content": [
+                    {
+                      "text": "{\"cards\":\"8 | Ponyo (2008) | genres: Animation, Family, Fantasy | directors: Hayao Miyazaki\\n12 | My Neighbor Totoro (1988) | genres: Animation, Family, Fantasy | directors: Hayao Miyazaki\\n13 | Kiki's Delivery Service (1989) | genres: Animation, Family, Fantasy | directors: Hayao Miyazaki\\n21 | Paddington 2 (2017) | genres: Comedy, Family, Adventure | directors: Paul King\"}",
+                      "type": "text"
+                    }
+                  ],
+                  "is_error": false,
+                  "tool_use_id": "toolu_01SearchFeelGood000001",
+                  "type": "tool_result"
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "model": "claude-haiku-4-5",
+          "system": [
+            {
+              "text": "You help the user build collections and playlists from their own movie library.\nFind items with the tools; never name an item you have not seen in a tool result.\nEach item card starts with the item's alias, a number. Use aliases only in tool calls; in your reply, name films by title, adding the year when two share a title, and never show an alias.\nWhen you have a good set, call draft_proposal. It creates nothing: the user reviews the draft and stages it.\nIf the request is unclear, call ask_user with one short question.\nKeep replies short.",
+              "type": "text"
+            }
+          ],
+          "tools": [
+            {
+              "description": "Search the library by meaning, such as \"heist films with a twist\" or \"quiet films about grief\". Returns item cards, one per line, starting with the item's alias, most relevant first.",
+              "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "limit": {
+                    "description": "Most items to return, up to 30 (default 10)",
+                    "type": "integer"
+                  },
+                  "query": {
+                    "description": "What to look for, in plain words, such as a theme, mood or kind of story",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "type": "object"
+              },
+              "name": "search_library",
+              "strict": true
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "msg_01ChatTitlesReply000001",
+          "type": "message",
+          "role": "assistant",
+          "model": "claude-haiku-4-5-20251001",
+          "content": [
+            {
+              "type": "text",
+              "text": "Here are some happy, feel-good picks from your library:\n\n- **Paddington 2** (2017): a kind bear, a stolen pop-up book and a lot of marmalade.\n- **My Neighbor Totoro** (1988): two sisters, a forest spirit and a catbus.\n- **Kiki's Delivery Service** (1989): a young witch finds her feet in a seaside town.\n- **Ponyo** (2008): a goldfish princess who wants to be human.\n\nWant me to draft these as a collection?"
+            }
+          ],
+          "stop_reason": "end_turn",
+          "stop_sequence": null,
+          "usage": {
+            "input_tokens": 934,
+            "output_tokens": 112,
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "service_tier": "standard"
+          }
+        }
+      }
+    }
+  ]
+}
