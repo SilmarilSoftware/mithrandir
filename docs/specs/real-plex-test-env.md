@@ -8,7 +8,9 @@ see "Later: the shared account"). Built so far: the
 `MITHRANDIR_CONTRACT_PLEX_WRITES=disposable` switch for the write suites
 (#276), and the server's files (#274: `deploy/plex-test/`,
 `testdata/plex-seed/`, `.railway/railway.ts`, runbook in docs/factory.md), and
-the seeder `cmd/plexseed` (#275). The workflow is not built yet.
+the seeder `cmd/plexseed` (#275), and the workflow
+`.github/workflows/plex-real.yml` with its health check
+`scripts/plex-test-health.sh` (#277). The browser journey is not built yet.
 
 Today every automated Plex check runs against fakeplex. The real-Plex contract
 suite exists (`internal/plex/contract_test.go`) but only runs by hand against
@@ -187,9 +189,10 @@ The service was created and claimed on 2026-11-27.
 
 ## Secrets
 
-- A GitHub environment named `plex-test` holds the secrets
-  `PLEX_TEST_OWNER_TOKEN` (and later `PLEX_TEST_SHARED_TOKEN`), and the variable
-  `PLEX_TEST_SERVER` (`mithrandir-test`). Only the real-Plex workflow names
+- A GitHub environment (built as `mithrandir / plex-test`, see
+  docs/factory.md) holds the secrets
+  `PLEX_TEST_OWNER_TOKEN` (and later `PLEX_TEST_SHARED_TOKEN`), and
+  `PLEX_TEST_SERVER` (`mithrandir-test`, a variable or a secret). Only the real-Plex workflow names
   that environment.
 - `ci.yml` never gets them. Its jobs run on the homelab runners, which run
   pull request code and keep state between jobs (docs/factory.md, CI speed).
@@ -230,14 +233,15 @@ A new `.github/workflows/plex-real.yml`, separate from `ci.yml`:
 
 - Triggers: `schedule` (nightly), `workflow_dispatch`, and `pull_request`
   with the paths above. Never `pull_request_target`.
-- `runs-on: ubuntu-latest`, `environment: plex-test`.
+- `runs-on: ubuntu-latest`, and the `plex-test` environment (named
+  `mithrandir / plex-test` in GitHub, as Mike created it).
 - `concurrency: plex-test` with `cancel-in-progress: false`, because the
   runs share one server and must not interleave writes.
 - Jobs: `plex-health-and-seed`, then `plex-contract` (read, writes, shared)
   and, on schedule or dispatch, `plex-journey`.
 - On a failed scheduled run it opens one issue titled "Real-Plex tests
   failed", labelled `plex-contract`, or comments on the open one, as
-  `nightly.yml` does today. A failed health step says which part failed
+  `nightly.yml` did for the old Plex job. A failed health step says which part failed
   (server down, owner token, shared token, not listed on plex.tv) so the
   issue tells Mike what to fix.
 - The `plex-contract` job in `nightly.yml` is removed in the same change.
@@ -296,7 +300,7 @@ Once, in this order:
 3. Claim the server: get the claim token at `https://plex.tv/claim` as the
    owner and set `PLEX_CLAIM` on the service (or paste it to Claude to set),
    within four minutes. Claude removes it after the first start.
-4. Create the GitHub environment `plex-test` with the secret
+4. Create the GitHub environment (done as `mithrandir / plex-test`) with the secret
    `PLEX_TEST_OWNER_TOKEN` and the variable `PLEX_TEST_SERVER` (#272).
 5. Review and merge the workflow pull request (`.github/` is protected).
 

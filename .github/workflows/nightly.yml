@@ -1,9 +1,9 @@
 name: nightly
 
 # Drift checks against systems Mithrandir does not control. They never block a
-# merge. The Plex and eval jobs need the homelab runner (label: homelab-gpu),
-# so the schedule stays off until that runner is registered. Until then, run it
-# by hand.
+# merge. The eval job needs the homelab runner (label: homelab-gpu), so the
+# schedule stays off until that runner is registered. Until then, run it by
+# hand. The real-Plex checks run in plex-real.yml.
 on:
   workflow_dispatch:
   # schedule:
@@ -14,51 +14,6 @@ permissions:
   issues: write
 
 jobs:
-  # The read-only Plex contract suite against Mike's real Plex server, so
-  # drift between fakeplex and Plex shows up here instead of in production.
-  # Setup is in docs/factory.md under "Nightly Plex contract".
-  plex-contract:
-    runs-on: [self-hosted, homelab-gpu]
-    timeout-minutes: 15
-    env:
-      # GitHub masks secrets in logs; the suite also redacts every token it reports.
-      MITHRANDIR_CONTRACT_PLEX_TOKEN: ${{ secrets.MITHRANDIR_CONTRACT_PLEX_TOKEN }}
-      MITHRANDIR_CONTRACT_PLEX_SERVER: ${{ vars.MITHRANDIR_CONTRACT_PLEX_SERVER }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      # Without the token the suite would quietly test fakeplex and pass.
-      - name: Require the Plex token
-        run: |
-          if [ -z "$MITHRANDIR_CONTRACT_PLEX_TOKEN" ]; then
-            echo "::error::The MITHRANDIR_CONTRACT_PLEX_TOKEN secret is not set. See docs/factory.md."
-            exit 1
-          fi
-      - run: make contract-plex
-      - name: Open or update the drift issue
-        if: failure()
-        uses: actions/github-script@v9
-        with:
-          script: |
-            const title = "Nightly Plex contract failed";
-            const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
-            const { data: open } = await github.rest.issues.listForRepo({
-              ...context.repo, state: "open", labels: "plex-contract", per_page: 100,
-            });
-            const existing = open.find((i) => i.title === title && !i.pull_request);
-            if (existing) {
-              await github.rest.issues.createComment({
-                ...context.repo, issue_number: existing.number, body: `Failed again: ${run}`,
-              });
-            } else {
-              await github.rest.issues.create({
-                ...context.repo, title, labels: ["plex-contract", "area/plex"],
-                body: `The nightly Plex contract suite failed against the real server: ${run}\n\nfakeplex or the Plex clients may have drifted from real Plex. Close this issue once it passes again.`,
-              });
-            }
-
   # The model provider contract suites against the live APIs, so drift between
   # the recordings and the real providers shows up here. Each provider runs
   # live only when its key secret is set; without it the suite replays its

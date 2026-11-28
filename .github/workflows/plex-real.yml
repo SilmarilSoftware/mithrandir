@@ -1,0 +1,110 @@
+name: plex-real
+
+# The Plex checks against the real Plex test server on Railway
+# (docs/specs/real-plex-test-env.md, "The workflow"). Nightly runs catch Plex
+# changing its API; runs on pull requests that touch the Plex code catch us
+# breaking our own client. It is never a required check: an outside server
+# going down must not block a merge. Setup is in docs/factory.md under
+# "Real-Plex workflow".
+on:
+  schedule:
+    - cron: "41 9 * * *"
+  workflow_dispatch:
+  # Never pull_request_target: fork pull requests must not get the secrets.
+  # Same-repository pull requests do, which is acceptable because the test
+  # accounts own nothing but the test server (decisions 2 and 4).
+  pull_request:
+    paths:
+      - internal/plex/**
+      - internal/fakeplex/**
+      - internal/connections/**
+      - cmd/plexseed/**
+      - deploy/plex-test/**
+      - testdata/plex-seed/**
+      - scripts/plex-test-health.sh
+      - .github/workflows/plex-real.yml
+
+permissions:
+  contents: read
+
+# Every run shares one server, so runs queue instead of interleaving writes.
+concurrency:
+  group: plex-test
+  cancel-in-progress: false
+
+jobs:
+  plex-health-and-seed:
+    runs-on: ubuntu-latest
+    environment: "mithrandir / plex-test"
+    timeout-minutes: 20
+    outputs:
+      broke: ${{ steps.health.outputs.broke }}
+    # Job-level env, not workflow-level: only jobs that name the environment
+    # can read its variables and secrets.
+    env:
+      PLEX_TEST_URL: ${{ vars.PLEX_TEST_URL || 'https://plex-test-production.up.railway.app' }}
+      # The server name may be stored as a variable or as a secret.
+      PLEX_TEST_SERVER: ${{ vars.PLEX_TEST_SERVER || secrets.PLEX_TEST_SERVER || 'mithrandir-test' }}
+      # GitHub masks secrets in logs; the script and the seeder redact them too.
+      PLEX_TEST_OWNER_TOKEN: ${{ secrets.PLEX_TEST_OWNER_TOKEN }}
+      PLEX_TEST_SHARED_TOKEN: ${{ secrets.PLEX_TEST_SHARED_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: health
+        name: Health
+        run: scripts/plex-test-health.sh
+      - uses: ./.github/actions/setup-go
+      - name: Seed
+        run: go run ./cmd/plexseed -server "$PLEX_TEST_URL"
+
+  plex-contract:
+    needs: plex-health-and-seed
+    runs-on: ubuntu-latest
+    environment: "mithrandir / plex-test"
+    timeout-minutes: 20
+    env:
+      MITHRANDIR_CONTRACT_PLEX_TOKEN: ${{ secrets.PLEX_TEST_OWNER_TOKEN }}
+      MITHRANDIR_CONTRACT_PLEX_SERVER: ${{ vars.PLEX_TEST_SERVER || secrets.PLEX_TEST_SERVER || 'mithrandir-test' }}
+      # Only this workflow sets the switch, and only for the disposable test
+      # server: the write suites create and delete mithrandir-test-<run id>-*
+      # collections and playlists.
+      MITHRANDIR_CONTRACT_PLEX_WRITES: disposable
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-go
+      # The read contract suite and the disposable write suites.
+      - run: make contract-plex
+
+  report:
+    needs: [plex-health-and-seed, plex-contract]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the failure issue
+        uses: actions/github-script@v9
+        env:
+          BROKE: ${{ needs.plex-health-and-seed.outputs.broke }}
+        with:
+          script: |
+            const title = "Real-Plex tests failed";
+            const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const broke = process.env.BROKE
+              ? `\n\nThe health step found: ${process.env.BROKE}`
+              : "";
+            const { data: open } = await github.rest.issues.listForRepo({
+              ...context.repo, state: "open", labels: "plex-contract", per_page: 100,
+            });
+            const existing = open.find((i) => i.title === title && !i.pull_request);
+            if (existing) {
+              await github.rest.issues.createComment({
+                ...context.repo, issue_number: existing.number, body: `Failed again: ${run}${broke}`,
+              });
+            } else {
+              await github.rest.issues.create({
+                ...context.repo, title, labels: ["plex-contract", "area/plex"],
+                body: `The nightly real-Plex run against the Railway test server failed: ${run}${broke}\n\nEither Plex changed its API (fakeplex or the Plex clients drifted), or the test server needs attention (see docs/factory.md, "Real-Plex workflow"). Close this issue once it passes again.`,
+              });
+            }
