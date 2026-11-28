@@ -37,7 +37,10 @@ export function selectLibrary(id: string): void {
  * The library to select: wanted when it is one of libraries, else the first
  * enabled one, else the first, else ''.
  */
-export function pickLibrary(libraries: Library[], wanted: string): string {
+export function pickLibrary<L extends { id: string; enabled: boolean }>(
+	libraries: L[],
+	wanted: string
+): string {
 	if (libraries.some((l) => l.id === wanted)) return wanted;
 	return (libraries.find((l) => l.enabled) ?? libraries[0])?.id ?? '';
 }
@@ -46,7 +49,7 @@ export function pickLibrary(libraries: Library[], wanted: string): string {
  * The libraries the switcher offers: the ones Mithrandir organises, or all of
  * them when every one is off, so nothing disappears.
  */
-export function switcherLibraries(all: Library[]): Library[] {
+export function switcherLibraries<L extends { enabled: boolean }>(all: L[]): L[] {
 	const enabled = all.filter((l) => l.enabled);
 	return enabled.length ? enabled : all;
 }

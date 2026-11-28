@@ -39,6 +39,13 @@ const anime: HomeLibrary = {
 	lastCategorize: undefined,
 	stagedProposals: 0
 };
+const westerns: HomeLibrary = {
+	...movies,
+	id: 'l3',
+	title: 'Westerns',
+	itemCount: 9,
+	stagedProposals: 2
+};
 const keaton = {
 	id: 'p1',
 	libraryId: 'l1',
@@ -70,7 +77,10 @@ const job = (id: string, status: string, done: number, total: number) => ({
 function stub(extra: Record<string, Reply | Reply[] | ((r: Request) => Reply)> = {}) {
 	return stubApi({
 		'GET /api/v1/home': { status: 200, body: { libraries: [movies, anime], stagedProposals: 1 } },
-		'GET /api/v1/libraries/l1/proposals': { status: 200, body: { proposals: [keaton] } },
+		'GET /api/v1/proposals': {
+			status: 200,
+			body: { proposals: [{ ...keaton, libraryTitle: 'Movies' }], offset: 0, limit: 4 }
+		},
 		'GET /api/v1/proposals/p1': { status: 200, body: keaton },
 		'GET /api/v1/libraries/l1/items': {
 			status: 200,
@@ -91,7 +101,8 @@ async function show(admin = true) {
 }
 
 beforeEach(() => {
-	nav.libraryId = 'l1';
+	nav.libraryId = '';
+	localStorage.clear();
 	vi.stubGlobal('EventSource', FakeEventSource);
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -131,11 +142,11 @@ describe('Home', () => {
 			'POST /api/v1/proposals/p1/state': { status: 200, body: { ...keaton, state: 'approved' } }
 		});
 		await show();
-		expect(
-			screen.getByText(/1 proposal waiting in Movies · auto-categorize last ran/)
-		).toHaveTextContent('5 minutes ago');
+		expect(screen.getByText('1 proposal waiting in Movies')).toBeInTheDocument();
 		const card = within(await screen.findByRole('article', { name: 'Buster Keaton Comedies' }));
-		expect(card.getByText('Collection · director')).toBeInTheDocument();
+		expect(card.getByText('Movies · Collection · director')).toBeInTheDocument();
+		const list = seen.find((r) => new URL(r.url).pathname === '/api/v1/proposals')!;
+		expect(new URL(list.url).searchParams.toString()).toBe('state=staged&limit=4');
 		expect(card.getByText('Three Keaton features, none in a collection yet.')).toBeInTheDocument();
 		expect(card.getByRole('img', { name: 'Sherlock Jr. and The General' })).toBeInTheDocument();
 		expect(card.getByRole('link', { name: 'Look closer' })).toHaveAttribute('href', '/review/p1');
@@ -150,7 +161,7 @@ describe('Home', () => {
 		expect(await post.json()).toEqual({ state: 'approved' });
 	});
 
-	it('looks for more groups in the selected library', async () => {
+	it('starts auto-categorize from a library card, not from the Waiting header', async () => {
 		const seen = stub({
 			'POST /api/v1/libraries/l1/categorize': {
 				status: 202,
@@ -158,7 +169,9 @@ describe('Home', () => {
 			}
 		});
 		await show();
-		await fireEvent.click(screen.getByRole('button', { name: 'Look for more groups' }));
+		expect(screen.queryByRole('button', { name: 'Look for more groups' })).not.toBeInTheDocument();
+		const card = within(screen.getByRole('article', { name: 'Movies' }));
+		await fireEvent.click(card.getByRole('button', { name: 'Auto-categorize' }));
 		await waitFor(() =>
 			expect(
 				seen.some((r) => r.method === 'POST' && r.url.endsWith('/libraries/l1/categorize'))
@@ -224,7 +237,7 @@ describe('Home', () => {
 		expect(homes).toBe(2);
 	});
 
-	it('asks a question in a new chat in the selected library', async () => {
+	it('asks a question in a new chat in its only library', async () => {
 		const seen = stub({
 			'POST /api/v1/libraries/l1/conversations': {
 				status: 201,
@@ -236,6 +249,7 @@ describe('Home', () => {
 			}
 		});
 		await show();
+		expect(screen.queryByRole('combobox', { name: 'Ask about' })).not.toBeInTheDocument();
 		const box = screen.getByRole('textbox', { name: 'Ask about Movies' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Something silent and funny' }));
 		expect(box).toHaveValue('Something silent and funny');
@@ -244,5 +258,89 @@ describe('Home', () => {
 		await waitFor(() => expect(goto).toHaveBeenCalledWith('/chat/c9'));
 		const message = seen.find((r) => r.url.endsWith('/conversations/c9/messages'))!;
 		expect(await message.json()).toEqual({ text: 'Heist films' });
+	});
+
+	it('picks the library to ask about in the box and remembers it', async () => {
+		localStorage.setItem('mithrandir.library', 'l3');
+		const seen = stub({
+			'GET /api/v1/home': { status: 200, body: { libraries: [movies, anime, westerns] } },
+			'GET /api/v1/libraries/l3/items': { status: 200, body: { items: [], total: 0 } },
+			'POST /api/v1/libraries/l1/conversations': {
+				status: 201,
+				body: { id: 'c9', libraryId: 'l1', title: '', createdAt: '', updatedAt: '' }
+			},
+			'POST /api/v1/conversations/c9/messages': { status: 202, body: { message: { id: 'm1' } } }
+		});
+		render(Home, { libraries: [movies, anime, westerns], name: 'Mike', admin: true, now });
+		const picker = screen.getByRole('combobox', { name: 'Ask about' });
+		expect(picker).toHaveValue('l3');
+		expect(
+			within(picker)
+				.getAllByRole('option')
+				.map((o) => o.textContent)
+		).toEqual(['Movies', 'Westerns']);
+		expect(screen.getByRole('textbox', { name: 'Ask about Westerns' })).toBeInTheDocument();
+
+		await fireEvent.change(picker, { target: { value: 'l1' } });
+		expect(localStorage.getItem('mithrandir.library')).toBe('l1');
+		await fireEvent.click(screen.getByRole('button', { name: 'A thriller for tonight' }));
+		const box = screen.getByRole('textbox', { name: 'Ask about Movies' });
+		expect(box).toHaveValue('A thriller for tonight');
+		await fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/chat/c9'));
+		expect(seen.some((r) => r.url.endsWith('/libraries/l3/conversations'))).toBe(false);
+	});
+
+	it('shows what waits across libraries and posters from each, whatever the top bar holds', async () => {
+		nav.libraryId = 'l2';
+		const tumbleweeds = {
+			...keaton,
+			id: 'p2',
+			libraryId: 'l3',
+			title: 'Dusty Trails',
+			target: 'playlist',
+			type: 'mood'
+		};
+		stub({
+			'GET /api/v1/home': { status: 200, body: { libraries: [movies, anime, westerns] } },
+			'GET /api/v1/proposals': {
+				status: 200,
+				body: {
+					proposals: [
+						{ ...tumbleweeds, libraryTitle: 'Westerns' },
+						{ ...keaton, libraryTitle: 'Movies' }
+					],
+					offset: 0,
+					limit: 4
+				}
+			},
+			'GET /api/v1/proposals/p2': { status: 200, body: tumbleweeds },
+			'GET /api/v1/libraries/l3/items': {
+				status: 200,
+				body: { items: [film('i7', 'Stagecoach'), film('i8', 'Red River')], total: 9 }
+			}
+		});
+		render(Home, { libraries: [movies, anime, westerns], name: 'Mike', admin: true, now });
+		const waiting = within(screen.getByRole('region', { name: 'Waiting for you' }));
+		expect(waiting.getByText('3 proposals waiting across 2 libraries')).toBeInTheDocument();
+		const trails = within(await waiting.findByRole('article', { name: 'Dusty Trails' }));
+		expect(trails.getByText('Westerns · Playlist · mood')).toBeInTheDocument();
+		const keatons = within(waiting.getByRole('article', { name: 'Buster Keaton Comedies' }));
+		expect(keatons.getByText('Movies · Collection · director')).toBeInTheDocument();
+
+		const shelf = within(await screen.findByRole('list', { name: 'From your library' }));
+		await waitFor(() =>
+			expect(shelf.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
+				'/libraries/l1/items/i3',
+				'/libraries/l3/items/i7',
+				'/libraries/l1/items/i4',
+				'/libraries/l3/items/i8'
+			])
+		);
+
+		// The top bar's library is not Home's business.
+		nav.libraryId = 'l1';
+		await Promise.resolve();
+		expect(waiting.getByText('3 proposals waiting across 2 libraries')).toBeInTheDocument();
 	});
 });

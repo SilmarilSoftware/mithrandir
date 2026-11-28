@@ -409,7 +409,8 @@ test('the owner asks chat for silent comedies and stages the draft into the revi
 	await mainNav(page).getByRole('link', { name: 'Chat' }).click();
 	await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
 	await expect(page.getByText('Movies · 21 films')).toBeVisible();
-	await expect(page.getByRole('combobox', { name: 'Chat about' })).toHaveValue(/.+/);
+	// With one library the composer names it instead of offering a choice.
+	await expect(page.getByRole('combobox', { name: 'Chat about' })).toHaveCount(0);
 	await page.getByRole('textbox', { name: 'Message' }).fill('Find me some silent comedies');
 	await page.getByRole('button', { name: 'Send' }).click();
 
@@ -537,11 +538,12 @@ test('Home shows what waits for review and each library, and asks in a new chat'
 	await expect(page).toHaveURL(/:\d+\/$/);
 	await expect(page.getByRole('heading', { name: /What are we watching\?/ })).toBeVisible();
 
-	// What auto-categorize and chat staged in the selected library waits here.
+	// What auto-categorize and chat staged in any library waits here, each
+	// card naming its library.
 	const waiting = page.getByRole('region', { name: 'Waiting for you' });
 	await expect(waiting).toContainText('2 proposals waiting in Movies');
 	const tramp = waiting.getByRole('article', { name: "Chaplin's Tramp" });
-	await expect(tramp).toContainText('Collection');
+	await expect(tramp).toContainText('Movies · Collection');
 	await waiting
 		.getByRole('article', { name: 'Silent Comedies' })
 		.getByRole('link', { name: 'Look closer' })
