@@ -50,3 +50,13 @@ The database defaults to `data/mithrandir.db` under the current directory
 (demo mode uses a temporary one). Set `MITHRANDIR_DATABASE_PATH` to choose
 another. Every setting has a `MITHRANDIR_*` variable; see
 `internal/config/config.go`.
+
+## Security
+
+To report a vulnerability, follow [SECURITY.md](SECURITY.md). Please do not
+open a public issue for it.
+
+## Licence
+
+Mithrandir is licensed under the [Apache License 2.0](LICENSE). See
+[NOTICE](NOTICE) for attribution and third-party components.
