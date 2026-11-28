@@ -1,12 +1,12 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ReviewQueue } from '$lib/proposals/queue.svelte';
+import { libraryFilter, ReviewQueue } from '$lib/proposals/queue.svelte';
 import { FakeEventSource } from '$lib/testing/eventsource';
 import { stubApi } from '$lib/testing/fetch';
 import ProposalQueue from './ProposalQueue.svelte';
 import { detail, row } from './fixtures';
 
-const route = 'GET /api/v1/libraries/l1/proposals';
+const route = 'GET /api/v1/proposals';
 const list = (...proposals: ReturnType<typeof row>[]) => ({
 	status: 200,
 	body: { proposals, offset: 0, limit: 200 }
@@ -20,6 +20,17 @@ const job = (status: string, type = 'proposals.categorize') => ({
 	progressTotal: 0
 });
 const show = (name: string) => screen.getByRole('group', { name });
+const libraries = [
+	{ id: 'l1', title: 'Movies' },
+	{ id: 'l2', title: 'Anime' }
+];
+const mixed = () =>
+	list(
+		row(),
+		row({ id: 'p2', title: 'Akira', libraryId: 'l2', libraryTitle: 'Anime' }),
+		row({ id: 'p3', title: 'Rocky', state: 'applied' }),
+		row({ id: 'p4', title: 'Totoro', libraryId: 'l2', libraryTitle: 'Anime', state: 'rejected' })
+	);
 
 beforeEach(() => vi.stubGlobal('EventSource', FakeEventSource));
 afterEach(() => vi.unstubAllGlobals());
@@ -34,7 +45,7 @@ describe('ProposalQueue', () => {
 				row({ id: 'p4', title: 'Saw', state: 'rejected' })
 			)
 		});
-		render(ProposalQueue, { queue: new ReviewQueue('l1'), currentId: 'p1' });
+		render(ProposalQueue, { queue: new ReviewQueue(), currentId: 'p1' });
 		const rows = within(await screen.findByRole('list', { name: 'Proposals' }));
 		const tabs = within(show('Show'));
 		expect(tabs.getByRole('button', { name: 'Waiting 2' })).toHaveAttribute('aria-pressed', 'true');
@@ -57,7 +68,7 @@ describe('ProposalQueue', () => {
 
 	it('draws a poster stack that counts every film, not only the ones it has', async () => {
 		stubApi({ [route]: list(row({ itemCount: 9 })) });
-		render(ProposalQueue, { queue: new ReviewQueue('l1') });
+		render(ProposalQueue, { queue: new ReviewQueue() });
 		const link = await screen.findByRole('link', { name: 'Alien' });
 		expect(link).toHaveTextContent('+7');
 		expect(link.querySelectorAll('img')).toHaveLength(2);
@@ -65,7 +76,7 @@ describe('ProposalQueue', () => {
 
 	it('follows a change from the proposal pane without a reload', async () => {
 		const seen = stubApi({ [route]: list(row()) });
-		const queue = new ReviewQueue('l1');
+		const queue = new ReviewQueue();
 		render(ProposalQueue, { queue });
 		await screen.findByRole('link', { name: 'Alien' });
 		queue.update(detail({ title: 'Alien films', state: 'rejected', editable: false }));
@@ -82,7 +93,7 @@ describe('ProposalQueue', () => {
 		const seen = stubApi({
 			[route]: [list(), list(row()), list(row(), row({ id: 'p2', title: 'Bond' }))]
 		});
-		render(ProposalQueue, { queue: new ReviewQueue('l1') });
+		render(ProposalQueue, { queue: new ReviewQueue() });
 		expect(await screen.findByText(/Nothing is waiting/)).toBeInTheDocument();
 		const stream = FakeEventSource.last!;
 		expect(stream.url).toBe('/api/v1/events');
@@ -103,14 +114,73 @@ describe('ProposalQueue', () => {
 	it('pages through long queues', async () => {
 		const page = Array.from({ length: 200 }, (_, i) => row({ id: `a${i}`, title: `A${i}` }));
 		const seen = stubApi({ [route]: [list(...page), list(row({ id: 'z', title: 'Last' }))] });
-		render(ProposalQueue, { queue: new ReviewQueue('l1') });
+		render(ProposalQueue, { queue: new ReviewQueue() });
 		expect(await screen.findByRole('button', { name: 'Waiting 201' })).toBeInTheDocument();
 		expect(new URL(seen[1].url).searchParams.get('offset')).toBe('200');
 	});
 
 	it('shows a failure with a retry', async () => {
-		stubApi({ [route]: { status: 404, body: { detail: 'Library not found' } } });
-		render(ProposalQueue, { queue: new ReviewQueue('l1') });
-		expect(await screen.findByRole('alert')).toHaveTextContent('Library not found');
+		stubApi({ [route]: { status: 404, body: { detail: 'Proposals not found' } } });
+		render(ProposalQueue, { queue: new ReviewQueue() });
+		expect(await screen.findByRole('alert')).toHaveTextContent('Proposals not found');
+	});
+
+	it('lists every library together, each row naming its library', async () => {
+		const seen = stubApi({ [route]: mixed() });
+		render(ProposalQueue, { queue: new ReviewQueue(), libraries });
+		const rows = within(await screen.findByRole('list', { name: 'Proposals' }));
+		expect(new URL(seen[0].url).searchParams.get('library')).toBeNull();
+		const filter = screen.getByRole('combobox', { name: 'Library' });
+		expect(filter).toHaveValue('');
+		expect(
+			within(filter)
+				.getAllByRole('option')
+				.map((o) => o.textContent)
+		).toEqual(['All libraries', 'Movies', 'Anime']);
+		expect(within(show('Show')).getByRole('button', { name: 'Waiting 2' })).toBeInTheDocument();
+		expect(rows.getByRole('link', { name: 'Alien' })).toHaveAccessibleDescription(
+			'Movies · Auto-categorize · 2 films'
+		);
+		expect(rows.getByRole('link', { name: 'Akira' })).toHaveAccessibleDescription(
+			'Anime · Auto-categorize · 2 films'
+		);
+	});
+
+	it('narrows the list and the counts to the library picked', async () => {
+		const seen = stubApi({ [route]: mixed() });
+		render(ProposalQueue, { queue: new ReviewQueue(), libraries });
+		await screen.findByRole('list', { name: 'Proposals' });
+		await fireEvent.change(screen.getByRole('combobox', { name: 'Library' }), {
+			target: { value: 'l2' }
+		});
+		const tabs = within(show('Show'));
+		expect(tabs.getByRole('button', { name: 'Waiting 1' })).toBeInTheDocument();
+		expect(tabs.getByRole('button', { name: 'In Plex 0' })).toBeInTheDocument();
+		expect(tabs.getByRole('button', { name: 'Rejected 1' })).toBeInTheDocument();
+		expect(screen.queryByRole('link', { name: 'Alien' })).not.toBeInTheDocument();
+		expect(screen.getByRole('link', { name: 'Akira' })).toHaveAccessibleDescription(
+			'Auto-categorize · 2 films'
+		);
+		expect(seen).toHaveLength(1);
+	});
+
+	it('opens on the library a link names, or on all of them for one it does not know', async () => {
+		expect(libraryFilter(libraries, 'l2')).toBe('l2');
+		expect(libraryFilter(libraries, 'gone')).toBe('');
+		expect(libraryFilter(libraries, null)).toBe('');
+
+		stubApi({ [route]: mixed() });
+		render(ProposalQueue, { queue: new ReviewQueue(libraryFilter(libraries, 'l2')), libraries });
+		expect(await screen.findByRole('link', { name: 'Akira' })).toBeInTheDocument();
+		expect(screen.getByRole('combobox', { name: 'Library' })).toHaveValue('l2');
+		expect(screen.getByRole('button', { name: 'Waiting 1' })).toBeInTheDocument();
+	});
+
+	it('shows no library filter or names to someone with one library', async () => {
+		stubApi({ [route]: list(row(), row({ id: 'p2', title: 'Bond' })) });
+		render(ProposalQueue, { queue: new ReviewQueue(), libraries: libraries.slice(0, 1) });
+		const alien = await screen.findByRole('link', { name: 'Alien' });
+		expect(screen.queryByRole('combobox', { name: 'Library' })).not.toBeInTheDocument();
+		expect(alien).toHaveAccessibleDescription('Auto-categorize · 2 films');
 	});
 });
