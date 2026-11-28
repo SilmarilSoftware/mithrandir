@@ -66,11 +66,15 @@ describe('ProposalQueue', () => {
 		expect(screen.queryByRole('link', { name: 'Alien' })).not.toBeInTheDocument();
 	});
 
-	it('draws a poster stack that counts every film, not only the ones it has', async () => {
+	it('draws a poster stack that counts every film in its label, and the count only in the text', async () => {
 		stubApi({ [route]: list(row({ itemCount: 9 })) });
 		render(ProposalQueue, { queue: new ReviewQueue() });
 		const link = await screen.findByRole('link', { name: 'Alien' });
-		expect(link).toHaveTextContent('+7');
+		expect(
+			within(link).getByRole('img', { hidden: true, name: /and 7 more$/ })
+		).toBeInTheDocument();
+		expect(link).toHaveTextContent('9 films');
+		expect(link).not.toHaveTextContent('+7');
 		expect(link.querySelectorAll('img')).toHaveLength(2);
 	});
 
