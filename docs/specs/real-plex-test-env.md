@@ -233,7 +233,8 @@ A new `.github/workflows/plex-real.yml`, separate from `ci.yml`:
 
 - Triggers: `schedule` (nightly), `workflow_dispatch`, and `pull_request`
   with the paths above. Never `pull_request_target`.
-- `runs-on: ubuntu-latest`, `environment: plex-test`.
+- `runs-on: ubuntu-latest`, and the `plex-test` environment (named
+  `mithrandir / plex-test` in GitHub, as Mike created it).
 - `concurrency: plex-test` with `cancel-in-progress: false`, because the
   runs share one server and must not interleave writes.
 - Jobs: `plex-health-and-seed`, then `plex-contract` (read, writes, shared)
@@ -299,7 +300,7 @@ Once, in this order:
 3. Claim the server: get the claim token at `https://plex.tv/claim` as the
    owner and set `PLEX_CLAIM` on the service (or paste it to Claude to set),
    within four minutes. Claude removes it after the first start.
-4. Create the GitHub environment `plex-test` with the secret
+4. Create the GitHub environment (done as `mithrandir / plex-test`) with the secret
    `PLEX_TEST_OWNER_TOKEN` and the variable `PLEX_TEST_SERVER` (#272).
 5. Review and merge the workflow pull request (`.github/` is protected).
 
