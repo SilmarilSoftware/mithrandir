@@ -24,6 +24,15 @@ archives:
 checksum:
   name_template: checksums.txt
 
+# One SPDX SBOM per archive, written by syft and uploaded with the release.
+# release.yml installs a pinned syft and attests everything in checksums.txt.
+sboms:
+  - artifacts: archive
+
+# A tag with a pre-release suffix (v1.2.0-rc.1) makes a GitHub pre-release.
+release:
+  prerelease: auto
+
 changelog:
   sort: asc
   filters:

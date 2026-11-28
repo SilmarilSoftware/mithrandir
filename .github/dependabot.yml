@@ -9,8 +9,12 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: "chore(deps)"
+  # Keeps the SHA pins and their version comments current, in the workflows
+  # and in the local composite actions (docs/adr/0018-supply-chain-pins.md).
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/actions/*
     schedule:
       interval: weekly
     groups:
