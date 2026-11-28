@@ -75,13 +75,19 @@ type proposalIDInput struct {
 	ID string `path:"id" maxLength:"64"`
 }
 
+// ProposalListQuery is the filter and page of a proposal list. It is
+// exported only so that Huma reads the parameters it adds by embedding.
+type ProposalListQuery struct {
+	State  string `query:"state" enum:"staged,approved,rejected,applying,apply_pending,applied,apply_uncertain" doc:"Only proposals in this state"`
+	Target string `query:"target" enum:"collection,playlist" doc:"Only proposals with this target"`
+	RunID  string `query:"runId" maxLength:"64" doc:"Only proposals of this run"`
+	Offset int    `query:"offset" minimum:"0" default:"0"`
+	Limit  int    `query:"limit" minimum:"1" maximum:"200" default:"50"`
+}
+
 type listProposalsInput struct {
 	LibraryID string `path:"id" maxLength:"64"`
-	State     string `query:"state" enum:"staged,approved,rejected,applying,apply_pending,applied,apply_uncertain" doc:"Only proposals in this state"`
-	Target    string `query:"target" enum:"collection,playlist" doc:"Only proposals with this target"`
-	RunID     string `query:"runId" maxLength:"64" doc:"Only proposals of this run"`
-	Offset    int    `query:"offset" minimum:"0" default:"0"`
-	Limit     int    `query:"limit" minimum:"1" maximum:"200" default:"50"`
+	ProposalListQuery
 }
 
 type listProposalsOutput struct {
@@ -89,6 +95,26 @@ type listProposalsOutput struct {
 		Proposals []ProposalListItem `json:"proposals" doc:"Newest first"`
 		Offset    int                `json:"offset"`
 		Limit     int                `json:"limit"`
+	}
+}
+
+type listAllProposalsInput struct {
+	Library string `query:"library" maxLength:"64" doc:"Only proposals of this library"`
+	ProposalListQuery
+}
+
+// LibraryProposalItem is a row of the list across libraries: a library's
+// row with its library's title.
+type LibraryProposalItem struct {
+	ProposalListItem
+	LibraryTitle string `json:"libraryTitle"`
+}
+
+type listAllProposalsOutput struct {
+	Body struct {
+		Proposals []LibraryProposalItem `json:"proposals" doc:"Newest first, from every library"`
+		Offset    int                   `json:"offset"`
+		Limit     int                   `json:"limit"`
 	}
 }
 
@@ -156,15 +182,53 @@ func registerProposals(api huma.API, d Deps) {
 			return nil, huma.Error500InternalServerError("")
 		}
 		for _, s := range list {
-			row := ProposalListItem{
-				ProposalSummary: toProposalJSON(s.Proposal, in.LibraryID, s.ItemCount),
-				Source:          s.Source,
-				Posters:         make([]posterItem, 0, len(s.Posters)),
+			out.Body.Proposals = append(out.Body.Proposals, toProposalListItem(s, in.LibraryID))
+		}
+		return out, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "listAllProposals",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/proposals",
+		Summary:     "A page of the proposals of every library, optionally narrowed to one library, state, target or run",
+		Description: "Collection proposals are listed only on a server Plex last reported the user owns, " +
+			"as getHome counts them; naming a library checks again with Plex, as listProposals does.",
+		Tags:   tags,
+		Errors: errs,
+	}, func(ctx context.Context, in *listAllProposalsInput) (*listAllProposalsOutput, error) {
+		p, ok := auth.PrincipalFrom(ctx)
+		if !ok {
+			return nil, huma.Error401Unauthorized("sign in to continue")
+		}
+		out := &listAllProposalsOutput{}
+		out.Body.Offset, out.Body.Limit = in.Offset, in.Limit
+		out.Body.Proposals = []LibraryProposalItem{}
+		target := in.Target
+		if in.Library != "" {
+			_, conn, err := libraryAccess(ctx, d, in.Library)
+			if err != nil {
+				return nil, err
 			}
-			for _, p := range s.Posters {
-				row.Posters = append(row.Posters, posterItem{ID: p.ID, Title: p.Title})
+			if conn.Role != store.PlexRoleOwner {
+				if target == string(proposals.TargetCollection) {
+					return out, nil
+				}
+				target = string(proposals.TargetPlaylist)
 			}
-			out.Body.Proposals = append(out.Body.Proposals, row)
+		}
+		list, err := p.Tenant.AllProposals(ctx, in.Library, store.ProposalFilter{
+			State: in.State, Target: target, RunID: in.RunID, Offset: in.Offset, Limit: in.Limit,
+		})
+		if err != nil {
+			d.Logger.ErrorContext(ctx, "list all proposals", "err", err)
+			return nil, huma.Error500InternalServerError("")
+		}
+		for _, s := range list {
+			out.Body.Proposals = append(out.Body.Proposals, LibraryProposalItem{
+				ProposalListItem: toProposalListItem(s.ProposalSummary, s.LibraryID),
+				LibraryTitle:     s.LibraryTitle,
+			})
 		}
 		return out, nil
 	})
@@ -428,4 +492,17 @@ func dedupe(in []string) []string {
 		}
 	}
 	return out
+}
+
+// toProposalListItem shapes a row of a proposal list.
+func toProposalListItem(s store.ProposalSummary, libraryID string) ProposalListItem {
+	row := ProposalListItem{
+		ProposalSummary: toProposalJSON(s.Proposal, libraryID, s.ItemCount),
+		Source:          s.Source,
+		Posters:         make([]posterItem, 0, len(s.Posters)),
+	}
+	for _, p := range s.Posters {
+		row.Posters = append(row.Posters, posterItem{ID: p.ID, Title: p.Title})
+	}
+	return row
 }
