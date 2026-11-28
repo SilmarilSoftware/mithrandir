@@ -35,7 +35,7 @@ concurrency:
 jobs:
   plex-health-and-seed:
     runs-on: ubuntu-latest
-    environment: plex-test
+    environment: "mithrandir / plex-test"
     timeout-minutes: 20
     outputs:
       broke: ${{ steps.health.outputs.broke }}
@@ -43,7 +43,8 @@ jobs:
     # can read its variables and secrets.
     env:
       PLEX_TEST_URL: ${{ vars.PLEX_TEST_URL || 'https://plex-test-production.up.railway.app' }}
-      PLEX_TEST_SERVER: ${{ vars.PLEX_TEST_SERVER || 'mithrandir-test' }}
+      # The server name may be stored as a variable or as a secret.
+      PLEX_TEST_SERVER: ${{ vars.PLEX_TEST_SERVER || secrets.PLEX_TEST_SERVER || 'mithrandir-test' }}
       # GitHub masks secrets in logs; the script and the seeder redact them too.
       PLEX_TEST_OWNER_TOKEN: ${{ secrets.PLEX_TEST_OWNER_TOKEN }}
       PLEX_TEST_SHARED_TOKEN: ${{ secrets.PLEX_TEST_SHARED_TOKEN }}
@@ -59,11 +60,11 @@ jobs:
   plex-contract:
     needs: plex-health-and-seed
     runs-on: ubuntu-latest
-    environment: plex-test
+    environment: "mithrandir / plex-test"
     timeout-minutes: 20
     env:
       MITHRANDIR_CONTRACT_PLEX_TOKEN: ${{ secrets.PLEX_TEST_OWNER_TOKEN }}
-      MITHRANDIR_CONTRACT_PLEX_SERVER: ${{ vars.PLEX_TEST_SERVER || 'mithrandir-test' }}
+      MITHRANDIR_CONTRACT_PLEX_SERVER: ${{ vars.PLEX_TEST_SERVER || secrets.PLEX_TEST_SERVER || 'mithrandir-test' }}
       # Only this workflow sets the switch, and only for the disposable test
       # server: the write suites create and delete mithrandir-test-<run id>-*
       # collections and playlists.
