@@ -220,7 +220,7 @@ test('a shared user joins through an invitation, sees no collection proposals an
 	const proposalPath = (await ownersProposal.getAttribute('href')) ?? '';
 	expect(proposalPath).toMatch(/^\/review\/.+/);
 
-	await page.getByRole('link', { name: 'Settings' }).click();
+	await mainNav(page).getByRole('link', { name: 'Settings' }).click();
 	await page
 		.getByRole('navigation', { name: 'Settings' })
 		.getByRole('link', { name: 'People' })
@@ -238,7 +238,7 @@ test('a shared user joins through an invitation, sees no collection proposals an
 
 	// Settings shows them only what they can use; they connect the shared
 	// server there and sync the same library.
-	await friend.getByRole('link', { name: 'Settings' }).click();
+	await mainNav(friend).getByRole('link', { name: 'Settings' }).click();
 	const settings = friend.getByRole('navigation', { name: 'Settings' });
 	await expect(settings.getByRole('link', { name: 'People' })).toHaveCount(0);
 	await expect(settings.getByRole('link', { name: 'Plex servers' })).toHaveAttribute(
@@ -307,7 +307,7 @@ test('settings lead with what each job uses, and the owner cannot disable themse
 	await page.goto('/signin');
 	await signInWithPlex(page, 'Demo Owner');
 	await expect(page).toHaveURL(/:\d+\/$/);
-	await page.getByRole('link', { name: 'Settings' }).click();
+	await mainNav(page).getByRole('link', { name: 'Settings' }).click();
 	const menu = page.getByRole('navigation', { name: 'Settings' });
 	await expect(menu.getByRole('link')).toHaveText([
 		'Plex servers',
@@ -489,6 +489,15 @@ test('the top bar has no library picker, old links still work, and the version i
 	// tab opens it, and a new chat is about it.
 	const topBar = page.getByRole('banner');
 	await expect(topBar.getByRole('combobox')).toHaveCount(0);
+	// Settings is the last tab, not a separate gear button.
+	await expect(mainNav(page).getByRole('link')).toHaveText([
+		'Home',
+		'Chat',
+		/^Review/,
+		'Library',
+		'Settings'
+	]);
+	await expect(topBar.getByRole('link', { name: 'Settings' })).toHaveCount(1);
 	await mainNav(page).getByRole('link', { name: 'Library' }).click();
 	await expect(page).toHaveURL(/\/libraries\/[^/]+$/);
 	await expect(page.getByRole('heading', { name: 'Movies', exact: true })).toBeVisible();
@@ -516,7 +525,7 @@ test('the top bar has no library picker, old links still work, and the version i
 
 	// The server version moved from the footer to Settings › About.
 	const { version } = (await (await request.get('/api/v1/version')).json()) as { version: string };
-	await page.getByRole('link', { name: 'Settings' }).click();
+	await mainNav(page).getByRole('link', { name: 'Settings' }).click();
 	await page
 		.getByRole('navigation', { name: 'Settings' })
 		.getByRole('link', { name: 'About' })
@@ -528,7 +537,7 @@ test('the top bar has no library picker, old links still work, and the version i
 	await page.setViewportSize({ width: 390, height: 844 });
 	await expect(mainNav(page)).toBeHidden();
 	const tabs = page.getByRole('navigation', { name: 'Tabs' });
-	await expect(tabs.getByRole('link')).toHaveText(['Home', 'Library', 'Chat', /^Review/]);
+	await expect(tabs.getByRole('link')).toHaveText(['Home', 'Chat', /^Review/, 'Library']);
 	await expect(topBar.getByRole('combobox')).toHaveCount(0);
 	await tabs.getByRole('link', { name: 'Library' }).click();
 	await expect(page.getByRole('heading', { name: 'Movies', exact: true })).toBeVisible();

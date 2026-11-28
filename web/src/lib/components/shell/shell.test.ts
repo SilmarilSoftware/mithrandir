@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
+import { mainPlaces } from '$lib/shell/routes';
 import { html } from '$lib/testing/snippet';
 import AccountMenu from './AccountMenu.svelte';
 import AppShell from './AppShell.svelte';
@@ -44,6 +45,27 @@ describe('AppShell', () => {
 		render(AppShell, { nav, current: '/libraries/l2/items/i9', children: html('<p></p>') });
 		const main = within(screen.getByRole('navigation', { name: 'Main' }));
 		expect(main.getByRole('link', { name: 'Library' })).toHaveAttribute('aria-current', 'page');
+		expect(main.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current');
+	});
+
+	it('lists Home, Chat, Review, Library and Settings, with Settings left off the phone tabs', () => {
+		render(AppShell, { nav: mainPlaces(2), current: '/', children: html('<p></p>') });
+		const labels = (name: string) =>
+			within(screen.getByRole('navigation', { name }))
+				.getAllByRole('link')
+				.map((a) => a.textContent?.replace(/\d+$/, '').trim());
+		expect(labels('Main')).toEqual(['Home', 'Chat', 'Review', 'Library', 'Settings']);
+		expect(labels('Tabs')).toEqual(['Home', 'Chat', 'Review', 'Library']);
+		// The top bar has no separate gear button: Settings is one of the tabs.
+		expect(
+			within(screen.getByRole('banner')).getAllByRole('link', { name: 'Settings' })
+		).toHaveLength(1);
+	});
+
+	it.each(['/settings', '/settings/libraries'])('marks Settings as current on %s', (current) => {
+		render(AppShell, { nav: mainPlaces(0), current, children: html('<p></p>') });
+		const main = within(screen.getByRole('navigation', { name: 'Main' }));
+		expect(main.getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
 		expect(main.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current');
 	});
 
