@@ -36,6 +36,19 @@ async function approveOnPlex(popup: Page, authURL: string) {
 	// Any page on Plex's origin gives the session somewhere to live.
 	await popup.goto(`${plexApp}/robots.txt`);
 	await popup.evaluate((token) => localStorage.setItem('myPlexAccessToken', token), ownerToken);
+	// PROBE (temporary): why Plex's page renders nothing.
+	popup.on('console', (m) => {
+		if (m.type() === 'error' || m.type() === 'warning')
+			console.log(`PROBE console ${m.type()}: ${m.text().slice(0, 200)}`);
+	});
+	popup.on('pageerror', (e) => console.log(`PROBE pageerror: ${e.message.slice(0, 200)}`));
+	popup.on('requestfailed', (r) =>
+		console.log(`PROBE failed ${r.url().split('?')[0].slice(0, 120)} ${r.failure()?.errorText}`)
+	);
+	popup.on('response', (r) => {
+		if (r.status() >= 400)
+			console.log(`PROBE ${r.status()} ${r.url().split('?')[0].slice(0, 120)}`);
+	});
 	await popup.goto(authURL);
 	// PROBE (temporary): what Plex's page offers a signed-in owner.
 	for (const wait of [5_000, 10_000, 20_000]) {
@@ -54,7 +67,10 @@ async function approveOnPlex(popup: Page, authURL: string) {
 						`${e.tagName}:${(e.textContent || e.getAttribute('aria-label') || e.getAttribute('type') || '').trim().slice(0, 40)}`
 				)
 				.slice(0, 30),
-			text: document.body.innerText.replace(/\S+@\S+/g, '<email>').slice(0, 400)
+			text: document.body.innerText.replace(/\S+@\S+/g, '<email>').slice(0, 400),
+			ua: navigator.userAgent,
+			iframes: document.querySelectorAll('iframe').length,
+			html: document.body.innerHTML.slice(0, 300)
 		}));
 		console.log(`PROBE ${JSON.stringify(seen)}`);
 	}
