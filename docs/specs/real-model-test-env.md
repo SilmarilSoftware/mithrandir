@@ -23,12 +23,24 @@ choices where they fit.
    Same reasoning as `plex-test`: Railway is only for testing. It gets watch
    paths of `deploy/ollama-test/**` only, so Focused PR Environments leave it
    out of other PRs' deploys, as they already do for `plex-test`.
-2. **The models are baked into the image, pinned by digest.**
-   `deploy/ollama-test/Dockerfile` starts from `ollama/ollama` pinned by tag
-   and digest, pulls the models during the build, and fails the build unless
-   each model's manifest digest matches the pin. No volume, nothing pulled at
-   run time, and a rebuild always gives the same weights. The image is about
-   3 GB; it rebuilds only when its own files change.
+2. **Models are pulled on boot from a variable and kept on a volume.**
+   Railway has no Ollama-specific hosting: its Ollama templates all run the
+   stock `ollama/ollama` image with a volume at `/root/.ollama` and leave
+   pulling to the user, and Ollama itself has no setting that pulls models on
+   start. So `deploy/ollama-test/` is a thin image: `ollama/ollama` pinned by
+   tag and digest, plus Caddy (decision 4) and a short entrypoint. The
+   entrypoint starts `ollama serve`, then pulls each model named in the
+   Railway variable `OLLAMA_TEST_MODELS` (for example
+   `qwen3:1.7b,embeddinggemma,qwen3-embedding:0.6b`) that `ollama list` does
+   not already show, and only then opens the public port, so the health
+   check passes once every model is there. A 5 GB volume at `/root/.ollama`
+   keeps the weights, so models download once, not on every deploy or wake.
+   Changing the model list is a variable change and a redeploy, with no
+   image rebuild. Ollama tags can move, so the workflow writes each model's
+   digest from `/api/tags` to the job summary, and a nightly run whose
+   digests differ from the ones pinned in the workflow says so in the drift
+   issue. Refreshing a model on purpose means deleting it on the server
+   (`ollama rm`) and updating the pin.
 3. **Models (all small enough for CPU):**
 
    | Role in the tests | Model | Licence | Size (Q4) | Why |
@@ -109,11 +121,13 @@ small fixture is a handful of calls. The issues measure the real numbers.
 Railway bills $20 per vCPU-month and $10 per GB-month of RAM, per second of
 use, and nothing while a serverless service sleeps.
 
+- Volume: 5 GB at $0.15 per GB-month, about $0.75 a month, billed whether
+  the service sleeps or not.
 - Size: up to 4 vCPU and 3 GB RAM (Ollama keeps one model loaded at a time,
   `OLLAMA_MAX_LOADED_MODELS=1`).
 - Nightly plus a few PR runs, about 20 minutes awake a day: roughly 10 hours
-  a month, which is about $1 of CPU and $0.50 of RAM at full use, plus image
-  storage. Expect **$1 to $3 a month**, measured after the first week.
+  a month, which is about $1 of CPU and $0.50 of RAM at full use, plus the
+  volume. Expect **$2 to $4 a month**, measured after the first week.
 - If Serverless turned out not to work for it, always on would cost about
   $30 to $50 a month at idle-to-light use, so the first build issue checks
   sleep and wake explicitly.
@@ -128,10 +142,11 @@ use, and nothing while a serverless service sleeps.
 
 ## Build issues to file after approval
 
-1. **`ollama-test` service:** `deploy/ollama-test/` (Dockerfile with pinned
-   image and model digests, Caddy bearer proxy), `.railway/railway.ts`
-   entry with watch paths and Serverless, runbook in docs/factory.md. Checks:
-   sleep and wake, cold-start time, the proxy refuses a missing or wrong
+1. **`ollama-test` service:** `deploy/ollama-test/` (Dockerfile with the pinned
+   Ollama image, Caddy bearer proxy, pull-on-boot entrypoint),
+   `.railway/railway.ts` entry with the volume, watch paths and Serverless, runbook in docs/factory.md. Checks:
+   sleep and wake with the volume attached, cold-start time, a second boot
+   pulls nothing, the proxy refuses a missing or wrong
    token.
 2. **`TestContractOllama`:** the live and recorded Ollama contract suite
    (decision-free, can start in parallel with 1).
