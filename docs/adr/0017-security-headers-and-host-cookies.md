@@ -15,11 +15,16 @@ still set a cookie with the same name (issue #340).
 
 - **One middleware, first after the request ID**, sets on every response,
   API, app shell and static files alike: `X-Content-Type-Options: nosniff`,
-  `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` and
+  `Referrer-Policy: same-origin`, `X-Frame-Options: DENY` and
   `Content-Security-Policy: frame-ancestors 'none'`. That header policy sits
   beside the shell's meta policy; browsers enforce both. A handler may replace
   the header with a stricter policy that keeps `frame-ancestors 'none'`, as
   the poster route does (`default-src 'none'; frame-ancestors 'none'`).
+- **`same-origin`, not `no-referrer`**, which issue #340 asked for. Under
+  `no-referrer` the Fetch standard has browsers send `Origin: null` on every
+  POST, including the app's own same-origin ones, and the exact-origin check
+  refuses those, so nobody could sign in. `same-origin` still sends no
+  referrer to any other site, which is what the header is for.
 - **HSTS** (`Strict-Transport-Security: max-age=31536000`) is sent only when
   `server.public_url` is HTTPS. No `includeSubDomains` or `preload`: the
   admin's other services on sibling hosts are not ours to pin.
