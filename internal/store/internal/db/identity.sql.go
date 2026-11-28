@@ -75,6 +75,18 @@ func (q *Queries) ConsumeSetupInvitation(ctx context.Context, arg ConsumeSetupIn
 	return id, err
 }
 
+const countLiveAuthFlows = `-- name: CountLiveAuthFlows :one
+SELECT COUNT(*) FROM auth_flows
+WHERE consumed_at IS NULL AND expires_at > ?1
+`
+
+func (q *Queries) CountLiveAuthFlows(ctx context.Context, now int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countLiveAuthFlows, now)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createAuthFlow = `-- name: CreateAuthFlow :one
 INSERT INTO auth_flows (id, state_hash, kind, invitation_id, plex_pin_id, plex_pin_code_sealed, return_path, expires_at, created_at)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
@@ -252,6 +264,45 @@ DELETE FROM plex_credentials WHERE user_id = ?1
 func (q *Queries) DeletePlexCredential(ctx context.Context, userID string) error {
 	_, err := q.db.ExecContext(ctx, deletePlexCredential, userID)
 	return err
+}
+
+const deleteStaleAuthFlows = `-- name: DeleteStaleAuthFlows :execrows
+DELETE FROM auth_flows
+WHERE expires_at < ?1 OR consumed_at < ?1
+`
+
+func (q *Queries) DeleteStaleAuthFlows(ctx context.Context, before int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteStaleAuthFlows, before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteStaleInvitations = `-- name: DeleteStaleInvitations :execrows
+DELETE FROM invitations
+WHERE expires_at < ?1 OR consumed_at < ?1 OR revoked_at < ?1
+`
+
+func (q *Queries) DeleteStaleInvitations(ctx context.Context, before int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteStaleInvitations, before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteStaleSessions = `-- name: DeleteStaleSessions :execrows
+DELETE FROM auth_sessions
+WHERE idle_expires_at < ?1 OR absolute_expires_at < ?1 OR revoked_at < ?1
+`
+
+func (q *Queries) DeleteStaleSessions(ctx context.Context, before int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteStaleSessions, before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const disableUser = `-- name: DisableUser :execrows

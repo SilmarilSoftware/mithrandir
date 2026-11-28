@@ -309,3 +309,44 @@ func authFlowFromRow(r db.AuthFlow) AuthFlow {
 		StateHash: r.StateHash, PlexPinCodeSealed: r.PlexPinCodeSealed, PlexPinID: r.PlexPinID, ExpiresAt: fromMillis(r.ExpiresAt),
 	}
 }
+
+// LiveAuthFlowCount counts the sign-ins still waiting for approval: not
+// consumed and not expired.
+func (s *Store) LiveAuthFlowCount(ctx context.Context) (int64, error) {
+	n, err := s.q.CountLiveAuthFlows(ctx, s.nowMillis())
+	if err != nil {
+		return 0, fmt.Errorf("count live auth flows: %w", err)
+	}
+	return n, nil
+}
+
+// StaleAuthAge is how long an expired, consumed or revoked sign-in, session
+// or invitation is kept before PruneAuth deletes it.
+const StaleAuthAge = 24 * time.Hour
+
+// PruneAuth deletes the sign-in flows, sessions and invitations that
+// expired, were consumed or were revoked more than StaleAuthAge ago, and
+// returns how many rows it deleted.
+func (s *Store) PruneAuth(ctx context.Context) (int64, error) {
+	before := s.now().Add(-StaleAuthAge).UnixMilli()
+	var total int64
+	err := s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		for _, del := range []struct {
+			table string
+			run   func(context.Context, int64) (int64, error)
+		}{
+			// Flows first: a flow cascades away with its invitation anyway.
+			{"auth flows", q.DeleteStaleAuthFlows},
+			{"sessions", q.DeleteStaleSessions},
+			{"invitations", q.DeleteStaleInvitations},
+		} {
+			n, err := del.run(ctx, before)
+			if err != nil {
+				return fmt.Errorf("prune %s: %w", del.table, err)
+			}
+			total += n
+		}
+		return nil
+	})
+	return total, err
+}

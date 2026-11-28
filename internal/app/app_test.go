@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -550,5 +551,85 @@ func TestStartupNeverChangesAnEmbedPick(t *testing.T) {
 	roles, err := a.AIRoleModels(ctx)
 	if err != nil || len(roles) != 1 || roles[0].ProviderID != "ollama" || roles[0].Model != "embeddinggemma" {
 		t.Fatalf("AIRoleModels = %+v, %v; want Embed still on Ollama", roles, err)
+	}
+}
+
+func TestStalePruningAtStartupAndOnEachTick(t *testing.T) {
+	cfg := testConfig(t, true)
+	ctx := context.Background()
+	now := time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC)
+	st, err := store.Open(ctx, cfg.Database.Path, store.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	stale := func(name string) []byte {
+		t.Helper()
+		h := sha256.Sum256([]byte(name))
+		if _, err := st.CreateSetupInvitation(ctx, h[:], now.Add(-2*store.StaleAuthAge)); err != nil {
+			t.Fatal(err)
+		}
+		return h[:]
+	}
+	gone := func(h []byte) bool {
+		t.Helper()
+		_, err := st.InvitationByCapabilityHash(ctx, h)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			t.Fatal(err)
+		}
+		return errors.Is(err, store.ErrNotFound)
+	}
+	before := stale("before startup")
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	ticks := make(chan time.Time)
+	serving, done := make(chan Info, 1), make(chan error, 1)
+	go func() {
+		done <- Run(runCtx, cfg, Options{
+			Clock: func() time.Time { return now }, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+			Listener: ln, OnServe: func(i Info) { serving <- i }, PruneTicks: ticks,
+		})
+	}()
+	select {
+	case <-serving:
+	case err := <-done:
+		cancel()
+		t.Fatalf("Run returned before serving: %v", err)
+	}
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+	if !gone(before) {
+		t.Error("an invitation that expired two days before startup is still there")
+	}
+
+	later := stale("after startup")
+	// The loop takes one tick at a time, so once it takes the second, the
+	// prune for the first has finished.
+	ticks <- now
+	ticks <- now
+	if !gone(later) {
+		t.Error("an invitation that expired two days ago is still there after a tick")
+	}
+}
+
+func TestServerTimeouts(t *testing.T) {
+	srv := serverFor(http.NotFoundHandler())
+	if srv.ReadTimeout != 0 || srv.WriteTimeout != 0 {
+		t.Errorf("ReadTimeout %v, WriteTimeout %v, want none: they would cut off the event stream", srv.ReadTimeout, srv.WriteTimeout)
+	}
+	if srv.ReadHeaderTimeout <= 0 || srv.IdleTimeout <= 0 || srv.MaxHeaderBytes <= 0 || srv.MaxHeaderBytes >= http.DefaultMaxHeaderBytes {
+		t.Errorf("ReadHeaderTimeout %v, IdleTimeout %v, MaxHeaderBytes %d, want all set, headers under the 1 MB default",
+			srv.ReadHeaderTimeout, srv.IdleTimeout, srv.MaxHeaderBytes)
 	}
 }

@@ -51,6 +51,9 @@ type Options struct {
 	ShutdownTimeout time.Duration
 	// OnServe, if set, is called once the server accepts connections.
 	OnServe func(Info)
+	// PruneTicks, if set, replaces the hourly ticker that deletes stale
+	// sign-ins, sessions and invitations.
+	PruneTicks <-chan time.Time
 }
 
 // Info describes the running app.
@@ -111,6 +114,55 @@ func startJobs(ctx context.Context, runner *jobs.Runner) (func(), error) {
 	stopped := make(chan struct{})
 	go func() { runner.Run(jobsCtx); close(stopped) }()
 	return func() { cancel(); <-stopped }, nil
+}
+
+// startPruning deletes stale sign-ins, sessions and invitations now, then on
+// each tick until ctx is done or the returned function is called, which
+// waits for a prune in progress. A nil ticks prunes hourly.
+func startPruning(ctx context.Context, st *store.Store, log *slog.Logger, ticks <-chan time.Time) (func(), error) {
+	prune := func(ctx context.Context) error {
+		n, err := st.PruneAuth(ctx)
+		if err == nil && n > 0 {
+			log.InfoContext(ctx, "deleted stale sign-ins, sessions and invitations", "rows", n)
+		}
+		return err
+	}
+	if err := prune(context.WithoutCancel(ctx)); err != nil {
+		return nil, err
+	}
+	stop := func() {}
+	if ticks == nil {
+		t := time.NewTicker(time.Hour)
+		ticks, stop = t.C, t.Stop
+	}
+	pruneCtx, cancel := context.WithCancel(ctx)
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		for {
+			select {
+			case <-pruneCtx.Done():
+				return
+			case <-ticks:
+				if err := prune(pruneCtx); err != nil && pruneCtx.Err() == nil {
+					log.ErrorContext(pruneCtx, "delete stale sign-ins, sessions and invitations", "err", err)
+				}
+			}
+		}
+	}()
+	return func() { cancel(); <-stopped; stop() }, nil
+}
+
+// serverFor is the HTTP server for handler. There is no ReadTimeout or
+// WriteTimeout: either would cut off the event stream. The API bounds
+// reading request bodies itself.
+func serverFor(handler http.Handler) *http.Server {
+	return &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+		MaxHeaderBytes:    64 << 10,
+	}
 }
 
 // plexSignIn returns the Plex PIN sign-in, talking to plex.tv, or to the
@@ -280,6 +332,15 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 			return err
 		}
 		defer stopJobs()
+		stopPruning, err := startPruning(ctx, st, log, opts.PruneTicks)
+		if err != nil {
+			return err
+		}
+		defer stopPruning()
+	}
+	trusted, err := httpapi.ParseTrustedProxies(cfg.Server.TrustedProxies)
+	if err != nil {
+		return err
 	}
 	handler := httpapi.New(httpapi.Deps{
 		Ready: func(ctx context.Context) error {
@@ -307,6 +368,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		AISettings:   aiSettings,
 		Chat:         chats,
 		DemoPlexAuth: demoPlexAuth(demoFakes),
+		Limits:       &httpapi.Limits{TrustedProxies: trusted, LiveSignIns: st.LiveAuthFlowCount},
 	})
 
 	ln := opts.Listener
@@ -330,7 +392,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 				"setup_link", info.SetupLink)
 		}
 	}
-	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
+	srv := serverFor(handler)
 	// Shutdown does not cancel requests in flight; closing the broker ends
 	// the open event streams so draining does not wait on browser tabs.
 	srv.RegisterOnShutdown(broker.Close)

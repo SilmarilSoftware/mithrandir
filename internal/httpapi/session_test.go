@@ -96,6 +96,13 @@ func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 // adjusts the Plex sign-in before the server starts.
 func newAuthEnvWith(t *testing.T, publicOrigin string, fx fakeplex.Fixture, opts ...func(*auth.PlexSignIn)) *authEnv {
 	t.Helper()
+	return newAuthEnvDeps(t, publicOrigin, fx, nil, opts...)
+}
+
+// newAuthEnvDeps is newAuthEnvWith with deps, when set, adjusting the HTTP
+// layer's dependencies before the server starts.
+func newAuthEnvDeps(t *testing.T, publicOrigin string, fx fakeplex.Fixture, deps func(*Deps), opts ...func(*auth.PlexSignIn)) *authEnv {
+	t.Helper()
 	ctx := context.Background()
 	e := &authEnv{now: t0}
 	n := 0
@@ -157,7 +164,7 @@ func newAuthEnvWith(t *testing.T, publicOrigin string, fx fakeplex.Fixture, opts
 	for _, opt := range opts {
 		opt(signIn)
 	}
-	r, g := build(Deps{
+	d := Deps{
 		Ready:        func(context.Context) error { return nil },
 		NewID:        newID,
 		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -179,7 +186,11 @@ func newAuthEnvWith(t *testing.T, publicOrigin string, fx fakeplex.Fixture, opts
 		Chat: &chat.Service{Store: st, Model: func(context.Context) (ai.Model, error) {
 			return nil, errors.New("no model in API tests")
 		}},
-	})
+	}
+	if deps != nil {
+		deps(&d)
+	}
+	r, g := build(d)
 	huma.Register(g.admin, huma.Operation{Method: http.MethodGet, Path: "/api/v1/test/admin"},
 		func(context.Context, *struct{}) (*struct{}, error) { return &struct{}{}, nil })
 	e.srv = httptest.NewServer(r)

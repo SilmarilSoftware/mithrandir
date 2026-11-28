@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -72,6 +73,8 @@ type Deps struct {
 	AISettings *ai.Settings
 	// Chat takes chat messages and queues the turns that answer them.
 	Chat *chat.Service
+	// Limits guard the public routes. Nil turns them off.
+	Limits *Limits
 	// DemoPlexAuth, in demo mode only, is the fake Plex sign-in page, served
 	// at DemoPlexAuthPath. Nil serves nothing there.
 	DemoPlexAuth http.Handler
@@ -123,7 +126,11 @@ func OpenAPIJSON() ([]byte, error) {
 
 func build(d Deps) (*chi.Mux, *groups) {
 	r := chi.NewRouter()
-	r.Use(requestID(d.NewID), recoverer(d.Logger), auth.CheckOrigin(d.PublicOrigin))
+	var trusted []netip.Prefix
+	if d.Limits != nil {
+		trusted = d.Limits.TrustedProxies
+	}
+	r.Use(requestID(d.NewID), realIP(trusted), bodyDeadline(bodyReadTimeout), recoverer(d.Logger), auth.CheckOrigin(d.PublicOrigin))
 
 	if d.Web != nil {
 		r.NotFound(d.Web.ServeHTTP)
@@ -189,8 +196,9 @@ func build(d Deps) (*chi.Mux, *groups) {
 	})
 	registerSession(g.signedIn, d)
 	registerEvents(g.signedIn, d)
-	registerSetup(g.public, d)
-	registerPlexSignIn(g.public, d)
+	limits := newPublicLimits(d)
+	registerSetup(g.public, d, limits)
+	registerPlexSignIn(g.public, d, limits)
 	registerConnections(g.signedIn, d)
 	registerLibraries(g.signedIn, d)
 	registerHome(g.signedIn, d)
