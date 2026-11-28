@@ -401,3 +401,27 @@ func (q *Queries) BootstrapAddAIProvider(ctx context.Context, arg BootstrapAddAI
 	)
 	return err
 }
+
+const bootstrapRepointDemoModel = `-- name: BootstrapRepointDemoModel :execrows
+UPDATE ai_providers
+SET base_url = ?1, updated_at = ?2
+WHERE type = 'openai_compatible'
+  AND base_url LIKE 'http://127.0.0.1:%/v1'
+  AND base_url <> ?1
+`
+
+type BootstrapRepointDemoModelParams struct {
+	BaseUrl string
+	Now     int64
+}
+
+// The demo's fake model listens on a new loopback port at every start; this
+// moves the provider demo mode seeded (an OpenAI-compatible host on
+// 127.0.0.1) to the current one.
+func (q *Queries) BootstrapRepointDemoModel(ctx context.Context, arg BootstrapRepointDemoModelParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, bootstrapRepointDemoModel, arg.BaseUrl, arg.Now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}

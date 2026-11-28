@@ -362,8 +362,12 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 }
 
 // seedDemoModels points every model role at the demo's fake model server,
-// unless an admin already configured a provider.
+// unless a provider already exists. On a kept database it moves the provider
+// seeded at an earlier start to the fake's new address.
 func seedDemoModels(ctx context.Context, st *store.Store, baseURL, id string) error {
+	if err := st.RepointDemoModel(ctx, baseURL); err != nil {
+		return err
+	}
 	_, err := st.BootstrapAIProvider(ctx, store.AIProvider{
 		ID: id, Type: ai.TypeOpenAICompatible, Name: "Demo model", BaseURL: baseURL,
 		Tools: true, JSONSchema: true, Streaming: true,
