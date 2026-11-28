@@ -160,9 +160,12 @@ func TestSyncReadsMoviesAndCollections(t *testing.T) {
 		!slices.Equal(got.Labels, []string{"Restored"}) {
 		t.Errorf("item 2000 studio, labels, summary = %q, %q, %q", got.Studio, got.Labels, got.Summary)
 	}
+	if got := items[i].Duration; got != 88*time.Minute {
+		t.Errorf("item 2000 runtime = %v, want 88m", got)
+	}
 	j := slices.IndexFunc(items, func(it store.LibraryItem) bool { return it.RatingKey == "2009" })
-	if got := items[j]; got.Studio != "" || got.Summary != "" || got.Labels != nil {
-		t.Errorf("item 2009 = %+v, want no studio, labels or summary", got)
+	if got := items[j]; got.Studio != "" || got.Summary != "" || got.Labels != nil || got.Duration != 0 {
+		t.Errorf("item 2009 = %+v, want no studio, labels, summary or runtime", got)
 	}
 	cols, err := e.tn.PlexCollections(context.Background(), lib.ID)
 	if err != nil || len(cols) != 2 {

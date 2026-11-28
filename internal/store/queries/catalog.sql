@@ -71,8 +71,8 @@ WHERE libraries.id = @library_id AND libraries.user_id = @user_id
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = libraries.user_id);
 
 -- name: UpsertLibraryItem :one
-INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, search_title, year, summary, thumb, last_sync_id, created_at, updated_at)
-SELECT @id, l.user_id, l.id, @rating_key, @media_type, @plex_guid, @title, CAST(@search_title AS TEXT), @year, @summary, @thumb, @sync_id, @now, @now
+INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, search_title, year, summary, thumb, duration_ms, last_sync_id, created_at, updated_at)
+SELECT @id, l.user_id, l.id, @rating_key, @media_type, @plex_guid, @title, CAST(@search_title AS TEXT), @year, @summary, @thumb, @duration_ms, @sync_id, @now, @now
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
 WHERE l.id = @library_id AND l.user_id = @user_id
@@ -84,6 +84,7 @@ ON CONFLICT (library_id, rating_key) DO UPDATE SET
     year = excluded.year,
     summary = excluded.summary,
     thumb = excluded.thumb,
+    duration_ms = excluded.duration_ms,
     last_sync_id = excluded.last_sync_id,
     deleted_at = NULL,
     updated_at = excluded.updated_at
@@ -291,6 +292,9 @@ ORDER BY c.title, c.id;
 -- The IDs of a library's live items that match every filter that is set,
 -- by year, then title. A text filter matches a facet value or a Plex
 -- collection title exactly, ignoring ASCII case; a zero year bound is unset.
+-- A runtime bound is in minutes and compares the runtime rounded to the
+-- minute; a zero bound is unset, and an item with no runtime never matches
+-- a set one.
 SELECT i.id
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
@@ -298,6 +302,8 @@ WHERE i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NU
     AND (CAST(@year AS INTEGER) = 0 OR i.year = @year)
     AND (CAST(@year_from AS INTEGER) = 0 OR i.year >= @year_from)
     AND (CAST(@year_to AS INTEGER) = 0 OR i.year <= @year_to)
+    AND (CAST(@min_minutes AS INTEGER) = 0 OR (i.duration_ms > 0 AND (i.duration_ms + 30000) / 60000 >= @min_minutes))
+    AND (CAST(@max_minutes AS INTEGER) = 0 OR (i.duration_ms > 0 AND (i.duration_ms + 30000) / 60000 <= @max_minutes))
     AND (CAST(@actor AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
         WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'actor' AND lower(f.value) = lower(@actor)))
     AND (CAST(@director AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
