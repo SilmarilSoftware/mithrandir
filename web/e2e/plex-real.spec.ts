@@ -38,24 +38,30 @@ async function approveOnPlex(popup: Page, authURL: string) {
 	await popup.evaluate((token) => localStorage.setItem('myPlexAccessToken', token), ownerToken);
 	await popup.goto(authURL);
 	// PROBE (temporary): what Plex's page offers a signed-in owner.
-	await popup.waitForTimeout(15_000);
-	if (popup.isClosed()) {
-		console.log('PROBE popup closed by itself');
-		return;
+	for (const wait of [5_000, 10_000, 20_000]) {
+		await popup.waitForTimeout(wait);
+		if (popup.isClosed()) {
+			console.log('PROBE popup closed by itself');
+			return;
+		}
+		const seen = await popup.evaluate(() => ({
+			path: location.pathname,
+			title: document.title,
+			keys: Object.keys(localStorage),
+			controls: [...document.querySelectorAll('button, a, [role=button], input')]
+				.map(
+					(e) =>
+						`${e.tagName}:${(e.textContent || e.getAttribute('aria-label') || e.getAttribute('type') || '').trim().slice(0, 40)}`
+				)
+				.slice(0, 30),
+			text: document.body.innerText.replace(/\S+@\S+/g, '<email>').slice(0, 400)
+		}));
+		console.log(`PROBE ${JSON.stringify(seen)}`);
 	}
-	await popup.screenshot({ path: 'test-results/probe-auth.png' });
-	const buttons = await popup.getByRole('button').allInnerTexts();
-	console.log(`PROBE url=${new URL(popup.url()).pathname} buttons=${JSON.stringify(buttons)}`);
-	const accept = popup.getByRole('button', { name: /accept|allow|approve|continue|sign in/i });
+	const accept = popup.getByRole('button', { name: /accept|allow|approve|continue/i });
 	if ((await accept.count()) > 0) {
+		console.log('PROBE clicking', await accept.first().innerText());
 		await accept.first().click();
-		console.log(
-			'PROBE clicked',
-			await accept
-				.first()
-				.innerText()
-				.catch(() => '?')
-		);
 	}
 }
 
