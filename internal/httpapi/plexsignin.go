@@ -44,7 +44,7 @@ type pollSignInOutput struct {
 // and unsafe, so the exact-origin check applies. The flow's state lives in
 // an HttpOnly cookie, so only the browser that started a sign-in can finish
 // it.
-func registerPlexSignIn(api huma.API, d Deps) {
+func registerPlexSignIn(api huma.API, d Deps, limits *publicLimits) {
 	huma.Register(api, huma.Operation{
 		OperationID:   "startPlexSignIn",
 		Method:        http.MethodPost,
@@ -52,8 +52,12 @@ func registerPlexSignIn(api huma.API, d Deps) {
 		Summary:       "Start signing in with a Plex PIN",
 		Tags:          []string{"auth"},
 		DefaultStatus: http.StatusCreated,
-		Errors:        []int{http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusBadGateway},
+		Errors:        []int{http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusTooManyRequests, http.StatusBadGateway},
+		Middlewares:   limits.middlewares(api, func(l *publicLimits) *limiter { return l.start }),
 	}, func(ctx context.Context, in *startSignInInput) (*startSignInOutput, error) {
+		if err := signInCap(ctx, d); err != nil {
+			return nil, err
+		}
 		pending, err := d.PlexSignIn.Start(ctx, auth.SignInRequest{
 			Kind: in.Body.Kind, Capability: in.Body.Capability, ReturnTo: in.Body.ReturnTo,
 		})
@@ -78,7 +82,8 @@ func registerPlexSignIn(api huma.API, d Deps) {
 		Summary:     "Check a Plex sign-in, and finish it once the PIN is approved",
 		Description: "Answers 202 while the person has not approved the PIN yet. On 200 the session cookie is set.",
 		Tags:        []string{"auth"},
-		Errors:      []int{http.StatusForbidden, http.StatusNotFound, http.StatusBadGateway},
+		Errors:      []int{http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests, http.StatusBadGateway},
+		Middlewares: limits.middlewares(api, func(l *publicLimits) *limiter { return l.poll }),
 	}, func(ctx context.Context, in *pollSignInInput) (*pollSignInOutput, error) {
 		done, err := d.PlexSignIn.Poll(ctx, in.State)
 		switch {
@@ -102,6 +107,25 @@ func registerPlexSignIn(api huma.API, d Deps) {
 		}
 		return out, nil
 	})
+}
+
+// signInCap refuses a new sign-in while maxLiveSignIns are already waiting
+// for approval.
+func signInCap(ctx context.Context, d Deps) error {
+	if d.Limits == nil || d.Limits.LiveSignIns == nil {
+		return nil
+	}
+	n, err := d.Limits.LiveSignIns(ctx)
+	if err != nil {
+		d.Logger.ErrorContext(ctx, "count live sign-ins", "err", err)
+		return huma.Error500InternalServerError("internal error")
+	}
+	if n >= maxLiveSignIns {
+		d.Logger.WarnContext(ctx, "sign-in refused: too many sign-ins waiting for approval", "live", n)
+		return huma.ErrorWithHeaders(huma.NewError(http.StatusTooManyRequests, "too many sign-ins are waiting; try again in a few minutes"),
+			http.Header{"Retry-After": {"60"}})
+	}
+	return nil
 }
 
 // withClearedSignIn adds a header that removes the sign-in cookie to an

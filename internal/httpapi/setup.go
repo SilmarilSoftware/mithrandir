@@ -26,14 +26,15 @@ type checkSetupOutput struct {
 // registerSetup adds the setup-link check. The capability goes in the body,
 // never the URL, so it stays out of access logs. Every invalid link, whatever
 // the reason, is a 404.
-func registerSetup(api huma.API, d Deps) {
+func registerSetup(api huma.API, d Deps, limits *publicLimits) {
 	huma.Register(api, huma.Operation{
 		OperationID: "checkSetupLink",
 		Method:      http.MethodPost,
 		Path:        "/api/v1/setup/check",
 		Summary:     "Check that a setup link can still be claimed",
 		Tags:        []string{"setup"},
-		Errors:      []int{http.StatusNotFound},
+		Errors:      []int{http.StatusNotFound, http.StatusTooManyRequests},
+		Middlewares: limits.middlewares(api, func(l *publicLimits) *limiter { return l.poll }),
 	}, func(ctx context.Context, in *checkSetupInput) (*checkSetupOutput, error) {
 		exp, err := d.Setup.Check(ctx, in.Body.Capability)
 		if errors.Is(err, auth.ErrInvalidSetupLink) {
