@@ -1,14 +1,11 @@
 // Package builtinmodel pins the files of the builtin embedding model
-// (all-MiniLM-L6-v2) and fetches them. The files are not in the repository:
-// `make model` and the Dockerfile fetch them from Source and check every
-// sha256 against pins.sha256 (docs/adr/0015-builtin-embedder.md). This
+// (granite-embedding-small-english-r2) and fetches them. The files are not in the
+// repository: `make model` and the Dockerfile fetch them from Source and check
+// every sha256 against pins.sha256 (docs/adr/0015-builtin-embedder.md). This
 // package has no ML dependencies, so the fetch tool builds quickly.
 package builtinmodel
 
 import (
-	"archive/tar"
-	"bufio"
-	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	_ "embed"
@@ -18,19 +15,23 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 )
 
-// Source is the pinned npm package that carries the files, unmodified from
-// Xenova/all-MiniLM-L6-v2 (see NOTICE). npm versions are immutable.
-const Source = "https://registry.npmjs.org/@maycombhq/embed-model/-/embed-model-2.0.0-beta.1.tgz"
+// Source is the pinned Hugging Face revision that carries the files: the
+// ONNX export of ibm-granite/granite-embedding-small-english-r2 (see NOTICE). A
+// file's URL is Source followed by its path in pins.sha256; a commit hash
+// never changes what it resolves to.
+const Source = "https://huggingface.co/onnx-community/granite-embedding-small-english-r2-ONNX/resolve/1dc7835ba0cb9c76a3618d0bf0c427c97671b3c8/"
 
-// maxFileSize bounds each file read from the package.
+// maxFileSize bounds each downloaded file.
 const maxFileSize = 256 << 20
 
-// File is one pinned file of the model.
+// File is one pinned file of the model: Path in the source, Name on disk.
 type File struct {
+	Path   string
 	Name   string
 	SHA256 string
 }
@@ -42,9 +43,9 @@ var pins string
 func Files() []File {
 	var files []File
 	for line := range strings.Lines(pins) {
-		sum, name, ok := strings.Cut(strings.TrimSpace(line), "  ")
+		sum, p, ok := strings.Cut(strings.TrimSpace(line), "  ")
 		if ok {
-			files = append(files, File{Name: name, SHA256: sum})
+			files = append(files, File{Path: p, Name: path.Base(p), SHA256: sum})
 		}
 	}
 	return files
@@ -73,9 +74,9 @@ func Verify(dir string, files []File) error {
 	return nil
 }
 
-// Fetch downloads the npm package at source and writes each file to dir,
-// checking its sha256 before it takes its final name. It does nothing when
-// dir already holds every file with its pinned sum.
+// Fetch downloads each file from source and writes it to dir, checking its
+// sha256 before it takes its final name. It does nothing when dir already
+// holds every file with its pinned sum.
 func Fetch(ctx context.Context, client *http.Client, source, dir string, files []File) error {
 	if Verify(dir, files) == nil {
 		return nil
@@ -84,48 +85,34 @@ func Fetch(ctx context.Context, client *http.Client, source, dir string, files [
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("create %s: %w", dir, err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, source, nil)
+	for _, f := range files {
+		if Verify(dir, []File{f}) == nil {
+			continue
+		}
+		if err := fetchFile(ctx, client, source+f.Path, dir, f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func fetchFile(ctx context.Context, client *http.Client, url, dir string, f File) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("fetch %s: %w", source, err)
+		return fmt.Errorf("fetch %s: %w", url, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusNotFound {
+		return fmt.Errorf("%w: %s is not at %s", ErrMismatch, f.Name, url)
+	}
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("fetch %s: %s", source, resp.Status)
+		return fmt.Errorf("fetch %s: %s", url, resp.Status)
 	}
-	gz, err := gzip.NewReader(bufio.NewReader(resp.Body))
-	if err != nil {
-		return fmt.Errorf("read %s: %w", source, err)
-	}
-	want := make(map[string]File, len(files))
-	for _, f := range files {
-		want["package/"+f.Name] = f
-	}
-	tr := tar.NewReader(gz)
-	for len(want) > 0 {
-		h, err := tr.Next()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return fmt.Errorf("read %s: %w", source, err)
-		}
-		f, ok := want[h.Name]
-		if !ok || h.Typeflag != tar.TypeReg {
-			continue
-		}
-		if err := write(dir, f, io.LimitReader(tr, maxFileSize)); err != nil {
-			return err
-		}
-		delete(want, h.Name)
-	}
-	for name := range want {
-		return fmt.Errorf("%w: %s is not in %s", ErrMismatch, strings.TrimPrefix(name, "package/"), source)
-	}
-	return nil
+	return write(dir, f, io.LimitReader(resp.Body, maxFileSize))
 }
 
 // write copies r to dir/f.Name through a temporary file, keeping it only if

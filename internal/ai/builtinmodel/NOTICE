@@ -1,31 +1,30 @@
-all-MiniLM-L6-v2, as shipped by Mithrandir's builtin embedding provider
-=======================================================================
+granite-embedding-small-english-r2, as shipped by Mithrandir's builtin embedding provider
+=========================================================================================
 
-Model:    sentence-transformers/all-MiniLM-L6-v2
-          https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2
-          Copyright the sentence-transformers authors (UKP Lab, TU Darmstadt).
+Model:    ibm-granite/granite-embedding-small-english-r2
+          https://huggingface.co/ibm-granite/granite-embedding-small-english-r2
+          Copyright IBM.
 Licence:  Apache License 2.0, the text in LICENSE beside this file.
 
-Files, exported to ONNX by Xenova for Transformers.js
-(https://huggingface.co/Xenova/all-MiniLM-L6-v2), unmodified. They are not in
-the repository: `make model` and the Dockerfile fetch them and check them
-against pins.sha256, and the image ships them with this NOTICE and LICENSE.
+Files, exported to ONNX by onnx-community for Transformers.js
+(https://huggingface.co/onnx-community/granite-embedding-small-english-r2-ONNX),
+unmodified. They are not in the repository: `make model` and the Dockerfile
+fetch them and check them against pins.sha256, and the image ships them with
+this NOTICE and LICENSE.
 
-  model.onnx      90387606 bytes
-                  sha256 759c3cd2b7fe7e93933ad23c4c9181b7396442a2ed746ec7c1d46192c469c46e
-  tokenizer.json  711661 bytes
-                  sha256 da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0
+  model.onnx       182504 bytes
+                   sha256 cddb145cd1147ec24a3908b2ca2602b98b20a3d198365cff270b7cb26c98179e
+  model.onnx_data  194844160 bytes
+                   sha256 86a3a705d4598615894d89540ea71a3d9bbdb17a315e79edcd5dfc737222834b
+  tokenizer.json   2128614 bytes
+                   sha256 feeb83348dcb033bc6b9d2e1f7906ca9eb2d122845000c9416d894d7c2927149
 
-Upstream revision, as recorded by the package these bytes were taken from:
-Xenova/all-MiniLM-L6-v2 at 751bff37182d3f1213fa05d7196b954e230abad9.
-
-Where they come from: the npm package @maycombhq/embed-model@2.0.0-beta.1
-(builtinmodel.Source; internal/ai/cmd/fetchmodel fetches and checks it). A second, unrelated
-package, @alvix/all-minilm-l6-v2@1.0.1, carries byte-identical files. The
-model's output matches sentence-transformers' published vector for "This is an
-example sentence" (0.0676569, 0.0634959, 0.0487131, ...), and
+Where they come from: onnx-community/granite-embedding-small-english-r2-ONNX
+at revision 1dc7835ba0cb9c76a3618d0bf0c427c97671b3c8 (builtinmodel.Source;
+internal/ai/cmd/fetchmodel fetches and checks each file).
 testdata/embeddings/builtin/reference.json holds vectors from ONNX Runtime.
 
-The model card lists the datasets the model was fine-tuned on, over a billion
-sentence pairs, among them MS MARCO, whose own terms are non-commercial.
-Mithrandir ships the weights under the model's Apache 2.0 licence.
+Training data: IBM's model card says the model was trained only on
+open-source relevance-pair datasets with permissive, enterprise-friendly
+licences plus IBM collected and generated data, and that it does not use MS
+MARCO because of that dataset's non-commercial licence.

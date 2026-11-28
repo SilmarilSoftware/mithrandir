@@ -183,3 +183,45 @@ func TestBuiltinProviderMigrationKeepsProvidersRolesAndUsage(t *testing.T) {
 		t.Errorf("usage rows after deleting the provider = %d, %v, want 0", usage, err)
 	}
 }
+
+func TestBuiltinGraniteMigrationRenamesTheBuiltinModel(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	p, err := newProvider(s.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.DownTo(ctx, 22); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`INSERT INTO ai_providers (id, type, name, created_at, updated_at) VALUES ('builtin', 'builtin', 'Built in', 1, 1)`,
+		`INSERT INTO ai_providers (id, type, name, base_url, created_at, updated_at) VALUES ('ollama', 'ollama', 'Ollama', 'http://ollama:11434', 1, 1)`,
+		`INSERT INTO ai_role_models (role, provider_id, model, updated_at) VALUES ('embed', 'builtin', 'all-minilm-l6-v2', 2)`,
+		// An Ollama model of the same name is another model and stays.
+		`INSERT INTO ai_role_models (role, provider_id, model, updated_at) VALUES ('chat', 'ollama', 'all-minilm-l6-v2', 2)`,
+	} {
+		if _, err := s.db.ExecContext(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	models := map[string]string{}
+	rows, err := s.db.QueryContext(ctx, `SELECT role, model FROM ai_role_models`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var role, model string
+		if err := rows.Scan(&role, &model); err != nil {
+			t.Fatal(err)
+		}
+		models[role] = model
+	}
+	if models["embed"] != "granite-embedding-small-english-r2" || models["chat"] != "all-minilm-l6-v2" {
+		t.Errorf("roles after migrating = %v, want only the builtin role renamed", models)
+	}
+}

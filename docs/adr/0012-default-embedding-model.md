@@ -62,8 +62,10 @@ yet.
 | `embeddinggemma` | | | | |
 | `builtin` (all-MiniLM-L6-v2), `GOEXPERIMENT=simd` | 0.641 | 77.8 | 6.5s | 20ms |
 | `builtin` (all-MiniLM-L6-v2), no SIMD | 0.641 | 13.7 | 37.0s | 20ms |
+| `builtin` (granite-embedding-small-english-r2), `GOEXPERIMENT=simd` | 0.733 | 56.0 | 9.0s | 44ms |
 
-The builtin rows were run on 2026-11-27 on a 4-vCPU Intel Xeon cloud box
+The granite row was run on 2026-11-28 on the same box; it replaced
+all-MiniLM-L6-v2 as the builtin model (ADR 0015). The MiniLM rows were run on 2026-11-27 on a 4-vCPU Intel Xeon cloud box
 at 2.30 GHz (Go 1.27.4, linux/amd64) with 506 films and 60 queries. The
 model scores 0.675 on the 30 original queries and 0.606 on the 30 harder
 ones; on the original 42-film set it scored 0.983. It misses most

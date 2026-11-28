@@ -22,7 +22,7 @@ func builtinModelDir() string {
 	if dir := os.Getenv("MITHRANDIR_MODELS_BUILTIN_DIR"); dir != "" {
 		return dir
 	}
-	return "../../models/all-minilm-l6-v2"
+	return "../../models/granite-embedding-small-english-r2"
 }
 
 // builtinEmbedder loads the model once for every test in the package.
@@ -72,7 +72,7 @@ func TestBuiltinEmbedderMatchesReference(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := len(refs) - 1
-	if refs[last].Tokens < 256 {
+	if refs[last].Tokens < 512 {
 		t.Fatalf("the last reference text has %d tokens; want one the model must cut", refs[last].Tokens)
 	}
 	var texts []string
@@ -96,8 +96,8 @@ func TestBuiltinEmbedderMatchesReference(t *testing.T) {
 		if len(got[i]) != ai.BuiltinDimensions {
 			t.Fatalf("vector %d has %d dimensions, want %d", i, len(got[i]), ai.BuiltinDimensions)
 		}
-		if cos := cosine(got[i], r.Vector); cos < 0.99 {
-			t.Errorf("cosine to the reference for %.40q = %.4f, want >= 0.99", r.Text, cos)
+		if cos := cosine(got[i], r.Vector); cos < 0.999 {
+			t.Errorf("cosine to the reference for %.40q = %.4f, want >= 0.999", r.Text, cos)
 		}
 		if n := dot(got[i], got[i]); math.Abs(n-1) > 1e-3 {
 			t.Errorf("vector %d has squared norm %.4f, want 1", i, n)

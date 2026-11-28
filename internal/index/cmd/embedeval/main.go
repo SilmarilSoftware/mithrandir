@@ -36,7 +36,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("embedeval", flag.ContinueOnError)
 	setPath := flags.String("set", "testdata/evals/embeddings/queries.json", "eval set")
 	models := flags.String("models", builtinCandidate, "comma-separated candidates: builtin, or embedding models already pulled on Ollama")
-	builtinDir := flags.String("builtin-dir", "models/all-minilm-l6-v2", "the builtin model's files (make model)")
+	builtinDir := flags.String("builtin-dir", "models/granite-embedding-small-english-r2", "the builtin model's files (make model)")
 	ollamaURL := flags.String("ollama", "http://localhost:11434", "Ollama base URL, used only for Ollama candidates")
 	verbose := flags.Bool("v", false, "list the queries each model missed")
 	if err := flags.Parse(args); err != nil {

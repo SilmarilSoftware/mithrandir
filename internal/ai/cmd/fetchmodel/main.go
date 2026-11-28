@@ -15,7 +15,7 @@ import (
 )
 
 func main() {
-	dir := flag.String("dir", "models/all-minilm-l6-v2", "directory to write the model files to")
+	dir := flag.String("dir", "models/granite-embedding-small-english-r2", "directory to write the model files to")
 	flag.Parse()
 	if err := run(*dir); err != nil {
 		fmt.Fprintln(os.Stderr, "fetchmodel:", err)

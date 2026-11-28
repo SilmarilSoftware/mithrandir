@@ -43,7 +43,7 @@ test: model
 	go test -race -count=1 ./...
 
 ## model: fetch the builtin embedding model into models/ and check its pinned sha256 (docs/adr/0015)
-MODEL_DIR ?= models/all-minilm-l6-v2
+MODEL_DIR ?= models/granite-embedding-small-english-r2
 model:
 	go run ./internal/ai/cmd/fetchmodel -dir $(MODEL_DIR)
 

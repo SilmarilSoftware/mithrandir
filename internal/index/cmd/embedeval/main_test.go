@@ -17,7 +17,7 @@ const (
 	shippedSet = "../../../../testdata/evals/embeddings/queries.json"
 	// builtinDir is where `make model` puts the builtin model; `make test`
 	// fetches it first.
-	builtinDir = "../../../../models/all-minilm-l6-v2"
+	builtinDir = "../../../../models/granite-embedding-small-english-r2"
 )
 
 // The shipped eval set must load: every wanted movie is in the library.
@@ -91,7 +91,7 @@ func TestRunBuiltin(t *testing.T) {
 	for _, want := range []string{
 		"2 queries over 3 movies",
 		"| Model | Recall@10 | Docs/s | Index time | Mean query time |",
-		"| builtin (all-minilm-l6-v2) | 1.000 |",
+		"| builtin (granite-embedding-small-english-r2) | 1.000 |",
 	} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, out.String())

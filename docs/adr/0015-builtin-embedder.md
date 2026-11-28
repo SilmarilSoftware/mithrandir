@@ -1,6 +1,6 @@
-# 0015. A builtin embedder: all-MiniLM-L6-v2 in pure Go, weights fetched and pinned
+# 0015. A builtin embedder: granite-embedding-small-english-r2 in pure Go, weights fetched and pinned
 
-Date: 2026-11-27. Status: accepted.
+Date: 2026-11-27, model changed 2026-11-28. Status: accepted.
 
 ## Context
 
@@ -15,7 +15,8 @@ by default, build flags and UI are separate issues.
 ## Decision
 
 - **Provider type `builtin`.** It takes no base URL and no key, serves one
-  model, `all-minilm-l6-v2` (384 dimensions), and only the `embed` role:
+  model, `granite-embedding-small-english-r2` (384 dimensions), and only the
+  `embed` role:
   `CanChat` is false, so picking it for `chat` or `categorize` is a 422, and
   its chat model answers `ErrChatUnsupported`. The model list is that one
   name. Migration 0019 widens the `ai_providers.type` check; it rebuilds the
@@ -25,50 +26,72 @@ by default, build flags and UI are separate issues.
   so switching to or from it re-embeds.
 - **Runtime: hugot with its Go backend (GoMLX).** hugot loads the ONNX graph
   through onnx-gomlx and runs it on GoMLX's pure-Go `simplego` backend; it
-  tokenizes with go-huggingface's tokenizer and mean-pools and normalizes as
-  sentence-transformers does. Only `internal/ai` imports hugot, GoMLX or
+  tokenizes with go-huggingface's tokenizer. The model pools by taking the
+  first token's (`[CLS]`) hidden state; hugot only mean-pools, so `Embed`
+  takes hugot's raw hidden states and pools and L2-normalizes them itself. Only `internal/ai` imports hugot, GoMLX or
   go-huggingface; the rest of the app sees `ai.Embedder`. The model loads on
   first use, once per process, and runs one batch at a time.
 - **We cut long texts ourselves.** hugot does not truncate with its Go
-  tokenizer, and the network fails on inputs over 512 tokens. `Embed` cuts
-  each text after 254 word pieces (256 with `[CLS]` and `[SEP]`), which is
-  sentence-transformers' `max_seq_length` for this model. A search document
-  is about 130 tokens, so this only touches unusually long summaries.
+  tokenizer. The model reads up to 8,192 tokens, but attention costs grow
+  with the square of the length, so `Embed` cuts each text after 510 tokens
+  (512 with `[CLS]` and `[SEP]`), dropping a trailing space, which the
+  byte-level tokenizer would make a token of. A search document is about 130
+  tokens, so this only touches unusually long summaries.
 - **Weights: not in git; fetched, pinned and shipped in the image.** Mike
-  chose on 2026-11-27 to keep the 90 MB weights out of the repository's
+  chose on 2026-11-27 to keep the weights (195 MB) out of the repository's
   history. `internal/ai/builtinmodel` holds only `pins.sha256`, the Apache
   2.0 licence and a NOTICE. `internal/ai/cmd/fetchmodel` downloads the files,
   writes each one only if its sha256 matches its pin, and does nothing when
   the directory already matches. `make model` fetches into
-  `models/all-minilm-l6-v2` (gitignored), and `make test` runs it first, so
+  `models/granite-embedding-small-english-r2` (gitignored), and `make test` runs it first, so
   CI and cloud sessions get the files without a workflow change. The
   Dockerfile fetches them in a stage of its own, which reruns only when the
   pins or the fetcher change, and the image ships them with the NOTICE and
-  licence at `/usr/share/mithrandir/models/all-minilm-l6-v2`
+  licence at `/usr/share/mithrandir/models/granite-embedding-small-english-r2`
   (`MITHRANDIR_MODELS_BUILTIN_DIR`). At run time the files are read from
   `models.builtin_dir` and checked against the pins again before loading;
   missing or changed files are `ErrBuiltinNotInstalled`. Nothing is
   downloaded at run time, which keeps the spec's "never auto-pull models"
   rule. The binary grows from about 24 MB to about 80 MB unstripped (55 MB
-  stripped, as the image builds it) for hugot and GoMLX, and
-  the image by about 150 MB.
-- **Pinned source: npm.** Hugging Face is the upstream, but the cloud sessions
-  that build Mithrandir cannot reach huggingface.co. The files come from the
-  npm package `@maycombhq/embed-model@2.0.0-beta.1` (npm versions are
-  immutable), which records the upstream revision
-  `751bff37182d3f1213fa05d7196b954e230abad9`; an unrelated package carries
-  byte-identical files, and the output matches sentence-transformers'
-  published vector.
+  stripped, as the image builds it) for hugot and GoMLX, and the image by
+  about 250 MB.
+- **Pinned source: a Hugging Face revision.** The files are the ONNX export
+  `onnx-community/granite-embedding-small-english-r2-ONNX` at commit
+  `1dc7835ba0cb9c76a3618d0bf0c427c97671b3c8`: `onnx/model.onnx` with its
+  weights in `onnx/model.onnx_data`, and `tokenizer.json`. A commit URL
+  always resolves to the same bytes, and the pins check them anyway. The
+  first version of this ADR took all-MiniLM-L6-v2 from an npm mirror because
+  cloud sessions could not reach Hugging Face; Mike allowed it on
+  2026-11-28.
+- **Why this model.** Mithrandir will be open sourced under Apache 2.0, and
+  Mike decided on 2026-11-28 not to ship a model fine-tuned on MS MARCO,
+  whose terms are non-commercial; all-MiniLM-L6-v2 was. IBM's Granite
+  embedding models are Apache 2.0, and their model cards say they were
+  trained only on permissively licensed data and IBM's own, leaving MS MARCO
+  out for that reason. On `make eval-embeddings` (ADR 0012's 506 films and
+  60 queries, 4-vCPU cloud box, `GOEXPERIMENT=simd`):
+
+  | Model | Recall@10 | `BenchmarkBuiltinEmbed` with SIMD | without |
+  | --- | --- | --- | --- |
+  | all-MiniLM-L6-v2 (before) | 0.641 | 49 docs/s | 6.6 docs/s |
+  | granite-embedding-30m-english | 0.575 | 71 docs/s | 4.5 docs/s |
+  | granite-embedding-small-english-r2 | 0.733 | 35 docs/s | 1.8 docs/s |
+
+  The small r2 model finds the most, so it is the one. It costs speed: a
+  5,000-film library first indexes in about 2.5 minutes on amd64 and about
+  45 minutes where SIMD does not apply (arm64 today). Later syncs embed only
+  new or changed films.
+- **The model name moves with it.** Migration 0023 renames a builtin role's
+  model from `all-minilm-l6-v2` to the new name, so the role keeps working
+  and the index fingerprint changes, which re-embeds the library.
 - **Reference vectors from an independent runtime.**
   `testdata/embeddings/builtin/reference.py` computes vectors for five texts
   with ONNX Runtime and Hugging Face tokenizers in Python, one of them longer
-  than 256 tokens; the Go embedder must reach cosine 0.99 against each (it
+  than 512 tokens; the Go embedder must reach cosine 0.999 against each (it
   reaches 1.0000).
 - **Speed needs `GOEXPERIMENT=simd`.** `BenchmarkBuiltinEmbed` embeds batches
-  of 32 index documents of about 130 tokens. On the 4-vCPU cloud box it
-  measures 49 documents per second with `GOEXPERIMENT=simd` and 6.6 without,
-  so a 5,000-movie library indexes in under 2 minutes with it and about 13
-  without. The experiment speeds up amd64 only; arm64 runs at the slower rate
+  of 32 index documents of about 130 tokens; the numbers are in the table
+  above. The experiment speeds up amd64 only; arm64 runs at the slower rate
   until Go's SIMD support covers it. `make build`, `make dev`, the
   Dockerfile and goreleaser set the flag for every target (#220): arm64
   builds compile with it and fall back to the plain Go kernels, so no target
@@ -76,23 +99,19 @@ by default, build flags and UI are separate issues.
 
 ## Consequences
 
-- Builds need the npm registry: `make test`, `make image` and Railway's image
-  build fetch about 90 MB (once per CI job; `make model` skips the download
-  when the files already match). If the package ever disappears, the pins
-  still say exactly which bytes to restore from another copy.
+- Builds need huggingface.co: `make test`, `make image` and Railway's image
+  build fetch about 197 MB (once per CI job; `make model` skips a file that
+  already matches). If the revision ever disappears, the pins still say
+  exactly which bytes to restore from another copy.
 - `go test ./internal/ai/` without `make model` fails with "run make model"
   rather than skipping. The release binaries from goreleaser do not carry
   the model, so the builtin provider works in the image only until goreleaser
   packs it too (separate issue, with the build flags).
-- Every image is about 150 MB bigger, whether or not the admin uses the
+- Every image is about 250 MB bigger, whether or not the admin uses the
   builtin provider. Loading the model costs about a second and a few hundred
   MB of memory, only once the provider is used.
-- Under the race detector the reference test takes about 12 seconds, since
-  the network runs in pure Go without SIMD.
+- Under the race detector the reference test takes about a minute on the
+  4-vCPU box, since the network runs in pure Go without SIMD.
 - hugot and GoMLX are young, fast-moving dependencies; their upgrades should
   re-run the reference test and the benchmark. hugot logged no dynamic-shape
   warning on this model with v0.9.0.
-- The model card lists MS MARCO among the fine-tuning datasets, and MS MARCO's
-  own terms are non-commercial. Mithrandir ships the weights under the model's
-  Apache 2.0 licence, as the wider ecosystem does; whether that needs more
-  than the NOTICE is Mike's call before the builtin model becomes the default.
