@@ -51,14 +51,39 @@ async function approvePin(authURL: string) {
 	const params = new URLSearchParams(new URL(authURL).hash.replace(/^#\??/, ''));
 	const code = params.get('code');
 	expect(code, 'the auth URL carries the PIN code').toBeTruthy();
-	const res = await fetch(`${plexTV}/api/v2/pins/link`, {
-		method: 'PUT',
-		headers: { Accept: 'application/json', 'X-Plex-Token': ownerToken, ...journeyClient },
-		body: new URLSearchParams({ code: code! })
-	});
-	if (!res.ok) {
-		throw new Error(`plex.tv refused to link the PIN: HTTP ${res.status} ${await plexErrors(res)}`);
+	// PROBE (temporary): which client identity plex.tv lets link a PIN.
+	const variants: [string, Record<string, string>][] = [
+		['journey client', journeyClient],
+		['no client headers', {}],
+		[
+			'plex-web-like',
+			{
+				'X-Plex-Client-Identifier': crypto.randomUUID(),
+				'X-Plex-Product': 'Plex Web',
+				'X-Plex-Version': '4.145.0',
+				'X-Plex-Platform': 'Chrome',
+				'X-Plex-Platform-Version': '130.0',
+				'X-Plex-Device': 'Linux',
+				'X-Plex-Device-Name': 'Chrome',
+				'X-Plex-Model': 'hosted'
+			}
+		],
+		['pin client id', { 'X-Plex-Client-Identifier': params.get('clientID') ?? '' }]
+	];
+	const seen: string[] = [];
+	for (const [name, headers] of variants) {
+		const res = await fetch(`${plexTV}/api/v2/pins/link`, {
+			method: 'PUT',
+			headers: { Accept: 'application/json', 'X-Plex-Token': ownerToken, ...headers },
+			body: new URLSearchParams({ code: code! })
+		});
+		seen.push(`${name}: HTTP ${res.status} ${res.ok ? '' : await plexErrors(res)}`);
+		if (res.ok) {
+			console.log(`PROBE ${seen.join(' | ')}`);
+			return;
+		}
 	}
+	throw new Error(`plex.tv refused to link the PIN: ${seen.join(' | ')}`);
 }
 
 /** Calls the test server's API as the owner. */
