@@ -142,7 +142,7 @@ describe('Home', () => {
 		await show();
 		expect(screen.getByText('1 proposal waiting in Movies')).toBeInTheDocument();
 		const card = within(await screen.findByRole('article', { name: 'Buster Keaton Comedies' }));
-		expect(card.getByText('Movies · Collection · director')).toBeInTheDocument();
+		expect(card.getByText('Movies · Collection · director · 2 films')).toBeInTheDocument();
 		const list = seen.find((r) => new URL(r.url).pathname === '/api/v1/proposals')!;
 		expect(new URL(list.url).searchParams.toString()).toBe('state=staged&limit=4');
 		expect(card.getByText('Three Keaton features, none in a collection yet.')).toBeInTheDocument();
@@ -321,9 +321,9 @@ describe('Home', () => {
 		const waiting = within(screen.getByRole('region', { name: 'Waiting for you' }));
 		expect(waiting.getByText('3 proposals waiting across 2 libraries')).toBeInTheDocument();
 		const trails = within(await waiting.findByRole('article', { name: 'Dusty Trails' }));
-		expect(trails.getByText('Westerns · Playlist · mood')).toBeInTheDocument();
+		expect(trails.getByText('Westerns · Playlist · mood · 2 films')).toBeInTheDocument();
 		const keatons = within(waiting.getByRole('article', { name: 'Buster Keaton Comedies' }));
-		expect(keatons.getByText('Movies · Collection · director')).toBeInTheDocument();
+		expect(keatons.getByText('Movies · Collection · director · 2 films')).toBeInTheDocument();
 
 		const shelf = within(await screen.findByRole('list', { name: 'From your library' }));
 		await waitFor(() =>

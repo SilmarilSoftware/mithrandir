@@ -2,7 +2,9 @@
 	import Poster from './Poster.svelte';
 
 	// The preview for any group of films: up to `max` posters fanned out and
-	// overlapping, then a count of the rest.
+	// overlapping. Every stack of one `max` and `size` is the same width, so
+	// the text beside it lines up row to row; the count of films belongs in
+	// that text, and only screen readers hear "and N more".
 	type Film = { id: string; title: string };
 
 	let {
@@ -24,6 +26,8 @@
 
 	const shown = $derived(items.slice(0, max));
 	const rest = $derived(Math.max(0, (total ?? items.length) - shown.length));
+	// Empty slots that keep the width of `max` posters (the empty frame takes one).
+	const spare = $derived(Array.from({ length: Math.max(0, max - Math.max(shown.length, 1)) }));
 
 	const label = $derived.by(() => {
 		if (items.length === 0) return 'No films';
@@ -54,12 +58,7 @@
 			]}
 		></div>
 	{/each}
-	{#if rest > 0}
-		<span
-			aria-hidden="true"
-			class="ml-2 self-center rounded-full bg-raised px-2 py-0.5 text-xs font-medium text-muted-fg"
-		>
-			+{rest}
-		</span>
-	{/if}
+	{#each spare, i (i)}
+		<div aria-hidden="true" class={['shrink-0', width]}></div>
+	{/each}
 </div>

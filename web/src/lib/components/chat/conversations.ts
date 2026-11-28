@@ -20,6 +20,27 @@ export function groupConversations(list: Conversation[], now: Date): Conversatio
 	return groups.filter((g) => g.conversations.length);
 }
 
+/**
+ * The library name each conversation's row shows, by conversation id. With
+ * one library to chat in and every chat in it, rows get no name; a library
+ * the user no longer has gets none rather than its id.
+ */
+export function libraryLabels(
+	list: Conversation[],
+	libraries: Pick<Library, 'id' | 'title' | 'enabled'>[]
+): Map<string, string> {
+	const titles = new Map(libraries.map((l) => [l.id, l.title]));
+	const used = new Set(libraries.filter((l) => l.enabled).map((l) => l.id));
+	for (const c of list) if (titles.has(c.libraryId)) used.add(c.libraryId);
+	const labels = new Map<string, string>();
+	if (used.size < 2) return labels;
+	for (const c of list) {
+		const title = titles.get(c.libraryId);
+		if (title) labels.set(c.id, title);
+	}
+	return labels;
+}
+
 const nouns: Record<string, [string, string]> = {
 	movie: ['film', 'films'],
 	show: ['show', 'shows']

@@ -441,7 +441,8 @@ test('the owner asks chat for silent comedies and stages the draft into the revi
 	const conversations = page.getByRole('navigation', { name: 'Conversations' });
 	const listed = conversations.getByRole('region', { name: 'Today' }).getByRole('listitem');
 	await expect(listed.getByRole('link', { name: 'Silent comedies', exact: true })).toBeVisible();
-	await expect(listed).toContainText('Movies');
+	// Movies is the only library turned on, so the row names no library.
+	await expect(listed).toHaveText(/^\s*Silent comedies\s*Delete\s*$/);
 	await expect(page.getByRole('heading', { name: 'Silent comedies', exact: true })).toBeVisible();
 
 	// Reloading the address opens the same conversation.
