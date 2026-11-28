@@ -127,8 +127,7 @@ one library) with a few suggestion chips; sending opens a new chat in the
 picked library with that message. "Waiting for you": the newest staged
 proposals from all libraries as cards with a poster stack, the library, a
 one-line reason, Approve and Look closer; above them how many wait and where
-("12 proposals waiting across 2 libraries") and a "Look for more groups"
-button. "Your libraries": one card
+("12 proposals waiting across 2 libraries") and a link to Review. "Your libraries": one card
 per library with an overall badge (all good, working, problem), synced time,
 how many films are ready for chat, when auto-categorize last ran, and quick
 actions Auto-categorize, Sync now, Ask about it and Browse. A running job

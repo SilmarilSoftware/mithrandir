@@ -161,23 +161,22 @@ describe('Home', () => {
 		expect(await post.json()).toEqual({ state: 'approved' });
 	});
 
-	it('looks for more groups in every enabled library', async () => {
-		const queued = { status: 202, body: { job: job('j1', 'queued', 0, 0), started: true } };
+	it('starts auto-categorize from a library card, not from the Waiting header', async () => {
 		const seen = stub({
-			'GET /api/v1/home': { status: 200, body: { libraries: [movies, anime, westerns] } },
-			'GET /api/v1/libraries/l3/items': { status: 200, body: { items: [], total: 0 } },
-			'POST /api/v1/libraries/l1/categorize': queued,
-			'POST /api/v1/libraries/l3/categorize': queued
+			'POST /api/v1/libraries/l1/categorize': {
+				status: 202,
+				body: { job: job('j1', 'queued', 0, 0), started: true }
+			}
 		});
-		render(Home, { libraries: [movies, anime, westerns], name: 'Mike', admin: true, now });
-		await fireEvent.click(await screen.findByRole('button', { name: 'Look for more groups' }));
-		await waitFor(() => {
-			const posted = seen.filter((r) => r.method === 'POST').map((r) => new URL(r.url).pathname);
-			expect(posted.sort()).toEqual([
-				'/api/v1/libraries/l1/categorize',
-				'/api/v1/libraries/l3/categorize'
-			]);
-		});
+		await show();
+		expect(screen.queryByRole('button', { name: 'Look for more groups' })).not.toBeInTheDocument();
+		const card = within(screen.getByRole('article', { name: 'Movies' }));
+		await fireEvent.click(card.getByRole('button', { name: 'Auto-categorize' }));
+		await waitFor(() =>
+			expect(
+				seen.some((r) => r.method === 'POST' && r.url.endsWith('/libraries/l1/categorize'))
+			).toBe(true)
+		);
 	});
 
 	it('hides admin actions from a member', async () => {

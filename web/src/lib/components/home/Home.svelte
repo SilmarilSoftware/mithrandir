@@ -3,18 +3,11 @@
 	import { api, problemDetail } from '$lib/api/client';
 	import type { components } from '$lib/api/schema';
 	import { subscribeJobs, type Job } from '$lib/events';
-	import {
-		categorizing,
-		greeting,
-		interleave,
-		waitingLine,
-		type HomeLibrary
-	} from '$lib/home/home';
+	import { greeting, interleave, waitingLine, type HomeLibrary } from '$lib/home/home';
 	import { refreshNav, switcherLibraries } from '$lib/shell/nav.svelte';
 	import PosterGrid from '../poster/PosterGrid.svelte';
 	import EmptyState from '../shell/EmptyState.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
-	import Button from '../ui/Button.svelte';
 	import AskBox from './AskBox.svelte';
 	import LibraryCard from './LibraryCard.svelte';
 	import ProposalCard from './ProposalCard.svelte';
@@ -42,7 +35,6 @@
 	let shelf = $state<Film[]>([]);
 	let failure = $state('');
 	let approving = $state('');
-	let looking = $state(false);
 
 	// Home is about every library: the ask box offers the ones Mithrandir
 	// organises (all of them when none is on), the cards and posters come from
@@ -109,22 +101,6 @@
 		void refreshNav();
 	}
 
-	// Queues a categorization in every enabled library not already running one.
-	async function lookForMore() {
-		looking = true;
-		const results = await Promise.all(
-			enabled
-				.filter((l) => !categorizing(l))
-				.map((l) =>
-					api.POST('/api/v1/libraries/{id}/categorize', { params: { path: { id: l.id } } })
-				)
-		);
-		looking = false;
-		const failed = results.find((r) => !r.response.ok);
-		failure = failed ? problemDetail(failed.error, 'Could not start auto-categorize.') : '';
-		void reload();
-	}
-
 	// Progress of a job a card shows updates in place; anything else, such as
 	// a job starting or ending, reloads the summary. A categorization ending
 	// may have staged new proposals.
@@ -171,15 +147,6 @@
 					<p class="text-sm text-muted-fg">{waitingLine(libs)}</p>
 				</div>
 				<div class="flex items-center gap-4">
-					{#if admin && enabled.length}
-						<Button
-							variant="outline"
-							onclick={lookForMore}
-							disabled={looking || enabled.every(categorizing)}
-						>
-							Look for more groups
-						</Button>
-					{/if}
 					<a href={resolve('/review')} class="text-sm text-muted-fg hover:text-fg">All proposals</a>
 				</div>
 			</div>
