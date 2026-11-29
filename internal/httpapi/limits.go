@@ -32,9 +32,13 @@ type Limits struct {
 // for a household behind one address to sign in at once. The sign-in page polls
 // every two seconds while the person approves the PIN, which the poll rate
 // leaves room for, twice over.
+// Plex posts every event of the server to its webhook, and a scan that
+// adds many films posts a library.new for each, so it gets the poll rate on
+// a budget of its own.
 var (
 	signInStartRate = rate{burst: 20, every: 6 * time.Second}
 	signInPollRate  = rate{burst: 60, every: time.Second}
+	webhookRate     = rate{burst: 60, every: time.Second}
 )
 
 // maxLiveSignIns caps the sign-ins waiting for approval across every
@@ -212,7 +216,7 @@ func rateLimited(api huma.API, l *limiter) func(huma.Context, func(huma.Context)
 // publicLimits are the public routes' limiters, shared by the operations
 // that use them. Nil Limits gives no middleware.
 type publicLimits struct {
-	start, poll *limiter
+	start, poll, webhook *limiter
 }
 
 func newPublicLimits(d Deps) *publicLimits {
@@ -223,7 +227,7 @@ func newPublicLimits(d Deps) *publicLimits {
 	if clock == nil {
 		clock = time.Now
 	}
-	return &publicLimits{start: newLimiter(signInStartRate, clock), poll: newLimiter(signInPollRate, clock)}
+	return &publicLimits{start: newLimiter(signInStartRate, clock), poll: newLimiter(signInPollRate, clock), webhook: newLimiter(webhookRate, clock)}
 }
 
 func (p *publicLimits) middlewares(api huma.API, l func(*publicLimits) *limiter) huma.Middlewares {

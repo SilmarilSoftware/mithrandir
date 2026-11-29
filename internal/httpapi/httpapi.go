@@ -63,6 +63,9 @@ type Deps struct {
 	Random io.Reader
 	// Catalog syncs connected servers' libraries.
 	Catalog *catalog.Service
+	// PlexWebhook keeps the Plex webhook secret and queues the syncs its
+	// events ask for.
+	PlexWebhook *catalog.Webhook
 	// SyncInterval is the sync schedule's interval, or 0 when it is off.
 	SyncInterval time.Duration
 	// Outputs applies approved proposals to Plex.
@@ -154,7 +157,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 		clock = time.Now
 	}
 	r.Use(traceRequests(d.Tracer), requestID(d.NewID), observe(d.Metrics, clock), securityHeaders(d.cookies.HostPrefixed()), realIP(trusted), bodyDeadline(bodyReadTimeout),
-		recoverer(d.Logger), auth.CheckOrigin(d.PublicOrigin))
+		recoverer(d.Logger), skipOriginCheck(auth.CheckOrigin(d.PublicOrigin)))
 
 	if d.Web != nil {
 		r.NotFound(d.Web.ServeHTTP)
@@ -228,6 +231,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	limits := newPublicLimits(d)
 	registerSetup(g.public, d, limits)
 	registerPlexSignIn(g.public, d, limits)
+	registerPlexWebhook(g.public, d, limits)
 	registerConnections(g.signedIn, d)
 	registerLibraries(g.signedIn, d)
 	registerHome(g.signedIn, d)
@@ -248,6 +252,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	registerAdminAI(g.admin, d)
 	registerAdminLibraries(g.admin, d)
 	registerAdminChat(g.admin, d)
+	registerAdminPlexWebhook(g.admin, d)
 	return r, g
 }
 
