@@ -11,6 +11,7 @@
 		rememberLibrary,
 		storedLibrary
 	} from '$lib/shell/nav.svelte';
+	import Poster from '../poster/Poster.svelte';
 	import EmptyState from '../shell/EmptyState.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import Button from '../ui/Button.svelte';
@@ -28,11 +29,13 @@
 	type Message = components['schemas']['ChatMessageJSON'];
 	type IndexStatus = components['schemas']['IndexStatusOutputBody'];
 	type Library = components['schemas']['Library'];
+	type Seed = components['schemas']['ItemSummary'];
 
 	let {
 		conversationId,
 		libraries,
 		wanted = '',
+		prompt = '',
 		now = () => new Date()
 	}: {
 		/** The conversation the URL opens, or '' for a new chat. */
@@ -41,21 +44,28 @@
 		libraries: Library[];
 		/** The library a ?library= link names for a new chat, or ''. */
 		wanted?: string;
+		/** Text a ?prompt= link puts in the composer, ready to send or edit. */
+		prompt?: string;
 		now?: () => Date;
 	} = $props();
 
 	let conversations = $state<Conversation[]>([]);
 	let current = $state('');
 	// The open conversation's library and title, from its detail, for one
-	// that is not on the loaded page of the list.
-	let opened = $state({ libraryId: '', title: '' });
+	// that is not on the loaded page of the list, and the film it started from.
+	let opened = $state<{ libraryId: string; title: string; seed?: Seed }>({
+		libraryId: '',
+		title: ''
+	});
 	let messages = $state<Message[]>([]);
 	let drafts = $state<ChatDraft[]>([]);
 	let turn = $state<Turn | null>(null);
 	let index = $state<IndexStatus | null>(null);
 	let failure = $state('');
 	let sendError = $state('');
-	let text = $state('');
+	// svelte-ignore state_referenced_locally
+	let text = $state(prompt);
+	let composer: HTMLTextAreaElement | undefined = $state();
 	let sending = $state(false);
 	let deleting = $state<Conversation | null>(null);
 	let confirming = $state(false);
@@ -114,7 +124,7 @@
 		}
 		messages = data.messages ?? [];
 		drafts = data.drafts ?? [];
-		opened = { libraryId: data.libraryId, title: data.title };
+		opened = { libraryId: data.libraryId, title: data.title, seed: data.seed };
 		// A new chat from here opens on the open chat's library, when it is offered.
 		if (offeredLibraries(libraries).some((l) => l.id === data.libraryId)) picked = data.libraryId;
 		// The saved messages now hold the turn's reply, unless it is still running.
@@ -255,6 +265,13 @@
 
 	$effect(() => subscribeChat(onchat, onready, onjob));
 
+	// A prefilled composer gets the cursor, after its text.
+	$effect(() => {
+		if (!prompt || !composer) return;
+		composer.focus();
+		composer.setSelectionRange(composer.value.length, composer.value.length);
+	});
+
 	// The URL picks the conversation: a link in the list, back and forward.
 	$effect(() => {
 		const id = conversationId;
@@ -329,6 +346,17 @@
 					{library ? libraryLine(library) : listed?.libraryTitle}
 				</p>
 			</div>
+			{#if current && opened.seed}
+				{@const seed = opened.seed}
+				<a
+					href={resolve(`/libraries/${libraryId}/items/${seed.id}`)}
+					aria-label={`Started from ${seed.title}`}
+					class="flex max-w-[40%] shrink-0 items-center gap-2 rounded-md p-1 text-sm hover:bg-raised"
+				>
+					<Poster itemId={seed.id} title={seed.title} sizes="1.75rem" class="w-7 rounded-sm" />
+					<span class="hidden truncate sm:inline">{seed.title}</span>
+				</a>
+			{/if}
 			<a
 				href={resolve('/chat')}
 				aria-label="New chat"
@@ -374,6 +402,7 @@
 					onpick={pickLibrary}
 				/>
 				<textarea
+					bind:this={composer}
 					bind:value={text}
 					{onkeydown}
 					aria-label="Message"

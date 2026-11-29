@@ -903,6 +903,14 @@
               "null"
             ]
           },
+          "seed": {
+            "$ref": "#/components/schemas/ItemSummary",
+            "description": "The item the conversation was started from, while it is still in the library"
+          },
+          "seedItemId": {
+            "description": "The library item the conversation was started from, if any",
+            "type": "string"
+          },
           "title": {
             "description": "Empty until the conversation is titled",
             "type": "string"
@@ -938,6 +946,10 @@
             "type": "string"
           },
           "libraryTitle": {
+            "type": "string"
+          },
+          "seedItemId": {
+            "description": "The library item the conversation was started from, if any",
             "type": "string"
           },
           "title": {
@@ -982,6 +994,10 @@
           "libraryId": {
             "type": "string"
           },
+          "seedItemId": {
+            "description": "The library item the conversation was started from, if any",
+            "type": "string"
+          },
           "title": {
             "description": "Empty until the conversation is titled",
             "type": "string"
@@ -1011,6 +1027,11 @@
             ],
             "format": "uri",
             "readOnly": true,
+            "type": "string"
+          },
+          "seedItemId": {
+            "description": "Optional; an item of the library to start from, which the chat model is told about",
+            "maxLength": 64,
             "type": "string"
           },
           "title": {

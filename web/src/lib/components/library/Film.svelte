@@ -1,12 +1,38 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { api, problemDetail } from '$lib/api/client';
 	import type { components } from '$lib/api/schema';
 	import Poster from '../poster/Poster.svelte';
+	import ErrorState from '../shell/ErrorState.svelte';
+	import Button from '../ui/Button.svelte';
 	import ItemFacts from './ItemFacts.svelte';
 
 	// A film page: a large poster beside its title, year, people, genres, and
 	// the proposals and Plex collections it is in. On a phone the poster sits
 	// above.
 	let { item }: { item: components['schemas']['ItemDetail'] } = $props();
+
+	// What the composer of a chat started here says, ready to send or edit.
+	const suggestion = 'More like this';
+
+	let starting = $state(false);
+	let failure = $state('');
+
+	// Chat about this film: a new chat in its library, seeded with it, opened
+	// with the suggestion in the composer.
+	async function chat() {
+		[starting, failure] = [true, ''];
+		const { data, error } = await api.POST('/api/v1/libraries/{id}/conversations', {
+			params: { path: { id: item.libraryId } },
+			body: { seedItemId: item.id }
+		});
+		if (!data) {
+			[starting, failure] = [false, problemDetail(error, 'Could not start a chat.')];
+			return;
+		}
+		await goto(resolve(`/chat/${data.id}?prompt=${encodeURIComponent(suggestion)}`));
+	}
 </script>
 
 <article aria-labelledby="film-title" class="flex flex-col gap-8 sm:flex-row sm:items-start">
@@ -23,6 +49,10 @@
 			<h2 id="film-title" class="text-3xl font-bold tracking-tight">{item.title}</h2>
 			{#if item.year}<p class="text-muted-fg">{item.year}</p>{/if}
 		</header>
+		<div class="flex flex-col gap-3">
+			<Button class="self-start" onclick={chat} disabled={starting}>Chat about this film</Button>
+			{#if failure}<ErrorState message={failure} />{/if}
+		</div>
 		<ItemFacts {item} />
 	</div>
 </article>

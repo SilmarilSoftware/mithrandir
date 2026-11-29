@@ -18,7 +18,7 @@ export type Step = {
 };
 
 // The calls whose result is a number of films worth showing.
-const counted = new Set(['filter_library', 'search_library', 'draft_proposal']);
+const counted = new Set(['filter_library', 'search_library', 'similar_items', 'draft_proposal']);
 
 const asObject = (v: unknown): Record<string, unknown> => {
 	if (typeof v === 'string') {
@@ -131,6 +131,8 @@ export function stepWords(step: Step, library: string): string {
 			const q = str(input.query);
 			return `${d ? 'Searched' : 'Searching'} ${library}${q ? ` for “${q}”` : ''}`;
 		}
+		case 'similar_items':
+			return `${d ? 'Found' : 'Finding'} films in ${library} like this one`;
 		case 'inspect_items': {
 			const n = Array.isArray(input.items) ? input.items.length : 0;
 			return `${d ? 'Checked' : 'Checking'} the details of ${n ? films(n) : 'some films'}`;

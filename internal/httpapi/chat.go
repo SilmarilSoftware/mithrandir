@@ -21,6 +21,7 @@ type ConversationSummary struct {
 	ID        string    `json:"id"`
 	LibraryID string    `json:"libraryId"`
 	Title     string    `json:"title" doc:"Empty until the conversation is titled"`
+	SeedItem  string    `json:"seedItemId,omitempty" doc:"The library item the conversation was started from, if any"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt" doc:"When the conversation was created or last got a message"`
 }
@@ -72,6 +73,7 @@ type conversationOutput struct {
 type conversationDetailOutput struct {
 	Body struct {
 		ConversationSummary
+		Seed     *itemSummary      `json:"seed,omitempty" doc:"The item the conversation was started from, while it is still in the library"`
 		Messages []chatMessageJSON `json:"messages" doc:"In order"`
 		Drafts   []chatDraftJSON   `json:"drafts" doc:"Oldest first"`
 	}
@@ -80,7 +82,8 @@ type conversationDetailOutput struct {
 type createConversationInput struct {
 	LibraryID string `path:"id" maxLength:"64"`
 	Body      struct {
-		Title string `json:"title,omitempty" maxLength:"200" doc:"Optional; left empty for an automatic title later"`
+		Title      string `json:"title,omitempty" maxLength:"200" doc:"Optional; left empty for an automatic title later"`
+		SeedItemID string `json:"seedItemId,omitempty" maxLength:"64" doc:"Optional; an item of the library to start from, which the chat model is told about"`
 	}
 }
 
@@ -130,9 +133,9 @@ func registerChat(api huma.API, d Deps) {
 		if err != nil {
 			return nil, err
 		}
-		c, err := p.Tenant.CreateConversation(ctx, in.LibraryID, in.Body.Title)
+		c, err := p.Tenant.CreateSeededConversation(ctx, in.LibraryID, in.Body.Title, in.Body.SeedItemID)
 		if errors.Is(err, store.ErrNotFound) {
-			return nil, huma.Error404NotFound("no such library")
+			return nil, huma.Error404NotFound("no such library or item")
 		}
 		if err != nil {
 			return nil, internalError(ctx, d, "create conversation", err)
@@ -208,6 +211,15 @@ func registerChat(api huma.API, d Deps) {
 		}
 		out := &conversationDetailOutput{}
 		out.Body.ConversationSummary = toConversationJSON(c)
+		if c.SeedItemID != "" {
+			live, err := p.Tenant.LiveItems(ctx, c.LibraryID, []string{c.SeedItemID})
+			if err != nil {
+				return nil, internalError(ctx, d, "get chat seed", err)
+			}
+			for _, it := range live {
+				out.Body.Seed = &itemSummary{ID: it.ID, Title: it.Title, Year: it.Year}
+			}
+		}
 		out.Body.Messages = make([]chatMessageJSON, 0, len(msgs))
 		for _, m := range msgs {
 			out.Body.Messages = append(out.Body.Messages, toChatMessageJSON(m))
@@ -319,7 +331,7 @@ func toChatMessageJSON(m store.ChatMessage) chatMessageJSON {
 }
 
 func toConversationJSON(c store.Conversation) ConversationSummary {
-	return ConversationSummary{ID: c.ID, LibraryID: c.LibraryID, Title: c.Title, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt}
+	return ConversationSummary{ID: c.ID, LibraryID: c.LibraryID, Title: c.Title, SeedItem: c.SeedItemID, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt}
 }
 
 // draftsJSON answers with drafts and the titles of their items that are

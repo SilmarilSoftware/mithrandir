@@ -427,7 +427,7 @@ func TestRegistry(t *testing.T) {
 	for _, tool := range r.Tools() {
 		names = append(names, tool.Name)
 	}
-	if !slices.Equal(names, []string{"search_library", "filter_library", "inspect_items", "suggest_candidates"}) {
+	if !slices.Equal(names, []string{"search_library", "similar_items", "filter_library", "inspect_items", "suggest_candidates"}) {
 		t.Errorf("tools = %v", names)
 	}
 	if tool, ok := r.Lookup("inspect_items"); !ok || tool.Input() == nil {

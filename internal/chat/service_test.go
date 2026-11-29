@@ -533,3 +533,44 @@ func TestARecoveredTurnReplacesTheRoundTheRestartCutOff(t *testing.T) {
 		t.Errorf("drafts = %+v, want the cut-off round's draft gone", d)
 	}
 }
+
+func TestSeededTurnFindsItemsLikeTheSeed(t *testing.T) {
+	ctx := context.Background()
+	script, err := fakellm.LoadFile("../../testdata/fakellm/chat-more-like-this.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := setupTurn(t, script, store.AIProvider{ContextTokens: 8192})
+	seed, err := e.tn.Item(ctx, e.conv.LibraryID, e.keaton[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.conv, err = e.tn.CreateSeededConversation(ctx, e.conv.LibraryID, "Seeded", seed.ID); err != nil {
+		t.Fatal(err)
+	}
+	if run := e.send(t, "More like this"); run.Status != store.JobSucceeded {
+		t.Fatalf("turn = %s %q", run.Status, run.Error)
+	}
+
+	// The model is told the seed's card with alias 1 before any tool call.
+	reqs := e.llm.Requests()
+	if sys := reqs[0].Messages[0]; sys.Role != "system" || !strings.Contains(sys.Text, "1 | "+seed.Title) {
+		t.Errorf("first request's system prompt = %+v, want the seed's card", sys)
+	}
+	msgs := e.messages(t)
+	if got := roles(msgs); got != "user,assistant,tool,assistant,tool,assistant" {
+		t.Fatalf("roles = %s", got)
+	}
+	var similar struct{ Cards string }
+	if r := msgs[2].ToolResults; len(r) != 1 || r[0].Name != "similar_items" || json.Unmarshal(r[0].Output, &similar) != nil ||
+		len(strings.Split(similar.Cards, "\n")) != 2 || strings.Contains(similar.Cards, seed.Title) {
+		t.Errorf("similar_items result = %+v, want two cards without the seed", r)
+	}
+	d := drafts(t, e)
+	if len(d) != 1 || len(d[0].Items) != 3 || d[0].Items[0] != seed.ID {
+		t.Fatalf("drafts = %+v, want the seed and two similar films", d)
+	}
+	if ids, _ := e.tn.ChatAliases(ctx, e.conv.ID); len(ids) != 3 || ids[0] != seed.ID {
+		t.Errorf("aliases = %v, want the seed first", ids)
+	}
+}

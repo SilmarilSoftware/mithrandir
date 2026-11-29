@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -134,6 +135,8 @@ func (s *Session) Draft(ctx context.Context, in DraftInput) (Draft, error) {
 // Turn is one run of the agent loop, from the user's last message until the
 // model answers, asks a question or fails.
 type Turn struct {
+	// System is the system prompt of every call, or empty for SystemPrompt.
+	System  string
 	Model   ai.Model
 	Tools   *Registry
 	Session *Session
@@ -151,6 +154,8 @@ type Turn struct {
 	// Debug is what Run sent to the model, filled as it goes.
 	Debug TurnDebug
 }
+
+func (t *Turn) system() string { return cmp.Or(t.System, SystemPrompt) }
 
 func (t *Turn) emit(ev events.Chat) {
 	if t.Emit != nil {
@@ -192,7 +197,7 @@ func (t *Turn) Run(ctx context.Context, history []ai.Message) error {
 	}
 	request := msgs[len(msgs)-1].Text
 	tools := t.Tools.AITools(t.Session)
-	t.Debug = TurnDebug{System: SystemPrompt, Messages: slices.Clone(msgs)}
+	t.Debug = TurnDebug{System: t.system(), Messages: slices.Clone(msgs)}
 	for _, tool := range tools {
 		t.Debug.Tools = append(t.Debug.Tools, tool.Name)
 	}
@@ -201,7 +206,7 @@ func (t *Turn) Run(ctx context.Context, history []ai.Message) error {
 		if err := t.Budget.CheckPrompt(msgs); err != nil {
 			return err
 		}
-		resp, err := t.Model.Chat(ctx, ai.Request{System: SystemPrompt, Messages: msgs, Tools: tools, ReturnToolCalls: true,
+		resp, err := t.Model.Chat(ctx, ai.Request{System: t.system(), Messages: msgs, Tools: tools, ReturnToolCalls: true,
 			OnText: func(chunk string) error { t.reply(chunk); return nil }})
 		if err != nil {
 			return &ModelError{What: "the model did not answer", Err: err}
@@ -294,7 +299,7 @@ func (t *Turn) structuredDraft(ctx context.Context, request string, f failedDraf
 	prompt := fmt.Sprintf("The user asked: %s\n\nYour draft_proposal arguments were rejected: %s\nArguments: %s\n\nAnswer with corrected arguments.",
 		request, f.err, f.args)
 	sent := []ai.Message{{Role: ai.RoleUser, Text: prompt}}
-	in, resp, err := ai.Structured[DraftInput](ctx, t.Model, ai.Request{System: SystemPrompt, Messages: sent})
+	in, resp, err := ai.Structured[DraftInput](ctx, t.Model, ai.Request{System: t.system(), Messages: sent})
 	if err != nil {
 		return &ModelError{What: "the model could not draft a valid proposal", Err: err}
 	}

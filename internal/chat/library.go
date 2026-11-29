@@ -29,7 +29,7 @@ const (
 
 // LibraryTools are the tools that read the conversation's library.
 func LibraryTools() []Tool {
-	return []Tool{SearchLibrary(), FilterLibrary(), InspectItems(), SuggestCandidates()}
+	return []Tool{SearchLibrary(), SimilarItems(), FilterLibrary(), InspectItems(), SuggestCandidates()}
 }
 
 // FilterInput is the input of filter_library. Every field is optional; the
