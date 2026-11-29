@@ -17,6 +17,8 @@ const detail = (over: Partial<OutputDetail> = {}): OutputDetail => ({
 	createdAt: '2026-11-27T11:50:00Z',
 	plexUrl: 'https://app.plex.tv/desktop/#!/server/m/details?key=%2Flibrary%2Fmetadata%2F9',
 	proposalId: 'p1',
+	autoApply: false,
+	autoApplySetAt: null,
 	drift: { status: 'in_sync', checkedAt: '2026-11-27T11:55:00Z', inPlexOnly: [], notInPlex: [] },
 	...over
 });
@@ -36,6 +38,9 @@ describe('OutputView', () => {
 			'href',
 			'/libraries/l1/items/i1'
 		);
+		expect(
+			screen.getByRole('switch', { name: 'Add new films that fit automatically' })
+		).toBeInTheDocument();
 		const compared = within(screen.getByRole('region', { name: 'Compared with Plex' }));
 		expect(compared.getByText('In sync')).toBeInTheDocument();
 		expect(

@@ -198,6 +198,52 @@
         ],
         "type": "object"
       },
+      "AutoApplyInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/AutoApplyInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "enabled": {
+            "description": "Turn the rule on or off",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "AutoApplyOff": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reason": {
+            "description": "drifted or missing when a sync found it changed in or gone from Plex; lost_access when Plex stopped letting you write it",
+            "enum": [
+              "deleted",
+              "drifted",
+              "missing",
+              "lost_access"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "at"
+        ],
+        "type": "object"
+      },
       "BrowseItem": {
         "additionalProperties": false,
         "properties": {
@@ -2640,6 +2686,22 @@
             "readOnly": true,
             "type": "string"
           },
+          "autoApply": {
+            "description": "Whether new films that fit are added to this collection automatically; always false for a playlist",
+            "type": "boolean"
+          },
+          "autoApplyOff": {
+            "$ref": "#/components/schemas/AutoApplyOff",
+            "description": "Why and when the auto-apply rule last turned itself off; absent when a person turned it off or it was never on"
+          },
+          "autoApplySetAt": {
+            "description": "When the auto-apply rule was turned on, or null",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -2710,6 +2772,7 @@
         "required": [
           "items",
           "drift",
+          "autoApplySetAt",
           "id",
           "libraryId",
           "kind",
@@ -2718,7 +2781,8 @@
           "posters",
           "lastSyncedAt",
           "createdAt",
-          "plexUrl"
+          "plexUrl",
+          "autoApply"
         ],
         "type": "object"
       },
@@ -2784,6 +2848,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "autoApply": {
+            "description": "Whether new films that fit are added to this collection automatically; always false for a playlist",
+            "type": "boolean"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -2842,7 +2910,8 @@
           "posters",
           "lastSyncedAt",
           "createdAt",
-          "plexUrl"
+          "plexUrl",
+          "autoApply"
         ],
         "type": "object"
       },
@@ -7651,6 +7720,118 @@
           }
         },
         "summary": "Existing Plex collections and the user's own playlists in a library that Mithrandir could manage",
+        "tags": [
+          "outputs"
+        ]
+      }
+    },
+    "/api/v1/libraries/{id}/outputs/{outputId}/auto-apply": {
+      "put": {
+        "description": "Nothing is written to Plex. 409 server_owner_required unless Plex reports the user as the server owner; a playlist, a foreign output or one in another library is 404.",
+        "operationId": "setOutputAutoApply",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "outputId",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutoApplyInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Turn a managed collection's auto-apply rule on or off: whether new films that fit are added to it automatically",
         "tags": [
           "outputs"
         ]

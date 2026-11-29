@@ -33,7 +33,11 @@ Run everything through `make`. CI runs the same targets.
 
 1. The AI proposes and a person approves. No code path writes to Plex without
    an explicit user action, and only for a user Plex currently allows to write
-   that target.
+   that target. One standing action counts: a user who can write a managed
+   collection may turn on its auto-apply rule, which lets Mithrandir add
+   single new films that fit to that collection only. It is off by default,
+   can be turned off at any time, and turns itself off when the collection is
+   deleted, drifts or that user loses write access (ADR 0019).
 2. Every query is scoped to the signed-in user through the central tenancy
    scope in `internal/store`. Foreign or inaccessible IDs return 404, never 403.
 3. Tests never call the network except to the owned fakes (`cmd/fakeplex`,

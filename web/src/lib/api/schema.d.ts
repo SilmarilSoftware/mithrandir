@@ -705,6 +705,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/libraries/{id}/outputs/{outputId}/auto-apply': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		/**
+		 * Turn a managed collection's auto-apply rule on or off: whether new films that fit are added to it automatically
+		 * @description Nothing is written to Plex. 409 server_owner_required unless Plex reports the user as the server owner; a playlist, a foreign output or one in another library is 404.
+		 */
+		put: operations['setOutputAutoApply'];
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/libraries/{id}/proposals': {
 		parameters: {
 			query?: never;
@@ -1070,6 +1090,25 @@ export interface components {
 			job: components['schemas']['Job'];
 			/** @description False when an apply of this proposal was already queued or running */
 			started: boolean;
+		};
+		AutoApplyInputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/AutoApplyInputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description Turn the rule on or off */
+			enabled: boolean;
+		};
+		AutoApplyOff: {
+			/** Format: date-time */
+			at: string;
+			/**
+			 * @description drifted or missing when a sync found it changed in or gone from Plex; lost_access when Plex stopped letting you write it
+			 * @enum {string}
+			 */
+			reason: 'deleted' | 'drifted' | 'missing' | 'lost_access';
 		};
 		BrowseItem: {
 			directors: string[] | null;
@@ -2021,6 +2060,15 @@ export interface components {
 			 * @example https://example.com/api/v1/schemas/OutputDetail.json
 			 */
 			readonly $schema?: string;
+			/** @description Whether new films that fit are added to this collection automatically; always false for a playlist */
+			autoApply: boolean;
+			/** @description Why and when the auto-apply rule last turned itself off; absent when a person turned it off or it was never on */
+			autoApplyOff?: components['schemas']['AutoApplyOff'];
+			/**
+			 * Format: date-time
+			 * @description When the auto-apply rule was turned on, or null
+			 */
+			autoApplySetAt: string | null;
 			/** Format: date-time */
 			createdAt: string;
 			/** @description How Plex compares with the recorded films, as of the library's last sync */
@@ -2075,6 +2123,8 @@ export interface components {
 			 * @example https://example.com/api/v1/schemas/OutputSummary.json
 			 */
 			readonly $schema?: string;
+			/** @description Whether new films that fit are added to this collection automatically; always false for a playlist */
+			autoApply: boolean;
 			/** Format: date-time */
 			createdAt: string;
 			id: string;
@@ -5435,6 +5485,87 @@ export interface operations {
 			};
 			/** @description Not Found */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	setOutputAutoApply: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+				outputId: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['AutoApplyInputBody'];
+			};
+		};
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['OutputDetail'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Conflict */
+			409: {
 				headers: {
 					[name: string]: unknown;
 				};

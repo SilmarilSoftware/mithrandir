@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"time"
 
@@ -43,17 +44,28 @@ type PlexConnection struct {
 // SavePlexConnection creates the user's connection to a server, or replaces
 // it when one with the same ID exists. c.ID is required: the caller seals the
 // server token against it, so a reconnect passes the existing row's ID. A
-// different ID for an already connected server is ErrNotFound.
+// different ID for an already connected server is ErrNotFound. Saving a role
+// other than owner turns off the auto-apply rules on the server's outputs,
+// for AutoApplyOffLostAccess.
 func (t *Tenant) SavePlexConnection(ctx context.Context, c PlexConnection) (PlexConnection, error) {
 	if c.ID == "" {
 		return PlexConnection{}, errors.New("save plex connection: ID is required")
 	}
-	n, err := t.s.q.UpsertPlexConnection(ctx, db.UpsertPlexConnectionParams{
-		ID: c.ID, MachineIdentifier: c.MachineIdentifier, Name: c.Name, Role: string(c.Role),
-		BaseUrl: c.BaseURL, EndpointKind: c.EndpointKind, ServerTokenSealed: c.ServerTokenSealed,
-		VerifiedAt: c.VerifiedAt.UnixMilli(), Now: t.s.nowMillis(), UserID: t.userID,
+	err := t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		n, err := q.UpsertPlexConnection(ctx, db.UpsertPlexConnectionParams{
+			ID: c.ID, MachineIdentifier: c.MachineIdentifier, Name: c.Name, Role: string(c.Role),
+			BaseUrl: c.BaseURL, EndpointKind: c.EndpointKind, ServerTokenSealed: c.ServerTokenSealed,
+			VerifiedAt: c.VerifiedAt.UnixMilli(), Now: t.s.nowMillis(), UserID: t.userID,
+		})
+		if err := rowsOrNotFound("save plex connection", n, err); err != nil {
+			return err
+		}
+		if c.Role == PlexRoleOwner {
+			return nil
+		}
+		return turnOffConnectionAutoApply(ctx, q, t, c.ID, AutoApplyOffLostAccess)
 	})
-	if err := rowsOrNotFound("save plex connection", n, err); err != nil {
+	if err != nil {
 		return PlexConnection{}, err
 	}
 	return t.PlexConnection(ctx, c.ID)

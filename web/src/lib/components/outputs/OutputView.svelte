@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { driftNote, films, kindLabel, type OutputDetail } from '$lib/outputs/drift';
 	import PosterGrid from '../poster/PosterGrid.svelte';
+	import OutputAutoApply from './OutputAutoApply.svelte';
 	import OutputDelete from './OutputDelete.svelte';
 	import OutputFilms from './OutputFilms.svelte';
 	import OutputResync from './OutputResync.svelte';
@@ -75,6 +76,10 @@
 		{/if}
 		<OutputResync {output} onsynced={onsaved} />
 	</section>
+
+	{#if output.kind === 'collection'}
+		<OutputAutoApply {output} {onsaved} {now} />
+	{/if}
 
 	<OutputFilms {output} {onsaved} />
 
