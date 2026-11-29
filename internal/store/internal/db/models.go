@@ -358,6 +358,15 @@ type PlexPlaylistItem struct {
 	Position       int64
 }
 
+type PlexWebhook struct {
+	ID           int64
+	UserID       string
+	SecretSealed []byte
+	LastEventAt  sql.NullInt64
+	CreatedAt    int64
+	UpdatedAt    int64
+}
+
 type Proposal struct {
 	ID          string
 	UserID      string

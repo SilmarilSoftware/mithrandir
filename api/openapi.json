@@ -3095,6 +3095,40 @@
         ],
         "type": "object"
       },
+      "PlexWebhookStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/PlexWebhookStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "lastEventAt": {
+            "description": "When an event with the secret last arrived, or null",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "The webhook's path, secret included, to put after the public URL; null until an admin makes one",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "lastEventAt"
+        ],
+        "type": "object"
+      },
       "PollSignInOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -5466,6 +5500,129 @@
           }
         },
         "summary": "Tokens and latency per model provider",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/plex-webhook": {
+      "get": {
+        "operationId": "getPlexWebhook",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlexWebhookStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "The instance's Plex webhook URL and when its last event arrived",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/plex-webhook/rotate": {
+      "post": {
+        "description": "The old URL stops working at once. Webhooks then sync the servers of the admin who rotated it.",
+        "operationId": "rotatePlexWebhook",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlexWebhookStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Make a new Plex webhook secret",
         "tags": [
           "admin"
         ]
@@ -9640,6 +9797,83 @@
         "summary": "The server's version and commit",
         "tags": [
           "meta"
+        ]
+      }
+    },
+    "/api/v1/webhooks/plex/{secret}": {
+      "post": {
+        "description": "Plex posts multipart form data whose `payload` field is the event as JSON. On `library.new` for an enabled library of the webhook admin's servers it queues a sync of that server, at most once a minute per library; every other event is ignored. A wrong secret is 404.",
+        "operationId": "receivePlexWebhook",
+        "parameters": [
+          {
+            "description": "The instance's webhook secret, from Settings",
+            "in": "path",
+            "name": "secret",
+            "required": true,
+            "schema": {
+              "description": "The instance's webhook secret, from Settings",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Receive a Plex webhook",
+        "tags": [
+          "webhooks"
         ]
       }
     },

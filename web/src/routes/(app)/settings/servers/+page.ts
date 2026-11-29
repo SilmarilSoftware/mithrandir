@@ -1,10 +1,15 @@
 import { api, problemDetail } from '$lib/api/client';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async () => {
-	const { data, error } = await api.GET('/api/v1/servers');
+export const load: PageLoad = async ({ parent }) => {
+	const { user } = await parent();
+	const [servers, webhook] = await Promise.all([
+		api.GET('/api/v1/servers'),
+		user.role === 'admin' ? api.GET('/api/v1/admin/plex-webhook') : null
+	]);
 	return {
-		servers: data?.servers ?? [],
-		failure: data ? '' : problemDetail(error, 'Could not list your Plex servers.')
+		servers: servers.data?.servers ?? [],
+		failure: servers.data ? '' : problemDetail(servers.error, 'Could not list your Plex servers.'),
+		webhook: webhook?.data ?? null
 	};
 };

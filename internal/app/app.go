@@ -446,6 +446,9 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		Clock:        opts.Clock,
 		Random:       opts.Random,
 		Catalog:      cat,
+		PlexWebhook: &catalog.Webhook{
+			Store: st, Sealer: sealer, Catalog: cat, Clock: opts.Clock, Random: opts.Random, Logger: log,
+		},
 		SyncInterval: syncInterval,
 		Posters:      &catalog.Posters{Sealer: sealer, NewPMS: newPMS},
 		Outputs:      outs,

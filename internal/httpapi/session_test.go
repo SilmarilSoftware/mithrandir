@@ -64,6 +64,7 @@ type authEnv struct {
 	plexURL    string
 	sealer     *seal.Sealer
 	catalog    *catalog.Service
+	webhook    *catalog.Webhook
 	posters    *catalog.Posters
 	outputs    *outputs.Service
 	categorize *categorize.Service
@@ -152,6 +153,10 @@ func newAuthEnvDeps(t *testing.T, publicOrigin string, fx fakeplex.Fixture, deps
 	}}
 	e.index = &index.Service{Store: st}
 	e.catalog = &catalog.Service{Store: st, Sealer: sealer, NewPMS: newPMS, AfterSync: e.categorize.AfterSync}
+	e.webhook = &catalog.Webhook{
+		Store: st, Sealer: sealer, Catalog: e.catalog, Clock: e.clock, Random: rnd,
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
 	e.plexTransport = plexSrv.Client().Transport
 	e.posters = &catalog.Posters{Sealer: sealer, NewPMS: newPMS}
 	conns := &connections.Service{TV: tv, Sealer: sealer, Clock: e.clock, NewID: newID, NewPMS: newPMS}
@@ -183,6 +188,7 @@ func newAuthEnvDeps(t *testing.T, publicOrigin string, fx fakeplex.Fixture, deps
 		PlexSignIn:   signIn,
 		Connections:  conns,
 		Catalog:      e.catalog,
+		PlexWebhook:  e.webhook,
 		Posters:      e.posters,
 		Outputs:      e.outputs,
 		Categorize:   e.categorize,
