@@ -2,11 +2,16 @@
 -- child rows reach their parent through the composite (id, user_id) keys.
 
 -- name: CreateChatConversation :execrows
-INSERT INTO chat_conversations (id, user_id, library_id, title, created_at, updated_at)
-SELECT @id, l.user_id, l.id, @title, @now, @now
+-- A seed, when given, must be one of the user's live items in the library.
+INSERT INTO chat_conversations (id, user_id, library_id, title, seed_item_id, created_at, updated_at)
+SELECT @id, l.user_id, l.id, @title, sqlc.narg(seed_item_id), @now, @now
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
-WHERE l.id = @library_id AND l.user_id = @user_id;
+WHERE l.id = @library_id AND l.user_id = @user_id
+    AND (sqlc.narg(seed_item_id) IS NULL OR EXISTS (
+        SELECT 1 FROM library_items i
+        WHERE i.id = sqlc.narg(seed_item_id) AND i.library_id = l.id AND i.user_id = l.user_id AND i.deleted_at IS NULL
+    ));
 
 -- name: GetChatConversation :one
 SELECT c.*

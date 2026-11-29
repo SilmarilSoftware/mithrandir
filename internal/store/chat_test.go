@@ -340,3 +340,37 @@ func TestDeleteChatMessagesAfterDropsLaterMessagesAndTheirDrafts(t *testing.T) {
 		t.Errorf("AppendChatMessage = %+v, %v, want position 3", m, err)
 	}
 }
+
+func TestSeededConversationTakesOnlyAnItemOfItsLibrary(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, a := mustUser(t, s, "plex-a", RoleAdmin)
+	_, b := mustUser(t, s, "plex-b", RoleMember)
+	lib, items := mustLibraryItems(t, a, "conn-a", "Alpha", "Beta")
+	_, otherItems := mustLibraryItems(t, a, "conn-a2", "Gamma")
+	libB, _ := mustLibraryItems(t, b, "conn-b", "Delta")
+
+	c, err := a.CreateSeededConversation(ctx, lib.ID, "", items[1])
+	if err != nil || c.SeedItemID != items[1] {
+		t.Fatalf("CreateSeededConversation = %+v, %v", c, err)
+	}
+	if got, err := a.Conversation(ctx, c.ID); err != nil || got.SeedItemID != items[1] {
+		t.Errorf("Conversation = %+v, %v, want the seed", got, err)
+	}
+	if plain, err := a.CreateConversation(ctx, lib.ID, ""); err != nil || plain.SeedItemID != "" {
+		t.Errorf("CreateConversation = %+v, %v, want no seed", plain, err)
+	}
+	for _, tt := range []struct {
+		name       string
+		tn         *Tenant
+		lib, input string
+	}{
+		{"an item of another library", a, lib.ID, otherItems[0]},
+		{"an unknown item", a, lib.ID, "no-such-item"},
+		{"another user's item", b, libB.ID, items[0]},
+	} {
+		if _, err := tt.tn.CreateSeededConversation(ctx, tt.lib, "", tt.input); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s: err = %v, want ErrNotFound", tt.name, err)
+		}
+	}
+}

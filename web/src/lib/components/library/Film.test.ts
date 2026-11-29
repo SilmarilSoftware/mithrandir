@@ -1,6 +1,15 @@
-import { render, screen } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { goto } from '$app/navigation';
+import { stubApi } from '$lib/testing/fetch';
 import Film from './Film.svelte';
+
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.mocked(goto).mockClear();
+});
 
 const item = {
 	id: 'i1',
@@ -29,5 +38,33 @@ describe('Film', () => {
 	it('leaves out an unknown year', () => {
 		render(Film, { item: { ...item, year: 0 } });
 		expect(screen.getByRole('article')).not.toHaveTextContent('0');
+	});
+
+	it('starts a chat seeded with the film and opens it with a suggestion', async () => {
+		const seen = stubApi({
+			'POST /api/v1/libraries/l1/conversations': {
+				status: 201,
+				body: { id: 'c9', libraryId: 'l1' }
+			}
+		});
+		render(Film, { item });
+		await fireEvent.click(screen.getByRole('button', { name: 'Chat about this film' }));
+		await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/chat/c9?prompt=More%20like%20this'));
+		expect(seen).toHaveLength(1);
+		expect(await seen[0].json()).toEqual({ seedItemId: 'i1' });
+	});
+
+	it('says so when the chat cannot start', async () => {
+		stubApi({
+			'POST /api/v1/libraries/l1/conversations': {
+				status: 404,
+				body: { title: 'Not Found', status: 404, detail: 'no such library or item' }
+			}
+		});
+		render(Film, { item });
+		await fireEvent.click(screen.getByRole('button', { name: 'Chat about this film' }));
+		expect(await screen.findByText(/no such library or item/)).toBeInTheDocument();
+		expect(goto).not.toHaveBeenCalled();
+		expect(screen.getByRole('button', { name: 'Chat about this film' })).toBeEnabled();
 	});
 });

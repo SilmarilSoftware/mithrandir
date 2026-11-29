@@ -7,6 +7,7 @@
 		capabilitySummary,
 		presetFor,
 		sameHost,
+		tierFor,
 		type ModelSettings,
 		type Preset,
 		type Provider,
@@ -43,6 +44,18 @@
 	let saving = $state(false);
 
 	const preset = $derived(presets.find((p) => p.id === presetId));
+	// A local host's hardware tier, read from the context window it sets.
+	const tiers = $derived(preset?.tiers ?? []);
+	const tier = $derived(tierFor(tiers, Number(caps.contextTokens) || 0));
+	const tierHint = $derived.by(() => {
+		const s = tier?.suggested;
+		if (!tier || !s?.chat) return '';
+		const models =
+			s.chat === s.categorize
+				? `${s.chat} for Chat and Auto-categorize`
+				: `${s.chat} for Chat and ${s.categorize} for Auto-categorize`;
+		return `Suggests ${models}, with a ${tier.contextTokens / 1024}k-token context window.`;
+	});
 	// A new provider shows its fields once a host is picked.
 	const picked = $derived(Boolean(start || preset));
 	const local = $derived(type === 'ollama' || preset?.id === 'custom');
@@ -71,6 +84,13 @@
 		baseUrl = next.baseUrl;
 		if (!name.trim() || name === prev?.name) name = next.id === 'custom' ? '' : next.name;
 		caps = { ...next.capabilities };
+		// A local host starts on the smallest tier.
+		if (next.tiers?.length) caps.contextTokens = next.tiers[0].contextTokens;
+	}
+
+	function pickTier(id: string) {
+		const t = tiers.find((t) => t.id === id);
+		if (t) caps.contextTokens = t.contextTokens;
 	}
 
 	async function submit(event: SubmitEvent) {
@@ -125,6 +145,13 @@
 				placeholder={local ? 'http://ollama:11434' : ''}
 			/>
 		</Field>
+		{#if tier}
+			<Field label="Hardware" hint={tierHint}>
+				<Select value={tier.id} onchange={(e) => pickTier(e.currentTarget.value)}>
+					{#each tiers as t (t.id)}<option value={t.id}>{t.label}</option>{/each}
+				</Select>
+			</Field>
+		{/if}
 		<Field label="API key" hint={keyHint}>
 			<Input
 				bind:value={apiKey}

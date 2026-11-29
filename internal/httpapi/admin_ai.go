@@ -267,6 +267,38 @@ type modelProviderPreset struct {
 	Note           string            `json:"note,omitempty"`
 	Roles          []string          `json:"roles,omitempty" enum:"chat,categorize,embed" doc:"The only roles the host can serve, such as embed for Voyage AI; absent means every role its type can serve"`
 	SuggestedModel string            `json:"suggestedModel,omitempty" doc:"The model to suggest for a host that cannot list its models"`
+	Suggested      modelSuggestions  `json:"suggested" doc:"The model to suggest for each job; on a host with tiers, only the ones every tier shares"`
+	Tiers          []hardwareTier    `json:"tiers,omitempty" doc:"Hardware tiers for a local host, smallest first; a provider's tier is the largest whose context window fits its own"`
+}
+
+type modelSuggestions struct {
+	Chat       string `json:"chat,omitempty"`
+	Categorize string `json:"categorize,omitempty"`
+	Embed      string `json:"embed,omitempty"`
+}
+
+type hardwareTier struct {
+	ID            string           `json:"id" enum:"basic,standard,large"`
+	Label         string           `json:"label"`
+	ContextTokens int              `json:"contextTokens" doc:"The context window a new provider on this tier is set to"`
+	Suggested     modelSuggestions `json:"suggested" doc:"The model to suggest for each job on this tier"`
+}
+
+func toModelSuggestions(s ai.Suggested) modelSuggestions {
+	return modelSuggestions{Chat: s.Chat, Categorize: s.Categorize, Embed: s.Embed}
+}
+
+// presetTiers lists a preset's hardware tiers with what each suggests, or
+// none for a host whose suggestions do not depend on the hardware.
+func presetTiers(preset string) []hardwareTier {
+	if !ai.HasTiers(preset) {
+		return nil
+	}
+	var out []hardwareTier
+	for _, t := range ai.Tiers() {
+		out = append(out, hardwareTier{ID: t.ID, Label: t.Label, ContextTokens: t.ContextTokens, Suggested: toModelSuggestions(ai.SuggestedModels(preset, t.ID))})
+	}
+	return out
 }
 
 type modelProviderPresetsOutput struct {
@@ -300,6 +332,7 @@ func registerProviderChecks(api huma.API, d Deps) {
 				ID: p.ID, Name: p.Name, Type: p.Type, BaseURL: p.BaseURL, AuthHeader: p.AuthHeader,
 				ModelList: p.ModelList, KeyRequired: p.KeyRequired, Supported: p.Supported, Note: p.Note,
 				Roles: p.Roles, SuggestedModel: p.SuggestedModel,
+				Suggested: toModelSuggestions(ai.SuggestedModels(p.ID, "")), Tiers: presetTiers(p.ID),
 				Capabilities: modelCapabilities{Tools: c.Tools, JSONSchema: c.JSONSchema, Streaming: c.Streaming, ContextTokens: c.ContextTokens},
 			})
 		}

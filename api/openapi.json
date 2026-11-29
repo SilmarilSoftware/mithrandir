@@ -949,6 +949,14 @@
               "null"
             ]
           },
+          "seed": {
+            "$ref": "#/components/schemas/ItemSummary",
+            "description": "The item the conversation was started from, while it is still in the library"
+          },
+          "seedItemId": {
+            "description": "The library item the conversation was started from, if any",
+            "type": "string"
+          },
           "title": {
             "description": "Empty until the conversation is titled",
             "type": "string"
@@ -984,6 +992,10 @@
             "type": "string"
           },
           "libraryTitle": {
+            "type": "string"
+          },
+          "seedItemId": {
+            "description": "The library item the conversation was started from, if any",
             "type": "string"
           },
           "title": {
@@ -1028,6 +1040,10 @@
           "libraryId": {
             "type": "string"
           },
+          "seedItemId": {
+            "description": "The library item the conversation was started from, if any",
+            "type": "string"
+          },
           "title": {
             "description": "Empty until the conversation is titled",
             "type": "string"
@@ -1057,6 +1073,11 @@
             ],
             "format": "uri",
             "readOnly": true,
+            "type": "string"
+          },
+          "seedItemId": {
+            "description": "Optional; an item of the library to start from, which the chat model is told about",
+            "maxLength": 64,
             "type": "string"
           },
           "title": {
@@ -1210,6 +1231,38 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "HardwareTier": {
+        "additionalProperties": false,
+        "properties": {
+          "contextTokens": {
+            "description": "The context window a new provider on this tier is set to",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "enum": [
+              "basic",
+              "standard",
+              "large"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "suggested": {
+            "$ref": "#/components/schemas/ModelSuggestions",
+            "description": "The model to suggest for each job on this tier"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "contextTokens",
+          "suggested"
+        ],
         "type": "object"
       },
       "HealthOutputBody": {
@@ -2450,6 +2503,10 @@
               "null"
             ]
           },
+          "suggested": {
+            "$ref": "#/components/schemas/ModelSuggestions",
+            "description": "The model to suggest for each job; on a host with tiers, only the ones every tier shares"
+          },
           "suggestedModel": {
             "description": "The model to suggest for a host that cannot list its models",
             "type": "string"
@@ -2457,6 +2514,16 @@
           "supported": {
             "description": "False for a host Mithrandir cannot call yet",
             "type": "boolean"
+          },
+          "tiers": {
+            "description": "Hardware tiers for a local host, smallest first; a provider's tier is the largest whose context window fits its own",
+            "items": {
+              "$ref": "#/components/schemas/HardwareTier"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "type": {
             "enum": [
@@ -2478,7 +2545,8 @@
           "modelList",
           "keyRequired",
           "supported",
-          "capabilities"
+          "capabilities",
+          "suggested"
         ],
         "type": "object"
       },
@@ -2600,6 +2668,21 @@
         "required": [
           "roles"
         ],
+        "type": "object"
+      },
+      "ModelSuggestions": {
+        "additionalProperties": false,
+        "properties": {
+          "categorize": {
+            "type": "string"
+          },
+          "chat": {
+            "type": "string"
+          },
+          "embed": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "ModelUsageOutputBody": {

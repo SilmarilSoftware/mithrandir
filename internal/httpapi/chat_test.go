@@ -249,3 +249,50 @@ func TestChatConversationsAcrossLibraries(t *testing.T) {
 		t.Errorf("stale GET /conversations = %d, want 502", status)
 	}
 }
+
+func TestSeededConversation(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newAuthEnv(t, testOrigin)
+	r := e.newReviewer(t, "plex-a", fakeAccountToken)
+	other := e.newReviewer(t, "plex-b", fakeAccountToken)
+	list := "/api/v1/libraries/" + r.libraryID + "/conversations"
+	seed, err := r.tn.Item(ctx, r.libraryID, r.items[2])
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	status, created := e.review(t, r.s, "POST", list, map[string]any{"seedItemId": seed.ID})
+	id, _ := created["id"].(string)
+	if status != http.StatusCreated || created["seedItemId"] != seed.ID {
+		t.Fatalf("POST seeded conversation = %d %v", status, created)
+	}
+	status, conv := e.review(t, r.s, "GET", "/api/v1/conversations/"+id, nil)
+	got, _ := conv["seed"].(map[string]any)
+	if status != http.StatusOK || got["id"] != seed.ID || got["title"] != seed.Title {
+		t.Errorf("GET seeded conversation = %d, seed %v, want %q", status, conv["seed"], seed.Title)
+	}
+	// A plain conversation has no seed.
+	_, plain := e.review(t, r.s, "POST", list, map[string]any{})
+	if _, ok := plain["seedItemId"]; ok {
+		t.Errorf("POST plain conversation = %v, want no seed", plain)
+	}
+
+	// A seed the user cannot see in the library is 404, and starts nothing.
+	for _, c := range []struct {
+		name string
+		as   reviewer
+		seed string
+	}{
+		{"an unknown item", r, "no-such-item"},
+		{"another user's item", other, r.items[0]},
+	} {
+		path := "/api/v1/libraries/" + c.as.libraryID + "/conversations"
+		if status, body := e.review(t, c.as.s, "POST", path, map[string]any{"seedItemId": c.seed}); status != http.StatusNotFound {
+			t.Errorf("%s: POST = %d %v, want 404", c.name, status, body)
+		}
+	}
+	if _, body := e.review(t, other.s, "GET", "/api/v1/libraries/"+other.libraryID+"/conversations", nil); len(conversationIDs(body)) != 0 {
+		t.Errorf("a refused seed started a conversation: %v", body)
+	}
+}

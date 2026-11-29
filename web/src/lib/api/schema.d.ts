@@ -1380,6 +1380,10 @@ export interface components {
 			libraryId: string;
 			/** @description In order */
 			messages: components['schemas']['ChatMessageJSON'][] | null;
+			/** @description The item the conversation was started from, while it is still in the library */
+			seed?: components['schemas']['ItemSummary'];
+			/** @description The library item the conversation was started from, if any */
+			seedItemId?: string;
 			/** @description Empty until the conversation is titled */
 			title: string;
 			/**
@@ -1394,6 +1398,8 @@ export interface components {
 			id: string;
 			libraryId: string;
 			libraryTitle: string;
+			/** @description The library item the conversation was started from, if any */
+			seedItemId?: string;
 			/** @description Empty until the conversation is titled */
 			title: string;
 			/**
@@ -1413,6 +1419,8 @@ export interface components {
 			createdAt: string;
 			id: string;
 			libraryId: string;
+			/** @description The library item the conversation was started from, if any */
+			seedItemId?: string;
 			/** @description Empty until the conversation is titled */
 			title: string;
 			/**
@@ -1428,6 +1436,8 @@ export interface components {
 			 * @example https://example.com/api/v1/schemas/CreateConversationInputBody.json
 			 */
 			readonly $schema?: string;
+			/** @description Optional; an item of the library to start from, which the chat model is told about */
+			seedItemId?: string;
 			/** @description Optional; left empty for an automatic title later */
 			title?: string;
 		};
@@ -1502,6 +1512,18 @@ export interface components {
 			 * @example https://example.com/errors/example
 			 */
 			type: string;
+		};
+		HardwareTier: {
+			/**
+			 * Format: int64
+			 * @description The context window a new provider on this tier is set to
+			 */
+			contextTokens: number;
+			/** @enum {string} */
+			id: 'basic' | 'standard' | 'large';
+			label: string;
+			/** @description The model to suggest for each job on this tier */
+			suggested: components['schemas']['ModelSuggestions'];
 		};
 		HealthOutputBody: {
 			/**
@@ -1978,10 +2000,14 @@ export interface components {
 			note?: string;
 			/** @description The only roles the host can serve, such as embed for Voyage AI; absent means every role its type can serve */
 			roles?: ('chat' | 'categorize' | 'embed')[] | null;
+			/** @description The model to suggest for each job; on a host with tiers, only the ones every tier shares */
+			suggested: components['schemas']['ModelSuggestions'];
 			/** @description The model to suggest for a host that cannot list its models */
 			suggestedModel?: string;
 			/** @description False for a host Mithrandir cannot call yet */
 			supported: boolean;
+			/** @description Hardware tiers for a local host, smallest first; a provider's tier is the largest whose context window fits its own */
+			tiers?: components['schemas']['HardwareTier'][] | null;
 			/** @enum {string} */
 			type: 'openai_compatible' | 'ollama' | 'anthropic' | 'google' | 'builtin';
 		};
@@ -2022,6 +2048,11 @@ export interface components {
 			readonly $schema?: string;
 			/** @description Every role, in a fixed order */
 			roles: components['schemas']['ModelRole'][] | null;
+		};
+		ModelSuggestions: {
+			categorize?: string;
+			chat?: string;
+			embed?: string;
 		};
 		ModelUsageOutputBody: {
 			/**

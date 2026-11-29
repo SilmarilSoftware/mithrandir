@@ -1,9 +1,12 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -159,5 +162,95 @@ func TestSearchLibraryNeedsAReadyIndex(t *testing.T) {
 		if got := search(session(a, a.lib.ID, embed)); got.Note != noEmbedNote {
 			t.Errorf("no embed model: note = %q", got.Note)
 		}
+	}
+}
+
+func TestSimilarItems(t *testing.T) {
+	ctx := context.Background()
+	a, _, _ := fixture(t)
+	items, err := a.tn.LibraryItems(ctx, a.lib.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed := items[4]
+	// The expected order: every other item by cosine similarity to the
+	// seed's own stored vector.
+	ready, err := a.tn.ReadyEmbeddingIndex(ctx, a.lib.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	embs, err := a.tn.Embeddings(ctx, a.lib.ID, ready.Fingerprint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vectors := map[string][]float32{}
+	for _, e := range embs {
+		vectors[e.ItemID] = e.Vector
+	}
+	var others []store.LibraryItem
+	for _, it := range items {
+		if it.ID != seed.ID {
+			others = append(others, it)
+		}
+	}
+	slices.SortStableFunc(others, func(x, y store.LibraryItem) int {
+		return cmp.Or(cmp.Compare(index.Cosine(vectors[seed.ID], vectors[y.ID]), index.Cosine(vectors[seed.ID], vectors[x.ID])), cmp.Compare(x.ID, y.ID))
+	})
+	var want []string
+	for _, it := range others[:4] {
+		want = append(want, it.Title)
+	}
+
+	// No embed model is needed: the seed's vector is already stored.
+	s := NewSession(a.tn, a.lib.ID, 200_000, nil)
+	alias := s.Aliases.Alias(seed.ID)
+	got, errMsg := call[SearchResult](t, SimilarItems(), s, fmt.Sprintf(`{"item":%d,"limit":4}`, alias))
+	if errMsg != "" || got.Note != "" {
+		t.Fatalf("similar = %+v, %q", got, errMsg)
+	}
+	if titles := cardTitles(t, s, a, got.Cards); !slices.Equal(titles, want) {
+		t.Errorf("titles = %v, want %v", titles, want)
+	}
+
+	got, _ = call[SearchResult](t, SimilarItems(), s, fmt.Sprintf(`{"item":%d,"limit":500}`, alias))
+	if n := len(strings.Split(got.Cards, "\n")); n != min(maxSearchLimit, len(items)-1) {
+		t.Errorf("a limit over the cap gave %d cards, want %d", n, min(maxSearchLimit, len(items)-1))
+	}
+	if strings.Contains(got.Cards, seed.Title+" (") {
+		t.Errorf("the seed %q is among its own similar items:\n%s", seed.Title, got.Cards)
+	}
+
+	for _, tt := range []struct{ name, input, wantErr string }{
+		{"unknown alias", `{"item":999}`, "no item has the alias 999"},
+		{"negative limit", fmt.Sprintf(`{"item":%d,"limit":-1}`, alias), "negative"},
+	} {
+		if _, errMsg := call[SearchResult](t, SimilarItems(), s, tt.input); !strings.Contains(errMsg, tt.wantErr) {
+			t.Errorf("%s: error = %q, want %q", tt.name, errMsg, tt.wantErr)
+		}
+	}
+}
+
+func TestSimilarItemsNeedsAReadyIndexAndTheUsersItem(t *testing.T) {
+	ctx := context.Background()
+	a, b, _ := fixture(t)
+	itemsB, err := b.tn.LibraryItems(ctx, b.lib.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	itemsA, err := a.tn.LibraryItems(ctx, a.lib.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// b's library has no ready index.
+	s := NewSession(b.tn, b.lib.ID, 8192, nil)
+	got, errMsg := call[SearchResult](t, SimilarItems(), s, fmt.Sprintf(`{"item":%d}`, s.Aliases.Alias(itemsB[0].ID)))
+	if errMsg != "" || got.Cards != "" || got.Note != noIndexNote {
+		t.Errorf("no index: result = %+v, %q, want the note", got, errMsg)
+	}
+	// An alias for another user's item is not in this library.
+	_, errMsg = call[SearchResult](t, SimilarItems(), s, fmt.Sprintf(`{"item":%d}`, s.Aliases.Alias(itemsA[0].ID)))
+	if !strings.Contains(errMsg, "not in this library") {
+		t.Errorf("another user's item: error = %q", errMsg)
 	}
 }
