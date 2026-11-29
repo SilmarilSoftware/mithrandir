@@ -47,10 +47,15 @@ const jobNames: Record<string, string> = {
 	'proposals.categorize': 'Auto-categorizing'
 };
 
-/** What a running job on a library card says: "Auto-categorizing · 3 of 8". */
+/**
+ * What a running job on a library card says: "Auto-categorizing · 3 of 8".
+ * A job Mithrandir queued on its own says so: a sync the schedule queued
+ * runs "automatically", and a categorization a sync queued runs "after sync".
+ */
 export function jobLine(job: Job): string {
 	let name = jobNames[job.type] ?? 'Working';
-	if (job.trigger === 'schedule') name += ' automatically';
+	if (job.trigger === 'schedule')
+		name += job.type === 'proposals.categorize' ? ' after sync' : ' automatically';
 	if (job.status === 'queued') return `${name} · waiting to start`;
 	return job.progressTotal > 0 ? `${name} · ${job.progressDone} of ${job.progressTotal}` : name;
 }

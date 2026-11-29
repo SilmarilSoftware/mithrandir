@@ -676,8 +676,8 @@ func TestSyncWaitsForTheFirstReadyIndexOnceTheIndexExists(t *testing.T) {
 		t.Fatal(err)
 	}
 	runs := e.categorizeRuns(t)
-	if len(runs) != 1 || runs[0].Status != store.JobQueued {
-		t.Fatalf("after the first ready index, categorize runs = %+v, want one queued", runs)
+	if len(runs) != 1 || runs[0].Status != store.JobQueued || !runs[0].Scheduled {
+		t.Fatalf("after the first ready index, categorize runs = %+v, want one queued that Mithrandir started", runs)
 	}
 
 	e.drain(t)
@@ -686,8 +686,17 @@ func TestSyncWaitsForTheFirstReadyIndexOnceTheIndexExists(t *testing.T) {
 	if err := e.svc.AfterSync(ctx, e.tn, e.conn.ID); err != nil {
 		t.Fatal(err)
 	}
-	if again := e.categorizeRuns(t); len(again) != 2 || again[1].Status != store.JobQueued {
-		t.Errorf("categorize runs after a later sync = %+v, want a second one queued", again)
+	if again := e.categorizeRuns(t); len(again) != 2 || again[1].Status != store.JobQueued || !again[1].Scheduled {
+		t.Errorf("categorize runs after a later sync = %+v, want a second one queued that Mithrandir started", again)
+	}
+
+	// A run a person starts is theirs, so Home can tell the two apart (#396).
+	e.drain(t)
+	if _, _, err := e.svc.Start(ctx, e.tn, lib.ID); err != nil {
+		t.Fatal(err)
+	}
+	if runs := e.categorizeRuns(t); len(runs) != 3 || runs[2].Scheduled {
+		t.Errorf("categorize runs after Start = %+v, want a third one a person started", runs)
 	}
 }
 
@@ -721,7 +730,7 @@ func TestADisabledLibraryIsNotCategorized(t *testing.T) {
 	}
 
 	// A run queued before the library was turned off asks the model nothing.
-	if _, _, err := e.svc.enqueue(ctx, e.tn, lib.ID); err != nil {
+	if _, _, err := e.svc.enqueue(ctx, lib.ID, e.tn.EnqueueJobOnce); err != nil {
 		t.Fatal(err)
 	}
 	e.drain(t)

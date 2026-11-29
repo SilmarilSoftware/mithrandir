@@ -8,11 +8,12 @@ import { defineConfig, devices, type PlaywrightTestConfig } from '@playwright/te
 // serves the embedded UI and talks to its in-process fakes. Tests never mock
 // or intercept network requests.
 //
-// Five servers start: one for the desktop tests, which share it in order, a
+// Six servers start: one for the desktop tests, which share it in order, a
 // fresh one for the phone journey, which needs its own unused setup link and
 // demo chat script, a fresh one where the demo owner signs in without the
-// setup link, and a fresh one for each run of the shared-user journey, on the
-// desktop and on the phone.
+// setup link, a fresh one for each run of the shared-user journey, on the
+// desktop and on the phone, and a fresh one whose fake Plex gains a second
+// movie library.
 const port = Number(process.env.E2E_PORT ?? 4180);
 const phonePort = port + 1;
 const demoLoginPort = port + 2;
@@ -20,6 +21,8 @@ export const url = (p: number) => `http://127.0.0.1:${p}`;
 export const serverLog = 'e2e/.server.log';
 export const phoneServerLog = 'e2e/.server-phone.log';
 const demoLoginServerLog = 'e2e/.server-demo-login.log';
+const twoLibrariesPort = port + 5;
+export const twoLibrariesServerLog = 'e2e/.server-two-libraries.log';
 /** The shared-user journey's own server in each project that runs it. */
 export const sharedServers: Record<string, { port: number; log: string }> = {
 	chromium: { port: port + 3, log: 'e2e/.server-shared.log' },
@@ -112,7 +115,7 @@ function demoConfig(): PlaywrightTestConfig {
 		projects: [
 			{
 				name: 'chromium',
-				testIgnore: /(journey|demo-login|plex-real)\.spec\.ts/,
+				testIgnore: /(journey|demo-login|plex-real|two-libraries)\.spec\.ts/,
 				use: { ...devices['Desktop Chrome'], baseURL: url(port) }
 			},
 			{
@@ -131,12 +134,18 @@ function demoConfig(): PlaywrightTestConfig {
 				name: 'demo-login',
 				testMatch: /demo-login\.spec\.ts/,
 				use: { ...devices['Desktop Chrome'], baseURL: url(demoLoginPort) }
+			},
+			{
+				name: 'two-libraries',
+				testMatch: /two-libraries\.spec\.ts/,
+				use: { ...devices['Desktop Chrome'], baseURL: url(twoLibrariesPort) }
 			}
 		],
 		webServer: [
 			demoServer(port, serverLog),
 			demoServer(phonePort, phoneServerLog),
 			demoServer(demoLoginPort, demoLoginServerLog),
+			demoServer(twoLibrariesPort, twoLibrariesServerLog),
 			...Object.values(sharedServers).map((s) => demoServer(s.port, s.log))
 		]
 	};

@@ -16,7 +16,7 @@ type Job struct {
 	ProgressDone  int64  `json:"progressDone" doc:"Units of work done"`
 	ProgressTotal int64  `json:"progressTotal" doc:"Units of work in total, or 0 when unknown"`
 	Error         string `json:"error,omitempty" doc:"Why the last attempt failed"`
-	Trigger       string `json:"trigger,omitempty" enum:"manual,schedule" doc:"schedule for a sync the sync schedule queued, manual for any other job"`
+	Trigger       string `json:"trigger,omitempty" enum:"manual,schedule" doc:"schedule for a job Mithrandir queued on its own: a sync the schedule or a Plex webhook queued, or an auto-categorization a sync queued; manual for any other job"`
 }
 
 // Job triggers: what queued a job.
@@ -25,7 +25,7 @@ const (
 	TriggerSchedule = "schedule"
 )
 
-// TriggerOf is a job's Trigger, from whether the sync schedule queued it.
+// TriggerOf is a job's Trigger, from whether Mithrandir queued it on its own.
 func TriggerOf(scheduled bool) string {
 	if scheduled {
 		return TriggerSchedule

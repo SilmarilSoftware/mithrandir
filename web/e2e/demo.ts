@@ -17,6 +17,9 @@ function logged(log: string, key: string): string {
 /** The setup link the server logged at startup. It works once. */
 export const setupLink = (log: string) => logged(log, 'setup_link');
 
+/** The demo's fake Plex URL, which serves plex.tv and the server. */
+export const plexURL = (log: string) => logged(log, 'plex_url');
+
 /** The demo owner's server token on fake Plex. */
 export const ownerServerToken = 'fake-server-token';
 /** The demo friend's server token on fake Plex, for their own playlists. */
@@ -29,7 +32,7 @@ async function plexGet<T>(
 	path: string,
 	token = ownerServerToken
 ): Promise<T> {
-	const res = await request.get(`${logged(log, 'plex_url')}${path}`, {
+	const res = await request.get(`${plexURL(log)}${path}`, {
 		headers: { Accept: 'application/json', 'X-Plex-Token': token }
 	});
 	expect(res.ok()).toBe(true);

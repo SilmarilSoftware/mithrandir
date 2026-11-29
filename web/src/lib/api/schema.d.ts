@@ -799,6 +799,46 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/outputs': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * The collections and playlists Mithrandir manages for the user in every library, optionally narrowed to one library or kind
+		 * @description Collections are listed only on a server Plex last reported the user owns, as getHome counts them; naming a library checks again with Plex, as listLibraryOutputs does.
+		 */
+		get: operations['listAllOutputs'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/outputs/adoptable': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Existing Plex collections and the user's own playlists in every library that Mithrandir could manage, optionally narrowed to one library
+		 * @description As each library's last sync saw them. Collections are listed only on a server Plex last reported the user owns; naming a library checks again with Plex, as listAdoptableOutputs does.
+		 */
+		get: operations['listAllAdoptableOutputs'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/outputs/{id}': {
 		parameters: {
 			query?: never;
@@ -1650,6 +1690,11 @@ export interface components {
 			jobId: string;
 			/** @enum {string} */
 			status: 'succeeded' | 'failed';
+			/**
+			 * @description schedule when a sync queued the run, manual when a person started it
+			 * @enum {string}
+			 */
+			trigger?: 'manual' | 'schedule';
 		};
 		HomeIndex: {
 			/** Format: int64 */
@@ -1859,7 +1904,7 @@ export interface components {
 			 */
 			status: 'queued' | 'running' | 'succeeded' | 'failed';
 			/**
-			 * @description schedule for a sync the sync schedule queued, manual for any other job
+			 * @description schedule for a job Mithrandir queued on its own: a sync the schedule or a Plex webhook queued, or an auto-categorization a sync queued; manual for any other job
 			 * @enum {string}
 			 */
 			trigger?: 'manual' | 'schedule';
@@ -1911,11 +1956,44 @@ export interface components {
 			syncedAt: string | null;
 			title: string;
 		};
+		LibraryAdoptable: {
+			libraryId: string;
+			libraryTitle: string;
+		};
 		LibraryFilters: {
 			/** @description The decades of the library's items, such as 1920, oldest first */
 			decades: number[] | null;
 			/** @description The genres of the library's items, the most common first */
 			genres: string[] | null;
+		};
+		LibraryOutputSummary: {
+			/** @description Whether new films that fit are added to this collection automatically; always false for a playlist */
+			autoApply: boolean;
+			/** Format: date-time */
+			createdAt: string;
+			id: string;
+			/**
+			 * Format: int64
+			 * @description How many films Mithrandir recorded for it that are still in the library
+			 */
+			itemCount: number;
+			/** @enum {string} */
+			kind: 'collection' | 'playlist';
+			/**
+			 * Format: date-time
+			 * @description When Mithrandir last wrote it to Plex, or null
+			 */
+			lastSyncedAt: string | null;
+			libraryId: string;
+			libraryTitle: string;
+			/**
+			 * Format: uri
+			 * @description Where to open it in Plex Web
+			 */
+			plexUrl: string;
+			/** @description Its first four films, in order, for a poster stack */
+			posters: components['schemas']['PosterItem'][] | null;
+			title: string;
 		};
 		LibraryProposalItem: {
 			/** Format: date-time */
@@ -1965,6 +2043,16 @@ export interface components {
 			/** @description Collections first (server owner only), then playlists, each by title */
 			adoptable: components['schemas']['AdoptableOutput'][] | null;
 		};
+		ListAllAdoptableOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ListAllAdoptableOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description By library title, then as each library's own list orders them */
+			adoptable: components['schemas']['LibraryAdoptable'][] | null;
+		};
 		ListAllConversationsOutputBody: {
 			/**
 			 * Format: uri
@@ -1978,6 +2066,16 @@ export interface components {
 			limit: number;
 			/** Format: int64 */
 			offset: number;
+		};
+		ListAllOutputsOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ListAllOutputsOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description Newest first, from every library */
+			outputs: components['schemas']['LibraryOutputSummary'][] | null;
 		};
 		ListAllProposalsOutputBody: {
 			/**
@@ -6008,6 +6106,144 @@ export interface operations {
 				};
 				content: {
 					'application/json': components['schemas']['ListProposalsOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	listAllOutputs: {
+		parameters: {
+			query?: {
+				/** @description Only outputs of this library */
+				library?: string;
+				/** @description Only collections or only playlists */
+				kind?: 'collection' | 'playlist';
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ListAllOutputsOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	listAllAdoptableOutputs: {
+		parameters: {
+			query?: {
+				/** @description Only what this library holds */
+				library?: string;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ListAllAdoptableOutputBody'];
 				};
 			};
 			/** @description Unauthorized */
