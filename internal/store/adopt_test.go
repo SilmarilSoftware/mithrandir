@@ -29,10 +29,10 @@ func TestAdoptRecordsAnExistingCollectionOrPlaylist(t *testing.T) {
 		t.Fatal(err)
 	}
 	items := []CatalogItem{{RatingKey: "10", MediaType: "movie", Title: "Alpha"}, {RatingKey: "11", MediaType: "movie", Title: "Beta"}}
-	if err := tn.SaveLibraryItems(ctx, movies.ID, "sync-1", items); err != nil {
+	if _, err := tn.SaveLibraryItems(ctx, movies.ID, "sync-1", items); err != nil {
 		t.Fatal(err)
 	}
-	if err := tn.SaveLibraryItems(ctx, shorts.ID, "sync-1", []CatalogItem{{RatingKey: "20", MediaType: "movie", Title: "Gamma"}}); err != nil {
+	if _, err := tn.SaveLibraryItems(ctx, shorts.ID, "sync-1", []CatalogItem{{RatingKey: "20", MediaType: "movie", Title: "Gamma"}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tn.FinishLibrarySync(ctx, movies.ID, "sync-1", []CatalogCollection{{RatingKey: "70", Title: "Westerns", ItemRatingKeys: []string{"11", "10"}}}); err != nil {

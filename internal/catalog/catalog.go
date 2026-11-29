@@ -47,6 +47,9 @@ type Service struct {
 	// AfterSync, if set, runs once every section of a connection synced,
 	// such as queueing auto-categorization. Its error fails the attempt.
 	AfterSync func(ctx context.Context, tn *store.Tenant, connectionID string) error
+	// Observe, if set, is told how many items a sync that read every
+	// section added, updated and removed.
+	Observe func(added, updated, removed int64)
 }
 
 // StartSync queues a sync of one of the user's connections. If a sync of it
@@ -161,6 +164,9 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 	if _, err := tn.MarkGoneLibraries(ctx, conn.ID, seen); err != nil {
 		return err
 	}
+	if s.Observe != nil {
+		s.Observe(p.added, p.done-p.added, p.removed)
+	}
 	if s.AfterSync != nil {
 		if err := s.AfterSync(ctx, tn, conn.ID); err != nil {
 			return fmt.Errorf("after sync: %w", err)
@@ -184,9 +190,12 @@ func (s *Service) turnedOn(ctx context.Context, tn *store.Tenant, connectionID s
 	return out, nil
 }
 
+// progress counts the movies a sync read out of the total, and those it
+// added and removed.
 type progress struct {
-	j           *jobs.Job
-	done, total int64
+	j              *jobs.Job
+	done, total    int64
+	added, removed int64
 }
 
 // syncLibrary reads one library's movies and collections, and records the
@@ -209,9 +218,11 @@ func (s *Service) syncLibrary(ctx context.Context, tn *store.Tenant, pms plex.PM
 		for _, m := range page.Movies {
 			items = append(items, catalogItem(m))
 		}
-		if err := tn.SaveLibraryItems(ctx, lib.ID, syncID, items); err != nil {
+		added, err := tn.SaveLibraryItems(ctx, lib.ID, syncID, items)
+		if err != nil {
 			return err
 		}
+		p.added += added
 		start += len(page.Movies)
 		total = page.Total
 		p.done += int64(len(page.Movies))
@@ -231,9 +242,11 @@ func (s *Service) syncLibrary(ctx context.Context, tn *store.Tenant, pms plex.PM
 	if err != nil {
 		return err
 	}
-	if _, err := tn.FinishLibrarySync(ctx, lib.ID, syncID, cols); err != nil {
+	removed, err := tn.FinishLibrarySync(ctx, lib.ID, syncID, cols)
+	if err != nil {
 		return err
 	}
+	p.removed += removed
 	if pls == nil {
 		return nil // The client cannot read playlists, so the mirror stays as it was.
 	}

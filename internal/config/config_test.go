@@ -80,6 +80,9 @@ database:
   migrate_on_start: false
 models:
   builtin_dir: "/models/minilm"
+metrics:
+  enabled: true
+  token: "file-token"
 sync:
   interval: 12h
 deployment_key: "` + testKey + `"
@@ -93,6 +96,7 @@ demo: true
 				},
 				Database:      Database{Path: "/config/mithrandir.db", MigrateOnStart: false},
 				Models:        Models{BuiltinDir: "/models/minilm"},
+				Metrics:       Metrics{Enabled: true, Token: Secret("file-token")},
 				Sync:          Sync{Interval: 12 * time.Hour},
 				DeploymentKey: Secret(testKey),
 				Demo:          true,
@@ -121,6 +125,8 @@ deployment_key: "` + testKey + `"
 				"MITHRANDIR_MODELS_BUILTIN_DIR":         "/env/minilm",
 				"MITHRANDIR_SYNC_INTERVAL":              "45m",
 				"MITHRANDIR_DEMO":                       "true",
+				"MITHRANDIR_METRICS_ENABLED":            "true",
+				"MITHRANDIR_METRICS_TOKEN":              "env-token",
 				"MITHRANDIR_UNRELATED_SETTING_IS_FINE":  "x",
 				"MITHRANDIR_DEPLOYMENT_KEY_IS_NOT_THIS": "x",
 			},
@@ -132,6 +138,7 @@ deployment_key: "` + testKey + `"
 				},
 				Database:      Database{Path: "env.db", MigrateOnStart: false},
 				Models:        Models{BuiltinDir: "/env/minilm"},
+				Metrics:       Metrics{Enabled: true, Token: Secret("env-token")},
 				Sync:          Sync{Interval: 45 * time.Minute},
 				DeploymentKey: Secret(testKey),
 				Demo:          true,

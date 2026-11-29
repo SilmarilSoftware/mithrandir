@@ -72,6 +72,11 @@ type Options struct {
 	// Events, if set, receives the run's state each time a user's job
 	// starts, reports progress, is retried or finishes.
 	Events *events.Broker
+	// Observe, if set, is told each attempt's job type, outcome (succeeded,
+	// retried, failed or interrupted) and how long it ran.
+	Observe func(jobType, outcome string, d time.Duration)
+	// Clock times attempts for Observe. Default time.Now.
+	Clock func() time.Time
 }
 
 // Runner runs jobs from the store's queue.
@@ -97,6 +102,9 @@ func New(st *store.Store, opts Options) *Runner {
 	}
 	if opts.PollInterval <= 0 {
 		opts.PollInterval = time.Second
+	}
+	if opts.Clock == nil {
+		opts.Clock = time.Now
 	}
 	return &Runner{st: st, opts: opts, wake: make(chan struct{}, 1), handlers: map[string]Handler{}}
 }
@@ -197,19 +205,29 @@ func (r *Runner) RunNext(ctx context.Context) (bool, error) {
 
 	r.publishRun(run)
 	job := &Job{ID: run.ID, Type: run.Type, UserID: run.UserID, Payload: run.Payload, Attempt: run.Attempts, r: r}
+	start := r.opts.Clock()
 	herr := call(ctx, h, job)
+	observe := func(outcome string) {
+		if r.opts.Observe != nil {
+			r.opts.Observe(run.Type, outcome, r.opts.Clock().Sub(start))
+		}
+	}
 	var perm permanentError
 	switch {
 	case herr == nil:
 		log.Info("job succeeded")
+		observe("succeeded")
 		return true, r.finish(wctx, run, "")
 	case ctx.Err() != nil:
 		log.Info("job interrupted by shutdown; it will be recovered on next start")
+		observe("interrupted")
 		return true, ctx.Err()
 	case errors.As(herr, &perm) || run.Attempts >= r.opts.MaxAttempts:
 		log.Error("job failed", "err", herr)
+		observe("failed")
 		return true, r.finish(wctx, run, herr.Error())
 	default:
+		observe("retried")
 		delay := r.opts.Backoff(run.Attempts)
 		log.Warn("job attempt failed; retrying", "err", herr, "delay", delay)
 		if err := r.st.RetryJob(wctx, run.ID, herr.Error(), delay); err != nil {

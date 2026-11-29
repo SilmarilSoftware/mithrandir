@@ -80,6 +80,10 @@ WHERE j.user_id = @user_id AND j.type = @type AND j.status IN ('queued', 'runnin
 ORDER BY j.created_at, j.id
 LIMIT 1;
 
+-- name: CountQueuedJobRunsByType :many
+-- Instance-wide, for the metrics endpoint: no user's data, only counts.
+SELECT type, COUNT(*) AS n FROM job_runs WHERE status = 'queued' GROUP BY type ORDER BY type;
+
 -- name: ListConnectionSyncs :many
 -- Every live user's connections with when a job of the type for that
 -- connection (its payload is the connection ID) last finished, 0 if never,

@@ -639,3 +639,23 @@ func TestSyncSkipsAPlaylistDeletedWhileItIsRead(t *testing.T) {
 		t.Errorf("playlists = %+v, %v, want Owner Picks only", pls, err)
 	}
 }
+
+func TestSyncsCountTheItemsTheyChange(t *testing.T) {
+	e := setup(t)
+	type counts struct{ added, updated, removed int64 }
+	var got []counts
+	e.svc.Observe = func(added, updated, removed int64) { got = append(got, counts{added, updated, removed}) }
+	e.sync(t)
+
+	fx := e.fx
+	sec := fx.Sections[0]
+	sec.Movies = slices.DeleteFunc(slices.Clone(sec.Movies), func(m fakeplex.Movie) bool { return m.RatingKey == "2000" })
+	fx.Sections = append([]fakeplex.Section{sec}, fx.Sections[1:]...)
+	e.serve(t, fx)
+	e.sync(t)
+
+	want := []counts{{added: 125}, {updated: 124, removed: 1}}
+	if !slices.Equal(got, want) {
+		t.Errorf("observed syncs = %+v, want %+v", got, want)
+	}
+}

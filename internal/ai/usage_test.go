@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SilmarilSoftware/mithrandir/internal/metrics"
+	"github.com/SilmarilSoftware/mithrandir/internal/metrics/metricstest"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
@@ -144,5 +146,45 @@ func TestRoleModelWithNothingPicked(t *testing.T) {
 	}
 	if _, err := s.RoleEmbedder(context.Background()); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("RoleEmbedder = %v, want store.ErrNotFound", err)
+	}
+}
+
+func TestMeteredCallsMoveTheAICounters(t *testing.T) {
+	ctx := context.Background()
+	clock := time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)
+	m := metrics.New("dev", metrics.Gauges{}, nil)
+	s := &Settings{Usage: &fakeUsage{}, Clock: func() time.Time { return clock }, Observe: m.ObserveAI}
+	p := store.AIProvider{ID: "prov-1", Name: "Home Claude", Type: TypeAnthropic}
+	ok := s.Metered(&slowModel{now: &clock, usage: Usage{InputTokens: 120, OutputTokens: 30}}, p, ModelRoleChat, "claude-x")
+	bad := s.Metered(&slowModel{now: &clock, err: ErrHost}, p, ModelRoleChat, "claude-x")
+	if _, err := ok.Chat(ctx, Request{Messages: []Message{{Role: RoleUser, Text: "hi"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bad.Chat(ctx, Request{Messages: []Message{{Role: RoleUser, Text: "hi"}}}); !errors.Is(err, ErrHost) {
+		t.Fatalf("Chat error = %v, want ErrHost", err)
+	}
+
+	fams := metricstest.Scrape(t, m.Handler())
+	tests := []struct {
+		name   string
+		labels map[string]string
+		want   float64
+	}{
+		{"mithrandir_ai_requests_total", map[string]string{"role": "chat", "provider_kind": TypeAnthropic, "outcome": "ok"}, 1},
+		{"mithrandir_ai_requests_total", map[string]string{"role": "chat", "provider_kind": TypeAnthropic, "outcome": "error"}, 1},
+		{"mithrandir_ai_tokens_total", map[string]string{"role": "chat", "provider_kind": TypeAnthropic, "direction": "input"}, 120},
+		{"mithrandir_ai_tokens_total", map[string]string{"role": "chat", "provider_kind": TypeAnthropic, "direction": "output"}, 30},
+	}
+	for _, tt := range tests {
+		if got := metricstest.Value(fams, tt.name, tt.labels); got != tt.want {
+			t.Errorf("%s%v = %v, want %v", tt.name, tt.labels, got, tt.want)
+		}
+	}
+	for _, label := range []string{"provider_kind", "role"} {
+		for _, v := range metricstest.LabelValues(fams, "mithrandir_ai_requests_total", label) {
+			if v == p.Name || v == p.ID {
+				t.Errorf("label %s = %q; want the provider type, never its name or ID", label, v)
+			}
+		}
 	}
 }

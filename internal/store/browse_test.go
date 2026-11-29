@@ -22,7 +22,7 @@ func TestLiveItemsKeepsOrderAndLeavesOutGoneItems(t *testing.T) {
 		id[it.Title] = it.ID
 	}
 	// A second sync no longer sees Beta.
-	if err := a.SaveLibraryItems(ctx, lib.ID, "sync-2", []CatalogItem{
+	if _, err := a.SaveLibraryItems(ctx, lib.ID, "sync-2", []CatalogItem{
 		{RatingKey: "a", MediaType: "movie", Title: "Alpha"}, {RatingKey: "c", MediaType: "movie", Title: "Gamma"},
 	}); err != nil {
 		t.Fatal(err)
@@ -54,7 +54,7 @@ func TestBrowseItemsFiltersAndMarksProposals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{
+	if _, err := a.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{
 		{RatingKey: "a", MediaType: "movie", Title: "Alpha", Year: 1924, Directors: []string{"Keaton"}, Genres: []string{"Comedy"}},
 		{RatingKey: "b", MediaType: "movie", Title: "Beta", Year: 1927, Directors: []string{"Lang", "Pabst"}, Genres: []string{"Drama", "Comedy"}},
 		{RatingKey: "c", MediaType: "movie", Title: "Gamma", Year: 1945, Genres: []string{"Crime"}},
@@ -184,7 +184,7 @@ func TestBrowseItemsMatchesTitlesForgivingly(t *testing.T) {
 	}
 
 	// A synced title change is searchable under its new name.
-	if err := a.SaveLibraryItems(ctx, lib.ID, "sync-2", []CatalogItem{{RatingKey: "a", MediaType: "movie", Title: "Le Fabuleux Destin d'Amélie Poulain"}}); err != nil {
+	if _, err := a.SaveLibraryItems(ctx, lib.ID, "sync-2", []CatalogItem{{RatingKey: "a", MediaType: "movie", Title: "Le Fabuleux Destin d'Amélie Poulain"}}); err != nil {
 		t.Fatal(err)
 	}
 	if page, err := a.BrowseItems(ctx, lib.ID, ItemQuery{Text: "destin d amelie"}, 0, 10); err != nil || len(page.Items) != 1 {
@@ -226,7 +226,7 @@ func TestFilterItemsByRuntime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{
+	if _, err := a.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{
 		{RatingKey: "a", MediaType: "movie", Title: "Short", Year: 1990, Duration: 89*time.Minute + 29*time.Second},
 		{RatingKey: "b", MediaType: "movie", Title: "Rounds up", Year: 1991, Duration: 89*time.Minute + 30*time.Second},
 		{RatingKey: "c", MediaType: "movie", Title: "Long", Year: 1992, Duration: 2 * time.Hour},

@@ -633,3 +633,37 @@ func TestServerTimeouts(t *testing.T) {
 			srv.ReadHeaderTimeout, srv.IdleTimeout, srv.MaxHeaderBytes)
 	}
 }
+
+func TestDemoModeServesMetricsOnlyWhenEnabled(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		cfg := testConfig(t, true)
+		cfg.Metrics.Enabled = enabled
+		base, stop := start(t, cfg)
+		want := http.StatusNotFound
+		if enabled {
+			want = http.StatusOK
+		}
+		if got := status(t, base+"/healthz"); got != http.StatusOK {
+			t.Errorf("GET /healthz = %d, want 200", got)
+		}
+		resp, err := client.Get(base + "/metrics")
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Errorf("metrics enabled=%v: GET /metrics = %d, want %d", enabled, resp.StatusCode, want)
+		}
+		if enabled {
+			for _, series := range []string{`mithrandir_build_info{version="dev"} 1`, `mithrandir_http_requests_total{code="200",method="GET",route="/healthz"} 1`, `mithrandir_index_items{state="ready"} 0`} {
+				if !strings.Contains(string(body), series) {
+					t.Errorf("scrape has no %s", series)
+				}
+			}
+		}
+		if err := stop(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

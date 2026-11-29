@@ -10,6 +10,39 @@ import (
 	"database/sql"
 )
 
+const countQueuedJobRunsByType = `-- name: CountQueuedJobRunsByType :many
+SELECT type, COUNT(*) AS n FROM job_runs WHERE status = 'queued' GROUP BY type ORDER BY type
+`
+
+type CountQueuedJobRunsByTypeRow struct {
+	Type string
+	N    int64
+}
+
+// Instance-wide, for the metrics endpoint: no user's data, only counts.
+func (q *Queries) CountQueuedJobRunsByType(ctx context.Context) ([]CountQueuedJobRunsByTypeRow, error) {
+	rows, err := q.db.QueryContext(ctx, countQueuedJobRunsByType)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountQueuedJobRunsByTypeRow
+	for rows.Next() {
+		var i CountQueuedJobRunsByTypeRow
+		if err := rows.Scan(&i.Type, &i.N); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createInstanceJobRun = `-- name: CreateInstanceJobRun :exec
 INSERT INTO job_runs (id, user_id, type, status, message_id, payload, created_at, updated_at)
 VALUES (?1, NULL, ?2, 'queued', ?3, ?4, ?5, ?5)

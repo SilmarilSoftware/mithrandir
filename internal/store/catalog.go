@@ -184,12 +184,15 @@ func (t *Tenant) MarkGoneLibraries(ctx context.Context, connectionID string, see
 }
 
 // SaveLibraryItems upserts items seen by the sync syncID, with their GUIDs
-// and facets, in one transaction. An item seen again is no longer deleted.
-func (t *Tenant) SaveLibraryItems(ctx context.Context, libraryID, syncID string, items []CatalogItem) error {
-	return t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+// and facets, in one transaction, and returns how many were new to the
+// library. An item seen again is no longer deleted.
+func (t *Tenant) SaveLibraryItems(ctx context.Context, libraryID, syncID string, items []CatalogItem) (added int64, err error) {
+	err = t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		added = 0
 		for _, it := range items {
+			newID := t.s.newID()
 			id, err := q.UpsertLibraryItem(ctx, db.UpsertLibraryItemParams{
-				ID: t.s.newID(), RatingKey: it.RatingKey, MediaType: it.MediaType, PlexGuid: it.PlexGUID,
+				ID: newID, RatingKey: it.RatingKey, MediaType: it.MediaType, PlexGuid: it.PlexGUID,
 				Title: it.Title, SearchTitle: searchKey(it.Title), Year: int64(it.Year), Summary: it.Summary, Thumb: it.Thumb,
 				DurationMs: it.Duration.Milliseconds(), SyncID: syncID, Now: t.s.nowMillis(),
 				LibraryID: libraryID, UserID: t.userID,
@@ -197,12 +200,16 @@ func (t *Tenant) SaveLibraryItems(ctx context.Context, libraryID, syncID string,
 			if err != nil {
 				return notFound("save library item", err)
 			}
+			if id == newID {
+				added++
+			}
 			if err := t.replaceItemDetails(ctx, q, id, it); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+	return added, err
 }
 
 func (t *Tenant) replaceItemDetails(ctx context.Context, q *db.Queries, itemID string, it CatalogItem) error {

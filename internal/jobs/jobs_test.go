@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
+	"github.com/SilmarilSoftware/mithrandir/internal/metrics"
+	"github.com/SilmarilSoftware/mithrandir/internal/metrics/metricstest"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
@@ -332,5 +334,39 @@ func TestEventsFollowRetriesAndFailures(t *testing.T) {
 	case ev := <-sub.Events():
 		t.Fatalf("unexpected extra event %+v", ev)
 	default:
+	}
+}
+
+func TestAttemptsMoveTheJobCounters(t *testing.T) {
+	e := setup(t)
+	m := metrics.New("dev", metrics.Gauges{}, nil)
+	now := t0
+	e.runner.opts.Clock = func() time.Time { now = now.Add(2 * time.Second); return now }
+	e.runner.opts.Observe = m.ObserveJob
+	calls := 0
+	e.runner.Register("plex.sync", func(_ context.Context, j *Job) error {
+		calls++
+		switch {
+		case calls == 1:
+			return errors.New("plex is restarting")
+		case string(j.Payload) == "bad":
+			return Permanent(errors.New("connection is gone"))
+		}
+		return nil
+	})
+	e.enqueue(t)
+	if _, err := e.tenant.EnqueueJob(context.Background(), "plex.sync", []byte("bad")); err != nil {
+		t.Fatal(err)
+	}
+	e.drain(t)
+
+	fams := metricstest.Scrape(t, m.Handler())
+	for outcome, want := range map[string]float64{"retried": 1, "succeeded": 1, "failed": 1} {
+		if got := metricstest.Value(fams, "mithrandir_jobs_total", map[string]string{"type": "plex.sync", "outcome": outcome}); got != want {
+			t.Errorf("mithrandir_jobs_total{outcome=%q} = %v, want %v", outcome, got, want)
+		}
+	}
+	if got := metricstest.Value(fams, "mithrandir_job_duration_seconds", map[string]string{"type": "plex.sync"}); got != 3 {
+		t.Errorf("job durations observed = %v, want 3", got)
 	}
 }

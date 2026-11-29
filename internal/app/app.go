@@ -29,6 +29,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/httpapi"
 	"github.com/SilmarilSoftware/mithrandir/internal/index"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
+	"github.com/SilmarilSoftware/mithrandir/internal/metrics"
 	"github.com/SilmarilSoftware/mithrandir/internal/outputs"
 	"github.com/SilmarilSoftware/mithrandir/internal/plex"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
@@ -328,8 +329,12 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		return plex.NewPMSClient(baseURL, token, signIn.Identity, pmsHTTP)
 	}
 	conns := &connections.Service{TV: signIn.TV, Sealer: sealer, Clock: opts.Clock, NewID: opts.NewID, NewPMS: newPMS}
-	runner := jobs.New(st, jobs.Options{Logger: log, Events: broker})
-	aiSettings := &ai.Settings{Sealer: sealer, NewID: opts.NewID, Usage: st, Clock: opts.Clock, Logger: log, BuiltinModelDir: cfg.Models.BuiltinDir, FixedBaseURL: demoModelBaseURL}
+	var m *metrics.Metrics
+	if cfg.Metrics.Enabled {
+		m = metrics.New(version.Version, metrics.Gauges{JobsQueued: st.QueuedJobs, IndexItems: st.IndexItems}, log)
+	}
+	runner := jobs.New(st, jobs.Options{Logger: log, Events: broker, Observe: m.ObserveJob, Clock: opts.Clock})
+	aiSettings := &ai.Settings{Sealer: sealer, NewID: opts.NewID, Usage: st, Observe: m.ObserveAI, Clock: opts.Clock, Logger: log, BuiltinModelDir: cfg.Models.BuiltinDir, FixedBaseURL: demoModelBaseURL}
 	categorizer := &categorize.Service{Store: st, Wake: runner.Wake, Model: func(ctx context.Context) (ai.Model, error) {
 		return aiSettings.RoleModel(ctx, ai.ModelRoleCategorize)
 	}, Quote: func(ctx context.Context) (ai.RoleQuote, error) {
@@ -357,7 +362,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		}
 		return categorizer.AfterSync(ctx, tn, connectionID)
 	}
-	cat := &catalog.Service{Store: st, Sealer: sealer, NewPMS: newPMS, Wake: runner.Wake, AfterSync: afterSync}
+	cat := &catalog.Service{Store: st, Sealer: sealer, NewPMS: newPMS, Wake: runner.Wake, AfterSync: afterSync, Observe: m.ObserveSync}
 	runner.Register(catalog.SyncJobType, cat.Sync)
 	// Demo mode keeps the schedule off: its fake library never changes.
 	syncInterval := cfg.Sync.Interval
@@ -416,6 +421,8 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		Chat:         chats,
 		DemoPlexAuth: demoPlexAuth(demoFakes),
 		Limits:       &httpapi.Limits{TrustedProxies: trusted, LiveSignIns: st.LiveAuthFlowCount},
+		Metrics:      m,
+		MetricsToken: cfg.Metrics.Token.Reveal(),
 	})
 
 	ln := opts.Listener

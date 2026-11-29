@@ -20,10 +20,10 @@ func TestLibraryPlaylistsMirrorTheUsersOwnPlaylists(t *testing.T) {
 		t.Fatal(err)
 	}
 	items := []CatalogItem{{RatingKey: "10", MediaType: "movie", Title: "Alpha"}, {RatingKey: "11", MediaType: "movie", Title: "Beta"}}
-	if err := tn.SaveLibraryItems(ctx, movies.ID, "sync-1", items); err != nil {
+	if _, err := tn.SaveLibraryItems(ctx, movies.ID, "sync-1", items); err != nil {
 		t.Fatal(err)
 	}
-	if err := tn.SaveLibraryItems(ctx, other.ID, "sync-1", []CatalogItem{{RatingKey: "20", MediaType: "movie", Title: "Gamma"}}); err != nil {
+	if _, err := tn.SaveLibraryItems(ctx, other.ID, "sync-1", []CatalogItem{{RatingKey: "20", MediaType: "movie", Title: "Gamma"}}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -91,7 +91,7 @@ func TestPlaylistsAreScopedToTheirUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{{RatingKey: "10", MediaType: "movie", Title: "Alpha"}}); err != nil {
+	if _, err := a.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{{RatingKey: "10", MediaType: "movie", Title: "Alpha"}}); err != nil {
 		t.Fatal(err)
 	}
 	read := []CatalogPlaylist{{RatingKey: "80", Title: "Mine", Entries: []PlaylistEntry{{"1", "10"}}}}

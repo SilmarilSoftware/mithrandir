@@ -28,6 +28,7 @@ type Config struct {
 	Server   Server   `yaml:"server"`
 	Database Database `yaml:"database"`
 	Models   Models   `yaml:"models"`
+	Metrics  Metrics  `yaml:"metrics"`
 	Sync     Sync     `yaml:"sync"`
 	// DeploymentKey seals secrets at rest. It is base64 of 32 bytes.
 	DeploymentKey Secret `yaml:"deployment_key"`
@@ -75,6 +76,15 @@ type Models struct {
 	// BuiltinDir holds the builtin embedding model's files (docs/adr/0015).
 	// The image ships them; elsewhere `make model` fetches them here.
 	BuiltinDir string `yaml:"builtin_dir"`
+}
+
+// Metrics holds the Prometheus /metrics endpoint settings.
+type Metrics struct {
+	// Enabled serves /metrics. Off by default.
+	Enabled bool `yaml:"enabled"`
+	// Token, when set, is the bearer token /metrics requires. When empty,
+	// /metrics answers only loopback and the trusted proxies.
+	Token Secret `yaml:"token"`
 }
 
 // MinSyncInterval is the shortest sync interval accepted, so the schedule
@@ -213,6 +223,10 @@ func applyEnv(cfg *Config, lookupEnv func(string) (string, bool)) error {
 	str(&cfg.Database.Path, "MITHRANDIR_DATABASE_PATH")
 	boolean(&cfg.Database.MigrateOnStart, "MITHRANDIR_DATABASE_MIGRATE_ON_START")
 	str(&cfg.Models.BuiltinDir, "MITHRANDIR_MODELS_BUILTIN_DIR")
+	boolean(&cfg.Metrics.Enabled, "MITHRANDIR_METRICS_ENABLED")
+	if v, ok := get("MITHRANDIR_METRICS_TOKEN"); ok {
+		cfg.Metrics.Token = Secret(v)
+	}
 	if v, ok := get("MITHRANDIR_SYNC_INTERVAL"); ok {
 		if d, err := parseInterval(v); err != nil {
 			errs = append(errs, fmt.Errorf("MITHRANDIR_SYNC_INTERVAL: %w", err))
