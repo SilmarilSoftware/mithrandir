@@ -1,21 +1,305 @@
 # Mithrandir
 
-A self-hosted Plex assistant for homelab admins. It reads a Plex server's movie
-libraries, uses an AI model to propose collections and playlists, and writes to
-Plex only after a person approves.
+A self-hosted assistant for Plex. Mithrandir reads your Plex server's movie
+libraries, uses an AI model to propose collections and playlists, and writes
+to Plex only after a person approves.
 
-This repository is the rebuild. The proof of concept lives in
-`SilmarilSoftware/mithrandir-poc` and is read-only reference.
+- **Auto-categorize.** After the first sync it groups your films into
+  proposed collections for you to review.
+- **Chat with your library.** Ask for "silent comedies" or "something like
+  Arrival" and turn the answer into a collection or playlist.
+- **You stay in charge.** Nothing reaches Plex until you approve it. Server
+  owners manage collections; people you share with manage their own
+  playlists.
+- **Stays fresh.** A scheduled sync, and optionally a Plex webhook, picks up
+  new films. You can let a collection take in new films that fit it.
+- **Any model.** Ollama or another local server, Anthropic, OpenAI or
+  OpenRouter. Search embeddings run inside Mithrandir by default, so your
+  library never has to leave the box for them.
+- **One container.** A single Go binary with the web interface and a SQLite
+  database. No Postgres, no Redis.
 
-## Run it locally
+Mithrandir has not had its first release yet. Expect rough edges.
 
-You need Go (the version in `go.mod`), Node 22 and pnpm (`corepack enable`
-gives you the pinned one).
+## Try the demo
+
+The demo runs against a bundled fake Plex server and model, so it needs no
+setup and touches nothing real:
+
+```sh
+docker run --rm -p 8080:8080 -e MITHRANDIR_DEMO=true ghcr.io/silmarilsoftware/mithrandir:latest
+```
+
+Open http://localhost:8080 and sign in as the demo owner.
+
+The image is published to `ghcr.io/silmarilsoftware/mithrandir` with each
+release. Until the first release, build it yourself from a clone with
+`make image`, which tags it `mithrandir:dev`.
+
+## Install with Docker
+
+You need:
+
+- A Plex Media Server and the Plex account that owns it. Shared users can
+  sign in too once the owner has set things up.
+- An HTTPS address for Mithrandir, usually through the reverse proxy you
+  already run (see [HTTPS and reverse proxies](#https-and-reverse-proxies)).
+  Plain HTTP works only on `localhost`.
+- A model for chat and categorizing: Ollama on your network, or an API key
+  for Anthropic, OpenAI or OpenRouter. You add it in the web interface after
+  setup.
+
+### 1. Make a deployment key
+
+The deployment key encrypts the Plex tokens and API keys Mithrandir stores.
+Make one and keep it somewhere safe, next to your backups:
+
+```sh
+openssl rand -base64 32
+```
+
+If you lose it, the stored tokens and keys cannot be read, and everyone has
+to sign in and add their keys again.
+
+### 2. Start the container
+
+With Docker Compose, save this as `compose.yaml`:
+
+```yaml
+services:
+  mithrandir:
+    image: ghcr.io/silmarilsoftware/mithrandir:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      MITHRANDIR_SERVER_PUBLIC_URL: https://mithrandir.example.com
+      MITHRANDIR_DEPLOYMENT_KEY: "paste the key from step 1"
+    volumes:
+      - mithrandir-config:/config
+
+volumes:
+  mithrandir-config:
+```
+
+Then run `docker compose up -d`. Or with plain Docker:
+
+```sh
+docker volume create mithrandir-config
+docker run -d --name mithrandir --restart unless-stopped \
+  -p 8080:8080 \
+  -e MITHRANDIR_SERVER_PUBLIC_URL=https://mithrandir.example.com \
+  -e MITHRANDIR_DEPLOYMENT_KEY='paste the key from step 1' \
+  -v mithrandir-config:/config \
+  ghcr.io/silmarilsoftware/mithrandir:latest
+```
+
+The image runs as the non-root user 65532 and keeps everything in `/config`.
+A named volume just works. To bind-mount a host folder instead, make it
+writable by that user (`sudo chown 65532:65532 /path/to/config`), or run the
+container as the folder's owner with `user: "1000:1000"` in Compose or
+`--user 1000:1000` with Docker.
+
+The image is built for `linux/amd64` and `linux/arm64`.
+
+### 3. Become the admin
+
+On a fresh database Mithrandir logs a one-time setup link:
+
+```sh
+docker logs mithrandir 2>&1 | grep setup_link
+```
+
+Open the link within 30 minutes and sign in with the Plex account that owns
+your server. You become the admin. If the link expires, restart the
+container to get a new one.
+
+### 4. Connect Plex and pick a model
+
+The welcome page walks you through the rest, and you can change all of it
+later under **Settings**:
+
+1. Connect your Plex server and choose which movie libraries to use. The
+   first sync starts straight away.
+2. Add a model provider and pick a model for **Chat** and for
+   **Categorize** (later, under **Settings › AI models**). Each job shows a
+   suggested model for the provider you add. **Embed** (the search index)
+   already uses the built-in model.
+3. Open **Review** to see the proposed collections, approve the ones you
+   like, and apply them to Plex.
+
+To let other people in, create an invite link under **Settings › People**
+(it lasts 24 hours). People you share a Plex library with sign in through it
+with their own Plex account and build their own playlists.
+
+## Configuration
+
+Every setting is an environment variable. Only the first two are required.
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `MITHRANDIR_SERVER_PUBLIC_URL` | none | The address people open Mithrandir at, such as `https://mithrandir.example.com`. Must be HTTPS, except `http://localhost`. |
+| `MITHRANDIR_DEPLOYMENT_KEY` | none | Base64 of 32 random bytes; see step 1. |
+| `MITHRANDIR_SERVER_ADDRESS` | `:8080` | Where the server listens inside the container. `PORT` also works, for hosting platforms. |
+| `MITHRANDIR_SERVER_TRUSTED_PROXIES` | empty | Comma-separated IPs or CIDRs of your reverse proxies, so client addresses and `/metrics` access are worked out correctly. |
+| `MITHRANDIR_DATABASE_PATH` | `/config/mithrandir.db` in Docker | The SQLite file. |
+| `MITHRANDIR_DATABASE_MIGRATE_ON_START` | `true` | Upgrade the database schema at startup. |
+| `MITHRANDIR_SYNC_INTERVAL` | `6h` | How long after a server's last sync to sync it again, as a duration such as `90m` or `12h`. At least `15m`; `0` turns the schedule off. |
+| `MITHRANDIR_METRICS_ENABLED` | `false` | Serve Prometheus metrics at `/metrics`. |
+| `MITHRANDIR_METRICS_TOKEN` | none | Bearer token `/metrics` requires. Without one, only localhost and the trusted proxies can read it. |
+| `MITHRANDIR_OTEL_EXPORTER_OTLP_ENDPOINT` | none | Send traces, metrics and logs over OTLP/HTTP to this base URL, such as `http://otel-collector:4318`. `OTEL_EXPORTER_OTLP_ENDPOINT` works too. |
+| `MITHRANDIR_MODELS_BUILTIN_DIR` | set in the image | Where the built-in embedding model's files are. |
+| `MITHRANDIR_DEMO` | `false` | Run the demo against the bundled fakes. |
+
+You can also put settings in a YAML file and pass `--config /config/mithrandir.yaml`.
+Each variable maps to a YAML path, so `MITHRANDIR_SYNC_INTERVAL` is
+`sync.interval`; environment variables win. Startup fails with a message
+naming every bad setting.
+
+Model providers and API keys are not configuration. Admins add them in the
+web interface, and keys are stored encrypted with the deployment key.
+
+## HTTPS and reverse proxies
+
+Mithrandir's sign-in cookies only work over HTTPS (browsers make an
+exception for `localhost`), so run it behind the reverse proxy you already use (Caddy, Traefik, Nginx Proxy Manager, SWAG and
+so on) and set `MITHRANDIR_SERVER_PUBLIC_URL` to that address. Open
+Mithrandir only at that address: it refuses changes that come from any other
+origin.
+
+Also set `MITHRANDIR_SERVER_TRUSTED_PROXIES` to your proxy's address. Live
+progress uses server-sent events, so turn off response buffering for
+Mithrandir if your proxy buffers by default (in Nginx, `proxy_buffering off`).
+
+A Caddy example:
+
+```
+mithrandir.example.com {
+    reverse_proxy mithrandir:8080
+}
+```
+
+Mithrandir reaches your Plex server through the addresses Plex itself
+publishes, the `*.plex.direct` HTTPS names, so it works on the same network
+as Plex without extra setup.
+
+## AI models
+
+Add providers under **Settings › AI models**. Each of the three jobs can use a
+different provider and model:
+
+| Job | Used for | Good fit |
+| --- | --- | --- |
+| Chat | Conversations with tools | The strongest model you are happy to pay for or run |
+| Categorize | Bulk proposals on each sync | A cheaper or local model |
+| Embed | The search index | The built-in model (the default) |
+
+Providers:
+
+- **Ollama.** Pick the Ollama preset and set its base URL to where Ollama
+  listens, such as `http://ollama:11434` in the same Compose project or
+  `http://192.168.1.20:11434` on your network. Choose your hardware tier
+  (a CPU or 4 GB GPU, an 8 GB GPU, or 16 GB and up) and Mithrandir suggests a
+  model that fits. Pull the model in Ollama first (`ollama pull <model>`).
+  Any other OpenAI-compatible server, such as llama.cpp, LM Studio, vLLM or
+  LocalAI, works through "Other OpenAI-compatible server".
+- **Anthropic.** Paste an API key from the Anthropic Console. Anthropic has no
+  embedding models, so keep the built-in model (or Voyage AI) for Embed.
+- **OpenAI.** Paste an API key.
+- **OpenRouter.** Paste an API key. The model list shows which models support
+  tools and structured output.
+- **Voyage AI.** Embeddings only, if you would rather not use the built-in
+  model.
+
+Press **Test** on a provider before using it: it checks that the model can
+call tools and answer in the shape Mithrandir needs. You can set a monthly
+token cap per provider.
+
+A cloud provider receives film titles, summaries, cast and your chat
+messages. No film data goes to a model host until you add one. The built-in
+embedding model
+([granite-embedding-small-english-r2](https://huggingface.co/ibm-granite/granite-embedding-small-english-r2)
+by IBM, Apache 2.0) runs inside the container on the CPU.
+
+## Keeping libraries fresh
+
+Mithrandir syncs each Plex server every 6 hours by default
+(`MITHRANDIR_SYNC_INTERVAL`), and you can sync by hand from the interface.
+
+With Plex Pass you can also have Plex tell Mithrandir about new films as soon
+as it adds them:
+
+1. In Mithrandir, open **Settings › Plex servers** and copy the URL on the
+   **Plex webhook** card.
+2. In Plex Web, open **Settings › Webhooks**, choose **Add Webhook**, paste
+   the URL and save.
+
+Plex has to be able to reach Mithrandir's public URL for this. The URL holds
+a secret; use **Rotate** on the card if it leaks.
+
+After each sync, Mithrandir checks new films against your existing
+collections and proposes additions for you to review. On a collection's page
+you can turn on **Add new films that fit automatically**, so the next film in
+a series joins its collection without asking. The rule only adds new films,
+only to that collection, and you can turn it off whenever you like.
+
+## Monitoring
+
+- `GET /healthz` answers when the process is up; `GET /readyz` answers when
+  the database is ready. Point Uptime Kuma or your load balancer at
+  `/readyz`.
+- With `MITHRANDIR_METRICS_ENABLED=true`, Prometheus can scrape `/metrics`:
+
+  ```yaml
+  scrape_configs:
+    - job_name: mithrandir
+      authorization:
+        credentials: the value of MITHRANDIR_METRICS_TOKEN
+      static_configs:
+        - targets: ["mithrandir:8080"]
+  ```
+
+- With an OTLP endpoint set, traces, metrics and logs go to your collector
+  (Grafana Alloy, the OpenTelemetry Collector, and so on). Prompts, replies
+  and keys never go into telemetry.
+- Logs are JSON on standard error.
+
+## Backups and upgrades
+
+Back up the `/config` volume and keep the deployment key with it; one is no
+use without the other. Mithrandir is a single process on one SQLite file, so
+run one container per database.
+
+To upgrade, pull the new image and recreate the container
+(`docker compose pull && docker compose up -d`). The database schema upgrades
+itself on start.
+
+## Run without Docker
+
+To run the binary directly, build it from source. You need Go (the version in `go.mod`), Node 22 or
+newer and pnpm (`corepack enable` gives you the pinned one):
+
+```sh
+make build   # builds the web interface, then bin/mithrandir with it embedded
+make model   # downloads the built-in embedding model into models/
+MITHRANDIR_SERVER_PUBLIC_URL=https://mithrandir.example.com \
+MITHRANDIR_DEPLOYMENT_KEY="$(cat deployment.key)" \
+bin/mithrandir
+```
+
+Outside Docker the database defaults to `data/mithrandir.db` under the
+current directory, and the embedding model to
+`models/granite-embedding-small-english-r2`. Without the model files Embed
+stays unpicked until you choose another embedding model. `bin/mithrandir
+--demo` runs the demo on http://127.0.0.1:8080.
+
+## Development
 
 ```sh
 make dev         # the real setup, against your own Plex server
 make dev-demo    # bundled fake Plex and model, no Plex needed
 make dev-reset   # wipe the make dev database and start setup again
+make check       # everything CI checks: format, lint, generated code, tests
 ```
 
 Open http://localhost:5173. The terminal prints a setup link when the
@@ -27,8 +311,7 @@ everything.
 http://localhost:5173 and the database path `data/dev.db`. Later runs read
 it, so your users, servers and settings survive restarts. Keep `.env`: the
 key seals the Plex tokens and API keys in the database. Add any other
-`MITHRANDIR_*` setting there; see `internal/config/config.go`. Plex servers
-must be reachable at a public address or a `*.plex.direct` URL.
+`MITHRANDIR_*` setting there.
 
 Both run commands start the Go server on 127.0.0.1:8080 and the Vite dev
 server on port 5173, which reloads the UI as you save and passes `/api`
@@ -36,20 +319,9 @@ through to Go. Go changes need a restart of the command. Use port 5173, not
 8080: the server refuses writes from any other origin. `make dev-demo`
 starts with a fresh database every run, so each run prints a new setup link.
 
-### Run the built binary
-
-```sh
-make build                 # builds the web UI, then bin/mithrandir with it embedded
-bin/mithrandir --demo      # serves everything on http://127.0.0.1:8080
-```
-
-A plain `go build` leaves the UI out, and the binary then answers every page
-with a message to run `make web`. The API still works without the UI.
-
-The database defaults to `data/mithrandir.db` under the current directory
-(demo mode uses a temporary one). Set `MITHRANDIR_DATABASE_PATH` to choose
-another. Every setting has a `MITHRANDIR_*` variable; see
-`internal/config/config.go`.
+Before contributing, read [AGENTS.md](AGENTS.md) for the commands and rules,
+and [docs/spec.md](docs/spec.md) for how the product works. Decisions live in
+[docs/adr](docs/adr).
 
 ## Security
 
