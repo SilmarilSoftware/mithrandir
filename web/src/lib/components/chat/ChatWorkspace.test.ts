@@ -325,6 +325,30 @@ describe('ChatWorkspace', () => {
 		expect(screen.getByRole('link', { name: 'Ghibli' })).toHaveAttribute('aria-current', 'page');
 	});
 
+	it('heads a chat started from a film with its poster, and prefills the composer', async () => {
+		routes({
+			'GET /api/v1/conversations': list(conv('c3', '')),
+			'GET /api/v1/conversations/c3': {
+				status: 200,
+				body: {
+					...conv('c3', ''),
+					seedItemId: 'i7',
+					seed: { id: 'i7', title: 'The General', year: 1926 },
+					messages: [],
+					drafts: []
+				}
+			}
+		});
+		render(ChatWorkspace, { conversationId: 'c3', libraries, prompt: 'More like this', now });
+		FakeEventSource.last!.send('ready', {});
+		const seed = await screen.findByRole('link', { name: 'Started from The General' });
+		expect(seed).toHaveAttribute('href', '/libraries/l1/items/i7');
+		expect(seed.querySelector('img')).toHaveAttribute('src', '/api/v1/items/i7/poster?w=160');
+		const composer = screen.getByRole('textbox', { name: 'Message' });
+		expect(composer).toHaveValue('More like this');
+		expect(composer).toHaveFocus();
+	});
+
 	it('starts a new chat when another library is picked in the composer', async () => {
 		routes({
 			'GET /api/v1/conversations/c1': detail('c1', [msg('m1', 'user', 'Hi')])

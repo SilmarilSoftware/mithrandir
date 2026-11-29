@@ -62,6 +62,7 @@ describe('turnLine', () => {
 	it('words each kind of call without tool names', () => {
 		const lines = [
 			step('search_library', { query: 'heists' }, { count: 1 }),
+			step('similar_items', { item: 1 }, { count: 4 }),
 			step('inspect_items', { items: [1, 2] }),
 			step('suggest_candidates', { type: 'director' }),
 			step('draft_proposal', { title: 'Heist Night' }, { count: 3 }),
@@ -70,6 +71,7 @@ describe('turnLine', () => {
 		].map((s) => stepLine(s, 'Movies'));
 		expect(lines).toEqual([
 			'Searched Movies for “heists” · 1 film',
+			'Found films in Movies like this one · 4 films',
 			'Checked the details of 2 films',
 			'Looked at director groups in Movies',
 			'Drafted Heist Night · 3 films',

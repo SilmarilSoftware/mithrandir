@@ -11,10 +11,11 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
 )
 
-// Conversation is one chat about one library.
+// Conversation is one chat about one library. SeedItemID is the item it
+// was started from, or empty.
 type Conversation struct {
-	ID, LibraryID, Title string
-	CreatedAt, UpdatedAt time.Time
+	ID, LibraryID, Title, SeedItemID string
+	CreatedAt, UpdatedAt             time.Time
 }
 
 // ToolCall is one native tool call an assistant message made. Input is the
@@ -63,9 +64,17 @@ type ChatDraft struct {
 
 // CreateConversation starts a conversation in one of the user's libraries.
 func (t *Tenant) CreateConversation(ctx context.Context, libraryID, title string) (Conversation, error) {
+	return t.CreateSeededConversation(ctx, libraryID, title, "")
+}
+
+// CreateSeededConversation starts a conversation in one of the user's
+// libraries from one of its live items, or from none when seedItemID is
+// empty. A library or seed the user cannot see is ErrNotFound.
+func (t *Tenant) CreateSeededConversation(ctx context.Context, libraryID, title, seedItemID string) (Conversation, error) {
 	id := t.s.newID()
 	n, err := t.s.q.CreateChatConversation(ctx, db.CreateChatConversationParams{
 		ID: id, Title: title, Now: t.s.nowMillis(), LibraryID: libraryID, UserID: t.userID,
+		SeedItemID: sql.NullString{String: seedItemID, Valid: seedItemID != ""},
 	})
 	if err := rowsOrNotFound("create conversation", n, err); err != nil {
 		return Conversation{}, err
@@ -135,7 +144,7 @@ func (t *Tenant) ConversationsOnConnections(ctx context.Context, connectionIDs [
 	for _, r := range rows {
 		out = append(out, ConversationInLibrary{
 			Conversation: Conversation{
-				ID: r.ID, LibraryID: r.LibraryID, Title: r.Title,
+				ID: r.ID, LibraryID: r.LibraryID, Title: r.Title, SeedItemID: r.SeedItemID.String,
 				CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
 			},
 			LibraryTitle: r.LibraryTitle,
@@ -325,7 +334,7 @@ func (t *Tenant) ChatDrafts(ctx context.Context, conversationID string) ([]ChatD
 
 func conversationFromRow(r db.ChatConversation) Conversation {
 	return Conversation{
-		ID: r.ID, LibraryID: r.LibraryID, Title: r.Title,
+		ID: r.ID, LibraryID: r.LibraryID, Title: r.Title, SeedItemID: r.SeedItemID.String,
 		CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
 	}
 }

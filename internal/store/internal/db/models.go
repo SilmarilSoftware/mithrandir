@@ -105,6 +105,7 @@ type ChatConversation struct {
 	CreatedAt   int64
 	UpdatedAt   int64
 	ItemAliases string
+	SeedItemID  sql.NullString
 }
 
 type ChatMessage struct {

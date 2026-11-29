@@ -21,5 +21,6 @@
 		conversationId={data.conversationId}
 		libraries={data.libraries}
 		wanted={data.wanted}
+		prompt={data.prompt}
 	/>
 {/if}

@@ -1341,6 +1341,10 @@ export interface components {
 			libraryId: string;
 			/** @description In order */
 			messages: components['schemas']['ChatMessageJSON'][] | null;
+			/** @description The item the conversation was started from, while it is still in the library */
+			seed?: components['schemas']['ItemSummary'];
+			/** @description The library item the conversation was started from, if any */
+			seedItemId?: string;
 			/** @description Empty until the conversation is titled */
 			title: string;
 			/**
@@ -1355,6 +1359,8 @@ export interface components {
 			id: string;
 			libraryId: string;
 			libraryTitle: string;
+			/** @description The library item the conversation was started from, if any */
+			seedItemId?: string;
 			/** @description Empty until the conversation is titled */
 			title: string;
 			/**
@@ -1374,6 +1380,8 @@ export interface components {
 			createdAt: string;
 			id: string;
 			libraryId: string;
+			/** @description The library item the conversation was started from, if any */
+			seedItemId?: string;
 			/** @description Empty until the conversation is titled */
 			title: string;
 			/**
@@ -1389,6 +1397,8 @@ export interface components {
 			 * @example https://example.com/api/v1/schemas/CreateConversationInputBody.json
 			 */
 			readonly $schema?: string;
+			/** @description Optional; an item of the library to start from, which the chat model is told about */
+			seedItemId?: string;
 			/** @description Optional; left empty for an automatic title later */
 			title?: string;
 		};

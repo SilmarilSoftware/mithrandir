@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -54,18 +55,13 @@ func SearchLibrary() Tool {
 // ready index, and only when the query was embedded by the model that built
 // it, so a building index is never searched.
 func searchLibrary(ctx context.Context, s *Session, in SearchInput) (any, error) {
-	switch {
-	case strings.TrimSpace(in.Query) == "":
+	if strings.TrimSpace(in.Query) == "" {
 		return nil, errors.New(errEmptyQuery)
-	case in.Limit < 0:
-		return nil, errors.New("limit cannot be negative")
 	}
-	limit := in.Limit
-	if limit == 0 {
-		limit = defaultSearchLimit
+	limit, err := searchLimit(in.Limit)
+	if err != nil {
+		return nil, err
 	}
-	limit = min(limit, maxSearchLimit)
-
 	ready, err := s.Catalog.ReadyEmbeddingIndex(ctx, s.LibraryID)
 	if errors.Is(err, store.ErrNotFound) {
 		return SearchResult{Note: noIndexNote}, nil
@@ -98,14 +94,84 @@ func searchLibrary(ctx context.Context, s *Session, in SearchInput) (any, error)
 	if err != nil {
 		return nil, err
 	}
+	return rankCards(ctx, s, q, embs, "", limit)
+}
 
+// SimilarInput is the input of similar_items.
+type SimilarInput struct {
+	Item  int `json:"item" jsonschema_description:"The alias of the item to find others like"`
+	Limit int `json:"limit,omitempty" jsonschema_description:"Most items to return, up to 30 (default 10)"`
+}
+
+// noVectorNote is what similar_items says about an item the ready index
+// does not hold yet, such as one added since it was built.
+const noVectorNote = "This item is not in the search index yet. filter_library still works."
+
+// SimilarItems finds the library's items closest in meaning to one item.
+func SimilarItems() Tool {
+	return Define("similar_items",
+		"Find items like one item, given its alias, such as \"more like this\". "+
+			"Returns item cards, one per line, starting with the item's alias, most similar first, without the item itself.",
+		similarItems)
+}
+
+// similarItems ranks the items of the library's ready index by cosine
+// similarity to the item's own stored vector, so it needs no embedding call
+// and works whichever embed model is picked now.
+func similarItems(ctx context.Context, s *Session, in SimilarInput) (any, error) {
+	limit, err := searchLimit(in.Limit)
+	if err != nil {
+		return nil, err
+	}
+	id, ok := s.Aliases.ID(in.Item)
+	if !ok {
+		return nil, fmt.Errorf("no item has the alias %d", in.Item)
+	}
+	if _, err := s.Catalog.Item(ctx, s.LibraryID, id); errors.Is(err, store.ErrNotFound) {
+		return nil, fmt.Errorf("item %d is not in this library", in.Item)
+	} else if err != nil {
+		return nil, err
+	}
+	ready, err := s.Catalog.ReadyEmbeddingIndex(ctx, s.LibraryID)
+	if errors.Is(err, store.ErrNotFound) {
+		return SearchResult{Note: noIndexNote}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	embs, err := s.Catalog.Embeddings(ctx, s.LibraryID, ready.Fingerprint)
+	if err != nil {
+		return nil, err
+	}
+	at := slices.IndexFunc(embs, func(e store.ItemEmbedding) bool { return e.ItemID == id })
+	if at < 0 || len(embs[at].Vector) == 0 {
+		return SearchResult{Note: noVectorNote}, nil
+	}
+	return rankCards(ctx, s, embs[at].Vector, embs, id, limit)
+}
+
+// searchLimit checks a result size, defaulting and capping it.
+func searchLimit(n int) (int, error) {
+	if n < 0 {
+		return 0, errors.New("limit cannot be negative")
+	}
+	if n == 0 {
+		n = defaultSearchLimit
+	}
+	return min(n, maxSearchLimit), nil
+}
+
+// rankCards ranks embs by cosine similarity to q, leaving out the item
+// exclude, and renders the first limit live items as cards within the item
+// budget, most similar first.
+func rankCards(ctx context.Context, s *Session, q []float32, embs []store.ItemEmbedding, exclude string, limit int) (SearchResult, error) {
 	type hit struct {
 		id    string
 		score float64
 	}
 	hits := make([]hit, 0, len(embs))
 	for _, e := range embs {
-		if len(e.Vector) == len(q) {
+		if e.ItemID != exclude && len(e.Vector) == len(q) {
 			hits = append(hits, hit{e.ItemID, index.Cosine(q, e.Vector)})
 		}
 	}
@@ -120,7 +186,7 @@ func searchLibrary(ctx context.Context, s *Session, in SearchInput) (any, error)
 			continue
 		}
 		if err != nil {
-			return nil, err
+			return SearchResult{}, err
 		}
 		ids = append(ids, h.id)
 		items = append(items, d)
@@ -129,7 +195,7 @@ func searchLibrary(ctx context.Context, s *Session, in SearchInput) (any, error)
 		return candidates.Card(alias, candidateItem(items[i].LibraryItem), s.Tier)
 	})
 	if err != nil {
-		return nil, err
+		return SearchResult{}, err
 	}
 	return SearchResult{Cards: strings.Join(lines, "\n")}, nil
 }
