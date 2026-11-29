@@ -124,7 +124,11 @@
 				<dd class="font-semibold">{readyForChat(lib)}</dd>
 			</div>
 			<div class="flex flex-col gap-1">
-				<dt class="text-xs text-muted-fg">Auto-categorized</dt>
+				<dt class="text-xs text-muted-fg">
+					{lib.lastCategorize?.trigger === 'schedule'
+						? 'Auto-categorized after sync'
+						: 'Auto-categorized'}
+				</dt>
 				<dd class="font-semibold">
 					{#if lib.lastCategorize}
 						<RelativeTime at={lib.lastCategorize.finishedAt} {now} />

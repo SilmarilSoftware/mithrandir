@@ -66,7 +66,7 @@ func (s *Service) Start(ctx context.Context, tn *store.Tenant, libraryID string)
 	if err := s.readyLibrary(ctx, tn, lib); err != nil {
 		return store.JobRun{}, false, err
 	}
-	return s.enqueue(ctx, tn, libraryID)
+	return s.enqueue(ctx, libraryID, tn.EnqueueJobOnce)
 }
 
 // Status is where a library's categorization stands.
@@ -225,13 +225,14 @@ func (s *Service) AfterIndex(ctx context.Context, tn *store.Tenant, libraryID st
 }
 
 // queueUnlessWaiting queues a categorization of the library unless auto
-// proposals of an earlier run wait for review.
+// proposals of an earlier run wait for review. The run records that
+// Mithrandir queued it on its own, so Home can say it ran after a sync.
 func (s *Service) queueUnlessWaiting(ctx context.Context, tn *store.Tenant, libraryID string) error {
 	waiting, err := tn.AutoProposalsInReview(ctx, libraryID)
 	if err != nil || waiting > 0 {
 		return err
 	}
-	_, _, err = s.enqueue(ctx, tn, libraryID)
+	_, _, err = s.enqueue(ctx, libraryID, tn.EnqueueScheduledJobOnce)
 	return err
 }
 
@@ -266,8 +267,9 @@ func (s *Service) ready(ctx context.Context, tn *store.Tenant, connectionID stri
 	return err
 }
 
-func (s *Service) enqueue(ctx context.Context, tn *store.Tenant, libraryID string) (store.JobRun, bool, error) {
-	run, started, err := tn.EnqueueJobOnce(ctx, JobType, []byte(libraryID))
+func (s *Service) enqueue(ctx context.Context, libraryID string,
+	once func(context.Context, string, []byte) (store.JobRun, bool, error)) (store.JobRun, bool, error) {
+	run, started, err := once(ctx, JobType, []byte(libraryID))
 	if err != nil {
 		return store.JobRun{}, false, fmt.Errorf("queue categorization: %w", err)
 	}

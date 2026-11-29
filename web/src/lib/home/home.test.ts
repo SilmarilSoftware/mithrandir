@@ -77,6 +77,9 @@ describe('jobLine', () => {
 			'Syncing automatically · 3 of 8'
 		);
 		expect(jobLine({ ...job('plex.sync'), trigger: 'manual' })).toBe('Syncing');
+		expect(jobLine({ ...job('proposals.categorize', 'running', 3, 8), trigger: 'schedule' })).toBe(
+			'Auto-categorizing after sync · 3 of 8'
+		);
 	});
 });
 

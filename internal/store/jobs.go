@@ -44,7 +44,9 @@ type JobRun struct {
 	ProgressDone     int64
 	ProgressTotal    int64
 	Error            string
-	// Scheduled is true for a job the sync schedule queued.
+	// Scheduled is true for a job Mithrandir queued on its own rather than
+	// at a person's request: a sync the schedule or a Plex webhook queued,
+	// or an auto-categorization a sync or a first index queued.
 	Scheduled             bool
 	CreatedAt, UpdatedAt  time.Time
 	StartedAt, FinishedAt time.Time // zero until set
@@ -71,8 +73,8 @@ func (t *Tenant) EnqueueJobOnce(ctx context.Context, jobType string, payload []b
 	return t.enqueueJobOnce(ctx, jobType, payload, false)
 }
 
-// EnqueueScheduledJobOnce is EnqueueJobOnce for a job the schedule queues;
-// the run records that it was scheduled.
+// EnqueueScheduledJobOnce is EnqueueJobOnce for a job Mithrandir queues on
+// its own; the run records that it was scheduled (see JobRun.Scheduled).
 func (t *Tenant) EnqueueScheduledJobOnce(ctx context.Context, jobType string, payload []byte) (run JobRun, created bool, err error) {
 	return t.enqueueJobOnce(ctx, jobType, payload, true)
 }

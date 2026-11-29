@@ -1690,6 +1690,11 @@ export interface components {
 			jobId: string;
 			/** @enum {string} */
 			status: 'succeeded' | 'failed';
+			/**
+			 * @description schedule when a sync queued the run, manual when a person started it
+			 * @enum {string}
+			 */
+			trigger?: 'manual' | 'schedule';
 		};
 		HomeIndex: {
 			/** Format: int64 */
@@ -1899,7 +1904,7 @@ export interface components {
 			 */
 			status: 'queued' | 'running' | 'succeeded' | 'failed';
 			/**
-			 * @description schedule for a sync the sync schedule queued, manual for any other job
+			 * @description schedule for a job Mithrandir queued on its own: a sync the schedule or a Plex webhook queued, or an auto-categorization a sync queued; manual for any other job
 			 * @enum {string}
 			 */
 			trigger?: 'manual' | 'schedule';
