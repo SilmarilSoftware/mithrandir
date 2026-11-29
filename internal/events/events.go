@@ -60,6 +60,17 @@ const (
 	ChatFailed       = "failed"
 )
 
+// AutoAdded is published when a collection's auto-apply rule adds a new
+// film to it in Plex.
+type AutoAdded struct {
+	ID          string `json:"id" doc:"The addition's ID, for undoing it"`
+	OutputID    string `json:"outputId" doc:"The managed collection the film joined"`
+	OutputTitle string `json:"outputTitle" doc:"The collection's title"`
+	LibraryID   string `json:"libraryId" doc:"The collection's library"`
+	ItemID      string `json:"itemId" doc:"The film that joined it"`
+	ItemTitle   string `json:"itemTitle" doc:"The film's title"`
+}
+
 // Buffer is how many events a subscriber may fall behind before the broker
 // drops it.
 const Buffer = 64

@@ -35,8 +35,8 @@ func TestCatalogSyncSoftDeletesAndRestores(t *testing.T) {
 	a := CatalogItem{RatingKey: "10", MediaType: "movie", Title: "Alpha", Year: 1950,
 		GUIDs: []string{"imdb://tt1"}, Directors: []string{"Ada"}, Genres: []string{"Drama", "Crime"}, Cast: []string{"Fay"}}
 	b := CatalogItem{RatingKey: "11", MediaType: "movie", Title: "Beta"}
-	if n, err := tn.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{a, b}); err != nil || n != 2 {
-		t.Fatalf("SaveLibraryItems = %d, %v, want 2 added", n, err)
+	if n, err := tn.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{a, b}); err != nil || len(n) != 2 {
+		t.Fatalf("SaveLibraryItems = %v, %v, want 2 added", n, err)
 	}
 	cols := []CatalogCollection{{RatingKey: "90", Title: "Both", ItemRatingKeys: []string{"11", "10", "404"}}}
 	if n, err := tn.FinishLibrarySync(ctx, lib.ID, "sync-1", cols); err != nil || n != 0 {
@@ -66,8 +66,8 @@ func TestCatalogSyncSoftDeletesAndRestores(t *testing.T) {
 	}
 
 	// Seen again, Beta comes back, as an update rather than an addition.
-	if n, err := tn.SaveLibraryItems(ctx, lib.ID, "sync-3", []CatalogItem{a, b}); err != nil || n != 0 {
-		t.Fatalf("SaveLibraryItems = %d, %v, want none added", n, err)
+	if n, err := tn.SaveLibraryItems(ctx, lib.ID, "sync-3", []CatalogItem{a, b}); err != nil || len(n) != 0 {
+		t.Fatalf("SaveLibraryItems = %v, %v, want none added", n, err)
 	}
 	if _, err := tn.FinishLibrarySync(ctx, lib.ID, "sync-3", cols); err != nil {
 		t.Fatal(err)

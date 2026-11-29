@@ -10,6 +10,7 @@
 {:else}
 	<Home
 		libraries={data.libraries}
+		autoAdded={data.autoAdded}
 		name={data.user.displayName || data.user.username}
 		admin={data.user.role === 'admin'}
 	/>

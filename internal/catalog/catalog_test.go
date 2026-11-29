@@ -659,3 +659,65 @@ func TestSyncsCountTheItemsTheyChange(t *testing.T) {
 		t.Errorf("observed syncs = %+v, want %+v", got, want)
 	}
 }
+
+func TestSyncHandsOnOnlyItemsItSawFirst(t *testing.T) {
+	e := setup(t)
+	type call struct {
+		libraryID string
+		titles    []string
+	}
+	var calls []call
+	e.svc.AfterNewItems = func(ctx context.Context, tn *store.Tenant, libraryID string, ids []string) error {
+		items, err := tn.LibraryItems(ctx, libraryID)
+		if err != nil {
+			return err
+		}
+		title := map[string]string{}
+		for _, it := range items {
+			title[it.ID] = it.Title
+		}
+		c := call{libraryID: libraryID}
+		for _, id := range ids {
+			c.titles = append(c.titles, title[id])
+		}
+		calls = append(calls, c)
+		return nil
+	}
+	withMovies := func(movies []fakeplex.Movie) fakeplex.Fixture {
+		fx := e.fx
+		sec := fx.Sections[0]
+		sec.Movies = movies
+		fx.Sections = append([]fakeplex.Section{sec}, fx.Sections[1:]...)
+		return fx
+	}
+	all := e.fx.Sections[0].Movies
+
+	// The first sync sees every movie for the first time.
+	e.sync(t)
+	lib, _ := e.library(t)
+	if len(calls) != 1 || calls[0].libraryID != lib.ID || len(calls[0].titles) != len(all) {
+		t.Fatalf("first sync handed on %d calls, want one with all %d movies", len(calls), len(all))
+	}
+
+	// Nothing new: no call. A movie that leaves and comes back is not new.
+	calls = nil
+	e.sync(t)
+	e.serve(t, withMovies(all[1:]))
+	e.sync(t)
+	e.serve(t, withMovies(all))
+	e.sync(t)
+	if len(calls) != 0 {
+		t.Fatalf("syncs with nothing new handed on %+v, want nothing", calls)
+	}
+
+	// A movie Plex just added is new.
+	added := all[0]
+	added.RatingKey, added.GUID, added.Title = "9999", "plex://movie/fake-9999", "Brand New Film"
+	e.serve(t, withMovies(append(slices.Clone(all), added)))
+	if run := e.sync(t); run.Status != store.JobSucceeded {
+		t.Fatalf("sync = %+v", run)
+	}
+	if len(calls) != 1 || !slices.Equal(calls[0].titles, []string{"Brand New Film"}) {
+		t.Errorf("sync with a new movie handed on %+v, want only it", calls)
+	}
+}

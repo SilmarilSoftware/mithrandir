@@ -286,6 +286,16 @@ type ManagedOutputItem struct {
 	Position int64
 }
 
+type OutputAutoAddition struct {
+	ID        string
+	UserID    string
+	OutputID  string
+	ItemID    string
+	SetBy     sql.NullString
+	CreatedAt int64
+	UndoneAt  sql.NullInt64
+}
+
 type PlexCollection struct {
 	ID         string
 	UserID     string
@@ -359,6 +369,7 @@ type Proposal struct {
 	State       string
 	CreatedAt   int64
 	UpdatedAt   int64
+	OutputID    sql.NullString
 }
 
 type ProposalApplyResult struct {

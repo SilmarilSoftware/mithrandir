@@ -184,11 +184,12 @@ func (t *Tenant) MarkGoneLibraries(ctx context.Context, connectionID string, see
 }
 
 // SaveLibraryItems upserts items seen by the sync syncID, with their GUIDs
-// and facets, in one transaction, and returns how many were new to the
-// library. An item seen again is no longer deleted.
-func (t *Tenant) SaveLibraryItems(ctx context.Context, libraryID, syncID string, items []CatalogItem) (added int64, err error) {
+// and facets, in one transaction, and returns the IDs of those new to the
+// library. An item seen again is no longer deleted; it is not new, even if
+// it was deleted.
+func (t *Tenant) SaveLibraryItems(ctx context.Context, libraryID, syncID string, items []CatalogItem) (added []string, err error) {
 	err = t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
-		added = 0
+		added = nil
 		for _, it := range items {
 			newID := t.s.newID()
 			id, err := q.UpsertLibraryItem(ctx, db.UpsertLibraryItemParams{
@@ -201,7 +202,7 @@ func (t *Tenant) SaveLibraryItems(ctx context.Context, libraryID, syncID string,
 				return notFound("save library item", err)
 			}
 			if id == newID {
-				added++
+				added = append(added, id)
 			}
 			if err := t.replaceItemDetails(ctx, q, id, it); err != nil {
 				return err

@@ -371,12 +371,19 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	runner.Register(chat.JobType, chats.Run)
 	indexer := &index.Service{Store: st, Wake: runner.Wake, Embedder: aiSettings.RoleEmbedModel, AfterIndex: categorizer.AfterIndex}
 	runner.Register(index.JobType, indexer.Run)
-	outs := &outputs.Service{Store: st, Sealer: sealer, Connections: conns, NewPMS: newPMS, Wake: runner.Wake}
+	outs := &outputs.Service{
+		Store: st, Sealer: sealer, Connections: conns, NewPMS: newPMS, Wake: runner.Wake,
+		Publish: broker.Publish, Logger: log,
+		Model: func(ctx context.Context) (ai.Model, error) {
+			return aiSettings.RoleModel(ctx, ai.ModelRoleCategorize)
+		},
+	}
 	runner.Register(outputs.ApplyJobType, outs.Apply)
 	runner.Register(outputs.ReconcileJobType, outs.Reconcile)
 	runner.Register(outputs.UpdateJobType, outs.Update)
 	runner.Register(outputs.DeleteJobType, outs.Delete)
 	runner.Register(outputs.ResyncJobType, outs.Resync)
+	runner.Register(outputs.NewMediaJobType, outs.NewMedia)
 	afterSync := func(ctx context.Context, tn *store.Tenant, connectionID string) error {
 		if err := outs.AfterSync(ctx, tn, connectionID); err != nil {
 			return err
@@ -386,7 +393,10 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		}
 		return categorizer.AfterSync(ctx, tn, connectionID)
 	}
-	cat := &catalog.Service{Store: st, Sealer: sealer, NewPMS: newPMS, Wake: runner.Wake, AfterSync: afterSync, Observe: m.ObserveSync}
+	cat := &catalog.Service{
+		Store: st, Sealer: sealer, NewPMS: newPMS, Wake: runner.Wake, AfterSync: afterSync,
+		AfterNewItems: outs.QueueNewMedia, Observe: m.ObserveSync,
+	}
 	runner.Register(catalog.SyncJobType, cat.Sync)
 	// Demo mode keeps the schedule off: its fake library never changes.
 	syncInterval := cfg.Sync.Interval

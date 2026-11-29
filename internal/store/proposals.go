@@ -41,8 +41,11 @@ type NewProposal struct {
 // rules for State.
 type Proposal struct {
 	ID, RunID, Type, Title, Explanation, Target, State string
-	ItemIDs                                            []string
-	CreatedAt, UpdatedAt                               time.Time
+	// OutputID is the managed collection an add proposal adds its items
+	// to, or empty for a proposal that creates a new output.
+	OutputID             string
+	ItemIDs              []string
+	CreatedAt, UpdatedAt time.Time
 }
 
 // CreateProposalRun starts a run of the given source in one of the user's
@@ -203,7 +206,8 @@ func proposalRunFromRow(r db.ProposalRun) ProposalRun {
 func proposalFromRow(r db.Proposal) Proposal {
 	return Proposal{
 		ID: r.ID, RunID: r.RunID, Type: r.Type, Title: r.Title, Explanation: r.Explanation,
-		Target: r.Target, State: r.State, CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
+		Target: r.Target, State: r.State, OutputID: r.OutputID.String,
+		CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
 	}
 }
 
@@ -260,7 +264,7 @@ func (t *Tenant) LibraryProposals(ctx context.Context, libraryID string, f Propo
 			Source: r.Source, ItemCount: r.ItemCount, Posters: posters[r.ID],
 			Proposal: proposalFromRow(db.Proposal{
 				ID: r.ID, UserID: r.UserID, RunID: r.RunID, Type: r.Type, Title: r.Title, Explanation: r.Explanation,
-				Target: r.Target, State: r.State, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+				Target: r.Target, State: r.State, OutputID: r.OutputID, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 			}),
 		})
 	}
@@ -310,7 +314,7 @@ func (t *Tenant) AllProposals(ctx context.Context, libraryID string, f ProposalF
 				Source: r.Source, ItemCount: r.ItemCount, Posters: posters[r.ID],
 				Proposal: proposalFromRow(db.Proposal{
 					ID: r.ID, UserID: r.UserID, RunID: r.RunID, Type: r.Type, Title: r.Title, Explanation: r.Explanation,
-					Target: r.Target, State: r.State, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+					Target: r.Target, State: r.State, OutputID: r.OutputID, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 				}),
 			},
 		})

@@ -55,8 +55,10 @@ WHERE v.library_id = @library_id AND v.user_id = @user_id;
 
 -- name: CountAutoProposalsInReview :one
 -- The library's proposals from auto-categorization that wait for review.
+-- A proposal to add a new film to a managed collection does not count.
 SELECT count(*)
 FROM proposals p
 JOIN tenant_users t ON t.id = p.user_id
 JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
-WHERE r.library_id = @library_id AND p.user_id = @user_id AND r.source = 'auto' AND p.state = 'staged';
+WHERE r.library_id = @library_id AND p.user_id = @user_id AND r.source = 'auto' AND p.state = 'staged'
+    AND p.output_id IS NULL;
