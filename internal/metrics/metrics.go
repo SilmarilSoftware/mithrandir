@@ -99,6 +99,14 @@ func (m *Metrics) Handler() http.Handler {
 	return promhttp.HandlerFor(m.reg, promhttp.HandlerOpts{})
 }
 
+// Gatherer is the registry, for the OTLP exporter. A nil *Metrics has none.
+func (m *Metrics) Gatherer() prometheus.Gatherer {
+	if m == nil {
+		return nil
+	}
+	return m.reg
+}
+
 // ObserveHTTP records one request. route is the matched route pattern.
 func (m *Metrics) ObserveHTTP(route, method string, code int, d time.Duration) {
 	if m == nil {

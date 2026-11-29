@@ -8,6 +8,9 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/metrics"
 )
@@ -79,16 +82,44 @@ func observe(m *metrics.Metrics, now func() time.Time) func(http.Handler) http.H
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := now()
 			sw := &statusWriter{ResponseWriter: w}
-			defer func() {
-				route := unmatchedRoute
-				if rc := chi.RouteContext(r.Context()); rc != nil && rc.RoutePattern() != "" {
-					route = rc.RoutePattern()
-				}
-				m.ObserveHTTP(route, methodLabel(r.Method), sw.code(), now().Sub(start))
-			}()
+			defer func() { m.ObserveHTTP(routeLabel(r), methodLabel(r.Method), sw.code(), now().Sub(start)) }()
 			next.ServeHTTP(sw, r)
 		})
 	}
+}
+
+// traceRequests records a server span for every request, named by its
+// method and chi route pattern. It never records the raw path or query.
+func traceRequests(t trace.Tracer) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		if t == nil {
+			return next
+		}
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			method := methodLabel(r.Method)
+			ctx, span := t.Start(r.Context(), method, trace.WithSpanKind(trace.SpanKindServer))
+			sw := &statusWriter{ResponseWriter: w}
+			defer func() {
+				route := routeLabel(r)
+				span.SetName(method + " " + route)
+				span.SetAttributes(attribute.String("http.request.method", method), attribute.String("http.route", route),
+					attribute.Int("http.response.status_code", sw.code()))
+				if sw.code() >= http.StatusInternalServerError {
+					span.SetStatus(codes.Error, "")
+				}
+				span.End()
+			}()
+			next.ServeHTTP(sw, r.WithContext(ctx))
+		})
+	}
+}
+
+// routeLabel is the chi route pattern r matched, or unmatchedRoute.
+func routeLabel(r *http.Request) string {
+	if rc := chi.RouteContext(r.Context()); rc != nil && rc.RoutePattern() != "" {
+		return rc.RoutePattern()
+	}
+	return unmatchedRoute
 }
 
 // methodLabel keeps the method label to the standard methods, since a

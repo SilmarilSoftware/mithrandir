@@ -83,6 +83,8 @@ models:
 metrics:
   enabled: true
   token: "file-token"
+otel:
+  exporter_otlp_endpoint: "http://file-collector:4318"
 sync:
   interval: 12h
 deployment_key: "` + testKey + `"
@@ -97,6 +99,7 @@ demo: true
 				Database:      Database{Path: "/config/mithrandir.db", MigrateOnStart: false},
 				Models:        Models{BuiltinDir: "/models/minilm"},
 				Metrics:       Metrics{Enabled: true, Token: Secret("file-token")},
+				OTel:          OTel{ExporterOTLPEndpoint: "http://file-collector:4318"},
 				Sync:          Sync{Interval: 12 * time.Hour},
 				DeploymentKey: Secret(testKey),
 				Demo:          true,
@@ -117,18 +120,20 @@ sync:
 deployment_key: "` + testKey + `"
 `,
 			env: map[string]string{
-				"MITHRANDIR_SERVER_ADDRESS":             ":2222",
-				"MITHRANDIR_SERVER_PUBLIC_URL":          "https://from-env.example.com",
-				"MITHRANDIR_SERVER_TRUSTED_PROXIES":     "172.16.0.0/12, 10.0.0.2",
-				"MITHRANDIR_DATABASE_PATH":              "env.db",
-				"MITHRANDIR_DATABASE_MIGRATE_ON_START":  "false",
-				"MITHRANDIR_MODELS_BUILTIN_DIR":         "/env/minilm",
-				"MITHRANDIR_SYNC_INTERVAL":              "45m",
-				"MITHRANDIR_DEMO":                       "true",
-				"MITHRANDIR_METRICS_ENABLED":            "true",
-				"MITHRANDIR_METRICS_TOKEN":              "env-token",
-				"MITHRANDIR_UNRELATED_SETTING_IS_FINE":  "x",
-				"MITHRANDIR_DEPLOYMENT_KEY_IS_NOT_THIS": "x",
+				"MITHRANDIR_SERVER_ADDRESS":              ":2222",
+				"MITHRANDIR_SERVER_PUBLIC_URL":           "https://from-env.example.com",
+				"MITHRANDIR_SERVER_TRUSTED_PROXIES":      "172.16.0.0/12, 10.0.0.2",
+				"MITHRANDIR_DATABASE_PATH":               "env.db",
+				"MITHRANDIR_DATABASE_MIGRATE_ON_START":   "false",
+				"MITHRANDIR_MODELS_BUILTIN_DIR":          "/env/minilm",
+				"MITHRANDIR_SYNC_INTERVAL":               "45m",
+				"MITHRANDIR_DEMO":                        "true",
+				"MITHRANDIR_METRICS_ENABLED":             "true",
+				"MITHRANDIR_METRICS_TOKEN":               "env-token",
+				"OTEL_EXPORTER_OTLP_ENDPOINT":            "http://standard:4318",
+				"MITHRANDIR_OTEL_EXPORTER_OTLP_ENDPOINT": "https://ours:4318",
+				"MITHRANDIR_UNRELATED_SETTING_IS_FINE":   "x",
+				"MITHRANDIR_DEPLOYMENT_KEY_IS_NOT_THIS":  "x",
 			},
 			want: Config{
 				Server: Server{
@@ -139,6 +144,7 @@ deployment_key: "` + testKey + `"
 				Database:      Database{Path: "env.db", MigrateOnStart: false},
 				Models:        Models{BuiltinDir: "/env/minilm"},
 				Metrics:       Metrics{Enabled: true, Token: Secret("env-token")},
+				OTel:          OTel{ExporterOTLPEndpoint: "https://ours:4318"},
 				Sync:          Sync{Interval: 45 * time.Minute},
 				DeploymentKey: Secret(testKey),
 				Demo:          true,
@@ -212,6 +218,18 @@ deployment_key: "` + testKey + `"
 				Server:   Server{Address: ":8080", TrustedProxies: []string{}},
 				Database: Database{Path: "data/mithrandir.db", MigrateOnStart: true},
 				Models:   Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
+				Sync:     Sync{Interval: 6 * time.Hour},
+				Demo:     true,
+			},
+		},
+		{
+			name: "the standard OTLP endpoint variable sets the endpoint",
+			env:  map[string]string{"MITHRANDIR_DEMO": "1", "OTEL_EXPORTER_OTLP_ENDPOINT": "http://collector:4318"},
+			want: Config{
+				Server:   Server{Address: ":8080", TrustedProxies: []string{}},
+				Database: Database{Path: "data/mithrandir.db", MigrateOnStart: true},
+				Models:   Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
+				OTel:     OTel{ExporterOTLPEndpoint: "http://collector:4318"},
 				Sync:     Sync{Interval: 6 * time.Hour},
 				Demo:     true,
 			},
@@ -312,6 +330,12 @@ func TestLoadValidationFailures(t *testing.T) {
 				"PORT":                         "eighty",
 			},
 			wantErr: []string{"PORT", "eighty"},
+		},
+		{
+			name:     "OTLP endpoint must be an http or https URL",
+			env:      map[string]string{"MITHRANDIR_DEMO": "1", "MITHRANDIR_OTEL_EXPORTER_OTLP_ENDPOINT": "collector:4318/user:s3cret"},
+			wantErr:  []string{"otel.exporter_otlp_endpoint", "MITHRANDIR_OTEL_EXPORTER_OTLP_ENDPOINT"},
+			noSecret: "s3cret",
 		},
 		{
 			name:    "missing both reports both",

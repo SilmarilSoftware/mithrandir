@@ -3,8 +3,13 @@ package ai
 import (
 	"context"
 	"errors"
+	"maps"
+	"strings"
 	"testing"
 	"time"
+
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/metrics"
 	"github.com/SilmarilSoftware/mithrandir/internal/metrics/metricstest"
@@ -185,6 +190,47 @@ func TestMeteredCallsMoveTheAICounters(t *testing.T) {
 			if v == p.Name || v == p.ID {
 				t.Errorf("label %s = %q; want the provider type, never its name or ID", label, v)
 			}
+		}
+	}
+}
+
+func TestModelSpansCarryNoPromptReplyOrKey(t *testing.T) {
+	ctx := context.Background()
+	clock := time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC)
+	rec := tracetest.NewSpanRecorder()
+	s := &Settings{Usage: &fakeUsage{}, Clock: func() time.Time { return clock },
+		Tracer: sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(rec)).Tracer("test")}
+	const key, prompt, reply = "sk-ant-s3cret", "my secret prompt", "ok"
+	p := store.AIProvider{ID: "prov-1", Name: "Home Claude", Type: TypeAnthropic, APIKeySealed: []byte(key)}
+	m := s.Metered(&slowModel{now: &clock, usage: Usage{InputTokens: 120, OutputTokens: 30}}, p, ModelRoleChat, "claude-x")
+	if _, err := m.Chat(ctx, Request{System: prompt, Messages: []Message{{Role: RoleUser, Text: prompt}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.MeteredEmbedder(&slowModel{now: &clock}, p, "embed-x").Embed(ctx, []string{prompt}); err != nil {
+		t.Fatal(err)
+	}
+
+	spans := rec.Ended()
+	if len(spans) != 2 || spans[0].Name() != "ai chat" || spans[1].Name() != "ai embed" {
+		t.Fatalf("spans = %v, want ai chat and ai embed", spans)
+	}
+	got := map[string]string{}
+	for _, kv := range spans[0].Attributes() {
+		got[string(kv.Key)] = kv.Value.String()
+	}
+	want := map[string]string{"mithrandir.ai.role": "chat", "gen_ai.provider.name": TypeAnthropic, "gen_ai.request.model": "claude-x",
+		"gen_ai.usage.input_tokens": "120", "gen_ai.usage.output_tokens": "30"}
+	if !maps.Equal(got, want) {
+		t.Errorf("chat span attributes = %v, want %v", got, want)
+	}
+	for _, sp := range spans {
+		for _, kv := range sp.Attributes() {
+			if v := kv.Value.String(); strings.Contains(v, key) || strings.Contains(v, prompt) || v == reply || v == p.Name || v == p.ID {
+				t.Errorf("span %s attribute %s = %q", sp.Name(), kv.Key, v)
+			}
+		}
+		if len(sp.Events()) != 0 {
+			t.Errorf("span %s has events %v; want none", sp.Name(), sp.Events())
 		}
 	}
 }

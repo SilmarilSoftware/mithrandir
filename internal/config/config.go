@@ -29,6 +29,7 @@ type Config struct {
 	Database Database `yaml:"database"`
 	Models   Models   `yaml:"models"`
 	Metrics  Metrics  `yaml:"metrics"`
+	OTel     OTel     `yaml:"otel"`
 	Sync     Sync     `yaml:"sync"`
 	// DeploymentKey seals secrets at rest. It is base64 of 32 bytes.
 	DeploymentKey Secret `yaml:"deployment_key"`
@@ -85,6 +86,14 @@ type Metrics struct {
 	// Token, when set, is the bearer token /metrics requires. When empty,
 	// /metrics answers only loopback and the trusted proxies.
 	Token Secret `yaml:"token"`
+}
+
+// OTel holds the OpenTelemetry export settings.
+type OTel struct {
+	// ExporterOTLPEndpoint is the OTLP/HTTP base URL traces, metrics and
+	// logs are sent to. Empty turns export off. The standard
+	// OTEL_EXPORTER_OTLP_ENDPOINT variable sets it too.
+	ExporterOTLPEndpoint string `yaml:"exporter_otlp_endpoint"`
 }
 
 // MinSyncInterval is the shortest sync interval accepted, so the schedule
@@ -227,6 +236,8 @@ func applyEnv(cfg *Config, lookupEnv func(string) (string, bool)) error {
 	if v, ok := get("MITHRANDIR_METRICS_TOKEN"); ok {
 		cfg.Metrics.Token = Secret(v)
 	}
+	str(&cfg.OTel.ExporterOTLPEndpoint, "OTEL_EXPORTER_OTLP_ENDPOINT")
+	str(&cfg.OTel.ExporterOTLPEndpoint, "MITHRANDIR_OTEL_EXPORTER_OTLP_ENDPOINT")
 	if v, ok := get("MITHRANDIR_SYNC_INTERVAL"); ok {
 		if d, err := parseInterval(v); err != nil {
 			errs = append(errs, fmt.Errorf("MITHRANDIR_SYNC_INTERVAL: %w", err))
@@ -270,6 +281,12 @@ func (c Config) validate() error {
 	}
 	if c.Sync.Interval != 0 && c.Sync.Interval < MinSyncInterval {
 		errs = append(errs, fmt.Errorf("sync.interval (MITHRANDIR_SYNC_INTERVAL) is %s; use at least %s, or 0 to turn the schedule off", c.Sync.Interval, MinSyncInterval))
+	}
+	if e := c.OTel.ExporterOTLPEndpoint; e != "" {
+		if u, err := url.Parse(e); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			// Never include the value: it may carry credentials.
+			errs = append(errs, errors.New("otel.exporter_otlp_endpoint (MITHRANDIR_OTEL_EXPORTER_OTLP_ENDPOINT) must be an http or https URL such as http://collector:4318"))
+		}
 	}
 	if c.DeploymentKey == "" {
 		if !c.Demo {

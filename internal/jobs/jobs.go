@@ -15,6 +15,11 @@ import (
 	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/trace/noop"
+
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
@@ -77,6 +82,9 @@ type Options struct {
 	Observe func(jobType, outcome string, d time.Duration)
 	// Clock times attempts for Observe. Default time.Now.
 	Clock func() time.Time
+	// Tracer records a span for each attempt, the parent of the spans its
+	// handler starts. Default records nothing.
+	Tracer trace.Tracer
 }
 
 // Runner runs jobs from the store's queue.
@@ -105,6 +113,9 @@ func New(st *store.Store, opts Options) *Runner {
 	}
 	if opts.Clock == nil {
 		opts.Clock = time.Now
+	}
+	if opts.Tracer == nil {
+		opts.Tracer = noop.NewTracerProvider().Tracer("")
 	}
 	return &Runner{st: st, opts: opts, wake: make(chan struct{}, 1), handlers: map[string]Handler{}}
 }
@@ -187,6 +198,9 @@ func (r *Runner) RunNext(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	log := r.opts.Logger.With("job_id", run.ID, "job_type", run.Type, "attempt", run.Attempts)
+	ctx, span := r.opts.Tracer.Start(ctx, "job "+run.Type, trace.WithAttributes(
+		attribute.String("job.type", run.Type), attribute.Int("job.attempt", run.Attempts)))
+	defer span.End()
 
 	r.mu.RLock()
 	h := r.handlers[run.Type]
@@ -208,6 +222,10 @@ func (r *Runner) RunNext(ctx context.Context) (bool, error) {
 	start := r.opts.Clock()
 	herr := call(ctx, h, job)
 	observe := func(outcome string) {
+		span.SetAttributes(attribute.String("job.outcome", outcome))
+		if outcome != "succeeded" {
+			span.SetStatus(codes.Error, outcome)
+		}
 		if r.opts.Observe != nil {
 			r.opts.Observe(run.Type, outcome, r.opts.Clock().Sub(start))
 		}

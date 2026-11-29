@@ -48,4 +48,29 @@ film titles, prompts and tokens, none of which should ever become a label.
   admin UI's usage pages remain the place for them.
 - A new metric or label must follow this policy; reviewers check it against
   this list.
-- OpenTelemetry export (issue #364) can reuse the same hooks.
+- OpenTelemetry export (issue #364) reuses the same registry; see below.
+
+## Addendum: OTLP export (issue #364)
+
+- **One source of metrics.** The OTLP exporter reads the same registry
+  through the OpenTelemetry Prometheus bridge
+  (`go.opentelemetry.io/contrib/bridges/prometheus`), so both outputs carry
+  the same series and labels and this policy covers both. When only OTLP is
+  on, the registry still records and `/metrics` answers 404.
+- **No OpenTelemetry globals.** `internal/telemetry` builds its own tracer,
+  meter and logger providers and passes the tracer to the HTTP middleware,
+  the job runner, the Plex server client's transport and the AI meter. It
+  never calls `otel.SetTracerProvider`, so Genkit's own spans, which hold
+  prompts and replies, go to the no-op global provider and are never sent.
+- **Span attributes follow the label policy.** Request spans carry the
+  method, route pattern and status code; job spans the type, attempt and
+  outcome; Plex spans the method and status code, not the URL (a Plex URL
+  can carry a token); model spans the role, provider type, model name and
+  token counts. A failure sets the span's status, never the error text,
+  which can quote a prompt or a provider's reply.
+- **Off means nothing runs.** With no endpoint, `telemetry.New` returns nil;
+  a nil `*Telemetry` hands out a no-op tracer and the stdout logger.
+- **Bounded shutdown.** The exporters flush after the server, the job
+  runner and the database have stopped, for at most 5 seconds.
+- **Not done:** incoming `traceparent` headers are ignored, since requests
+  come from browsers, and Plex.tv sign-in calls are not traced.

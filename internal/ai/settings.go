@@ -12,6 +12,8 @@ import (
 	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
@@ -76,6 +78,10 @@ type Settings struct {
 	// Observe, if set, is told about every metered call: its role, the
 	// provider's type, its tokens and whether it succeeded.
 	Observe func(role, providerKind string, inputTokens, outputTokens int, ok bool)
+	// Tracer, if set, records a span for every metered call, carrying the
+	// role, provider type, model name and token counts only: never a
+	// prompt, reply or key.
+	Tracer trace.Tracer
 	// Clock times calls and picks the month for the cap. Nil means time.Now.
 	Clock func() time.Time
 	// Logger reports usage that could not be recorded. Nil discards it.

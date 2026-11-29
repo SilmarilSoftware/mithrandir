@@ -16,6 +16,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/SilmarilSoftware/mithrandir/internal/ai"
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
@@ -33,6 +35,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/outputs"
 	"github.com/SilmarilSoftware/mithrandir/internal/plex"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
+	"github.com/SilmarilSoftware/mithrandir/internal/telemetry"
 	"github.com/SilmarilSoftware/mithrandir/internal/version"
 	"github.com/SilmarilSoftware/mithrandir/internal/web"
 )
@@ -238,10 +241,25 @@ func randomID() string {
 // requests and closes the database.
 func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	opts.defaults()
-	log := opts.Logger
 	// Startup runs to completion even if a signal arrives, so a migration is
 	// never cut off halfway; shutdown starts once the server is up.
 	startCtx := context.WithoutCancel(ctx)
+	tel, err := telemetry.New(startCtx, telemetry.Options{Endpoint: cfg.OTel.ExporterOTLPEndpoint, Version: version.Version})
+	if err != nil {
+		return err
+	}
+	// Deferred first, so it flushes after everything else has stopped.
+	defer func() {
+		if err := tel.Shutdown(ctx); err != nil {
+			opts.Logger.Warn("flush telemetry", "err", err)
+		}
+	}()
+	log := tel.Logger(opts.Logger)
+	var tracer trace.Tracer
+	if tel != nil {
+		tracer = tel.Tracer()
+		log.Info("OTLP export on")
+	}
 
 	var info Info
 	var demoFakes *demo.Fakes
@@ -325,16 +343,22 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	// Demo mode's fake Plex listens on loopback, which the guard otherwise
 	// refuses.
 	pmsHTTP := plex.NewGuardedHTTPClient(&plex.Guard{AllowLoopback: cfg.Demo})
+	if tracer != nil {
+		pmsHTTP.Transport = telemetry.Transport(pmsHTTP.Transport, tracer, "plex")
+	}
 	newPMS := func(baseURL, token string) (plex.PMS, error) {
 		return plex.NewPMSClient(baseURL, token, signIn.Identity, pmsHTTP)
 	}
 	conns := &connections.Service{TV: signIn.TV, Sealer: sealer, Clock: opts.Clock, NewID: opts.NewID, NewPMS: newPMS}
 	var m *metrics.Metrics
-	if cfg.Metrics.Enabled {
+	if cfg.Metrics.Enabled || tel != nil {
 		m = metrics.New(version.Version, metrics.Gauges{JobsQueued: st.QueuedJobs, IndexItems: st.IndexItems}, log)
+		if err := tel.ExportMetrics(startCtx, m.Gatherer()); err != nil {
+			return err
+		}
 	}
-	runner := jobs.New(st, jobs.Options{Logger: log, Events: broker, Observe: m.ObserveJob, Clock: opts.Clock})
-	aiSettings := &ai.Settings{Sealer: sealer, NewID: opts.NewID, Usage: st, Observe: m.ObserveAI, Clock: opts.Clock, Logger: log, BuiltinModelDir: cfg.Models.BuiltinDir, FixedBaseURL: demoModelBaseURL}
+	runner := jobs.New(st, jobs.Options{Logger: log, Events: broker, Observe: m.ObserveJob, Clock: opts.Clock, Tracer: tracer})
+	aiSettings := &ai.Settings{Sealer: sealer, NewID: opts.NewID, Usage: st, Observe: m.ObserveAI, Tracer: tracer, Clock: opts.Clock, Logger: log, BuiltinModelDir: cfg.Models.BuiltinDir, FixedBaseURL: demoModelBaseURL}
 	categorizer := &categorize.Service{Store: st, Wake: runner.Wake, Model: func(ctx context.Context) (ai.Model, error) {
 		return aiSettings.RoleModel(ctx, ai.ModelRoleCategorize)
 	}, Quote: func(ctx context.Context) (ai.RoleQuote, error) {
@@ -423,6 +447,8 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		Limits:       &httpapi.Limits{TrustedProxies: trusted, LiveSignIns: st.LiveAuthFlowCount},
 		Metrics:      m,
 		MetricsToken: cfg.Metrics.Token.Reveal(),
+		HideMetrics:  !cfg.Metrics.Enabled,
+		Tracer:       tracer,
 	})
 
 	ln := opts.Listener
