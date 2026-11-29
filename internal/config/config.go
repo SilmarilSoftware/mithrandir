@@ -18,6 +18,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -27,6 +28,7 @@ type Config struct {
 	Server   Server   `yaml:"server"`
 	Database Database `yaml:"database"`
 	Models   Models   `yaml:"models"`
+	Sync     Sync     `yaml:"sync"`
 	// DeploymentKey seals secrets at rest. It is base64 of 32 bytes.
 	DeploymentKey Secret `yaml:"deployment_key"`
 	// Demo runs the app against the bundled fakes. It needs no public URL
@@ -75,12 +77,55 @@ type Models struct {
 	BuiltinDir string `yaml:"builtin_dir"`
 }
 
+// MinSyncInterval is the shortest sync interval accepted, so the schedule
+// never hammers a Plex server.
+const MinSyncInterval = 15 * time.Minute
+
+// Sync holds the sync schedule.
+type Sync struct {
+	// Interval is how long after a connection's last sync finished the
+	// schedule syncs it again, as a Go duration such as 6h. 0 turns the
+	// schedule off. Demo mode never runs it.
+	Interval time.Duration `yaml:"interval"`
+}
+
+// UnmarshalYAML reads the interval as a Go duration, also accepting a bare 0.
+func (s *Sync) UnmarshalYAML(n *yaml.Node) error {
+	var raw struct {
+		Interval *string `yaml:"interval"`
+	}
+	if err := n.Decode(&raw); err != nil {
+		return err
+	}
+	if raw.Interval == nil {
+		return nil
+	}
+	d, err := parseInterval(*raw.Interval)
+	if err != nil {
+		return fmt.Errorf("sync.interval: %w", err)
+	}
+	s.Interval = d
+	return nil
+}
+
+func parseInterval(v string) (time.Duration, error) {
+	if v == "0" {
+		return 0, nil
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil {
+		return 0, fmt.Errorf("%q is not a duration such as 6h or 90m", v)
+	}
+	return d, nil
+}
+
 // Defaults returns the configuration before the file and environment apply.
 func Defaults() Config {
 	return Config{
 		Server:   Server{Address: ":8080", TrustedProxies: []string{}},
 		Database: Database{Path: "data/mithrandir.db", MigrateOnStart: true},
 		Models:   Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
+		Sync:     Sync{Interval: 6 * time.Hour},
 	}
 }
 
@@ -168,6 +213,13 @@ func applyEnv(cfg *Config, lookupEnv func(string) (string, bool)) error {
 	str(&cfg.Database.Path, "MITHRANDIR_DATABASE_PATH")
 	boolean(&cfg.Database.MigrateOnStart, "MITHRANDIR_DATABASE_MIGRATE_ON_START")
 	str(&cfg.Models.BuiltinDir, "MITHRANDIR_MODELS_BUILTIN_DIR")
+	if v, ok := get("MITHRANDIR_SYNC_INTERVAL"); ok {
+		if d, err := parseInterval(v); err != nil {
+			errs = append(errs, fmt.Errorf("MITHRANDIR_SYNC_INTERVAL: %w", err))
+		} else {
+			cfg.Sync.Interval = d
+		}
+	}
 	if v, ok := get("MITHRANDIR_DEPLOYMENT_KEY"); ok {
 		cfg.DeploymentKey = Secret(v)
 	}
@@ -201,6 +253,9 @@ func (c Config) validate() error {
 	}
 	if strings.TrimSpace(c.Database.Path) == "" {
 		errs = append(errs, errors.New("database.path (MITHRANDIR_DATABASE_PATH) must not be empty"))
+	}
+	if c.Sync.Interval != 0 && c.Sync.Interval < MinSyncInterval {
+		errs = append(errs, fmt.Errorf("sync.interval (MITHRANDIR_SYNC_INTERVAL) is %s; use at least %s, or 0 to turn the schedule off", c.Sync.Interval, MinSyncInterval))
 	}
 	if c.DeploymentKey == "" {
 		if !c.Demo {

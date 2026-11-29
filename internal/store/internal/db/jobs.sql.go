@@ -36,10 +36,10 @@ func (q *Queries) CreateInstanceJobRun(ctx context.Context, arg CreateInstanceJo
 
 const createTenantJobRun = `-- name: CreateTenantJobRun :execrows
 
-INSERT INTO job_runs (id, user_id, type, status, message_id, payload, created_at, updated_at)
-SELECT ?1, t.id, ?2, 'queued', ?3, ?4, ?5, ?5
+INSERT INTO job_runs (id, user_id, type, status, message_id, payload, scheduled, created_at, updated_at)
+SELECT ?1, t.id, ?2, 'queued', ?3, ?4, ?5, ?6, ?6
 FROM tenant_users t
-WHERE t.id = ?6
+WHERE t.id = ?7
 `
 
 type CreateTenantJobRunParams struct {
@@ -47,6 +47,7 @@ type CreateTenantJobRunParams struct {
 	Type      string
 	MessageID string
 	Payload   []byte
+	Scheduled int64
 	Now       int64
 	UserID    string
 }
@@ -59,6 +60,7 @@ func (q *Queries) CreateTenantJobRun(ctx context.Context, arg CreateTenantJobRun
 		arg.Type,
 		arg.MessageID,
 		arg.Payload,
+		arg.Scheduled,
 		arg.Now,
 		arg.UserID,
 	)
@@ -95,7 +97,7 @@ func (q *Queries) FinishJobRun(ctx context.Context, arg FinishJobRunParams) (str
 }
 
 const getActiveTenantJobRun = `-- name: GetActiveTenantJobRun :one
-SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at
+SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at, j.scheduled
 FROM job_runs j
 JOIN tenant_users t ON t.id = j.user_id
 WHERE j.user_id = ?1 AND j.type = ?2 AND j.payload = ?3 AND j.status IN ('queued', 'running')
@@ -127,12 +129,13 @@ func (q *Queries) GetActiveTenantJobRun(ctx context.Context, arg GetActiveTenant
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.FinishedAt,
+		&i.Scheduled,
 	)
 	return i, err
 }
 
 const getActiveTenantJobRunOfType = `-- name: GetActiveTenantJobRunOfType :one
-SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at
+SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at, j.scheduled
 FROM job_runs j
 JOIN tenant_users t ON t.id = j.user_id
 WHERE j.user_id = ?1 AND j.type = ?2 AND j.status IN ('queued', 'running')
@@ -164,12 +167,13 @@ func (q *Queries) GetActiveTenantJobRunOfType(ctx context.Context, arg GetActive
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.FinishedAt,
+		&i.Scheduled,
 	)
 	return i, err
 }
 
 const getJobRun = `-- name: GetJobRun :one
-SELECT id, user_id, type, status, message_id, payload, attempts, progress_done, progress_total, error, created_at, updated_at, started_at, finished_at FROM job_runs WHERE id = ?1
+SELECT id, user_id, type, status, message_id, payload, attempts, progress_done, progress_total, error, created_at, updated_at, started_at, finished_at, scheduled FROM job_runs WHERE id = ?1
 `
 
 func (q *Queries) GetJobRun(ctx context.Context, id string) (JobRun, error) {
@@ -190,12 +194,13 @@ func (q *Queries) GetJobRun(ctx context.Context, id string) (JobRun, error) {
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.FinishedAt,
+		&i.Scheduled,
 	)
 	return i, err
 }
 
 const getLatestTenantJobRun = `-- name: GetLatestTenantJobRun :one
-SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at
+SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at, j.scheduled
 FROM job_runs j
 JOIN tenant_users t ON t.id = j.user_id
 WHERE j.user_id = ?1 AND j.type = ?2 AND j.payload = ?3
@@ -227,12 +232,13 @@ func (q *Queries) GetLatestTenantJobRun(ctx context.Context, arg GetLatestTenant
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.FinishedAt,
+		&i.Scheduled,
 	)
 	return i, err
 }
 
 const getTenantJobRun = `-- name: GetTenantJobRun :one
-SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at
+SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at, j.scheduled
 FROM job_runs j
 JOIN tenant_users t ON t.id = j.user_id
 WHERE j.id = ?1 AND j.user_id = ?2
@@ -261,8 +267,61 @@ func (q *Queries) GetTenantJobRun(ctx context.Context, arg GetTenantJobRunParams
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.FinishedAt,
+		&i.Scheduled,
 	)
 	return i, err
+}
+
+const listConnectionSyncs = `-- name: ListConnectionSyncs :many
+SELECT c.user_id, c.id AS connection_id,
+    CAST(coalesce((SELECT max(j.finished_at) FROM job_runs j
+        WHERE j.user_id = c.user_id AND j.type = ?1 AND j.payload = CAST(c.id AS BLOB)), 0) AS INTEGER) AS last_finished_at,
+    CAST(EXISTS (SELECT 1 FROM job_runs j
+        WHERE j.user_id = c.user_id AND j.type = ?1 AND j.payload = CAST(c.id AS BLOB)
+            AND j.status IN ('queued', 'running')) AS INTEGER) AS active
+FROM plex_connections c
+JOIN tenant_users t ON t.id = c.user_id
+ORDER BY c.user_id, c.id
+`
+
+type ListConnectionSyncsRow struct {
+	UserID         string
+	ConnectionID   string
+	LastFinishedAt int64
+	Active         int64
+}
+
+// Every live user's connections with when a job of the type for that
+// connection (its payload is the connection ID) last finished, 0 if never,
+// and whether one is queued or running. It is for the sync schedule, which
+// works across every user and then queues each sync through the user's
+// tenant.
+func (q *Queries) ListConnectionSyncs(ctx context.Context, type_ string) ([]ListConnectionSyncsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listConnectionSyncs, type_)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListConnectionSyncsRow
+	for rows.Next() {
+		var i ListConnectionSyncsRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.ConnectionID,
+			&i.LastFinishedAt,
+			&i.Active,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listRunningJobRuns = `-- name: ListRunningJobRuns :many
@@ -298,7 +357,7 @@ func (q *Queries) ListRunningJobRuns(ctx context.Context) ([]ListRunningJobRunsR
 }
 
 const listTenantJobRuns = `-- name: ListTenantJobRuns :many
-SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at
+SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at, j.scheduled
 FROM job_runs j
 JOIN tenant_users t ON t.id = j.user_id
 WHERE j.user_id = ?1
@@ -335,6 +394,7 @@ func (q *Queries) ListTenantJobRuns(ctx context.Context, arg ListTenantJobRunsPa
 			&i.UpdatedAt,
 			&i.StartedAt,
 			&i.FinishedAt,
+			&i.Scheduled,
 		); err != nil {
 			return nil, err
 		}
@@ -373,7 +433,7 @@ const startJobRun = `-- name: StartJobRun :one
 UPDATE job_runs
 SET status = 'running', attempts = attempts + 1, started_at = ?1, updated_at = ?1
 WHERE id = ?2 AND status IN ('queued', 'running')
-RETURNING id, user_id, type, status, message_id, payload, attempts, progress_done, progress_total, error, created_at, updated_at, started_at, finished_at
+RETURNING id, user_id, type, status, message_id, payload, attempts, progress_done, progress_total, error, created_at, updated_at, started_at, finished_at, scheduled
 `
 
 type StartJobRunParams struct {
@@ -399,6 +459,7 @@ func (q *Queries) StartJobRun(ctx context.Context, arg StartJobRunParams) (JobRu
 		&i.UpdatedAt,
 		&i.StartedAt,
 		&i.FinishedAt,
+		&i.Scheduled,
 	)
 	return i, err
 }

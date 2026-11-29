@@ -32,7 +32,8 @@ type env struct {
 	conn    store.PlexConnection
 	fx      fakeplex.Fixture
 	sealer  *seal.Sealer
-	plexURL string // the fake Plex the sync reads; a test may swap it
+	plexURL string     // the fake Plex the sync reads; a test may swap it
+	now     *time.Time // the store's clock, t0 until a test moves it
 }
 
 // setup connects a user to a fakeplex server serving the 125-movie library
@@ -40,7 +41,8 @@ type env struct {
 func setup(t *testing.T) *env {
 	t.Helper()
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "m.db"), store.Options{Clock: func() time.Time { return t0 }})
+	now := t0
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "m.db"), store.Options{Clock: func() time.Time { return now }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +66,7 @@ func setup(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{st: st, tn: tn, fx: fx, sealer: sealer}
+	e := &env{st: st, tn: tn, fx: fx, sealer: sealer, now: &now}
 	e.serve(t, fx)
 	token, err := sealer.Seal([]byte(fx.Server.AccessToken), connections.ServerTokenAD("conn-1"))
 	if err != nil {

@@ -53,10 +53,24 @@ type Service struct {
 // is already queued or running, it returns that run and started is false. A
 // foreign or unknown connection is store.ErrNotFound.
 func (s *Service) StartSync(ctx context.Context, tn *store.Tenant, connectionID string) (run store.JobRun, started bool, err error) {
+	return s.startSync(ctx, tn, connectionID, false)
+}
+
+// StartScheduledSync is StartSync for the sync schedule; the run records
+// that the schedule queued it.
+func (s *Service) StartScheduledSync(ctx context.Context, tn *store.Tenant, connectionID string) (run store.JobRun, started bool, err error) {
+	return s.startSync(ctx, tn, connectionID, true)
+}
+
+func (s *Service) startSync(ctx context.Context, tn *store.Tenant, connectionID string, scheduled bool) (run store.JobRun, started bool, err error) {
 	if _, err := tn.PlexConnection(ctx, connectionID); err != nil {
 		return store.JobRun{}, false, err
 	}
-	run, started, err = tn.EnqueueJobOnce(ctx, SyncJobType, []byte(connectionID))
+	enqueue := tn.EnqueueJobOnce
+	if scheduled {
+		enqueue = tn.EnqueueScheduledJobOnce
+	}
+	run, started, err = enqueue(ctx, SyncJobType, []byte(connectionID))
 	if err != nil {
 		return store.JobRun{}, false, fmt.Errorf("start sync: %w", err)
 	}

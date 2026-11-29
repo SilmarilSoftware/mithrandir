@@ -192,7 +192,7 @@ func (t *Tenant) StartOutputEdit(ctx context.Context, id string, itemIDs []strin
 		}
 		return row.ID, nil
 	}
-	insertRun := t.insertJobRun(ctx, jobType, []byte(id))
+	insertRun := t.insertJobRun(ctx, jobType, []byte(id), false)
 	insert := func(q *db.Queries, runID, messageID string) error {
 		if err := q.DeleteManagedOutputEdit(ctx, db.DeleteManagedOutputEditParams{OutputID: id, UserID: t.userID}); err != nil {
 			return fmt.Errorf("clear output edit: %w", err)

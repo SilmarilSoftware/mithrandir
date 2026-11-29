@@ -1522,6 +1522,11 @@ export interface components {
 			lastCategorize?: components['schemas']['HomeCategorizeRun'];
 			/** @example movie */
 			mediaType: string;
+			/**
+			 * Format: date-time
+			 * @description When the sync schedule next syncs the library's server; absent when the schedule is off or no sync has finished
+			 */
+			nextSyncAt?: string;
 			serverName: string;
 			/**
 			 * Format: int64
@@ -1538,6 +1543,8 @@ export interface components {
 			 * @description When a sync of this library last finished, or null
 			 */
 			syncedAt: string | null;
+			/** @description Whether the sync schedule queued the latest finished sync of the library's server */
+			syncedAutomatically?: boolean;
 			title: string;
 		};
 		HomeOutputBody: {
@@ -1692,6 +1699,11 @@ export interface components {
 			 * @enum {string}
 			 */
 			status: 'queued' | 'running' | 'succeeded' | 'failed';
+			/**
+			 * @description schedule for a sync the sync schedule queued, manual for any other job
+			 * @enum {string}
+			 */
+			trigger?: 'manual' | 'schedule';
 			/**
 			 * @description Job type
 			 * @example plex.sync
