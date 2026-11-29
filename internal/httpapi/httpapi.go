@@ -62,6 +62,8 @@ type Deps struct {
 	Random io.Reader
 	// Catalog syncs connected servers' libraries.
 	Catalog *catalog.Service
+	// SyncInterval is the sync schedule's interval, or 0 when it is off.
+	SyncInterval time.Duration
 	// Outputs applies approved proposals to Plex.
 	Outputs *outputs.Service
 	// Categorize queues auto-categorization.

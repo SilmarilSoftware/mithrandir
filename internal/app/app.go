@@ -55,6 +55,9 @@ type Options struct {
 	// PruneTicks, if set, replaces the hourly ticker that deletes stale
 	// sign-ins, sessions and invitations.
 	PruneTicks <-chan time.Time
+	// SyncTicks, if set, replaces the once-a-minute ticker on which the sync
+	// schedule looks for connections due a sync.
+	SyncTicks <-chan time.Time
 }
 
 // Info describes the running app.
@@ -152,6 +155,33 @@ func startPruning(ctx context.Context, st *store.Store, log *slog.Logger, ticks 
 		}
 	}()
 	return func() { cancel(); <-stopped; stop() }, nil
+}
+
+// startSyncSchedule runs the sync schedule on each tick until ctx is done or
+// the returned function is called, which waits for a tick in progress. A nil
+// ticks looks once a minute.
+func startSyncSchedule(ctx context.Context, sched *catalog.Schedule, ticks <-chan time.Time) func() {
+	stop := func() {}
+	if ticks == nil {
+		t := time.NewTicker(time.Minute)
+		ticks, stop = t.C, t.Stop
+	}
+	schedCtx, cancel := context.WithCancel(ctx)
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		for {
+			select {
+			case <-schedCtx.Done():
+				return
+			case <-ticks:
+				if _, err := sched.Tick(schedCtx); err != nil && schedCtx.Err() == nil {
+					sched.Logger.ErrorContext(schedCtx, "sync schedule", "err", err)
+				}
+			}
+		}
+	}()
+	return func() { cancel(); <-stopped; stop() }
 }
 
 // serverFor is the HTTP server for handler. There is no ReadTimeout or
@@ -334,6 +364,11 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	}
 	cat := &catalog.Service{Store: st, Sealer: sealer, NewPMS: newPMS, Wake: runner.Wake, AfterSync: afterSync, Observe: m.ObserveSync}
 	runner.Register(catalog.SyncJobType, cat.Sync)
+	// Demo mode keeps the schedule off: its fake library never changes.
+	syncInterval := cfg.Sync.Interval
+	if cfg.Demo {
+		syncInterval = 0
+	}
 	if migrated.Load() {
 		if _, err := outs.RecoverApplies(startCtx); err != nil {
 			return err
@@ -348,6 +383,11 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 			return err
 		}
 		defer stopPruning()
+		if syncInterval > 0 {
+			sched := &catalog.Schedule{Store: st, Catalog: cat, Interval: syncInterval, Clock: opts.Clock, Logger: log}
+			defer startSyncSchedule(ctx, sched, opts.SyncTicks)()
+			log.Info("sync schedule on", "interval", syncInterval)
+		}
 	}
 	trusted, err := httpapi.ParseTrustedProxies(cfg.Server.TrustedProxies)
 	if err != nil {
@@ -372,6 +412,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		Clock:        opts.Clock,
 		Random:       opts.Random,
 		Catalog:      cat,
+		SyncInterval: syncInterval,
 		Posters:      &catalog.Posters{Sealer: sealer, NewPMS: newPMS},
 		Outputs:      outs,
 		Categorize:   categorizer,

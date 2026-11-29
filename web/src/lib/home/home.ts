@@ -1,4 +1,5 @@
 import type { components } from '$lib/api/schema';
+import { relativeTime } from '$lib/time';
 
 // The words on Home, as plain functions over the home summary, so the page
 // components only lay them out.
@@ -48,9 +49,23 @@ const jobNames: Record<string, string> = {
 
 /** What a running job on a library card says: "Auto-categorizing · 3 of 8". */
 export function jobLine(job: Job): string {
-	const name = jobNames[job.type] ?? 'Working';
+	let name = jobNames[job.type] ?? 'Working';
+	if (job.trigger === 'schedule') name += ' automatically';
 	if (job.status === 'queued') return `${name} · waiting to start`;
 	return job.progressTotal > 0 ? `${name} · ${job.progressDone} of ${job.progressTotal}` : name;
+}
+
+/**
+ * When the sync schedule next syncs the library: "Next sync in 4 hours", or
+ * "Next sync soon" once that time has passed. Empty when the schedule is off.
+ */
+export function nextSyncLine(lib: HomeLibrary, now: Date): string {
+	if (!lib.nextSyncAt) return '';
+	const at = new Date(lib.nextSyncAt);
+	if (Number.isNaN(at.getTime())) return '';
+	return at.getTime() - now.getTime() < 60_000
+		? 'Next sync soon'
+		: `Next sync ${relativeTime(at, now)}`;
 }
 
 /** Whether a categorization of the library is queued or running. */

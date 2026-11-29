@@ -265,6 +265,7 @@ func (r *Runner) publishRun(run store.JobRun) {
 	r.opts.Events.Publish(run.UserID, events.Job{
 		ID: run.ID, Type: run.Type, Status: string(run.Status), Attempts: run.Attempts,
 		ProgressDone: run.ProgressDone, ProgressTotal: run.ProgressTotal, Error: run.Error,
+		Trigger: events.TriggerOf(run.Scheduled),
 	})
 }
 
