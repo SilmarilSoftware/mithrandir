@@ -4,6 +4,7 @@
 	import { relativeTime } from '$lib/time';
 	import PosterStack from '../poster/PosterStack.svelte';
 	import EmptyState from '../shell/EmptyState.svelte';
+	import Badge from '../ui/Badge.svelte';
 
 	// A library's collections and playlists that Mithrandir manages, each row
 	// a link to its page.
@@ -31,14 +32,28 @@
 				<a
 					href={resolve(`/libraries/${o.libraryId}/outputs/${o.id}`)}
 					aria-label={o.title}
-					aria-describedby={`output-${o.id}`}
+					aria-describedby={o.autoApply ? `output-${o.id} output-${o.id}-auto` : `output-${o.id}`}
 					class="flex items-center gap-3 rounded-md p-2.5 hover:bg-raised/60"
 				>
 					<span aria-hidden="true" class="flex w-16 shrink-0">
 						<PosterStack items={o.posters ?? []} total={o.itemCount} max={3} size="sm" />
 					</span>
 					<span class="flex min-w-0 flex-1 flex-col gap-0.5">
-						<span class="truncate text-sm font-medium">{o.title}</span>
+						<span class="flex min-w-0 items-center gap-2">
+							<span class="truncate text-sm font-medium">{o.title}</span>
+							{#if o.autoApply}
+								<span id={`output-${o.id}-auto`} class="sr-only">
+									New films that fit are added automatically.
+								</span>
+								<span
+									aria-hidden="true"
+									title="New films that fit are added automatically"
+									class="shrink-0"
+								>
+									<Badge tone="accent">Auto</Badge>
+								</span>
+							{/if}
+						</span>
 						<span id={`output-${o.id}`} class="text-xs text-muted-fg">
 							{meta(o)}
 						</span>

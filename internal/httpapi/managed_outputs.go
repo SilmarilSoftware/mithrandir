@@ -27,6 +27,7 @@ type OutputSummary struct {
 	LastSyncedAt *time.Time   `json:"lastSyncedAt" doc:"When Mithrandir last wrote it to Plex, or null"`
 	CreatedAt    time.Time    `json:"createdAt"`
 	PlexURL      string       `json:"plexUrl" format:"uri" doc:"Where to open it in Plex Web"`
+	AutoApply    bool         `json:"autoApply" doc:"Whether new films that fit are added to this collection automatically; always false for a playlist"`
 }
 
 type outputDetail struct {
@@ -34,6 +35,15 @@ type outputDetail struct {
 	ProposalID string        `json:"proposalId,omitempty" doc:"The proposal it was last written from"`
 	Items      []itemSummary `json:"items" doc:"The films Mithrandir recorded for it, in order"`
 	Drift      outputDrift   `json:"drift" doc:"How Plex compares with the recorded films, as of the library's last sync"`
+	// AutoApplySetAt is null while the rule is off.
+	AutoApplySetAt *time.Time `json:"autoApplySetAt" doc:"When the auto-apply rule was turned on, or null"`
+	// AutoApplyOff is set when the rule turned itself off.
+	AutoApplyOff *autoApplyOff `json:"autoApplyOff,omitempty" doc:"Why and when the auto-apply rule last turned itself off; absent when a person turned it off or it was never on"`
+}
+
+type autoApplyOff struct {
+	Reason string    `json:"reason" enum:"deleted,drifted,missing,lost_access" doc:"drifted or missing when a sync found it changed in or gone from Plex; lost_access when Plex stopped letting you write it"`
+	At     time.Time `json:"at"`
 }
 
 type outputDrift struct {
@@ -300,6 +310,7 @@ func toOutputSummary(o store.ManagedOutput, conn store.PlexConnection, items []s
 	if !o.LastSyncedAt.IsZero() {
 		s.LastSyncedAt = &o.LastSyncedAt
 	}
+	s.AutoApply = o.AutoApply
 	return s
 }
 
@@ -338,6 +349,12 @@ func outputDetailOf(ctx context.Context, tn *store.Tenant, o store.ManagedOutput
 	}
 	if !lib.SyncedAt.IsZero() {
 		d.Drift.CheckedAt = &lib.SyncedAt
+	}
+	if o.AutoApply {
+		d.AutoApplySetAt = &o.AutoApplySetAt
+	}
+	if !o.AutoApply && o.AutoApplyOffReason != "" {
+		d.AutoApplyOff = &autoApplyOff{Reason: o.AutoApplyOffReason, At: o.AutoApplyOffAt}
 	}
 	return d, nil
 }

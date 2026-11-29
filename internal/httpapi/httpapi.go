@@ -230,6 +230,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	registerOutputDelete(g.signedIn, d)
 	registerOutputResync(g.signedIn, d)
 	registerOutputAdopt(g.signedIn, d)
+	registerOutputAutoApply(g.signedIn, d)
 	registerCategorize(g.signedIn, d)
 	registerIndex(g.signedIn, d)
 	registerAdmin(g.admin, d)

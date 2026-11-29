@@ -254,17 +254,22 @@ type LibraryItemGuid struct {
 }
 
 type ManagedOutput struct {
-	ID             string
-	UserID         string
-	LibraryID      string
-	Kind           string
-	RatingKey      string
-	Title          string
-	LastProposalID sql.NullString
-	LastSyncedAt   sql.NullInt64
-	CreatedAt      int64
-	UpdatedAt      int64
-	DeletedAt      sql.NullInt64
+	ID                 string
+	UserID             string
+	LibraryID          string
+	Kind               string
+	RatingKey          string
+	Title              string
+	LastProposalID     sql.NullString
+	LastSyncedAt       sql.NullInt64
+	CreatedAt          int64
+	UpdatedAt          int64
+	DeletedAt          sql.NullInt64
+	AutoApply          int64
+	AutoApplySetBy     sql.NullString
+	AutoApplySetAt     sql.NullInt64
+	AutoApplyOffReason sql.NullString
+	AutoApplyOffAt     sql.NullInt64
 }
 
 type ManagedOutputEdit struct {

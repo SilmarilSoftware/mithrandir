@@ -118,7 +118,8 @@ func (s *Service) Resync(ctx context.Context, j *jobs.Job) error {
 // synced libraries whose items the sync found changed in Plex: Plex holds
 // items Mithrandir did not record, or lacks some it did. An output the sync
 // did not find, one with an update or delete in flight, and collections of a
-// user Plex does not report as the server owner are left alone.
+// user Plex does not report as the server owner are left alone. A
+// collection found changed or missing has its auto-apply rule turned off.
 func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID string) error {
 	conn, err := tn.PlexConnection(ctx, connectionID)
 	if err != nil {
@@ -140,11 +141,16 @@ func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID 
 			if o.Kind == string(proposals.TargetCollection) && conn.Role != store.PlexRoleOwner {
 				continue
 			}
-			changed, err := driftedAfterSync(ctx, tn, lib, o)
+			status, err := driftAfterSync(ctx, tn, lib, o)
 			if err != nil {
 				return err
 			}
-			if !changed {
+			if reason := autoApplyOff[status]; o.AutoApply && reason != "" {
+				if err := tn.TurnOffAutoApply(ctx, o.ID, reason); err != nil {
+					return err
+				}
+			}
+			if status != DriftChanged {
 				continue
 			}
 			_, _, err = s.StartResync(ctx, tn, o.ID)
@@ -156,20 +162,24 @@ func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID 
 	return nil
 }
 
-// driftedAfterSync reports whether the library's last sync saw the output
-// in Plex with items other than those recorded. The collection mirror names
-// items by ID, the playlist mirror by rating key.
-func driftedAfterSync(ctx context.Context, tn *store.Tenant, lib store.Library, o store.ManagedOutput) (bool, error) {
+// autoApplyOff is why a sync's drift turns a collection's auto-apply rule
+// off.
+var autoApplyOff = map[DriftStatus]string{DriftChanged: store.AutoApplyOffDrifted, DriftMissing: store.AutoApplyOffMissing}
+
+// driftAfterSync compares the output's recorded items with what the
+// library's last sync saw in Plex. The collection mirror names items by ID,
+// the playlist mirror by rating key.
+func driftAfterSync(ctx context.Context, tn *store.Tenant, lib store.Library, o store.ManagedOutput) (DriftStatus, error) {
 	recorded, _, err := tn.OutputEdit(ctx, o.ID)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	m := Mirror{SyncedAt: lib.SyncedAt}
 	keys := make([]string, 0, len(recorded))
 	if o.Kind == string(proposals.TargetCollection) {
 		items, found, err := tn.MirroredCollectionItems(ctx, lib.ID, o.RatingKey)
 		if err != nil {
-			return false, err
+			return "", err
 		}
 		m.Found = found
 		for _, it := range items {
@@ -181,7 +191,7 @@ func driftedAfterSync(ctx context.Context, tn *store.Tenant, lib store.Library, 
 	} else {
 		pls, err := tn.PlexPlaylists(ctx, lib.ID)
 		if err != nil {
-			return false, err
+			return "", err
 		}
 		for _, p := range pls {
 			if p.RatingKey != o.RatingKey {
@@ -196,5 +206,5 @@ func driftedAfterSync(ctx context.Context, tn *store.Tenant, lib store.Library, 
 			keys = append(keys, it.RatingKey)
 		}
 	}
-	return ComputeDrift(keys, o.LastSyncedAt, m).Status == DriftChanged, nil
+	return ComputeDrift(keys, o.LastSyncedAt, m).Status, nil
 }

@@ -16,6 +16,17 @@ import (
 type ManagedOutput struct {
 	ID, LibraryID, Kind, RatingKey, Title, LastProposalID string
 	LastSyncedAt, CreatedAt, UpdatedAt                    time.Time
+	// AutoApply is a collection's auto-apply rule: when it is on, single
+	// new films that fit may be added to it without a proposal.
+	AutoApply bool
+	// AutoApplySetBy and AutoApplySetAt say who last turned the rule on, and
+	// when; a person turning it off clears them.
+	AutoApplySetBy string
+	AutoApplySetAt time.Time
+	// AutoApplyOffReason is one of the AutoApplyOff reasons when the rule
+	// turned itself off, at AutoApplyOffAt.
+	AutoApplyOffReason string
+	AutoApplyOffAt     time.Time
 }
 
 // ProposalRatingKeys returns the Plex rating keys of a proposal's live items,
@@ -265,9 +276,15 @@ func (t *Tenant) FinishOutputEdit(ctx context.Context, id string) error {
 // MarkOutputDeleted records that one of the user's outputs was deleted from
 // Plex. Reads leave it out from then on. A foreign or already deleted
 // output is ErrNotFound.
+// Its auto-apply rule turns off, for AutoApplyOffDeleted.
 func (t *Tenant) MarkOutputDeleted(ctx context.Context, id string) error {
-	n, err := t.s.q.MarkManagedOutputDeleted(ctx, db.MarkManagedOutputDeletedParams{Now: t.nullNow(), ID: id, UserID: t.userID})
-	return rowsOrNotFound("mark managed output deleted", n, err)
+	return t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		if err := turnOffAutoApply(ctx, q, t, id, AutoApplyOffDeleted); err != nil {
+			return err
+		}
+		n, err := q.MarkManagedOutputDeleted(ctx, db.MarkManagedOutputDeletedParams{Now: t.nullNow(), ID: id, UserID: t.userID})
+		return rowsOrNotFound("mark managed output deleted", n, err)
+	})
 }
 
 // FinishOutputResync drops the recorded items of one of the user's outputs
@@ -322,6 +339,13 @@ func managedOutputFromRow(r db.ManagedOutput) ManagedOutput {
 	}
 	if r.LastSyncedAt.Valid {
 		o.LastSyncedAt = fromMillis(r.LastSyncedAt.Int64)
+	}
+	o.AutoApply, o.AutoApplySetBy, o.AutoApplyOffReason = r.AutoApply == 1, r.AutoApplySetBy.String, r.AutoApplyOffReason.String
+	if r.AutoApplySetAt.Valid {
+		o.AutoApplySetAt = fromMillis(r.AutoApplySetAt.Int64)
+	}
+	if r.AutoApplyOffAt.Valid {
+		o.AutoApplyOffAt = fromMillis(r.AutoApplyOffAt.Int64)
 	}
 	return o
 }

@@ -17,6 +17,7 @@ const summary = (over: Partial<OutputSummary> = {}): OutputSummary => ({
 	lastSyncedAt: '2026-11-27T11:58:00Z',
 	createdAt: '2026-11-27T11:58:00Z',
 	plexUrl: 'https://app.plex.tv/desktop/#!/server/m/details?key=%2Flibrary%2Fmetadata%2F9',
+	autoApply: false,
 	...over
 });
 
@@ -33,6 +34,24 @@ describe('OutputList', () => {
 		expect(rows.getByRole('link', { name: 'Friday' })).toHaveAccessibleDescription(
 			'Playlist · 1 film · added 2 minutes ago'
 		);
+	});
+
+	it('marks a collection whose auto-apply rule is on', () => {
+		render(OutputList, {
+			outputs: [summary({ autoApply: true }), summary({ id: 'o2', title: 'Westerns' })],
+			now
+		});
+		const rows = within(screen.getByRole('list', { name: 'Collections and playlists' }));
+		const keaton = within(rows.getByRole('listitem', { name: 'Keaton at His Best' }));
+		expect(keaton.getByTitle('New films that fit are added automatically')).toHaveTextContent(
+			'Auto'
+		);
+		expect(keaton.getByRole('link')).toHaveAccessibleDescription(
+			'Collection · 2 films · added 2 minutes ago New films that fit are added automatically.'
+		);
+		expect(
+			within(rows.getByRole('listitem', { name: 'Westerns' })).queryByText('Auto')
+		).not.toBeInTheDocument();
 	});
 
 	it('says where outputs come from when there are none', () => {

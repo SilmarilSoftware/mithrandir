@@ -133,8 +133,9 @@ func (s *Service) Connect(ctx context.Context, tn *store.Tenant, machineIdentifi
 // server was checked within EntitlementTTL. Otherwise it checks again with
 // plex.tv, refreshing the user's role and server token, and fails closed:
 // ErrCheckFailed if plex.tv cannot answer, ErrNoAccess if it no longer
-// lists the server, ErrRevoked if it refuses the account token. A connection
-// the user does not have is store.ErrNotFound.
+// lists the server, ErrRevoked if it refuses the account token. Losing the
+// server, or the owner role on it, turns off the auto-apply rules of its
+// outputs. A connection the user does not have is store.ErrNotFound.
 func (s *Service) Entitled(ctx context.Context, tn *store.Tenant, connectionID string) (store.PlexConnection, error) {
 	c, err := tn.PlexConnection(ctx, connectionID)
 	if err != nil {
@@ -153,6 +154,9 @@ func (s *Service) Entitled(ctx context.Context, tn *store.Tenant, connectionID s
 	}
 	i := slices.IndexFunc(servers, func(sv plex.Server) bool { return sv.ClientIdentifier == c.MachineIdentifier })
 	if i < 0 {
+		if err := tn.TurnOffConnectionAutoApply(ctx, c.ID, store.AutoApplyOffLostAccess); err != nil {
+			return store.PlexConnection{}, err
+		}
 		return store.PlexConnection{}, ErrNoAccess
 	}
 	token, err := s.Sealer.Seal([]byte(servers[i].AccessToken), ServerTokenAD(c.ID))
