@@ -26,18 +26,39 @@ func TestAdminTurnsLibrariesOnAndOff(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The server's first sync turned its library on.
+	// An admin's first sync lists the library but leaves it off and unread.
 	status, body := e.review(t, admin, "GET", "/api/v1/admin/libraries", nil)
 	libs, _ := body["libraries"].([]any)
 	if status != http.StatusOK || len(libs) != 1 {
 		t.Fatalf("GET admin libraries = %d %v, want one library", status, body)
 	}
 	lib, _ := libs[0].(map[string]any)
-	if lib["title"] != "Movies" || lib["enabled"] != true || lib["syncState"] != "synced" {
-		t.Errorf("library = %v, want Movies, enabled and synced", lib)
+	if lib["title"] != "Movies" || lib["enabled"] != false || lib["syncState"] != "never" || lib["itemCount"] != float64(0) {
+		t.Errorf("library = %v, want Movies, off and never synced", lib)
 	}
 	id, _ := lib["id"].(string)
 	path := "/api/v1/admin/libraries/" + id
+	tn, err := e.st.Tenant(ctx, admin.Session.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// On: a sync of its server is queued, and it reads the library.
+	status, body = e.review(t, admin, "PUT", path, map[string]any{"enabled": true})
+	if status != http.StatusOK || body["enabled"] != true || body["syncState"] != "syncing" {
+		t.Errorf("PUT enabled true = %d %v, want the library on and syncing", status, body)
+	}
+	run, err := tn.ActiveJobRun(ctx, catalog.SyncJobType, []byte(lib["connectionId"].(string)))
+	if err != nil || run.Status != store.JobQueued {
+		t.Errorf("sync after turning the library on = %+v, %v, want one queued", run, err)
+	}
+	if _, err := runner.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	_, body = e.review(t, admin, "GET", "/api/v1/admin/libraries", nil)
+	if libs, _ := body["libraries"].([]any); len(libs) != 1 || libs[0].(map[string]any)["syncState"] != "synced" {
+		t.Errorf("GET admin libraries after the sync = %v, want the library synced", body)
+	}
 
 	// Off: no sync is queued, and the user's own list shows it off too.
 	status, body = e.review(t, admin, "PUT", path, map[string]any{"enabled": false})
@@ -52,27 +73,13 @@ func TestAdminTurnsLibrariesOnAndOff(t *testing.T) {
 		t.Errorf("syncs after turning the library off = %v, want none", syncs)
 	}
 
-	// On: a sync of its server is queued.
-	status, body = e.review(t, admin, "PUT", path, map[string]any{"enabled": true})
-	if status != http.StatusOK || body["enabled"] != true || body["syncState"] != "syncing" {
-		t.Errorf("PUT enabled true = %d %v, want the library on and syncing", status, body)
-	}
-	tn, err := e.st.Tenant(ctx, admin.Session.UserID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	run, err := tn.ActiveJobRun(ctx, catalog.SyncJobType, []byte(lib["connectionId"].(string)))
-	if err != nil || run.Status != store.JobQueued {
-		t.Errorf("sync after turning the library on = %+v, %v, want one queued", run, err)
-	}
-
 	if status, _ := e.review(t, admin, "PUT", "/api/v1/admin/libraries/no-such-library", map[string]any{"enabled": true}); status != http.StatusNotFound {
 		t.Errorf("PUT unknown library = %d, want 404", status)
 	}
 
 	// Another admin's ID is 404, and so is the route for a member.
 	other := e.signIn(t, "plex-other-admin", store.RoleAdmin)
-	if status, _ := e.review(t, other, "PUT", path, map[string]any{"enabled": false}); status != http.StatusNotFound {
+	if status, _ := e.review(t, other, "PUT", path, map[string]any{"enabled": true}); status != http.StatusNotFound {
 		t.Errorf("another admin PUT = %d, want 404", status)
 	}
 	if _, body := e.review(t, other, "GET", "/api/v1/admin/libraries", nil); len(body["libraries"].([]any)) != 0 {
@@ -83,13 +90,13 @@ func TestAdminTurnsLibrariesOnAndOff(t *testing.T) {
 		p := "/api/v1/admin/libraries"
 		var b any
 		if m == "PUT" {
-			p, b = path, map[string]any{"enabled": false}
+			p, b = path, map[string]any{"enabled": true}
 		}
 		if status, _ := e.review(t, member, m, p, b); status != http.StatusNotFound {
 			t.Errorf("member %s %s = %d, want 404", m, p, status)
 		}
 	}
-	if _, body := e.review(t, admin, "GET", "/api/v1/admin/libraries", nil); body["libraries"].([]any)[0].(map[string]any)["enabled"] != true {
-		t.Errorf("library after others' attempts = %v, want still on", body)
+	if _, body := e.review(t, admin, "GET", "/api/v1/admin/libraries", nil); body["libraries"].([]any)[0].(map[string]any)["enabled"] != false {
+		t.Errorf("library after others' attempts = %v, want still off", body)
 	}
 }

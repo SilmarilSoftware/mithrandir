@@ -103,6 +103,7 @@ func setupRoles(t *testing.T, role store.PlexRole, roles map[string]string, step
 	if err != nil {
 		t.Fatal(err)
 	}
+	pickLibraries(t, e.tn, e.conn.ID, fx)
 
 	e.llm = fakellm.New(fakellm.Script{Models: []string{"judge"}, Steps: steps})
 	llmSrv := httptest.NewServer(e.llm)
@@ -737,5 +738,19 @@ func TestADisabledLibraryIsNotCategorized(t *testing.T) {
 	}
 	if runs := e.categorizeRuns(t); len(runs) != 2 || runs[1].Status != store.JobQueued {
 		t.Errorf("categorize runs after turning the library on = %+v, want a second one queued", runs)
+	}
+}
+
+// pickLibraries turns on the fixture's movie libraries before the first
+// sync, as an admin does in setup: an admin's libraries start off.
+func pickLibraries(t *testing.T, tn *store.Tenant, connectionID string, fx fakeplex.Fixture) {
+	t.Helper()
+	for _, sec := range fx.Sections {
+		if sec.Type != "movie" {
+			continue
+		}
+		if _, err := tn.SaveLibrary(context.Background(), connectionID, sec.Key, sec.Title, "movie", true); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

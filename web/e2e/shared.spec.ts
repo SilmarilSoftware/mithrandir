@@ -46,6 +46,9 @@ test('a shared user drafts a playlist in chat, adds it to their Plex, edits and 
 		.getByRole('listitem', { name: 'Demo Plex Server' })
 		.getByRole('button', { name: 'Connect', exact: true })
 		.click();
+	const pick = owner.getByRole('region', { name: 'Pick the libraries to organise' });
+	await pick.getByRole('switch', { name: 'Organise Movies' }).click();
+	await pick.getByRole('button', { name: 'Continue with 1 library' }).click();
 	await expect(owner.getByText('4 of 4 steps done')).toBeVisible();
 	await owner.goto('/review');
 	const tramp = owner.getByRole('link', { name: "Chaplin's Tramp" });
@@ -131,8 +134,10 @@ test('a shared user drafts a playlist in chat, adds it to their Plex, edits and 
 
 	// Their collections and playlists list the playlist and nothing of the
 	// owner's: no collection, and no collection to adopt, which the server
-	// refuses too.
+	// refuses too. A member's first sync turned on both of the server's
+	// libraries, so the Library tab lists them.
 	await places(page, isMobile).getByRole('link', { name: 'Library' }).click();
+	await page.getByRole('list', { name: 'Libraries' }).getByRole('link', { name: 'Movies' }).click();
 	await page.getByRole('link', { name: 'Collections and playlists' }).click();
 	await expect(page).toHaveURL(/\/libraries\/[^/]+\/outputs$/);
 	const outputs = page.getByRole('list', { name: 'Collections and playlists' });

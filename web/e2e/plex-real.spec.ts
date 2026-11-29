@@ -166,10 +166,11 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 		.getByRole('listitem', { name: serverName });
 	await expect(server).toContainText('Owner', { timeout: 60_000 });
 	await server.getByRole('button', { name: 'Connect', exact: true }).click();
-	await expect(page.getByRole('region', { name: 'Pick the libraries to organise' })).toContainText(
-		'Organising Films',
-		{ timeout: 3 * 60_000 }
-	);
+	// The first sync lists the libraries off; organise Films.
+	const pick = page.getByRole('region', { name: 'Pick the libraries to organise' });
+	await pick.getByRole('switch', { name: 'Organise Films' }).click({ timeout: 3 * 60_000 });
+	await pick.getByRole('button', { name: 'Continue with 1 library' }).click();
+	await expect(pick).toContainText('Organising Films', { timeout: 3 * 60_000 });
 
 	// The sync queued auto-categorize, which fakellm answers with the Keaton
 	// films (testdata/fakellm/plex-real-categorize.json).

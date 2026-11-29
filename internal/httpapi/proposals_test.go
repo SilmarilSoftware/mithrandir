@@ -81,11 +81,41 @@ func (e *authEnv) syncedUser(t *testing.T, plexUUID, accountToken string, role s
 	if err != nil {
 		t.Fatal(err)
 	}
+	if role == store.RoleAdmin {
+		// An admin's libraries start off: turn them on, as setup does, and sync again.
+		e.turnOnLibraries(t, tn)
+		if _, err := runner.Drain(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
 	libs, err := tn.Libraries(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return s, tn, libs
+}
+
+// turnOnLibraries turns on each of an admin's libraries and queues a sync
+// of their servers.
+func (e *authEnv) turnOnLibraries(t *testing.T, tn *store.Tenant) {
+	t.Helper()
+	ctx := context.Background()
+	admin, err := tn.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	libs, err := tn.Libraries(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range libs {
+		if err := admin.SetLibraryEnabled(ctx, l.ID, true); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := e.catalog.StartSync(ctx, tn, l.ConnectionID); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func (e *authEnv) review(t *testing.T, s auth.Started, method, path string, body any) (int, map[string]any) {

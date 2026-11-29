@@ -110,16 +110,22 @@ const isOpen = (name: string) => header(name).getAttribute('aria-expanded') === 
 const pick = 'Pick the libraries to organise';
 
 describe('SetupFlow', () => {
-	it('starts on connecting a server, whose first sync turns its libraries on', async () => {
-		const syncing = { ...library, syncedAt: null, syncState: 'syncing' as const };
+	it('starts on connecting a server, then waits for the admin to pick its libraries', async () => {
+		const listed = {
+			...library,
+			enabled: false,
+			itemCount: 0,
+			syncedAt: null,
+			syncState: 'never' as const
+		};
 		stubApi({
 			...presets,
 			'POST /api/v1/servers/pms-1/connect': connected,
 			'GET /api/v1/libraries': [
-				libraries({ libraries: [syncing], syncs: [{ connectionId: 'c1', job: job('running') }] }),
-				libraries({ libraries: [library], syncs: [] })
+				libraries({ libraries: [], syncs: [{ connectionId: 'c1', job: job('running') }] }),
+				libraries({ libraries: [listed], syncs: [] })
 			],
-			'GET /api/v1/home': [home(status({ ...syncing, jobs: [job('running')] })), home(status())]
+			'GET /api/v1/home': home()
 		});
 		renderFlow();
 		expect(screen.getByText('0 of 4 steps done')).toBeInTheDocument();
@@ -128,39 +134,54 @@ describe('SetupFlow', () => {
 		await fireEvent.click(
 			within(step('Connect your Plex server')).getByRole('button', { name: 'Connect' })
 		);
-
-		// The sync found a library and turned it on, so the model step opens next.
-		await waitFor(() => expect(isOpen('Choose an AI model')).toBe(true));
+		await waitFor(() => expect(isOpen(pick)).toBe(true));
 		expect(header('Connect your Plex server')).toHaveTextContent('Connected to Basement.');
-		expect(header(pick)).toHaveTextContent('Organising Movies.');
-		expect(screen.getByText('2 of 4 steps done')).toBeInTheDocument();
-		expect(screen.queryByRole('region', { name: "What's next" })).toBeNull();
-
 		FakeEventSource.last!.send('job', job('succeeded'));
 
-		// The movies are in, so the way onward shows while the model is still open.
-		expect(await screen.findByRole('region', { name: "What's next" })).toBeInTheDocument();
-		expect(header('First look')).toHaveTextContent('20 movies in Movies.');
+		// The sync listed the library off; the step stays open until the admin confirms.
+		const toggle = await within(step(pick)).findByRole('switch', { name: 'Organise Movies' });
+		expect(toggle).toHaveAttribute('aria-checked', 'false');
+		expect(isOpen(pick)).toBe(true);
+		expect(screen.getByText('1 of 4 steps done')).toBeInTheDocument();
+		expect(
+			within(step(pick)).getByRole('button', { name: 'Continue with 0 libraries' })
+		).toBeDisabled();
+		expect(screen.queryByRole('region', { name: "What's next" })).toBeNull();
 	});
 
-	it('turns a library on in the libraries step', async () => {
+	it('turns on the picked libraries only when the admin continues', async () => {
 		const off = { ...library, enabled: false, syncedAt: null, syncState: 'never' as const };
+		const kids = { ...off, id: 'l2', title: 'Kids' };
 		const seen = stubApi({
 			...presets,
 			'PUT /api/v1/admin/libraries/l1': { status: 200, body: { ...off, enabled: true } },
-			'GET /api/v1/libraries': libraries({ libraries: [{ ...off, enabled: true }], syncs: [] }),
+			'GET /api/v1/libraries': libraries({
+				libraries: [{ ...off, enabled: true }, kids],
+				syncs: []
+			}),
 			'GET /api/v1/home': home()
 		});
-		renderFlow({ servers: [{ ...server, connectionId: 'c1' }], libraries: [off] });
+		renderFlow({ servers: [{ ...server, connectionId: 'c1' }], libraries: [off, kids] });
 		expect(isOpen(pick)).toBe(true);
 		const toggle = within(step(pick)).getByRole('switch', { name: 'Organise Movies' });
 		expect(toggle).toHaveAttribute('aria-checked', 'false');
 
+		// Picking changes nothing in the API yet.
 		await fireEvent.click(toggle);
+		expect(toggle).toHaveAttribute('aria-checked', 'true');
+		expect(seen.filter((r) => r.method === 'PUT')).toHaveLength(0);
+		expect(isOpen(pick)).toBe(true);
+
+		await fireEvent.click(
+			within(step(pick)).getByRole('button', { name: 'Continue with 1 library' })
+		);
 
 		await waitFor(() => expect(isOpen('Choose an AI model')).toBe(true));
-		const put = seen.find((r) => r.method === 'PUT')!;
-		expect(await put.json()).toEqual({ enabled: true });
+		const puts = seen.filter((r) => r.method === 'PUT');
+		expect(puts.map((r) => new URL(r.url, 'http://localhost').pathname)).toEqual([
+			'/api/v1/admin/libraries/l1'
+		]);
+		expect(await puts[0].json()).toEqual({ enabled: true });
 		expect(header(pick)).toHaveTextContent('Organising Movies.');
 	});
 
@@ -274,7 +295,7 @@ describe('SetupFlow', () => {
 		await fireEvent.click(look.getByRole('button', { name: 'Auto-categorize now' }));
 
 		await waitFor(() => expect(run).toHaveTextContent('Looking for groups…'));
-		expect(seen.map((r) => `${r.method} ${new URL(r.url).pathname}`)).toContain(
+		expect(seen.map((r) => `${r.method} ${new URL(r.url, 'http://localhost').pathname}`)).toContain(
 			'POST /api/v1/libraries/l1/categorize'
 		);
 
@@ -321,9 +342,9 @@ describe('SetupFlow', () => {
 		await fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
 
 		await waitFor(() =>
-			expect(seen.map((r) => `${r.method} ${new URL(r.url).pathname}`)).toContain(
-				'POST /api/v1/connections/c1/sync'
-			)
+			expect(
+				seen.map((r) => `${r.method} ${new URL(r.url, 'http://localhost').pathname}`)
+			).toContain('POST /api/v1/connections/c1/sync')
 		);
 		await waitFor(() => expect(within(step(pick)).queryByRole('alert')).toBeNull());
 	});

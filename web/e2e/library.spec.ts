@@ -40,8 +40,14 @@ test('the owner claims setup, is guided through connecting, picking libraries an
 	await expect(server).toContainText('Owner');
 	await server.getByRole('button', { name: 'Connect' }).click();
 
-	// The server's first sync turns its movie library on.
+	// The server's first sync lists its two movie libraries, both off, and
+	// the step waits for the owner to pick: they organise Movies only.
 	const pick = page.getByRole('region', { name: 'Pick the libraries to organise' });
+	const shorts = pick.getByRole('switch', { name: 'Organise Shorts' });
+	await expect(shorts).toHaveAttribute('aria-checked', 'false');
+	await expect(page.getByText('2 of 4 steps done')).toBeVisible();
+	await pick.getByRole('switch', { name: 'Organise Movies' }).click();
+	await pick.getByRole('button', { name: 'Continue with 1 library' }).click();
 	await expect(pick).toContainText('Organising Movies.');
 
 	// The last step follows the sync, the search index and the first
@@ -62,6 +68,11 @@ test('the owner claims setup, is guided through connecting, picking libraries an
 	await expect(pick.getByRole('switch', { name: 'Organise Movies' })).toHaveAttribute(
 		'aria-checked',
 		'true'
+	);
+	// Only the picked library synced: Shorts stays off and unread.
+	await expect(shorts).toHaveAttribute('aria-checked', 'false');
+	await expect(pick.getByRole('listitem', { name: 'Shorts' })).toContainText(
+		'Demo Plex Server · off'
 	);
 
 	await page.getByRole('link', { name: /Browse your movies/ }).click();

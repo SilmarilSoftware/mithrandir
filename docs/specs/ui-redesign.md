@@ -200,10 +200,12 @@ Every page works at 390px wide.
    it had. Admins turn their libraries on and off in setup and Settings ›
    Libraries (`GET /api/v1/admin/libraries`, `PUT
    /api/v1/admin/libraries/{id}`); turning one on queues a sync of its
-   server. The libraries a server's first sync finds start on, so a new
-   install still syncs and setup's library step shows them on for the admin
-   to turn off what they do not want; a library a later sync finds starts
-   off. Starting every new library off is backlog (#239).
+   server. An admin's libraries start off: a server's first sync lists
+   them but reads nothing, so nothing is synced, indexed or auto-categorized
+   until the admin picks them in setup's library step ("Continue with N
+   libraries") or Settings › Libraries (#239). A member, who cannot turn
+   libraries on (#227), gets the libraries their server's first sync finds
+   turned on. A library a later sync finds starts off for everyone.
 2. **Home summary.** One call returns, for the signed-in user, each library's
    status (enabled, film count, last sync, index progress, last categorize
    run, running jobs) and the count of staged proposals, so Home and the

@@ -36,9 +36,17 @@ type env struct {
 	now     *time.Time // the store's clock, t0 until a test moves it
 }
 
-// setup connects a user to a fakeplex server serving the 125-movie library
-// and registers the sync on a runner with no backoff.
+// setup connects an admin to a fakeplex server serving the 125-movie
+// library, with the library picked, and registers the sync on a runner with
+// no backoff.
 func setup(t *testing.T) *env {
+	t.Helper()
+	return setupAs(t, store.RoleAdmin, true)
+}
+
+// setupAs is setup for a user with the given role, with the fixture's
+// libraries picked before the first sync or not.
+func setupAs(t *testing.T, role store.Role, pick bool) *env {
 	t.Helper()
 	ctx := context.Background()
 	now := t0
@@ -50,7 +58,7 @@ func setup(t *testing.T) *env {
 	if err := st.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	u, err := st.CreateUser(ctx, store.NewUser{PlexUUID: "plex-a", Role: store.RoleAdmin})
+	u, err := st.CreateUser(ctx, store.NewUser{PlexUUID: "plex-a", Role: role})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,6 +86,9 @@ func setup(t *testing.T) *env {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if pick {
+		pickLibraries(t, tn, e.conn.ID, fx)
 	}
 	e.svc = &Service{
 		Store: st, Sealer: sealer, PageSize: 40,
@@ -455,6 +466,28 @@ func withSection(fx fakeplex.Fixture, key, title string, n int, firstKey int) fa
 	return fx
 }
 
+func TestAnAdminsLibrariesStartOffAndAMembersStartOn(t *testing.T) {
+	for _, tc := range []struct {
+		role         store.Role
+		on           bool
+		read, movies int64
+	}{
+		{role: store.RoleAdmin, on: false, read: 0, movies: 0},
+		{role: store.RoleMember, on: true, read: 125, movies: 125},
+	} {
+		t.Run(string(tc.role), func(t *testing.T) {
+			e := setupAs(t, tc.role, false)
+			if run := e.sync(t); run.Status != store.JobSucceeded || run.ProgressTotal != tc.read {
+				t.Fatalf("first sync = %+v, want succeeded reading %d movies", run, tc.read)
+			}
+			lib, items := e.library(t)
+			if lib.Enabled != tc.on || lib.SyncedAt.IsZero() == tc.on || int64(len(items)) != tc.movies {
+				t.Errorf("library = %+v with %d items, want enabled %v with %d items", lib, len(items), tc.on, tc.movies)
+			}
+		})
+	}
+}
+
 func TestSyncReadsOnlyEnabledLibraries(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
@@ -479,16 +512,30 @@ func TestSyncReadsOnlyEnabledLibraries(t *testing.T) {
 		return len(live(items))
 	}
 
-	// The server's first sync finds two movie sections and reads both.
+	// The first sync reads the library the admin picked and lists the one
+	// they did not, off and unread.
 	two := withSection(e.fx, "3", "Silents", 2, 9000)
 	e.serve(t, two)
+	if run := e.sync(t); run.Status != store.JobSucceeded || run.ProgressTotal != 125 {
+		t.Fatalf("first sync = %+v, want succeeded with 125 movies", run)
+	}
+	if l := byTitle()["Silents"]; l.ID == "" || l.Enabled || !l.SyncedAt.IsZero() || liveCount(l) != 0 {
+		t.Errorf("Silents after the first sync = %+v, want recorded, off, never synced, empty", l)
+	}
+	a, err := e.tn.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetLibraryEnabled(ctx, byTitle()["Silents"].ID, true); err != nil {
+		t.Fatal(err)
+	}
 	if run := e.sync(t); run.Status != store.JobSucceeded || run.ProgressTotal != 127 {
-		t.Fatalf("first sync = %+v, want succeeded with 127 movies", run)
+		t.Fatalf("sync with Silents on = %+v, want succeeded with 127 movies", run)
 	}
 	libs := byTitle()
 	for _, title := range []string{"Movies", "Silents"} {
 		if l := libs[title]; !l.Enabled || l.SyncedAt.IsZero() {
-			t.Errorf("%s after the first sync = %+v, want enabled and synced", title, l)
+			t.Errorf("%s = %+v, want enabled and synced", title, l)
 		}
 	}
 
@@ -504,10 +551,6 @@ func TestSyncReadsOnlyEnabledLibraries(t *testing.T) {
 	}
 
 	// A library turned off keeps what it had: its movies are not read again.
-	a, err := e.tn.Admin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
 	silents := libs["Silents"]
 	if err := a.SetLibraryEnabled(ctx, silents.ID, false); err != nil {
 		t.Fatal(err)
@@ -719,5 +762,19 @@ func TestSyncHandsOnOnlyItemsItSawFirst(t *testing.T) {
 	}
 	if len(calls) != 1 || !slices.Equal(calls[0].titles, []string{"Brand New Film"}) {
 		t.Errorf("sync with a new movie handed on %+v, want only it", calls)
+	}
+}
+
+// pickLibraries turns on the fixture's movie libraries before the first
+// sync, as an admin does in setup: an admin's libraries start off.
+func pickLibraries(t *testing.T, tn *store.Tenant, connectionID string, fx fakeplex.Fixture) {
+	t.Helper()
+	for _, sec := range fx.Sections {
+		if sec.Type != "movie" {
+			continue
+		}
+		if _, err := tn.SaveLibrary(context.Background(), connectionID, sec.Key, sec.Title, "movie", true); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
