@@ -18,6 +18,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/ai"
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
@@ -86,6 +87,11 @@ type Deps struct {
 	Metrics *metrics.Metrics
 	// MetricsToken, when set, is the bearer token MetricsPath requires.
 	MetricsToken string
+	// HideMetrics records Metrics but answers 404 at MetricsPath, for when
+	// only the OTLP exporter reads them.
+	HideMetrics bool
+	// Tracer, if set, records a span for every request.
+	Tracer trace.Tracer
 
 	// cookies are the session and sign-in cookies for PublicOrigin; build
 	// sets them.
@@ -147,13 +153,17 @@ func build(d Deps) (*chi.Mux, *groups) {
 	if clock == nil {
 		clock = time.Now
 	}
-	r.Use(requestID(d.NewID), observe(d.Metrics, clock), securityHeaders(d.cookies.HostPrefixed()), realIP(trusted), bodyDeadline(bodyReadTimeout),
+	r.Use(traceRequests(d.Tracer), requestID(d.NewID), observe(d.Metrics, clock), securityHeaders(d.cookies.HostPrefixed()), realIP(trusted), bodyDeadline(bodyReadTimeout),
 		recoverer(d.Logger), auth.CheckOrigin(d.PublicOrigin))
 
 	if d.Web != nil {
 		r.NotFound(d.Web.ServeHTTP)
 	}
-	r.Get(MetricsPath, serveMetrics(d.Metrics, d.MetricsToken, trusted))
+	served := d.Metrics
+	if d.HideMetrics {
+		served = nil
+	}
+	r.Get(MetricsPath, serveMetrics(served, d.MetricsToken, trusted))
 	if d.DemoPlexAuth != nil {
 		r.Handle(DemoPlexAuthPath, d.DemoPlexAuth)
 	}

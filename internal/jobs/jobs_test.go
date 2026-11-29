@@ -11,6 +11,9 @@ import (
 	"testing"
 	"time"
 
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/metrics"
 	"github.com/SilmarilSoftware/mithrandir/internal/metrics/metricstest"
@@ -368,5 +371,32 @@ func TestAttemptsMoveTheJobCounters(t *testing.T) {
 	}
 	if got := metricstest.Value(fams, "mithrandir_job_duration_seconds", map[string]string{"type": "plex.sync"}); got != 3 {
 		t.Errorf("job durations observed = %v, want 3", got)
+	}
+}
+
+func TestEachAttemptIsASpanParentingTheHandlersSpans(t *testing.T) {
+	e := setup(t)
+	rec := tracetest.NewSpanRecorder()
+	tracer := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(rec)).Tracer("test")
+	e.runner.opts.Tracer = tracer
+	e.runner.Register("plex.sync", func(ctx context.Context, _ *Job) error {
+		_, span := tracer.Start(ctx, "plex GET")
+		span.End()
+		return nil
+	})
+	e.enqueue(t)
+	e.drain(t)
+
+	spans := rec.Ended()
+	if len(spans) != 2 || spans[0].Name() != "plex GET" || spans[1].Name() != "job plex.sync" {
+		t.Fatalf("spans = %v, want plex GET inside job plex.sync", spans)
+	}
+	if spans[0].Parent().SpanID() != spans[1].SpanContext().SpanID() {
+		t.Error("the handler's span is not a child of the job span")
+	}
+	for _, kv := range spans[1].Attributes() {
+		if kv.Key == "job.outcome" && kv.Value.AsString() != "succeeded" {
+			t.Errorf("job.outcome = %q, want succeeded", kv.Value.AsString())
+		}
 	}
 }

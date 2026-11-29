@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/config"
 	"github.com/SilmarilSoftware/mithrandir/internal/index"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
+	"github.com/SilmarilSoftware/mithrandir/internal/telemetry/telemetrytest"
 )
 
 func testConfig(t *testing.T, migrate bool) config.Config {
@@ -666,4 +668,80 @@ func TestDemoModeServesMetricsOnlyWhenEnabled(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+func TestOTLPExportSeesARequestAJobAndALog(t *testing.T) {
+	recv := telemetrytest.Start(t)
+	cfg := testConfig(t, true)
+	cfg.OTel.ExporterOTLPEndpoint = recv.URL
+	ctx := context.Background()
+	st, err := store.Open(ctx, cfg.Database.Path, store.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.EnqueueInstanceJob(ctx, "test.unhandled", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	jobDone := make(chan struct{})
+	log := slog.New(onMessage{"no handler for job type", jobDone})
+	info, stop := startWith(t, cfg, log)
+	base := "http://" + info.Addr
+	if got := status(t, base+"/healthz"); got != http.StatusOK {
+		t.Errorf("GET /healthz = %d, want 200", got)
+	}
+	if got := status(t, base+"/metrics"); got != http.StatusNotFound {
+		t.Errorf("GET /metrics = %d, want 404 while metrics.enabled is off", got)
+	}
+	select {
+	case <-jobDone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the queued job never ran")
+	}
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+
+	var names []string
+	for _, s := range recv.Spans() {
+		names = append(names, s.Name)
+	}
+	for _, want := range []string{"GET /healthz", "job test.unhandled"} {
+		if !slices.Contains(names, want) {
+			t.Errorf("spans = %v, want %q", names, want)
+		}
+	}
+	if !slices.Contains(recv.Logs(), "serving") {
+		t.Errorf("logs = %v, want the serving record", recv.Logs())
+	}
+	if !slices.Contains(recv.Metrics(), "mithrandir_http_requests_total") {
+		t.Errorf("metrics = %v, want mithrandir_http_requests_total", recv.Metrics())
+	}
+}
+
+// onMessage is a log handler that closes done on the first record with msg.
+type onMessage struct {
+	msg  string
+	done chan struct{}
+}
+
+func (h onMessage) Enabled(context.Context, slog.Level) bool { return true }
+func (h onMessage) WithAttrs([]slog.Attr) slog.Handler       { return h }
+func (h onMessage) WithGroup(string) slog.Handler            { return h }
+
+func (h onMessage) Handle(_ context.Context, r slog.Record) error {
+	if r.Message == h.msg {
+		select {
+		case <-h.done:
+		default:
+			close(h.done)
+		}
+	}
+	return nil
 }
