@@ -215,6 +215,19 @@ describe('ModelAdmin', () => {
 		expect(
 			within(pick).getByRole('option', { name: 'Google Gemini (coming later)' })
 		).toBeDisabled();
+		// Sorted by name, with the placeholder first and the catch-all last.
+		expect(
+			within(pick)
+				.getAllByRole('option')
+				.map((o) => o.textContent?.trim())
+		).toEqual([
+			'Pick where your models run',
+			'Anthropic',
+			'Google Gemini (coming later)',
+			'Ollama',
+			'OpenAI',
+			'Other OpenAI-compatible server'
+		]);
 		await fireEvent.change(pick, { target: { value: 'ollama' } });
 
 		expect(dialog().getByLabelText('Name')).toHaveValue('Ollama');

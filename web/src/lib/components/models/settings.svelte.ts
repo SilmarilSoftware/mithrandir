@@ -81,6 +81,15 @@ export const customPreset: Preset = {
 	note: 'LM Studio, vLLM, llama.cpp, LiteLLM or any server that speaks the OpenAI API.'
 };
 
+// The presets in the order the Provider list shows them: by name, ignoring
+// case, with the custom catch-all last. A new preset lands in place by itself.
+export function sortPresets(presets: Preset[]): Preset[] {
+	const last = (p: Preset) => (p.id === customPreset.id ? 1 : 0);
+	return presets.toSorted(
+		(a, b) => last(a) - last(b) || a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })
+	);
+}
+
 // The preset a stored provider was most likely made from: the one with its
 // type and base URL, else the only preset of its type, else the custom one.
 export function presetFor(p: Pick<Provider, 'type' | 'baseUrl'>, presets: Preset[]): Preset {
@@ -227,7 +236,7 @@ export class ModelSettings {
 	presets(): Promise<Preset[]> {
 		this.presetList ??= api
 			.GET('/api/v1/admin/model-provider-presets')
-			.then(({ data }) => [...(data?.presets ?? []), customPreset]);
+			.then(({ data }) => sortPresets([...(data?.presets ?? []), customPreset]));
 		return this.presetList;
 	}
 
