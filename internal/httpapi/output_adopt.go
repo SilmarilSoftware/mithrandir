@@ -63,14 +63,7 @@ func registerOutputAdopt(api huma.API, d Deps) {
 		out := &listAdoptableOutput{}
 		out.Body.Adoptable = make([]adoptableOutput, 0, len(list))
 		for _, a := range list {
-			o := adoptableOutput{
-				Kind: a.Kind, RatingKey: a.RatingKey, Title: a.Title, ItemCount: len(a.Items),
-				Posters: make([]posterItem, 0, min(len(a.Items), 4)),
-			}
-			for _, it := range a.Items[:min(len(a.Items), 4)] {
-				o.Posters = append(o.Posters, posterItem{ID: it.ID, Title: it.Title})
-			}
-			out.Body.Adoptable = append(out.Body.Adoptable, o)
+			out.Body.Adoptable = append(out.Body.Adoptable, toAdoptableOutput(a))
 		}
 		return out, nil
 	})
@@ -117,4 +110,15 @@ func registerOutputAdopt(api huma.API, d Deps) {
 		}
 		return &adoptOutputOutput{Body: toOutputSummary(o, conn, items)}, nil
 	})
+}
+
+func toAdoptableOutput(a store.Adoptable) adoptableOutput {
+	o := adoptableOutput{
+		Kind: a.Kind, RatingKey: a.RatingKey, Title: a.Title, ItemCount: len(a.Items),
+		Posters: make([]posterItem, 0, min(len(a.Items), 4)),
+	}
+	for _, it := range a.Items[:min(len(a.Items), 4)] {
+		o.Posters = append(o.Posters, posterItem{ID: it.ID, Title: it.Title})
+	}
+	return o
 }
