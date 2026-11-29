@@ -14,6 +14,7 @@
 		typeLabel,
 		type Health,
 		type ModelSettings,
+		type Provider,
 		type Role
 	} from './settings.svelte';
 
@@ -66,6 +67,19 @@
 		return { provider: p, model: cloud[p.id] };
 	});
 
+	// The server's suggested model for a job with none picked yet, offered as
+	// a one-click pick. A picked model is never replaced or suggested over.
+	let suggested = $state<{ provider: Provider; model: string }>();
+	$effect(() => {
+		suggested = undefined;
+		if (savedModel || settings.fixed) return;
+		const id = providerId;
+		void settings.providers.length;
+		settings.suggestion(role.role, id).then((s) => {
+			if (id === providerId && !savedModel) suggested = s;
+		});
+	});
+
 	const health = $derived.by((): Health | 'checking' | undefined => {
 		if (!savedModel) return { tone: 'quiet', text: 'No model picked' };
 		if (role.role === 'embed') return index;
@@ -96,7 +110,7 @@
 		}
 	}
 
-	function useCloud(p: { id: string }, picked: string) {
+	function use(p: { id: string }, picked: string) {
 		providerId = p.id;
 		model = picked;
 		failure = '';
@@ -203,6 +217,26 @@
 			<span class="text-muted-fg">Pick a model to save.</span>
 		{/if}
 	</p>
+	{#if suggested}
+		<section
+			aria-label="Suggested model"
+			class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-dashed p-4 text-sm @3xl:ml-[calc(14rem+1.5rem)]"
+		>
+			<p class="max-w-prose">
+				Suggested: <span class="font-medium">{suggested.model}</span> on {suggested.provider.name}.
+				{#if suggested.provider.type === 'ollama'}
+					<span class="text-muted-fg">Run ollama pull {suggested.model} on that server first.</span>
+				{/if}
+			</p>
+			<Button
+				size="sm"
+				variant="outline"
+				onclick={() => use(suggested!.provider, suggested!.model)}
+			>
+				Use {suggested.model}
+			</Button>
+		</section>
+	{/if}
 	{#if offer}
 		<section
 			aria-label="Suggested cloud model"
@@ -216,7 +250,7 @@
 					are sent to {offer.provider.name}; later syncs send only the films that changed.
 				</p>
 			</div>
-			<Button size="sm" variant="outline" onclick={() => useCloud(offer.provider, offer.model)}>
+			<Button size="sm" variant="outline" onclick={() => use(offer.provider, offer.model)}>
 				Use {offer.model}
 			</Button>
 		</section>

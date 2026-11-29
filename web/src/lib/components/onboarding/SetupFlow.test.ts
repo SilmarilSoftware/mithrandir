@@ -7,6 +7,10 @@ import { FakeEventSource } from '$lib/testing/eventsource';
 import { stubApi, type Reply } from '$lib/testing/fetch';
 import SetupFlowView from './SetupFlow.svelte';
 
+// The model step asks for the presets to suggest a model for an unpicked job.
+const presets = {
+	'GET /api/v1/admin/model-provider-presets': { status: 200, body: { presets: [] } }
+};
 const server = {
 	machineIdentifier: 'pms-1',
 	name: 'Basement',
@@ -109,6 +113,7 @@ describe('SetupFlow', () => {
 	it('starts on connecting a server, whose first sync turns its libraries on', async () => {
 		const syncing = { ...library, syncedAt: null, syncState: 'syncing' as const };
 		stubApi({
+			...presets,
 			'POST /api/v1/servers/pms-1/connect': connected,
 			'GET /api/v1/libraries': [
 				libraries({ libraries: [syncing], syncs: [{ connectionId: 'c1', job: job('running') }] }),
@@ -141,6 +146,7 @@ describe('SetupFlow', () => {
 	it('turns a library on in the libraries step', async () => {
 		const off = { ...library, enabled: false, syncedAt: null, syncState: 'never' as const };
 		const seen = stubApi({
+			...presets,
 			'PUT /api/v1/admin/libraries/l1': { status: 200, body: { ...off, enabled: true } },
 			'GET /api/v1/libraries': libraries({ libraries: [{ ...off, enabled: true }], syncs: [] }),
 			'GET /api/v1/home': home()
@@ -160,6 +166,7 @@ describe('SetupFlow', () => {
 
 	it('says the search index already has the built-in model', () => {
 		stubApi({
+			...presets,
 			'GET /api/v1/admin/model-providers/p9/models': {
 				status: 200,
 				body: { listable: true, models: ['granite-embedding-small-english-r2'] }
@@ -196,6 +203,7 @@ describe('SetupFlow', () => {
 
 	it('finishes once every job has a model', async () => {
 		stubApi({
+			...presets,
 			'GET /api/v1/admin/model-providers/p1/models': {
 				status: 200,
 				body: { listable: true, models: ['llama3', 'nomic-embed-text'] }
@@ -237,6 +245,7 @@ describe('SetupFlow', () => {
 
 	it('follows indexing and the first auto-categorize run, and can start one', async () => {
 		const seen = stubApi({
+			...presets,
 			'POST /api/v1/libraries/l1/categorize': {
 				status: 202,
 				body: { job: { ...job('queued'), type: 'proposals.categorize' }, started: true }
@@ -280,7 +289,7 @@ describe('SetupFlow', () => {
 	});
 
 	it('gives a member no library or model step and no invitations', () => {
-		stubApi({});
+		stubApi({ ...presets });
 		renderFlow({
 			servers: [{ ...server, connectionId: 'c1' }],
 			libraries: [library],
@@ -296,6 +305,7 @@ describe('SetupFlow', () => {
 
 	it('shows a failed sync and starts it again', async () => {
 		const seen = stubApi({
+			...presets,
 			'POST /api/v1/connections/c1/sync': {
 				status: 202,
 				body: { job: job('queued'), started: true }
@@ -319,7 +329,7 @@ describe('SetupFlow', () => {
 	});
 
 	it('opens a finished step again when its header is clicked', async () => {
-		stubApi({});
+		stubApi({ ...presets });
 		renderFlow({ servers: [{ ...server, connectionId: 'c1' }], libraries: [library] });
 		expect(isOpen('Connect your Plex server')).toBe(false);
 		await fireEvent.click(header('Connect your Plex server'));

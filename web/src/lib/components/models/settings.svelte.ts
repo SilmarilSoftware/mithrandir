@@ -10,6 +10,7 @@ export type TestResult = components['schemas']['TestModelProviderOutputBody'];
 export type ModelList = components['schemas']['ProviderModelsOutputBody'] & { error?: string };
 export type Preset = components['schemas']['ModelProviderPreset'];
 export type Capabilities = Provider['capabilities'];
+export type Tier = components['schemas']['HardwareTier'];
 
 export const providerTypes: { value: ProviderType; label: string; needsUrl: boolean }[] = [
 	{ value: 'ollama', label: 'Ollama', needsUrl: true },
@@ -76,6 +77,7 @@ export const customPreset: Preset = {
 	keyRequired: false,
 	supported: true,
 	capabilities: { tools: true, jsonSchema: false, streaming: false, contextTokens: 0 },
+	suggested: {},
 	note: 'LM Studio, vLLM, llama.cpp, LiteLLM or any server that speaks the OpenAI API.'
 };
 
@@ -88,6 +90,20 @@ export function presetFor(p: Pick<Provider, 'type' | 'baseUrl'>, presets: Preset
 		sameType.find((x) => trim(x.baseUrl) === trim(p.baseUrl)) ??
 		(sameType.length === 1 && p.type !== 'openai_compatible' ? sameType[0] : customPreset)
 	);
+}
+
+// The hardware tier a local host is on: the largest whose context window
+// fits the provider's, else the smallest.
+export const tierFor = (tiers: Tier[], contextTokens: number): Tier | undefined =>
+	tiers.findLast((t) => contextTokens >= t.contextTokens) ?? tiers[0];
+
+// The model the server suggests for a job on a provider, from the preset it
+// was made from and, on a local host, its tier (internal/ai/defaults.go).
+// '' when there is none.
+export function suggestionFor(p: Provider, role: Role['role'], presets: Preset[]): string {
+	const preset = presetFor(p, presets);
+	const tier = tierFor(preset.tiers ?? [], p.capabilities.contextTokens);
+	return tier?.suggested[role] || preset.suggested[role] || '';
 }
 
 // Whether two base URLs name the same scheme, host and port. The server keeps a
@@ -251,6 +267,23 @@ export class ModelSettings {
 			})
 		);
 		return Object.fromEntries(found.filter((f) => f !== null));
+	}
+
+	// A model to suggest for a job with none picked: on the picked provider,
+	// else on the first provider that has one.
+	async suggestion(
+		role: Role['role'],
+		providerId: string
+	): Promise<{ provider: Provider; model: string } | undefined> {
+		const presets = await this.presets();
+		const candidates = providerId
+			? this.providers.filter((p) => p.id === providerId)
+			: this.providers.filter((p) => servesRole(p, role));
+		for (const provider of candidates) {
+			const model = suggestionFor(provider, role, presets);
+			if (model) return { provider, model };
+		}
+		return undefined;
 	}
 
 	async assign(role: Role['role'], providerId: string, model: string): Outcome {
