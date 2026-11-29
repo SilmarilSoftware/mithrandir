@@ -147,7 +147,7 @@ func TestHome(t *testing.T) {
 		t.Errorf("staged = %v and %v, want 2 and 0", movies["stagedProposals"], shorts["stagedProposals"])
 	}
 	last, _ := movies["lastCategorize"].(map[string]any)
-	if last["status"] != "succeeded" || last["jobId"] == "" || last["finishedAt"] == nil || shorts["lastCategorize"] != nil {
+	if last["status"] != "succeeded" || last["jobId"] == "" || last["finishedAt"] == nil || last["trigger"] != "manual" || shorts["lastCategorize"] != nil {
 		t.Errorf("lastCategorize = %v and %v, want Movies' succeeded run only", movies["lastCategorize"], shorts["lastCategorize"])
 	}
 	if idx, _ := movies["index"].(map[string]any); idx["state"] != "none" {

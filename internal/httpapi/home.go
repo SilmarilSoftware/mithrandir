@@ -38,6 +38,7 @@ type homeCategorizeRun struct {
 	JobID      string    `json:"jobId"`
 	Status     string    `json:"status" enum:"succeeded,failed"`
 	FinishedAt time.Time `json:"finishedAt"`
+	Trigger    string    `json:"trigger,omitempty" enum:"manual,schedule" doc:"schedule when a sync queued the run, manual when a person started it"`
 }
 
 type homeOutput struct {
@@ -132,7 +133,7 @@ func homeSummary(h store.Home, syncInterval time.Duration) *homeOutput {
 					latestIndex = &h.LastFinished[i]
 				}
 			case categorize.JobType:
-				lib.LastCategorize = &homeCategorizeRun{JobID: j.ID, Status: string(j.Status), FinishedAt: j.FinishedAt}
+				lib.LastCategorize = &homeCategorizeRun{JobID: j.ID, Status: string(j.Status), FinishedAt: j.FinishedAt, Trigger: events.TriggerOf(j.Scheduled)}
 			}
 		}
 		var ready, building *store.EmbeddingIndex

@@ -202,6 +202,45 @@ describe('Home', () => {
 		);
 	});
 
+	it('shows a categorization of one library on its own card only', async () => {
+		const running: HomeLibrary = {
+			...movies,
+			jobs: [{ ...job('j1', 'running', 1, 8), status: 'running' }]
+		};
+		stub({
+			'GET /api/v1/home': { status: 200, body: { libraries: [running, westerns] } }
+		});
+		render(Home, { libraries: [running, westerns], name: 'Mike', admin: true, now });
+		const card = within(screen.getByRole('article', { name: 'Movies' }));
+		expect(await card.findByText('Auto-categorizing · 1 of 8')).toBeInTheDocument();
+		expect(card.getByRole('button', { name: 'Auto-categorize' })).toBeDisabled();
+
+		const other = within(screen.getByRole('article', { name: 'Westerns' }));
+		expect(other.getByText('All good')).toBeInTheDocument();
+		expect(other.queryByRole('status')).not.toBeInTheDocument();
+		expect(other.getByRole('button', { name: 'Auto-categorize' })).toBeEnabled();
+	});
+
+	it('says when a sync started the last categorization', async () => {
+		const afterSync = {
+			...westerns,
+			lastCategorize: { ...movies.lastCategorize!, trigger: 'schedule' as const }
+		};
+		const byHand = {
+			...movies,
+			lastCategorize: { ...movies.lastCategorize!, trigger: 'manual' as const }
+		};
+		stub({
+			'GET /api/v1/home': { status: 200, body: { libraries: [byHand, afterSync] } }
+		});
+		render(Home, { libraries: [byHand, afterSync], name: 'Mike', admin: true, now });
+		const synced = within(screen.getByRole('article', { name: 'Westerns' }));
+		expect(await synced.findByText('Auto-categorized after sync')).toBeInTheDocument();
+		const clicked = within(screen.getByRole('article', { name: 'Movies' }));
+		expect(clicked.getByText('Auto-categorized')).toBeInTheDocument();
+		expect(clicked.queryByText('Auto-categorized after sync')).not.toBeInTheDocument();
+	});
+
 	it('hides admin actions from a member', async () => {
 		stub();
 		await show(false);

@@ -1388,6 +1388,14 @@
               "failed"
             ],
             "type": "string"
+          },
+          "trigger": {
+            "description": "schedule when a sync queued the run, manual when a person started it",
+            "enum": [
+              "manual",
+              "schedule"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -1909,7 +1917,7 @@
             "type": "string"
           },
           "trigger": {
-            "description": "schedule for a sync the sync schedule queued, manual for any other job",
+            "description": "schedule for a job Mithrandir queued on its own: a sync the schedule or a Plex webhook queued, or an auto-categorization a sync queued; manual for any other job",
             "enum": [
               "manual",
               "schedule"
