@@ -182,7 +182,7 @@ func (t *Tenant) StartChatTurn(ctx context.Context, conversationID, text, jobTyp
 		return row.ID, nil
 	}
 	var msg ChatMessage
-	insertRun := t.insertJobRun(ctx, jobType, []byte(conversationID))
+	insertRun := t.insertJobRun(ctx, jobType, []byte(conversationID), false)
 	run, created, err := t.s.enqueueJob(ctx, jobType, active, func(q *db.Queries, id, messageID string) error {
 		var err error
 		if msg, err = t.appendChatMessage(ctx, q, NewChatMessage{ConversationID: conversationID, Role: "user", Text: text}); err != nil {

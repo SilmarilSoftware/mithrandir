@@ -37,13 +37,15 @@ const (
 // JobRun is one background job and its recorded history. UserID is empty for
 // an instance job no user owns.
 type JobRun struct {
-	ID, UserID, Type      string
-	Status                JobStatus
-	Payload               []byte
-	Attempts              int
-	ProgressDone          int64
-	ProgressTotal         int64
-	Error                 string
+	ID, UserID, Type string
+	Status           JobStatus
+	Payload          []byte
+	Attempts         int
+	ProgressDone     int64
+	ProgressTotal    int64
+	Error            string
+	// Scheduled is true for a job the sync schedule queued.
+	Scheduled             bool
 	CreatedAt, UpdatedAt  time.Time
 	StartedAt, FinishedAt time.Time // zero until set
 }
@@ -57,7 +59,7 @@ func newJobQueue(sqlDB *sql.DB) *goqite.Queue {
 // EnqueueJob records a queued job owned by this user and puts it on the queue,
 // in one transaction.
 func (t *Tenant) EnqueueJob(ctx context.Context, jobType string, payload []byte) (JobRun, error) {
-	run, _, err := t.s.enqueueJob(ctx, jobType, nil, t.insertJobRun(ctx, jobType, payload))
+	run, _, err := t.s.enqueueJob(ctx, jobType, nil, t.insertJobRun(ctx, jobType, payload, false))
 	return run, err
 }
 
@@ -66,6 +68,16 @@ func (t *Tenant) EnqueueJob(ctx context.Context, jobType string, payload []byte)
 // returns that run and created is false. The check and the insert share one
 // write transaction, so two callers cannot both create one.
 func (t *Tenant) EnqueueJobOnce(ctx context.Context, jobType string, payload []byte) (run JobRun, created bool, err error) {
+	return t.enqueueJobOnce(ctx, jobType, payload, false)
+}
+
+// EnqueueScheduledJobOnce is EnqueueJobOnce for a job the schedule queues;
+// the run records that it was scheduled.
+func (t *Tenant) EnqueueScheduledJobOnce(ctx context.Context, jobType string, payload []byte) (run JobRun, created bool, err error) {
+	return t.enqueueJobOnce(ctx, jobType, payload, true)
+}
+
+func (t *Tenant) enqueueJobOnce(ctx context.Context, jobType string, payload []byte, scheduled bool) (JobRun, bool, error) {
 	active := func(q *db.Queries) (string, error) {
 		row, err := q.GetActiveTenantJobRun(ctx, db.GetActiveTenantJobRunParams{
 			UserID: nullString(t.userID), Type: jobType, Payload: nonNil(payload),
@@ -78,13 +90,14 @@ func (t *Tenant) EnqueueJobOnce(ctx context.Context, jobType string, payload []b
 		}
 		return row.ID, nil
 	}
-	return t.s.enqueueJob(ctx, jobType, active, t.insertJobRun(ctx, jobType, payload))
+	return t.s.enqueueJob(ctx, jobType, active, t.insertJobRun(ctx, jobType, payload, scheduled))
 }
 
-func (t *Tenant) insertJobRun(ctx context.Context, jobType string, payload []byte) func(q *db.Queries, id, messageID string) error {
+func (t *Tenant) insertJobRun(ctx context.Context, jobType string, payload []byte, scheduled bool) func(q *db.Queries, id, messageID string) error {
 	return func(q *db.Queries, id, messageID string) error {
 		n, err := q.CreateTenantJobRun(ctx, db.CreateTenantJobRunParams{
 			ID: id, Type: jobType, MessageID: messageID, Payload: nonNil(payload), Now: t.s.nowMillis(), UserID: t.userID,
+			Scheduled: boolInt(scheduled),
 		})
 		return rowsOrNotFound("create job run", n, err)
 	}
@@ -301,7 +314,7 @@ func jobRunFromRow(r db.JobRun) JobRun {
 	run := JobRun{
 		ID: r.ID, UserID: r.UserID.String, Type: r.Type, Status: JobStatus(r.Status), Payload: r.Payload,
 		Attempts: int(r.Attempts), ProgressDone: r.ProgressDone, ProgressTotal: r.ProgressTotal, Error: r.Error,
-		CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
+		Scheduled: r.Scheduled == 1, CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
 	}
 	if r.StartedAt.Valid {
 		run.StartedAt = fromMillis(r.StartedAt.Int64)
@@ -341,4 +354,33 @@ func (t *Tenant) LatestJobRun(ctx context.Context, jobType string, payload []byt
 		return JobRun{}, notFound("latest job run", err)
 	}
 	return jobRunFromRow(row), nil
+}
+
+// ConnectionSync is one connection as the sync schedule sees it.
+type ConnectionSync struct {
+	UserID, ConnectionID string
+	// LastFinished is when a sync of it last finished, zero if none has.
+	LastFinished time.Time
+	// Active is whether a sync of it is queued or running.
+	Active bool
+}
+
+// ConnectionSyncs returns every live user's connections with their latest
+// finished and active jobs of jobType, whose payload is the connection ID.
+// It is for the sync schedule, never for a request: the schedule queues each
+// sync through the owner's Tenant.
+func (s *Store) ConnectionSyncs(ctx context.Context, jobType string) ([]ConnectionSync, error) {
+	rows, err := s.q.ListConnectionSyncs(ctx, jobType)
+	if err != nil {
+		return nil, fmt.Errorf("list connection syncs: %w", err)
+	}
+	out := make([]ConnectionSync, 0, len(rows))
+	for _, r := range rows {
+		c := ConnectionSync{UserID: r.UserID, ConnectionID: r.ConnectionID, Active: r.Active == 1}
+		if r.LastFinishedAt > 0 {
+			c.LastFinished = fromMillis(r.LastFinishedAt)
+		}
+		out = append(out, c)
+	}
+	return out, nil
 }

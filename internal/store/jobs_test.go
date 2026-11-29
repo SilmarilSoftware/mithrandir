@@ -229,3 +229,65 @@ func TestReceiveJobDropsMessagesWithoutALiveRun(t *testing.T) {
 		t.Errorf("queue holds %d messages, want the stray one dropped", n)
 	}
 }
+
+func TestConnectionSyncs(t *testing.T) {
+	t.Parallel()
+	s, now := openIdentity(t)
+	ctx := context.Background()
+	a, at := mustUser(t, s, "plex-a", RoleAdmin)
+	b, bt := mustUser(t, s, "plex-b", RoleMember)
+	c, ct := mustUser(t, s, "plex-c", RoleMember)
+	mustConnection(t, at, "conn-never")
+	mustConnection(t, at, "conn-done")
+	mustConnection(t, bt, "conn-active")
+	mustConnection(t, ct, "conn-disabled")
+
+	// conn-done synced once by hand, then by the schedule; the second run's
+	// finish time counts. Another type's job is ignored.
+	for _, scheduled := range []bool{false, true} {
+		enqueue := at.EnqueueJobOnce
+		if scheduled {
+			enqueue = at.EnqueueScheduledJobOnce
+		}
+		run, created, err := enqueue(ctx, "plex.sync", []byte("conn-done"))
+		if err != nil || !created || run.Scheduled != scheduled {
+			t.Fatalf("enqueue scheduled=%v = %+v, %v, %v", scheduled, run, created, err)
+		}
+		if _, _, err := s.ReceiveJob(ctx); err != nil {
+			t.Fatal(err)
+		}
+		*now = now.Add(time.Minute)
+		if err := s.FinishJob(ctx, run.ID, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	finished := *now
+	if _, err := at.EnqueueJob(ctx, "index.library", []byte("conn-never")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bt.EnqueueJob(ctx, "plex.sync", []byte("conn-active")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DisableUser(ctx, c.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.ConnectionSyncs(ctx, "plex.sync")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]ConnectionSync{
+		"conn-never":  {UserID: a.ID, ConnectionID: "conn-never"},
+		"conn-done":   {UserID: a.ID, ConnectionID: "conn-done", LastFinished: finished},
+		"conn-active": {UserID: b.ID, ConnectionID: "conn-active", Active: true},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("ConnectionSyncs = %+v, want %d connections (a disabled user's are left out)", got, len(want))
+	}
+	for _, g := range got {
+		w := want[g.ConnectionID]
+		if g.UserID != w.UserID || g.Active != w.Active || !g.LastFinished.Equal(w.LastFinished) {
+			t.Errorf("ConnectionSyncs %s = %+v, want %+v", g.ConnectionID, g, w)
+		}
+	}
+}

@@ -56,7 +56,7 @@ func (q *Queries) CountStagedProposalsByLibrary(ctx context.Context, userID stri
 
 const listActiveTenantJobRuns = `-- name: ListActiveTenantJobRuns :many
 
-SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at
+SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at, j.scheduled
 FROM job_runs j
 JOIN tenant_users t ON t.id = j.user_id
 WHERE j.user_id = ?1 AND j.status IN ('queued', 'running')
@@ -90,6 +90,7 @@ func (q *Queries) ListActiveTenantJobRuns(ctx context.Context, userID sql.NullSt
 			&i.UpdatedAt,
 			&i.StartedAt,
 			&i.FinishedAt,
+			&i.Scheduled,
 		); err != nil {
 			return nil, err
 		}
@@ -105,7 +106,7 @@ func (q *Queries) ListActiveTenantJobRuns(ctx context.Context, userID sql.NullSt
 }
 
 const listLastFinishedTenantJobRuns = `-- name: ListLastFinishedTenantJobRuns :many
-SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at
+SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at, j.scheduled
 FROM job_runs j
 JOIN tenant_users t ON t.id = j.user_id
 WHERE j.user_id = ?1 AND j.type IN (/*SLICE:types*/?) AND j.finished_at IS NOT NULL
@@ -158,6 +159,7 @@ func (q *Queries) ListLastFinishedTenantJobRuns(ctx context.Context, arg ListLas
 			&i.UpdatedAt,
 			&i.StartedAt,
 			&i.FinishedAt,
+			&i.Scheduled,
 		); err != nil {
 			return nil, err
 		}
