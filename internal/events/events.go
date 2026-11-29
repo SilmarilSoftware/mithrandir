@@ -16,6 +16,21 @@ type Job struct {
 	ProgressDone  int64  `json:"progressDone" doc:"Units of work done"`
 	ProgressTotal int64  `json:"progressTotal" doc:"Units of work in total, or 0 when unknown"`
 	Error         string `json:"error,omitempty" doc:"Why the last attempt failed"`
+	Trigger       string `json:"trigger,omitempty" enum:"manual,schedule" doc:"schedule for a sync the sync schedule queued, manual for any other job"`
+}
+
+// Job triggers: what queued a job.
+const (
+	TriggerManual   = "manual"
+	TriggerSchedule = "schedule"
+)
+
+// TriggerOf is a job's Trigger, from whether the sync schedule queued it.
+func TriggerOf(scheduled bool) string {
+	if scheduled {
+		return TriggerSchedule
+	}
+	return TriggerManual
 }
 
 // Chat is one step of a chat turn, published as it happens: a piece of the

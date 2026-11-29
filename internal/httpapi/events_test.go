@@ -134,10 +134,10 @@ func TestEventsStreamOwnJobProgress(t *testing.T) {
 	}
 
 	want := []events.Job{
-		{ID: aliceJob.ID, Type: "plex.sync", Status: "running", Attempts: 1},
-		{ID: aliceJob.ID, Type: "plex.sync", Status: "running", Attempts: 1, ProgressDone: 1, ProgressTotal: 2},
-		{ID: aliceJob.ID, Type: "plex.sync", Status: "running", Attempts: 1, ProgressDone: 2, ProgressTotal: 2},
-		{ID: aliceJob.ID, Type: "plex.sync", Status: "succeeded", Attempts: 1, ProgressDone: 2, ProgressTotal: 2},
+		{ID: aliceJob.ID, Type: "plex.sync", Status: "running", Attempts: 1, Trigger: "manual"},
+		{ID: aliceJob.ID, Type: "plex.sync", Status: "running", Attempts: 1, ProgressDone: 1, ProgressTotal: 2, Trigger: "manual"},
+		{ID: aliceJob.ID, Type: "plex.sync", Status: "running", Attempts: 1, ProgressDone: 2, ProgressTotal: 2, Trigger: "manual"},
+		{ID: aliceJob.ID, Type: "plex.sync", Status: "succeeded", Attempts: 1, ProgressDone: 2, ProgressTotal: 2, Trigger: "manual"},
 	}
 	for i, w := range want {
 		ev := aliceStream.next(t)

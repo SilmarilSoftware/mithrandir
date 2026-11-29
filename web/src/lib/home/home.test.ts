@@ -3,6 +3,7 @@ import {
 	greeting,
 	jobLine,
 	libraryBadge,
+	nextSyncLine,
 	proposalKind,
 	readyForChat,
 	waitingLine,
@@ -72,6 +73,10 @@ describe('jobLine', () => {
 		);
 		expect(jobLine(job('plex.sync', 'queued'))).toBe('Syncing · waiting to start');
 		expect(jobLine(job('index.library'))).toBe('Getting films ready for chat');
+		expect(jobLine({ ...job('plex.sync', 'running', 3, 8), trigger: 'schedule' })).toBe(
+			'Syncing automatically · 3 of 8'
+		);
+		expect(jobLine({ ...job('plex.sync'), trigger: 'manual' })).toBe('Syncing');
 	});
 });
 
@@ -96,5 +101,23 @@ describe('proposalKind', () => {
 	it('puts the target before the kind of group', () => {
 		expect(proposalKind('collection', 'director')).toBe('Collection · director');
 		expect(proposalKind('playlist', '')).toBe('Playlist');
+	});
+});
+
+describe('nextSyncLine', () => {
+	const now = new Date('2026-11-29T12:00:00Z');
+	it('says when the schedule syncs next', () => {
+		expect(nextSyncLine(lib({ nextSyncAt: '2026-11-29T16:00:00Z' }), now)).toBe(
+			'Next sync in 4 hours'
+		);
+		expect(nextSyncLine(lib({ nextSyncAt: '2026-11-29T12:20:00Z' }), now)).toBe(
+			'Next sync in 20 minutes'
+		);
+	});
+	it('says soon once the time has passed', () => {
+		expect(nextSyncLine(lib({ nextSyncAt: '2026-11-29T11:00:00Z' }), now)).toBe('Next sync soon');
+	});
+	it('says nothing when the schedule is off', () => {
+		expect(nextSyncLine(lib(), now)).toBe('');
 	});
 });

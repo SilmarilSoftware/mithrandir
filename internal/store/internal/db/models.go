@@ -179,6 +179,7 @@ type JobRun struct {
 	UpdatedAt     int64
 	StartedAt     sql.NullInt64
 	FinishedAt    sql.NullInt64
+	Scheduled     int64
 }
 
 type Library struct {

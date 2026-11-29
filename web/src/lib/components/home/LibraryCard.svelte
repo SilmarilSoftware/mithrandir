@@ -5,6 +5,7 @@
 		categorizing,
 		jobLine,
 		libraryBadge,
+		nextSyncLine,
 		readyForChat,
 		type HomeLibrary
 	} from '$lib/home/home';
@@ -40,6 +41,7 @@
 		idle: 'bg-muted-fg'
 	};
 	const syncing = $derived(!!lib.jobs?.some((j) => j.type === 'plex.sync'));
+	const nextSync = $derived(syncing ? '' : nextSyncLine(lib, now()));
 
 	async function act(
 		call: () => Promise<{ error?: unknown; response: Response }>,
@@ -110,7 +112,9 @@
 	{:else}
 		<dl class="grid grid-cols-3 gap-3">
 			<div class="flex flex-col gap-1">
-				<dt class="text-xs text-muted-fg">Synced</dt>
+				<dt class="text-xs text-muted-fg">
+					{lib.syncedAutomatically ? 'Synced automatically' : 'Synced'}
+				</dt>
 				<dd class="font-semibold">
 					{#if lib.syncedAt}<RelativeTime at={lib.syncedAt} {now} />{:else}Never{/if}
 				</dd>
@@ -128,6 +132,7 @@
 				</dd>
 			</div>
 		</dl>
+		{#if nextSync}<p class="text-sm text-muted-fg">{nextSync}</p>{/if}
 		{#each lib.jobs ?? [] as job (job.id)}
 			<div role="status" class="flex flex-col gap-1.5 text-sm">
 				<span>{jobLine(job)}</span>
