@@ -1166,6 +1166,38 @@
         },
         "type": "object"
       },
+      "HardwareTier": {
+        "additionalProperties": false,
+        "properties": {
+          "contextTokens": {
+            "description": "The context window a new provider on this tier is set to",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "enum": [
+              "basic",
+              "standard",
+              "large"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "suggested": {
+            "$ref": "#/components/schemas/ModelSuggestions",
+            "description": "The model to suggest for each job on this tier"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "contextTokens",
+          "suggested"
+        ],
+        "type": "object"
+      },
       "HealthOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -2404,6 +2436,10 @@
               "null"
             ]
           },
+          "suggested": {
+            "$ref": "#/components/schemas/ModelSuggestions",
+            "description": "The model to suggest for each job; on a host with tiers, only the ones every tier shares"
+          },
           "suggestedModel": {
             "description": "The model to suggest for a host that cannot list its models",
             "type": "string"
@@ -2411,6 +2447,16 @@
           "supported": {
             "description": "False for a host Mithrandir cannot call yet",
             "type": "boolean"
+          },
+          "tiers": {
+            "description": "Hardware tiers for a local host, smallest first; a provider's tier is the largest whose context window fits its own",
+            "items": {
+              "$ref": "#/components/schemas/HardwareTier"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "type": {
             "enum": [
@@ -2432,7 +2478,8 @@
           "modelList",
           "keyRequired",
           "supported",
-          "capabilities"
+          "capabilities",
+          "suggested"
         ],
         "type": "object"
       },
@@ -2554,6 +2601,21 @@
         "required": [
           "roles"
         ],
+        "type": "object"
+      },
+      "ModelSuggestions": {
+        "additionalProperties": false,
+        "properties": {
+          "categorize": {
+            "type": "string"
+          },
+          "chat": {
+            "type": "string"
+          },
+          "embed": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "ModelUsageOutputBody": {

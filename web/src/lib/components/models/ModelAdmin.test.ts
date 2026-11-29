@@ -36,8 +36,15 @@ const preset = {
 	modelList: 'openai',
 	keyRequired: true,
 	supported: true,
-	capabilities: { tools: true, jsonSchema: true, streaming: true, contextTokens: 128000 }
+	capabilities: { tools: true, jsonSchema: true, streaming: true, contextTokens: 128000 },
+	suggested: {}
 };
+const tier = (id: string, label: string, contextTokens: number, model: string) => ({
+	id,
+	label,
+	contextTokens,
+	suggested: { chat: model, categorize: model, embed: 'embeddinggemma' }
+});
 const presets = [
 	{
 		...preset,
@@ -54,7 +61,8 @@ const presets = [
 		baseUrl: 'https://api.anthropic.com',
 		authHeader: 'X-Api-Key',
 		modelList: 'anthropic',
-		capabilities: { ...preset.capabilities, contextTokens: 200000 }
+		capabilities: { ...preset.capabilities, contextTokens: 200000 },
+		suggested: { chat: 'claude-sonnet-5-5', categorize: 'claude-haiku-5-5' }
 	},
 	{
 		...preset,
@@ -66,7 +74,13 @@ const presets = [
 		modelList: 'ollama',
 		keyRequired: false,
 		capabilities: caps,
-		note: 'Change the base URL to wherever Ollama listens.'
+		note: 'Change the base URL to wherever Ollama listens.',
+		suggested: { embed: 'embeddinggemma' },
+		tiers: [
+			tier('basic', 'Basic', 4096, 'qwen3:1.7b'),
+			tier('standard', 'Standard', 8192, 'qwen3:4b'),
+			tier('large', 'Large', 16384, 'qwen3:8b')
+		]
 	},
 	{
 		...preset,
@@ -388,6 +402,79 @@ describe('ModelAdmin', () => {
 		const embed = within(screen.getByRole('form', { name: 'Search index job' }));
 		expect(embed.getByRole('combobox', { name: 'Provider' })).toBeDisabled();
 		await expect.poll(() => embed.getByRole('combobox', { name: 'Model' })).toBeDisabled();
+	});
+
+	it('suggests a model only for a job with none picked, and picks it in one click', async () => {
+		const seen = stubApi({
+			...listing,
+			'PUT /api/v1/admin/model-roles/categorize': { status: 204 }
+		});
+		renderPage();
+
+		const form = within(screen.getByRole('form', { name: 'Auto-categorize job' }));
+		const offer = within(await form.findByRole('region', { name: 'Suggested model' }));
+		expect(offer.getByText(/on Home Ollama/)).toHaveTextContent(
+			'Suggested: qwen3:1.7b on Home Ollama. Run ollama pull qwen3:1.7b on that server first.'
+		);
+		for (const job of ['Chat job', 'Search index job']) {
+			const picked = within(screen.getByRole('form', { name: job }));
+			expect(picked.queryByRole('region', { name: 'Suggested model' })).toBeNull();
+		}
+
+		await fireEvent.click(offer.getByRole('button', { name: 'Use qwen3:1.7b' }));
+		expect(await form.findByText('✓ Saved. Auto-categorize now uses qwen3:1.7b.')).toBeVisible();
+		expect(await json(seen.find((r) => r.method === 'PUT')!)).toEqual({
+			providerId: 'p1',
+			model: 'qwen3:1.7b'
+		});
+		expect(form.queryByRole('region', { name: 'Suggested model' })).toBeNull();
+	});
+
+	it('suggests by the hardware tier and the picked provider', async () => {
+		stubApi({ ...listing });
+		renderPage([{ ...ollama, capabilities: { ...caps, contextTokens: 8192 } }, claude]);
+
+		const form = within(screen.getByRole('form', { name: 'Auto-categorize job' }));
+		expect(await form.findByText(/Suggested:/)).toHaveTextContent('qwen3:4b on Home Ollama');
+		await fireEvent.change(form.getByLabelText('Provider'), { target: { value: 'p2' } });
+		await expect
+			.poll(() => form.getByRole('region', { name: 'Suggested model' }).textContent)
+			.toContain('claude-haiku-5-5 on Claude');
+	});
+
+	it("sets a new Ollama provider's context window from its hardware tier", async () => {
+		const seen = stubApi({
+			...listing,
+			'POST /api/v1/admin/model-providers': { status: 201, body: { ...ollama, id: 'p3' } }
+		});
+		renderPage([]);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Add provider' }));
+		const pick = dialog().getByLabelText('Provider');
+		await within(pick).findByRole('option', { name: 'Ollama' });
+		await fireEvent.change(pick, { target: { value: 'ollama' } });
+
+		const hardware = dialog().getByLabelText(/Hardware/);
+		expect(hardware).toHaveValue('basic');
+		expect(dialog().getByLabelText(/Context window/)).toHaveValue(4096);
+		expect(
+			dialog().getByText(
+				'Suggests qwen3:1.7b for Chat and Auto-categorize, with a 4k-token context window.'
+			)
+		).toBeInTheDocument();
+
+		await fireEvent.change(hardware, { target: { value: 'standard' } });
+		expect(dialog().getByLabelText(/Context window/)).toHaveValue(8192);
+		expect(dialog().getByText(/Suggests qwen3:4b/)).toBeInTheDocument();
+		await fireEvent.click(dialog().getByRole('button', { name: 'Save provider' }));
+		await expect.poll(() => seen.some((r) => r.method === 'POST')).toBe(true);
+		expect(await json(seen.find((r) => r.method === 'POST')!)).toMatchObject({
+			capabilities: { contextTokens: 8192 }
+		});
+		// A preset without tiers asks no hardware question.
+		await fireEvent.click(screen.getByRole('button', { name: 'Add provider' }));
+		await fireEvent.change(dialog().getByLabelText('Provider'), { target: { value: 'anthropic' } });
+		expect(dialog().queryByLabelText(/Hardware/)).toBeNull();
 	});
 
 	it('saves a role as soon as a model is picked from the list', async () => {
