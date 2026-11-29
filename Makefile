@@ -9,7 +9,7 @@ IMAGE ?= mithrandir:dev
 # Extra docker buildx flags, such as the layer cache CI passes.
 BUILDX_FLAGS ?=
 
-.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test model contract-plex contract-providers eval-embeddings gen gen-check migrate-check web web-deps web-check build image image-smoke image-multiarch e2e e2e-plex-real clean
+.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test model contract-plex contract-providers eval-embeddings gen gen-check migrate-check web web-deps web-check web-audit build image image-smoke image-multiarch e2e e2e-plex-real clean
 
 ## dev: run the real setup locally with a live-reloading UI at http://localhost:5173; settings in .env, made on first run
 dev:
@@ -93,6 +93,12 @@ web: web-deps
 ## web-check: Prettier, ESLint, svelte-check and the unit (component) tests
 web-check: web-deps
 	cd web && pnpm run lint && pnpm run check && pnpm run test
+
+## web-audit: fail on a high or critical advisory in web/'s shipped dependencies
+# Accepted advisories, each with its reason, are in web/pnpm-workspace.yaml.
+# It reads the lockfile and asks the npm registry, so it needs the network.
+web-audit:
+	cd web && pnpm audit --prod --audit-level high
 
 ## build: build bin/mithrandir
 # GOEXPERIMENT=simd makes the builtin embedder several times faster on amd64,

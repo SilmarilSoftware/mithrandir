@@ -9,6 +9,19 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: "chore(deps)"
+  # web/ uses pnpm, which Dependabot handles as npm. Minor and patch updates
+  # come grouped; a major version gets its own pull request, because it
+  # usually needs code changes.
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    groups:
+      web:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "chore(deps)"
   - package-ecosystem: github-actions
     directory: /
     schedule:
