@@ -1,4 +1,4 @@
-# 0019. Collection auto-apply rule as the explicit action
+# 0020. Collection auto-apply rule as the explicit action
 
 Date: 2026-11-29. Status: accepted.
 

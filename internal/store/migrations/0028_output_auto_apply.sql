@@ -1,7 +1,7 @@
 -- A managed collection's auto-apply rule: when it is on, Mithrandir may add
 -- single new films that fit to that collection without a proposal. An admin
 -- who can write the collection turns it on, which is the explicit action
--- Non-negotiable 1 asks for (ADR 0019); playlists never have one.
+-- Non-negotiable 1 asks for (ADR 0020); playlists never have one.
 -- auto_apply_set_by and auto_apply_set_at say who turned it on and when.
 -- The rule turns itself off when the output is deleted, when a sync finds it
 -- drifted or missing in Plex, or when its user loses write access to the
