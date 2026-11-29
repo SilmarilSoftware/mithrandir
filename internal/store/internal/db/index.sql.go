@@ -326,6 +326,42 @@ func (q *Queries) PublishEmbeddingIndex(ctx context.Context, arg PublishEmbeddin
 	return result.RowsAffected()
 }
 
+const sumEmbeddingIndexItemsByState = `-- name: SumEmbeddingIndexItemsByState :many
+SELECT state, CAST(SUM(items_total) AS INTEGER) AS items_total, CAST(SUM(items_embedded) AS INTEGER) AS items_embedded
+FROM library_embedding_indexes
+GROUP BY state ORDER BY state
+`
+
+type SumEmbeddingIndexItemsByStateRow struct {
+	State         string
+	ItemsTotal    int64
+	ItemsEmbedded int64
+}
+
+// Instance-wide, for the metrics endpoint: no user's data, only counts.
+func (q *Queries) SumEmbeddingIndexItemsByState(ctx context.Context) ([]SumEmbeddingIndexItemsByStateRow, error) {
+	rows, err := q.db.QueryContext(ctx, sumEmbeddingIndexItemsByState)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SumEmbeddingIndexItemsByStateRow
+	for rows.Next() {
+		var i SumEmbeddingIndexItemsByStateRow
+		if err := rows.Scan(&i.State, &i.ItemsTotal, &i.ItemsEmbedded); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const upsertItemEmbedding = `-- name: UpsertItemEmbedding :execrows
 INSERT INTO library_item_embeddings (item_id, user_id, fingerprint, content_hash, vector, created_at, updated_at)
 SELECT i.id, i.user_id, ?1, ?2, ?3, ?4, ?4

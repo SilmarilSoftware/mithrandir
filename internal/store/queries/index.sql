@@ -84,3 +84,9 @@ JOIN tenant_users t ON t.id = e.user_id
 WHERE i.library_id = @library_id AND e.user_id = @user_id AND e.fingerprint = @fingerprint
   AND i.deleted_at IS NULL
 ORDER BY e.item_id;
+
+-- name: SumEmbeddingIndexItemsByState :many
+-- Instance-wide, for the metrics endpoint: no user's data, only counts.
+SELECT state, CAST(SUM(items_total) AS INTEGER) AS items_total, CAST(SUM(items_embedded) AS INTEGER) AS items_embedded
+FROM library_embedding_indexes
+GROUP BY state ORDER BY state;

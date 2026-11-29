@@ -276,7 +276,7 @@ func TestResyncDropsFilmsThatLeftTheLibrary(t *testing.T) {
 			seen = append(seen, it.CatalogItem)
 		}
 	}
-	if err := r.tn.SaveLibraryItems(ctx, r.libraryID, "sync-gone", seen); err != nil {
+	if _, err := r.tn.SaveLibraryItems(ctx, r.libraryID, "sync-gone", seen); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.tn.FinishLibrarySync(ctx, r.libraryID, "sync-gone", nil); err != nil {
@@ -296,7 +296,7 @@ func TestResyncDropsFilmsThatLeftTheLibrary(t *testing.T) {
 	// Seen again, the film does not come back into the output.
 	for _, it := range stored {
 		if it.ID == r.items[1] {
-			if err := r.tn.SaveLibraryItems(ctx, r.libraryID, "sync-back", []store.CatalogItem{it.CatalogItem}); err != nil {
+			if _, err := r.tn.SaveLibraryItems(ctx, r.libraryID, "sync-back", []store.CatalogItem{it.CatalogItem}); err != nil {
 				t.Fatal(err)
 			}
 		}

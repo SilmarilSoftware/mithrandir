@@ -364,7 +364,7 @@ func TestSoftDeletedItemsLeaveTheIndex(t *testing.T) {
 	for _, it := range items[1:] {
 		seen = append(seen, it.CatalogItem)
 	}
-	if err := e.tn.SaveLibraryItems(ctx, lib.ID, "sync-x", seen); err != nil {
+	if _, err := e.tn.SaveLibraryItems(ctx, lib.ID, "sync-x", seen); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.tn.FinishLibrarySync(ctx, lib.ID, "sync-x", nil); err != nil {

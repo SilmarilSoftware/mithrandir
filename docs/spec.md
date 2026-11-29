@@ -277,8 +277,25 @@ YAML file with environment overrides, as in the POC. Required: the public URL an
 | `database.migrate_on_start` | `MITHRANDIR_DATABASE_MIGRATE_ON_START` | `true` |
 | `models.builtin_dir` | `MITHRANDIR_MODELS_BUILTIN_DIR` | `models/granite-embedding-small-english-r2`, where `make model` puts the builtin embedding model; `/usr/share/mithrandir/models/granite-embedding-small-english-r2` in Docker |
 | `deployment_key` | `MITHRANDIR_DEPLOYMENT_KEY` | none; required unless demo mode |
+| `metrics.enabled` | `MITHRANDIR_METRICS_ENABLED` | `false` |
+| `metrics.token` | `MITHRANDIR_METRICS_TOKEN` | none; without one, `/metrics` answers only loopback and the trusted proxies |
 | `demo` | `MITHRANDIR_DEMO` | `false` |
 | `testing.allow_loopback_plex` | `MITHRANDIR_TESTING_ALLOW_LOOPBACK_PLEX` | `false`; honored only with `MITHRANDIR_TEST_MODE=1` |
+
+**Metrics.** With `metrics.enabled`, `GET /metrics` serves Prometheus text from the app's own registry; off, it answers 404. With `metrics.token` set it needs `Authorization: Bearer <token>` (401 otherwise); without one it answers only a client on loopback or a trusted proxy, after the forwarded-for walk, and 404 to anyone else. It is outside sign-in, CSRF and the tenancy scope, and not in the OpenAPI document. Demo mode serves it when enabled. Labels are low-cardinality only, never a user, title, raw path, prompt or token ([ADR 0018](adr/0018-metrics-labels.md)). The series:
+
+| Metric | Labels |
+| --- | --- |
+| `mithrandir_http_requests_total`, `mithrandir_http_request_duration_seconds` | `route` (the chi route pattern, or `unmatched`), `method`, `code`; duration by `route` only |
+| `mithrandir_jobs_total`, `mithrandir_job_duration_seconds` | `type`, `outcome` (`succeeded`, `retried`, `failed`, `interrupted`); duration by `type` only |
+| `mithrandir_jobs_queued` | `type` |
+| `mithrandir_sync_items` | `change` (`added`, `updated`, `removed`), added up over every sync that read all its sections |
+| `mithrandir_ai_requests_total` | `role`, `provider_kind` (the provider type), `outcome` (`ok`, `error`) |
+| `mithrandir_ai_tokens_total` | `role`, `provider_kind`, `direction` (`input`, `output`) |
+| `mithrandir_index_items` | `state`: `ready` (in published indexes), `building` and `pending` (embedded and still to embed by indexes being built) |
+| `mithrandir_build_info` | `version` |
+
+The Go and process collectors are included.
 
 Demo mode (`--demo` or `demo: true`) starts in-process fakeplex and fakellm on loopback, needs no config file, accepts loopback Plex endpoints, and uses a temporary database unless `database.path` is set to something other than the default. Plex sign-in in demo mode opens a fake Plex page that the app serves at `/demo/plex/auth`, where the person approves the PIN as the demo owner or as a demo friend the owner's server is shared with. On an instance with no users yet, a plain sign-in as the demo owner makes them the first admin, as the setup link would, so a hosted demo whose logs nobody can read is still usable; the setup link works too. The bundled model keeps the first two groups the first categorization run judges in the demo library (the Buster Keaton and Charlie Chaplin films) and drops every other group, so the demo stages proposals to review and apply. The demo library is embedded after its first sync, so chat starts with the semantic index ready. Asked in chat for silent comedies, the bundled model filters the library for comedies up to 1929 and drafts a Silent Comedies collection to stage; other chat messages get its fallback answer. Its script is unordered: each request takes the first unused step it matches, so background jobs and chats can ask in any order. Each environment variable is `MITHRANDIR_` plus the YAML path in upper case with dots as underscores; an empty variable leaves the setting alone. Startup fails, naming every bad field, on an unknown YAML key, a value that does not parse, a public URL that is not an HTTPS origin (plain HTTP only on loopback), a trusted proxy that is not an IP or CIDR, or a deployment key that is not base64 of 32 bytes. The deployment key is redacted wherever it is printed, logged or encoded, and never appears in error text.
 

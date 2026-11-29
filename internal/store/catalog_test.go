@@ -35,8 +35,8 @@ func TestCatalogSyncSoftDeletesAndRestores(t *testing.T) {
 	a := CatalogItem{RatingKey: "10", MediaType: "movie", Title: "Alpha", Year: 1950,
 		GUIDs: []string{"imdb://tt1"}, Directors: []string{"Ada"}, Genres: []string{"Drama", "Crime"}, Cast: []string{"Fay"}}
 	b := CatalogItem{RatingKey: "11", MediaType: "movie", Title: "Beta"}
-	if err := tn.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{a, b}); err != nil {
-		t.Fatal(err)
+	if n, err := tn.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{a, b}); err != nil || n != 2 {
+		t.Fatalf("SaveLibraryItems = %d, %v, want 2 added", n, err)
 	}
 	cols := []CatalogCollection{{RatingKey: "90", Title: "Both", ItemRatingKeys: []string{"11", "10", "404"}}}
 	if n, err := tn.FinishLibrarySync(ctx, lib.ID, "sync-1", cols); err != nil || n != 0 {
@@ -44,7 +44,7 @@ func TestCatalogSyncSoftDeletesAndRestores(t *testing.T) {
 	}
 
 	// The second sync no longer sees Beta or the collection.
-	if err := tn.SaveLibraryItems(ctx, lib.ID, "sync-2", []CatalogItem{a}); err != nil {
+	if _, err := tn.SaveLibraryItems(ctx, lib.ID, "sync-2", []CatalogItem{a}); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := tn.FinishLibrarySync(ctx, lib.ID, "sync-2", nil); err != nil || n != 1 {
@@ -65,9 +65,9 @@ func TestCatalogSyncSoftDeletesAndRestores(t *testing.T) {
 		t.Errorf("PlexCollections = %v, %v, want none", got, err)
 	}
 
-	// Seen again, Beta comes back.
-	if err := tn.SaveLibraryItems(ctx, lib.ID, "sync-3", []CatalogItem{a, b}); err != nil {
-		t.Fatal(err)
+	// Seen again, Beta comes back, as an update rather than an addition.
+	if n, err := tn.SaveLibraryItems(ctx, lib.ID, "sync-3", []CatalogItem{a, b}); err != nil || n != 0 {
+		t.Fatalf("SaveLibraryItems = %d, %v, want none added", n, err)
 	}
 	if _, err := tn.FinishLibrarySync(ctx, lib.ID, "sync-3", cols); err != nil {
 		t.Fatal(err)
@@ -92,14 +92,14 @@ func TestCatalogIsScopedToItsOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{{RatingKey: "10", MediaType: "movie", Title: "Alpha"}}); err != nil {
+	if _, err := a.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{{RatingKey: "10", MediaType: "movie", Title: "Alpha"}}); err != nil {
 		t.Fatal(err)
 	}
 
 	if _, err := b.SaveLibrary(ctx, conn.ID, "2", "Mine", "movie", true); !errors.Is(err, ErrNotFound) {
 		t.Errorf("SaveLibrary on a foreign connection = %v, want ErrNotFound", err)
 	}
-	if err := b.SaveLibraryItems(ctx, lib.ID, "sync-x", []CatalogItem{{RatingKey: "12", MediaType: "movie"}}); !errors.Is(err, ErrNotFound) {
+	if _, err := b.SaveLibraryItems(ctx, lib.ID, "sync-x", []CatalogItem{{RatingKey: "12", MediaType: "movie"}}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("SaveLibraryItems into a foreign library = %v, want ErrNotFound", err)
 	}
 	if _, err := b.FinishLibrarySync(ctx, lib.ID, "sync-x", nil); !errors.Is(err, ErrNotFound) {
@@ -161,7 +161,7 @@ func TestCatalogKeepsStudioLabelsAndSummary(t *testing.T) {
 	alpha := CatalogItem{RatingKey: "10", MediaType: "movie", Title: "Alpha", Studio: "Harbor Pictures",
 		Labels: []string{"Favorites", "Restored"}, Summary: "A harbor at night.", Genres: []string{"Drama"}}
 	beta := CatalogItem{RatingKey: "11", MediaType: "movie", Title: "Beta"}
-	if err := a.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{alpha, beta}); err != nil {
+	if _, err := a.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{alpha, beta}); err != nil {
 		t.Fatal(err)
 	}
 	items, err := a.LibraryItems(ctx, lib.ID)
@@ -184,7 +184,7 @@ func TestCatalogKeepsStudioLabelsAndSummary(t *testing.T) {
 	// Beta a studio.
 	alpha.Studio, alpha.Summary, alpha.Labels = "Northlight Films", "", []string{"Restored"}
 	beta.Studio = "Stubworks"
-	if err := a.SaveLibraryItems(ctx, lib.ID, "sync-2", []CatalogItem{alpha, beta}); err != nil {
+	if _, err := a.SaveLibraryItems(ctx, lib.ID, "sync-2", []CatalogItem{alpha, beta}); err != nil {
 		t.Fatal(err)
 	}
 	items, _ = a.LibraryItems(ctx, lib.ID)
@@ -219,7 +219,7 @@ func TestCatalogGoneLibrariesAreHiddenUntilSeenAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, lib := range []Library{movies, silents} {
-		if err := tn.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{{RatingKey: "10" + lib.SectionKey, MediaType: "movie", Title: "Alpha"}}); err != nil {
+		if _, err := tn.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{{RatingKey: "10" + lib.SectionKey, MediaType: "movie", Title: "Alpha"}}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := tn.FinishLibrarySync(ctx, lib.ID, "sync-1", nil); err != nil {

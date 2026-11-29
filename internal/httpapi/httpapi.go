@@ -27,6 +27,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/index"
+	"github.com/SilmarilSoftware/mithrandir/internal/metrics"
 	"github.com/SilmarilSoftware/mithrandir/internal/outputs"
 	"github.com/SilmarilSoftware/mithrandir/internal/version"
 )
@@ -78,6 +79,11 @@ type Deps struct {
 	// DemoPlexAuth, in demo mode only, is the fake Plex sign-in page, served
 	// at DemoPlexAuthPath. Nil serves nothing there.
 	DemoPlexAuth http.Handler
+	// Metrics records request metrics and is served at MetricsPath. Nil
+	// turns metrics off, and MetricsPath answers 404.
+	Metrics *metrics.Metrics
+	// MetricsToken, when set, is the bearer token MetricsPath requires.
+	MetricsToken string
 
 	// cookies are the session and sign-in cookies for PublicOrigin; build
 	// sets them.
@@ -135,12 +141,17 @@ func build(d Deps) (*chi.Mux, *groups) {
 	if d.Limits != nil {
 		trusted = d.Limits.TrustedProxies
 	}
-	r.Use(requestID(d.NewID), securityHeaders(d.cookies.HostPrefixed()), realIP(trusted), bodyDeadline(bodyReadTimeout),
+	clock := d.Clock
+	if clock == nil {
+		clock = time.Now
+	}
+	r.Use(requestID(d.NewID), observe(d.Metrics, clock), securityHeaders(d.cookies.HostPrefixed()), realIP(trusted), bodyDeadline(bodyReadTimeout),
 		recoverer(d.Logger), auth.CheckOrigin(d.PublicOrigin))
 
 	if d.Web != nil {
 		r.NotFound(d.Web.ServeHTTP)
 	}
+	r.Get(MetricsPath, serveMetrics(d.Metrics, d.MetricsToken, trusted))
 	if d.DemoPlexAuth != nil {
 		r.Handle(DemoPlexAuthPath, d.DemoPlexAuth)
 	}

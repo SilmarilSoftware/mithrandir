@@ -91,11 +91,12 @@ func (s *Settings) meter(p store.AIProvider, role, model string) meter {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return meter{usage: s.Usage, now: now, log: log, provider: p, role: role, model: model}
+	return meter{usage: s.Usage, observe: s.Observe, now: now, log: log, provider: p, role: role, model: model}
 }
 
 type meter struct {
 	usage    UsageStore
+	observe  func(role, providerKind string, inputTokens, outputTokens int, ok bool)
 	now      func() time.Time
 	log      *slog.Logger
 	provider store.AIProvider
@@ -120,6 +121,9 @@ func (m meter) check(ctx context.Context) error {
 // record stores the call even when ctx was cancelled. A failure to record
 // is logged rather than returned, so it never loses a reply.
 func (m meter) record(ctx context.Context, start time.Time, u Usage, callErr error) {
+	if m.observe != nil {
+		m.observe(m.role, m.provider.Type, u.InputTokens, u.OutputTokens, callErr == nil)
+	}
 	err := m.usage.RecordAIUsage(context.WithoutCancel(ctx), store.AIUsage{
 		ProviderID: m.provider.ID, Role: m.role, Model: m.model,
 		InputTokens: max(u.InputTokens, 0), OutputTokens: max(u.OutputTokens, 0),

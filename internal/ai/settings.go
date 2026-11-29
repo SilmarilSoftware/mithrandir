@@ -73,6 +73,9 @@ type Settings struct {
 	HTTPClient *http.Client
 	// Usage records every metered call and holds the token caps.
 	Usage UsageStore
+	// Observe, if set, is told about every metered call: its role, the
+	// provider's type, its tokens and whether it succeeded.
+	Observe func(role, providerKind string, inputTokens, outputTokens int, ok bool)
 	// Clock times calls and picks the month for the cap. Nil means time.Now.
 	Clock func() time.Time
 	// Logger reports usage that could not be recorded. Nil discards it.
