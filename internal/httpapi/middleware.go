@@ -49,3 +49,30 @@ func recoverer(logger *slog.Logger) func(http.Handler) http.Handler {
 		})
 	}
 }
+
+// hstsValue keeps browsers on HTTPS for a year once they have seen it.
+const hstsValue = "max-age=31536000"
+
+// securityHeaders sets the browser hardening headers on every response: no
+// sniffing, no referrer to other sites, no framing, and HSTS when the public
+// URL is HTTPS. The referrer policy is same-origin, not no-referrer: under
+// no-referrer browsers send "Origin: null" on the app's own POSTs, which the
+// exact-origin check refuses.
+// The CSP header carries only frame-ancestors, which browsers ignore in the
+// app shell's meta policy; a handler may replace it with a stricter one that
+// keeps frame-ancestors.
+func securityHeaders(https bool) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			h := w.Header()
+			h.Set("X-Content-Type-Options", "nosniff")
+			h.Set("Referrer-Policy", "same-origin")
+			h.Set("X-Frame-Options", "DENY")
+			h.Set("Content-Security-Policy", "frame-ancestors 'none'")
+			if https {
+				h.Set("Strict-Transport-Security", hstsValue)
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}

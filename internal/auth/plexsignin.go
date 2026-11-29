@@ -324,25 +324,3 @@ func ValidReturnTo(returnTo string) (string, error) {
 	}
 	return returnTo, nil
 }
-
-// SignInCookieName carries a sign-in's state between start and poll.
-const SignInCookieName = "mithrandir_signin"
-
-// signInCookiePath limits the state cookie to the sign-in routes.
-const signInCookiePath = "/api/v1/auth/plex"
-
-// SignInCookie carries a pending sign-in's state until it expires.
-func SignInCookie(state string, expires time.Time) *http.Cookie {
-	return &http.Cookie{
-		Name: SignInCookieName, Value: state, Path: signInCookiePath, Expires: expires,
-		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
-	}
-}
-
-// ClearedSignInCookie removes the sign-in state cookie.
-func ClearedSignInCookie() *http.Cookie {
-	return &http.Cookie{
-		Name: SignInCookieName, Value: "", Path: signInCookiePath, MaxAge: -1,
-		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
-	}
-}

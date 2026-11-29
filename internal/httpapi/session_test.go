@@ -73,8 +73,11 @@ type authEnv struct {
 	// plexTransport carries the outputs service's requests to the fake
 	// Plex; a test may wrap it to fail a request.
 	plexTransport http.RoundTripper
-	mu            sync.Mutex
-	now           time.Time
+	// origin is the server's public origin; cookies are its cookie names.
+	origin  string
+	cookies auth.Cookies
+	mu      sync.Mutex
+	now     time.Time
 	// queries counts the store's statements outside transactions.
 	queries atomic.Int64
 }
@@ -106,7 +109,7 @@ func newAuthEnvWith(t *testing.T, publicOrigin string, fx fakeplex.Fixture, opts
 func newAuthEnvDeps(t *testing.T, publicOrigin string, fx fakeplex.Fixture, deps func(*Deps), opts ...func(*auth.PlexSignIn)) *authEnv {
 	t.Helper()
 	ctx := context.Background()
-	e := &authEnv{now: t0}
+	e := &authEnv{now: t0, origin: publicOrigin, cookies: auth.NewCookies(publicOrigin)}
 	n := 0
 	var idMu sync.Mutex
 	newID := func() string { idMu.Lock(); defer idMu.Unlock(); n++; return fmt.Sprintf("id-%03d", n) }
@@ -243,7 +246,7 @@ func (e *authEnv) do(t *testing.T, rq req) (result, map[string]any) {
 		r.Header.Set("Content-Type", "application/json")
 	}
 	if rq.token != "" {
-		r.AddCookie(&http.Cookie{Name: auth.CookieName, Value: rq.token})
+		r.AddCookie(&http.Cookie{Name: e.cookies.SessionName(), Value: rq.token})
 	}
 	if rq.origin != "" {
 		r.Header.Set("Origin", rq.origin)
@@ -387,12 +390,12 @@ func TestLogout(t *testing.T) {
 	}
 	var cleared *http.Cookie
 	for _, c := range resp.Cookies() {
-		if c.Name == auth.CookieName {
+		if c.Name == e.cookies.SessionName() {
 			cleared = c
 		}
 	}
 	if cleared == nil || cleared.MaxAge >= 0 || cleared.Value != "" || !cleared.HttpOnly || !cleared.Secure {
-		t.Errorf("logout cookie = %+v, want an expired HttpOnly Secure %s", cleared, auth.CookieName)
+		t.Errorf("logout cookie = %+v, want an expired HttpOnly Secure %s", cleared, e.cookies.SessionName())
 	}
 	if got := e.status(t, req{method: "GET", path: "/api/v1/auth/session", token: s.Token}); got != http.StatusUnauthorized {
 		t.Errorf("session after logout = %d, want 401", got)

@@ -78,6 +78,10 @@ type Deps struct {
 	// DemoPlexAuth, in demo mode only, is the fake Plex sign-in page, served
 	// at DemoPlexAuthPath. Nil serves nothing there.
 	DemoPlexAuth http.Handler
+
+	// cookies are the session and sign-in cookies for PublicOrigin; build
+	// sets them.
+	cookies auth.Cookies
 }
 
 // DemoPlexAuthPath is where demo mode serves the fake Plex sign-in page.
@@ -125,12 +129,14 @@ func OpenAPIJSON() ([]byte, error) {
 }
 
 func build(d Deps) (*chi.Mux, *groups) {
+	d.cookies = auth.NewCookies(d.PublicOrigin)
 	r := chi.NewRouter()
 	var trusted []netip.Prefix
 	if d.Limits != nil {
 		trusted = d.Limits.TrustedProxies
 	}
-	r.Use(requestID(d.NewID), realIP(trusted), bodyDeadline(bodyReadTimeout), recoverer(d.Logger), auth.CheckOrigin(d.PublicOrigin))
+	r.Use(requestID(d.NewID), securityHeaders(d.cookies.HostPrefixed()), realIP(trusted), bodyDeadline(bodyReadTimeout),
+		recoverer(d.Logger), auth.CheckOrigin(d.PublicOrigin))
 
 	if d.Web != nil {
 		r.NotFound(d.Web.ServeHTTP)
@@ -147,7 +153,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	g := &groups{public: api}
 	sessions := func() *auth.Sessions { return d.Sessions }
 	r.Group(func(r chi.Router) {
-		r.Use(auth.RequireSession(sessions, d.Logger), auth.RequireCSRF)
+		r.Use(auth.RequireSession(sessions, d.cookies, d.Logger), auth.RequireCSRF)
 		g.signedIn = groupAPI(r, cfg)
 		r.Group(func(r chi.Router) {
 			r.Use(auth.RequireAdmin)

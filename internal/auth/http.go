@@ -8,13 +8,9 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
-
-// CookieName is the session cookie.
-const CookieName = "mithrandir_session"
 
 // CSRFHeader carries the session's CSRF token on unsafe requests.
 const CSRFHeader = "X-CSRF-Token"
@@ -27,35 +23,25 @@ func PrincipalFrom(ctx context.Context) (Principal, bool) {
 	return p, ok
 }
 
-// SessionCookie is the cookie that carries a session token until the
-// session's absolute expiry.
-func SessionCookie(token string, expires time.Time) *http.Cookie {
-	return &http.Cookie{
-		Name: CookieName, Value: token, Path: "/", Expires: expires,
-		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
-	}
-}
-
-// ClearedCookie removes the session cookie from the browser.
-func ClearedCookie() *http.Cookie {
-	return &http.Cookie{
-		Name: CookieName, Value: "", Path: "/", MaxAge: -1,
-		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
-	}
-}
-
 // RequireSession answers 401 unless the request's cookie names a live
 // session, and puts the principal in the context. sessions is called per
-// request so the router can be built before the app has a store.
-func RequireSession(sessions func() *Sessions, logger *slog.Logger) func(http.Handler) http.Handler {
+// request so the router can be built before the app has a store. A
+// plain-named session cookie, where cookies uses the __Host- prefix, is not
+// read: the 401 clears it.
+func RequireSession(sessions func() *Sessions, cookies Cookies, logger *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var token string
-			if c, err := r.Cookie(CookieName); err == nil {
+			if c, err := r.Cookie(cookies.SessionName()); err == nil {
 				token = c.Value
 			}
 			p, err := sessions().Authenticate(r.Context(), token)
 			if errors.Is(err, ErrNoSession) {
+				if _, err := r.Cookie(CookieName); err == nil && cookies.HostPrefixed() {
+					for _, v := range cookies.ClearedSessionHeader().Values("Set-Cookie") {
+						w.Header().Add("Set-Cookie", v)
+					}
+				}
 				problem(w, http.StatusUnauthorized, "sign in to continue")
 				return
 			}
