@@ -14,7 +14,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
+	"github.com/SilmarilSoftware/mithrandir/internal/ai"
 	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
@@ -58,6 +60,13 @@ type Service struct {
 	NewPMS func(baseURL, token string) (plex.PMS, error)
 	// Wake, if set, tells the job runner a job was queued.
 	Wake func()
+	// Model returns the categorize role's model, for the new-media step. It
+	// returns store.ErrNotFound when no model is picked; nil means none.
+	Model func(ctx context.Context) (ai.Model, error)
+	// Publish, if set, sends a live event to one user's event streams.
+	Publish func(userID string, ev any)
+	// Logger, if set, reports steps the new-media step skipped.
+	Logger *slog.Logger
 }
 
 // Applicable reports whether a proposal with this target can be applied.
@@ -121,7 +130,56 @@ func (s *Service) Apply(ctx context.Context, j *jobs.Job) error {
 	default:
 		return jobs.Permanent(fmt.Errorf("%w: it is %s", ErrNotApproved, pr.State))
 	}
+	if pr.OutputID != "" {
+		return s.addToOutput(ctx, tn, pr)
+	}
 	return s.claimAndWrite(ctx, tn, pr)
+}
+
+// addToOutput applies an approved add proposal: it adds the proposal's
+// films that the collection lacks in Plex, then records them as the
+// collection's last items and the proposal as applied. Plex is read first,
+// so a retry after a write whose answer was lost adds nothing twice; the
+// proposal stays approved until then. While an update or delete of the
+// collection is queued or running the job tries again later.
+func (s *Service) addToOutput(ctx context.Context, tn *store.Tenant, pr store.Proposal) error {
+	o, err := tn.ManagedOutput(ctx, pr.OutputID)
+	if err != nil {
+		return permanentIfNotFound("collection to add to", err)
+	}
+	if err := s.idle(ctx, tn, o.ID); err != nil {
+		return err
+	}
+	_, conn, pms, err := s.libraryClient(ctx, tn, o.LibraryID)
+	if err != nil {
+		return err
+	}
+	w, err := s.writer(ctx, o, conn, pms)
+	if err != nil {
+		return err
+	}
+	keys, err := tn.ProposalRatingKeys(ctx, pr.ID)
+	if err != nil {
+		return err
+	}
+	if len(keys) == 0 {
+		return jobs.Permanent(ErrNoItems)
+	}
+	var adds []string
+	for _, k := range keys {
+		if !w.live[k] {
+			adds = append(adds, k)
+		}
+	}
+	if len(adds) > 0 {
+		if err := w.add(ctx, adds); err != nil {
+			return writeError(o, err)
+		}
+	}
+	if err := tn.FinishAddProposal(ctx, pr.ID); err != nil {
+		return jobs.Permanent(fmt.Errorf("record add proposal applied: %w", err))
+	}
+	return nil
 }
 
 func (s *Service) claimAndWrite(ctx context.Context, tn *store.Tenant, pr store.Proposal) error {

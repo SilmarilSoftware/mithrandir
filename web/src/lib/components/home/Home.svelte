@@ -8,19 +8,24 @@
 	import EmptyState from '../shell/EmptyState.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import AskBox from './AskBox.svelte';
+	import AutoAdded from './AutoAdded.svelte';
 	import LibraryCard from './LibraryCard.svelte';
 	import ProposalCard from './ProposalCard.svelte';
 
 	type Proposal = components['schemas']['ProposalDetail'] & { libraryTitle: string };
+	type Addition = components['schemas']['AutoAddition'];
 
 	let {
 		libraries,
+		autoAdded = [],
 		name,
 		admin,
 		now = () => new Date()
 	}: {
 		/** The home summary's libraries, as the page loaded them. */
 		libraries: HomeLibrary[];
+		/** The home summary's latest automatic additions to collections. */
+		autoAdded?: Addition[];
 		name: string;
 		admin: boolean;
 		now?: () => Date;
@@ -29,6 +34,8 @@
 	// The event stream keeps this copy current; the prop is the first load.
 	// svelte-ignore state_referenced_locally
 	let libs = $state([...libraries]);
+	// svelte-ignore state_referenced_locally
+	let added = $state([...autoAdded]);
 	let proposals = $state<Proposal[]>([]);
 	let failure = $state('');
 	let approving = $state('');
@@ -42,7 +49,10 @@
 	async function reload() {
 		const n = ++loads;
 		const { data } = await api.GET('/api/v1/home');
-		if (n === loads && data) libs = data.libraries ?? [];
+		if (n === loads && data) {
+			libs = data.libraries ?? [];
+			added = data.autoAdded ?? [];
+		}
 	}
 
 	// The cards show the six newest staged proposals across all libraries.
@@ -77,14 +87,14 @@
 	}
 
 	// Progress of a job a card shows updates in place; anything else, such as
-	// a job starting or ending, reloads the summary. A categorization ending
-	// may have staged new proposals.
+	// a job starting or ending, reloads the summary.
 	function onjob(job: Job) {
 		const active = job.status === 'queued' || job.status === 'running';
 		const card = libs.find((l) => l.jobs?.some((j) => j.id === job.id));
 		if (card && active) card.jobs = (card.jobs ?? []).map((j) => (j.id === job.id ? job : j));
 		else void reload();
-		if (job.type === 'proposals.categorize' && !active) {
+		// Categorization and the new-media step may have staged proposals.
+		if ((job.type === 'proposals.categorize' || job.type === 'outputs.new_media') && !active) {
 			void loadProposals();
 			void refreshNav();
 		}
@@ -119,6 +129,9 @@
 					<a href={resolve('/review')} class="text-sm text-muted-fg hover:text-fg">All proposals</a>
 				</div>
 			</div>
+			{#if added.length}
+				<AutoAdded additions={added} onchanged={() => void reload()} />
+			{/if}
 			{#if proposals.length}
 				<div class="grid gap-5 md:grid-cols-2">
 					{#each proposals as p (p.id)}

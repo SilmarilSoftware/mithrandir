@@ -42,8 +42,9 @@ type homeCategorizeRun struct {
 
 type homeOutput struct {
 	Body struct {
-		Libraries       []homeLibrary `json:"libraries" doc:"The user's synced libraries, by title"`
-		StagedProposals int64         `json:"stagedProposals" doc:"Proposals waiting for review in all libraries, for the Review badge"`
+		Libraries       []homeLibrary  `json:"libraries" doc:"The user's synced libraries, by title"`
+		StagedProposals int64          `json:"stagedProposals" doc:"Proposals waiting for review in all libraries, for the Review badge"`
+		AutoAdded       []autoAddition `json:"autoAdded" doc:"The latest films auto-apply rules added to collections and nobody undid, newest first; only on servers Plex last reported the user owns"`
 	}
 }
 
@@ -81,6 +82,20 @@ func homeSummary(h store.Home, syncInterval time.Duration) *homeOutput {
 		names[c.ID] = c.Name
 	}
 	out := &homeOutput{}
+	owned := map[string]bool{}
+	for _, c := range h.Connections {
+		owned[c.ID] = c.Role == store.PlexRoleOwner
+	}
+	ownedLibrary := map[string]bool{}
+	for _, l := range h.Libraries {
+		ownedLibrary[l.ID] = owned[l.ConnectionID]
+	}
+	out.Body.AutoAdded = []autoAddition{}
+	for _, a := range h.AutoAdded {
+		if ownedLibrary[a.LibraryID] {
+			out.Body.AutoAdded = append(out.Body.AutoAdded, toAutoAddition(a))
+		}
+	}
 	out.Body.Libraries = make([]homeLibrary, 0, len(h.Libraries))
 	for _, l := range h.Libraries {
 		lib := homeLibrary{Jobs: []events.Job{}, StagedProposals: h.Staged[l.ID]}

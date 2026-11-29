@@ -198,6 +198,88 @@
         ],
         "type": "object"
       },
+      "AutoAdded": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "The addition's ID, for undoing it",
+            "type": "string"
+          },
+          "itemId": {
+            "description": "The film that joined it",
+            "type": "string"
+          },
+          "itemTitle": {
+            "description": "The film's title",
+            "type": "string"
+          },
+          "libraryId": {
+            "description": "The collection's library",
+            "type": "string"
+          },
+          "outputId": {
+            "description": "The managed collection the film joined",
+            "type": "string"
+          },
+          "outputTitle": {
+            "description": "The collection's title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "outputId",
+          "outputTitle",
+          "libraryId",
+          "itemId",
+          "itemTitle"
+        ],
+        "type": "object"
+      },
+      "AutoAddition": {
+        "additionalProperties": false,
+        "properties": {
+          "addedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "The addition's ID, for undoing it",
+            "type": "string"
+          },
+          "itemId": {
+            "description": "The film",
+            "type": "string"
+          },
+          "itemTitle": {
+            "type": "string"
+          },
+          "itemYear": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "outputId": {
+            "description": "The managed collection the film joined",
+            "type": "string"
+          },
+          "outputTitle": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "outputId",
+          "outputTitle",
+          "libraryId",
+          "itemId",
+          "itemTitle",
+          "addedAt"
+        ],
+        "type": "object"
+      },
       "AutoApplyInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -1451,6 +1533,16 @@
             "readOnly": true,
             "type": "string"
           },
+          "autoAdded": {
+            "description": "The latest films auto-apply rules added to collections and nobody undid, newest first; only on servers Plex last reported the user owns",
+            "items": {
+              "$ref": "#/components/schemas/AutoAddition"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "libraries": {
             "description": "The user's synced libraries, by title",
             "items": {
@@ -1469,7 +1561,8 @@
         },
         "required": [
           "libraries",
-          "stagedProposals"
+          "stagedProposals",
+          "autoAdded"
         ],
         "type": "object"
       },
@@ -2005,6 +2098,10 @@
             "type": "string"
           },
           "libraryTitle": {
+            "type": "string"
+          },
+          "outputId": {
+            "description": "For a proposal to add films to an existing managed collection, that collection; absent for one that creates a new collection or playlist",
             "type": "string"
           },
           "posters": {
@@ -3087,6 +3184,10 @@
           "libraryId": {
             "type": "string"
           },
+          "outputId": {
+            "description": "For a proposal to add films to an existing managed collection, that collection; absent for one that creates a new collection or playlist",
+            "type": "string"
+          },
           "plexUrl": {
             "description": "Where to open the collection or playlist in Plex Web, once applied",
             "format": "uri",
@@ -3172,6 +3273,10 @@
             "type": "integer"
           },
           "libraryId": {
+            "type": "string"
+          },
+          "outputId": {
+            "description": "For a proposal to add films to an existing managed collection, that collection; absent for one that creates a new collection or playlist",
             "type": "string"
           },
           "posters": {
@@ -3317,6 +3422,10 @@
             "type": "integer"
           },
           "libraryId": {
+            "type": "string"
+          },
+          "outputId": {
+            "description": "For a proposal to add films to an existing managed collection, that collection; absent for one that creates a new collection or playlist",
             "type": "string"
           },
           "runId": {
@@ -3969,6 +4078,28 @@
           "callId",
           "name",
           "output"
+        ],
+        "type": "object"
+      },
+      "UndoAutoAdditionOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/UndoAutoAdditionOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job": {
+            "$ref": "#/components/schemas/Job",
+            "description": "The output.update job that takes the film out of the collection"
+          }
+        },
+        "required": [
+          "job"
         ],
         "type": "object"
       },
@@ -5860,6 +5991,98 @@
         ]
       }
     },
+    "/api/v1/auto-additions/{id}/undo": {
+      "post": {
+        "description": "Access is checked as for updating the collection. The addition leaves Home's list at once; the film leaves Plex when the job succeeds. 409 while an update or delete of the collection is queued or running, or when the film is its only one.",
+        "operationId": "undoAutoAddition",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UndoAutoAdditionOutputBody"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Take a film an auto-apply rule added back out of its collection: queue the update that removes it in Plex",
+        "tags": [
+          "outputs"
+        ]
+      }
+    },
     "/api/v1/chat-drafts/{id}/stage": {
       "post": {
         "description": "Creates a chat proposal run in the conversation's library with one staged proposal and answers 201 with it. A draft that is already staged answers 200 with its proposal. 422 when an item is no longer in the library.",
@@ -6497,7 +6720,7 @@
     },
     "/api/v1/events": {
       "get": {
-        "description": "A Server-Sent Events stream. It starts with a ready event; a job event follows each time one of the user's jobs starts, reports progress, is retried or finishes, and chat events carry each step of the user's chat turns as it happens. The stream holds no history, so after reconnecting the client reloads job state and conversations from the API.",
+        "description": "A Server-Sent Events stream. It starts with a ready event; a job event follows each time one of the user's jobs starts, reports progress, is retried or finishes, chat events carry each step of the user's chat turns as it happens, and an auto_added event follows each film a collection's auto-apply rule adds. The stream holds no history, so after reconnecting the client reloads job state and conversations from the API.",
         "operationId": "streamEvents",
         "responses": {
           "200": {
@@ -6507,6 +6730,39 @@
                   "description": "Each oneOf object in the array represents one possible Server Sent Events (SSE) message, serialized as UTF-8 text according to the SSE specification.",
                   "items": {
                     "oneOf": [
+                      {
+                        "properties": {
+                          "data": {
+                            "$ref": "#/components/schemas/AutoAdded"
+                          },
+                          "event": {
+                            "const": "auto_added",
+                            "description": "The event name.",
+                            "type": "string"
+                          },
+                          "id": {
+                            "description": "The event ID.",
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "retry": {
+                            "description": "The retry time in milliseconds.",
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "data",
+                          "event"
+                        ],
+                        "title": "Event auto_added",
+                        "type": "object"
+                      },
                       {
                         "properties": {
                           "data": {

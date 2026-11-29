@@ -37,6 +37,7 @@ FROM proposals p
 JOIN tenant_users t ON t.id = p.user_id
 JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
 WHERE r.library_id = ?1 AND p.user_id = ?2 AND r.source = 'auto' AND p.state = 'staged'
+    AND p.output_id IS NULL
 `
 
 type CountAutoProposalsInReviewParams struct {
@@ -45,6 +46,7 @@ type CountAutoProposalsInReviewParams struct {
 }
 
 // The library's proposals from auto-categorization that wait for review.
+// A proposal to add a new film to a managed collection does not count.
 func (q *Queries) CountAutoProposalsInReview(ctx context.Context, arg CountAutoProposalsInReviewParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countAutoProposalsInReview, arg.LibraryID, arg.UserID)
 	var count int64

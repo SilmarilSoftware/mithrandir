@@ -24,6 +24,7 @@ type ProposalSummary struct {
 	Title       string    `json:"title"`
 	Explanation string    `json:"explanation"`
 	Target      string    `json:"target" enum:"collection,playlist"`
+	OutputID    string    `json:"outputId,omitempty" doc:"For a proposal to add films to an existing managed collection, that collection; absent for one that creates a new collection or playlist"`
 	State       string    `json:"state" enum:"staged,approved,rejected,applying,apply_pending,applied,apply_uncertain"`
 	Editable    bool      `json:"editable" doc:"Whether the title and items can change: only while staged or approved"`
 	ItemCount   int64     `json:"itemCount"`
@@ -476,7 +477,7 @@ func plexWebURL(machineID, kind, ratingKey string) string {
 func toProposalJSON(pr store.Proposal, libraryID string, itemCount int64) ProposalSummary {
 	return ProposalSummary{
 		ID: pr.ID, RunID: pr.RunID, LibraryID: libraryID, Type: pr.Type, Title: pr.Title, Explanation: pr.Explanation,
-		Target: pr.Target, State: pr.State, Editable: proposals.CanEditItems(proposals.State(pr.State)),
+		Target: pr.Target, OutputID: pr.OutputID, State: pr.State, Editable: proposals.CanEditItems(proposals.State(pr.State)),
 		ItemCount: itemCount, CreatedAt: pr.CreatedAt, UpdatedAt: pr.UpdatedAt,
 	}
 }

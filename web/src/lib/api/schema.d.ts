@@ -365,6 +365,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/auto-additions/{id}/undo': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Take a film an auto-apply rule added back out of its collection: queue the update that removes it in Plex
+		 * @description Access is checked as for updating the collection. The addition leaves Home's list at once; the film leaves Plex when the job succeeds. 409 while an update or delete of the collection is queued or running, or when the film is its only one.
+		 */
+		post: operations['undoAutoAddition'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/chat-drafts/{id}/stage': {
 		parameters: {
 			query?: never;
@@ -509,7 +529,7 @@ export interface paths {
 		};
 		/**
 		 * Live events for the signed-in user, such as job progress and chat replies
-		 * @description A Server-Sent Events stream. It starts with a ready event; a job event follows each time one of the user's jobs starts, reports progress, is retried or finishes, and chat events carry each step of the user's chat turns as it happens. The stream holds no history, so after reconnecting the client reloads job state and conversations from the API.
+		 * @description A Server-Sent Events stream. It starts with a ready event; a job event follows each time one of the user's jobs starts, reports progress, is retried or finishes, chat events carry each step of the user's chat turns as it happens, and an auto_added event follows each film a collection's auto-apply rule adds. The stream holds no history, so after reconnecting the client reloads job state and conversations from the API.
 		 */
 		get: operations['streamEvents'];
 		put?: never;
@@ -1091,6 +1111,35 @@ export interface components {
 			/** @description False when an apply of this proposal was already queued or running */
 			started: boolean;
 		};
+		AutoAdded: {
+			/** @description The addition's ID, for undoing it */
+			id: string;
+			/** @description The film that joined it */
+			itemId: string;
+			/** @description The film's title */
+			itemTitle: string;
+			/** @description The collection's library */
+			libraryId: string;
+			/** @description The managed collection the film joined */
+			outputId: string;
+			/** @description The collection's title */
+			outputTitle: string;
+		};
+		AutoAddition: {
+			/** Format: date-time */
+			addedAt: string;
+			/** @description The addition's ID, for undoing it */
+			id: string;
+			/** @description The film */
+			itemId: string;
+			itemTitle: string;
+			/** Format: int64 */
+			itemYear?: number;
+			libraryId: string;
+			/** @description The managed collection the film joined */
+			outputId: string;
+			outputTitle: string;
+		};
 		AutoApplyInputBody: {
 			/**
 			 * Format: uri
@@ -1605,6 +1654,8 @@ export interface components {
 			 * @example https://example.com/api/v1/schemas/HomeOutputBody.json
 			 */
 			readonly $schema?: string;
+			/** @description The latest films auto-apply rules added to collections and nobody undid, newest first; only on servers Plex last reported the user owns */
+			autoAdded: components['schemas']['AutoAddition'][] | null;
 			/** @description The user's synced libraries, by title */
 			libraries: components['schemas']['HomeLibrary'][] | null;
 			/**
@@ -1820,6 +1871,8 @@ export interface components {
 			itemCount: number;
 			libraryId: string;
 			libraryTitle: string;
+			/** @description For a proposal to add films to an existing managed collection, that collection; absent for one that creates a new collection or playlist */
+			outputId?: string;
 			/** @description Its first four films, in order, for a poster stack */
 			posters: components['schemas']['PosterItem'][] | null;
 			runId: string;
@@ -2218,6 +2271,8 @@ export interface components {
 			/** @description The proposal's items, in order */
 			items: components['schemas']['ItemSummary'][] | null;
 			libraryId: string;
+			/** @description For a proposal to add films to an existing managed collection, that collection; absent for one that creates a new collection or playlist */
+			outputId?: string;
 			/**
 			 * Format: uri
 			 * @description Where to open the collection or playlist in Plex Web, once applied
@@ -2253,6 +2308,8 @@ export interface components {
 			/** Format: int64 */
 			itemCount: number;
 			libraryId: string;
+			/** @description For a proposal to add films to an existing managed collection, that collection; absent for one that creates a new collection or playlist */
+			outputId?: string;
 			/** @description Its first four films, in order, for a poster stack */
 			posters: components['schemas']['PosterItem'][] | null;
 			runId: string;
@@ -2304,6 +2361,8 @@ export interface components {
 			/** Format: int64 */
 			itemCount: number;
 			libraryId: string;
+			/** @description For a proposal to add films to an existing managed collection, that collection; absent for one that creates a new collection or playlist */
+			outputId?: string;
 			runId: string;
 			/** @enum {string} */
 			state:
@@ -2570,6 +2629,16 @@ export interface components {
 			callId: string;
 			name: string;
 			output: unknown;
+		};
+		UndoAutoAdditionOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/UndoAutoAdditionOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description The output.update job that takes the film out of the collection */
+			job: components['schemas']['Job'];
 		};
 		UpdateOutputInputBody: {
 			/**
@@ -4102,6 +4171,82 @@ export interface operations {
 			};
 		};
 	};
+	undoAutoAddition: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Accepted */
+			202: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['UndoAutoAdditionOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
 	stageChatDraft: {
 		parameters: {
 			query?: never;
@@ -4628,6 +4773,18 @@ export interface operations {
 				};
 				content: {
 					'text/event-stream': (
+						| {
+								data: components['schemas']['AutoAdded'];
+								/**
+								 * @description The event name.
+								 * @constant
+								 */
+								event: 'auto_added';
+								/** @description The event ID. */
+								id?: number | string;
+								/** @description The retry time in milliseconds. */
+								retry?: number;
+						  }
 						| {
 								data: components['schemas']['Chat'];
 								/**

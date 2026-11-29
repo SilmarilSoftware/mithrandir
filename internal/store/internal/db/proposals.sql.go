@@ -95,7 +95,7 @@ func (q *Queries) DeleteProposalItems(ctx context.Context, arg DeleteProposalIte
 }
 
 const getProposal = `-- name: GetProposal :one
-SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at
+SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, p.output_id
 FROM proposals p
 JOIN tenant_users t ON t.id = p.user_id
 WHERE p.id = ?1 AND p.user_id = ?2
@@ -120,6 +120,7 @@ func (q *Queries) GetProposal(ctx context.Context, arg GetProposalParams) (Propo
 		&i.State,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OutputID,
 	)
 	return i, err
 }
@@ -267,7 +268,7 @@ FROM proposals p
 JOIN tenant_users t ON t.id = p.user_id
 JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
 JOIN proposal_items pi ON pi.proposal_id = p.id AND pi.user_id = p.user_id
-WHERE r.library_id = ?1 AND p.user_id = ?2
+WHERE r.library_id = ?1 AND p.user_id = ?2 AND p.output_id IS NULL
 ORDER BY p.id, pi.position
 `
 
@@ -285,7 +286,8 @@ type ListLibraryProposalItemsRow struct {
 	ItemID string
 }
 
-// Every proposal of a library with its items, whatever its state.
+// Every proposal of a library with its items, whatever its state, except
+// those that add films to a managed output.
 func (q *Queries) ListLibraryProposalItems(ctx context.Context, arg ListLibraryProposalItemsParams) ([]ListLibraryProposalItemsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listLibraryProposalItems, arg.LibraryID, arg.UserID)
 	if err != nil {
@@ -364,7 +366,7 @@ func (q *Queries) ListLibraryProposalPosters(ctx context.Context, arg ListLibrar
 }
 
 const listLibraryProposals = `-- name: ListLibraryProposals :many
-SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, r.source, (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count
+SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, p.output_id, r.source, (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count
 FROM proposals p
 JOIN tenant_users t ON t.id = p.user_id
 JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
@@ -397,6 +399,7 @@ type ListLibraryProposalsRow struct {
 	State       string
 	CreatedAt   int64
 	UpdatedAt   int64
+	OutputID    sql.NullString
 	Source      string
 	ItemCount   int64
 }
@@ -431,6 +434,7 @@ func (q *Queries) ListLibraryProposals(ctx context.Context, arg ListLibraryPropo
 			&i.State,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.OutputID,
 			&i.Source,
 			&i.ItemCount,
 		); err != nil {
@@ -684,7 +688,7 @@ func (q *Queries) ListProposalRuns(ctx context.Context, arg ListProposalRunsPara
 }
 
 const listProposals = `-- name: ListProposals :many
-SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at
+SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, p.output_id
 FROM proposals p
 JOIN tenant_users t ON t.id = p.user_id
 WHERE p.run_id = ?1 AND p.user_id = ?2
@@ -716,6 +720,7 @@ func (q *Queries) ListProposals(ctx context.Context, arg ListProposalsParams) ([
 			&i.State,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.OutputID,
 		); err != nil {
 			return nil, err
 		}
@@ -731,7 +736,7 @@ func (q *Queries) ListProposals(ctx context.Context, arg ListProposalsParams) ([
 }
 
 const listTenantProposals = `-- name: ListTenantProposals :many
-SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, r.source, r.library_id, l.title AS library_title,
+SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, p.output_id, r.source, r.library_id, l.title AS library_title,
     (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count
 FROM proposals p
 JOIN tenant_users t ON t.id = p.user_id
@@ -769,6 +774,7 @@ type ListTenantProposalsRow struct {
 	State        string
 	CreatedAt    int64
 	UpdatedAt    int64
+	OutputID     sql.NullString
 	Source       string
 	LibraryID    string
 	LibraryTitle string
@@ -807,6 +813,7 @@ func (q *Queries) ListTenantProposals(ctx context.Context, arg ListTenantProposa
 			&i.State,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.OutputID,
 			&i.Source,
 			&i.LibraryID,
 			&i.LibraryTitle,
