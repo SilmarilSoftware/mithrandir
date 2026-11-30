@@ -580,3 +580,30 @@ test('Home shows what waits for review and each library, and asks in a new chat'
 		'Find me some silent comedies'
 	);
 });
+
+test('the owner rejects a proposal and deletes it for good', async ({ page }) => {
+	await page.goto('/signin');
+	await signInWithPlex(page, 'Demo Owner');
+	await expect(page).toHaveURL(/:\d+\/$/);
+
+	await mainNav(page)
+		.getByRole('link', { name: /^Review/ })
+		.click();
+	const queue = page.getByRole('list', { name: 'Proposals' });
+	await queue.getByRole('link', { name: 'Silent Comedies' }).click();
+	await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Silent Comedies');
+	await page.getByRole('button', { name: 'Reject', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Rejected 1' })).toBeVisible();
+
+	// Delete asks once, then the proposal leaves Rejected; nothing was left to open.
+	await page.getByRole('button', { name: 'Delete', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Delete proposal?' });
+	await expect(dialog).toContainText('Delete “Silent Comedies”? It goes away for good.');
+	await dialog.getByRole('button', { name: 'Delete' }).click();
+	await expect(page).toHaveURL(/\/review$/);
+	await page.getByRole('button', { name: 'Rejected 0' }).click();
+	await expect(page.getByText('Nothing has been rejected.')).toBeVisible();
+	await page.reload();
+	await page.getByRole('button', { name: 'Rejected 0' }).click();
+	await expect(page.getByText('Nothing has been rejected.')).toBeVisible();
+});

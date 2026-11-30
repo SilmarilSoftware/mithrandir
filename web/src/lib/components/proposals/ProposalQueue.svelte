@@ -10,6 +10,8 @@
 		type ReviewTab
 	} from '$lib/proposals/states';
 	import PosterStack from '../poster/PosterStack.svelte';
+	import Button from '../ui/Button.svelte';
+	import Dialog from '../ui/Dialog.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import LoadingState from '../shell/LoadingState.svelte';
 	import StateBadge from './StateBadge.svelte';
@@ -17,18 +19,36 @@
 	// The Review page's left pane: the proposals of every library under three
 	// tabs, each row a link that opens the proposal on the right. With two or
 	// more libraries a filter narrows it to one, and rows name their library
-	// while it shows all of them.
+	// while it shows all of them. The Rejected tab can delete every proposal
+	// it shows; onremoved hears which went.
 	let {
 		queue,
 		libraries = [],
 		currentId = '',
-		tab = $bindable('waiting')
+		tab = $bindable('waiting'),
+		onremoved
 	}: {
 		queue: ReviewQueue;
 		libraries?: { id: string; title: string }[];
 		currentId?: string;
 		tab?: ReviewTab;
+		onremoved?: (ids: string[]) => void;
 	} = $props();
+
+	const rejectedCount = $derived(
+		queue.counts.rejected === 1
+			? '1 rejected proposal'
+			: `${queue.counts.rejected} rejected proposals`
+	);
+	let clearing = $state(false);
+	let busy = $state(false);
+	async function deleteRejected() {
+		clearing = false;
+		busy = true;
+		const ids = await queue.deleteRejected();
+		busy = false;
+		if (ids) onremoved?.(ids);
+	}
 
 	const filtered = $derived(libraries.length > 1);
 	const named = $derived(filtered && !queue.library);
@@ -89,6 +109,18 @@
 		{/each}
 	</div>
 
+	{#if tab === 'rejected' && queue.counts.rejected > 0}
+		<Button
+			variant="ghost"
+			size="sm"
+			class="self-start text-danger underline"
+			disabled={busy}
+			onclick={() => (clearing = true)}
+		>
+			Delete all rejected
+		</Button>
+	{/if}
+
 	{#if queue.loading}
 		<LoadingState label="Loading proposals…" />
 	{:else if queue.failure}
@@ -128,3 +160,14 @@
 		</ul>
 	{/if}
 </div>
+
+<Dialog
+	bind:open={clearing}
+	title="Delete all rejected?"
+	description={`Delete ${rejectedCount}? They go away for good. Nothing in Plex changes.`}
+>
+	{#snippet footer()}
+		<Button variant="ghost" onclick={() => (clearing = false)}>Cancel</Button>
+		<Button variant="danger" disabled={busy} onclick={deleteRejected}>Delete all</Button>
+	{/snippet}
+</Dialog>

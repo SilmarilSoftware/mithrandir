@@ -15,8 +15,16 @@
 	// The Review page's right pane: one proposal, edited in place, with the
 	// decision bar under it. onchange hears every new copy of the proposal,
 	// so the queue beside it can follow.
-	let { proposal, onchange }: { proposal: ProposalDetail; onchange?: (p: ProposalDetail) => void } =
-		$props();
+	// ondelete hears that a rejected proposal was deleted.
+	let {
+		proposal,
+		onchange,
+		ondelete
+	}: {
+		proposal: ProposalDetail;
+		onchange?: (p: ProposalDetail) => void;
+		ondelete?: (id: string) => void;
+	} = $props();
 
 	// svelte-ignore state_referenced_locally
 	const editor = new ProposalEditor(proposal);
@@ -106,7 +114,7 @@
 		/>
 	</section>
 
-	<ReviewBar {editor} {apply} disabled={busy} />
+	<ReviewBar {editor} {apply} disabled={busy} {ondelete} />
 </article>
 
 <Dialog bind:open={adding} title="Add a film" description="Search the library for a film to add.">

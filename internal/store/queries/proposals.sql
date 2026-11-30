@@ -198,3 +198,37 @@ JOIN proposals p ON p.id = pi.proposal_id AND p.user_id = pi.user_id
 JOIN tenant_users t ON t.id = pi.user_id
 WHERE pi.item_id = @item_id AND pi.user_id = @user_id AND p.state <> 'rejected'
 ORDER BY p.created_at DESC, p.id;
+
+-- name: UnlinkDeletedProposalDrafts :exec
+-- Before a proposal is deleted, the chat drafts staged as it keep a mark
+-- instead of the link.
+UPDATE chat_proposals SET proposal_id = NULL, proposal_deleted_at = @now, updated_at = @now
+WHERE chat_proposals.proposal_id = @proposal_id AND chat_proposals.user_id = @user_id
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = chat_proposals.user_id);
+
+-- name: DeleteRejectedProposal :execrows
+-- Deletes a proposal, only while it is rejected and no managed output
+-- points at it; its items go with it.
+DELETE FROM proposals
+WHERE proposals.id = @id AND proposals.user_id = @user_id AND proposals.state = 'rejected'
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = proposals.user_id)
+    AND NOT EXISTS (SELECT 1 FROM managed_outputs m WHERE m.last_proposal_id = proposals.id AND m.user_id = proposals.user_id);
+
+-- name: ListRejectedProposalIDs :many
+-- The rejected proposals the Rejected tab lists, as ListTenantProposals
+-- does: live libraries, collections only on a server Plex last reported
+-- the user owns. One a managed output points at stays, as
+-- DeleteRejectedProposal would refuse it. An empty @library_id or @target
+-- matches every value.
+SELECT p.id
+FROM proposals p
+JOIN tenant_users t ON t.id = p.user_id
+JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
+JOIN libraries l ON l.id = r.library_id AND l.user_id = r.user_id
+JOIN plex_connections c ON c.id = l.connection_id AND c.user_id = l.user_id
+WHERE p.user_id = @user_id AND p.state = 'rejected' AND l.gone_at IS NULL
+    AND (p.target = 'playlist' OR c.role = 'owner')
+    AND (CAST(@library_id AS TEXT) = '' OR r.library_id = @library_id)
+    AND (CAST(@target AS TEXT) = '' OR p.target = @target)
+    AND NOT EXISTS (SELECT 1 FROM managed_outputs m WHERE m.last_proposal_id = p.id AND m.user_id = p.user_id)
+ORDER BY p.id;

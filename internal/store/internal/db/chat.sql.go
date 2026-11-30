@@ -226,7 +226,7 @@ func (q *Queries) GetChatConversation(ctx context.Context, arg GetChatConversati
 }
 
 const getChatProposal = `-- name: GetChatProposal :one
-SELECT p.id, p.user_id, p.conversation_id, p.message_id, p.draft, p.proposal_id, p.created_at, p.updated_at, c.library_id
+SELECT p.id, p.user_id, p.conversation_id, p.message_id, p.draft, p.proposal_id, p.created_at, p.updated_at, p.proposal_deleted_at, c.library_id
 FROM chat_proposals p
 JOIN tenant_users t ON t.id = p.user_id
 JOIN chat_conversations c ON c.id = p.conversation_id AND c.user_id = p.user_id
@@ -239,15 +239,16 @@ type GetChatProposalParams struct {
 }
 
 type GetChatProposalRow struct {
-	ID             string
-	UserID         string
-	ConversationID string
-	MessageID      string
-	Draft          string
-	ProposalID     sql.NullString
-	CreatedAt      int64
-	UpdatedAt      int64
-	LibraryID      string
+	ID                string
+	UserID            string
+	ConversationID    string
+	MessageID         string
+	Draft             string
+	ProposalID        sql.NullString
+	CreatedAt         int64
+	UpdatedAt         int64
+	ProposalDeletedAt sql.NullInt64
+	LibraryID         string
 }
 
 // A draft with its conversation's library.
@@ -263,13 +264,14 @@ func (q *Queries) GetChatProposal(ctx context.Context, arg GetChatProposalParams
 		&i.ProposalID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ProposalDeletedAt,
 		&i.LibraryID,
 	)
 	return i, err
 }
 
 const linkChatProposal = `-- name: LinkChatProposal :execrows
-UPDATE chat_proposals SET proposal_id = ?1, updated_at = ?2
+UPDATE chat_proposals SET proposal_id = ?1, proposal_deleted_at = NULL, updated_at = ?2
 WHERE chat_proposals.id = ?3 AND chat_proposals.user_id = ?4 AND chat_proposals.proposal_id IS NULL
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = chat_proposals.user_id)
 `
@@ -467,7 +469,7 @@ func (q *Queries) ListChatMessages(ctx context.Context, arg ListChatMessagesPara
 }
 
 const listChatProposals = `-- name: ListChatProposals :many
-SELECT p.id, p.user_id, p.conversation_id, p.message_id, p.draft, p.proposal_id, p.created_at, p.updated_at
+SELECT p.id, p.user_id, p.conversation_id, p.message_id, p.draft, p.proposal_id, p.created_at, p.updated_at, p.proposal_deleted_at
 FROM chat_proposals p
 JOIN tenant_users t ON t.id = p.user_id
 WHERE p.conversation_id = ?1 AND p.user_id = ?2
@@ -497,6 +499,7 @@ func (q *Queries) ListChatProposals(ctx context.Context, arg ListChatProposalsPa
 			&i.ProposalID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ProposalDeletedAt,
 		); err != nil {
 			return nil, err
 		}

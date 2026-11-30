@@ -44,6 +44,26 @@ export class ProposalEditor {
 		);
 	}
 
+	/** Deletes a rejected proposal for good; nothing in Plex changes. */
+	async delete(): Promise<boolean> {
+		if (this.busy) return false;
+		this.busy = true;
+		try {
+			const { error, response } = await api.DELETE('/api/v1/proposals/{id}', {
+				params: { path: { id: this.proposal.id } }
+			});
+			if (response.ok) {
+				toast(`Deleted “${this.proposal.title}”.`, 'success');
+				return true;
+			}
+			toast(problemDetail(error, 'Could not delete the proposal.'), 'danger');
+			await this.reload();
+			return false;
+		} finally {
+			this.busy = false;
+		}
+	}
+
 	/** Replaces the local copy with the API's current one. */
 	async reload(): Promise<void> {
 		const fresh = await api.GET('/api/v1/proposals/{id}', {
