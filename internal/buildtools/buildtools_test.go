@@ -144,3 +144,27 @@ func TestOnlyInternalAIImportsGenkit(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestDistributionsShipNotices guards #388: the image and the release
+// archives carry Mithrandir's LICENSE and NOTICE and the generated
+// third-party notices, and make gen keeps those notices current.
+func TestDistributionsShipNotices(t *testing.T) {
+	notices := []string{"LICENSE", "NOTICE", "THIRD_PARTY_NOTICES"}
+	for _, name := range notices {
+		if readRepoFile(t, name) == "" {
+			t.Errorf("%s is empty", name)
+		}
+	}
+	if !strings.Contains(readRepoFile(t, "Dockerfile"), "COPY "+strings.Join(notices, " ")+" /usr/share/doc/mithrandir/") {
+		t.Error("the Dockerfile does not copy LICENSE, NOTICE and THIRD_PARTY_NOTICES to /usr/share/doc/mithrandir/")
+	}
+	goreleaser := readRepoFile(t, ".goreleaser.yaml")
+	for _, name := range notices {
+		if !strings.Contains(goreleaser, "\n      - "+name+"\n") {
+			t.Errorf(".goreleaser.yaml archives do not list %s", name)
+		}
+	}
+	if !strings.Contains(readRepoFile(t, "Makefile"), "go run ./internal/buildtools/cmd/notices") {
+		t.Error("make gen does not regenerate THIRD_PARTY_NOTICES")
+	}
+}

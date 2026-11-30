@@ -320,4 +320,6 @@ open a public issue for it.
 ## Licence
 
 Mithrandir is licensed under the [Apache License 2.0](LICENSE). See
-[NOTICE](NOTICE) for attribution and third-party components.
+[NOTICE](NOTICE) for attribution and third-party components, and
+[THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) for their licence texts (`make gen`
+writes it).

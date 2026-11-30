@@ -2,7 +2,8 @@
 # Starts the image in demo mode with a fresh /config volume and fails unless
 # /readyz answers 200 within 30 seconds, the UI is served, the database was
 # created at /config/mithrandir.db, the container runs as non-root, it
-# listens on $PORT and the binary was built with GOEXPERIMENT=simd. Then it
+# listens on $PORT, the binary was built with GOEXPERIMENT=simd and the
+# licence notices are in /usr/share/doc/mithrandir. Then it
 # starts the real setup with only a /config volume and no deployment key, and
 # fails unless it turns ready and wrote /config/deployment.key (mode 600).
 # Until #419 lands the public URL is the one variable it still needs.
@@ -36,6 +37,11 @@ esac
 docker create --name "$name" "$image" >/dev/null
 docker cp "$name:/usr/local/bin/mithrandir" - | grep -ac 'GOEXPERIMENT=simd' >/dev/null \
   || { echo "binary was not built with GOEXPERIMENT=simd" >&2; exit 1; }
+# The licence notices ship in /usr/share/doc/mithrandir (#388).
+for doc in LICENSE NOTICE THIRD_PARTY_NOTICES; do
+  docker cp "$name:/usr/share/doc/mithrandir/$doc" - >/dev/null \
+    || { echo "/usr/share/doc/mithrandir/$doc is missing from the image" >&2; exit 1; }
+done
 docker rm "$name" >/dev/null
 
 docker volume create "$volume" >/dev/null
@@ -74,4 +80,4 @@ mode="$(docker run --rm -v "$realvol:/config" --entrypoint "" busybox:1.37 stat 
   || { echo "/config/deployment.key was not created" >&2; exit 1; }
 [ "$mode" = 600 ] || { echo "/config/deployment.key has mode $mode, want 600" >&2; exit 1; }
 
-echo "image smoke passed: $image ready, UI served, /config/mithrandir.db created, user $user, SIMD build, deployment.key generated"
+echo "image smoke passed: $image ready, UI served, /config/mithrandir.db created, user $user, SIMD build, notices shipped, deployment.key generated"

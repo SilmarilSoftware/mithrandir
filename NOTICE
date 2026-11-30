@@ -15,7 +15,8 @@ Third-party components keep their own licences and notices:
   (https://openfontlicense.org).
 - The database engine is SQLite, which is in the public domain, through
   modernc.org/sqlite (BSD-3-Clause).
-- Go modules are listed in go.mod and web packages in web/package.json; each
-  carries its own licence. Every Go module compiled into the binary and every
-  web package bundled into the interface is under a permissive licence
-  (Apache 2.0, MIT, BSD, ISC) apart from the OFL fonts above.
+- Every Go module compiled into the binary and every web package bundled into
+  the interface is under a permissive licence (Apache 2.0, MIT, BSD, ISC)
+  apart from the OFL fonts above. Their licence texts and notices are in
+  THIRD_PARTY_NOTICES, which the Docker image ships in /usr/share/doc/mithrandir
+  and every release archive carries beside this file.

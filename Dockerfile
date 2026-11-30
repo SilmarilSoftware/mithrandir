@@ -56,6 +56,10 @@ COPY --from=build /out/mithrandir /usr/local/bin/mithrandir
 # /config is owned by the nonroot user (65532) so a fresh volume is writable.
 COPY --from=build --chown=65532:65532 /out/config /config
 COPY --from=model /out/model /usr/share/mithrandir/models/granite-embedding-small-english-r2
+# Mithrandir's licence and notice, and the licences of everything compiled
+# into the binary or bundled into its web interface (make gen writes
+# THIRD_PARTY_NOTICES).
+COPY LICENSE NOTICE THIRD_PARTY_NOTICES /usr/share/doc/mithrandir/
 # The server listens on :8080 by default, or on $PORT when a platform sets it.
 ENV MITHRANDIR_DATABASE_PATH=/config/mithrandir.db
 ENV MITHRANDIR_MODELS_BUILTIN_DIR=/usr/share/mithrandir/models/granite-embedding-small-english-r2
