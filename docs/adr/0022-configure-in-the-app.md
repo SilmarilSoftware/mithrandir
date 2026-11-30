@@ -1,13 +1,17 @@
 # 0022. Configure in the app, not in a file
 
 Date: 2026-11-30. Status: proposed. Replaces the YAML file with environment
-overrides described under Configuration in `docs/spec.md`.
+overrides described under Configuration in `docs/spec.md`. Amends ADR 0017:
+HSTS and the `__Host-` cookie names follow the request's stored address, not
+`server.public_url`.
 
 ## Context
 
-Mithrandir needs a YAML file or `MITHRANDIR_*` variables before it will
-start, and two of them are required: a public URL and a deployment key the
-person must generate with `openssl`. Most homelab installs (Unraid, Docker
+Before this decision, Mithrandir needed a YAML file or `MITHRANDIR_*`
+variables before it would start, and two of them were required: a public URL
+and a deployment key the person had to generate with `openssl`. Nothing
+about either needs the person: the app can generate the key and learn the
+address itself (below). Most homelab installs (Unraid, Docker
 Compose, TrueNAS) never write a config file. Mike (2026-11-30): configure
 through the app; use environment variables only when there is no other way.
 A mounted `/config` directory is fine and expected: Sonarr and Radarr keep
