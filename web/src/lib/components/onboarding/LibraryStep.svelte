@@ -6,6 +6,7 @@
 	import List from '../ui/List.svelte';
 	import ListItem from '../ui/ListItem.svelte';
 	import Switch from '../ui/Switch.svelte';
+	import { toast } from '../ui/toast.svelte';
 
 	let { flow, oncontinue }: { flow: SetupFlow; oncontinue: () => void } = $props();
 
@@ -34,7 +35,14 @@
 		saveFailure = '';
 		for (const id of picked) {
 			saveFailure = await flow.setEnabled(id, true);
-			if (saveFailure) break;
+			if (!saveFailure) continue;
+			// A library turned on before this one already completes the step,
+			// which swaps to the plain switches and hides the inline error.
+			if (flow.done('libraries')) {
+				const title = flow.libraries.find((l) => l.id === id)?.title ?? 'A library';
+				toast(`${title} stayed off. ${saveFailure}`, 'danger');
+			}
+			break;
 		}
 		saving = false;
 		if (!saveFailure) oncontinue();
