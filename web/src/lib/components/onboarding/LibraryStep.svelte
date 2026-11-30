@@ -7,7 +7,7 @@
 	import ListItem from '../ui/ListItem.svelte';
 	import Switch from '../ui/Switch.svelte';
 
-	let { flow }: { flow: SetupFlow } = $props();
+	let { flow, oncontinue }: { flow: SetupFlow; oncontinue: () => void } = $props();
 
 	let retryFailure = $state('');
 	async function retry() {
@@ -17,7 +17,7 @@
 	const failure = $derived(retryFailure || flow.syncFailure);
 
 	// Until the admin confirms, the switches only pick: nothing is turned on
-	// or read until Continue.
+	// or read until Continue, which then opens the next step.
 	let picked = $state<string[]>([]);
 	let saving = $state(false);
 	let saveFailure = $state('');
@@ -37,6 +37,7 @@
 			if (saveFailure) break;
 		}
 		saving = false;
+		if (!saveFailure) oncontinue();
 	}
 </script>
 

@@ -14,6 +14,10 @@ test('Auto-categorize on one library card leaves the other library alone', async
 		.getByRole('listitem', { name: 'Demo Plex Server' })
 		.getByRole('button', { name: 'Connect' })
 		.click();
+	await page
+		.getByRole('region', { name: 'Connect your Plex server' })
+		.getByRole('button', { name: 'Continue', exact: true })
+		.click();
 	const pick = page.getByRole('region', { name: 'Pick the libraries to organise' });
 	await pick.getByRole('switch', { name: 'Organise Movies' }).click();
 	await pick.getByRole('switch', { name: 'Organise Shorts' }).click();

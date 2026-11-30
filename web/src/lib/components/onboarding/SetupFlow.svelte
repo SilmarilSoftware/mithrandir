@@ -1,7 +1,8 @@
 <script lang="ts">
 	import type { components } from '$lib/api/schema';
 	import { SetupFlow } from '$lib/onboarding/flow.svelte';
-	import { firstUndone, type StepId } from '$lib/onboarding/steps';
+	import { firstUndone, hasNext, openAfter, type SetupPress } from '$lib/onboarding/steps';
+	import Button from '../ui/Button.svelte';
 	import Progress from '../ui/Progress.svelte';
 	import FirstLookStep from './FirstLookStep.svelte';
 	import LibraryStep from './LibraryStep.svelte';
@@ -12,18 +13,12 @@
 
 	let { flow }: { flow: SetupFlow } = $props();
 
-	// The open step: the one the user picked, else the first not done. When a
-	// step gets done, the pick is dropped so the next step opens by itself.
-	let picked = $state<StepId | null | undefined>();
-	const open = $derived(picked === undefined ? firstUndone(flow.steps) : picked);
+	// The open step: the first not done when the page opens, then only what the
+	// user presses. A step getting done never moves on by itself.
+	// svelte-ignore state_referenced_locally
+	let open = $state(firstUndone(flow.steps));
+	const press = (p: SetupPress) => (open = openAfter(flow.steps, open, p));
 	const doneCount = $derived(flow.steps.filter((s) => s.done).length);
-	let lastDone = 0;
-	$effect(() => {
-		if (doneCount > lastDone) picked = undefined;
-		lastDone = doneCount;
-	});
-
-	const toggle = (id: StepId) => (picked = open === id ? null : id);
 
 	const titles = (libs: components['schemas']['Library'][]) =>
 		libs.length === 1 ? libs[0].title : `${libs.length} libraries`;
@@ -71,16 +66,27 @@
 				done={step.done}
 				open={open === step.id}
 				summary={summaries[step.id]}
-				ontoggle={() => toggle(step.id)}
+				ontoggle={() => press({ toggle: step.id })}
 			>
 				{#if step.id === 'server'}
 					<ServerStep {flow} />
 				{:else if step.id === 'libraries'}
-					<LibraryStep {flow} />
+					<LibraryStep {flow} oncontinue={() => press({ continue: 'libraries' })} />
 				{:else if step.id === 'models' && flow.models}
 					<ModelStep settings={flow.models} />
 				{:else if step.id === 'first-look'}
 					<FirstLookStep {flow} />
+				{/if}
+				<!-- The library step confirms its picks with its own Continue until one is on. -->
+				{#if hasNext(flow.steps, step.id) && (step.id !== 'libraries' || step.done)}
+					<div class="flex flex-wrap items-center gap-3">
+						<Button disabled={!step.done} onclick={() => press({ continue: step.id })}>
+							Continue
+						</Button>
+						{#if step.blocker}
+							<p class="text-sm text-muted-fg">{step.blocker}</p>
+						{/if}
+					</div>
 				{/if}
 			</SetupStep>
 		{/each}

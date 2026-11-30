@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { firstUndone, modelsReady, setupSteps, type SetupFacts } from './steps';
+import { firstUndone, hasNext, modelsReady, openAfter, setupSteps, type SetupFacts } from './steps';
 
 const library = (syncedAt: string | null) => ({
 	id: 'l1',
@@ -135,5 +135,78 @@ describe('modelsReady', () => {
 		expect(modelsReady(roles(unset))).toBe(false);
 		expect(modelsReady(roles({ providerId: 'p1', model: null }))).toBe(false);
 		expect(modelsReady([])).toBe(false);
+	});
+});
+
+describe('openAfter', () => {
+	const admin = facts({ connected: 1, libraries: [synced], roles: roles(unset), home: [home()] });
+
+	it('keeps the models step open when its last model is picked', () => {
+		const before = setupSteps(admin);
+		const open = firstUndone(before);
+		expect(open).toBe('models');
+		const after = setupSteps({ ...admin, roles: roles() });
+		expect(after.find((s) => s.id === 'models')).toMatchObject({ done: true, blocker: '' });
+		// The data changed but nothing was pressed, so the open step is the
+		// same; only a press moves it, as on the page.
+		expect(firstUndone(after)).toBeNull();
+		expect(openAfter(after, open, { continue: 'models' })).toBe('first-look');
+	});
+
+	it('opens the next step on Continue, and nothing after the last', () => {
+		const steps = setupSteps(admin);
+		expect(openAfter(steps, 'server', { continue: 'server' })).toBe('libraries');
+		expect(openAfter(steps, 'libraries', { continue: 'libraries' })).toBe('models');
+		expect(openAfter(steps, 'first-look', { continue: 'first-look' })).toBeNull();
+		const member = setupSteps(facts({ connected: 1 }));
+		expect(openAfter(member, 'server', { continue: 'server' })).toBe('first-look');
+	});
+
+	it('opens a step by its header, and closes the open one', () => {
+		const steps = setupSteps(admin);
+		expect(openAfter(steps, 'models', { toggle: 'server' })).toBe('server');
+		expect(openAfter(steps, 'server', { toggle: 'server' })).toBeNull();
+		expect(openAfter(steps, null, { toggle: 'models' })).toBe('models');
+	});
+
+	it('opens the first step not done again on reload', () => {
+		const steps = setupSteps({ ...admin, roles: roles() });
+		expect(firstUndone(steps)).toBeNull();
+		expect(firstUndone(setupSteps({ ...admin, connected: 0 }))).toBe('server');
+	});
+
+	it('gives every step but the last a Continue', () => {
+		const steps = setupSteps(admin);
+		expect(steps.map((s) => hasNext(steps, s.id))).toEqual([true, true, true, false]);
+	});
+});
+
+describe('blocker', () => {
+	const blockers = (f: SetupFacts) =>
+		Object.fromEntries(setupSteps(f).map((s) => [s.id, s.blocker]));
+
+	it('says why each step cannot continue yet', () => {
+		expect(blockers(facts({ roles: [] }))).toEqual({
+			server: 'Connect a server to continue.',
+			libraries: 'Turn on at least one library to continue.',
+			models: 'Add a provider to continue.',
+			'first-look': ''
+		});
+	});
+
+	it('names the jobs still without a model', () => {
+		const none = roles(unset).map((r) => ({ ...r, ...unset }));
+		const models = (r: SetupFacts['roles']) =>
+			setupSteps(facts({ roles: r })).find((s) => s.id === 'models')?.blocker;
+		expect(models(none)).toBe(
+			'Pick a provider and a model for Chat, Auto-categorize and Search index to continue.'
+		);
+		expect(models(none.map((r) => (r.role === 'embed' ? { ...r, ...set } : r)))).toBe(
+			'Pick a provider and a model for Chat and Auto-categorize to continue.'
+		);
+		expect(models(roles(unset))).toBe(
+			'Pick a provider and a model for Auto-categorize to continue.'
+		);
+		expect(models(roles())).toBe('');
 	});
 });
