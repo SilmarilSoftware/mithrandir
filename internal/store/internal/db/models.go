@@ -235,6 +235,7 @@ type LibraryItem struct {
 	Thumb       string
 	SearchTitle sql.NullString
 	DurationMs  int64
+	FirstSyncID string
 }
 
 type LibraryItemEmbedding struct {

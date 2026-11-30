@@ -765,6 +765,86 @@ func TestSyncHandsOnOnlyItemsItSawFirst(t *testing.T) {
 	}
 }
 
+func TestARetriedSyncStillHandsOnItsNewItems(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	// Retries run at once, so each RunNext is one attempt.
+	e.runner = jobs.New(e.st, jobs.Options{
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), MaxAttempts: 3,
+		Backoff: func(int) time.Duration { return 0 },
+	})
+	e.runner.Register(SyncJobType, e.svc.Sync)
+	var handed [][]string // the titles of each AfterNewItems call
+	failNext := false
+	e.svc.AfterNewItems = func(ctx context.Context, tn *store.Tenant, libraryID string, ids []string) error {
+		if failNext {
+			failNext = false
+			return errors.New("queue new media: database is locked")
+		}
+		items, err := tn.LibraryItems(ctx, libraryID)
+		if err != nil {
+			return err
+		}
+		title := map[string]string{}
+		for _, it := range items {
+			title[it.ID] = it.Title
+		}
+		var titles []string
+		for _, id := range ids {
+			titles = append(titles, title[id])
+		}
+		handed = append(handed, titles)
+		return nil
+	}
+	all := e.fx.Sections[0].Movies
+
+	// The first attempt saves every movie, then fails reading collections.
+	fake := fakeplex.New(e.fx, fakeplex.Options{})
+	fake.Fail("GET /library/sections/{key}/collections", fakeplex.Unavailable)
+	srv := httptest.NewServer(fake)
+	t.Cleanup(srv.Close)
+	e.plexURL = srv.URL
+	run, _, err := e.svc.StartSync(ctx, e.tn, e.conn.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ran, err := e.runner.RunNext(ctx); err != nil || !ran {
+		t.Fatalf("first attempt = %v, %v", ran, err)
+	}
+	if _, items := e.library(t); len(items) != len(all) || len(handed) != 0 {
+		t.Fatalf("after the failed attempt: %d items saved, %d calls; want %d saved and none", len(items), len(handed), len(all))
+	}
+	// The retry finds them no longer new to the store, but new to this sync.
+	fake.Fail("GET /library/sections/{key}/collections", fakeplex.None)
+	if _, err := e.runner.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if run, err = e.tn.JobRun(ctx, run.ID); err != nil || run.Status != store.JobSucceeded || run.Attempts != 2 {
+		t.Fatalf("sync = %+v, %v; want succeeded on the second attempt", run, err)
+	}
+	if len(handed) != 1 || len(handed[0]) != len(all) {
+		t.Fatalf("retried first sync handed on %d calls, want one with all %d movies", len(handed), len(all))
+	}
+
+	// A retry after the new-media step itself failed still hands on the new
+	// movie.
+	handed = nil
+	added := all[0]
+	added.RatingKey, added.GUID, added.Title = "9999", "plex://movie/fake-9999", "Brand New Film"
+	fx := e.fx
+	sec := fx.Sections[0]
+	sec.Movies = append(slices.Clone(all), added)
+	fx.Sections = append([]fakeplex.Section{sec}, fx.Sections[1:]...)
+	e.serve(t, fx)
+	failNext = true
+	if run := e.sync(t); run.Status != store.JobSucceeded || run.Attempts != 2 {
+		t.Fatalf("sync = %+v, want succeeded on the second attempt", run)
+	}
+	if len(handed) != 1 || !slices.Equal(handed[0], []string{"Brand New Film"}) {
+		t.Errorf("retried sync handed on %+v, want only Brand New Film", handed)
+	}
+}
+
 // pickLibraries turns on the fixture's movie libraries before the first
 // sync, as an admin does in setup: an admin's libraries start off.
 func pickLibraries(t *testing.T, tn *store.Tenant, connectionID string, fx fakeplex.Fixture) {
