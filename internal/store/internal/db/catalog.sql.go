@@ -412,7 +412,7 @@ func (q *Queries) GetLibraryBySection(ctx context.Context, arg GetLibraryBySecti
 }
 
 const getLiveLibraryItem = `-- name: GetLiveLibraryItem :one
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.id = ?1 AND i.library_id = ?2 AND i.user_id = ?3 AND i.deleted_at IS NULL
@@ -444,6 +444,7 @@ func (q *Queries) GetLiveLibraryItem(ctx context.Context, arg GetLiveLibraryItem
 		&i.Thumb,
 		&i.SearchTitle,
 		&i.DurationMs,
+		&i.FirstSyncID,
 	)
 	return i, err
 }
@@ -716,6 +717,42 @@ func (q *Queries) ListItemGUIDs(ctx context.Context, arg ListItemGUIDsParams) ([
 			return nil, err
 		}
 		items = append(items, guid)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listItemIDsFirstSynced = `-- name: ListItemIDsFirstSynced :many
+SELECT id FROM library_items
+WHERE library_id = ?1 AND user_id = ?2 AND first_sync_id = ?3 AND deleted_at IS NULL
+ORDER BY title, id
+`
+
+type ListItemIDsFirstSyncedParams struct {
+	LibraryID string
+	UserID    string
+	SyncID    string
+}
+
+// The library's live items that the sync first saved, by title.
+func (q *Queries) ListItemIDsFirstSynced(ctx context.Context, arg ListItemIDsFirstSyncedParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listItemIDsFirstSynced, arg.LibraryID, arg.UserID, arg.SyncID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -1108,7 +1145,7 @@ func (q *Queries) ListLibraryGenres(ctx context.Context, arg ListLibraryGenresPa
 }
 
 const listLibraryItems = `-- name: ListLibraryItems :many
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.library_id = ?1 AND i.user_id = ?2
@@ -1146,6 +1183,7 @@ func (q *Queries) ListLibraryItems(ctx context.Context, arg ListLibraryItemsPara
 			&i.Thumb,
 			&i.SearchTitle,
 			&i.DurationMs,
+			&i.FirstSyncID,
 		); err != nil {
 			return nil, err
 		}
@@ -1466,7 +1504,7 @@ func (q *Queries) MarkLibrarySynced(ctx context.Context, arg MarkLibrarySyncedPa
 }
 
 const searchLiveLibraryItems = `-- name: SearchLiveLibraryItems :many
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, CAST(coalesce(instr(i.search_title, ?1) = 1, 0) AS INTEGER) AS prefix
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, CAST(coalesce(instr(i.search_title, ?1) = 1, 0) AS INTEGER) AS prefix
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.library_id = ?2 AND i.user_id = ?3 AND i.deleted_at IS NULL
@@ -1537,6 +1575,7 @@ func (q *Queries) SearchLiveLibraryItems(ctx context.Context, arg SearchLiveLibr
 			&i.LibraryItem.Thumb,
 			&i.LibraryItem.SearchTitle,
 			&i.LibraryItem.DurationMs,
+			&i.LibraryItem.FirstSyncID,
 			&i.Prefix,
 		); err != nil {
 			return nil, err
@@ -1667,8 +1706,8 @@ func (q *Queries) UpsertLibrary(ctx context.Context, arg UpsertLibraryParams) (i
 }
 
 const upsertLibraryItem = `-- name: UpsertLibraryItem :one
-INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, search_title, year, summary, thumb, duration_ms, last_sync_id, created_at, updated_at)
-SELECT ?1, l.user_id, l.id, ?2, ?3, ?4, ?5, CAST(?6 AS TEXT), ?7, ?8, ?9, ?10, ?11, ?12, ?12
+INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, search_title, year, summary, thumb, duration_ms, last_sync_id, first_sync_id, created_at, updated_at)
+SELECT ?1, l.user_id, l.id, ?2, ?3, ?4, ?5, CAST(?6 AS TEXT), ?7, ?8, ?9, ?10, ?11, ?11, ?12, ?12
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
 WHERE l.id = ?13 AND l.user_id = ?14

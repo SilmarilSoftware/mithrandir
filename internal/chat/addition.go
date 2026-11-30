@@ -26,6 +26,9 @@ const (
 
 const additionToolName = "draft_addition"
 
+// seedFilms is how many of a seed output's films its prompt shows as cards.
+const seedFilms = 8
+
 // CollectionTools are the tools that add to the library's existing managed
 // collections. Only the server owner gets them, as only the owner may
 // change a collection.
@@ -226,4 +229,62 @@ func (s *Session) collectionTitled(ctx context.Context, title string) (store.Man
 	default:
 		return store.ManagedOutput{}, fmt.Errorf("%d collections are titled %q; the user can rename one in Plex", len(found), title)
 	}
+}
+
+// OutputSeed is the system prompt's part for a conversation started from
+// one of the library's managed outputs: what it is, how many films it has
+// and the cards of its first films, with aliases handed out, as many as fit
+// the item budget up to eight. For a collection it says to add to it with
+// draft_addition. It is empty for an output that is gone, in another
+// library, or a collection of a user who is not the server owner.
+func (s *Session) OutputSeed(ctx context.Context, outputID string) (string, error) {
+	outs, err := s.Catalog.LibraryManagedOutputs(ctx, s.LibraryID)
+	if err != nil {
+		return "", err
+	}
+	i := slices.IndexFunc(outs, func(o store.ManagedOutput) bool { return o.ID == outputID })
+	if i < 0 {
+		return "", nil
+	}
+	o := outs[i]
+	collection := o.Kind == string(proposals.TargetCollection)
+	if collection && !s.Owner {
+		return "", nil
+	}
+	held, err := s.Catalog.ManagedOutputItems(ctx, o.ID)
+	if err != nil {
+		return "", err
+	}
+	var items []store.ItemDetail
+	for _, h := range held[:min(seedFilms, len(held))] {
+		d, err := s.Catalog.Item(ctx, s.LibraryID, h.ID)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		} else if err != nil {
+			return "", err
+		}
+		items = append(items, d)
+	}
+	ids := make([]string, len(items))
+	for i, d := range items {
+		ids[i] = d.ID
+	}
+	lines, err := fitLines(s, ids, func(i, alias int) string {
+		return candidates.Card(alias, candidateItem(items[i].LibraryItem), s.Tier)
+	})
+	if err != nil {
+		return "", err
+	}
+	kind := "playlist"
+	if collection {
+		kind = "collection"
+	}
+	part := fmt.Sprintf("The user started this chat from their %s %q, which has %s; \"this %s\" means it.", kind, o.Title, films(len(held)), kind)
+	if len(lines) > 0 {
+		part += " Some of its films:\n" + strings.Join(lines, "\n")
+	}
+	if collection {
+		part += fmt.Sprintf("\nTo add films to it, call draft_addition with collection %q.", o.Title)
+	}
+	return part, nil
 }

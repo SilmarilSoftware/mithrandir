@@ -104,14 +104,15 @@ type CategorizeVerdict struct {
 }
 
 type ChatConversation struct {
-	ID          string
-	UserID      string
-	LibraryID   string
-	Title       string
-	CreatedAt   int64
-	UpdatedAt   int64
-	ItemAliases string
-	SeedItemID  sql.NullString
+	ID           string
+	UserID       string
+	LibraryID    string
+	Title        string
+	CreatedAt    int64
+	UpdatedAt    int64
+	ItemAliases  string
+	SeedItemID   sql.NullString
+	SeedOutputID sql.NullString
 }
 
 type ChatMessage struct {
@@ -234,6 +235,7 @@ type LibraryItem struct {
 	Thumb       string
 	SearchTitle sql.NullString
 	DurationMs  int64
+	FirstSyncID string
 }
 
 type LibraryItemEmbedding struct {

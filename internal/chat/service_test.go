@@ -546,7 +546,7 @@ func TestSeededTurnFindsItemsLikeTheSeed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e.conv, err = e.tn.CreateSeededConversation(ctx, e.conv.LibraryID, "Seeded", seed.ID); err != nil {
+	if e.conv, err = e.tn.CreateSeededConversation(ctx, e.conv.LibraryID, "Seeded", store.ConversationSeed{ItemID: seed.ID}); err != nil {
 		t.Fatal(err)
 	}
 	if run := e.send(t, "More like this"); run.Status != store.JobSucceeded {

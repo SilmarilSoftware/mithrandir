@@ -49,8 +49,9 @@ type Service struct {
 	AfterSync func(ctx context.Context, tn *store.Tenant, connectionID string) error
 	// AfterNewItems, if set, runs after AfterSync once for each library the
 	// sync added items to, with the IDs of the items first seen in this
-	// sync; an item a sync sees again after it was deleted is not new. Its
-	// error fails the attempt.
+	// sync, including those an earlier failed attempt of it saved; an item a
+	// sync sees again after it was deleted is not new. Its error fails the
+	// attempt.
 	AfterNewItems func(ctx context.Context, tn *store.Tenant, libraryID string, itemIDs []string) error
 	// Observe, if set, is told how many items a sync that read every
 	// section added, updated and removed.
@@ -144,7 +145,7 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 		return err
 	}
 	all := libs
-	p := &progress{j: j, newItems: map[string][]string{}}
+	p := &progress{j: j}
 	read := map[string]bool{}
 	var order []string // libraries in the order they were read
 	for len(libs) > 0 {
@@ -188,7 +189,13 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 	}
 	if s.AfterNewItems != nil {
 		for _, id := range order {
-			if added := p.newItems[id]; len(added) > 0 {
+			// The store, not this attempt, says what is new: an earlier
+			// attempt of this sync may have saved the new items already.
+			added, err := tn.FirstSyncedItemIDs(ctx, id, j.ID)
+			if err != nil {
+				return err
+			}
+			if len(added) > 0 {
 				if err := s.AfterNewItems(ctx, tn, id, added); err != nil {
 					return fmt.Errorf("after new items: %w", err)
 				}
@@ -214,12 +221,11 @@ func (s *Service) turnedOn(ctx context.Context, tn *store.Tenant, connectionID s
 }
 
 // progress counts the movies a sync read out of the total, and those it
-// added and removed. newItems holds the IDs of the added items by library.
+// added and removed.
 type progress struct {
 	j              *jobs.Job
 	done, total    int64
 	added, removed int64
-	newItems       map[string][]string
 }
 
 // syncLibrary reads one library's movies and collections, and records the
@@ -247,7 +253,6 @@ func (s *Service) syncLibrary(ctx context.Context, tn *store.Tenant, pms plex.PM
 			return err
 		}
 		p.added += int64(len(added))
-		p.newItems[lib.ID] = append(p.newItems[lib.ID], added...)
 		start += len(page.Movies)
 		total = page.Total
 		p.done += int64(len(page.Movies))

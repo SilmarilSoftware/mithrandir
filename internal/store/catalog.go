@@ -213,6 +213,20 @@ func (t *Tenant) SaveLibraryItems(ctx context.Context, libraryID, syncID string,
 	return added, err
 }
 
+// FirstSyncedItemIDs returns the IDs of the library's live items that the
+// sync syncID saved first, by title. Unlike SaveLibraryItems' added items,
+// they include those an earlier failed attempt of the same sync saved.
+func (t *Tenant) FirstSyncedItemIDs(ctx context.Context, libraryID, syncID string) ([]string, error) {
+	if syncID == "" {
+		return nil, nil // Items saved before syncs were recorded have none.
+	}
+	ids, err := t.s.q.ListItemIDsFirstSynced(ctx, db.ListItemIDsFirstSyncedParams{LibraryID: libraryID, UserID: t.userID, SyncID: syncID})
+	if err != nil {
+		return nil, fmt.Errorf("list first synced items: %w", err)
+	}
+	return ids, nil
+}
+
 func (t *Tenant) replaceItemDetails(ctx context.Context, q *db.Queries, itemID string, it CatalogItem) error {
 	if err := q.DeleteItemFacets(ctx, db.DeleteItemFacetsParams{ItemID: itemID, UserID: t.userID}); err != nil {
 		return fmt.Errorf("clear item facets: %w", err)

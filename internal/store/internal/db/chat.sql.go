@@ -85,34 +85,41 @@ func (q *Queries) AppendChatMessage(ctx context.Context, arg AppendChatMessagePa
 
 const createChatConversation = `-- name: CreateChatConversation :execrows
 
-INSERT INTO chat_conversations (id, user_id, library_id, title, seed_item_id, created_at, updated_at)
-SELECT ?1, l.user_id, l.id, ?2, ?3, ?4, ?4
+INSERT INTO chat_conversations (id, user_id, library_id, title, seed_item_id, seed_output_id, created_at, updated_at)
+SELECT ?1, l.user_id, l.id, ?2, ?3, ?4, ?5, ?5
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
-WHERE l.id = ?5 AND l.user_id = ?6
+WHERE l.id = ?6 AND l.user_id = ?7
     AND (?3 IS NULL OR EXISTS (
         SELECT 1 FROM library_items i
         WHERE i.id = ?3 AND i.library_id = l.id AND i.user_id = l.user_id AND i.deleted_at IS NULL
     ))
+    AND (?4 IS NULL OR EXISTS (
+        SELECT 1 FROM managed_outputs m
+        WHERE m.id = ?4 AND m.library_id = l.id AND m.user_id = l.user_id AND m.deleted_at IS NULL
+    ))
 `
 
 type CreateChatConversationParams struct {
-	ID         string
-	Title      string
-	SeedItemID sql.NullString
-	Now        int64
-	LibraryID  string
-	UserID     string
+	ID           string
+	Title        string
+	SeedItemID   sql.NullString
+	SeedOutputID sql.NullString
+	Now          int64
+	LibraryID    string
+	UserID       string
 }
 
 // Chat queries. Every query joins tenant_users and filters by @user_id;
 // child rows reach their parent through the composite (id, user_id) keys.
-// A seed, when given, must be one of the user's live items in the library.
+// A seed item, when given, must be one of the user's live items in the
+// library, and a seed output one of the user's live managed outputs in it.
 func (q *Queries) CreateChatConversation(ctx context.Context, arg CreateChatConversationParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, createChatConversation,
 		arg.ID,
 		arg.Title,
 		arg.SeedItemID,
+		arg.SeedOutputID,
 		arg.Now,
 		arg.LibraryID,
 		arg.UserID,
@@ -198,7 +205,7 @@ func (q *Queries) DeleteChatMessagesAfter(ctx context.Context, arg DeleteChatMes
 }
 
 const getChatConversation = `-- name: GetChatConversation :one
-SELECT c.id, c.user_id, c.library_id, c.title, c.created_at, c.updated_at, c.item_aliases, c.seed_item_id
+SELECT c.id, c.user_id, c.library_id, c.title, c.created_at, c.updated_at, c.item_aliases, c.seed_item_id, c.seed_output_id
 FROM chat_conversations c
 JOIN tenant_users t ON t.id = c.user_id
 WHERE c.id = ?1 AND c.user_id = ?2
@@ -221,6 +228,7 @@ func (q *Queries) GetChatConversation(ctx context.Context, arg GetChatConversati
 		&i.UpdatedAt,
 		&i.ItemAliases,
 		&i.SeedItemID,
+		&i.SeedOutputID,
 	)
 	return i, err
 }
@@ -298,7 +306,7 @@ func (q *Queries) LinkChatProposal(ctx context.Context, arg LinkChatProposalPara
 }
 
 const listChatConversations = `-- name: ListChatConversations :many
-SELECT c.id, c.user_id, c.library_id, c.title, c.created_at, c.updated_at, c.item_aliases, c.seed_item_id
+SELECT c.id, c.user_id, c.library_id, c.title, c.created_at, c.updated_at, c.item_aliases, c.seed_item_id, c.seed_output_id
 FROM chat_conversations c
 JOIN tenant_users t ON t.id = c.user_id
 WHERE c.library_id = ?1 AND c.user_id = ?2
@@ -336,6 +344,7 @@ func (q *Queries) ListChatConversations(ctx context.Context, arg ListChatConvers
 			&i.UpdatedAt,
 			&i.ItemAliases,
 			&i.SeedItemID,
+			&i.SeedOutputID,
 		); err != nil {
 			return nil, err
 		}
@@ -351,7 +360,7 @@ func (q *Queries) ListChatConversations(ctx context.Context, arg ListChatConvers
 }
 
 const listChatConversationsOnConnections = `-- name: ListChatConversationsOnConnections :many
-SELECT c.id, c.user_id, c.library_id, c.title, c.created_at, c.updated_at, c.item_aliases, c.seed_item_id, l.title AS library_title
+SELECT c.id, c.user_id, c.library_id, c.title, c.created_at, c.updated_at, c.item_aliases, c.seed_item_id, c.seed_output_id, l.title AS library_title
 FROM chat_conversations c
 JOIN libraries l ON l.id = c.library_id AND l.user_id = c.user_id
 JOIN tenant_users t ON t.id = c.user_id
@@ -376,6 +385,7 @@ type ListChatConversationsOnConnectionsRow struct {
 	UpdatedAt    int64
 	ItemAliases  string
 	SeedItemID   sql.NullString
+	SeedOutputID sql.NullString
 	LibraryTitle string
 }
 
@@ -405,6 +415,7 @@ func (q *Queries) ListChatConversationsOnConnections(ctx context.Context, arg Li
 			&i.UpdatedAt,
 			&i.ItemAliases,
 			&i.SeedItemID,
+			&i.SeedOutputID,
 			&i.LibraryTitle,
 		); err != nil {
 			return nil, err
