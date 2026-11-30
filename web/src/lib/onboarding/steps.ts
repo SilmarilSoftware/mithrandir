@@ -33,20 +33,13 @@ export type SetupFacts = {
 export const modelsReady = (roles: Role[]): boolean =>
 	roles.length > 0 && roles.every((r) => r.providerId && r.model);
 
-// firstLookDone reports whether every library that is on has synced and has
-// nothing queued or running, and, for an admin, has been auto-categorized once.
+// firstLookDone reports whether every library that is on has synced and
+// indexed: nothing but an auto-categorize run is queued or running.
+// Auto-categorizing is the admin's choice, so it is not required.
 export function firstLookDone(f: SetupFacts): boolean {
 	const on = f.home.filter((l) => l.enabled);
-	return (
-		!f.syncing &&
-		on.length > 0 &&
-		on.every(
-			(l) =>
-				l.syncedAt !== null &&
-				!(l.jobs ?? []).length &&
-				(f.roles === null || l.lastCategorize !== undefined)
-		)
-	);
+	const busy = (l: HomeLibrary) => (l.jobs ?? []).some((j) => j.type !== 'proposals.categorize');
+	return !f.syncing && on.length > 0 && on.every((l) => l.syncedAt !== null && !busy(l));
 }
 
 // setupSteps lists first-time setup in order, each with whether it is done.

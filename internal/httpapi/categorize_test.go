@@ -150,7 +150,12 @@ func TestHomeSaysWhichRunsASyncStarted(t *testing.T) {
 		map[string]string{ai.ModelRoleCategorize: "small"}); err != nil {
 		t.Fatal(err)
 	}
-	// The sync queues a run of each library.
+	// With categorizing after each sync turned on, the sync queues a run of
+	// each library.
+	admin := e.signIn(t, "plex-admin", store.RoleAdmin)
+	if status, body := e.review(t, admin, "PUT", "/api/v1/admin/categorize-settings", map[string]any{"afterSync": true}); status != http.StatusOK {
+		t.Fatalf("turn on categorizing after sync = %d %v", status, body)
+	}
 	s, _, libs := e.syncedUser(t, "plex-a", fakeAccountToken, store.RoleMember)
 	runner := jobs.New(e.st, jobs.Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Events: e.events})
 	runner.Register(categorize.JobType, func(context.Context, *jobs.Job) error { return nil })

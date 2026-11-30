@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { api, problemDetail } from '$lib/api/client';
+	import CategorizeAfterSync from '$lib/components/library/CategorizeAfterSync.svelte';
 	import LibrarySwitches from '$lib/components/library/LibrarySwitches.svelte';
 	import EmptyState from '$lib/components/shell/EmptyState.svelte';
 	import ErrorState from '$lib/components/shell/ErrorState.svelte';
@@ -36,4 +37,7 @@
 	</EmptyState>
 {:else}
 	<LibrarySwitches {libraries} onchange={setEnabled} />
+{/if}
+{#if data.categorize}
+	<div class="mt-6"><CategorizeAfterSync afterSync={data.categorize.afterSync} /></div>
 {/if}

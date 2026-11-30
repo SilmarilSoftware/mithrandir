@@ -54,6 +54,11 @@ test('a shared user drafts a playlist in chat, adds it to their Plex, edits and 
 	await pick.getByRole('switch', { name: 'Organise Movies' }).click();
 	await pick.getByRole('button', { name: 'Continue with 1 library' }).click();
 	await expect(owner.getByText('4 of 4 steps done')).toBeVisible();
+	await owner.goto('/');
+	await owner
+		.getByRole('article', { name: 'Movies' })
+		.getByRole('button', { name: 'Auto-categorize' })
+		.click();
 	await owner.goto('/review');
 	const tramp = owner.getByRole('link', { name: "Chaplin's Tramp" });
 	await expect(tramp).toBeVisible();

@@ -37,6 +37,16 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 		page.getByRole('region', { name: 'First look' }).getByRole('button', { name: /First look/ })
 	).toHaveAttribute('aria-expanded', 'true');
 	await expect(page.getByText('4 of 4 steps done')).toBeVisible();
+	// First look is done without categorizing; it asks, and the owner says yes.
+	const look = page.getByRole('region', { name: 'First look' });
+	await expect(
+		look.getByText("You can do this any time from the library's card on Home.")
+	).toBeVisible();
+	await fitsTheScreen(page);
+	await look.getByRole('button', { name: 'Auto-categorize' }).click();
+	await expect(look.getByRole('status', { name: 'Movies Auto-categorize' })).toHaveText(
+		'2 proposals waiting for review'
+	);
 	await pick.getByRole('button', { name: /Pick the libraries/ }).click();
 	await expect(pick.getByRole('switch', { name: 'Organise Movies' })).toHaveAttribute(
 		'aria-checked',

@@ -82,6 +82,10 @@ func setupRoles(t *testing.T, role store.PlexRole, roles map[string]string, step
 	if e.tn, err = st.Tenant(ctx, u.ID); err != nil {
 		t.Fatal(err)
 	}
+	// These tests follow the run a sync queues, so the admin turned on
+	// categorizing after each sync. TestNothingCategorizesOnItsOwnByDefault
+	// covers the default.
+	setAfterSync(t, e.tn, true)
 	sealer, err := seal.New(make([]byte, seal.KeySize), zeros{})
 	if err != nil {
 		t.Fatal(err)
@@ -649,6 +653,52 @@ func TestOnlyAnOwnerWithACategorizeModelIsCategorized(t *testing.T) {
 	}
 	if _, _, err := owner.svc.Start(ctx, owner.tn, "no-such-library"); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("Start for an unknown library = %v, want ErrNotFound", err)
+	}
+}
+
+// setAfterSync turns categorizing after each sync on or off, as an admin
+// does in Settings.
+func setAfterSync(t *testing.T, tn *store.Tenant, on bool) {
+	t.Helper()
+	a, err := tn.Admin(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetCategorizeAfterSync(context.Background(), on); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNothingCategorizesOnItsOwnByDefault(t *testing.T) {
+	ctx := context.Background()
+	e := setupRoles(t, store.PlexRoleOwner, map[string]string{ai.ModelRoleCategorize: "judge", ai.ModelRoleEmbed: "judge"})
+	setAfterSync(t, e.tn, false)
+	e.sync(t)
+	lib := e.library(t)
+	idx, err := e.tn.StartEmbeddingIndex(ctx, lib.ID, "fp", 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.tn.PublishEmbeddingIndex(ctx, idx.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.AfterIndex(ctx, e.tn, lib.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.AfterSync(ctx, e.tn, e.conn.ID); err != nil {
+		t.Fatal(err)
+	}
+	if runs := e.categorizeRuns(t); len(runs) != 0 {
+		t.Fatalf("with categorizing after sync off, a sync and the first ready index queued %+v", runs)
+	}
+
+	// Turned on, the next sync queues one run.
+	setAfterSync(t, e.tn, true)
+	if err := e.svc.AfterSync(ctx, e.tn, e.conn.ID); err != nil {
+		t.Fatal(err)
+	}
+	if runs := e.categorizeRuns(t); len(runs) != 1 || !runs[0].Scheduled {
+		t.Errorf("with categorizing after sync on, a sync queued %+v, want one run Mithrandir started", runs)
 	}
 }
 

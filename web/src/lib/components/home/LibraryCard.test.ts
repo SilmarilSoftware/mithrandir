@@ -57,4 +57,10 @@ describe('LibraryCard', () => {
 		expect(screen.getAllByText('Syncing automatically · 3 of 21').length).toBeGreaterThan(0);
 		expect(screen.queryByText(/Next sync/)).not.toBeInTheDocument();
 	});
+
+	it('says a library was never auto-categorized, and offers to run it', () => {
+		show(movies);
+		expect(screen.getByText('Not auto-categorized yet')).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Auto-categorize' })).toBeEnabled();
+	});
 });
