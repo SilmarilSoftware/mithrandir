@@ -59,6 +59,11 @@ addresses stored in the database (Settings > Network):
   picks the address, and its scheme picks the cookie names and HSTS. A page
   opened at an unlisted host loads but cannot sign in, and says that an admin
   can add the address. This keeps the DNS-rebinding protection the pin gave.
+- The scheme comes from the stored address, never from the connection or
+  `X-Forwarded-Proto`, so a TLS-terminating proxy or Cloudflare Tunnel that
+  talks plain HTTP to Mithrandir still gets `__Host-` Secure cookies with no
+  proxy setting. Seerr instead sets `Secure` only when Express, with "trust
+  proxy" on, sees `X-Forwarded-Proto: https`.
 - An admin can add and remove addresses, but not the one they are using.
 - `MITHRANDIR_SERVER_PUBLIC_URL` stays as an override for hosted and
   infrastructure-as-code installs, and as the way back after a mistake. When
