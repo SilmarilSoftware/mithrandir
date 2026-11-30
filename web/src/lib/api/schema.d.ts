@@ -1957,8 +1957,20 @@ export interface components {
 			title: string;
 		};
 		LibraryAdoptable: {
+			/**
+			 * Format: int64
+			 * @description How many of the library's films the last sync saw in it
+			 */
+			itemCount: number;
+			/** @enum {string} */
+			kind: 'collection' | 'playlist';
 			libraryId: string;
 			libraryTitle: string;
+			/** @description Its first four films, in order, for a poster stack */
+			posters: components['schemas']['PosterItem'][] | null;
+			/** @description Its Plex rating key, to pass when adopting it */
+			ratingKey: string;
+			title: string;
 		};
 		LibraryFilters: {
 			/** @description The decades of the library's items, such as 1920, oldest first */

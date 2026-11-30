@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { adminOnlySettings, legacyPath } from './routes';
+import { adminOnlySettings, legacyPath, mainPlaces } from './routes';
 
 describe('legacyPath', () => {
 	it.each([
 		['/libraries/l1/chat', '', '/chat?library=l1'],
+		['/libraries', '', '/collections'],
+		['/libraries/', '', '/collections'],
+		['/libraries/l1/outputs', '', '/collections?library=l1'],
+		['/libraries/l1/outputs/o7', '', '/collections/o7'],
 		['/proposals', '', '/review'],
 		['/proposals', '?library=l1&state=applied', '/review?library=l1&state=applied'],
 		['/proposals/p9', '', '/review/p9'],
@@ -19,7 +23,8 @@ describe('legacyPath', () => {
 
 	it.each([
 		'/',
-		'/libraries',
+		'/collections',
+		'/collections/o7',
 		'/libraries/l1',
 		'/libraries/l1/items/i1',
 		'/chat',
@@ -27,6 +32,20 @@ describe('legacyPath', () => {
 		'/settings/servers'
 	])('leaves the current route %s alone', (path) => {
 		expect(legacyPath(path)).toBeNull();
+	});
+});
+
+describe('mainPlaces', () => {
+	it('puts Collections where Library was, current on library pages too', () => {
+		const places = mainPlaces(0);
+		expect(places.map((p) => p.label)).toEqual([
+			'Home',
+			'Chat',
+			'Review',
+			'Collections',
+			'Settings'
+		]);
+		expect(places[3]).toMatchObject({ href: '/collections', also: ['/libraries'] });
 	});
 });
 

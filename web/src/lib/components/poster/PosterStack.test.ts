@@ -49,6 +49,12 @@ describe('PosterStack', () => {
 		expect(stack.firstElementChild).toHaveClass('w-8');
 	});
 
+	it('draws large posters for a cover', () => {
+		render(PosterStack, { items: films, max: 3, size: 'lg' });
+		const stack = screen.getByRole('img', { name: /and 2 more$/ });
+		expect([...stack.children].every((s) => s.matches('.w-14'))).toBe(true);
+	});
+
 	it('draws an empty frame for no films', () => {
 		render(PosterStack, { items: [] });
 		expect(screen.getByRole('img', { name: 'No films' })).toBeInTheDocument();

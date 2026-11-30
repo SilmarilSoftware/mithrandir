@@ -1,34 +1,36 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import { api, problemDetail } from '$lib/api/client';
-	import { films, kindLabel, type Adoptable } from '$lib/outputs/drift';
+	import { collectionMeta, type AdoptableRow } from '$lib/outputs/collections';
 	import PosterStack from '../poster/PosterStack.svelte';
 	import Button from '../ui/Button.svelte';
 	import { toast } from '../ui/toast.svelte';
 
-	// Collections and playlists made in Plex that Mithrandir could manage.
-	// Adopting one records the films Plex holds in it now; nothing is
-	// written to Plex. Hidden when there is nothing to adopt.
+	// Collections and playlists made in Plex that Mithrandir could manage, in
+	// any library, as compact cards. Adopting one records the films Plex holds
+	// in it now; nothing is written to Plex. Hidden when there is nothing to
+	// adopt.
 	let {
-		libraryId,
 		adoptable,
+		showLibrary = false,
 		onadopted = () => invalidateAll()
 	}: {
-		libraryId: string;
-		adoptable: Adoptable[];
+		adoptable: AdoptableRow[];
+		/** Name each one's library, for a page that shows every library. */
+		showLibrary?: boolean;
 		onadopted?: () => Promise<void> | void;
 	} = $props();
 
 	let busy = $state('');
 	let failure = $state('');
 
-	const key = (a: Adoptable) => `${a.kind}:${a.ratingKey}`;
+	const key = (a: AdoptableRow) => `${a.libraryId}:${a.kind}:${a.ratingKey}`;
 
-	async function adopt(a: Adoptable) {
+	async function adopt(a: AdoptableRow) {
 		busy = key(a);
 		failure = '';
 		const { data, error } = await api.POST('/api/v1/libraries/{id}/outputs', {
-			params: { path: { id: libraryId } },
+			params: { path: { id: a.libraryId } },
 			body: { kind: a.kind, ratingKey: a.ratingKey }
 		});
 		busy = '';
@@ -42,24 +44,34 @@
 </script>
 
 {#if adoptable.length > 0}
-	<section aria-labelledby="adopt-heading" class="mt-8 flex flex-col gap-2">
-		<h2 id="adopt-heading" class="text-sm font-semibold">Made in Plex</h2>
-		<p class="text-xs text-muted-fg">
-			Adopt one to manage it here. Adopting changes nothing in Plex; from then on, a sync puts back
-			changes made to it in Plex.
-		</p>
+	<section aria-labelledby="adopt-heading" class="flex flex-col gap-3">
+		<div class="flex flex-col gap-1">
+			<h2 id="adopt-heading" class="text-lg font-semibold">Made in Plex</h2>
+			<p class="text-sm text-muted-fg">
+				Adopt one to manage it here. Adopting changes nothing in Plex; from then on, a sync puts
+				back changes made to it in Plex.
+			</p>
+		</div>
 		{#if failure}
 			<p role="alert" class="text-sm text-danger">{failure}</p>
 		{/if}
-		<ul aria-label="Made in Plex" class="flex flex-col gap-1">
+		<ul
+			aria-label="Made in Plex"
+			class="grid gap-3 sm:grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]"
+		>
 			{#each adoptable as a (key(a))}
-				<li aria-label={a.title} class="flex items-center gap-3 rounded-md p-2.5">
+				<li
+					aria-label={a.title}
+					class="flex min-w-0 items-center gap-3 rounded-lg border border-dashed p-3"
+				>
 					<span aria-hidden="true" class="flex w-16 shrink-0">
 						<PosterStack items={a.posters ?? []} total={a.itemCount} max={3} size="sm" />
 					</span>
 					<span class="flex min-w-0 flex-1 flex-col gap-0.5">
 						<span class="truncate text-sm font-medium">{a.title}</span>
-						<span class="text-xs text-muted-fg">{kindLabel[a.kind]} · {films(a.itemCount)}</span>
+						<span class="text-xs text-muted-fg">
+							{collectionMeta(a, showLibrary)}
+						</span>
 					</span>
 					<Button
 						variant="secondary"

@@ -9,6 +9,8 @@
 		badge?: number;
 		/** The path the link stands for, when its href is one page under it. */
 		match?: string;
+		/** Other paths the link stays current under, such as pages it leads to. */
+		also?: string[];
 		/** Shown in the top bar only, not in the phone tab bar. */
 		desktopOnly?: boolean;
 	};
@@ -31,9 +33,11 @@
 	// A link with a count says what the count is, for screen readers.
 	const name = (link: Link) => (link.badge ? `${link.label}, ${link.badge} waiting` : undefined);
 
+	const under = (path: string) =>
+		current === path || (path !== '/' && current.startsWith(path + '/'));
+
 	function isCurrent(link: Link): boolean {
-		const path = link.match ?? link.href;
-		return current === path || (path !== '/' && current.startsWith(path + '/'));
+		return [link.match ?? link.href, ...(link.also ?? [])].some(under);
 	}
 
 	const tabs = $derived(nav.filter((link) => !link.desktopOnly));

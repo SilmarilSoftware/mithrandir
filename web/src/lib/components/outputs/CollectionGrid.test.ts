@@ -1,0 +1,130 @@
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { describe, expect, it } from 'vitest';
+import type { CollectionRow } from '$lib/outputs/collections';
+import CollectionGrid from './CollectionGrid.svelte';
+
+const row = (
+	over: Partial<CollectionRow> & Pick<CollectionRow, 'id' | 'title'>
+): CollectionRow => ({
+	libraryId: 'movies',
+	libraryTitle: 'Movies',
+	kind: 'collection',
+	itemCount: 3,
+	posters: [
+		{ id: 'i1', title: 'The Wrath of Khan' },
+		{ id: 'i2', title: 'First Contact' }
+	],
+	lastSyncedAt: null,
+	createdAt: '2026-11-29T10:00:00Z',
+	plexUrl: 'https://app.plex.tv/desktop/',
+	autoApply: false,
+	...over
+});
+
+const outputs = [
+	row({ id: 'o1', title: 'Star Trek', itemCount: 13, autoApply: true }),
+	row({
+		id: 'o2',
+		title: 'Studio Ghibli',
+		libraryId: 'anime',
+		libraryTitle: 'Anime',
+		itemCount: 22
+	}),
+	row({ id: 'o3', title: 'Rainy Sunday', kind: 'playlist', itemCount: 1 })
+];
+const libraries = [
+	{ id: 'movies', title: 'Movies' },
+	{ id: 'anime', title: 'Anime' }
+];
+
+const grid = () => within(screen.getByRole('list', { name: 'Collections and playlists' }));
+const cards = () =>
+	grid()
+		.getAllByRole('link')
+		.map((a) => a.getAttribute('aria-label'));
+
+describe('CollectionGrid', () => {
+	it('shows a card per output across libraries, each opening it', () => {
+		render(CollectionGrid, { outputs, libraries });
+		expect(screen.getByText('2 collections and 1 playlist')).toBeInTheDocument();
+		const trek = grid().getByRole('link', { name: 'Star Trek' });
+		expect(trek).toHaveAttribute('href', '/collections/o1');
+		expect(trek).toHaveAccessibleDescription(
+			'Collection · 13 films · Movies New films that fit are added automatically.'
+		);
+		expect(within(trek).getByText('Auto-add on')).toBeInTheDocument();
+		const rainy = grid().getByRole('link', { name: 'Rainy Sunday' });
+		expect(rainy).toHaveAccessibleDescription('Playlist · 1 film · Movies');
+		expect(within(rainy).queryByText('Auto-add on')).not.toBeInTheDocument();
+		// The cover is decoration: the card's name and description say it all.
+		expect(
+			within(trek).getByRole('img', {
+				name: 'The Wrath of Khan, First Contact and 11 more',
+				hidden: true
+			})
+		).toBeInTheDocument();
+	});
+
+	it('offers a chip per library, each a link, and shows only the picked library', () => {
+		render(CollectionGrid, { outputs, libraries, library: 'anime' });
+		const chips = within(screen.getByRole('navigation', { name: 'Libraries' }));
+		expect(
+			chips.getAllByRole('link').map((a) => [a.textContent?.trim(), a.getAttribute('href')])
+		).toEqual([
+			['All libraries', '/collections'],
+			['Movies', '/collections?library=movies'],
+			['Anime', '/collections?library=anime']
+		]);
+		expect(chips.getByRole('link', { name: 'Anime' })).toHaveAttribute('aria-current', 'true');
+		expect(cards()).toEqual(['Studio Ghibli']);
+		// One library is showing, so the cards leave its name out.
+		expect(grid().getByRole('link', { name: 'Studio Ghibli' })).toHaveAccessibleDescription(
+			'Collection · 22 films'
+		);
+		expect(screen.getByText('1 collection and 0 playlists')).toBeInTheDocument();
+	});
+
+	it('switches between collections, playlists and both', async () => {
+		render(CollectionGrid, { outputs, libraries });
+		const kinds = within(screen.getByRole('group', { name: 'Kind' }));
+		expect(kinds.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+		await fireEvent.click(kinds.getByRole('button', { name: 'Playlists' }));
+		expect(kinds.getByRole('button', { name: 'Playlists' })).toHaveAttribute(
+			'aria-pressed',
+			'true'
+		);
+		expect(cards()).toEqual(['Rainy Sunday']);
+		expect(screen.getByText('1 playlist')).toBeInTheDocument();
+		await fireEvent.click(kinds.getByRole('button', { name: 'Collections' }));
+		expect(cards()).toEqual(['Star Trek', 'Studio Ghibli']);
+		expect(screen.getByText('2 collections')).toBeInTheDocument();
+	});
+
+	it('searches titles, and says when nothing matches', async () => {
+		render(CollectionGrid, { outputs, libraries });
+		const search = screen.getByRole('searchbox', { name: 'Find a collection' });
+		await fireEvent.input(search, { target: { value: 'star' } });
+		expect(cards()).toEqual(['Star Trek']);
+		await fireEvent.input(search, { target: { value: 'zzz' } });
+		expect(
+			screen.queryByRole('list', { name: 'Collections and playlists' })
+		).not.toBeInTheDocument();
+		expect(screen.getByText('Nothing matches')).toBeInTheDocument();
+	});
+
+	it('hides the library chips and names no library with only one library', () => {
+		render(CollectionGrid, { outputs: [outputs[0], outputs[2]], libraries: libraries.slice(0, 1) });
+		expect(screen.queryByRole('navigation', { name: 'Libraries' })).not.toBeInTheDocument();
+		expect(grid().getByRole('link', { name: 'Rainy Sunday' })).toHaveAccessibleDescription(
+			'Playlist · 1 film'
+		);
+	});
+
+	it('points at Review and Chat when nothing is in Plex yet', () => {
+		render(CollectionGrid, { outputs: [], libraries });
+		expect(screen.getByText('Nothing in Plex yet')).toBeInTheDocument();
+		expect(screen.getByRole('link', { name: 'Review' })).toHaveAttribute('href', '/review');
+		expect(screen.getByRole('link', { name: 'Ask in Chat' })).toHaveAttribute('href', '/chat');
+		expect(screen.queryByRole('group', { name: 'Kind' })).not.toBeInTheDocument();
+	});
+});
