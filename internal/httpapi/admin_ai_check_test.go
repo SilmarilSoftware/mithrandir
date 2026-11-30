@@ -2,9 +2,11 @@ package httpapi
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 
@@ -151,6 +153,44 @@ func TestListProviderModels(t *testing.T) {
 	gone := e.createProvider(t, admin, `{"type":"ollama","name":"Gone","baseUrl":"`+down.URL+`"}`)
 	if code, out := e.send(t, admin, "GET", base+gone+"/models", ""); code != http.StatusBadGateway {
 		t.Errorf("models from a host that is down = %d %v, want 502", code, out)
+	}
+}
+
+// A host that rejects the key gets a short, mapped reason in the API; its
+// own error, with the request ID and raw body, stays in the server log.
+func TestProviderChecksMapHostErrors(t *testing.T) {
+	t.Parallel()
+	const raw = `{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"},"request_id":"req_011secret"}`
+	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = io.WriteString(w, raw)
+	}))
+	t.Cleanup(host.Close)
+	e := newAuthEnv(t, testOrigin)
+	admin := e.signIn(t, "plex-admin", store.RoleAdmin)
+	id := e.createProvider(t, admin, `{"type":"anthropic","name":"Anthropic","baseUrl":"`+host.URL+`","apiKey":"`+testAPIKey+`"}`)
+	const base = "/api/v1/admin/model-providers/"
+
+	code, out := e.send(t, admin, "POST", base+id+"/test", `{"model":"claude-x"}`)
+	if code != http.StatusOK {
+		t.Fatalf("test = %d %v", code, out)
+	}
+	for _, key := range []string{"tools", "structuredOutput"} {
+		r := out[key].(map[string]any)
+		if r["ok"] != false || r["kind"] != "auth" || r["error"] != "Anthropic rejected the API key. Check it in the provider." {
+			t.Errorf("%s = %v, want the mapped auth failure", key, r)
+		}
+	}
+	code, list := e.send(t, admin, "GET", base+id+"/models", "")
+	if code != http.StatusBadGateway || list["detail"] != "Couldn't load Anthropic's model list (the key was rejected)." {
+		t.Errorf("models = %d %v, want 502 with the mapped reason", code, list)
+	}
+	for _, got := range []map[string]any{out, list} {
+		b, _ := json.Marshal(got)
+		if strings.Contains(string(b), "req_011secret") || strings.Contains(string(b), "x-api-key") || strings.Contains(string(b), "401") {
+			t.Errorf("the API returned the host's raw error: %s", b)
+		}
 	}
 }
 

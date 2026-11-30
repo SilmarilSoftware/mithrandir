@@ -170,6 +170,46 @@ describe('ModelAdmin', () => {
 		await expect.poll(() => health('Chat').textContent).toContain('Working');
 	});
 
+	const rejected = 'Claude rejected the API key. Check it in the provider.';
+	const failedTest = {
+		status: 200,
+		body: {
+			model: 'claude-sonnet',
+			tools: { ok: false, kind: 'auth', error: rejected },
+			structuredOutput: { ok: false, kind: 'auth', error: rejected }
+		}
+	};
+
+	it("says shortly why a job's model fails and links to the provider to fix the key", async () => {
+		stubApi({ ...listing, 'POST /api/v1/admin/model-providers/p2/test': failedTest });
+		renderPage();
+		const chat = within(screen.getByRole('form', { name: 'Chat job' }));
+		await fireEvent.click(chat.getByRole('button', { name: 'Check' }));
+		await expect.poll(() => health('Chat').textContent).toContain(`Not working: ${rejected}`);
+		await fireEvent.click(chat.getByRole('button', { name: 'Edit provider' }));
+		expect(await screen.findByRole('dialog', { name: 'Edit Claude' })).toBeInTheDocument();
+	});
+
+	it('says a reason every job on a provider shares once', async () => {
+		stubApi({ ...listing, 'POST /api/v1/admin/model-providers/p2/test': failedTest });
+		const both = roles.map((r) =>
+			r.role === 'categorize' ? { ...r, providerId: 'p2', model: 'claude-sonnet' } : r
+		);
+		render(ModelAdmin, { providers: [ollama, claude], roles: both });
+		for (const job of ['Chat', 'Auto-categorize']) {
+			const form = within(screen.getByRole('form', { name: `${job} job` }));
+			await fireEvent.click(form.getByRole('button', { name: 'Check' }));
+		}
+		const alert = await screen.findByRole('alert');
+		expect(alert).toHaveTextContent(rejected);
+		expect(screen.getAllByText(rejected)).toHaveLength(1);
+		expect(health('Chat')).toHaveTextContent(/^Not working$/);
+		expect(health('Auto-categorize')).toHaveTextContent(/^Not working$/);
+		expect(screen.getAllByRole('button', { name: 'Edit provider' })).toHaveLength(1);
+		await fireEvent.click(within(alert).getByRole('button', { name: 'Edit provider' }));
+		expect(await screen.findByRole('dialog', { name: 'Edit Claude' })).toBeInTheDocument();
+	});
+
 	it.each([
 		[[{ state: 'ready', itemsEmbedded: 21, itemsTotal: 21 }], '21 of 21 films indexed'],
 		[[{ state: 'building', itemsEmbedded: 5, itemsTotal: 21 }], 'Indexing: 5 of 21 films'],
@@ -529,7 +569,7 @@ describe('ModelAdmin', () => {
 			...listing,
 			'GET /api/v1/admin/model-providers/p2/models': {
 				status: 502,
-				body: { detail: 'the host answered 401 Unauthorized.' }
+				body: { detail: "Couldn't load Claude's model list (the key was rejected)." }
 			},
 			'PUT /api/v1/admin/model-roles/chat': { status: 204 }
 		});
@@ -538,7 +578,7 @@ describe('ModelAdmin', () => {
 		const form = within(screen.getByRole('form', { name: 'Chat job' }));
 		expect(
 			await form.findByText(
-				'Could not list models: the host answered 401 Unauthorized. Type a model name.'
+				"Couldn't load Claude's model list (the key was rejected). Type a model name."
 			)
 		).toBeInTheDocument();
 		const model = form.getByLabelText('Model');

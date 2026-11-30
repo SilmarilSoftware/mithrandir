@@ -1274,8 +1274,13 @@ export interface components {
 			year: number;
 		};
 		CapabilityCheck: {
-			/** @description Why the check failed */
+			/** @description Why the check failed, in one short sentence. The host's own error stays in the server log. */
 			error?: string;
+			/**
+			 * @description What kind of failure it was, when the check failed: auth (the key was rejected), unreachable, model (no such model), cap (the monthly token cap is reached), unsupported (the model answered but could not do it) or other
+			 * @enum {string}
+			 */
+			kind?: 'auth' | 'unreachable' | 'model' | 'cap' | 'unsupported' | 'other';
 			ok: boolean;
 		};
 		CategorizeEstimate: {

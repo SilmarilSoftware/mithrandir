@@ -142,7 +142,7 @@ func (s *Settings) ListModels(ctx context.Context, p store.AIProvider) ([]ModelI
 		return nil, fmt.Errorf("%w: %w", ErrHost, err)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%w: the host answered %s", ErrHost, resp.Status)
+		return nil, fmt.Errorf("%w: %w", ErrHost, &StatusError{Code: resp.StatusCode})
 	}
 	models, err := decode(body)
 	if err != nil {
@@ -217,11 +217,13 @@ func decodeOllamaTags(body []byte) ([]ModelInfo, error) {
 	return models, nil
 }
 
-// CheckResult is the outcome of one capability check. Error is a readable
-// reason when OK is false.
+// CheckResult is the outcome of one capability check. When OK is false,
+// either Err is the call that failed (see Explain) or Error says how the
+// model's answer fell short.
 type CheckResult struct {
 	OK    bool
 	Error string
+	Err   error
 }
 
 // TestResult says which capabilities passed when a model was tested.
@@ -233,9 +235,6 @@ type TestResult struct {
 // checkTimeout bounds each capability check; a local model on a CPU can be
 // slow.
 const checkTimeout = 2 * time.Minute
-
-// maxCheckError keeps a reported error readable.
-const maxCheckError = 300
 
 type addInput struct {
 	A int `json:"a"`
@@ -274,7 +273,7 @@ func checkTools(ctx context.Context, m Model) CheckResult {
 			}
 		}
 	}
-	return CheckResult{Error: "the model answered without calling the tool"}
+	return CheckResult{Error: "The model answered without calling the tool."}
 }
 
 func checkStructured(ctx context.Context, m Model) CheckResult {
@@ -287,15 +286,9 @@ func checkStructured(ctx context.Context, m Model) CheckResult {
 		return failed(err)
 	}
 	if out.Sum == nil {
-		return CheckResult{Error: `the reply had no "sum" field`}
+		return CheckResult{Error: `The reply had no "sum" field.`}
 	}
 	return CheckResult{OK: true}
 }
 
-func failed(err error) CheckResult {
-	msg := err.Error()
-	if len(msg) > maxCheckError {
-		msg = strings.ToValidUTF8(msg[:maxCheckError], "") + "…"
-	}
-	return CheckResult{Error: msg}
-}
+func failed(err error) CheckResult { return CheckResult{Err: err} }

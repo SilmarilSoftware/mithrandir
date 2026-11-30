@@ -238,7 +238,12 @@ describe('SetupFlow', () => {
 			},
 			'PUT /api/v1/admin/model-roles/chat': { status: 204 },
 			'PUT /api/v1/admin/model-roles/categorize': { status: 204 },
-			'PUT /api/v1/admin/model-roles/embed': { status: 204 }
+			'PUT /api/v1/admin/model-roles/embed': { status: 204 },
+			// Each picked job's model is checked by itself.
+			'POST /api/v1/admin/model-providers/p1/test': {
+				status: 200,
+				body: { model: 'llama3', tools: { ok: true }, structuredOutput: { ok: true } }
+			}
 		});
 		renderFlow({
 			servers: [{ ...server, connectionId: 'c1' }],
@@ -282,6 +287,43 @@ describe('SetupFlow', () => {
 		await fireEvent.click(models.getByRole('button', { name: 'Continue' }));
 		expect(isOpen('First look')).toBe(true);
 		expect(isOpen('Choose an AI model')).toBe(false);
+	});
+
+	it('keeps the models step open while a picked model fails its check', async () => {
+		const rejected = 'Home Ollama rejected the API key. Check it in the provider.';
+		const seen = stubApi({
+			...presets,
+			'GET /api/v1/admin/model-providers/p1/models': {
+				status: 200,
+				body: { listable: true, models: ['llama3'] }
+			},
+			'POST /api/v1/admin/model-providers/p1/test': {
+				status: 200,
+				body: {
+					model: 'llama3',
+					tools: { ok: false, kind: 'auth', error: rejected },
+					structuredOutput: { ok: false, kind: 'auth', error: rejected }
+				}
+			}
+		});
+		renderFlow({
+			servers: [{ ...server, connectionId: 'c1' }],
+			libraries: [library],
+			home: [status()],
+			models: new ModelSettings([ollama], picked)
+		});
+		await fireEvent.click(header('Choose an AI model'));
+		const models = within(step('Choose an AI model'));
+		await waitFor(() =>
+			expect(
+				models.getByText(`Chat and Auto-categorize aren't working: ${rejected}`)
+			).toBeInTheDocument()
+		);
+		expect(seen.filter((r) => r.method === 'POST')).toHaveLength(2);
+		expect(models.getByRole('button', { name: 'Continue' })).toBeDisabled();
+		expect(models.getByRole('alert')).toHaveTextContent(rejected);
+		expect(models.getByRole('button', { name: 'Edit provider' })).toBeInTheDocument();
+		expect(screen.getByText('3 of 4 steps done')).toBeInTheDocument();
 	});
 
 	it('follows indexing and the first auto-categorize run, and can start one', async () => {
