@@ -123,14 +123,15 @@ type ChatMessage struct {
 }
 
 type ChatProposal struct {
-	ID             string
-	UserID         string
-	ConversationID string
-	MessageID      string
-	Draft          string
-	ProposalID     sql.NullString
-	CreatedAt      int64
-	UpdatedAt      int64
+	ID                string
+	UserID            string
+	ConversationID    string
+	MessageID         string
+	Draft             string
+	ProposalID        sql.NullString
+	CreatedAt         int64
+	UpdatedAt         int64
+	ProposalDeletedAt sql.NullInt64
 }
 
 type ChatTurnDebug struct {

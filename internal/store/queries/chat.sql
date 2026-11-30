@@ -140,6 +140,6 @@ WHERE p.id = @id AND p.user_id = @user_id;
 
 -- name: LinkChatProposal :execrows
 -- Links a draft to the proposal staged from it, only if it has none yet.
-UPDATE chat_proposals SET proposal_id = @proposal_id, updated_at = @now
+UPDATE chat_proposals SET proposal_id = @proposal_id, proposal_deleted_at = NULL, updated_at = @now
 WHERE chat_proposals.id = @id AND chat_proposals.user_id = @user_id AND chat_proposals.proposal_id IS NULL
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = chat_proposals.user_id);

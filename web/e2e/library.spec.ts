@@ -39,9 +39,19 @@ test('the owner claims setup, is guided through connecting, picking libraries an
 		.getByRole('listitem', { name: 'Demo Plex Server' });
 	await expect(server).toContainText('Owner');
 	await server.getByRole('button', { name: 'Connect' }).click();
+	await page
+		.getByRole('region', { name: 'Connect your Plex server' })
+		.getByRole('button', { name: 'Continue', exact: true })
+		.click();
 
-	// The server's first sync turns its movie library on.
+	// The server's first sync lists its two movie libraries, both off, and
+	// the step waits for the owner to pick: they organise Movies only.
 	const pick = page.getByRole('region', { name: 'Pick the libraries to organise' });
+	const shorts = pick.getByRole('switch', { name: 'Organise Shorts' });
+	await expect(shorts).toHaveAttribute('aria-checked', 'false');
+	await expect(page.getByText('2 of 4 steps done')).toBeVisible();
+	await pick.getByRole('switch', { name: 'Organise Movies' }).click();
+	await pick.getByRole('button', { name: 'Continue with 1 library' }).click();
 	await expect(pick).toContainText('Organising Movies.');
 
 	// The last step follows the sync, the search index and the first
@@ -50,7 +60,10 @@ test('the owner claims setup, is guided through connecting, picking libraries an
 	await expect(page.getByText('4 of 4 steps done')).toBeVisible();
 	await expect(page.getByRole('heading', { name: "You're all set" })).toBeVisible();
 	await expect(look).toContainText('21 movies in Movies.');
-	await look.getByRole('button', { name: /First look/ }).click();
+	await page
+		.getByRole('region', { name: 'Choose an AI model' })
+		.getByRole('button', { name: 'Continue', exact: true })
+		.click();
 	await expect(look.getByRole('status', { name: 'Movies Sync' })).toHaveText('21 movies');
 	await expect(look.getByRole('status', { name: 'Movies Search index' })).toHaveText(
 		'21 of 21 films ready for chat'
@@ -62,6 +75,11 @@ test('the owner claims setup, is guided through connecting, picking libraries an
 	await expect(pick.getByRole('switch', { name: 'Organise Movies' })).toHaveAttribute(
 		'aria-checked',
 		'true'
+	);
+	// Only the picked library synced: Shorts stays off and unread.
+	await expect(shorts).toHaveAttribute('aria-checked', 'false');
+	await expect(pick.getByRole('listitem', { name: 'Shorts' })).toContainText(
+		'Demo Plex Server · off'
 	);
 
 	await page.getByRole('link', { name: /Browse your movies/ }).click();
@@ -592,4 +610,31 @@ test('Home shows what waits for review and each library, and asks in a new chat'
 	await expect(messages.getByRole('listitem', { name: 'You' })).toContainText(
 		'Find me some silent comedies'
 	);
+});
+
+test('the owner rejects a proposal and deletes it for good', async ({ page }) => {
+	await page.goto('/signin');
+	await signInWithPlex(page, 'Demo Owner');
+	await expect(page).toHaveURL(/:\d+\/$/);
+
+	await mainNav(page)
+		.getByRole('link', { name: /^Review/ })
+		.click();
+	const queue = page.getByRole('list', { name: 'Proposals' });
+	await queue.getByRole('link', { name: 'Silent Comedies' }).click();
+	await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Silent Comedies');
+	await page.getByRole('button', { name: 'Reject', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Rejected 1' })).toBeVisible();
+
+	// Delete asks once, then the proposal leaves Rejected; nothing was left to open.
+	await page.getByRole('button', { name: 'Delete', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Delete proposal?' });
+	await expect(dialog).toContainText('Delete “Silent Comedies”? It goes away for good.');
+	await dialog.getByRole('button', { name: 'Delete' }).click();
+	await expect(page).toHaveURL(/\/review$/);
+	await page.getByRole('button', { name: 'Rejected 0' }).click();
+	await expect(page.getByText('Nothing has been rejected.')).toBeVisible();
+	await page.reload();
+	await page.getByRole('button', { name: 'Rejected 0' }).click();
+	await expect(page.getByText('Nothing has been rejected.')).toBeVisible();
 });

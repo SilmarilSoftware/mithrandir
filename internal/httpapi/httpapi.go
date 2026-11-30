@@ -237,6 +237,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	registerHome(g.signedIn, d)
 	registerPosters(g.signedIn, d)
 	registerProposals(g.signedIn, d)
+	registerProposalDelete(g.signedIn, d)
 	registerChat(g.signedIn, d)
 	registerApply(g.signedIn, d)
 	registerOutputs(g.signedIn, d)

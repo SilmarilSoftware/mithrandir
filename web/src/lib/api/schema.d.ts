@@ -931,7 +931,11 @@ export interface paths {
 		get: operations['listAllProposals'];
 		put?: never;
 		post?: never;
-		delete?: never;
+		/**
+		 * Delete every rejected proposal the list across libraries shows, optionally of one library
+		 * @description Without library, collection proposals count only on a server Plex last reported the user owns, as listAllProposals lists them; naming a library checks again with Plex.
+		 */
+		delete: operations['deleteRejectedProposals'];
 		options?: never;
 		head?: never;
 		patch?: never;
@@ -948,7 +952,8 @@ export interface paths {
 		get: operations['getProposal'];
 		put?: never;
 		post?: never;
-		delete?: never;
+		/** Delete a rejected proposal with its items; nothing in Plex changes */
+		delete: operations['deleteProposal'];
 		options?: never;
 		head?: never;
 		/** Rename a proposal, change its description or replace its items, while it is staged or approved */
@@ -1398,6 +1403,8 @@ export interface components {
 			items: components['schemas']['ItemSummary'][] | null;
 			/** @description The message that produced the draft */
 			messageId: string;
+			/** @description True when the proposal staged from the draft was deleted; the draft can be staged again */
+			proposalDeleted?: boolean;
 			/** @description The proposal staged from the draft, once staged */
 			proposalId?: string;
 		};
@@ -1597,6 +1604,19 @@ export interface components {
 			job: components['schemas']['Job'];
 			/** @description False when a delete of this output was already queued or running; job is that one */
 			started: boolean;
+		};
+		DeleteRejectedProposalsOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/DeleteRejectedProposalsOutputBody.json
+			 */
+			readonly $schema?: string;
+			/**
+			 * Format: int64
+			 * @description How many rejected proposals were deleted
+			 */
+			deleted: number;
 		};
 		EditProposalInputBody: {
 			/**
@@ -6754,6 +6774,76 @@ export interface operations {
 			};
 		};
 	};
+	deleteRejectedProposals: {
+		parameters: {
+			query: {
+				/** @description Must be rejected: only rejected proposals can be deleted */
+				state: 'rejected';
+				/** @description Only proposals of this library */
+				library?: string;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['DeleteRejectedProposalsOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
 	getProposal: {
 		parameters: {
 			query?: never;
@@ -6785,6 +6875,80 @@ export interface operations {
 			};
 			/** @description Not Found */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	deleteProposal: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description No Content */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Conflict */
+			409: {
 				headers: {
 					[name: string]: unknown;
 				};

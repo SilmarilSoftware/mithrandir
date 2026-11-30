@@ -7,6 +7,7 @@
 
 	let { data } = $props();
 	const changed = getContext<((p: ProposalDetail) => void) | undefined>('review:changed');
+	const deleted = getContext<((id: string) => void) | undefined>('review:deleted');
 </script>
 
 <!-- On a phone the queue is hidden here, so this leads back to it. -->
@@ -18,7 +19,7 @@
 </a>
 {#if data.proposal}
 	{#key data.proposal.id}
-		<ProposalView proposal={data.proposal} onchange={changed} />
+		<ProposalView proposal={data.proposal} onchange={changed} ondelete={deleted} />
 	{/key}
 {:else}
 	<ErrorState message={data.failure} />

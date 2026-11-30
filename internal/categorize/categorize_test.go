@@ -103,6 +103,7 @@ func setupRoles(t *testing.T, role store.PlexRole, roles map[string]string, step
 	if err != nil {
 		t.Fatal(err)
 	}
+	pickLibraries(t, e.tn, e.conn.ID, fx)
 
 	e.llm = fakellm.New(fakellm.Script{Models: []string{"judge"}, Steps: steps})
 	llmSrv := httptest.NewServer(e.llm)
@@ -746,5 +747,63 @@ func TestADisabledLibraryIsNotCategorized(t *testing.T) {
 	}
 	if runs := e.categorizeRuns(t); len(runs) != 2 || runs[1].Status != store.JobQueued {
 		t.Errorf("categorize runs after turning the library on = %+v, want a second one queued", runs)
+	}
+}
+
+// pickLibraries turns on the fixture's movie libraries before the first
+// sync, as an admin does in setup: an admin's libraries start off.
+func pickLibraries(t *testing.T, tn *store.Tenant, connectionID string, fx fakeplex.Fixture) {
+	t.Helper()
+	for _, sec := range fx.Sections {
+		if sec.Type != "movie" {
+			continue
+		}
+		if _, err := tn.SaveLibrary(context.Background(), connectionID, sec.Key, sec.Title, "movie", true); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestADeletedRejectedProposalDoesNotComeBack(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, store.PlexRoleOwner,
+		answer(harbor, `{"keep": true, "members": [1, 2, 3, 4], "title": "Harbor Watch", "type": "series", "reason": "Sequels."}`),
+		answer(glimmer, dropped), answer(dev, dropped), answer(eli, dropped), answer(tide, dropped), answer(rewatch, dropped),
+	)
+	e.sync(t)
+	lib := e.library(t)
+	list, err := e.tn.LibraryProposals(ctx, lib.ID, store.ProposalFilter{Limit: 10})
+	if err != nil || len(list) != 1 {
+		t.Fatalf("LibraryProposals = %+v, %v, want the Harbor Watch proposal", list, err)
+	}
+	id := list[0].ID
+	if err := e.tn.SetProposalState(ctx, id, "staged", "rejected"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.tn.DeleteRejectedProposal(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+
+	// The verdict outlives the proposal: a later sync and a run started by
+	// hand judge nothing and stage nothing.
+	e.sync(t)
+	if _, started, err := e.svc.Start(ctx, e.tn, lib.ID); err != nil || !started {
+		t.Fatalf("Start = %v, %v", started, err)
+	}
+	e.drain(t)
+	runs := e.categorizeRuns(t)
+	if len(runs) < 2 {
+		t.Fatalf("categorize runs = %+v, want a later run", runs)
+	}
+	for _, r := range runs[1:] {
+		if r.Status != store.JobSucceeded || r.ProgressTotal != 0 {
+			t.Errorf("a later categorize run = %+v, want one that judged nothing", r)
+		}
+	}
+	if got := e.staged(t); len(got) != 0 {
+		t.Errorf("staged after the deleted proposal = %v, want none", got)
+	}
+	if err := e.llm.AssertDone(); err != nil {
+		t.Error(err)
 	}
 }

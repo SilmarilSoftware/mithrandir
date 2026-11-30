@@ -162,6 +162,58 @@ func (t *Tenant) SetProposalState(ctx context.Context, id, from, to string) erro
 	return nil
 }
 
+// DeleteRejectedProposal deletes one of the user's proposals with its items,
+// only while it is rejected; otherwise it returns ErrStateChanged. Chat
+// drafts staged as it lose the link and are marked as having had their
+// proposal deleted.
+func (t *Tenant) DeleteRejectedProposal(ctx context.Context, id string) error {
+	return t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		if _, err := q.GetProposal(ctx, db.GetProposalParams{ID: id, UserID: t.userID}); err != nil {
+			return notFound("proposal", err)
+		}
+		return t.deleteRejected(ctx, q, id)
+	})
+}
+
+// DeleteRejectedProposals deletes the rejected proposals the user's list
+// across libraries shows, narrowed to one library and one target when they
+// are not empty, and returns how many it deleted.
+func (t *Tenant) DeleteRejectedProposals(ctx context.Context, libraryID, target string) (int, error) {
+	var n int
+	err := t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		ids, err := q.ListRejectedProposalIDs(ctx, db.ListRejectedProposalIDsParams{
+			UserID: t.userID, LibraryID: libraryID, Target: target,
+		})
+		if err != nil {
+			return fmt.Errorf("list rejected proposals: %w", err)
+		}
+		for _, id := range ids {
+			if err := t.deleteRejected(ctx, q, id); err != nil {
+				return err
+			}
+			n++
+		}
+		return nil
+	})
+	return n, err
+}
+
+func (t *Tenant) deleteRejected(ctx context.Context, q *db.Queries, id string) error {
+	if err := q.UnlinkDeletedProposalDrafts(ctx, db.UnlinkDeletedProposalDraftsParams{
+		Now: sql.NullInt64{Int64: t.s.nowMillis(), Valid: true}, ProposalID: nullString(id), UserID: t.userID,
+	}); err != nil {
+		return fmt.Errorf("unlink chat drafts: %w", err)
+	}
+	n, err := q.DeleteRejectedProposal(ctx, db.DeleteRejectedProposalParams{ID: id, UserID: t.userID})
+	if err != nil {
+		return fmt.Errorf("delete proposal: %w", err)
+	}
+	if n == 0 {
+		return ErrStateChanged
+	}
+	return nil
+}
+
 // SetProposalItems replaces a proposal's items, in order, in one transaction.
 // It returns ErrNotEditable unless the proposal is staged or approved, and
 // ErrNotFound if any item is not in the run's library.

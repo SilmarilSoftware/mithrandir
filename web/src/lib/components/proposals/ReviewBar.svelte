@@ -7,13 +7,21 @@
 
 	// The sticky bar under a proposal: the decision for one still in review,
 	// the apply job's progress while it runs, and the outcome once it ends.
+	// A rejected proposal can be deleted for good; ondelete hears it went.
 	let {
 		editor,
 		apply,
-		disabled = false
-	}: { editor: ProposalEditor; apply: ApplyTracker; disabled?: boolean } = $props();
+		disabled = false,
+		ondelete
+	}: {
+		editor: ProposalEditor;
+		apply: ApplyTracker;
+		disabled?: boolean;
+		ondelete?: (id: string) => void;
+	} = $props();
 
 	let confirming = $state(false);
+	let deleting = $state(false);
 	const p = $derived(editor.proposal);
 	const job = $derived(apply.job);
 	const addable = $derived(p.state === 'staged' || p.state === 'approved');
@@ -25,6 +33,12 @@
 	function confirm() {
 		confirming = false;
 		void apply.start();
+	}
+
+	async function remove() {
+		deleting = false;
+		const id = p.id;
+		if (await editor.delete()) ondelete?.(id);
 	}
 </script>
 
@@ -79,6 +93,14 @@
 				Nothing changes in Plex until you add it.
 			</p>
 			{#if p.state === 'rejected'}
+				<Button
+					variant="ghost"
+					class="text-danger underline"
+					{disabled}
+					onclick={() => (deleting = true)}
+				>
+					Delete
+				</Button>
 				<Button variant="secondary" {disabled} onclick={() => editor.setState('staged')}>
 					Move back to Waiting
 				</Button>
@@ -118,5 +140,16 @@
 	{#snippet footer()}
 		<Button variant="ghost" onclick={() => (confirming = false)}>Cancel</Button>
 		<Button {disabled} onclick={confirm}>Add it</Button>
+	{/snippet}
+</Dialog>
+
+<Dialog
+	bind:open={deleting}
+	title="Delete proposal?"
+	description={`Delete “${p.title}”? It goes away for good. Nothing in Plex changes.`}
+>
+	{#snippet footer()}
+		<Button variant="ghost" onclick={() => (deleting = false)}>Cancel</Button>
+		<Button variant="danger" {disabled} onclick={remove}>Delete</Button>
 	{/snippet}
 </Dialog>

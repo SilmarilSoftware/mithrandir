@@ -13,18 +13,29 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 }) => {
 	const tabs = page.getByRole('navigation', { name: 'Tabs' });
 
-	// Setup: connect the server, then the library step shows Movies on.
+	// Setup: connect the server, then pick Movies in the library step. No
+	// step moves on by itself; each waits for Continue.
 	await page.goto(setupLink(phoneServerLog));
 	await fitsTheScreen(page);
 	await signInWithPlex(page, 'Demo Owner');
 	await expect(page.getByRole('heading', { name: 'Welcome, Demo Owner' })).toBeVisible();
-	await page
-		.getByRole('region', { name: 'Connect your Plex server' })
+	const connect = page.getByRole('region', { name: 'Connect your Plex server' });
+	await connect
 		.getByRole('listitem', { name: 'Demo Plex Server' })
 		.getByRole('button', { name: 'Connect', exact: true })
 		.click();
+	await connect.getByRole('button', { name: 'Continue', exact: true }).click();
 	const pick = page.getByRole('region', { name: 'Pick the libraries to organise' });
+	await pick.getByRole('switch', { name: 'Organise Movies' }).click();
+	await fitsTheScreen(page);
+	await pick.getByRole('button', { name: 'Continue with 1 library' }).click();
 	await expect(pick).toContainText('Organising Movies.');
+	// Demo mode comes with its models set; the step still waits for Continue.
+	const models = page.getByRole('region', { name: 'Choose an AI model' });
+	await models.getByRole('button', { name: 'Continue', exact: true }).click();
+	await expect(
+		page.getByRole('region', { name: 'First look' }).getByRole('button', { name: /First look/ })
+	).toHaveAttribute('aria-expanded', 'true');
 	await expect(page.getByText('4 of 4 steps done')).toBeVisible();
 	await pick.getByRole('button', { name: /Pick the libraries/ }).click();
 	await expect(pick.getByRole('switch', { name: 'Organise Movies' })).toHaveAttribute(
