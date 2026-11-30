@@ -39,6 +39,29 @@ async function plexGet<T>(
 	return ((await res.json()) as { MediaContainer: T }).MediaContainer;
 }
 
+/**
+ * Makes something in the demo's fake Plex directly, as a person would in
+ * Plex itself: a collection as the owner, or a playlist as whoever's token
+ * is given. The query names what to make and its films.
+ */
+export async function plexPost(
+	request: APIRequestContext,
+	log: string,
+	path: string,
+	token = ownerServerToken
+) {
+	const res = await request.post(`${plexURL(log)}${path}`, {
+		headers: { Accept: 'application/json', 'X-Plex-Token': token }
+	});
+	expect(res.ok()).toBe(true);
+}
+
+/** The demo server's films as a Plex item URI, for making a collection or playlist. */
+export const plexItems = (...ratingKeys: string[]) =>
+	encodeURIComponent(
+		`server://fake-pms-0001/com.plexapp.plugins.library/library/metadata/${ratingKeys.join(',')}`
+	);
+
 /** Each collection in the demo's movie section with its titles, as Plex holds them. */
 export async function plexCollections(request: APIRequestContext, log: string) {
 	const { Metadata } = await plexGet<{ Metadata: { ratingKey: string; title: string }[] }>(
