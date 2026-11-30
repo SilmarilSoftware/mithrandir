@@ -1,28 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { twoLibrariesServerLog } from '../playwright.config';
-import { ownerServerToken, plexURL, signInWithPlex } from './demo';
+import { signInWithPlex } from './demo';
 
 // Auto-categorize on one library's card runs that library only (#396). On
-// its own fresh demo server, whose fake Plex gains a second movie library
-// before the owner connects it.
+// its own fresh demo server, where the owner organises both of the demo's
+// movie libraries.
 
-test('Auto-categorize on one library card leaves the other library alone', async ({
-	page,
-	request
-}) => {
-	const created = await request.post(`${plexURL(twoLibrariesServerLog)}/library/sections`, {
-		headers: { Accept: 'application/json', 'X-Plex-Token': ownerServerToken },
-		params: {
-			name: 'Shorts',
-			type: 'movie',
-			agent: 'tv.plex.agents.movie',
-			scanner: 'Plex Movie',
-			language: 'en-US',
-			location: '/media/shorts'
-		}
-	});
-	expect(created.ok()).toBe(true);
-
+test('Auto-categorize on one library card leaves the other library alone', async ({ page }) => {
 	await page.goto('/');
 	await signInWithPlex(page, 'Demo Owner');
 	await expect(page.getByRole('heading', { name: 'Welcome, Demo Owner' })).toBeVisible();
@@ -31,9 +14,11 @@ test('Auto-categorize on one library card leaves the other library alone', async
 		.getByRole('listitem', { name: 'Demo Plex Server' })
 		.getByRole('button', { name: 'Connect' })
 		.click();
-	await expect(page.getByRole('region', { name: 'Pick the libraries to organise' })).toContainText(
-		'Organising 2 libraries.'
-	);
+	const pick = page.getByRole('region', { name: 'Pick the libraries to organise' });
+	await pick.getByRole('switch', { name: 'Organise Movies' }).click();
+	await pick.getByRole('switch', { name: 'Organise Shorts' }).click();
+	await pick.getByRole('button', { name: 'Continue with 2 libraries' }).click();
+	await expect(pick).toContainText('Organising 2 libraries.');
 
 	// The first sync and index start each library's first categorization.
 	await page.goto('/');
