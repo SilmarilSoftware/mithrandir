@@ -64,7 +64,15 @@ addresses stored in the database (Settings > Network):
   infrastructure-as-code installs, and as the way back after a mistake. When
   set it is the only address and the page is read-only.
 
-Whether a plain `http://` LAN address is accepted is Mike's call (#390).
+**Plain HTTP is allowed on LAN addresses** (Mike, 2026-11-30, #390). An
+address may be `http://` when its host is loopback, a private or link-local
+IP, a single-label name, or a name ending in `.local`, `.lan`, `.home.arpa`
+or `.internal`; anything else must be HTTPS. On such an address the cookies
+drop `Secure` and the `__Host-` prefix and no HSTS is sent, so sessions
+there travel unencrypted on the home network, as with Sonarr or Plex Web.
+Settings marks the address "Not encrypted". The README leads with
+`http://<server IP>:<port>` for home use and keeps the reverse proxy section
+for access from outside.
 
 **Everything else moves to Settings and is stored in the database**, read
 live so a change needs no restart:
@@ -82,6 +90,9 @@ still set logs a warning naming the Settings page that replaced it.
 
 - Setup asks no new questions: the two required settings disappear, and the
   rest are defaults an admin changes in Settings.
+- On a plain-HTTP LAN address anyone on the network who can watch traffic
+  can take a session. HTTPS through a reverse proxy stays the advice for
+  access from outside the home.
 - A stolen `/config` backup now holds the key and the sealed values together
   unless the person sets the variable. The README says so.
 - The address list, cookie names and origin check change `internal/auth`, a
