@@ -120,6 +120,8 @@ func (s *Service) Resync(ctx context.Context, j *jobs.Job) error {
 // did not find, one with an update or delete in flight, and collections of a
 // user Plex does not report as the server owner are left alone. A
 // collection found changed or missing has its auto-apply rule turned off.
+// An output or library whose check fails is logged and skipped, so it does
+// not hold up the rest or the sync's other after-sync steps.
 func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID string) error {
 	conn, err := tn.PlexConnection(ctx, connectionID)
 	if err != nil {
@@ -135,29 +137,50 @@ func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID 
 		}
 		outs, err := tn.LibraryManagedOutputs(ctx, lib.ID)
 		if err != nil {
+			s.warn(ctx, "list managed outputs after sync", "library", lib.ID, "err", err)
+			continue
+		}
+		s.eachOutput(ctx, outs, func(o store.ManagedOutput) error {
+			if o.Kind == string(proposals.TargetCollection) && conn.Role != store.PlexRoleOwner {
+				return nil
+			}
+			return s.afterSyncOutput(ctx, tn, lib, o)
+		})
+	}
+	return nil
+}
+
+// eachOutput runs step on each output. A failure is logged and the loop
+// goes on, so one output that cannot be checked holds up neither the other
+// outputs nor the sync's later after-sync steps; the next sync checks it
+// again.
+func (s *Service) eachOutput(ctx context.Context, outs []store.ManagedOutput, step func(store.ManagedOutput) error) {
+	for _, o := range outs {
+		if err := step(o); err != nil {
+			s.warn(ctx, "check managed output after sync", "output", o.ID, "err", err)
+		}
+	}
+}
+
+// afterSyncOutput compares one output with what the sync saw, turns its
+// auto-apply rule off if it drifted or went missing, and queues a re-sync
+// if it changed.
+func (s *Service) afterSyncOutput(ctx context.Context, tn *store.Tenant, lib store.Library, o store.ManagedOutput) error {
+	status, err := driftAfterSync(ctx, tn, lib, o)
+	if err != nil {
+		return err
+	}
+	if reason := autoApplyOff[status]; o.AutoApply && reason != "" {
+		if err := tn.TurnOffAutoApply(ctx, o.ID, reason); err != nil {
 			return err
 		}
-		for _, o := range outs {
-			if o.Kind == string(proposals.TargetCollection) && conn.Role != store.PlexRoleOwner {
-				continue
-			}
-			status, err := driftAfterSync(ctx, tn, lib, o)
-			if err != nil {
-				return err
-			}
-			if reason := autoApplyOff[status]; o.AutoApply && reason != "" {
-				if err := tn.TurnOffAutoApply(ctx, o.ID, reason); err != nil {
-					return err
-				}
-			}
-			if status != DriftChanged {
-				continue
-			}
-			_, _, err = s.StartResync(ctx, tn, o.ID)
-			if err != nil && !errors.Is(err, ErrUpdateRunning) && !errors.Is(err, ErrDeleteRunning) {
-				return err
-			}
-		}
+	}
+	if status != DriftChanged {
+		return nil
+	}
+	_, _, err = s.StartResync(ctx, tn, o.ID)
+	if err != nil && !errors.Is(err, ErrUpdateRunning) && !errors.Is(err, ErrDeleteRunning) {
+		return err
 	}
 	return nil
 }
