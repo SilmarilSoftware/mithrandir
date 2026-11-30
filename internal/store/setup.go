@@ -57,8 +57,9 @@ func (s *Store) LiveSetupInvitation(ctx context.Context, capabilityHash []byte) 
 // ClaimSetupInvitation consumes a live setup invitation and creates its
 // claimant as the first admin, in one transaction. u.Role is ignored. It
 // returns ErrNotFound if the invitation is unknown, consumed, revoked or
-// expired, or if a user already exists.
-func (s *Store) ClaimSetupInvitation(ctx context.Context, capabilityHash []byte, u NewUser) (User, error) {
+// expired, or if a user already exists. A non-empty address is stored as
+// the instance's first address in the same transaction.
+func (s *Store) ClaimSetupInvitation(ctx context.Context, capabilityHash []byte, u NewUser, address string) (User, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return User{}, fmt.Errorf("claim setup invitation: %w", err)
@@ -81,8 +82,32 @@ func (s *Store) ClaimSetupInvitation(ctx context.Context, capabilityHash []byte,
 	if err := q.SetInvitationClaimedBy(ctx, db.SetInvitationClaimedByParams{UserID: sql.NullString{String: row.ID, Valid: true}, ID: invID}); err != nil {
 		return User{}, fmt.Errorf("record setup claimant: %w", err)
 	}
+	if err := addAddress(ctx, q, address, now); err != nil {
+		return User{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return User{}, fmt.Errorf("claim setup invitation: %w", err)
 	}
 	return userFromRow(row), nil
+}
+
+// InstanceAddresses returns the origins Mithrandir is reached at, oldest
+// first.
+func (s *Store) InstanceAddresses(ctx context.Context) ([]string, error) {
+	out, err := s.q.ListInstanceAddresses(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list instance addresses: %w", err)
+	}
+	return out, nil
+}
+
+// addAddress stores address, if not empty, as an instance address.
+func addAddress(ctx context.Context, q *db.Queries, address string, now int64) error {
+	if address == "" {
+		return nil
+	}
+	if err := q.AddInstanceAddress(ctx, db.AddInstanceAddressParams{Origin: address, Now: now}); err != nil {
+		return fmt.Errorf("add instance address: %w", err)
+	}
+	return nil
 }

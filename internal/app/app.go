@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -337,10 +338,31 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 
 	setup := &auth.Setup{Store: st, Clock: opts.Clock, Random: opts.Random}
 	sessions := &auth.Sessions{Store: st, Sealer: sealer, Clock: opts.Clock, NewID: opts.NewID, Random: opts.Random}
-	signIn, err := plexSignIn(startCtx, st, migrated.Load(), info.PlexURL, sessions, opts)
+	tvURL := info.PlexURL
+	if u := cfg.TestPlexTVURL(); u != "" && demoFakes == nil {
+		tvURL = u
+	}
+	signIn, err := plexSignIn(startCtx, st, migrated.Load(), tvURL, sessions, opts)
 	if err != nil {
 		return err
 	}
+	if tvURL != info.PlexURL {
+		// The fake plex.tv approves PINs itself; its auth page stays on loopback.
+		signIn.AuthURL = strings.TrimRight(tvURL, "/") + "/auth"
+	}
+	// Demo mode never pins its address: any visitor is its admin, and it
+	// keeps accepting an Origin that matches the request's own host.
+	loadAddresses := st.InstanceAddresses
+	if cfg.Demo {
+		loadAddresses = nil
+	}
+	addresses := auth.NewAddresses(auth.Origin(cfg.Server.PublicURL), loadAddresses, log)
+	if migrated.Load() {
+		if err := addresses.Refresh(startCtx); err != nil {
+			return fmt.Errorf("read instance addresses: %w", err)
+		}
+	}
+	signIn.Addresses = addresses
 	if demoFakes != nil {
 		signIn.AuthURL = httpapi.DemoPlexAuthPath
 		signIn.DemoOwnerUUID = demoFakes.OwnerUUID
@@ -439,18 +461,18 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 			}
 			return st.Ping(ctx)
 		},
-		NewID:        opts.NewID,
-		Logger:       log,
-		Web:          web.Handler(web.Dist()),
-		Sessions:     sessions,
-		PublicOrigin: auth.Origin(cfg.Server.PublicURL),
-		Events:       broker,
-		Setup:        setup,
-		PlexSignIn:   signIn,
-		Connections:  conns,
-		Clock:        opts.Clock,
-		Random:       opts.Random,
-		Catalog:      cat,
+		NewID:       opts.NewID,
+		Logger:      log,
+		Web:         web.Handler(web.Dist()),
+		Sessions:    sessions,
+		Addresses:   addresses,
+		Events:      broker,
+		Setup:       setup,
+		PlexSignIn:  signIn,
+		Connections: conns,
+		Clock:       opts.Clock,
+		Random:      opts.Random,
+		Catalog:     cat,
 		PlexWebhook: &catalog.Webhook{
 			Store: st, Sealer: sealer, Catalog: cat, Clock: opts.Clock, Random: opts.Random, Logger: log,
 		},
@@ -477,16 +499,19 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	}
 	info.Addr = ln.Addr().String()
 	if migrated.Load() {
-		publicURL := cfg.Server.PublicURL
-		if publicURL == "" {
-			publicURL = "http://" + info.Addr
-		}
-		if info.SetupLink, err = setup.IssueLink(startCtx, publicURL); err != nil {
+		// Without a public URL the link is a path: Mithrandir cannot know
+		// the address people reach it at until the admin claims it there.
+		if info.SetupLink, err = setup.IssueLink(startCtx, cfg.Server.PublicURL); err != nil {
 			_ = ln.Close()
 			return fmt.Errorf("issue setup link: %w", err)
 		}
-		if info.SetupLink != "" {
+		switch {
+		case info.SetupLink == "":
+		case cfg.Server.PublicURL != "":
 			log.Warn("no users yet: open the setup link within 30 minutes to become the admin; restarting issues a new one",
+				"setup_link", info.SetupLink)
+		default:
+			log.Warn("no users yet: within 30 minutes, open this setup path at the address you reach Mithrandir at, such as http://localhost:8080 or https://mithrandir.example.com, to become the admin; that address is then the one people sign in at; restarting issues a new one",
 				"setup_link", info.SetupLink)
 		}
 	}

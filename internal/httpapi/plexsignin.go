@@ -27,12 +27,13 @@ type startSignInOutput struct {
 	}
 }
 
-// pollSignInInput reads the state from whichever cookie name this server
-// uses: the __Host- one when the public URL is HTTPS, the plain one
-// otherwise.
+// pollSignInInput reads the state from whichever cookie name this address
+// uses: the __Host- one when it is HTTPS, the plain one otherwise. Origin
+// already passed the origin check; claiming the instance stores it.
 type pollSignInInput struct {
-	State      string `cookie:"__Host-mithrandir_signin" doc:"Set by the start operation when the public URL is HTTPS"`
-	PlainState string `cookie:"mithrandir_signin" doc:"Set by the start operation when the public URL is not HTTPS"`
+	State      string `cookie:"__Host-mithrandir_signin" doc:"Set by the start operation when the address is HTTPS"`
+	PlainState string `cookie:"mithrandir_signin" doc:"Set by the start operation when the address is not HTTPS"`
+	Origin     string `header:"Origin" doc:"Sent by the browser; claiming the instance stores it as the first address"`
 }
 
 type pollSignInOutput struct {
@@ -74,7 +75,7 @@ func registerPlexSignIn(api huma.API, d Deps, limits *publicLimits) {
 			d.Logger.ErrorContext(ctx, "start plex sign-in", "err", err)
 			return nil, huma.Error502BadGateway("could not reach Plex")
 		}
-		out := &startSignInOutput{SetCookie: *d.cookies.SignIn(pending.State, pending.ExpiresAt)}
+		out := &startSignInOutput{SetCookie: *d.cookiesFor(ctx).SignIn(pending.State, pending.ExpiresAt)}
 		out.Body.AuthURL, out.Body.ExpiresAt = pending.AuthURL, pending.ExpiresAt.UTC()
 		return out, nil
 	})
@@ -89,12 +90,12 @@ func registerPlexSignIn(api huma.API, d Deps, limits *publicLimits) {
 		Errors:      []int{http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests, http.StatusBadGateway},
 		Middlewares: limits.middlewares(api, func(l *publicLimits) *limiter { return l.poll }),
 	}, func(ctx context.Context, in *pollSignInInput) (*pollSignInOutput, error) {
-		done, err := d.PlexSignIn.Poll(ctx, d.cookies.SignInState(in.State, in.PlainState))
+		done, err := d.PlexSignIn.Poll(ctx, d.cookiesFor(ctx).SignInState(in.State, in.PlainState), in.Origin)
 		switch {
 		case errors.Is(err, auth.ErrNoSignIn), errors.Is(err, auth.ErrInvalidInvitation):
-			return nil, withClearedSignIn(d, huma.Error404NotFound("sign-in expired or was refused; start again"))
+			return nil, withClearedSignIn(ctx, d, huma.Error404NotFound("sign-in expired or was refused; start again"))
 		case errors.Is(err, auth.ErrNotAllowed):
-			return nil, withClearedSignIn(d, huma.Error403Forbidden("this Plex account has no access here; ask an admin for an invitation"))
+			return nil, withClearedSignIn(ctx, d, huma.Error403Forbidden("this Plex account has no access here; ask an admin for an invitation"))
 		case err != nil:
 			d.Logger.ErrorContext(ctx, "poll plex sign-in", "err", err)
 			return nil, huma.Error502BadGateway("could not finish signing in with Plex")
@@ -103,7 +104,9 @@ func registerPlexSignIn(api huma.API, d Deps, limits *publicLimits) {
 		out.Body.Status = "pending"
 		if done != nil {
 			out.Status = http.StatusOK
-			out.SetCookie = d.cookies.SignedIn(done.Session.Token, done.Session.Session.AbsoluteExpiresAt)
+			// Claiming the instance may have just stored this address, so
+			// pick the cookies again.
+			out.SetCookie = d.cookiesFor(ctx).SignedIn(done.Session.Token, done.Session.Session.AbsoluteExpiresAt)
 			out.Body.Status, out.Body.ReturnTo = "signedIn", done.ReturnTo
 		}
 		return out, nil
@@ -131,6 +134,6 @@ func signInCap(ctx context.Context, d Deps) error {
 
 // withClearedSignIn adds a header that removes the sign-in cookie to an
 // error that ends the sign-in.
-func withClearedSignIn(d Deps, err huma.StatusError) error {
-	return huma.ErrorWithHeaders(err, d.cookies.ClearedSignInHeader())
+func withClearedSignIn(ctx context.Context, d Deps, err huma.StatusError) error {
+	return huma.ErrorWithHeaders(err, d.cookiesFor(ctx).ClearedSignInHeader())
 }

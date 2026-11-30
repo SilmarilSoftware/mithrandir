@@ -166,6 +166,11 @@ type Goqite struct {
 	Priority int64
 }
 
+type InstanceAddress struct {
+	Origin    string
+	CreatedAt int64
+}
+
 type Invitation struct {
 	ID              string
 	CapabilityHash  []byte

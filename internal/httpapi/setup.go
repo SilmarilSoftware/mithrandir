@@ -49,3 +49,25 @@ func registerSetup(api huma.API, d Deps, limits *publicLimits) {
 		return out, nil
 	})
 }
+
+type addressStatusOutput struct {
+	Body struct {
+		AddressKnown bool `json:"addressKnown" doc:"Whether this address can sign in: false when it is not one of the instance's addresses, so an admin must add it"`
+	}
+}
+
+// registerAddressStatus adds the public check the sign-in page makes before
+// offering to sign in.
+func registerAddressStatus(api huma.API, d Deps) {
+	huma.Register(api, huma.Operation{
+		OperationID: "getAddressStatus",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/auth/address",
+		Summary:     "Whether this address can sign in",
+		Tags:        []string{"auth"},
+	}, func(ctx context.Context, _ *struct{}) (*addressStatusOutput, error) {
+		out := &addressStatusOutput{}
+		out.Body.AddressKnown = d.Addresses.Known(requestHost(ctx))
+		return out, nil
+	})
+}

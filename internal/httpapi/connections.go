@@ -86,7 +86,7 @@ func registerConnections(api huma.API, d Deps) {
 		}
 		servers, err := d.Connections.Servers(ctx, p.Tenant)
 		if errors.Is(err, connections.ErrRevoked) {
-			return nil, signedOut(d)
+			return nil, signedOut(ctx, d)
 		}
 		if err != nil {
 			d.Logger.ErrorContext(ctx, "list plex servers", "err", err)
@@ -120,7 +120,7 @@ func registerConnections(api huma.API, d Deps) {
 		c, err := d.Connections.Connect(ctx, p.Tenant, in.MachineIdentifier)
 		switch {
 		case errors.Is(err, connections.ErrRevoked):
-			return nil, signedOut(d)
+			return nil, signedOut(ctx, d)
 		case errors.Is(err, connections.ErrNoServer):
 			return nil, huma.Error404NotFound("no such server")
 		case errors.Is(err, connections.ErrUnreachable):
@@ -230,7 +230,7 @@ func entitled(ctx context.Context, d Deps, p auth.Principal, connectionID string
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, connections.ErrNoAccess):
 		return store.PlexConnection{}, huma.Error404NotFound("no such connection")
 	case errors.Is(err, connections.ErrRevoked):
-		return store.PlexConnection{}, signedOut(d)
+		return store.PlexConnection{}, signedOut(ctx, d)
 	case errors.Is(err, connections.ErrCheckFailed):
 		d.Logger.WarnContext(ctx, "check plex access", "err", err)
 		return store.PlexConnection{}, huma.Error502BadGateway("could not check your access with Plex")
@@ -243,7 +243,7 @@ func entitled(ctx context.Context, d Deps, p auth.Principal, connectionID string
 
 // signedOut is the 401 for a user whose Plex token was refused: their
 // sessions are already revoked, so the cookie is cleared too.
-func signedOut(d Deps) error {
+func signedOut(ctx context.Context, d Deps) error {
 	return huma.ErrorWithHeaders(huma.Error401Unauthorized("Plex signed you out; sign in again"),
-		d.cookies.ClearedSessionHeader())
+		d.cookiesFor(ctx).ClearedSessionHeader())
 }

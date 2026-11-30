@@ -27,10 +27,11 @@ func PrincipalFrom(ctx context.Context) (Principal, bool) {
 // session, and puts the principal in the context. sessions is called per
 // request so the router can be built before the app has a store. A
 // plain-named session cookie, where cookies uses the __Host- prefix, is not
-// read: the 401 clears it.
-func RequireSession(sessions func() *Sessions, cookies Cookies, logger *slog.Logger) func(http.Handler) http.Handler {
+// read: the 401 clears it. The request's Host picks the cookies from addrs.
+func RequireSession(sessions func() *Sessions, addrs *Addresses, logger *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			cookies := addrs.Cookies(r.Host)
 			var token string
 			if c, err := r.Cookie(cookies.SessionName()); err == nil {
 				token = c.Value
@@ -82,22 +83,6 @@ func RequireAdmin(next http.Handler) http.Handler {
 	})
 }
 
-// CheckOrigin answers 403 to an unsafe request whose Origin header is not
-// exactly allowed (scheme, host and port). An empty allowed origin, as in
-// demo mode without a public URL, accepts an Origin whose host and port are
-// the request's Host.
-func CheckOrigin(allowed string) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if !safeMethod(r.Method) && !originAllowed(r, allowed) {
-				problem(w, http.StatusForbidden, "cross-origin request refused")
-				return
-			}
-			next.ServeHTTP(w, r)
-		})
-	}
-}
-
 // Origin returns the scheme://host[:port] origin of a URL such as the
 // configured public URL, or "" if it has none.
 func Origin(rawURL string) string {
@@ -114,21 +99,6 @@ func Origin(rawURL string) string {
 		}
 	}
 	return scheme + "://" + host
-}
-
-func originAllowed(r *http.Request, allowed string) bool {
-	got := r.Header.Get("Origin")
-	if got == "" || got == "null" {
-		return false
-	}
-	if allowed != "" {
-		return got == allowed
-	}
-	u, err := url.Parse(got)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Path != "" {
-		return false
-	}
-	return strings.EqualFold(u.Host, r.Host)
 }
 
 func safeMethod(m string) bool {

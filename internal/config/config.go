@@ -48,6 +48,18 @@ type Testing struct {
 	// AllowLoopbackPlex lets Plex endpoints resolve to loopback, for tests
 	// that run fakeplex locally.
 	AllowLoopbackPlex bool `yaml:"allow_loopback_plex"`
+	// PlexTVURL points Plex sign-in at a fake plex.tv, such as fakeplex,
+	// for browser tests outside demo mode.
+	PlexTVURL string `yaml:"plex_tv_url"`
+}
+
+// TestPlexTVURL returns the fake plex.tv URL to sign in with, or "" unless
+// MITHRANDIR_TEST_MODE=1 is set.
+func (c Config) TestPlexTVURL() string {
+	if !c.testMode {
+		return ""
+	}
+	return c.Testing.PlexTVURL
 }
 
 // LoopbackPlexAllowed reports whether Plex endpoints on loopback are
@@ -251,6 +263,7 @@ func applyEnv(cfg *Config, lookupEnv func(string) (string, bool)) error {
 	}
 	boolean(&cfg.Demo, "MITHRANDIR_DEMO")
 	boolean(&cfg.Testing.AllowLoopbackPlex, "MITHRANDIR_TESTING_ALLOW_LOOPBACK_PLEX")
+	str(&cfg.Testing.PlexTVURL, "MITHRANDIR_TESTING_PLEX_TV_URL")
 	if v, ok := get("MITHRANDIR_TEST_MODE"); ok {
 		cfg.testMode = v == "1"
 	}
@@ -262,12 +275,12 @@ func (c Config) validate() error {
 	if strings.TrimSpace(c.Server.Address) == "" {
 		errs = append(errs, errors.New("server.address (MITHRANDIR_SERVER_ADDRESS) must not be empty"))
 	}
-	if strings.TrimSpace(c.Server.PublicURL) == "" {
-		if !c.Demo {
-			errs = append(errs, errors.New("server.public_url (MITHRANDIR_SERVER_PUBLIC_URL) is required unless demo mode is on"))
+	// An unset public URL is fine: Mithrandir then learns its address when
+	// the first admin claims it (ADR 0022).
+	if strings.TrimSpace(c.Server.PublicURL) != "" {
+		if err := validatePublicURL(c.Server.PublicURL); err != nil {
+			errs = append(errs, fmt.Errorf("server.public_url: %w", err))
 		}
-	} else if err := validatePublicURL(c.Server.PublicURL); err != nil {
-		errs = append(errs, fmt.Errorf("server.public_url: %w", err))
 	}
 	for _, p := range c.Server.TrustedProxies {
 		if net.ParseIP(p) != nil {

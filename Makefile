@@ -118,8 +118,9 @@ image-smoke:
 image-multiarch:
 	docker buildx build $(BUILDX_FLAGS) --platform linux/amd64,linux/arm64 --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) .
 
-## e2e: build the binary and run Playwright against it in demo mode
+## e2e: build the binary and run Playwright against it, in demo mode and once with no settings against fakeplex
 e2e: build
+	go build -o bin/fakeplex ./cmd/fakeplex
 	cd web && pnpm exec playwright test
 
 ## e2e-plex-real: the owner's browser journey against the real Plex test server (plex-real.yml; needs PLEX_TEST_OWNER_TOKEN)

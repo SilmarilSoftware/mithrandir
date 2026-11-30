@@ -45,8 +45,12 @@ type Deps struct {
 	Web http.Handler
 	// Sessions checks session cookies for the signed-in and admin groups.
 	Sessions *auth.Sessions
-	// PublicOrigin is the only Origin allowed on unsafe requests, from
-	// server.public_url. Empty (demo mode) allows the request's own host.
+	// Addresses are the origins allowed on unsafe requests; the one a
+	// request's Host matches picks its cookies and HSTS. Nil means
+	// PublicOrigin alone.
+	Addresses *auth.Addresses
+	// PublicOrigin, used only when Addresses is nil, is the only Origin
+	// allowed on unsafe requests. Empty allows the request's own host.
 	PublicOrigin string
 	// Events feeds each session's live event stream. Nil ends every stream
 	// at once.
@@ -95,10 +99,11 @@ type Deps struct {
 	HideMetrics bool
 	// Tracer, if set, records a span for every request.
 	Tracer trace.Tracer
+}
 
-	// cookies are the session and sign-in cookies for PublicOrigin; build
-	// sets them.
-	cookies auth.Cookies
+// cookiesFor returns the session and sign-in cookies for the request in ctx.
+func (d Deps) cookiesFor(ctx context.Context) auth.Cookies {
+	return d.Addresses.Cookies(requestHost(ctx))
 }
 
 // DemoPlexAuthPath is where demo mode serves the fake Plex sign-in page.
@@ -146,7 +151,9 @@ func OpenAPIJSON() ([]byte, error) {
 }
 
 func build(d Deps) (*chi.Mux, *groups) {
-	d.cookies = auth.NewCookies(d.PublicOrigin)
+	if d.Addresses == nil {
+		d.Addresses = auth.NewAddresses(d.PublicOrigin, nil, d.Logger)
+	}
 	r := chi.NewRouter()
 	var trusted []netip.Prefix
 	if d.Limits != nil {
@@ -156,8 +163,8 @@ func build(d Deps) (*chi.Mux, *groups) {
 	if clock == nil {
 		clock = time.Now
 	}
-	r.Use(traceRequests(d.Tracer), requestID(d.NewID), observe(d.Metrics, clock), securityHeaders(d.cookies.HostPrefixed()), realIP(trusted), bodyDeadline(bodyReadTimeout),
-		recoverer(d.Logger), skipOriginCheck(auth.CheckOrigin(d.PublicOrigin)))
+	r.Use(traceRequests(d.Tracer), requestID(d.NewID), observe(d.Metrics, clock), withHost, securityHeaders(d.Addresses.HSTS), realIP(trusted), bodyDeadline(bodyReadTimeout),
+		recoverer(d.Logger), skipOriginCheck(d.Addresses.CheckOrigin))
 
 	if d.Web != nil {
 		r.NotFound(d.Web.ServeHTTP)
@@ -179,7 +186,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	g := &groups{public: api}
 	sessions := func() *auth.Sessions { return d.Sessions }
 	r.Group(func(r chi.Router) {
-		r.Use(auth.RequireSession(sessions, d.cookies, d.Logger), auth.RequireCSRF)
+		r.Use(auth.RequireSession(sessions, d.Addresses, d.Logger), auth.RequireCSRF)
 		g.signedIn = groupAPI(r, cfg)
 		r.Group(func(r chi.Router) {
 			r.Use(auth.RequireAdmin)
@@ -230,6 +237,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	registerEvents(g.signedIn, d)
 	limits := newPublicLimits(d)
 	registerSetup(g.public, d, limits)
+	registerAddressStatus(g.public, d)
 	registerPlexSignIn(g.public, d, limits)
 	registerPlexWebhook(g.public, d, limits)
 	registerConnections(g.signedIn, d)
