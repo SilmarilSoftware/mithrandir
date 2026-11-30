@@ -290,4 +290,20 @@ describe('The review bar', () => {
 		expect(screen.getByRole('link', { name: 'Open in Plex' })).toHaveAttribute('href', plexUrl);
 		expect(screen.getByRole('link', { name: 'Open in Plex' })).toHaveAttribute('target', '_blank');
 	});
+
+	it('words an addition as adding to its collection', async () => {
+		const addition = { outputId: 'o1', outputTitle: 'Space' };
+		stubApi({ [applyRoute]: started });
+		render(ProposalView, { proposal: detail(addition) });
+		await fireEvent.click(screen.getByRole('button', { name: 'Add to collection' }));
+		const dialog = await screen.findByRole('dialog', { name: 'Add to Plex?' });
+		expect(dialog).toHaveTextContent('This adds 2 films to the collection “Space” in Plex.');
+	});
+
+	it('says the films of an applied addition are in the collection', () => {
+		stubApi({});
+		const addition = { outputId: 'o1', outputTitle: 'Space', state: 'applied' as const };
+		render(ProposalView, { proposal: detail({ ...addition, editable: false, plexUrl }) });
+		expect(screen.getByText('These films are in Space in Plex.')).toBeInTheDocument();
+	});
 });

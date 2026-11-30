@@ -170,7 +170,7 @@ func TestStageChatAdditionDraft(t *testing.T) {
 
 	draftID, _ := r.saveDraft(t, addition)
 	status, staged := e.review(t, r.s, "POST", stagePath(draftID), nil)
-	if status != http.StatusCreated || staged["outputId"] != col.ID || staged["target"] != "collection" ||
+	if status != http.StatusCreated || staged["outputId"] != col.ID || staged["outputTitle"] != "Heists" || staged["target"] != "collection" ||
 		staged["type"] != "plex_collection" || staged["title"] != "Add 2 films to Heists" || staged["itemCount"] != 2.0 {
 		t.Fatalf("stage addition = %d %v, want an add proposal for %s", status, staged, col.ID)
 	}

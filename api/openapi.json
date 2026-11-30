@@ -3493,6 +3493,10 @@
             "description": "For a proposal to add films to an existing managed collection, that collection; absent for one that creates a new collection or playlist",
             "type": "string"
           },
+          "outputTitle": {
+            "description": "For a proposal to add films to an existing managed collection, that collection's title while Mithrandir manages it",
+            "type": "string"
+          },
           "plexUrl": {
             "description": "Where to open the collection or playlist in Plex Web, once applied",
             "format": "uri",
