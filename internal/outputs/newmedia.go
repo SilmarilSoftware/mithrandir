@@ -311,6 +311,12 @@ func (s *Service) log(ctx context.Context, msg string, args ...any) {
 	}
 }
 
+func (s *Service) warn(ctx context.Context, msg string, args ...any) {
+	if s.Logger != nil {
+		s.Logger.WarnContext(ctx, msg, args...)
+	}
+}
+
 // UndoAutoAddition takes a film an auto-apply rule added back out of the
 // collection through the normal update: it queues an update whose edit is
 // the collection's recorded films without it, and marks the addition
