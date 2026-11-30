@@ -227,7 +227,8 @@ func registerAdminAI(api huma.API, d Deps) {
 
 type capabilityCheck struct {
 	OK    bool   `json:"ok"`
-	Error string `json:"error,omitempty" doc:"Why the check failed"`
+	Kind  string `json:"kind,omitempty" enum:"auth,unreachable,model,cap,unsupported,other" doc:"What kind of failure it was, when the check failed: auth (the key was rejected), unreachable, model (no such model), cap (the monthly token cap is reached), unsupported (the model answered but could not do it) or other"`
+	Error string `json:"error,omitempty" doc:"Why the check failed, in one short sentence. The host's own error stays in the server log."`
 }
 
 type testModelProviderInput struct {
@@ -382,8 +383,19 @@ func registerProviderChecks(api huma.API, d Deps) {
 		res := ai.TestModel(ctx, d.AISettings.Metered(host.Model(in.Body.Model, caps), p, ai.ModelRoleTest, in.Body.Model))
 		out := &testModelProviderOutput{}
 		out.Body.Model = in.Body.Model
-		out.Body.Tools = capabilityCheck(res.Tools)
-		out.Body.StructuredOutput = capabilityCheck(res.Structured)
+		explain := func(name string, r ai.CheckResult) capabilityCheck {
+			switch {
+			case r.OK:
+				return capabilityCheck{OK: true}
+			case r.Err == nil:
+				return capabilityCheck{Kind: string(ai.FailureUnsupported), Error: r.Error}
+			}
+			f := ai.Explain(r.Err, p, in.Body.Model)
+			d.Logger.WarnContext(ctx, "model check failed", "provider", p.ID, "model", in.Body.Model, "check", name, "kind", f.Kind, "err", r.Err)
+			return capabilityCheck{Kind: string(f.Kind), Error: f.Message}
+		}
+		out.Body.Tools = explain("tools", res.Tools)
+		out.Body.StructuredOutput = explain("structured", res.Structured)
 		return out, nil
 	})
 
@@ -410,7 +422,9 @@ func registerProviderChecks(api huma.API, d Deps) {
 		case errors.Is(err, ai.ErrSettingsFixed):
 			return nil, errSettingsFixed()
 		case errors.Is(err, ai.ErrHost):
-			return nil, huma.Error502BadGateway(err.Error())
+			f := ai.ExplainList(err, p)
+			d.Logger.WarnContext(ctx, "list provider models", "provider", p.ID, "kind", f.Kind, "err", err)
+			return nil, huma.Error502BadGateway(f.Message)
 		case err != nil:
 			return nil, internalError(ctx, d, "list provider models", err)
 		}

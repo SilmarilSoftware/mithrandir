@@ -74,7 +74,7 @@
 			: !list
 				? 'Loading models…'
 				: list.error
-					? `Could not list models: ${list.error} Type a model name.`
+					? `${list.error} Type a model name.`
 					: !listed
 						? `This provider does not list its models. Type a model name${list.suggested ? `, such as ${list.suggested}` : ''}.`
 						: reported

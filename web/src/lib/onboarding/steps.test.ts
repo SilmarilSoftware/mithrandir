@@ -210,3 +210,41 @@ describe('blocker', () => {
 		expect(models(roles())).toBe('');
 	});
 });
+
+describe('the models step', () => {
+	const models = (checks: SetupFacts['checks']) =>
+		setupSteps(facts({ roles: roles(), checks })).find((s) => s.id === 'models')!;
+	const failed = (reason: string, kind = 'auth') => ({
+		ok: false,
+		reason,
+		kind,
+		providerId: 'p1',
+		model: 'llama3'
+	});
+	const rejected = 'Anthropic rejected the API key. Check it in the provider.';
+
+	it('is done only when every job has a model and no check failed or is running', () => {
+		expect(models({}).done).toBe(true);
+		expect(models({ chat: { ok: true, reason: '', providerId: 'p1', model: 'llama3' } }).done).toBe(
+			true
+		);
+		expect(models({ chat: 'checking' })).toMatchObject({
+			done: false,
+			blocker: 'Checking the models…'
+		});
+		expect(models({ categorize: failed(rejected) })).toMatchObject({
+			done: false,
+			blocker: `Auto-categorize isn't working: ${rejected}`
+		});
+	});
+
+	it('gives a reason shared by every failed job once', () => {
+		expect(models({ chat: failed(rejected), categorize: failed(rejected) }).blocker).toBe(
+			`Chat and Auto-categorize aren't working: ${rejected}`
+		);
+		expect(
+			models({ chat: failed(rejected), categorize: failed("Couldn't reach x.", 'unreachable') })
+				.blocker
+		).toBe("Chat and Auto-categorize aren't working. See each job above.");
+	});
+});

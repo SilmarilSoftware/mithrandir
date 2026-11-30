@@ -3,6 +3,7 @@
 	import ProviderForm from '../models/ProviderForm.svelte';
 	import JobList from '../models/JobList.svelte';
 	import {
+		checkedRoles,
 		isBuiltin,
 		suggestedEmbedModel,
 		typeLabel,
@@ -17,6 +18,16 @@
 	let adding = $state(false);
 	// The built-in embedder is there from the start, but chat needs a host.
 	const hosts = $derived(settings.providers.filter((p) => !isBuiltin(p)));
+	// Done means working: once a job has a provider and a model, its check
+	// runs by itself, here only, so the step is not done while a model fails.
+	// The demo's bundled model is fixed and known to work.
+	$effect(() => {
+		if (settings.fixed) return;
+		for (const role of checkedRoles) {
+			const r = settings.roles.find((x) => x.role === role);
+			if (r?.providerId && r.model && !settings.checks[role]) void settings.check(role);
+		}
+	});
 	const builtinEmbed = $derived(
 		isBuiltin(settings.provider(settings.roles.find((r) => r.role === 'embed')?.providerId ?? null))
 	);
@@ -70,7 +81,7 @@
 {/if}
 
 <p class="text-sm text-muted-fg">
-	To test a model's tool calling first, or change these later, open
+	Each job's model is checked as soon as it is picked. To change these later, open
 	<a href={resolve('/settings/models')} class="underline">Settings › AI models</a>.
 </p>
 

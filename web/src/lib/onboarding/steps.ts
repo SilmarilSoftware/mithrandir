@@ -1,5 +1,5 @@
 import type { components } from '$lib/api/schema';
-import { jobs } from '$lib/components/models/settings.svelte';
+import { jobs, type ModelSettings } from '$lib/components/models/settings.svelte';
 
 type Library = components['schemas']['Library'];
 type HomeLibrary = components['schemas']['HomeLibrary'];
@@ -23,6 +23,8 @@ export type SetupFacts = {
 	syncing: boolean;
 	/** The model roles, or null for a member, who has no model step. */
 	roles: Role[] | null;
+	/** The last check of each checked job's model. */
+	checks?: ModelSettings['checks'];
 	/** Each library's sync, index and categorize status, from the home summary. */
 	home: HomeLibrary[];
 };
@@ -71,20 +73,42 @@ export function setupSteps(f: SetupFacts): Step[] {
 				f.libraries.some((l) => l.enabled),
 				'Turn on at least one library to continue.'
 			),
-			step('models', 'Choose an AI model', modelsReady(f.roles ?? []), modelsBlocker(f.roles ?? []))
+			step(
+				'models',
+				'Choose an AI model',
+				modelsReady(f.roles ?? []) && !checksPending(f.checks ?? {}),
+				modelsBlocker(f.roles ?? [], f.checks ?? {})
+			)
 		);
 	}
 	steps.push(step('first-look', 'First look', firstLookDone(f), ''));
 	return steps;
 }
 
-// modelsBlocker names the jobs that still need a provider and a model.
-function modelsBlocker(roles: Role[]): string {
+// Whether a job's check is running or failed: done means working, so the
+// models step waits for it. A check that has not run does not hold it up.
+const checksPending = (checks: ModelSettings['checks']) =>
+	Object.values(checks).some((c) => c === 'checking' || !c.ok);
+
+const names = (labels: string[]) =>
+	labels.length === 1 ? labels[0] : `${labels.slice(0, -1).join(', ')} and ${labels.at(-1)}`;
+
+// modelsBlocker names the jobs that still need a provider and a model, then
+// the ones whose check is running or failed, with the reason.
+function modelsBlocker(roles: Role[], checks: ModelSettings['checks']): string {
 	const missing = roles.filter((r) => !r.providerId || !r.model).map((r) => jobs[r.role].label);
-	if (!missing.length) return 'Add a provider to continue.';
-	const names =
-		missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(', ')} and ${missing.at(-1)}`;
-	return `Pick a provider and a model for ${names} to continue.`;
+	if (!roles.length) return 'Add a provider to continue.';
+	if (missing.length) return `Pick a provider and a model for ${names(missing)} to continue.`;
+	const entries = Object.entries(checks) as [keyof typeof jobs, (typeof checks)['chat']][];
+	if (entries.some(([, c]) => c === 'checking')) return 'Checking the models…';
+	const failed = entries.flatMap(([role, c]) =>
+		typeof c === 'object' && !c.ok ? [{ role, c }] : []
+	);
+	if (!failed.length) return '';
+	const verb = failed.length === 1 ? "isn't" : "aren't";
+	const reasons = new Set(failed.map((f) => f.c.reason));
+	const why = reasons.size === 1 ? `: ${failed[0].c.reason}` : '. See each job above.';
+	return `${names(failed.map((f) => jobs[f.role].label))} ${verb} working${why}`;
 }
 
 // The step to show open when the page loads: the first one not done, or null

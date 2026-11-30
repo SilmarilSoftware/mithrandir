@@ -34,6 +34,7 @@ export class SetupFlow {
 			libraries: this.libraries,
 			syncing: this.syncs.length > 0,
 			roles: this.models?.roles ?? null,
+			checks: this.models?.checks,
 			home: this.home
 		})
 	);

@@ -54,14 +54,48 @@ export function indexHealth(indexes: IndexSummary[]): Health {
 	};
 }
 
-// Whether a provider test shows a model can do a job: Chat needs tool calls,
-// Auto-categorize needs structured output.
-export function testHealth(role: 'chat' | 'categorize', r: TestResult | string): Health {
-	if (typeof r === 'string') return { tone: 'bad', text: r };
+// The jobs a provider test checks: Chat needs tool calls, Auto-categorize
+// needs structured output. The search index shows how much is indexed instead.
+export type CheckedRole = 'chat' | 'categorize';
+export const checkedRoles: CheckedRole[] = ['chat', 'categorize'];
+
+// The last check of a job's model: whether it works and, if not, the
+// server's one-line reason and its kind (auth, unreachable, model, …).
+export type Check = {
+	ok: boolean;
+	reason: string;
+	kind?: string;
+	providerId: string;
+	model: string;
+};
+
+// What a provider test says about one job's model.
+export function checkOf(
+	role: CheckedRole,
+	r: TestResult | string
+): Pick<Check, 'ok' | 'reason' | 'kind'> {
+	if (typeof r === 'string') return { ok: false, reason: r };
 	const check = role === 'chat' ? r.tools : r.structuredOutput;
 	return check.ok
-		? { tone: 'good', text: 'Working' }
-		: { tone: 'bad', text: `Not working: ${check.error || 'the check failed'}` };
+		? { ok: true, reason: '' }
+		: { ok: false, reason: check.error || 'The check failed.', kind: check.kind };
+}
+
+// A failure the admin fixes in the provider: a rejected key or a spent cap.
+export const fixInProvider = (c: Check | 'checking' | undefined) =>
+	typeof c === 'object' && !c.ok && (c.kind === 'auth' || c.kind === 'cap');
+
+// The failure to say once for its provider instead of once per job: when
+// Chat and Auto-categorize use the same provider and both failed for the same
+// reason. A pick clears its job's check, so a check always matches its pick.
+export function sharedFailures(
+	checks: ModelSettings['checks']
+): { providerId: string; check: Check }[] {
+	const [a, b] = checkedRoles.map((r) => checks[r]);
+	if (typeof a !== 'object' || typeof b !== 'object' || a.ok || b.ok) return [];
+	return a.providerId === b.providerId && a.reason === b.reason
+		? [{ providerId: a.providerId, check: a }]
+		: [];
 }
 
 export const typeLabel = (t: ProviderType) => providerTypes.find((p) => p.value === t)?.label ?? t;
@@ -186,6 +220,8 @@ type Outcome = Promise<string>;
 export class ModelSettings {
 	providers = $state<Provider[]>([]);
 	roles = $state<Role[]>([]);
+	// The last check of Chat's and Auto-categorize's models, while their pick stands.
+	checks = $state<Partial<Record<CheckedRole, Check | 'checking'>>>({});
 	// A demo instance's settings are fixed: the page shows them read-only.
 	readonly fixed: boolean;
 	// A plain cache, not state: nothing renders from it directly.
@@ -211,6 +247,9 @@ export class ModelSettings {
 		if (i >= 0) this.providers[i] = data;
 		else this.providers.push(data);
 		delete this.modelLists[data.id];
+		// A changed key or host may fix, or break, its jobs: check them again.
+		for (const r of this.roles)
+			if (r.providerId === data.id) delete this.checks[r.role as CheckedRole];
 		return '';
 	}
 
@@ -303,6 +342,20 @@ export class ModelSettings {
 		if (error) return problemDetail(error, 'Could not assign the model.');
 		const i = this.roles.findIndex((r) => r.role === role);
 		if (i >= 0) this.roles[i] = { role, providerId, model };
+		delete this.checks[role as CheckedRole];
 		return '';
+	}
+
+	// Runs a provider test on the job's model and keeps what it says, unless
+	// the job's pick changed meanwhile.
+	async check(role: CheckedRole): Promise<void> {
+		const picked = () => this.roles.find((r) => r.role === role);
+		const { providerId, model } = picked() ?? {};
+		if (!providerId || !model) return;
+		this.checks[role] = 'checking';
+		const result = checkOf(role, await this.test(providerId, model));
+		const now = picked();
+		if (now?.providerId === providerId && now.model === model)
+			this.checks[role] = { ...result, providerId, model };
 	}
 }

@@ -9,9 +9,10 @@
 		isBuiltin,
 		jobs,
 		servesRole,
+		fixInProvider,
 		suggestedEmbedModel,
-		testHealth,
 		typeLabel,
+		type CheckedRole,
 		type Health,
 		type ModelSettings,
 		type Provider,
@@ -23,13 +24,24 @@
 	// to miss. The search index's health comes from the page; Chat and
 	// Auto-categorize check theirs with a provider test on request, because a
 	// test is a model call that may cost money. films is how many films the
-	// enabled libraries hold, for the cost of a cloud embedding model.
+	// enabled libraries hold, for the cost of a cloud embedding model. shared
+	// means the list already says, once for the provider, why this job's
+	// check failed; onedit opens the provider to fix a rejected key.
 	let {
 		settings,
 		role,
 		index,
-		films = 0
-	}: { settings: ModelSettings; role: Role; index?: Health; films?: number } = $props();
+		films = 0,
+		shared = false,
+		onedit
+	}: {
+		settings: ModelSettings;
+		role: Role;
+		index?: Health;
+		films?: number;
+		shared?: boolean;
+		onedit?: (p: Provider) => void;
+	} = $props();
 
 	// svelte-ignore state_referenced_locally
 	let providerId = $state(role.providerId ?? '');
@@ -41,7 +53,6 @@
 	let savedProviderId = $state(role.providerId ?? '');
 	let status = $state<'' | 'saving' | 'saved' | 'pick'>('');
 	let failure = $state('');
-	let checked = $state<Health | 'checking' | undefined>();
 	const job = $derived(jobs[role.role]);
 	const embed = $derived(role.role === 'embed');
 	const provider = $derived(settings.provider(providerId));
@@ -80,11 +91,20 @@
 		});
 	});
 
+	const checked = $derived(embed ? undefined : settings.checks[role.role as CheckedRole]);
 	const health = $derived.by((): Health | 'checking' | undefined => {
 		if (!savedModel) return { tone: 'quiet', text: 'No model picked' };
-		if (role.role === 'embed') return index;
-		return checked;
+		if (embed) return index;
+		if (checked === 'checking' || !checked) return checked;
+		if (checked.ok) return { tone: 'good', text: 'Working' };
+		return { tone: 'bad', text: shared ? 'Not working' : `Not working: ${checked.reason}` };
 	});
+	// The provider to fix when its key was rejected or its cap is spent.
+	const editable = $derived(
+		!shared && !settings.fixed && onedit && typeof checked === 'object' && fixInProvider(checked)
+			? settings.provider(checked.providerId)
+			: undefined
+	);
 	// With nothing to say, the line takes no room but stays, so a screen reader
 	// still hears what a pick does. It sits below the grid, whose gap would
 	// otherwise leave room for it.
@@ -106,7 +126,6 @@
 		if (!failure) {
 			savedModel = picked;
 			savedProviderId = providerId;
-			checked = undefined;
 		}
 	}
 
@@ -117,12 +136,7 @@
 		void save(picked);
 	}
 
-	async function check() {
-		if (role.role === 'embed') return;
-		const r = role.role;
-		checked = 'checking';
-		checked = testHealth(r, await settings.test(providerId, savedModel));
-	}
+	const check = () => settings.check(role.role as CheckedRole);
 </script>
 
 <!--
@@ -158,6 +172,11 @@
 					{#if !embed && savedModel && health !== 'checking'}
 						<Button size="sm" variant="outline" onclick={check}>
 							{health ? 'Check again' : 'Check'}
+						</Button>
+					{/if}
+					{#if editable}
+						<Button size="sm" variant="outline" onclick={() => onedit?.(editable)}>
+							Edit provider
 						</Button>
 					{/if}
 				</div>
