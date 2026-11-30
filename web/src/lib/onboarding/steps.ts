@@ -5,7 +5,7 @@ type Library = components['schemas']['Library'];
 type HomeLibrary = components['schemas']['HomeLibrary'];
 type Role = components['schemas']['ModelRole'];
 
-export type StepId = 'server' | 'libraries' | 'models' | 'first-look' | 'webhook';
+export type StepId = 'server' | 'libraries' | 'models' | 'first-look' | 'adopt' | 'webhook';
 export type Step = {
 	id: StepId;
 	title: string;
@@ -36,6 +36,13 @@ export type SetupFacts = {
 	home: HomeLibrary[];
 	/** When the Plex webhook last received an event, for an admin; null for never. */
 	webhookEventAt?: string | null;
+	/**
+	 * How many collections and playlists made in Plex the user could adopt in
+	 * the libraries that are on; undefined until they are listed.
+	 */
+	adoptable?: number;
+	/** Whether the user adopted or skipped in the adopt step during this visit. */
+	adoptSeen?: boolean;
 };
 
 // Every role has a provider and a model, so chat and categorization can run.
@@ -51,12 +58,21 @@ export function firstLookDone(f: SetupFacts): boolean {
 	return !f.syncing && on.length > 0 && on.every((l) => l.syncedAt !== null && !busy(l));
 }
 
+// adoptDone reports whether the adopt step is done: once First look is,
+// when nothing made in Plex is left to adopt, or once the user adopted or
+// skipped during this visit. Nothing is stored, so a reload forgets a skip;
+// the step is optional, so that never holds setup up.
+export const adoptDone = (f: SetupFacts): boolean =>
+	firstLookDone(f) && (!!f.adoptSeen || f.adoptable === 0);
+
 // setupSteps lists first-time setup in order, each with whether it is done.
 // Admins also pick the libraries and the AI model, which are instance-wide.
 // An admin's libraries start off and only the admin turns them on, by
 // confirming the library step or in Settings, so the step is done once one
-// is on. An admin's last step, the Plex webhook, is optional and done once
-// Plex has sent it an event.
+// is on. After First look, everyone gets the optional step that offers to
+// adopt the collections and playlists they already made in Plex. An admin's
+// last step, the Plex webhook, is optional and done once Plex has sent it an
+// event.
 export function setupSteps(f: SetupFacts): Step[] {
 	const admin = f.roles !== null;
 	const step = (
@@ -97,7 +113,8 @@ export function setupSteps(f: SetupFacts): Step[] {
 			'First look',
 			firstLookDone(f),
 			'Continue once your libraries have synced and indexed.'
-		)
+		),
+		step('adopt', 'Your collections and playlists in Plex', adoptDone(f), '', true)
 	);
 	if (admin) {
 		steps.push(step('webhook', 'Get new films right away', !!f.webhookEventAt, '', true));

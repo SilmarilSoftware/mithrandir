@@ -9,6 +9,7 @@ type Sync = components['schemas']['ActiveSync'];
 type Job = components['schemas']['Job'];
 type HomeLibrary = components['schemas']['HomeLibrary'];
 type Webhook = components['schemas']['PlexWebhookStatus'];
+type Adoptable = components['schemas']['LibraryAdoptable'];
 
 // The jobs the last step follows; other job events leave the page alone.
 const followed = new Set(['plex.sync', 'index.library', 'proposals.categorize']);
@@ -32,6 +33,19 @@ export class SetupFlow {
 	webhook = $state<Webhook | null>(null);
 	/** Why the webhook could not be loaded or made. */
 	webhookFailure = $state('');
+	/** What the user made in Plex and could adopt, in every library; null until listed. */
+	adoptableRows = $state<Adoptable[] | null>(null);
+	/** Why that could not be listed. */
+	adoptableFailure = $state('');
+	/** Whether the user adopted or skipped in the adopt step; forgotten on reload. */
+	adoptSeen = $state(false);
+
+	/** What the user could adopt in the libraries that are on, or null until listed. */
+	readonly adoptable: Adoptable[] | null = $derived.by(() => {
+		if (!this.adoptableRows) return null;
+		const on = this.libraries.filter((l) => l.enabled).map((l) => l.id);
+		return this.adoptableRows.filter((a) => on.includes(a.libraryId));
+	});
 
 	readonly steps: Step[] = $derived.by(() =>
 		setupSteps({
@@ -41,7 +55,9 @@ export class SetupFlow {
 			roles: this.models?.roles ?? null,
 			checks: this.models?.checks,
 			home: this.home,
-			webhookEventAt: this.webhook?.lastEventAt ?? null
+			webhookEventAt: this.webhook?.lastEventAt ?? null,
+			adoptable: this.adoptable?.length,
+			adoptSeen: this.adoptSeen
 		})
 	);
 
@@ -53,6 +69,7 @@ export class SetupFlow {
 		home: HomeLibrary[];
 		models: ModelSettings | null;
 		webhook?: Webhook | null;
+		adoptable?: Adoptable[] | null;
 	}) {
 		this.servers = init.servers;
 		this.serverFailure = init.serverFailure;
@@ -61,6 +78,7 @@ export class SetupFlow {
 		this.home = init.home;
 		this.models = init.models;
 		this.webhook = init.webhook ?? null;
+		this.adoptableRows = init.adoptable ?? null;
 	}
 
 	done(id: Step['id']): boolean {
@@ -148,6 +166,27 @@ export class SetupFlow {
 		}
 		await this.reload();
 		return '';
+	}
+
+	/** Lists again what the user made in Plex and could adopt, as the last syncs saw it. */
+	async loadAdoptable(): Promise<void> {
+		const { data, error } = await api.GET('/api/v1/outputs/adoptable');
+		if (data) this.adoptableRows = data.adoptable ?? [];
+		this.adoptableFailure = data
+			? ''
+			: problemDetail(error, 'Could not list your collections and playlists in Plex.');
+	}
+
+	/**
+	 * Adopts one collection or playlist made in Plex; returns why it failed,
+	 * or ''. It reads Plex once and writes nothing there.
+	 */
+	async adopt(a: Adoptable): Promise<string> {
+		const { data, error } = await api.POST('/api/v1/libraries/{id}/outputs', {
+			params: { path: { id: a.libraryId } },
+			body: { kind: a.kind, ratingKey: a.ratingKey }
+		});
+		return data ? '' : problemDetail(error, `Could not adopt “${a.title}”.`);
 	}
 
 	/** Reads the Plex webhook again, to see whether Plex has sent an event. */

@@ -8,12 +8,12 @@ import { defineConfig, devices, type PlaywrightTestConfig } from '@playwright/te
 // serves the embedded UI and talks to its in-process fakes. Tests never mock
 // or intercept network requests.
 //
-// Six servers start: one for the desktop tests, which share it in order, a
+// Seven servers start: one for the desktop tests, which share it in order, a
 // fresh one for the phone journey, which needs its own unused setup link and
 // demo chat script, a fresh one where the demo owner signs in without the
 // setup link, a fresh one for each run of the shared-user journey, on the
-// desktop and on the phone, and a fresh one whose fake Plex gains a second
-// movie library.
+// desktop and on the phone, a fresh one whose fake Plex gains a second
+// movie library, and a fresh one where setup offers what was made in Plex.
 const port = Number(process.env.E2E_PORT ?? 4180);
 const phonePort = port + 1;
 const demoLoginPort = port + 2;
@@ -23,6 +23,8 @@ export const phoneServerLog = 'e2e/.server-phone.log';
 const demoLoginServerLog = 'e2e/.server-demo-login.log';
 const twoLibrariesPort = port + 5;
 export const twoLibrariesServerLog = 'e2e/.server-two-libraries.log';
+const adoptPort = port + 6;
+export const adoptServerLog = 'e2e/.server-adopt.log';
 /** The shared-user journey's own server in each project that runs it. */
 export const sharedServers: Record<string, { port: number; log: string }> = {
 	chromium: { port: port + 3, log: 'e2e/.server-shared.log' },
@@ -115,7 +117,7 @@ function demoConfig(): PlaywrightTestConfig {
 		projects: [
 			{
 				name: 'chromium',
-				testIgnore: /(journey|demo-login|plex-real|two-libraries)\.spec\.ts/,
+				testIgnore: /(journey|demo-login|plex-real|two-libraries|adopt)\.spec\.ts/,
 				use: { ...devices['Desktop Chrome'], baseURL: url(port) }
 			},
 			{
@@ -139,6 +141,11 @@ function demoConfig(): PlaywrightTestConfig {
 				name: 'two-libraries',
 				testMatch: /two-libraries\.spec\.ts/,
 				use: { ...devices['Desktop Chrome'], baseURL: url(twoLibrariesPort) }
+			},
+			{
+				name: 'adopt',
+				testMatch: /adopt\.spec\.ts/,
+				use: { ...devices['Desktop Chrome'], baseURL: url(adoptPort) }
 			}
 		],
 		webServer: [
@@ -146,6 +153,7 @@ function demoConfig(): PlaywrightTestConfig {
 			demoServer(phonePort, phoneServerLog),
 			demoServer(demoLoginPort, demoLoginServerLog),
 			demoServer(twoLibrariesPort, twoLibrariesServerLog),
+			demoServer(adoptPort, adoptServerLog),
 			...Object.values(sharedServers).map((s) => demoServer(s.port, s.log))
 		]
 	};

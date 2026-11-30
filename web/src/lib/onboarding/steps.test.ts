@@ -75,61 +75,116 @@ const done = (f: SetupFacts) => Object.fromEntries(setupSteps(f).map((s) => [s.i
 const synced = library('2026-11-25T10:00:00Z');
 
 describe('setupSteps', () => {
-	it('gives a member two steps and an admin the libraries, the model and the webhook too', () => {
-		expect(setupSteps(facts({})).map((s) => s.id)).toEqual(['server', 'first-look']);
+	it('gives a member three steps and an admin the libraries, the model and the webhook too', () => {
+		expect(setupSteps(facts({})).map((s) => s.id)).toEqual(['server', 'first-look', 'adopt']);
 		expect(setupSteps(facts({ roles: roles() })).map((s) => s.title)).toEqual([
 			'Connect your Plex server',
 			'Pick the libraries to organise',
 			'Choose an AI model',
 			'First look',
+			'Your collections and playlists in Plex',
 			'Get new films right away'
 		]);
 	});
 
-	it('makes only the webhook step optional, done once Plex has sent an event', () => {
+	it('makes the adopt and webhook steps optional, the webhook done once Plex has sent an event', () => {
 		const optional = (f: SetupFacts) =>
 			setupSteps(f)
 				.filter((s) => s.optional)
 				.map((s) => [s.id, s.done]);
-		expect(optional(facts({}))).toEqual([]);
-		expect(optional(facts({ roles: roles() }))).toEqual([['webhook', false]]);
-		expect(optional(facts({ roles: roles(), webhookEventAt: null }))).toEqual([['webhook', false]]);
+		expect(optional(facts({}))).toEqual([['adopt', false]]);
+		expect(optional(facts({ roles: roles() }))).toEqual([
+			['adopt', false],
+			['webhook', false]
+		]);
+		expect(optional(facts({ roles: roles(), webhookEventAt: null }))).toEqual([
+			['adopt', false],
+			['webhook', false]
+		]);
 		expect(optional(facts({ roles: roles(), webhookEventAt: '2026-11-30T02:00:00Z' }))).toEqual([
+			['adopt', false],
 			['webhook', true]
 		]);
+	});
+
+	it('finishes the adopt step after First look, once nothing is left to adopt or the user adopted or skipped', () => {
+		const adopt = (f: Partial<SetupFacts>) =>
+			setupSteps(facts({ connected: 1, libraries: [synced], home: [home()], ...f })).find(
+				(s) => s.id === 'adopt'
+			)!;
+		// Not listed yet, or some left: not done, and it never holds setup up.
+		expect(adopt({})).toMatchObject({ done: false, optional: true, blocker: '' });
+		expect(adopt({ adoptable: 3 }).done).toBe(false);
+		expect(adopt({ adoptable: 0 }).done).toBe(true);
+		expect(adopt({ adoptable: 3, adoptSeen: true }).done).toBe(true);
+		// Before the libraries have synced there is nothing to decide yet.
+		expect(adopt({ adoptable: 0, home: [home({ synced: false })] }).done).toBe(false);
+		expect(adopt({ adoptSeen: true, syncing: true }).done).toBe(false);
 	});
 
 	it.each([
 		[
 			'nothing yet',
 			facts({ roles: roles(unset) }),
-			{ server: false, libraries: false, models: false, 'first-look': false, webhook: false }
+			{
+				server: false,
+				libraries: false,
+				models: false,
+				'first-look': false,
+				adopt: false,
+				webhook: false
+			}
 		],
-		['a connected server', facts({ connected: 1 }), { server: true, 'first-look': false }],
+		[
+			'a connected server',
+			facts({ connected: 1 }),
+			{ server: true, 'first-look': false, adopt: false }
+		],
 		[
 			"an admin's connected server, whose first sync listed its library off",
 			facts({ connected: 1, libraries: [{ ...library(null), enabled: false }], roles: roles() }),
-			{ server: true, libraries: false, models: true, 'first-look': false, webhook: false }
+			{
+				server: true,
+				libraries: false,
+				models: true,
+				'first-look': false,
+				adopt: false,
+				webhook: false
+			}
 		],
 		[
 			'a library that is off',
 			facts({ connected: 1, libraries: [{ ...synced, enabled: false }], roles: roles() }),
-			{ server: true, libraries: false, models: true, 'first-look': false, webhook: false }
+			{
+				server: true,
+				libraries: false,
+				models: true,
+				'first-look': false,
+				adopt: false,
+				webhook: false
+			}
 		],
 		[
 			'a library still syncing',
 			facts({ connected: 1, libraries: [synced], syncing: true, home: [home()] }),
-			{ server: true, 'first-look': false }
+			{ server: true, 'first-look': false, adopt: false }
 		],
 		[
 			'a member whose library synced and has nothing running',
 			facts({ connected: 1, libraries: [synced], home: [home({ categorized: false })] }),
-			{ server: true, 'first-look': true }
+			{ server: true, 'first-look': true, adopt: false }
 		],
 		[
 			'a library still indexing',
 			facts({ connected: 1, libraries: [synced], roles: roles(), home: [home({ jobs: 1 })] }),
-			{ server: true, libraries: true, models: true, 'first-look': false, webhook: false }
+			{
+				server: true,
+				libraries: true,
+				models: true,
+				'first-look': false,
+				adopt: false,
+				webhook: false
+			}
 		],
 		[
 			'an admin whose library synced and indexed but was never auto-categorized',
@@ -139,7 +194,14 @@ describe('setupSteps', () => {
 				roles: roles(),
 				home: [home({ categorized: false })]
 			}),
-			{ server: true, libraries: true, models: true, 'first-look': true, webhook: false }
+			{
+				server: true,
+				libraries: true,
+				models: true,
+				'first-look': true,
+				adopt: false,
+				webhook: false
+			}
 		],
 		[
 			'an admin whose first auto-categorize run is still going',
@@ -149,7 +211,14 @@ describe('setupSteps', () => {
 				roles: roles(),
 				home: [home({ categorized: false, jobs: 1, jobType: 'proposals.categorize' })]
 			}),
-			{ server: true, libraries: true, models: true, 'first-look': true, webhook: false }
+			{
+				server: true,
+				libraries: true,
+				models: true,
+				'first-look': true,
+				adopt: false,
+				webhook: false
+			}
 		],
 		[
 			'an admin whose library synced, indexed and was auto-categorized',
@@ -159,7 +228,14 @@ describe('setupSteps', () => {
 				roles: roles(),
 				home: [home(), home({ enabled: false, synced: false, categorized: false })]
 			}),
-			{ server: true, libraries: true, models: true, 'first-look': true, webhook: false }
+			{
+				server: true,
+				libraries: true,
+				models: true,
+				'first-look': true,
+				adopt: false,
+				webhook: false
+			}
 		]
 	])('with %s', (_, f, want) => {
 		expect(done(f)).toEqual(want);
@@ -175,6 +251,7 @@ describe('setupSteps', () => {
 	it('never opens an optional step by itself', () => {
 		const admin = facts({ connected: 1, libraries: [synced], roles: roles(), home: [home()] });
 		expect(setupSteps(admin).find((s) => s.id === 'webhook')?.done).toBe(false);
+		expect(setupSteps(admin).find((s) => s.id === 'adopt')?.done).toBe(false);
 		expect(firstUndone(setupSteps(admin))).toBeNull();
 	});
 });
@@ -221,10 +298,13 @@ describe('openAfter', () => {
 		const steps = setupSteps(admin);
 		expect(openAfter(steps, 'server', { continue: 'server' })).toBe('libraries');
 		expect(openAfter(steps, 'libraries', { continue: 'libraries' })).toBe('models');
-		expect(openAfter(steps, 'first-look', { continue: 'first-look' })).toBe('webhook');
+		expect(openAfter(steps, 'first-look', { continue: 'first-look' })).toBe('adopt');
+		expect(openAfter(steps, 'adopt', { continue: 'adopt' })).toBe('webhook');
 		expect(openAfter(steps, 'webhook', { continue: 'webhook' })).toBeNull();
 		const member = setupSteps(facts({ connected: 1 }));
 		expect(openAfter(member, 'server', { continue: 'server' })).toBe('first-look');
+		expect(openAfter(member, 'first-look', { continue: 'first-look' })).toBe('adopt');
+		expect(openAfter(member, 'adopt', { continue: 'adopt' })).toBeNull();
 	});
 
 	it('opens a step by its header, and closes the open one', () => {
@@ -242,9 +322,9 @@ describe('openAfter', () => {
 
 	it('gives every step but the last a Continue', () => {
 		const steps = setupSteps(admin);
-		expect(steps.map((s) => hasNext(steps, s.id))).toEqual([true, true, true, true, false]);
+		expect(steps.map((s) => hasNext(steps, s.id))).toEqual([true, true, true, true, true, false]);
 		const member = setupSteps(facts({ connected: 1 }));
-		expect(member.map((s) => hasNext(member, s.id))).toEqual([true, false]);
+		expect(member.map((s) => hasNext(member, s.id))).toEqual([true, true, false]);
 	});
 });
 
@@ -258,6 +338,7 @@ describe('blocker', () => {
 			libraries: 'Turn on at least one library to continue.',
 			models: 'Add a provider to continue.',
 			'first-look': 'Continue once your libraries have synced and indexed.',
+			adopt: '',
 			webhook: ''
 		});
 	});

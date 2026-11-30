@@ -10,6 +10,7 @@
 	} from '$lib/onboarding/steps';
 	import Button from '../ui/Button.svelte';
 	import Progress from '../ui/Progress.svelte';
+	import AdoptStep from './AdoptStep.svelte';
 	import FirstLookStep from './FirstLookStep.svelte';
 	import LibraryStep from './LibraryStep.svelte';
 	import ModelStep from './ModelStep.svelte';
@@ -37,6 +38,7 @@
 		libraries: on.length ? `Organising ${titles(on)}.` : '',
 		models: flow.done('models') ? 'Every job has a model.' : '',
 		'first-look': movieSummary(on),
+		adopt: flow.done('adopt') ? adoptSummary(flow.adoptable?.length ?? 0) : '',
 		webhook: flow.done('webhook') ? 'Plex is connected.' : ''
 	});
 	// The way onward shows as soon as some movies are in.
@@ -45,6 +47,10 @@
 	function connectedSummary(servers: components['schemas']['Server'][]) {
 		const names = servers.filter((s) => s.connectionId !== null).map((s) => s.name);
 		return names.length ? `Connected to ${names.join(', ')}.` : '';
+	}
+
+	function adoptSummary(left: number) {
+		return left ? 'You can adopt the rest from Collections.' : 'Nothing left to adopt.';
 	}
 
 	function movieSummary(libs: components['schemas']['Library'][]) {
@@ -86,11 +92,14 @@
 					<ModelStep settings={flow.models} />
 				{:else if step.id === 'first-look'}
 					<FirstLookStep {flow} />
+				{:else if step.id === 'adopt'}
+					<AdoptStep {flow} oncontinue={() => press({ continue: 'adopt' })} />
 				{:else if step.id === 'webhook'}
 					<WebhookStep {flow} />
 				{/if}
-				<!-- The library step confirms its picks with its own Continue until one is on. -->
-				{#if hasNext(flow.steps, step.id) && (step.id !== 'libraries' || step.done)}
+				<!-- The library step confirms its picks with its own Continue until one is on;
+				     the adopt step moves on with its own Adopt and Skip. -->
+				{#if hasNext(flow.steps, step.id) && (step.id !== 'libraries' || step.done) && step.id !== 'adopt'}
 					<div class="flex flex-wrap items-center gap-3">
 						<Button disabled={!step.done} onclick={() => press({ continue: step.id })}>
 							Continue

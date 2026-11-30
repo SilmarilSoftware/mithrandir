@@ -116,6 +116,8 @@ const header = (name: string) => within(step(name)).getByRole('button', { name: 
 const isOpen = (name: string) => header(name).getAttribute('aria-expanded') === 'true';
 const pick = 'Pick the libraries to organise';
 const webhookStep = 'Get new films right away';
+const adoptStep = 'Your collections and playlists in Plex';
+const adoptable = (...rows: object[]): Reply => ({ status: 200, body: { adoptable: rows } });
 const hookPath = '/api/v1/webhooks/plex/s3cret';
 // Setup with every needed step done, for the webhook step's tests.
 const ready = {
@@ -486,7 +488,7 @@ describe('SetupFlow', () => {
 	});
 
 	it('gives a member no library or model step and no invitations', async () => {
-		stubApi({ ...presets });
+		stubApi({ ...presets, 'GET /api/v1/outputs/adoptable': adoptable() });
 		renderFlow({
 			servers: [{ ...server, connectionId: 'c1' }],
 			libraries: [library],
@@ -499,10 +501,47 @@ describe('SetupFlow', () => {
 		expect(screen.getByRole('heading', { name: "You're all set" })).toBeInTheDocument();
 		expect(screen.queryByRole('link', { name: /Invite the people/ })).toBeNull();
 		// The webhook is instance-wide, so a member has no webhook step, and
-		// First look is their last step, with no Continue.
+		// adopting is their last step, with no Continue of its own.
 		expect(screen.queryByRole('region', { name: webhookStep })).toBeNull();
 		await fireEvent.click(header('First look'));
-		expect(within(step('First look')).queryByRole('button', { name: 'Continue' })).toBeNull();
+		await fireEvent.click(within(step('First look')).getByRole('button', { name: 'Continue' }));
+		expect(isOpen(adoptStep)).toBe(true);
+		const adopt = within(step(adoptStep));
+		expect(
+			await adopt.findByText('You have no collections or playlists in Plex to adopt.')
+		).toBeInTheDocument();
+		await fireEvent.click(adopt.getByRole('button', { name: 'Continue' }));
+		expect(isOpen(adoptStep)).toBe(false);
+		expect(header(adoptStep)).toHaveTextContent('Nothing left to adopt.');
+	});
+
+	it('offers what was made in Plex as an optional step after First look', async () => {
+		const westerns = {
+			libraryId: 'l1',
+			libraryTitle: 'Movies',
+			kind: 'collection' as const,
+			ratingKey: '70',
+			title: 'Westerns',
+			itemCount: 2,
+			posters: []
+		};
+		stubApi({ ...presets, 'GET /api/v1/outputs/adoptable': adoptable(westerns) });
+		renderFlow({ ...ready, adoptable: [westerns], webhook: { path: hookPath, lastEventAt: null } });
+		expect(header(adoptStep)).toHaveTextContent('Optional');
+		// Not done, yet setup is: it neither counts nor opens by itself.
+		expect(isOpen(adoptStep)).toBe(false);
+		expect(screen.getByText('4 of 4 steps done')).toBeInTheDocument();
+
+		await fireEvent.click(header('First look'));
+		await fireEvent.click(within(step('First look')).getByRole('button', { name: 'Continue' }));
+		expect(isOpen(adoptStep)).toBe(true);
+		const adopt = within(step(adoptStep));
+		expect(adopt.getByRole('checkbox', { name: 'Westerns' })).toBeChecked();
+		// It moves on with its own buttons, not setup's Continue.
+		expect(adopt.queryByRole('button', { name: 'Continue' })).toBeNull();
+		await fireEvent.click(adopt.getByRole('button', { name: 'Skip' }));
+		expect(isOpen(webhookStep)).toBe(true);
+		expect(header(adoptStep)).toHaveTextContent('You can adopt the rest from Collections.');
 	});
 
 	it('shows a failed sync and starts it again', async () => {
@@ -565,11 +604,13 @@ describe('SetupFlow', () => {
 			'GET /api/v1/admin/plex-webhook': [
 				{ status: 200, body: { path: hookPath, lastEventAt: null } },
 				{ status: 200, body: { path: hookPath, lastEventAt: '2026-11-30T02:40:00Z' } }
-			]
+			],
+			'GET /api/v1/outputs/adoptable': adoptable()
 		});
-		renderFlow({ ...ready, webhook: { path: null, lastEventAt: null } });
+		renderFlow({ ...ready, webhook: { path: null, lastEventAt: null }, adoptable: [] });
 		await fireEvent.click(header('First look'));
 		await fireEvent.click(within(step('First look')).getByRole('button', { name: 'Continue' }));
+		await fireEvent.click(within(step(adoptStep)).getByRole('button', { name: 'Continue' }));
 		expect(isOpen(webhookStep)).toBe(true);
 		const hook = within(step(webhookStep));
 		expect(hook.getByText(/needs Plex Pass/)).toBeInTheDocument();
