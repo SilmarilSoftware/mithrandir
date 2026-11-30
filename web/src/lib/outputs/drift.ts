@@ -41,16 +41,10 @@ export function driftNote(
 				short: 'missing from Plex'
 			};
 		default:
-			return kind === 'playlist'
-				? {
-						tone: 'neutral',
-						text: 'Mithrandir does not compare playlists with Plex yet.',
-						short: 'not compared with Plex'
-					}
-				: {
-						tone: 'neutral',
-						text: 'Not compared with Plex yet. The next sync checks it.',
-						short: 'not checked yet'
-					};
+			return {
+				tone: 'neutral',
+				text: 'Not compared with Plex yet. The next sync checks it.',
+				short: 'not checked yet'
+			};
 	}
 }

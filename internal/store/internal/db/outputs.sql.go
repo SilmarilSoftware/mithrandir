@@ -203,6 +203,28 @@ func (q *Queries) GetMirroredCollectionID(ctx context.Context, arg GetMirroredCo
 	return id, err
 }
 
+const getMirroredPlaylistID = `-- name: GetMirroredPlaylistID :one
+SELECT p.id
+FROM plex_playlists p
+JOIN tenant_users t ON t.id = p.user_id
+WHERE p.library_id = ?1 AND p.rating_key = ?2 AND p.user_id = ?3
+`
+
+type GetMirroredPlaylistIDParams struct {
+	LibraryID string
+	RatingKey string
+	UserID    string
+}
+
+// The user's own playlist with @rating_key under the library, as the last
+// sync saw it.
+func (q *Queries) GetMirroredPlaylistID(ctx context.Context, arg GetMirroredPlaylistIDParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, getMirroredPlaylistID, arg.LibraryID, arg.RatingKey, arg.UserID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertAdoptedOutput = `-- name: InsertAdoptedOutput :execrows
 INSERT INTO managed_outputs (id, user_id, library_id, kind, rating_key, title, created_at, updated_at)
 SELECT ?1, l.user_id, l.id, ?2, ?3, ?4, ?5, ?5

@@ -110,7 +110,7 @@ describe('OutputHero', () => {
 			})
 		);
 		expect(screen.getByText('Playlist · Movies')).toBeInTheDocument();
-		expect(screen.getByText('not compared with Plex')).toBeInTheDocument();
+		expect(screen.getByText('not checked yet')).toBeInTheDocument();
 		expect(screen.queryByRole('switch')).not.toBeInTheDocument();
 	});
 

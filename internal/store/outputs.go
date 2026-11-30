@@ -327,6 +327,28 @@ func (t *Tenant) MirroredCollectionItems(ctx context.Context, libraryID, ratingK
 	return items, true, nil
 }
 
+// MirroredPlaylistItems returns the live items the library's last sync saw
+// in the user's own playlist with ratingKey, in Plex's order and once each,
+// and whether it saw that playlist under the library at all.
+func (t *Tenant) MirroredPlaylistItems(ctx context.Context, libraryID, ratingKey string) (items []ProposalItem, found bool, err error) {
+	id, err := t.s.q.GetMirroredPlaylistID(ctx, db.GetMirroredPlaylistIDParams{LibraryID: libraryID, RatingKey: ratingKey, UserID: t.userID})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("get mirrored playlist: %w", err)
+	}
+	rows, err := t.s.q.ListMirroredPlaylistItems(ctx, db.ListMirroredPlaylistItemsParams{PlaylistID: id, UserID: t.userID})
+	if err != nil {
+		return nil, false, fmt.Errorf("list mirrored playlist items: %w", err)
+	}
+	items = make([]ProposalItem, 0, len(rows))
+	for _, r := range rows {
+		items = append(items, ProposalItem{ID: r.ID, Title: r.Title, Year: int(r.Year)})
+	}
+	return items, true, nil
+}
+
 func managedOutputFromRow(r db.ManagedOutput) ManagedOutput {
 	o := ManagedOutput{
 		ID: r.ID, LibraryID: r.LibraryID, Kind: r.Kind, RatingKey: r.RatingKey, Title: r.Title,
