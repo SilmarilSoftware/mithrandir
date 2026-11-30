@@ -96,8 +96,11 @@ func goComponents() ([]component, error) {
 		return nil, fmt.Errorf("go env GOROOT: %w", err)
 	}
 	std, err := licenceFiles(strings.TrimSpace(string(goroot)))
-	if err != nil || len(std) == 0 {
-		return nil, fmt.Errorf("the Go distribution's LICENSE: %v", err)
+	if err != nil {
+		return nil, fmt.Errorf("the Go distribution's LICENSE: %w", err)
+	}
+	if len(std) == 0 {
+		return nil, errors.New("the Go distribution has no LICENSE file")
 	}
 	comps := []component{{Kind: "Go", Name: "standard library and runtime", Files: std}}
 
@@ -119,7 +122,7 @@ func goComponents() ([]component, error) {
 			return nil, err
 		}
 		if len(files) == 0 {
-			return nil, fmt.Errorf("Go module %s %s has no licence file in %s", m.Path, m.Version, m.Dir)
+			return nil, fmt.Errorf("module %s %s has no licence file in %s", m.Path, m.Version, m.Dir)
 		}
 		comps = append(comps, component{Kind: "Go module", Name: m.Path, Version: m.Version, Files: files})
 	}
@@ -241,8 +244,8 @@ func resolve(dir, name string) (string, error) {
 	for d := dir; ; d = filepath.Dir(d) {
 		if filepath.Base(d) != "node_modules" {
 			p := filepath.Join(d, "node_modules", filepath.FromSlash(name))
-			if real, err := filepath.EvalSymlinks(p); err == nil {
-				return real, nil
+			if found, err := filepath.EvalSymlinks(p); err == nil {
+				return found, nil
 			}
 		}
 		if parent := filepath.Dir(d); parent == d {
@@ -260,9 +263,7 @@ func licenceFiles(dir string) ([]file, error) {
 	}
 	var files []file
 	for _, e := range entries {
-		lower := strings.ToLower(e.Name())
-		if e.IsDir() || !(strings.HasPrefix(lower, "licen") || strings.HasPrefix(lower, "notice") ||
-			strings.HasPrefix(lower, "copying") || strings.HasPrefix(lower, "patents")) {
+		if e.IsDir() || !isLicenceName(e.Name()) {
 			continue
 		}
 		b, err := os.ReadFile(filepath.Join(dir, e.Name())) //nolint:gosec // reading installed dependencies is the point
@@ -272,6 +273,16 @@ func licenceFiles(dir string) ([]file, error) {
 		files = append(files, file{Name: e.Name(), Text: tidy(string(b))})
 	}
 	return files, nil
+}
+
+func isLicenceName(name string) bool {
+	lower := strings.ToLower(name)
+	for _, prefix := range []string{"licen", "notice", "copying", "patents"} {
+		if strings.HasPrefix(lower, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 func tidy(s string) string {
