@@ -99,6 +99,7 @@ func setup(t *testing.T, roles map[string]string) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
+	pickLibraries(t, e.tn, e.conn.ID, fx)
 
 	llmSrv := httptest.NewServer(fakellm.New(fakellm.Script{Models: []string{"fake-embed", "other-embed"}, EmbeddingDimensions: 8}))
 	t.Cleanup(llmSrv.Close)
@@ -442,5 +443,19 @@ func TestADisabledLibraryIsNotIndexed(t *testing.T) {
 	runs := e.indexRuns(t)
 	if len(runs) != 2 || runs[1].Status != store.JobSucceeded || e.texts != 0 {
 		t.Errorf("index run of a disabled library = %+v with %d documents embedded, want succeeded with none", runs, e.texts)
+	}
+}
+
+// pickLibraries turns on the fixture's movie libraries before the first
+// sync, as an admin does in setup: an admin's libraries start off.
+func pickLibraries(t *testing.T, tn *store.Tenant, connectionID string, fx fakeplex.Fixture) {
+	t.Helper()
+	for _, sec := range fx.Sections {
+		if sec.Type != "movie" {
+			continue
+		}
+		if _, err := tn.SaveLibrary(context.Background(), connectionID, sec.Key, sec.Title, "movie", true); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

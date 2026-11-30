@@ -42,6 +42,9 @@ export function firstLookDone(f: SetupFacts): boolean {
 
 // setupSteps lists first-time setup in order, each with whether it is done.
 // Admins also pick the libraries and the AI model, which are instance-wide.
+// An admin's libraries start off and only the admin turns them on, by
+// confirming the library step or in Settings, so the step is done once one
+// is on.
 export function setupSteps(f: SetupFacts): Step[] {
 	const admin = f.roles !== null;
 	const steps: Step[] = [

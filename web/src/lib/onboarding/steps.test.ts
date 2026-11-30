@@ -73,6 +73,11 @@ describe('setupSteps', () => {
 		],
 		['a connected server', facts({ connected: 1 }), { server: true, 'first-look': false }],
 		[
+			"an admin's connected server, whose first sync listed its library off",
+			facts({ connected: 1, libraries: [{ ...library(null), enabled: false }], roles: roles() }),
+			{ server: true, libraries: false, models: true, 'first-look': false }
+		],
+		[
 			'a library that is off',
 			facts({ connected: 1, libraries: [{ ...synced, enabled: false }], roles: roles() }),
 			{ server: true, libraries: false, models: true, 'first-look': false }

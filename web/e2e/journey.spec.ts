@@ -13,7 +13,7 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 }) => {
 	const tabs = page.getByRole('navigation', { name: 'Tabs' });
 
-	// Setup: connect the server, then the library step shows Movies on.
+	// Setup: connect the server, then pick Movies in the library step.
 	await page.goto(setupLink(phoneServerLog));
 	await fitsTheScreen(page);
 	await signInWithPlex(page, 'Demo Owner');
@@ -24,6 +24,9 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 		.getByRole('button', { name: 'Connect', exact: true })
 		.click();
 	const pick = page.getByRole('region', { name: 'Pick the libraries to organise' });
+	await pick.getByRole('switch', { name: 'Organise Movies' }).click();
+	await fitsTheScreen(page);
+	await pick.getByRole('button', { name: 'Continue with 1 library' }).click();
 	await expect(pick).toContainText('Organising Movies.');
 	await expect(page.getByText('4 of 4 steps done')).toBeVisible();
 	await pick.getByRole('button', { name: /Pick the libraries/ }).click();

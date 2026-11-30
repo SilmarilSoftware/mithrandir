@@ -112,20 +112,27 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 		return err
 	}
 	// Every movie section is recorded before any is read, so a sync that
-	// fails part way still records the whole server. The libraries a
-	// server's first sync finds start enabled; one that appears in a later
-	// sync waits for an admin to turn it on.
+	// fails part way still records the whole server. An admin's libraries
+	// start off and are listed but not read until the admin turns them on.
+	// A member, who cannot turn libraries on, gets the libraries their
+	// server's first sync finds turned on; one that appears in a later sync
+	// waits for an admin.
 	known, err := tn.ConnectionHasLibraries(ctx, conn.ID)
 	if err != nil {
 		return err
 	}
+	owner, err := tn.User(ctx)
+	if err != nil {
+		return permanentIfNotFound("sync owner", err)
+	}
+	onIfNew := !known && owner.Role != store.RoleAdmin
 	var libs []store.Library
 	var seen []string
 	for _, sec := range sections {
 		if sec.Type != mediaMovie {
 			continue
 		}
-		lib, err := tn.SaveLibrary(ctx, conn.ID, sec.Key, sec.Title, mediaMovie, !known)
+		lib, err := tn.SaveLibrary(ctx, conn.ID, sec.Key, sec.Title, mediaMovie, onIfNew)
 		if err != nil {
 			return err
 		}

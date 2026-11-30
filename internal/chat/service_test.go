@@ -96,6 +96,7 @@ func setupTurnAs(t *testing.T, role store.PlexRole, script fakellm.Script, provi
 	if err != nil {
 		t.Fatal(err)
 	}
+	pickLibraries(t, e.tn, conn.ID, fx)
 
 	script.Models = append(script.Models, "fake-embed")
 	e.llm = fakellm.New(script)
@@ -572,5 +573,19 @@ func TestSeededTurnFindsItemsLikeTheSeed(t *testing.T) {
 	}
 	if ids, _ := e.tn.ChatAliases(ctx, e.conv.ID); len(ids) != 3 || ids[0] != seed.ID {
 		t.Errorf("aliases = %v, want the seed first", ids)
+	}
+}
+
+// pickLibraries turns on the fixture's movie libraries before the first
+// sync, as an admin does in setup: an admin's libraries start off.
+func pickLibraries(t *testing.T, tn *store.Tenant, connectionID string, fx fakeplex.Fixture) {
+	t.Helper()
+	for _, sec := range fx.Sections {
+		if sec.Type != "movie" {
+			continue
+		}
+		if _, err := tn.SaveLibrary(context.Background(), connectionID, sec.Key, sec.Title, "movie", true); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

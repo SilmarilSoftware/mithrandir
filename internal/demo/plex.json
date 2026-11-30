@@ -276,6 +276,35 @@
           ]
         }
       ]
+    },
+    {
+      "key": "2",
+      "title": "Shorts",
+      "type": "movie",
+      "movies": [
+        {
+          "ratingKey": "200",
+          "guid": "plex://movie/fake-200",
+          "thumb": "/library/metadata/200/thumb/1700000000",
+          "title": "A Trip to the Moon",
+          "year": 1902,
+          "director": "Georges Méliès",
+          "genres": [
+            "Science Fiction"
+          ]
+        },
+        {
+          "ratingKey": "201",
+          "guid": "plex://movie/fake-201",
+          "thumb": "/library/metadata/201/thumb/1700000000",
+          "title": "The Great Train Robbery",
+          "year": 1903,
+          "director": "Edwin S. Porter",
+          "genres": [
+            "Western"
+          ]
+        }
+      ]
     }
   ],
   "members": [
