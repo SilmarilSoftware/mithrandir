@@ -273,7 +273,7 @@ The POC's security core was its strongest part and carries over as designed:
 
 Mithrandir is configured in the app, not in a file ([ADR 0022](adr/0022-configure-in-the-app.md)). The standard install is the Docker image with a `/config` volume, the way Sonarr and Radarr keep their database: the SQLite file and the generated `deployment.key` live there, and backing up `/config` backs up the instance. `docker run -p 8080:8080 -v <dir>:/config ghcr.io/silmarilsoftware/mithrandir` needs no environment variables: it starts, prints a setup link, and everything else is set in setup and Settings and stored in the database. There is no config file and no `--config` flag.
 
-Environment variables remain only for what is needed before the database opens, or is platform plumbing:
+No environment variable is required: each has a default in code. They remain only for what is needed before the database opens, or is platform plumbing:
 
 | Environment variable | Default |
 | --- | --- |
@@ -294,7 +294,7 @@ The README documents the first six; the rest are set by the image or by tests. A
 
 **Addresses.** Before anyone has claimed the instance, an unsafe request passes the origin check when its `Origin` matches its `Host`, and the setup link is logged as a path to open at whatever address Mithrandir is reached at. Claiming the instance stores the claiming origin as the first address. After that, an unsafe request's `Origin` must be one of the stored addresses; the address the request's `Host` matches picks the cookie names and HSTS by its scheme, never by the connection or `X-Forwarded-Proto`, so a TLS-terminating proxy or Cloudflare Tunnel that talks plain HTTP to Mithrandir still gets `__Host-` Secure cookies. A page opened at an unlisted host loads but cannot sign in, and says an admin can add the address. An address must be HTTPS, except plain `http://` when its host is loopback, a private or link-local IP, a single-label name, or a name ending in `.local`, `.lan`, `.home.arpa` or `.internal`; there the cookies drop `Secure` and the `__Host-` prefix, no HSTS is sent, and Settings marks the address "Not encrypted".
 
-**Settings stored in the database**, read live so a change needs no restart: the sync schedule (Settings > Libraries: off, or every 1, 3, 6, 12 or 24 hours; default 6; anything else under 15 minutes is refused; demo mode never runs it), the metrics endpoint and its token (Settings > Monitoring; off by default; the token is shown once and stored as a SHA-256 hash), and the addresses and trusted proxies (Settings > Network).
+**Settings stored in the database**, read live so a change needs no restart: the sync schedule (Settings > Libraries: off, or every 1, 3, 6, 12 or 24 hours; default 6; demo mode never runs it), the metrics endpoint and its token (Settings > Monitoring; off by default; the token is shown once and stored as a SHA-256 hash), and the addresses and trusted proxies (Settings > Network).
 
 **Metrics.** With metrics turned on in Settings > Monitoring, `GET /metrics` serves Prometheus text from the app's own registry; off, it answers 404. With a token made there it needs `Authorization: Bearer <token>` (401 otherwise); without one it answers only a client on loopback or a trusted proxy, after the forwarded-for walk, and 404 to anyone else. It is outside sign-in, CSRF and the tenancy scope, and not in the OpenAPI document. Demo mode serves it when enabled. Labels are low-cardinality only, never a user, title, raw path, prompt or token ([ADR 0018](adr/0018-metrics-labels.md)). The series:
 

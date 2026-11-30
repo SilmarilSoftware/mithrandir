@@ -29,18 +29,20 @@ starts, prints a setup link, and everything else is set in the app. The
 database and the generated `deployment.key` live in `/config`, so backing
 it up backs up the instance.
 
-**Environment only, because it is needed before the database opens or is
-platform plumbing:**
+**None of these variables is required.** Each has a default in code, so an
+install sets none of them. They exist for the rare install that needs to
+change something before the database opens, or for platform plumbing:
 
-| Variable | Why it stays |
-| --- | --- |
-| `MITHRANDIR_DATABASE_PATH` | Where the database is. The image sets `/config/mithrandir.db` |
-| `PORT`, `MITHRANDIR_SERVER_ADDRESS` | The listener exists before the database |
-| `MITHRANDIR_DEMO`, `--demo` | Picks the process mode |
-| `MITHRANDIR_DEPLOYMENT_KEY` | Optional. Opens the sealed secrets in the database |
-| `OTEL_EXPORTER_OTLP_*` | The OpenTelemetry convention; its headers and TLS settings are environment-only in the SDK anyway |
-| `MITHRANDIR_MODELS_BUILTIN_DIR`, `MITHRANDIR_DATABASE_MIGRATE_ON_START` | Packaging and operations; set by the image or not at all. Not in the README's main table |
-| `MITHRANDIR_TEST_MODE`, `MITHRANDIR_TESTING_ALLOW_LOOPBACK_PLEX` | Tests only |
+| Variable | Default | Why it is not a Settings page |
+| --- | --- | --- |
+| `MITHRANDIR_DATABASE_PATH` | `data/mithrandir.db` for the bare binary; the image's own `ENV` makes it `/config/mithrandir.db`, so a Docker user never sets it | It says where the database is |
+| `PORT`, `MITHRANDIR_SERVER_ADDRESS` | `:8080`. Docker users change the host side of the port mapping instead | The listener exists before the database. `PORT` is what hosting platforms such as Railway set |
+| `MITHRANDIR_DEMO`, `--demo` | off | Picks the process mode |
+| `MITHRANDIR_DEPLOYMENT_KEY` | generated into `deployment.key` (below) | Override for people who keep the key out of the backup |
+| `MITHRANDIR_SERVER_PUBLIC_URL`, `MITHRANDIR_SERVER_TRUSTED_PROXIES` | none: set in Settings > Network (below) | Override for hosted installs, and the way back after a lockout |
+| `OTEL_EXPORTER_OTLP_*` | export off | The OpenTelemetry convention; its headers and TLS settings are environment-only in the SDK anyway |
+| `MITHRANDIR_MODELS_BUILTIN_DIR`, `MITHRANDIR_DATABASE_MIGRATE_ON_START` | the `make model` folder (the image sets its own); migrate on | Packaging and operations. Not in the README |
+| `MITHRANDIR_TEST_MODE`, `MITHRANDIR_TESTING_ALLOW_LOOPBACK_PLEX` | off | Tests only |
 
 **The deployment key is generated on first start.** With no
 `MITHRANDIR_DEPLOYMENT_KEY`, the app reads `deployment.key` beside the
