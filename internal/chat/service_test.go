@@ -589,3 +589,43 @@ func pickLibraries(t *testing.T, tn *store.Tenant, connectionID string, fx fakep
 		}
 	}
 }
+
+// The server owner's chat can draft adding films to a managed collection;
+// a shared user's chat has no such tool, and its prompt does not offer one.
+func TestOwnerDraftsAnAddition(t *testing.T) {
+	ctx := context.Background()
+	for _, role := range []store.PlexRole{store.PlexRoleOwner, store.PlexRoleShared} {
+		t.Run(string(role), func(t *testing.T) {
+			e := setupTurnAs(t, role, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{
+				{Reply: fakellm.Reply{ToolCalls: []fakellm.ToolCall{{Name: "draft_addition",
+					Arguments: json.RawMessage(`{"collection":"keaton","items":[1,2],"explanation":"More Keaton."}`)}}}},
+				{Reply: fakellm.Reply{Text: "Done."}},
+			}}, store.AIProvider{})
+			col, err := e.tn.AdoptOutput(ctx, store.Adoption{LibraryID: e.conv.LibraryID, Kind: "collection", RatingKey: "70", Title: "Keaton"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := e.tn.SaveChatAliases(ctx, e.conv.ID, e.keaton[:2]); err != nil {
+				t.Fatal(err)
+			}
+			if run := e.send(t, "Add these to Keaton"); run.Status != store.JobSucceeded {
+				t.Fatalf("turn = %s %q", run.Status, run.Error)
+			}
+			system := e.llm.Requests()[0].Messages[0].Text
+			d := drafts(t, e)
+			if role == store.PlexRoleShared {
+				result := string(e.messages(t)[2].ToolResults[0].Output)
+				if len(d) != 0 || !strings.Contains(result, "no tool named") || strings.Contains(system, "draft_addition") {
+					t.Errorf("shared user: drafts %+v, result %s; want no draft_addition tool or prompt", d, result)
+				}
+				return
+			}
+			if len(d) != 1 || d[0].OutputID != col.ID || d[0].Title != "Add 2 films to Keaton" || !slices.Equal(d[0].Items, e.keaton[:2]) {
+				t.Errorf("drafts = %+v, want one addition of two Keaton films to %s", d, col.ID)
+			}
+			if !strings.Contains(system, chat.AdditionPrompt) {
+				t.Errorf("owner's system prompt = %q, want it to offer draft_addition", system)
+			}
+		})
+	}
+}

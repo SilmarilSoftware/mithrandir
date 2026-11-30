@@ -214,15 +214,20 @@ func (s *Service) turn(ctx context.Context, tn *store.Tenant, conv store.Convers
 	if err != nil {
 		return nil, err
 	}
-	reg, err := NewRegistry(append(LibraryTools(), TurnTools()...)...)
+	owner := conn.Role == store.PlexRoleOwner
+	tools, base := append(LibraryTools(), TurnTools()...), SystemPrompt
+	if owner {
+		tools, base = append(tools, CollectionTools()...), SystemPrompt+"\n"+AdditionPrompt
+	}
+	reg, err := NewRegistry(tools...)
 	if err != nil {
 		return nil, err
 	}
 	window := model.Capabilities().ContextTokens
 	sess := NewSession(tn, conv.LibraryID, window, NewAliases(ids...))
-	sess.Owner = conn.Role == store.PlexRoleOwner
+	sess.Owner = owner
 	sess.Embed = s.Embed
-	system, err := seedPrompt(ctx, tn, conv, sess)
+	system, err := seedPrompt(ctx, tn, conv, sess, base)
 	if err != nil {
 		return nil, err
 	}
@@ -244,23 +249,23 @@ func (s *Service) turn(ctx context.Context, tn *store.Tenant, conv store.Convers
 }
 
 // seedPrompt is the system prompt of a conversation started from an item:
-// SystemPrompt and the seed's card, with an alias handed out, so the model
-// can name it and pass it to similar_items without searching for it. A
-// conversation without a seed, or whose seed has left the library, gets
-// SystemPrompt.
-func seedPrompt(ctx context.Context, tn *store.Tenant, conv store.Conversation, sess *Session) (string, error) {
+// the base prompt and the seed's card, with an alias handed out, so the
+// model can name it and pass it to similar_items without searching for it.
+// A conversation without a seed, or whose seed has left the library, gets
+// the base prompt.
+func seedPrompt(ctx context.Context, tn *store.Tenant, conv store.Conversation, sess *Session, base string) (string, error) {
 	if conv.SeedItemID == "" {
-		return SystemPrompt, nil
+		return base, nil
 	}
 	d, err := tn.Item(ctx, conv.LibraryID, conv.SeedItemID)
 	if errors.Is(err, store.ErrNotFound) {
-		return SystemPrompt, nil
+		return base, nil
 	}
 	if err != nil {
 		return "", fmt.Errorf("chat seed: %w", err)
 	}
 	card := candidates.Card(sess.Aliases.Alias(d.ID), candidateItem(d.LibraryItem), sess.Tier)
-	return SystemPrompt + "\nThe user started this chat from this item; \"this\" and \"this film\" mean it:\n" + card, nil
+	return base + "\nThe user started this chat from this item; \"this\" and \"this film\" mean it:\n" + card, nil
 }
 
 func storeMessage(conversationID string, m ai.Message, u ai.Usage) store.NewChatMessage {

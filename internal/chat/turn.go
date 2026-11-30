@@ -75,6 +75,11 @@ type Draft struct {
 	Items       []string         `json:"items"`
 	Explanation string           `json:"explanation"`
 	Target      proposals.Target `json:"target"`
+	// OutputID is the managed collection a draft_addition draft adds its
+	// items to, and Collection that collection's title when it was drafted.
+	// Both are empty for a draft of a new collection or playlist.
+	OutputID   string `json:"outputId,omitempty"`
+	Collection string `json:"collection,omitempty"`
 }
 
 // DraftProposal checks a draft and keeps it for the turn to save. It stages

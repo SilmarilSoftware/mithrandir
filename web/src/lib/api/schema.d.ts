@@ -451,7 +451,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Stage a chat draft as a proposal for review
-		 * @description Creates a chat proposal run in the conversation's library with one staged proposal and answers 201 with it. A draft that is already staged answers 200 with its proposal. 422 when an item is no longer in the library.
+		 * @description Creates a chat proposal run in the conversation's library with one staged proposal and answers 201 with it. A draft that is already staged answers 200 with its proposal. A draft that adds films to an existing managed collection (its `outputId`) stages a proposal to add them to it. 422 when an item is no longer in the library, or the collection was deleted.
 		 */
 		post: operations['stageChatDraft'];
 		delete?: never;
