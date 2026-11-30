@@ -16,13 +16,13 @@ require (
 	github.com/danielgtaylor/huma/v2 v2.41.0
 	github.com/firebase/genkit/go v1.14.0
 	github.com/go-chi/chi/v5 v5.5.0
-	github.com/gomlx/go-huggingface v0.4.40
+	github.com/gomlx/go-huggingface v0.4.41
 	github.com/knights-analytics/hugot v0.9.0
-	github.com/openai/openai-go v1.8.2
-	github.com/pressly/goose/v3 v3.30.1
+	github.com/openai/openai-go v1.12.0
+	github.com/pressly/goose/v3 v3.30.2
 	github.com/prometheus/client_golang v1.25.0
 	github.com/prometheus/client_model v0.6.3
-	github.com/prometheus/common v0.72.0
+	github.com/prometheus/common v0.74.0
 	go.opentelemetry.io/contrib/bridges/otelslog v0.21.0
 	go.opentelemetry.io/contrib/bridges/prometheus v0.72.0
 	go.opentelemetry.io/otel v1.47.0
@@ -38,7 +38,7 @@ require (
 	golang.org/x/text v0.44.0
 	google.golang.org/protobuf v1.36.12
 	maragu.dev/goqite v0.4.0
-	modernc.org/sqlite v1.62.0
+	modernc.org/sqlite v1.63.0
 )
 
 require (
@@ -163,11 +163,11 @@ require (
 	github.com/golangci/rowserrcheck v0.0.0-20261005233414-e0740d52dee8 // indirect
 	github.com/golangci/swaggoswag v0.0.0-20250504205917-77f2aca3143e // indirect
 	github.com/golangci/unconvert v0.0.0-20250410112200-a129a6e6413e // indirect
-	github.com/gomlx/compute v0.1.33 // indirect
-	github.com/gomlx/compute-onnx v0.1.33 // indirect
+	github.com/gomlx/compute v0.1.34 // indirect
+	github.com/gomlx/compute-onnx v0.1.34 // indirect
 	github.com/gomlx/exceptions v0.0.3 // indirect
-	github.com/gomlx/go-xla v0.4.33 // indirect
-	github.com/gomlx/gomlx v0.28.39 // indirect
+	github.com/gomlx/go-xla v0.4.34 // indirect
+	github.com/gomlx/gomlx v0.28.40 // indirect
 	github.com/gomlx/onnx-gomlx v0.5.36 // indirect
 	github.com/google/cel-go v0.28.0 // indirect
 	github.com/google/dotprompt/go v0.0.0-20260708220100-73beb993ac95 // indirect
@@ -240,6 +240,7 @@ require (
 	github.com/nishanths/exhaustive v0.15.0 // indirect
 	github.com/nishanths/predeclared v0.3.0 // indirect
 	github.com/nunnatsa/ginkgolinter v0.24.0 // indirect
+	github.com/pandatix/go-abnf v0.5.5 // indirect
 	github.com/paulmach/orb v0.14.0 // indirect
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect
 	github.com/pelletier/go-toml v1.9.5 // indirect
@@ -272,7 +273,6 @@ require (
 	github.com/sashamelentyev/usestdlibvars v1.29.0 // indirect
 	github.com/securego/gosec/v2 v2.29.0 // indirect
 	github.com/segmentio/asm v1.2.1 // indirect
-	github.com/sethvargo/go-retry v0.5.0 // indirect
 	github.com/shopspring/decimal v1.6.0 // indirect
 	github.com/sirupsen/logrus v1.10.2 // indirect
 	github.com/sivchari/containedctx v1.0.3 // indirect
