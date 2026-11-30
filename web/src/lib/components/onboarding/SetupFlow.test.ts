@@ -6,6 +6,7 @@ import { SetupFlow } from '$lib/onboarding/flow.svelte';
 import { setSession } from '$lib/session.svelte';
 import { FakeEventSource } from '$lib/testing/eventsource';
 import { stubApi, type Reply } from '$lib/testing/fetch';
+import { toasts } from '../ui/toast.svelte';
 import SetupFlowView from './SetupFlow.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -208,6 +209,42 @@ describe('SetupFlow', () => {
 		]);
 		expect(await puts[0].json()).toEqual({ enabled: true });
 		expect(header(pick)).toHaveTextContent('Organising Movies.');
+	});
+
+	it('still says so when a later picked library fails to turn on', async () => {
+		toasts.length = 0;
+		const off = { ...library, enabled: false, syncedAt: null, syncState: 'never' as const };
+		const kids = { ...off, id: 'l2', title: 'Kids' };
+		stubApi({
+			...presets,
+			'PUT /api/v1/admin/libraries/l1': { status: 200, body: { ...off, enabled: true } },
+			'PUT /api/v1/admin/libraries/l2': {
+				status: 502,
+				body: { title: 'Bad Gateway', status: 502, detail: 'Plex did not answer.' }
+			},
+			'GET /api/v1/libraries': libraries({
+				libraries: [{ ...off, enabled: true }, kids],
+				syncs: []
+			}),
+			'GET /api/v1/home': home()
+		});
+		renderFlow({ servers: [{ ...server, connectionId: 'c1' }], libraries: [off, kids] });
+		await fireEvent.click(within(step(pick)).getByRole('switch', { name: 'Organise Movies' }));
+		await fireEvent.click(within(step(pick)).getByRole('switch', { name: 'Organise Kids' }));
+		await fireEvent.click(
+			within(step(pick)).getByRole('button', { name: 'Continue with 2 libraries' })
+		);
+
+		// Movies turned on, so the step counts as done and swaps to the plain
+		// switches; the failure for Kids must still reach the admin.
+		await waitFor(() =>
+			expect(toasts.map((t) => t.message)).toEqual(['Kids stayed off. Plex did not answer.'])
+		);
+		expect(isOpen(pick)).toBe(true);
+		expect(within(step(pick)).getByRole('switch', { name: 'Organise Kids' })).toHaveAttribute(
+			'aria-checked',
+			'false'
+		);
 	});
 
 	it('says the search index already has the built-in model', () => {

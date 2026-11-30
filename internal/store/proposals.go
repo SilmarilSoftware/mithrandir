@@ -21,6 +21,9 @@ var (
 	// ErrUnknownItem means an edit named an item that is not in the
 	// proposal run's library.
 	ErrUnknownItem = errors.New("item is not in the proposal's library")
+	// ErrUnknownOutput means a proposal to add to a managed collection named
+	// one that is not a live managed collection of the run's library.
+	ErrUnknownOutput = errors.New("collection is not a managed collection of the proposal's library")
 )
 
 // ProposalRun is one batch of proposals for a library, from auto-categorization
@@ -35,6 +38,10 @@ type ProposalRun struct {
 type NewProposal struct {
 	RunID, Type, Title, Explanation, Target string
 	ItemIDs                                 []string
+	// OutputID, read only by StageChatDraft, makes it a proposal to add the
+	// items to that managed collection: its type and target are then
+	// plex_collection and collection, whatever Type and Target say.
+	OutputID string
 }
 
 // Proposal is a stored proposal. The proposals package owns the lifecycle

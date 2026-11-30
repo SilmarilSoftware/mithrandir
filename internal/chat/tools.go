@@ -25,6 +25,10 @@ type Catalog interface {
 	Item(ctx context.Context, libraryID, id string) (store.ItemDetail, error)
 	ReadyEmbeddingIndex(ctx context.Context, libraryID string) (store.EmbeddingIndex, error)
 	Embeddings(ctx context.Context, libraryID, fingerprint string) ([]store.ItemEmbedding, error)
+	// The library's managed outputs and their recorded items, for
+	// list_collections and draft_addition.
+	LibraryManagedOutputs(ctx context.Context, libraryID string) ([]store.ManagedOutput, error)
+	ManagedOutputItems(ctx context.Context, outputID string) ([]store.ProposalItem, error)
 	// The candidate engine's input, for suggest_candidates.
 	categorize.Source
 }
@@ -67,7 +71,7 @@ type Session struct {
 	Limits     Limits
 	Aliases    *Aliases
 	// Owner is whether Plex reports the user as the server owner, who alone
-	// may draft collections.
+	// may draft collections or additions to them.
 	Owner bool
 
 	// What the turn tools produced, for the agent loop to take.

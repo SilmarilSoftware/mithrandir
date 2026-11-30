@@ -9,6 +9,8 @@ export type DraftFields = {
 	target: string;
 	explanation: string;
 	itemCount: number;
+	/** For a draft that adds films to an existing collection, its title. */
+	collection: string;
 };
 
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -21,8 +23,15 @@ export function draftFields(d: ChatDraft): DraftFields {
 		type: text(raw.type),
 		target: text(raw.target),
 		explanation: text(raw.explanation),
-		itemCount: Array.isArray(raw.items) ? raw.items.length : (d.items?.length ?? 0)
+		itemCount: Array.isArray(raw.items) ? raw.items.length : (d.items?.length ?? 0),
+		collection: text(raw.outputId) ? text(raw.collection) || 'a collection' : ''
 	};
+}
+
+/** The card's kicker: "Draft collection", or "Add to Kung Fu" for an addition. */
+export function draftKicker(f: DraftFields): string {
+	if (f.collection) return `Add to ${f.collection}`;
+	return f.target ? `Draft ${f.target}` : 'Draft';
 }
 
 /** Why a stage call failed, in words. */
