@@ -47,9 +47,9 @@
 	}
 </script>
 
-<section aria-label="Auto-apply" class="flex flex-col gap-2 rounded-lg border bg-surface p-4">
+<section aria-label="Auto-apply" class="flex max-w-xl flex-col gap-1 rounded-md border p-3">
 	<div class="flex items-center gap-3">
-		<p class="min-w-0 flex-1 text-sm font-medium">Add new films that fit automatically</p>
+		<p class="min-w-0 flex-1 text-sm font-medium">Add new films that fit</p>
 		<Switch
 			checked={on}
 			label="Add new films that fit automatically"

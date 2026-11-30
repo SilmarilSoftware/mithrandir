@@ -72,7 +72,7 @@ page:
 | Component      | Props                                                                                                                                                                                                                                |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `Poster`       | `itemId`, `title`, `sizes`; the image comes from Mithrandir's poster route, with a title-initials tile until it loads or if it fails                                                                                                 |
-| `PosterStack`  | `items` (`id`, `title`), `max` (default 4), `total` (the group's size when `items` is only its first few), `size` (`sm` for list rows, `md`, `lg` for a collection card's cover); an overlapping fan of posters, always as wide as `max` posters so the text beside it lines up; it shows no count (put "N films" in the text beside it) and is named for screen readers by its titles and "and N more" |
+| `PosterStack`  | `items` (`id`, `title`), `max` (default 4), `total` (the group's size when `items` is only its first few), `size` (`sm` for list rows, `md`, `lg` for a collection card's cover, `xl` for a collection page's hero); an overlapping fan of posters, always as wide as `max` posters so the text beside it lines up; it shows no count (put "N films" in the text beside it) and is named for screen readers by its titles and "and N more" |
 | `PosterGrid`   | `items` (`id`, `title`, `year`, `directors`), `label`, `href` (a link per film), `badge` snippet (laid over the poster), `extra` snippet (a button per film under it)                                                                |
 | `RelativeTime` | `at`, `now` (the clock, injected in tests); "2 minutes ago" with the full time on hover                                                                                                                                              |
 
@@ -122,15 +122,28 @@ line are plain functions in `web/src/lib/outputs/collections.ts`; the page
 only loads. Below the grid, `OutputAdopt` ("Made in Plex", hidden when empty)
 shows the collections and the user's own playlists made in Plex that
 Mithrandir does not manage, in any library, as compact cards each with an
-Adopt button that records it in its library and reloads the page. Then
-`OutputView` (the films as a `PosterGrid`, Open in Plex, and a "Compared with
-Plex" box with what Plex gained or lost) on `/collections/{outputId}`. `OutputFilms` is that page's films
-section: Edit films reuses Review's `ItemGrid` and `ItemSearch` on a local
-draft, and Save to Plex sends the whole list and follows the `output.update`
-job over the event stream. `OutputResync` sits at the foot of the "Compared
-with Plex" box: Re-sync queues `output.resync`, follows the job and reloads the
-page once Plex matches the recorded films. `OutputDelete` ends the page: Delete opens a
-confirmation naming the output and saying its films stay, then follows the
+Adopt button that records it in its library and reloads the page.
+
+`OutputView` on `/collections/{outputId}` stacks three pieces, each its own
+component so the page is easy to rearrange. `OutputHero` comes first: a fan of
+four posters (`PosterStack` at `xl`), "Collection · Movies", the title, and
+"13 films · added to Plex 2 days ago · in step with Plex", the last words
+`driftNote`'s short phrase coloured by its tone, with the full sentence as a
+tooltip. Its actions are Open in Plex, `OutputChat` (Chat about it: a new chat
+in the library seeded with the first film, or Chat on the library when there
+are no films) and `OutputMore`, a small menu holding Re-sync and Delete. A
+collection's `OutputAutoApply` switch ("Add new films that fit") is a row under
+them. On a phone the posters sit above the text. `OutputDrift` ("Compared with
+Plex") follows only when Plex changed or lost it, with the full sentence and
+what Plex gained or lost. Then `OutputFilms`: "Films", the count and Add or
+remove films, which reuses Review's `ItemGrid` and `ItemSearch` on a local
+draft; Save to Plex sends the whole list and follows the `output.update` job
+over the event stream. `OutputResync` and `OutputDelete` keep their jobs; in
+the hero they run in `menu` mode, with no button of their own, started from
+the More menu through `bind:this`, and they show progress or a failure under
+the actions. Re-sync queues `output.resync`, follows the job and reloads the
+page once Plex matches the recorded films. Delete opens a confirmation naming
+the output and saying its films stay, then follows the
 `output.delete` job and goes back to Collections once it succeeds. Labels and the
 drift wording are plain data and functions in `web/src/lib/outputs/drift.ts`.
 

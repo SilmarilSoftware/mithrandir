@@ -3153,6 +3153,10 @@
           "libraryId": {
             "type": "string"
           },
+          "libraryTitle": {
+            "description": "The name of the library it belongs to",
+            "type": "string"
+          },
           "plexUrl": {
             "description": "Where to open it in Plex Web",
             "format": "uri",
@@ -3177,6 +3181,7 @@
           }
         },
         "required": [
+          "libraryTitle",
           "items",
           "drift",
           "autoApplySetAt",
