@@ -31,7 +31,8 @@ type Config struct {
 	Metrics  Metrics  `yaml:"metrics"`
 	OTel     OTel     `yaml:"otel"`
 	Sync     Sync     `yaml:"sync"`
-	// DeploymentKey seals secrets at rest. It is base64 of 32 bytes.
+	// DeploymentKey seals secrets at rest. It is base64 of 32 bytes. Empty
+	// means the key file beside the database (see the app package).
 	DeploymentKey Secret `yaml:"deployment_key"`
 	// Demo runs the app against the bundled fakes. It needs no public URL
 	// or deployment key.
@@ -288,11 +289,9 @@ func (c Config) validate() error {
 			errs = append(errs, errors.New("otel.exporter_otlp_endpoint (MITHRANDIR_OTEL_EXPORTER_OTLP_ENDPOINT) must be an http or https URL such as http://collector:4318"))
 		}
 	}
-	if c.DeploymentKey == "" {
-		if !c.Demo {
-			errs = append(errs, errors.New("deployment_key (MITHRANDIR_DEPLOYMENT_KEY) is required unless demo mode is on; generate one with `openssl rand -base64 32`"))
-		}
-	} else if !validKey(c.DeploymentKey) {
+	// An unset deployment key is fine: the app then reads deployment.key
+	// beside the database, or generates it on first start.
+	if c.DeploymentKey != "" && !validKey(c.DeploymentKey) {
 		// Never include the value: this text reaches logs and the terminal.
 		errs = append(errs, errors.New("deployment_key (MITHRANDIR_DEPLOYMENT_KEY) must be standard base64 of exactly 32 bytes"))
 	}

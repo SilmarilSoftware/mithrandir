@@ -212,6 +212,20 @@ deployment_key: "` + testKey + `"
 			},
 		},
 		{
+			name: "no deployment key: the app reads or makes deployment.key beside the database",
+			env:  map[string]string{"MITHRANDIR_SERVER_PUBLIC_URL": "https://mithrandir.example.com"},
+			want: Config{
+				Server: Server{
+					Address:        ":8080",
+					PublicURL:      "https://mithrandir.example.com",
+					TrustedProxies: []string{},
+				},
+				Database: Database{Path: "data/mithrandir.db", MigrateOnStart: true},
+				Models:   Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
+				Sync:     Sync{Interval: 6 * time.Hour},
+			},
+		},
+		{
 			name: "demo mode needs no public URL or deployment key",
 			env:  map[string]string{"MITHRANDIR_DEMO": "1"},
 			want: Config{
@@ -317,12 +331,6 @@ func TestLoadValidationFailures(t *testing.T) {
 			wantErr: []string{"server.public_url", "MITHRANDIR_SERVER_PUBLIC_URL"},
 		},
 		{
-			name:     "missing deployment key",
-			env:      map[string]string{"MITHRANDIR_SERVER_PUBLIC_URL": "https://m.example.com"},
-			wantErr:  []string{"deployment_key", "MITHRANDIR_DEPLOYMENT_KEY"},
-			noSecret: testKey,
-		},
-		{
 			name: "PORT must be a port number",
 			env: map[string]string{
 				"MITHRANDIR_SERVER_PUBLIC_URL": "https://m.example.com",
@@ -336,10 +344,6 @@ func TestLoadValidationFailures(t *testing.T) {
 			env:      map[string]string{"MITHRANDIR_DEMO": "1", "MITHRANDIR_OTEL_EXPORTER_OTLP_ENDPOINT": "collector:4318/user:s3cret"},
 			wantErr:  []string{"otel.exporter_otlp_endpoint", "MITHRANDIR_OTEL_EXPORTER_OTLP_ENDPOINT"},
 			noSecret: "s3cret",
-		},
-		{
-			name:    "missing both reports both",
-			wantErr: []string{"server.public_url", "deployment_key"},
 		},
 		{
 			name: "deployment key is not base64",

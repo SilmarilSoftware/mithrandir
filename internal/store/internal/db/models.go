@@ -149,6 +149,12 @@ type ChatTurnDebug struct {
 	CreatedAt      int64
 }
 
+type DeploymentKeyCheck struct {
+	ID          int64
+	CheckSealed []byte
+	CreatedAt   int64
+}
+
 type Goqite struct {
 	ID       string
 	Created  string
