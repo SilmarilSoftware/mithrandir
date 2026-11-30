@@ -1077,6 +1077,10 @@
             "description": "The library item the conversation was started from, if any",
             "type": "string"
           },
+          "seedOutput": {
+            "$ref": "#/components/schemas/SeedOutputJSON",
+            "description": "The managed collection or playlist the conversation was started from, while Mithrandir manages it and the user may see it"
+          },
           "title": {
             "description": "Empty until the conversation is titled",
             "type": "string"
@@ -1116,6 +1120,10 @@
           },
           "seedItemId": {
             "description": "The library item the conversation was started from, if any",
+            "type": "string"
+          },
+          "seedOutputId": {
+            "description": "The managed collection or playlist the conversation was started from, if any",
             "type": "string"
           },
           "title": {
@@ -1164,6 +1172,10 @@
             "description": "The library item the conversation was started from, if any",
             "type": "string"
           },
+          "seedOutputId": {
+            "description": "The managed collection or playlist the conversation was started from, if any",
+            "type": "string"
+          },
           "title": {
             "description": "Empty until the conversation is titled",
             "type": "string"
@@ -1197,6 +1209,11 @@
           },
           "seedItemId": {
             "description": "Optional; an item of the library to start from, which the chat model is told about",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "seedOutputId": {
+            "description": "Optional; a managed collection or playlist of the library to start from, which the chat model is told about",
             "maxLength": 64,
             "type": "string"
           },
@@ -3937,6 +3954,30 @@
         "required": [
           "job",
           "started"
+        ],
+        "type": "object"
+      },
+      "SeedOutputJSON": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "collection",
+              "playlist"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title"
         ],
         "type": "object"
       },

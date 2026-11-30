@@ -12,10 +12,16 @@ import (
 )
 
 // Conversation is one chat about one library. SeedItemID is the item it
-// was started from, or empty.
+// was started from, or empty; SeedOutputID the managed output, or empty.
 type Conversation struct {
-	ID, LibraryID, Title, SeedItemID string
-	CreatedAt, UpdatedAt             time.Time
+	ID, LibraryID, Title, SeedItemID, SeedOutputID string
+	CreatedAt, UpdatedAt                           time.Time
+}
+
+// ConversationSeed is what a conversation is started from: one of the
+// library's live items, one of its live managed outputs, both or neither.
+type ConversationSeed struct {
+	ItemID, OutputID string
 }
 
 // ToolCall is one native tool call an assistant message made. Input is the
@@ -66,17 +72,18 @@ type ChatDraft struct {
 
 // CreateConversation starts a conversation in one of the user's libraries.
 func (t *Tenant) CreateConversation(ctx context.Context, libraryID, title string) (Conversation, error) {
-	return t.CreateSeededConversation(ctx, libraryID, title, "")
+	return t.CreateSeededConversation(ctx, libraryID, title, ConversationSeed{})
 }
 
 // CreateSeededConversation starts a conversation in one of the user's
-// libraries from one of its live items, or from none when seedItemID is
-// empty. A library or seed the user cannot see is ErrNotFound.
-func (t *Tenant) CreateSeededConversation(ctx context.Context, libraryID, title, seedItemID string) (Conversation, error) {
+// libraries from a seed. A library, seed item or seed output the user
+// cannot see in that library is ErrNotFound.
+func (t *Tenant) CreateSeededConversation(ctx context.Context, libraryID, title string, seed ConversationSeed) (Conversation, error) {
 	id := t.s.newID()
 	n, err := t.s.q.CreateChatConversation(ctx, db.CreateChatConversationParams{
 		ID: id, Title: title, Now: t.s.nowMillis(), LibraryID: libraryID, UserID: t.userID,
-		SeedItemID: sql.NullString{String: seedItemID, Valid: seedItemID != ""},
+		SeedItemID:   sql.NullString{String: seed.ItemID, Valid: seed.ItemID != ""},
+		SeedOutputID: sql.NullString{String: seed.OutputID, Valid: seed.OutputID != ""},
 	})
 	if err := rowsOrNotFound("create conversation", n, err); err != nil {
 		return Conversation{}, err
@@ -146,7 +153,7 @@ func (t *Tenant) ConversationsOnConnections(ctx context.Context, connectionIDs [
 	for _, r := range rows {
 		out = append(out, ConversationInLibrary{
 			Conversation: Conversation{
-				ID: r.ID, LibraryID: r.LibraryID, Title: r.Title, SeedItemID: r.SeedItemID.String,
+				ID: r.ID, LibraryID: r.LibraryID, Title: r.Title, SeedItemID: r.SeedItemID.String, SeedOutputID: r.SeedOutputID.String,
 				CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
 			},
 			LibraryTitle: r.LibraryTitle,
@@ -336,7 +343,7 @@ func (t *Tenant) ChatDrafts(ctx context.Context, conversationID string) ([]ChatD
 
 func conversationFromRow(r db.ChatConversation) Conversation {
 	return Conversation{
-		ID: r.ID, LibraryID: r.LibraryID, Title: r.Title, SeedItemID: r.SeedItemID.String,
+		ID: r.ID, LibraryID: r.LibraryID, Title: r.Title, SeedItemID: r.SeedItemID.String, SeedOutputID: r.SeedOutputID.String,
 		CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
 	}
 }

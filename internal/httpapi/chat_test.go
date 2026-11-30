@@ -296,3 +296,55 @@ func TestSeededConversation(t *testing.T) {
 		t.Errorf("a refused seed started a conversation: %v", body)
 	}
 }
+
+func TestChatSeededFromACollection(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newAuthEnv(t, testOrigin)
+	r := e.newReviewer(t, "plex-a", fakeAccountToken)
+	friend := e.newReviewer(t, "plex-friend", "fake-friend-token")
+	list := func(rv reviewer) string { return "/api/v1/libraries/" + rv.libraryID + "/conversations" }
+	col, err := r.tn.AdoptOutput(ctx, store.Adoption{LibraryID: r.libraryID, Kind: "collection", RatingKey: "70", Title: "Heists"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	status, created := e.review(t, r.s, "POST", list(r), map[string]any{"seedOutputId": col.ID})
+	id, _ := created["id"].(string)
+	if status != http.StatusCreated || created["seedOutputId"] != col.ID {
+		t.Fatalf("POST collection-seeded conversation = %d %v", status, created)
+	}
+	status, conv := e.review(t, r.s, "GET", "/api/v1/conversations/"+id, nil)
+	got, _ := conv["seedOutput"].(map[string]any)
+	if status != http.StatusOK || got["id"] != col.ID || got["title"] != "Heists" || got["kind"] != "collection" {
+		t.Errorf("GET collection-seeded conversation = %d, seedOutput %v", status, conv["seedOutput"])
+	}
+
+	// A collection is the server owner's: a shared user cannot start from
+	// one, even their own row, and anything unknown or foreign is 404.
+	shared, err := friend.tn.AdoptOutput(ctx, store.Adoption{LibraryID: friend.libraryID, Kind: "collection", RatingKey: "71", Title: "Theirs"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name string
+		as   reviewer
+		seed string
+	}{
+		{"an unknown output", r, "no-such-output"},
+		{"a shared user's collection", friend, shared.ID},
+		{"another user's collection", friend, col.ID},
+	} {
+		if status, body := e.review(t, c.as.s, "POST", list(c.as), map[string]any{"seedOutputId": c.seed}); status != http.StatusNotFound {
+			t.Errorf("%s: POST = %d %v, want 404", c.name, status, body)
+		}
+	}
+
+	// Once the collection is deleted the chat stays, without its seed.
+	if err := r.tn.MarkOutputDeleted(ctx, col.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, conv := e.review(t, r.s, "GET", "/api/v1/conversations/"+id, nil); conv["seedOutput"] != nil {
+		t.Errorf("seedOutput after delete = %v, want none", conv["seedOutput"])
+	}
+}

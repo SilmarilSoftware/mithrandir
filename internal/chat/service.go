@@ -248,24 +248,34 @@ func (s *Service) turn(ctx context.Context, tn *store.Tenant, conv store.Convers
 	}, nil
 }
 
-// seedPrompt is the system prompt of a conversation started from an item:
-// the base prompt and the seed's card, with an alias handed out, so the
-// model can name it and pass it to similar_items without searching for it.
-// A conversation without a seed, or whose seed has left the library, gets
-// the base prompt.
+// seedPrompt is the system prompt of a conversation started from a managed
+// output or an item: the base prompt, then the output's part (see
+// Session.OutputSeed), then the seed item's card, with an alias handed out,
+// so the model can name it and pass it to similar_items without searching
+// for it. A seed that has left the library adds nothing.
 func seedPrompt(ctx context.Context, tn *store.Tenant, conv store.Conversation, sess *Session, base string) (string, error) {
+	prompt := base
+	if conv.SeedOutputID != "" {
+		part, err := sess.OutputSeed(ctx, conv.SeedOutputID)
+		if err != nil {
+			return "", fmt.Errorf("chat seed: %w", err)
+		}
+		if part != "" {
+			prompt += "\n" + part
+		}
+	}
 	if conv.SeedItemID == "" {
-		return base, nil
+		return prompt, nil
 	}
 	d, err := tn.Item(ctx, conv.LibraryID, conv.SeedItemID)
 	if errors.Is(err, store.ErrNotFound) {
-		return base, nil
+		return prompt, nil
 	}
 	if err != nil {
 		return "", fmt.Errorf("chat seed: %w", err)
 	}
 	card := candidates.Card(sess.Aliases.Alias(d.ID), candidateItem(d.LibraryItem), sess.Tier)
-	return base + "\nThe user started this chat from this item; \"this\" and \"this film\" mean it:\n" + card, nil
+	return prompt + "\nThe user started this chat from this item; \"this\" and \"this film\" mean it:\n" + card, nil
 }
 
 func storeMessage(conversationID string, m ai.Message, u ai.Usage) store.NewChatMessage {
