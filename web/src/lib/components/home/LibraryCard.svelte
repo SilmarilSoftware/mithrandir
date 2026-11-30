@@ -132,7 +132,9 @@
 				<dd class="font-semibold">
 					{#if lib.lastCategorize}
 						<RelativeTime at={lib.lastCategorize.finishedAt} {now} />
-					{:else}Never{/if}
+					{:else}<span class="text-sm font-normal text-muted-fg">
+							Not auto-categorized yet
+						</span>{/if}
 				</dd>
 			</div>
 		</dl>

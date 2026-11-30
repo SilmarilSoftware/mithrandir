@@ -5,7 +5,7 @@ import { setupLink } from './demo';
 // The owner's journey against the real Plex test server on Railway
 // (docs/specs/real-plex-test-env.md, "Browser journey"): the built binary,
 // not in demo mode, with fakellm as its model. The owner signs in through the
-// setup link, connects the test server, which syncs and auto-categorizes,
+// setup link, connects the test server, which syncs, runs auto-categorize,
 // adds the Keaton collection to Plex, and Plex holds it. Only plex-real.yml
 // runs it (`make e2e-plex-real`), nightly and on demand.
 //
@@ -143,7 +143,7 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 	await signInAsOwner(page);
 	await expect(page.getByRole('heading', { name: /^Welcome, / })).toBeVisible({ timeout: 60_000 });
 
-	// The model first, so the server's first sync goes on to auto-categorize.
+	// The model first, so the owner can auto-categorize once the server synced.
 	await page.goto('/settings/models');
 	await page.getByRole('button', { name: 'Add provider' }).click();
 	const form = page.getByRole('dialog', { name: 'Add provider' });
@@ -176,8 +176,15 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 	await pick.getByRole('button', { name: 'Continue with 1 library' }).click();
 	await expect(pick).toContainText('Organising Films', { timeout: 3 * 60_000 });
 
-	// The sync queued auto-categorize, which fakellm answers with the Keaton
-	// films (testdata/fakellm/plex-real-categorize.json).
+	// Nothing categorizes on its own: once Films synced and indexed, the owner
+	// runs auto-categorize from its card on Home, which fakellm answers with
+	// the Keaton films (testdata/fakellm/plex-real-categorize.json).
+	await page.goto('/');
+	const films = page.getByRole('article', { name: 'Films' });
+	await expect(films.getByText('Not auto-categorized yet')).toBeVisible({ timeout: 60_000 });
+	await expect(films).not.toContainText('Never', { timeout: 3 * 60_000 });
+	await expect(films.getByRole('status')).toHaveCount(0, { timeout: 3 * 60_000 });
+	await films.getByRole('button', { name: 'Auto-categorize' }).click();
 	await page.goto('/review');
 	const queue = page.getByRole('list', { name: 'Proposals' }).getByRole('listitem');
 	// The queue reloads itself when the run finishes.

@@ -4,8 +4,8 @@ A self-hosted assistant for Plex. Mithrandir reads your Plex server's movie
 libraries, uses an AI model to propose collections and playlists, and writes
 to Plex only after a person approves.
 
-- **Auto-categorize.** After the first sync it groups your films into
-  proposed collections for you to review.
+- **Auto-categorize.** When you ask, it groups your films into proposed
+  collections for you to review, and can look again after each sync.
 - **Chat with your library.** Ask for "silent comedies" or "something like
   Arrival" and turn the answer into a collection or playlist.
 - **You stay in charge.** Nothing reaches Plex until you approve it. Server
@@ -191,7 +191,7 @@ different provider and model:
 | Job | Used for | Good fit |
 | --- | --- | --- |
 | Chat | Conversations with tools | The strongest model you are happy to pay for or run |
-| Categorize | Bulk proposals on each sync | A cheaper or local model |
+| Categorize | Bulk proposals when you ask (or after each sync, if turned on) | A cheaper or local model |
 | Embed | The search index | The built-in model (the default) |
 
 Providers:

@@ -54,8 +54,8 @@ test('the owner claims setup, is guided through connecting, picking libraries an
 	await pick.getByRole('button', { name: 'Continue with 1 library' }).click();
 	await expect(pick).toContainText('Organising Movies.');
 
-	// The last step follows the sync, the search index and the first
-	// auto-categorize run; setup is done when all three are.
+	// The last step follows the sync and the search index; setup is done when
+	// both are. Nothing auto-categorizes on its own: it asks.
 	const look = page.getByRole('region', { name: 'First look' });
 	await expect(page.getByText('4 of 4 steps done')).toBeVisible();
 	await expect(page.getByRole('heading', { name: "You're all set" })).toBeVisible();
@@ -69,7 +69,12 @@ test('the owner claims setup, is guided through connecting, picking libraries an
 		'21 of 21 films ready for chat'
 	);
 	await expect(look.getByRole('status', { name: 'Movies Auto-categorize' })).toHaveText(
-		'2 proposals waiting for review'
+		'Ready to look for collections'
+	);
+	await expect(look.getByRole('button', { name: 'Auto-categorize' })).toBeVisible();
+	await look.getByRole('button', { name: 'Not now' }).click();
+	await expect(look.getByRole('status', { name: 'Movies Auto-categorize' })).toHaveText(
+		'Skipped for now'
 	);
 	await pick.getByRole('button', { name: /Pick the libraries/ }).click();
 	await expect(pick.getByRole('switch', { name: 'Organise Movies' })).toHaveAttribute(
@@ -85,6 +90,7 @@ test('the owner claims setup, is guided through connecting, picking libraries an
 	await page.getByRole('link', { name: /Browse your movies/ }).click();
 	const library = page.getByRole('article', { name: 'Movies' });
 	await expect(library).toContainText('Demo Plex Server · 21 films');
+	await expect(library).toContainText('Not auto-categorized yet');
 
 	// The library is a poster grid with filter chips from what it holds.
 	await library.getByRole('link', { name: 'Browse' }).click();
@@ -122,8 +128,12 @@ test('categorization stages proposals; the owner edits one and adds it to Plex',
 	await signInWithPlex(page, 'Demo Owner');
 	await expect(page).toHaveURL(/:\d+\/$/);
 
-	// The first sync queued a categorization run, and the demo model kept two
-	// groups. The queue reloads when the run finishes.
+	// The owner runs auto-categorize from the library's card on Home, and the
+	// demo model keeps two groups. The queue reloads when the run finishes.
+	await page
+		.getByRole('article', { name: 'Movies' })
+		.getByRole('button', { name: 'Auto-categorize' })
+		.click();
 	await mainNav(page)
 		.getByRole('link', { name: /^Review/ })
 		.click();

@@ -163,14 +163,18 @@ func itemsByID(in candidates.Library) map[string]candidates.Item {
 }
 
 // AfterSync queues a categorization of each synced library of a connection
-// that just synced, when Plex reports the user as its owner and a categorize
-// model is picked. Otherwise it does nothing. A library with proposals from
+// that just synced, when an admin turned on categorizing after each sync,
+// Plex reports the user as its owner and a categorize model is picked.
+// Otherwise it does nothing: by default nothing categorizes on its own. A library with proposals from
 // an earlier run still waiting for review is left alone, so syncs do not
 // fill the review queue while nobody is looking: the next batch is the
 // user's to ask for. Once the semantic index exists (an embed model is
 // picked), a library with no ready index waits for its first one:
 // AfterIndex queues it then.
 func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID string) error {
+	if on, err := s.Store.CategorizeAfterSync(ctx); err != nil || !on {
+		return err
+	}
 	err := s.ready(ctx, tn, connectionID)
 	if errors.Is(err, ErrServerOwnerRequired) || errors.Is(err, ErrNoModel) {
 		return nil
@@ -208,8 +212,12 @@ func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID 
 }
 
 // AfterIndex queues a categorization of a library whose first ready index
-// was just published, under the same conditions as AfterSync.
+// was just published, under the same conditions as AfterSync: the sync that
+// came before it waited for the index.
 func (s *Service) AfterIndex(ctx context.Context, tn *store.Tenant, libraryID string) error {
+	if on, err := s.Store.CategorizeAfterSync(ctx); err != nil || !on {
+		return err
+	}
 	lib, err := tn.Library(ctx, libraryID)
 	if err != nil {
 		return err

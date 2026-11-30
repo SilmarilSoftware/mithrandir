@@ -20,14 +20,26 @@ const roles = (categorize = set) => [
 	{ role: 'categorize' as const, ...categorize },
 	{ role: 'embed' as const, ...set }
 ];
-type Status = { synced?: boolean; jobs?: number; categorized?: boolean; enabled?: boolean };
-const home = ({ synced = true, jobs = 0, categorized = true, enabled = true }: Status = {}) => ({
+type Status = {
+	synced?: boolean;
+	jobs?: number;
+	jobType?: string;
+	categorized?: boolean;
+	enabled?: boolean;
+};
+const home = ({
+	synced = true,
+	jobs = 0,
+	jobType = 'index.library',
+	categorized = true,
+	enabled = true
+}: Status = {}) => ({
 	...library(synced ? '2026-11-25T10:00:00Z' : null),
 	enabled,
 	index: { state: 'ready' as const, itemsEmbedded: 20, itemsTotal: 20 },
 	jobs: Array.from({ length: jobs }, (_, i) => ({
 		id: `j${i}`,
-		type: 'index.library',
+		type: jobType,
 		status: 'running' as const,
 		attempts: 1,
 		progressDone: 0,
@@ -98,14 +110,24 @@ describe('setupSteps', () => {
 			{ server: true, libraries: true, models: true, 'first-look': false }
 		],
 		[
-			'an admin whose library was never auto-categorized',
+			'an admin whose library synced and indexed but was never auto-categorized',
 			facts({
 				connected: 1,
 				libraries: [synced],
 				roles: roles(),
 				home: [home({ categorized: false })]
 			}),
-			{ server: true, libraries: true, models: true, 'first-look': false }
+			{ server: true, libraries: true, models: true, 'first-look': true }
+		],
+		[
+			'an admin whose first auto-categorize run is still going',
+			facts({
+				connected: 1,
+				libraries: [synced],
+				roles: roles(),
+				home: [home({ categorized: false, jobs: 1, jobType: 'proposals.categorize' })]
+			}),
+			{ server: true, libraries: true, models: true, 'first-look': true }
 		],
 		[
 			'an admin whose library synced, indexed and was auto-categorized',

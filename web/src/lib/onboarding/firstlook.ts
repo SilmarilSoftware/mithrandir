@@ -2,8 +2,10 @@ import type { components } from '$lib/api/schema';
 
 type HomeLibrary = components['schemas']['HomeLibrary'];
 type Job = components['schemas']['Job'];
+type Estimate = components['schemas']['CategorizeEstimate'];
 
-export type LookState = 'waiting' | 'working' | 'done' | 'failed';
+/** optional: the step is the person's to take or skip, such as auto-categorize. */
+export type LookState = 'waiting' | 'working' | 'done' | 'failed' | 'optional';
 /** One job of a library's first look: what it is, how it went, in words. */
 export type LookLine = { label: string; state: LookState; text: string };
 
@@ -18,11 +20,30 @@ const progress = (job: Job, what: string): string =>
 			: `${what}…`;
 
 // firstLookLines words a library's sync, search index and, for an admin, its
-// auto-categorize run, which the last setup step follows.
-export function firstLookLines(l: HomeLibrary, admin: boolean): LookLine[] {
+// auto-categorize run, which the last setup step follows. Nothing
+// categorizes on its own: once the library is ready, setup asks, and
+// skipped is whether the admin said Not now.
+export function firstLookLines(l: HomeLibrary, admin: boolean, skipped = false): LookLine[] {
 	const lines: LookLine[] = [syncLine(l), indexLine(l)];
-	if (admin) lines.push(categorizeLine(l));
+	if (admin) lines.push(categorizeLine(l, skipped));
 	return lines;
+}
+
+// readyToAsk reports whether setup asks the admin to auto-categorize the
+// library: it synced, its search index is done, and it never ran.
+export const readyToAsk = (l: HomeLibrary): boolean =>
+	l.syncedAt !== null && !(l.jobs ?? []).length && !l.lastCategorize;
+
+// costLine says in one line what the next run would cost on a priced cloud
+// model, from the run estimate, or '' when the model has no price, such as
+// a local one.
+export function costLine(e: Estimate | undefined): string {
+	if (!e || e.costLow == null || e.costHigh == null) return '';
+	const cost =
+		e.costHigh < 0.01
+			? 'under $0.01'
+			: `up to about ${e.costHigh.toLocaleString('en-US', { style: 'currency', currency: 'USD' })}`;
+	return `Your categorize model is a paid cloud model: a run costs ${cost}.`;
 }
 
 function syncLine(l: HomeLibrary): LookLine {
@@ -46,7 +67,7 @@ function indexLine(l: HomeLibrary): LookLine {
 	return { label, state: 'waiting', text: 'Starts after the sync' };
 }
 
-function categorizeLine(l: HomeLibrary): LookLine {
+function categorizeLine(l: HomeLibrary, skipped: boolean): LookLine {
 	const label = 'Auto-categorize';
 	const job = active(l, 'proposals.categorize');
 	if (job)
@@ -65,5 +86,11 @@ function categorizeLine(l: HomeLibrary): LookLine {
 			text: n === 1 ? '1 proposal waiting for review' : `${n} proposals waiting for review`
 		};
 	}
-	return { label, state: 'waiting', text: 'Starts after the search index' };
+	if (!readyToAsk(l))
+		return { label, state: 'waiting', text: 'Asks once the search index is ready' };
+	return {
+		label,
+		state: 'optional',
+		text: skipped ? 'Skipped for now' : 'Ready to look for collections'
+	};
 }

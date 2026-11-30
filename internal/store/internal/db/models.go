@@ -88,6 +88,12 @@ type CategorizeResult struct {
 	CreatedAt int64
 }
 
+type CategorizeSetting struct {
+	ID        int64
+	AfterSync int64
+	UpdatedAt int64
+}
+
 type CategorizeVerdict struct {
 	LibraryID string
 	UserID    string

@@ -326,9 +326,20 @@ describe('SetupFlow', () => {
 		expect(screen.getByText('3 of 4 steps done')).toBeInTheDocument();
 	});
 
-	it('follows indexing and the first auto-categorize run, and can start one', async () => {
+	it('follows indexing, then asks to auto-categorize and is done either way', async () => {
 		const seen = stubApi({
 			...presets,
+			'GET /api/v1/libraries/l1/categorize': {
+				status: 200,
+				body: {
+					available: true,
+					judged: 0,
+					kept: 0,
+					judgedBefore: 0,
+					remaining: 25,
+					estimate: { groups: 25, tokensLow: 9000, tokensHigh: 30000, costLow: 0.05, costHigh: 0.2 }
+				}
+			},
 			'POST /api/v1/libraries/l1/categorize': {
 				status: 202,
 				body: { job: { ...job('queued'), type: 'proposals.categorize' }, started: true }
@@ -345,21 +356,35 @@ describe('SetupFlow', () => {
 			home: [status({ lastCategorize: undefined, stagedProposals: 0 })],
 			models: new ModelSettings([ollama], picked)
 		});
-		expect(isOpen('First look')).toBe(true);
+		// Every step is done, so none opens by itself.
+		expect(isOpen('First look')).toBe(false);
+		await fireEvent.click(header('First look'));
 		const look = within(step('First look'));
 		expect(look.getByRole('status', { name: 'Movies Sync' })).toHaveTextContent('20 movies');
 		expect(look.getByRole('status', { name: 'Movies Search index' })).toHaveTextContent(
 			'20 of 20 films ready for chat'
 		);
+		// Nothing ran on its own: setup asks, and is done without it.
 		const run = look.getByRole('status', { name: 'Movies Auto-categorize' });
-		expect(run).toHaveTextContent('Starts after the search index');
+		expect(run).toHaveTextContent('Ready to look for collections');
+		expect(
+			look.getByText("You can do this any time from the library's card on Home.")
+		).toBeVisible();
+		expect(
+			await look.findByText(
+				'Your categorize model is a paid cloud model: a run costs up to about $0.20.'
+			)
+		).toBeVisible();
+		expect(look.queryByRole('button', { name: 'Auto-categorize all' })).toBeNull();
+		expect(screen.getByText('4 of 4 steps done')).toBeInTheDocument();
 
-		await fireEvent.click(look.getByRole('button', { name: 'Auto-categorize now' }));
+		await fireEvent.click(look.getByRole('button', { name: 'Auto-categorize' }));
 
 		await waitFor(() => expect(run).toHaveTextContent('Looking for groups…'));
 		expect(seen.map((r) => `${r.method} ${new URL(r.url, 'http://localhost').pathname}`)).toContain(
 			'POST /api/v1/libraries/l1/categorize'
 		);
+		expect(look.queryByRole('button', { name: 'Auto-categorize' })).toBeNull();
 
 		FakeEventSource.last!.send('job', {
 			...job('succeeded'),
@@ -367,11 +392,80 @@ describe('SetupFlow', () => {
 			type: 'proposals.categorize'
 		});
 
-		expect(await screen.findByRole('heading', { name: "You're all set" })).toBeInTheDocument();
-		expect(screen.getByText('4 of 4 steps done')).toBeInTheDocument();
+		await waitFor(() => expect(run).toHaveTextContent('2 proposals waiting for review'));
+		expect(screen.getByRole('heading', { name: "You're all set" })).toBeInTheDocument();
 		// The last step has no Continue and stays open once it is done.
 		expect(isOpen('First look')).toBe(true);
 		expect(look.queryByRole('button', { name: 'Continue' })).toBeNull();
+	});
+
+	it('lets the admin say Not now, or auto-categorize every library at once', async () => {
+		const shorts = { ...library, id: 'l2', title: 'Shorts' };
+		const idle = {
+			status: 200,
+			body: { available: true, judged: 0, kept: 0, judgedBefore: 0, remaining: 3 }
+		};
+		const seen = stubApi({
+			...presets,
+			'GET /api/v1/libraries/l1/categorize': idle,
+			'GET /api/v1/libraries/l2/categorize': idle,
+			'POST /api/v1/libraries/l1/categorize': {
+				status: 202,
+				body: { job: job('queued'), started: true }
+			},
+			'POST /api/v1/libraries/l2/categorize': {
+				status: 202,
+				body: { job: job('queued'), started: true }
+			},
+			'GET /api/v1/libraries': libraries({ libraries: [library, shorts], syncs: [] }),
+			'GET /api/v1/home': home(
+				status({ lastCategorize: undefined }),
+				status({ ...shorts, lastCategorize: undefined })
+			)
+		});
+		const fresh = { lastCategorize: undefined, stagedProposals: 0 };
+		renderFlow({
+			servers: [{ ...server, connectionId: 'c1' }],
+			libraries: [library, shorts],
+			home: [status(fresh), status({ ...shorts, ...fresh })],
+			models: new ModelSettings([ollama], picked)
+		});
+		await fireEvent.click(header('First look'));
+		const look = within(step('First look'));
+		const movies = within(look.getByRole('region', { name: 'Movies' }));
+
+		await fireEvent.click(movies.getByRole('button', { name: 'Not now' }));
+
+		expect(movies.getByRole('status', { name: 'Movies Auto-categorize' })).toHaveTextContent(
+			'Skipped for now'
+		);
+		expect(movies.queryByRole('button', { name: 'Auto-categorize' })).toBeNull();
+		expect(
+			movies.getByText("You can do this any time from the library's card on Home.")
+		).toBeVisible();
+		// One library left to ask about: no all button.
+		expect(look.queryByRole('button', { name: 'Auto-categorize all' })).toBeNull();
+		expect(seen.filter((r) => r.method === 'POST')).toHaveLength(0);
+
+		// A fresh visit asks about both again, with one button for all.
+		document.body.innerHTML = '';
+		renderFlow({
+			servers: [{ ...server, connectionId: 'c1' }],
+			libraries: [library, shorts],
+			home: [status(fresh), status({ ...shorts, ...fresh })],
+			models: new ModelSettings([ollama], picked)
+		});
+		await fireEvent.click(header('First look'));
+		await fireEvent.click(
+			within(step('First look')).getByRole('button', { name: 'Auto-categorize all' })
+		);
+		await waitFor(() =>
+			expect(
+				seen
+					.filter((r) => r.method === 'POST')
+					.map((r) => new URL(r.url, 'http://localhost').pathname)
+			).toEqual(['/api/v1/libraries/l1/categorize', '/api/v1/libraries/l2/categorize'])
+		);
 	});
 
 	it('gives a member no library or model step and no invitations', () => {
