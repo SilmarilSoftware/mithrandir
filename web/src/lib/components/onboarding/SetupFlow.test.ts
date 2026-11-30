@@ -1,11 +1,14 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { goto } from '$app/navigation';
 import { ModelSettings, type Provider, type Role } from '$lib/components/models/settings.svelte';
 import { SetupFlow } from '$lib/onboarding/flow.svelte';
 import { setSession } from '$lib/session.svelte';
 import { FakeEventSource } from '$lib/testing/eventsource';
 import { stubApi, type Reply } from '$lib/testing/fetch';
 import SetupFlowView from './SetupFlow.svelte';
+
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
 // The model step asks for the presets to suggest a model for an unpicked job.
 const presets = {
@@ -88,7 +91,11 @@ beforeEach(() => {
 	setSession({ id: 'u1', username: 'mike', displayName: 'Mike', role: 'admin' }, 'tok');
 	vi.stubGlobal('EventSource', FakeEventSource);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.useRealTimers();
+	vi.mocked(goto).mockClear();
+});
 
 function renderFlow(init: Partial<ConstructorParameters<typeof SetupFlow>[0]> = {}) {
 	const flow = new SetupFlow({
@@ -108,6 +115,15 @@ const step = (name: string) => screen.getByRole('region', { name });
 const header = (name: string) => within(step(name)).getByRole('button', { name: new RegExp(name) });
 const isOpen = (name: string) => header(name).getAttribute('aria-expanded') === 'true';
 const pick = 'Pick the libraries to organise';
+const webhookStep = 'Get new films right away';
+const hookPath = '/api/v1/webhooks/plex/s3cret';
+// Setup with every needed step done, for the webhook step's tests.
+const ready = {
+	servers: [{ ...server, connectionId: 'c1' }],
+	libraries: [library],
+	home: [status()],
+	models: new ModelSettings([ollama], picked)
+};
 
 describe('SetupFlow', () => {
 	it('starts on connecting a server, then waits for Continue and the admin to pick its libraries', async () => {
@@ -394,9 +410,10 @@ describe('SetupFlow', () => {
 
 		await waitFor(() => expect(run).toHaveTextContent('2 proposals waiting for review'));
 		expect(screen.getByRole('heading', { name: "You're all set" })).toBeInTheDocument();
-		// The last step has no Continue and stays open once it is done.
+		// First look stays open once it is done; its Continue leads on to the
+		// admin's optional webhook step.
 		expect(isOpen('First look')).toBe(true);
-		expect(look.queryByRole('button', { name: 'Continue' })).toBeNull();
+		expect(look.getByRole('button', { name: 'Continue' })).toBeEnabled();
 	});
 
 	it('lets the admin say Not now, or auto-categorize every library at once', async () => {
@@ -468,7 +485,7 @@ describe('SetupFlow', () => {
 		);
 	});
 
-	it('gives a member no library or model step and no invitations', () => {
+	it('gives a member no library or model step and no invitations', async () => {
 		stubApi({ ...presets });
 		renderFlow({
 			servers: [{ ...server, connectionId: 'c1' }],
@@ -481,6 +498,11 @@ describe('SetupFlow', () => {
 		expect(screen.getByText('2 of 2 steps done')).toBeInTheDocument();
 		expect(screen.getByRole('heading', { name: "You're all set" })).toBeInTheDocument();
 		expect(screen.queryByRole('link', { name: /Invite the people/ })).toBeNull();
+		// The webhook is instance-wide, so a member has no webhook step, and
+		// First look is their last step, with no Continue.
+		expect(screen.queryByRole('region', { name: webhookStep })).toBeNull();
+		await fireEvent.click(header('First look'));
+		expect(within(step('First look')).queryByRole('button', { name: 'Continue' })).toBeNull();
 	});
 
 	it('shows a failed sync and starts it again', async () => {
@@ -515,5 +537,86 @@ describe('SetupFlow', () => {
 		await fireEvent.click(header('Connect your Plex server'));
 		expect(isOpen('Connect your Plex server')).toBe(true);
 		expect(isOpen('Choose an AI model')).toBe(false);
+	});
+
+	it('offers the Plex webhook to admins as an optional last step that never counts against them', () => {
+		stubApi({ ...presets });
+		renderFlow({ ...ready, webhook: { path: hookPath, lastEventAt: null } });
+		expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toContain(
+			webhookStep
+		);
+		expect(header(webhookStep)).toHaveTextContent('Optional');
+		// Not done, yet setup is: it neither counts nor opens by itself.
+		expect(isOpen(webhookStep)).toBe(false);
+		expect(screen.getByText('4 of 4 steps done')).toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: "You're all set" })).toBeInTheDocument();
+	});
+
+	it('makes a webhook URL, copies it, and waits until Plex sends an event', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+		const seen = stubApi({
+			...presets,
+			'POST /api/v1/admin/plex-webhook/rotate': {
+				status: 200,
+				body: { path: hookPath, lastEventAt: null }
+			},
+			'GET /api/v1/admin/plex-webhook': [
+				{ status: 200, body: { path: hookPath, lastEventAt: null } },
+				{ status: 200, body: { path: hookPath, lastEventAt: '2026-11-30T02:40:00Z' } }
+			]
+		});
+		renderFlow({ ...ready, webhook: { path: null, lastEventAt: null } });
+		await fireEvent.click(header('First look'));
+		await fireEvent.click(within(step('First look')).getByRole('button', { name: 'Continue' }));
+		expect(isOpen(webhookStep)).toBe(true);
+		const hook = within(step(webhookStep));
+		expect(hook.getByText(/needs Plex Pass/)).toBeInTheDocument();
+
+		// With no URL yet, opening the step makes one.
+		expect(await hook.findByTestId('webhook-url')).toHaveTextContent(location.origin + hookPath);
+		expect(seen.filter((r) => r.method === 'POST')).toHaveLength(1);
+		await fireEvent.click(hook.getByRole('button', { name: 'Copy' }));
+		expect(writeText).toHaveBeenCalledWith(location.origin + hookPath);
+		expect(hook.getByText(/Settings › Webhooks/)).toBeInTheDocument();
+		expect(hook.getByRole('link', { name: 'Settings › Plex servers' })).toHaveAttribute(
+			'href',
+			'/settings/servers'
+		);
+
+		const check = hook.getByRole('status', { name: 'Webhook check' });
+		expect(check).toHaveTextContent('Waiting for Plex…');
+		expect(hook.getByRole('button', { name: 'Skip for now' })).toBeInTheDocument();
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(check).toHaveTextContent('Waiting for Plex…');
+		await vi.advanceTimersByTimeAsync(5000);
+		await waitFor(() => expect(check).toHaveTextContent('Plex is connected'));
+		expect(header(webhookStep)).toHaveTextContent('Done');
+		expect(screen.getByText('4 of 4 steps done')).toBeInTheDocument();
+
+		// Connected, the check stops asking.
+		const asked = () => seen.filter((r) => r.method === 'GET').length;
+		const before = asked();
+		await vi.advanceTimersByTimeAsync(15000);
+		expect(asked()).toBe(before);
+
+		await fireEvent.click(hook.getByRole('button', { name: 'Done' }));
+		expect(goto).toHaveBeenCalledWith('/');
+	});
+
+	it('finishes setup when the admin skips the webhook step', async () => {
+		stubApi({
+			...presets,
+			'GET /api/v1/admin/plex-webhook': { status: 200, body: { path: hookPath, lastEventAt: null } }
+		});
+		renderFlow({ ...ready, webhook: { path: hookPath, lastEventAt: null } });
+		await fireEvent.click(header(webhookStep));
+		const hook = within(step(webhookStep));
+		expect(hook.getByTestId('webhook-url')).toHaveTextContent(location.origin + hookPath);
+
+		await fireEvent.click(hook.getByRole('button', { name: 'Skip for now' }));
+
+		expect(goto).toHaveBeenCalledWith('/');
 	});
 });

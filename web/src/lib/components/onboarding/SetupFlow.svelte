@@ -1,7 +1,13 @@
 <script lang="ts">
 	import type { components } from '$lib/api/schema';
 	import { SetupFlow } from '$lib/onboarding/flow.svelte';
-	import { firstUndone, hasNext, openAfter, type SetupPress } from '$lib/onboarding/steps';
+	import {
+		countDone,
+		firstUndone,
+		hasNext,
+		openAfter,
+		type SetupPress
+	} from '$lib/onboarding/steps';
 	import Button from '../ui/Button.svelte';
 	import Progress from '../ui/Progress.svelte';
 	import FirstLookStep from './FirstLookStep.svelte';
@@ -10,6 +16,7 @@
 	import NextSteps from './NextSteps.svelte';
 	import ServerStep from './ServerStep.svelte';
 	import SetupStep from './SetupStep.svelte';
+	import WebhookStep from './WebhookStep.svelte';
 
 	let { flow }: { flow: SetupFlow } = $props();
 
@@ -18,7 +25,8 @@
 	// svelte-ignore state_referenced_locally
 	let open = $state(firstUndone(flow.steps));
 	const press = (p: SetupPress) => (open = openAfter(flow.steps, open, p));
-	const doneCount = $derived(flow.steps.filter((s) => s.done).length);
+	// Only the steps setup needs count: an optional step never counts against the user.
+	const progress = $derived(countDone(flow.steps));
 
 	const titles = (libs: components['schemas']['Library'][]) =>
 		libs.length === 1 ? libs[0].title : `${libs.length} libraries`;
@@ -28,7 +36,8 @@
 		server: connectedSummary(flow.servers),
 		libraries: on.length ? `Organising ${titles(on)}.` : '',
 		models: flow.done('models') ? 'Every job has a model.' : '',
-		'first-look': movieSummary(on)
+		'first-look': movieSummary(on),
+		webhook: flow.done('webhook') ? 'Plex is connected.' : ''
 	});
 	// The way onward shows as soon as some movies are in.
 	const moviesIn = $derived(on.some((l) => l.syncedAt !== null));
@@ -55,8 +64,8 @@
 
 <div class="flex max-w-3xl flex-col gap-6">
 	<div class="flex flex-col gap-2">
-		<p class="text-sm text-muted-fg">{doneCount} of {flow.steps.length} steps done</p>
-		<Progress label="Setup progress" value={doneCount} max={flow.steps.length} />
+		<p class="text-sm text-muted-fg">{progress.done} of {progress.total} steps done</p>
+		<Progress label="Setup progress" value={progress.done} max={progress.total} />
 	</div>
 	<ol class="flex flex-col gap-3">
 		{#each flow.steps as step, i (step.id)}
@@ -64,6 +73,7 @@
 				number={i + 1}
 				title={step.title}
 				done={step.done}
+				optional={step.optional}
 				open={open === step.id}
 				summary={summaries[step.id]}
 				ontoggle={() => press({ toggle: step.id })}
@@ -76,6 +86,8 @@
 					<ModelStep settings={flow.models} />
 				{:else if step.id === 'first-look'}
 					<FirstLookStep {flow} />
+				{:else if step.id === 'webhook'}
+					<WebhookStep {flow} />
 				{/if}
 				<!-- The library step confirms its picks with its own Continue until one is on. -->
 				{#if hasNext(flow.steps, step.id) && (step.id !== 'libraries' || step.done)}
@@ -93,7 +105,7 @@
 	</ol>
 	{#if flow.done('server') && moviesIn}
 		<NextSteps
-			ready={doneCount === flow.steps.length}
+			ready={progress.done === progress.total}
 			admin={flow.models !== null}
 			modelsDone={flow.models === null || flow.done('models')}
 		/>

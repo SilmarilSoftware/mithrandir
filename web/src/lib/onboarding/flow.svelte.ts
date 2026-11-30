@@ -8,6 +8,7 @@ type Library = components['schemas']['Library'];
 type Sync = components['schemas']['ActiveSync'];
 type Job = components['schemas']['Job'];
 type HomeLibrary = components['schemas']['HomeLibrary'];
+type Webhook = components['schemas']['PlexWebhookStatus'];
 
 // The jobs the last step follows; other job events leave the page alone.
 const followed = new Set(['plex.sync', 'index.library', 'proposals.categorize']);
@@ -27,6 +28,10 @@ export class SetupFlow {
 	syncFailure = $state('');
 	/** The admin's model settings; null for a member. */
 	readonly models: ModelSettings | null;
+	/** The instance's Plex webhook as an admin sees it; null until it loads, and for a member. */
+	webhook = $state<Webhook | null>(null);
+	/** Why the webhook could not be loaded or made. */
+	webhookFailure = $state('');
 
 	readonly steps: Step[] = $derived.by(() =>
 		setupSteps({
@@ -35,7 +40,8 @@ export class SetupFlow {
 			syncing: this.syncs.length > 0,
 			roles: this.models?.roles ?? null,
 			checks: this.models?.checks,
-			home: this.home
+			home: this.home,
+			webhookEventAt: this.webhook?.lastEventAt ?? null
 		})
 	);
 
@@ -46,6 +52,7 @@ export class SetupFlow {
 		syncs: Sync[];
 		home: HomeLibrary[];
 		models: ModelSettings | null;
+		webhook?: Webhook | null;
 	}) {
 		this.servers = init.servers;
 		this.serverFailure = init.serverFailure;
@@ -53,6 +60,7 @@ export class SetupFlow {
 		this.syncs = init.syncs;
 		this.home = init.home;
 		this.models = init.models;
+		this.webhook = init.webhook ?? null;
 	}
 
 	done(id: Step['id']): boolean {
@@ -140,5 +148,24 @@ export class SetupFlow {
 		}
 		await this.reload();
 		return '';
+	}
+
+	/** Reads the Plex webhook again, to see whether Plex has sent an event. */
+	async loadWebhook(): Promise<void> {
+		const { data, error } = await api.GET('/api/v1/admin/plex-webhook');
+		if (data) this.webhook = data;
+		this.webhookFailure = data ? '' : problemDetail(error, 'Could not load the Plex webhook.');
+	}
+
+	/**
+	 * Makes the webhook URL when there is none yet. It never rotates a URL
+	 * that exists, which would stop the one in Plex working.
+	 */
+	async makeWebhook(): Promise<void> {
+		if (!this.webhook) await this.loadWebhook();
+		if (!this.webhook || this.webhook.path) return;
+		const { data, error } = await api.POST('/api/v1/admin/plex-webhook/rotate');
+		if (data) this.webhook = data;
+		this.webhookFailure = data ? '' : problemDetail(error, 'Could not make a webhook URL.');
 	}
 }

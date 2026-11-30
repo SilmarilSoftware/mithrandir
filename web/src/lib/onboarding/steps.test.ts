@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { firstUndone, hasNext, modelsReady, openAfter, setupSteps, type SetupFacts } from './steps';
+import {
+	countDone,
+	firstUndone,
+	hasNext,
+	modelsReady,
+	openAfter,
+	setupSteps,
+	type SetupFacts
+} from './steps';
 
 const library = (syncedAt: string | null) => ({
 	id: 'l1',
@@ -67,13 +75,27 @@ const done = (f: SetupFacts) => Object.fromEntries(setupSteps(f).map((s) => [s.i
 const synced = library('2026-11-25T10:00:00Z');
 
 describe('setupSteps', () => {
-	it('gives a member two steps and an admin the libraries and the model too', () => {
+	it('gives a member two steps and an admin the libraries, the model and the webhook too', () => {
 		expect(setupSteps(facts({})).map((s) => s.id)).toEqual(['server', 'first-look']);
 		expect(setupSteps(facts({ roles: roles() })).map((s) => s.title)).toEqual([
 			'Connect your Plex server',
 			'Pick the libraries to organise',
 			'Choose an AI model',
-			'First look'
+			'First look',
+			'Get new films right away'
+		]);
+	});
+
+	it('makes only the webhook step optional, done once Plex has sent an event', () => {
+		const optional = (f: SetupFacts) =>
+			setupSteps(f)
+				.filter((s) => s.optional)
+				.map((s) => [s.id, s.done]);
+		expect(optional(facts({}))).toEqual([]);
+		expect(optional(facts({ roles: roles() }))).toEqual([['webhook', false]]);
+		expect(optional(facts({ roles: roles(), webhookEventAt: null }))).toEqual([['webhook', false]]);
+		expect(optional(facts({ roles: roles(), webhookEventAt: '2026-11-30T02:00:00Z' }))).toEqual([
+			['webhook', true]
 		]);
 	});
 
@@ -81,18 +103,18 @@ describe('setupSteps', () => {
 		[
 			'nothing yet',
 			facts({ roles: roles(unset) }),
-			{ server: false, libraries: false, models: false, 'first-look': false }
+			{ server: false, libraries: false, models: false, 'first-look': false, webhook: false }
 		],
 		['a connected server', facts({ connected: 1 }), { server: true, 'first-look': false }],
 		[
 			"an admin's connected server, whose first sync listed its library off",
 			facts({ connected: 1, libraries: [{ ...library(null), enabled: false }], roles: roles() }),
-			{ server: true, libraries: false, models: true, 'first-look': false }
+			{ server: true, libraries: false, models: true, 'first-look': false, webhook: false }
 		],
 		[
 			'a library that is off',
 			facts({ connected: 1, libraries: [{ ...synced, enabled: false }], roles: roles() }),
-			{ server: true, libraries: false, models: true, 'first-look': false }
+			{ server: true, libraries: false, models: true, 'first-look': false, webhook: false }
 		],
 		[
 			'a library still syncing',
@@ -107,7 +129,7 @@ describe('setupSteps', () => {
 		[
 			'a library still indexing',
 			facts({ connected: 1, libraries: [synced], roles: roles(), home: [home({ jobs: 1 })] }),
-			{ server: true, libraries: true, models: true, 'first-look': false }
+			{ server: true, libraries: true, models: true, 'first-look': false, webhook: false }
 		],
 		[
 			'an admin whose library synced and indexed but was never auto-categorized',
@@ -117,7 +139,7 @@ describe('setupSteps', () => {
 				roles: roles(),
 				home: [home({ categorized: false })]
 			}),
-			{ server: true, libraries: true, models: true, 'first-look': true }
+			{ server: true, libraries: true, models: true, 'first-look': true, webhook: false }
 		],
 		[
 			'an admin whose first auto-categorize run is still going',
@@ -127,7 +149,7 @@ describe('setupSteps', () => {
 				roles: roles(),
 				home: [home({ categorized: false, jobs: 1, jobType: 'proposals.categorize' })]
 			}),
-			{ server: true, libraries: true, models: true, 'first-look': true }
+			{ server: true, libraries: true, models: true, 'first-look': true, webhook: false }
 		],
 		[
 			'an admin whose library synced, indexed and was auto-categorized',
@@ -137,7 +159,7 @@ describe('setupSteps', () => {
 				roles: roles(),
 				home: [home(), home({ enabled: false, synced: false, categorized: false })]
 			}),
-			{ server: true, libraries: true, models: true, 'first-look': true }
+			{ server: true, libraries: true, models: true, 'first-look': true, webhook: false }
 		]
 	])('with %s', (_, f, want) => {
 		expect(done(f)).toEqual(want);
@@ -148,6 +170,26 @@ describe('setupSteps', () => {
 		expect(
 			firstUndone(setupSteps(facts({ connected: 1, libraries: [synced], home: [home()] })))
 		).toBeNull();
+	});
+
+	it('never opens an optional step by itself', () => {
+		const admin = facts({ connected: 1, libraries: [synced], roles: roles(), home: [home()] });
+		expect(setupSteps(admin).find((s) => s.id === 'webhook')?.done).toBe(false);
+		expect(firstUndone(setupSteps(admin))).toBeNull();
+	});
+});
+
+describe('countDone', () => {
+	it('counts only the steps setup needs, so an optional step never counts against the user', () => {
+		const admin = facts({ connected: 1, libraries: [synced], roles: roles(), home: [home()] });
+		expect(countDone(setupSteps(admin))).toEqual({ done: 4, total: 4 });
+		expect(countDone(setupSteps({ ...admin, connected: 0 }))).toEqual({ done: 3, total: 4 });
+		// Done or not, the optional step is not in the count.
+		expect(countDone(setupSteps({ ...admin, webhookEventAt: '2026-11-30T02:00:00Z' }))).toEqual({
+			done: 4,
+			total: 4
+		});
+		expect(countDone(setupSteps(facts({ connected: 1 })))).toEqual({ done: 1, total: 2 });
 	});
 });
 
@@ -179,7 +221,8 @@ describe('openAfter', () => {
 		const steps = setupSteps(admin);
 		expect(openAfter(steps, 'server', { continue: 'server' })).toBe('libraries');
 		expect(openAfter(steps, 'libraries', { continue: 'libraries' })).toBe('models');
-		expect(openAfter(steps, 'first-look', { continue: 'first-look' })).toBeNull();
+		expect(openAfter(steps, 'first-look', { continue: 'first-look' })).toBe('webhook');
+		expect(openAfter(steps, 'webhook', { continue: 'webhook' })).toBeNull();
 		const member = setupSteps(facts({ connected: 1 }));
 		expect(openAfter(member, 'server', { continue: 'server' })).toBe('first-look');
 	});
@@ -199,7 +242,9 @@ describe('openAfter', () => {
 
 	it('gives every step but the last a Continue', () => {
 		const steps = setupSteps(admin);
-		expect(steps.map((s) => hasNext(steps, s.id))).toEqual([true, true, true, false]);
+		expect(steps.map((s) => hasNext(steps, s.id))).toEqual([true, true, true, true, false]);
+		const member = setupSteps(facts({ connected: 1 }));
+		expect(member.map((s) => hasNext(member, s.id))).toEqual([true, false]);
 	});
 });
 
@@ -212,7 +257,8 @@ describe('blocker', () => {
 			server: 'Connect a server to continue.',
 			libraries: 'Turn on at least one library to continue.',
 			models: 'Add a provider to continue.',
-			'first-look': ''
+			'first-look': 'Continue once your libraries have synced and indexed.',
+			webhook: ''
 		});
 	});
 
