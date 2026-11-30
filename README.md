@@ -267,7 +267,19 @@ itself on start.
 
 ## Run without Docker
 
-To run the binary directly, build it from source. You need Go (the version in `go.mod`), Node 22 or
+Each release has a binary archive for Linux and macOS on amd64 and arm64,
+with the web interface built in, and one
+`mithrandir-model-granite-embedding-small-english-r2.tar.gz` holding the
+built-in embedding model. Unpack both into the same directory and run the
+binary from there:
+
+```sh
+tar -xzf mithrandir_<version>_linux_amd64.tar.gz
+tar -xzf mithrandir-model-granite-embedding-small-english-r2.tar.gz   # unpacks to models/
+MITHRANDIR_SERVER_PUBLIC_URL=https://mithrandir.example.com ./mithrandir
+```
+
+To build it from source instead, you need Go (the version in `go.mod`), Node 22 or
 newer and pnpm (`corepack enable` gives you the pinned one):
 
 ```sh

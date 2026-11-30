@@ -9,7 +9,7 @@ IMAGE ?= mithrandir:dev
 # Extra docker buildx flags, such as the layer cache CI passes.
 BUILDX_FLAGS ?=
 
-.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test model contract-plex contract-providers eval-embeddings gen gen-check migrate-check web web-deps web-check web-audit build image image-smoke image-multiarch e2e e2e-plex-real clean
+.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test model model-archive release-smoke contract-plex contract-providers eval-embeddings gen gen-check migrate-check web web-deps web-check web-audit build image image-smoke image-multiarch e2e e2e-plex-real clean
 
 ## dev: run the real setup locally with a live-reloading UI at http://localhost:5173; settings in .env, made on first run
 dev:
@@ -46,6 +46,20 @@ test: model
 MODEL_DIR ?= models/granite-embedding-small-english-r2
 model:
 	go run ./internal/ai/cmd/fetchmodel -dir $(MODEL_DIR)
+
+## model-archive: pack the builtin model with its LICENSE and NOTICE for a release; it unpacks to models/ (goreleaser runs it)
+MODEL_ARCHIVE ?= bin/release/mithrandir-model-granite-embedding-small-english-r2.tar.gz
+model-archive: model
+	rm -rf bin/release/stage
+	mkdir -p bin/release/stage/models
+	cp -R $(MODEL_DIR) bin/release/stage/models/
+	cp internal/ai/builtinmodel/LICENSE internal/ai/builtinmodel/NOTICE bin/release/stage/models/$(notdir $(MODEL_DIR))/
+	tar -C bin/release/stage -czf $(MODEL_ARCHIVE) models
+	rm -rf bin/release/stage
+
+## release-smoke: check a goreleaser snapshot in dist/: every archive, the model archive, and the binary serving the UI with the model
+release-smoke:
+	scripts/release-smoke.sh dist $(MODEL_ARCHIVE)
 
 ## contract-plex: the Plex contract suites; fakeplex unless MITHRANDIR_CONTRACT_PLEX_TOKEN is set (writes also need MITHRANDIR_CONTRACT_PLEX_WRITES=disposable, test server only)
 contract-plex:
