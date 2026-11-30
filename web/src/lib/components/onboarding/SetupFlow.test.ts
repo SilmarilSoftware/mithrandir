@@ -110,7 +110,7 @@ const isOpen = (name: string) => header(name).getAttribute('aria-expanded') === 
 const pick = 'Pick the libraries to organise';
 
 describe('SetupFlow', () => {
-	it('starts on connecting a server, then waits for the admin to pick its libraries', async () => {
+	it('starts on connecting a server, then waits for Continue and the admin to pick its libraries', async () => {
 		const listed = {
 			...library,
 			enabled: false,
@@ -130,11 +130,18 @@ describe('SetupFlow', () => {
 		renderFlow();
 		expect(screen.getByText('0 of 4 steps done')).toBeInTheDocument();
 		expect(isOpen('Connect your Plex server')).toBe(true);
+		const connect = within(step('Connect your Plex server'));
+		expect(connect.getByRole('button', { name: 'Continue' })).toBeDisabled();
+		expect(connect.getByText('Connect a server to continue.')).toBeInTheDocument();
 
-		await fireEvent.click(
-			within(step('Connect your Plex server')).getByRole('button', { name: 'Connect' })
-		);
-		await waitFor(() => expect(isOpen(pick)).toBe(true));
+		await fireEvent.click(connect.getByRole('button', { name: 'Connect' }));
+		// Connecting finishes the step, but it stays open until the admin continues.
+		await waitFor(() => expect(connect.getByRole('button', { name: 'Continue' })).toBeEnabled());
+		expect(isOpen('Connect your Plex server')).toBe(true);
+		expect(isOpen(pick)).toBe(false);
+		expect(connect.queryByText('Connect a server to continue.')).toBeNull();
+		await fireEvent.click(connect.getByRole('button', { name: 'Continue' }));
+		expect(isOpen(pick)).toBe(true);
 		expect(header('Connect your Plex server')).toHaveTextContent('Connected to Basement.');
 		FakeEventSource.last!.send('job', job('succeeded'));
 
@@ -241,6 +248,12 @@ describe('SetupFlow', () => {
 		});
 		const models = within(step('Choose an AI model'));
 		expect(models.getByRole('listitem')).toHaveTextContent('Home Ollama');
+		expect(models.getByRole('button', { name: 'Continue' })).toBeDisabled();
+		expect(
+			models.getByText(
+				'Pick a provider and a model for Chat, Auto-categorize and Search index to continue.'
+			)
+		).toBeInTheDocument();
 
 		for (const [role, model] of [
 			['Chat', 'llama3'],
@@ -262,6 +275,13 @@ describe('SetupFlow', () => {
 			'href',
 			'/settings/people'
 		);
+		// Picking the last model does not move on: every job stays in view
+		// until the admin presses Continue.
+		expect(isOpen('Choose an AI model')).toBe(true);
+		expect(models.getByRole('form', { name: 'Search index job' })).toBeInTheDocument();
+		await fireEvent.click(models.getByRole('button', { name: 'Continue' }));
+		expect(isOpen('First look')).toBe(true);
+		expect(isOpen('Choose an AI model')).toBe(false);
 	});
 
 	it('follows indexing and the first auto-categorize run, and can start one', async () => {
@@ -307,6 +327,9 @@ describe('SetupFlow', () => {
 
 		expect(await screen.findByRole('heading', { name: "You're all set" })).toBeInTheDocument();
 		expect(screen.getByText('4 of 4 steps done')).toBeInTheDocument();
+		// The last step has no Continue and stays open once it is done.
+		expect(isOpen('First look')).toBe(true);
+		expect(look.queryByRole('button', { name: 'Continue' })).toBeNull();
 	});
 
 	it('gives a member no library or model step and no invitations', () => {

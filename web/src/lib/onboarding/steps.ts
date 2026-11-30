@@ -1,11 +1,18 @@
 import type { components } from '$lib/api/schema';
+import { jobs } from '$lib/components/models/settings.svelte';
 
 type Library = components['schemas']['Library'];
 type HomeLibrary = components['schemas']['HomeLibrary'];
 type Role = components['schemas']['ModelRole'];
 
 export type StepId = 'server' | 'libraries' | 'models' | 'first-look';
-export type Step = { id: StepId; title: string; done: boolean };
+export type Step = {
+	id: StepId;
+	title: string;
+	done: boolean;
+	/** Why the step's Continue is off, in one line; '' once the step is done. */
+	blocker: string;
+};
 
 // What first-time setup looks at, all of it already loaded from the API.
 export type SetupFacts = {
@@ -47,22 +54,57 @@ export function firstLookDone(f: SetupFacts): boolean {
 // is on.
 export function setupSteps(f: SetupFacts): Step[] {
 	const admin = f.roles !== null;
+	const step = (id: StepId, title: string, done: boolean, blocker: string): Step => ({
+		id,
+		title,
+		done,
+		blocker: done ? '' : blocker
+	});
 	const steps: Step[] = [
-		{ id: 'server', title: 'Connect your Plex server', done: f.connected > 0 }
+		step('server', 'Connect your Plex server', f.connected > 0, 'Connect a server to continue.')
 	];
 	if (admin) {
 		steps.push(
-			{
-				id: 'libraries',
-				title: 'Pick the libraries to organise',
-				done: f.libraries.some((l) => l.enabled)
-			},
-			{ id: 'models', title: 'Choose an AI model', done: modelsReady(f.roles ?? []) }
+			step(
+				'libraries',
+				'Pick the libraries to organise',
+				f.libraries.some((l) => l.enabled),
+				'Turn on at least one library to continue.'
+			),
+			step('models', 'Choose an AI model', modelsReady(f.roles ?? []), modelsBlocker(f.roles ?? []))
 		);
 	}
-	steps.push({ id: 'first-look', title: 'First look', done: firstLookDone(f) });
+	steps.push(step('first-look', 'First look', firstLookDone(f), ''));
 	return steps;
 }
 
-// The step to show open: the first one not done, or null when all are.
+// modelsBlocker names the jobs that still need a provider and a model.
+function modelsBlocker(roles: Role[]): string {
+	const missing = roles.filter((r) => !r.providerId || !r.model).map((r) => jobs[r.role].label);
+	if (!missing.length) return 'Add a provider to continue.';
+	const names =
+		missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(', ')} and ${missing.at(-1)}`;
+	return `Pick a provider and a model for ${names} to continue.`;
+}
+
+// The step to show open when the page loads: the first one not done, or null
+// when all are.
 export const firstUndone = (steps: Step[]): StepId | null => steps.find((s) => !s.done)?.id ?? null;
+
+// What the user pressed on the setup page: a step's Continue, or its header.
+export type SetupPress = { continue: StepId } | { toggle: StepId };
+
+// openAfter returns the step to show open after the user presses something.
+// Nothing else moves the open step: a step getting done by its data only turns
+// its tick green and turns on its Continue, so the user moves on when ready.
+// Continue opens the step after the pressed one (the last step has none); a
+// header opens its step, or closes it when it is the open one.
+export function openAfter(steps: Step[], open: StepId | null, press: SetupPress): StepId | null {
+	if ('toggle' in press) return open === press.toggle ? null : press.toggle;
+	const i = steps.findIndex((s) => s.id === press.continue);
+	return i >= 0 ? (steps[i + 1]?.id ?? null) : open;
+}
+
+// Whether a step has a Continue: every step but the last.
+export const hasNext = (steps: Step[], id: StepId): boolean =>
+	steps.findIndex((s) => s.id === id) < steps.length - 1;

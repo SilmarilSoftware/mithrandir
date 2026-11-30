@@ -166,6 +166,10 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 		.getByRole('listitem', { name: serverName });
 	await expect(server).toContainText('Owner', { timeout: 60_000 });
 	await server.getByRole('button', { name: 'Connect', exact: true }).click();
+	await page
+		.getByRole('region', { name: 'Connect your Plex server' })
+		.getByRole('button', { name: 'Continue', exact: true })
+		.click();
 	// The first sync lists the libraries off; organise Films.
 	const pick = page.getByRole('region', { name: 'Pick the libraries to organise' });
 	await pick.getByRole('switch', { name: 'Organise Films' }).click({ timeout: 3 * 60_000 });

@@ -39,6 +39,10 @@ test('the owner claims setup, is guided through connecting, picking libraries an
 		.getByRole('listitem', { name: 'Demo Plex Server' });
 	await expect(server).toContainText('Owner');
 	await server.getByRole('button', { name: 'Connect' }).click();
+	await page
+		.getByRole('region', { name: 'Connect your Plex server' })
+		.getByRole('button', { name: 'Continue', exact: true })
+		.click();
 
 	// The server's first sync lists its two movie libraries, both off, and
 	// the step waits for the owner to pick: they organise Movies only.
@@ -56,7 +60,10 @@ test('the owner claims setup, is guided through connecting, picking libraries an
 	await expect(page.getByText('4 of 4 steps done')).toBeVisible();
 	await expect(page.getByRole('heading', { name: "You're all set" })).toBeVisible();
 	await expect(look).toContainText('21 movies in Movies.');
-	await look.getByRole('button', { name: /First look/ }).click();
+	await page
+		.getByRole('region', { name: 'Choose an AI model' })
+		.getByRole('button', { name: 'Continue', exact: true })
+		.click();
 	await expect(look.getByRole('status', { name: 'Movies Sync' })).toHaveText('21 movies');
 	await expect(look.getByRole('status', { name: 'Movies Search index' })).toHaveText(
 		'21 of 21 films ready for chat'

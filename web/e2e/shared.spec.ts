@@ -46,6 +46,10 @@ test('a shared user drafts a playlist in chat, adds it to their Plex, edits and 
 		.getByRole('listitem', { name: 'Demo Plex Server' })
 		.getByRole('button', { name: 'Connect', exact: true })
 		.click();
+	await owner
+		.getByRole('region', { name: 'Connect your Plex server' })
+		.getByRole('button', { name: 'Continue', exact: true })
+		.click();
 	const pick = owner.getByRole('region', { name: 'Pick the libraries to organise' });
 	await pick.getByRole('switch', { name: 'Organise Movies' }).click();
 	await pick.getByRole('button', { name: 'Continue with 1 library' }).click();
