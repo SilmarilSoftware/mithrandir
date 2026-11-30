@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { setContext, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import ProposalQueue from '$lib/components/proposals/ProposalQueue.svelte';
 	import EmptyState from '$lib/components/shell/EmptyState.svelte';
 	import ErrorState from '$lib/components/shell/ErrorState.svelte';
-	import { ReviewQueue } from '$lib/proposals/queue.svelte';
+	import { libraryFilter, ReviewQueue } from '$lib/proposals/queue.svelte';
 	import { tabOf, type ProposalDetail, type ReviewTab } from '$lib/proposals/states';
 	import { refreshNav } from '$lib/shell/nav.svelte';
 
@@ -17,14 +17,13 @@
 	const openId = $derived(page.params.id ?? '');
 	const open = $derived(page.data.proposal as ProposalDetail | null | undefined);
 
-	// One queue for every library. A ?library= link narrows it; after that the
+	// One queue for every library. Each time a ?library= link is followed it
+	// narrows the queue, even to the library it named before; in between the
 	// filter is the person's to change, and opening a proposal keeps it.
 	const queue = new ReviewQueue(untrack(() => data.library));
-	$effect(() => {
-		const want = data.library;
-		untrack(() => {
-			if (want) queue.library = want;
-		});
+	afterNavigate(({ to }) => {
+		const want = libraryFilter(data.libraries, to?.url.searchParams.get('library') ?? null);
+		if (want) queue.library = want;
 	});
 
 	// The tab opens on the open proposal's (or a ?state= link's), then is the

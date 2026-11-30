@@ -1,0 +1,81 @@
+import { render, screen } from '@testing-library/svelte';
+import { createRawSnippet, flushSync } from 'svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { row } from '$lib/components/proposals/fixtures';
+import { FakeEventSource } from '$lib/testing/eventsource';
+import { stubApi } from '$lib/testing/fetch';
+import Layout from './+layout.svelte';
+
+type Navigated = (nav: { to: { url: URL } | null }) => void;
+const navigated = vi.hoisted(() => [] as Navigated[]);
+vi.mock('$app/navigation', () => ({
+	goto: vi.fn(),
+	afterNavigate: (fn: Navigated) => navigated.push(fn)
+}));
+vi.mock('$app/state', () => ({ page: { params: {}, data: {} } }));
+
+const libraries = [
+	{ id: 'l1', title: 'Movies' },
+	{ id: 'l2', title: 'Anime' }
+];
+const children = createRawSnippet(() => ({ render: () => '<p>pane</p>' }));
+const navigate = (path: string) =>
+	flushSync(() =>
+		navigated.forEach((fn) => fn({ to: { url: new URL(path, 'http://localhost') } }))
+	);
+
+beforeEach(() => {
+	navigated.length = 0;
+	vi.stubGlobal('EventSource', FakeEventSource);
+	stubApi({
+		'GET /api/v1/proposals': {
+			status: 200,
+			body: {
+				proposals: [
+					row(),
+					row({ id: 'p2', title: 'Akira', libraryId: 'l2', libraryTitle: 'Anime' })
+				],
+				offset: 0,
+				limit: 200
+			}
+		}
+	});
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe('the Review layout', () => {
+	it('narrows the queue to the library a ?library= link names every time it is followed', async () => {
+		render(Layout, {
+			data: {
+				user: { id: 'u1', username: 'owner', displayName: 'Owner', role: 'admin' },
+				libraries,
+				library: 'l1',
+				tab: undefined,
+				failure: ''
+			},
+			children
+		});
+		navigate('/review?library=l1');
+		const filter = (await screen.findByRole('combobox', { name: 'Library' })) as HTMLSelectElement;
+		expect(filter.value).toBe('l1');
+
+		// The person widens the filter, then follows the same link again.
+		filter.value = '';
+		filter.dispatchEvent(new Event('change'));
+		flushSync();
+		expect(filter.value).toBe('');
+		navigate('/review?library=l1');
+		expect(filter.value).toBe('l1');
+
+		// Opening a proposal, or a link without ?library=, keeps the filter.
+		filter.value = 'l2';
+		filter.dispatchEvent(new Event('change'));
+		navigate('/review/p2');
+		navigate('/review');
+		expect(filter.value).toBe('l2');
+
+		// A library that is not one of the person's leaves the filter alone.
+		navigate('/review?library=l9');
+		expect(filter.value).toBe('l2');
+	});
+});
