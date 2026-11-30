@@ -8,18 +8,22 @@ overrides described under Configuration in `docs/spec.md`.
 Mithrandir needs a YAML file or `MITHRANDIR_*` variables before it will
 start, and two of them are required: a public URL and a deployment key the
 person must generate with `openssl`. Most homelab installs (Unraid, Docker
-Compose, TrueNAS) never mount a config file, because persisting one is extra
-work. Mike (2026-11-30): configure through the app; use environment
-variables only when there is no other way.
+Compose, TrueNAS) never write a config file. Mike (2026-11-30): configure
+through the app; use environment variables only when there is no other way.
+A mounted `/config` directory is fine and expected: Sonarr and Radarr keep
+their database and generated files in one, and homelab users already
+persist it.
 
 A setting can live in the database only if the app can start, open the
 database and serve its first page without it.
 
 ## Decision
 
-**A zero-variable install works.** `docker run -p 8080:8080 -v
-<dir>:/config ghcr.io/silmarilsoftware/mithrandir` starts, prints a setup
-link, and everything else is set in the app.
+**A `/config` volume is the standard install, and it needs no variables.**
+`docker run -p 8080:8080 -v <dir>:/config ghcr.io/silmarilsoftware/mithrandir`
+starts, prints a setup link, and everything else is set in the app. The
+database and the generated `deployment.key` live in `/config`, so backing
+it up backs up the instance.
 
 **Environment only, because it is needed before the database opens or is
 platform plumbing:**
