@@ -50,6 +50,8 @@ type proposalDetail struct {
 	Items   []itemSummary `json:"items" doc:"The proposal's items, in order"`
 	PlexURL string        `json:"plexUrl,omitempty" format:"uri" doc:"Where to open the collection or playlist in Plex Web, once applied"`
 	Why     proposalWhy   `json:"why" doc:"Why Mithrandir suggested this, from what the proposal holds"`
+	// OutputTitle names the collection an add proposal adds to.
+	OutputTitle string `json:"outputTitle,omitempty" doc:"For a proposal to add films to an existing managed collection, that collection's title while Mithrandir manages it"`
 }
 
 // proposalWhy is the evidence behind a proposal, for the review page's
@@ -413,6 +415,14 @@ func proposalDetailOutput(ctx context.Context, d Deps, tn *store.Tenant, pr stor
 	if out.Body.Why, err = whyOf(ctx, tn, pr, len(items)); err != nil {
 		d.Logger.ErrorContext(ctx, "proposal why", "err", err)
 		return nil, huma.Error500InternalServerError("")
+	}
+	if pr.OutputID != "" {
+		o, err := tn.ManagedOutput(ctx, pr.OutputID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			d.Logger.ErrorContext(ctx, "proposal output", "err", err)
+			return nil, huma.Error500InternalServerError("")
+		}
+		out.Body.OutputTitle = o.Title
 	}
 	if pr.State == string(proposals.Applied) {
 		u, err := appliedURL(ctx, tn, pr, libraryID)

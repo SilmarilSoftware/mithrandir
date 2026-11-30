@@ -12,6 +12,15 @@ const why = (over: Partial<ProposalWhy> = {}): ProposalWhy => ({
 });
 
 describe('whyLines', () => {
+	it('says what an addition adds to', () => {
+		expect(whyLines(why({ source: 'chat', itemCount: 2 }), 'Space')[0]).toBe(
+			'Drafted in chat, to add 2 films to Space.'
+		);
+		expect(whyLines(why({ itemCount: 1 }), 'Space')[0]).toBe(
+			'New in Plex, and it looks like it belongs in Space.'
+		);
+	});
+
 	it('says where the proposal came from and that no film is in a collection', () => {
 		expect(whyLines(why())).toEqual([
 			'Auto-categorize found 3 films that belong together.',

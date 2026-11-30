@@ -2510,6 +2510,8 @@ export interface components {
 			libraryId: string;
 			/** @description For a proposal to add films to an existing managed collection, that collection; absent for one that creates a new collection or playlist */
 			outputId?: string;
+			/** @description For a proposal to add films to an existing managed collection, that collection's title while Mithrandir manages it */
+			outputTitle?: string;
 			/**
 			 * Format: uri
 			 * @description Where to open the collection or playlist in Plex Web, once applied

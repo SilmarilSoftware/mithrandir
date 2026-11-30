@@ -4,17 +4,25 @@ export type ProposalWhy = components['schemas']['ProposalWhy'];
 
 const films = (n: number) => (n === 1 ? '1 film' : `${n} films`);
 
+/** Where the proposal came from. addsTo names the collection an addition adds to. */
+function firstLine(why: ProposalWhy, addsTo: string): string {
+	const n = films(why.itemCount);
+	if (addsTo && why.source === 'chat') return `Drafted in chat, to add ${n} to ${addsTo}.`;
+	if (addsTo) {
+		const fits = why.itemCount === 1 ? 'it looks like it belongs' : 'they look like they belong';
+		return `New in Plex, and ${fits} in ${addsTo}.`;
+	}
+	if (why.source === 'chat') return `Drafted in chat, with ${n}.`;
+	return `Auto-categorize found ${n} that belong together.`;
+}
+
 /**
  * The lines of the "Why Mithrandir suggested this" box, from what the
  * proposal holds: where it came from and how its films sit in existing Plex
  * collections. Its explanation is the description shown above the box.
  */
-export function whyLines(why: ProposalWhy): string[] {
-	const lines = [
-		why.source === 'chat'
-			? `Drafted in chat, with ${films(why.itemCount)}.`
-			: `Auto-categorize found ${films(why.itemCount)} that belong together.`
-	];
+export function whyLines(why: ProposalWhy, addsTo = ''): string[] {
+	const lines = [firstLine(why, addsTo)];
 	const collections = why.collections ?? [];
 	if (why.inCollectionCount === 0) {
 		lines.push(
