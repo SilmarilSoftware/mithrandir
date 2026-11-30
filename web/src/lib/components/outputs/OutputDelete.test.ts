@@ -73,6 +73,26 @@ describe('OutputDelete', () => {
 		expect(FakeEventSource.last!.closed).toBe(true);
 	});
 
+	it('catches up with a failed delete after the stream reconnects', async () => {
+		stubApi({
+			[del]: { status: 202, body: { job: job(), started: true } },
+			'GET /api/v1/jobs/j1': {
+				status: 200,
+				body: { job: job({ status: 'failed', error: 'plex unreachable' }) }
+			}
+		});
+		const ondeleted = vi.fn();
+		render(OutputDelete, { output, ondeleted });
+		await confirm();
+		await FakeEventSource.connect();
+		await vi.waitFor(() =>
+			expect(screen.getByText('Waiting to delete it from Plex…')).toBeInTheDocument()
+		);
+		FakeEventSource.last!.send('ready', {});
+		expect(await screen.findByRole('alert')).toHaveTextContent('plex unreachable');
+		expect(ondeleted).not.toHaveBeenCalled();
+	});
+
 	it('says why when the delete fails and stays', async () => {
 		stubApi({ [del]: { status: 202, body: { job: job(), started: true } } });
 		const ondeleted = vi.fn();

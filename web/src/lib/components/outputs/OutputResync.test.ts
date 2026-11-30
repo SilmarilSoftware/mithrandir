@@ -51,6 +51,24 @@ describe('OutputResync', () => {
 		expect(FakeEventSource.last!.closed).toBe(true);
 	});
 
+	it('catches up after the stream reconnects mid-job', async () => {
+		stubApi({
+			[post]: { status: 202, body: { job: job(), started: true } },
+			'GET /api/v1/jobs/j1': { status: 200, body: { job: job({ status: 'succeeded' }) } }
+		});
+		const onsynced = vi.fn();
+		render(OutputResync, { output, onsynced });
+		await fireEvent.click(screen.getByRole('button', { name: 'Re-sync' }));
+		await FakeEventSource.connect();
+		await vi.waitFor(() =>
+			expect(screen.getByText('Waiting to re-sync it in Plex…')).toBeInTheDocument()
+		);
+		// The job ended while the stream was down, so its event never came.
+		FakeEventSource.last!.send('ready', {});
+		await vi.waitFor(() => expect(onsynced).toHaveBeenCalledOnce());
+		expect(FakeEventSource.last!.closed).toBe(true);
+	});
+
 	it('says why when the re-sync fails', async () => {
 		stubApi({ [post]: { status: 202, body: { job: job(), started: true } } });
 		const onsynced = vi.fn();
