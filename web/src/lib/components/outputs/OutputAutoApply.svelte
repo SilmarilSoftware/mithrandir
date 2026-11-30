@@ -26,9 +26,10 @@
 
 	let saving = $state(false);
 	let failure = $state('');
-	// The switch follows the saved rule until a change is saved.
-	let saved = $state<boolean>();
-	const on = $derived(saved ?? output.autoApply);
+	// The switch follows the output. A saved change shows at once and holds
+	// until the output reloads, which then wins again (the rule may have
+	// turned itself off since).
+	let on = $derived(output.autoApply);
 
 	async function change(enabled: boolean) {
 		saving = true;
@@ -42,7 +43,7 @@
 			failure = problemDetail(error, 'Could not change the rule.');
 			return;
 		}
-		saved = data.autoApply;
+		on = data.autoApply;
 		await onsaved();
 	}
 </script>

@@ -47,6 +47,22 @@ describe('OutputAutoApply', () => {
 		expect(await seen[0].json()).toEqual({ enabled: false });
 	});
 
+	it('follows a reloaded output after a change was saved', async () => {
+		stubApi({ [put]: { status: 200, body: output({ autoApply: true }) } });
+		const { rerender } = render(OutputAutoApply, { output: output(), onsaved: vi.fn(), now });
+		await fireEvent.click(screen.getByRole('switch', { name }));
+		await vi.waitFor(() =>
+			expect(screen.getByRole('switch', { name })).toHaveAttribute('aria-checked', 'true')
+		);
+		await rerender({
+			output: output({ autoApplyOff: { reason: 'drifted', at: '2026-11-29T11:58:00Z' } })
+		});
+		expect(screen.getByRole('switch', { name })).toHaveAttribute('aria-checked', 'false');
+		expect(screen.getByRole('status')).toHaveTextContent(
+			'Turned off 2 minutes ago because someone changed this collection in Plex.'
+		);
+	});
+
 	it('says why the rule turned itself off', () => {
 		stubApi({});
 		render(OutputAutoApply, {

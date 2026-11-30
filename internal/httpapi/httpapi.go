@@ -235,6 +235,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	})
 	registerSession(g.signedIn, d)
 	registerEvents(g.signedIn, d)
+	registerJobs(g.signedIn, d)
 	limits := newPublicLimits(d)
 	registerSetup(g.public, d, limits)
 	registerAddressStatus(g.public, d)

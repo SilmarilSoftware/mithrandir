@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { api, problemDetail } from '$lib/api/client';
-	import { connectJobs, type Job } from '$lib/events';
+	import { JobFollower, notConnected, type Job } from '$lib/events';
 	import { films, type OutputDetail } from '$lib/outputs/drift';
 	import Button from '../ui/Button.svelte';
 	import Dialog from '../ui/Dialog.svelte';
@@ -28,13 +28,11 @@
 	let phase = $state<'idle' | 'starting' | 'running'>('idle');
 	let job = $state<Job>();
 	let failure = $state('');
-	let stop: (() => void) | undefined;
-	// Events that arrive before the delete request answers, by job ID.
-	let early: Record<string, Job> = {};
+	let follower: JobFollower | undefined;
 
 	const noun = $derived(output.kind === 'collection' ? 'collection' : 'playlist');
 	const count = $derived((output.items ?? []).length);
-	$effect(() => () => stop?.());
+	$effect(() => () => follower?.stop());
 	$effect.pre(() => {
 		busy = phase !== 'idle';
 	});
@@ -48,11 +46,13 @@
 		confirming = false;
 		phase = 'starting';
 		failure = '';
-		early = {};
-		stop?.();
-		const stream = connectJobs(onjob);
-		stop = stream.stop;
-		await stream.ready;
+		follower?.stop();
+		follower = new JobFollower(track);
+		if (!(await follower.connect())) {
+			end();
+			failure = notConnected;
+			return;
+		}
 		const { data, error } = await api.DELETE('/api/v1/outputs/{id}', {
 			params: { path: { id: output.id } }
 		});
@@ -62,12 +62,7 @@
 			return;
 		}
 		phase = 'running';
-		track(early[data.job.id] ?? data.job);
-	}
-
-	function onjob(j: Job) {
-		if (phase === 'starting') early[j.id] = j;
-		else if (phase === 'running' && j.id === job?.id) track(j);
+		follower.follow(data.job);
 	}
 
 	async function track(j: Job) {
@@ -83,8 +78,8 @@
 	}
 
 	function end() {
-		stop?.();
-		stop = undefined;
+		follower?.stop();
+		follower = undefined;
 		phase = 'idle';
 		job = undefined;
 	}
