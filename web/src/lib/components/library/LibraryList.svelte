@@ -7,7 +7,8 @@
 
 	type Library = components['schemas']['Library'];
 
-	// The Library tab's list: one row per library, each a link to its page.
+	// The Collections tab's Browse films section: one card per library, each a
+	// link to its films.
 	let { libraries, now = () => new Date() }: { libraries: Library[]; now?: () => Date } = $props();
 
 	const meta = (l: Library) =>
@@ -26,17 +27,31 @@
 		first.
 	</EmptyState>
 {:else}
-	<ul aria-label="Libraries" class="flex flex-col gap-1">
+	<ul aria-label="Libraries" class="grid gap-3 sm:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))]">
 		{#each libraries as l (l.id)}
-			<li>
+			<li class="flex min-w-0 flex-col *:flex-1">
 				<a
 					href={resolve(`/libraries/${l.id}`)}
 					aria-label={l.title}
 					aria-describedby={`library-${l.id}`}
-					class="flex flex-col gap-0.5 rounded-md border bg-surface p-3 hover:bg-raised"
+					class="flex items-center gap-3 rounded-lg border bg-surface px-4 py-3.5 hover:bg-raised"
 				>
-					<span class="truncate font-medium">{l.title}</span>
-					<span id={`library-${l.id}`} class="text-sm text-muted-fg">{meta(l)}</span>
+					<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+						<span class="truncate font-semibold">{l.title}</span>
+						<span id={`library-${l.id}`} class="text-sm text-muted-fg">{meta(l)}</span>
+					</span>
+					<svg
+						aria-hidden="true"
+						class="size-4 shrink-0 text-muted-fg"
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					>
+						<path d="M5 12h14M13 6l6 6-6 6" />
+					</svg>
 				</a>
 			</li>
 		{/each}

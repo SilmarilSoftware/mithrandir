@@ -138,20 +138,21 @@ test('a shared user drafts a playlist in chat, adds it to their Plex, edits and 
 
 	// Their collections and playlists list the playlist and nothing of the
 	// owner's: no collection, and no collection to adopt, which the server
-	// refuses too. A member's first sync turned on both of the server's
-	// libraries, so the Library tab lists them.
-	await places(page, isMobile).getByRole('link', { name: 'Library' }).click();
-	await page.getByRole('list', { name: 'Libraries' }).getByRole('link', { name: 'Movies' }).click();
-	await page.getByRole('link', { name: 'Collections and playlists' }).click();
-	await expect(page).toHaveURL(/\/libraries\/[^/]+\/outputs$/);
+	// refuses too.
+	await places(page, isMobile).getByRole('link', { name: 'Collections' }).click();
+	await expect(page).toHaveURL(/\/collections$/);
 	const outputs = page.getByRole('list', { name: 'Collections and playlists' });
 	await expect(outputs.getByRole('listitem')).toHaveCount(1);
 	await expect(outputs.getByRole('link', { name: 'Movie Night' })).toHaveAccessibleDescription(
-		/^Playlist · 3 films · added /
+		/^Playlist · 3 films/
 	);
 	await expect(page.getByRole('button', { name: 'Adopt Buster Keaton Comedies' })).toHaveCount(0);
 	await fitsTheScreen(page);
-	const adopt = await page.request.post(`/api/v1${new URL(page.url()).pathname}`, {
+	const { libraries } = (await (await page.request.get('/api/v1/libraries')).json()) as {
+		libraries: { id: string; title: string }[];
+	};
+	const movies = libraries.find((l) => l.title === 'Movies')?.id;
+	const adopt = await page.request.post(`/api/v1/libraries/${movies}/outputs`, {
 		headers,
 		data: { kind: 'collection', ratingKey: collectionKey }
 	});
@@ -180,7 +181,7 @@ test('a shared user drafts a playlist in chat, adds it to their Plex, edits and 
 		.getByRole('dialog', { name: 'Delete “Movie Night” from Plex?' })
 		.getByRole('button', { name: 'Delete', exact: true })
 		.click();
-	await expect(page).toHaveURL(/\/libraries\/[^/]+\/outputs$/);
+	await expect(page).toHaveURL(/\/collections$/);
 	await expect(page.getByText('Nothing in Plex yet')).toBeVisible();
 	await fitsTheScreen(page);
 	expect(await plexPlaylists(request, log, friendServerToken)).toEqual([]);

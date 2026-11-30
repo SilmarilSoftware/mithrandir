@@ -61,3 +61,29 @@ func TestHomeLibrarySchemaHasTheLibraryFields(t *testing.T) {
 		}
 	}
 }
+
+// A row of the adoptable list across libraries embeds the library's own
+// adoptable row, so the document must list its fields too: the web client is
+// generated from it.
+func TestLibraryAdoptableSchemaHasTheAdoptableFields(t *testing.T) {
+	raw, err := OpenAPIJSON()
+	if err != nil {
+		t.Fatalf("OpenAPIJSON: %v", err)
+	}
+	var doc struct {
+		Components struct {
+			Schemas map[string]struct {
+				Properties map[string]any `json:"properties"`
+			} `json:"schemas"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	row := doc.Components.Schemas["LibraryAdoptable"]
+	for _, f := range []string{"kind", "ratingKey", "title", "itemCount", "posters", "libraryId", "libraryTitle"} {
+		if row.Properties[f] == nil {
+			t.Errorf("LibraryAdoptable has no %q property; got %v", f, row.Properties)
+		}
+	}
+}

@@ -41,7 +41,7 @@
 					<span class="text-muted-fg">joined</span>
 					<a
 						class="underline-offset-2 hover:underline"
-						href={resolve(`/libraries/${a.libraryId}/outputs/${a.outputId}`)}
+						href={resolve(`/collections/${a.outputId}`)}
 					>
 						{a.outputTitle}
 					</a>

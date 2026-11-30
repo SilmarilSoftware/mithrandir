@@ -2092,16 +2092,50 @@
       "LibraryAdoptable": {
         "additionalProperties": false,
         "properties": {
+          "itemCount": {
+            "description": "How many of the library's films the last sync saw in it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "collection",
+              "playlist"
+            ],
+            "type": "string"
+          },
           "libraryId": {
             "type": "string"
           },
           "libraryTitle": {
             "type": "string"
+          },
+          "posters": {
+            "description": "Its first four films, in order, for a poster stack",
+            "items": {
+              "$ref": "#/components/schemas/PosterItem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "ratingKey": {
+            "description": "Its Plex rating key, to pass when adopting it",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
           }
         },
         "required": [
           "libraryId",
-          "libraryTitle"
+          "libraryTitle",
+          "kind",
+          "ratingKey",
+          "title",
+          "itemCount",
+          "posters"
         ],
         "type": "object"
       },

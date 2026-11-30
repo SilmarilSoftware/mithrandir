@@ -33,7 +33,7 @@ describe('AutoAdded', () => {
 		expect(screen.getByText('The Navigator')).toBeInTheDocument();
 		expect(screen.getByRole('link', { name: 'Keaton at His Best' })).toHaveAttribute(
 			'href',
-			'/libraries/l1/outputs/o1'
+			'/collections/o1'
 		);
 	});
 

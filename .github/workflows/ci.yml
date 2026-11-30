@@ -114,7 +114,7 @@ jobs:
       - uses: docker/setup-buildx-action@v4
       # buildx reads the Actions cache service from these variables, which the
       # runner gives only to JavaScript actions. Pass them to later steps.
-      - uses: actions/github-script@v8
+      - uses: actions/github-script@v9
         with:
           script: |
             for (const [k, v] of Object.entries(process.env)) {
