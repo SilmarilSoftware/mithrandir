@@ -23,6 +23,20 @@ const msg = (id: string, role: 'user' | 'assistant' | 'tool', text = '', extra =
 });
 
 describe('turnLine', () => {
+	it('words the collection tools', () => {
+		expect(stepLine(step('list_collections', {}), 'Movies')).toBe(
+			'Looked at the collections in Movies'
+		);
+		expect(
+			stepLine(step('draft_addition', { collection: 'Kung Fu' }, { count: 2 }), 'Movies')
+		).toBe('Drafted films to add to Kung Fu · 2 films');
+		const steps = [
+			step('filter_library', { genre: 'Action' }, { count: 9 }),
+			step('draft_addition', { collection: 'Kung Fu' }, { count: 2 })
+		];
+		expect(turnLine(steps, 'Movies')).toBe('Looked through Movies for action films · 9 films');
+	});
+
 	it('words a filter and the films it found', () => {
 		const steps = [
 			step('filter_library', { genre: 'Comedy', yearTo: 1929 }, { count: 7 }),

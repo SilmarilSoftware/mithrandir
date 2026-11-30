@@ -369,7 +369,8 @@ var errAlreadyStaged = errors.New("chat draft already staged")
 // np (whose RunID is ignored), linked from the draft. A draft that is
 // already staged gets no second proposal: it returns the existing one and
 // created is false. It returns ErrUnknownItem if an item is not in the
-// library.
+// library, and ErrUnknownOutput if np.OutputID is set and is not a live
+// managed collection of the library.
 func (t *Tenant) StageChatDraft(ctx context.Context, draftID string, np NewProposal) (p Proposal, created bool, err error) {
 	var proposalID string
 	err = t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
@@ -389,12 +390,25 @@ func (t *Tenant) StageChatDraft(ctx context.Context, draftID string, np NewPropo
 			return err
 		}
 		proposalID = t.s.newID()
-		n, err = q.CreateProposal(ctx, db.CreateProposalParams{
-			ID: proposalID, Type: np.Type, Title: np.Title, Explanation: np.Explanation, Target: np.Target,
-			Now: now, RunID: runID, UserID: t.userID,
-		})
-		if err := rowsOrNotFound("create proposal", n, err); err != nil {
-			return err
+		if np.OutputID != "" {
+			n, err = q.CreateAddProposal(ctx, db.CreateAddProposalParams{
+				ID: proposalID, Title: np.Title, Explanation: np.Explanation, Now: now,
+				RunID: runID, UserID: t.userID, OutputID: np.OutputID,
+			})
+			if err != nil {
+				return fmt.Errorf("create add proposal: %w", err)
+			}
+			if n == 0 {
+				return ErrUnknownOutput
+			}
+		} else {
+			n, err = q.CreateProposal(ctx, db.CreateProposalParams{
+				ID: proposalID, Type: np.Type, Title: np.Title, Explanation: np.Explanation, Target: np.Target,
+				Now: now, RunID: runID, UserID: t.userID,
+			})
+			if err := rowsOrNotFound("create proposal", n, err); err != nil {
+				return err
+			}
 		}
 		if err := t.insertProposalItems(ctx, q, proposalID, np.ItemIDs); errors.Is(err, ErrNotFound) {
 			return ErrUnknownItem

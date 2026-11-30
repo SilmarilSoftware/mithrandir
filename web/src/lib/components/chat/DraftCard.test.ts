@@ -116,4 +116,22 @@ describe('DraftCard', () => {
 		);
 		expect(screen.getByRole('button', { name: 'Send to review' })).toBeEnabled();
 	});
+
+	it('heads a draft that adds to an existing collection with that collection', () => {
+		const addition = draft({
+			draft: {
+				title: 'Add 2 films to Heists',
+				type: 'plex_collection',
+				target: 'collection',
+				outputId: 'o1',
+				collection: 'Heists',
+				items: ['i1', 'i2']
+			}
+		});
+		render(DraftCard, { draft: addition, onstaged: () => {} });
+		const card = screen.getByRole('article', { name: 'Draft: Add 2 films to Heists' });
+		expect(within(card).getByText('Add to Heists')).toBeInTheDocument();
+		expect(within(card).queryByText('Draft collection')).not.toBeInTheDocument();
+		expect(within(card).getByRole('button', { name: 'Send to review' })).toBeEnabled();
+	});
 });

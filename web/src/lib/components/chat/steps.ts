@@ -18,7 +18,13 @@ export type Step = {
 };
 
 // The calls whose result is a number of films worth showing.
-const counted = new Set(['filter_library', 'search_library', 'similar_items', 'draft_proposal']);
+const counted = new Set([
+	'filter_library',
+	'search_library',
+	'similar_items',
+	'draft_proposal',
+	'draft_addition'
+]);
 
 const asObject = (v: unknown): Record<string, unknown> => {
 	if (typeof v === 'string') {
@@ -145,6 +151,12 @@ export function stepWords(step: Step, library: string): string {
 			const title = str(input.title);
 			return `${d ? 'Drafted' : 'Drafting'} ${title || 'a list'}`;
 		}
+		case 'list_collections':
+			return `${d ? 'Looked' : 'Looking'} at the collections in ${library}`;
+		case 'draft_addition': {
+			const title = str(input.collection);
+			return `${d ? 'Drafted' : 'Drafting'} films to add to ${title || 'a collection'}`;
+		}
 		case 'ask_user':
 			return d ? 'Asked you a question' : 'Asking you a question';
 		default:
@@ -171,7 +183,9 @@ function withOutcome(words: string, step: Pick<Step, 'count' | 'failed' | 'done'
 export function turnLine(steps: Step[], library: string): string {
 	const running = steps.findLast((s) => !s.done);
 	if (running) return stepLine(running, library);
-	const main = steps.find((s) => s.tool !== 'draft_proposal' && s.tool !== 'ask_user') ?? steps[0];
+	const main =
+		steps.find((s) => !['draft_proposal', 'draft_addition', 'ask_user'].includes(s.tool)) ??
+		steps[0];
 	if (!main) return '';
 	const count = main.count ?? steps.findLast((s) => s.count !== null)?.count ?? null;
 	return withOutcome(stepWords(main, library), { ...main, count });

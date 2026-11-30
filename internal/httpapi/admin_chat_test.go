@@ -77,10 +77,12 @@ func TestChatTurnDebug(t *testing.T) {
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.MessageID != turn || got.ConversationID != conv["id"] || got.System != chat.SystemPrompt || got.Error != "" {
+	// The reviewer owns the server, so the prompt offers additions too.
+	if got.MessageID != turn || got.ConversationID != conv["id"] || got.System != chat.SystemPrompt+"\n"+chat.AdditionPrompt || got.Error != "" {
 		t.Errorf("debug = %+v", got)
 	}
-	if !strings.Contains(strings.Join(got.Tools, ","), "filter_library") || !strings.Contains(strings.Join(got.Tools, ","), "draft_proposal") {
+	if !strings.Contains(strings.Join(got.Tools, ","), "filter_library") || !strings.Contains(strings.Join(got.Tools, ","), "draft_proposal") ||
+		!strings.Contains(strings.Join(got.Tools, ","), "draft_addition") {
 		t.Errorf("tools = %v, want the tool names", got.Tools)
 	}
 	if len(got.Messages) != 1 || got.Messages[0].Text != "Comedies?" {
