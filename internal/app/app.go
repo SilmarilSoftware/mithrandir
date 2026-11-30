@@ -92,8 +92,8 @@ func (o *Options) defaults() {
 	}
 }
 
-// newSealer uses the configured deployment key. Demo mode may run without
-// one; it then seals under a random key that lasts until the process exits.
+// newSealer is demo mode's sealer: the configured deployment key, or a
+// random key that lasts until the process exits.
 func newSealer(cfg config.Config, random io.Reader) (*seal.Sealer, error) {
 	if cfg.DeploymentKey != "" {
 		return seal.ParseKey(cfg.DeploymentKey.Reveal(), random)
@@ -282,6 +282,11 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		log.Info("demo mode", "plex_url", info.PlexURL, "model_url", info.ModelURL, "database", cfg.Database.Path)
 	}
 
+	if !cfg.Demo {
+		if err := checkDataDir(filepath.Dir(cfg.Database.Path)); err != nil {
+			return err
+		}
+	}
 	st, err := store.Open(startCtx, cfg.Database.Path, store.Options{Clock: opts.Clock})
 	if err != nil {
 		return err
@@ -309,7 +314,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		migrated.Store(true)
 	}
 
-	sealer, err := newSealer(cfg, opts.Random)
+	sealer, err := deploymentSealer(startCtx, cfg, st, migrated.Load(), opts.Random, log)
 	if err != nil {
 		return err
 	}

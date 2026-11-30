@@ -49,19 +49,7 @@ You need:
   for Anthropic, OpenAI or OpenRouter. You add it in the web interface after
   setup.
 
-### 1. Make a deployment key
-
-The deployment key encrypts the Plex tokens and API keys Mithrandir stores.
-Make one and keep it somewhere safe, next to your backups:
-
-```sh
-openssl rand -base64 32
-```
-
-If you lose it, the stored tokens and keys cannot be read, and everyone has
-to sign in and add their keys again.
-
-### 2. Start the container
+### 1. Start the container
 
 With Docker Compose, save this as `compose.yaml`:
 
@@ -74,7 +62,6 @@ services:
       - "8080:8080"
     environment:
       MITHRANDIR_SERVER_PUBLIC_URL: https://mithrandir.example.com
-      MITHRANDIR_DEPLOYMENT_KEY: "paste the key from step 1"
     volumes:
       - mithrandir-config:/config
 
@@ -89,12 +76,13 @@ docker volume create mithrandir-config
 docker run -d --name mithrandir --restart unless-stopped \
   -p 8080:8080 \
   -e MITHRANDIR_SERVER_PUBLIC_URL=https://mithrandir.example.com \
-  -e MITHRANDIR_DEPLOYMENT_KEY='paste the key from step 1' \
   -v mithrandir-config:/config \
   ghcr.io/silmarilsoftware/mithrandir:latest
 ```
 
-The image runs as the non-root user 65532 and keeps everything in `/config`.
+The image runs as the non-root user 65532 and keeps everything in `/config`:
+the database and `deployment.key`, which Mithrandir generates on the first
+start and which encrypts the Plex tokens and API keys it stores.
 A named volume just works. To bind-mount a host folder instead, make it
 writable by that user (`sudo chown 65532:65532 /path/to/config`), or run the
 container as the folder's owner with `user: "1000:1000"` in Compose or
@@ -102,7 +90,7 @@ container as the folder's owner with `user: "1000:1000"` in Compose or
 
 The image is built for `linux/amd64` and `linux/arm64`.
 
-### 3. Become the admin
+### 2. Become the admin
 
 On a fresh database Mithrandir logs a one-time setup link:
 
@@ -114,7 +102,7 @@ Open the link within 30 minutes and sign in with the Plex account that owns
 your server. You become the admin. If the link expires, restart the
 container to get a new one.
 
-### 4. Connect Plex and pick a model
+### 3. Connect Plex and pick a model
 
 The welcome page walks you through the rest, and you can change all of it
 later under **Settings**:
@@ -134,12 +122,12 @@ with their own Plex account and build their own playlists.
 
 ## Configuration
 
-Every setting is an environment variable. Only the first two are required.
+Every setting is an environment variable. Only the first one is required.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `MITHRANDIR_SERVER_PUBLIC_URL` | none | The address people open Mithrandir at, such as `https://mithrandir.example.com`. Must be HTTPS, except `http://localhost`. |
-| `MITHRANDIR_DEPLOYMENT_KEY` | none | Base64 of 32 random bytes; see step 1. |
+| `MITHRANDIR_DEPLOYMENT_KEY` | none | Base64 of 32 random bytes (`openssl rand -base64 32`). Without it, the key is read from `deployment.key` beside the database, which is generated on the first start. Set it to keep the key out of your `/config` backup. |
 | `MITHRANDIR_SERVER_ADDRESS` | `:8080` | Where the server listens inside the container. `PORT` also works, for hosting platforms. |
 | `MITHRANDIR_SERVER_TRUSTED_PROXIES` | empty | Comma-separated IPs or CIDRs of your reverse proxies, so client addresses and `/metrics` access are worked out correctly. |
 | `MITHRANDIR_DATABASE_PATH` | `/config/mithrandir.db` in Docker | The SQLite file. |
@@ -266,8 +254,11 @@ only to that collection, and you can turn it off whenever you like.
 
 ## Backups and upgrades
 
-Back up the `/config` volume and keep the deployment key with it; one is no
-use without the other. Mithrandir is a single process on one SQLite file, so
+Back up the `/config` volume. It holds the database and `deployment.key`,
+the key that encrypts the Plex tokens and API keys in it; one is no use
+without the other, and if the key is lost everyone has to sign in and add
+their keys again. If you set `MITHRANDIR_DEPLOYMENT_KEY` instead, the key is
+not in `/config`, so keep it somewhere safe beside your backups. Mithrandir is a single process on one SQLite file, so
 run one container per database.
 
 To upgrade, pull the new image and recreate the container
@@ -282,13 +273,11 @@ newer and pnpm (`corepack enable` gives you the pinned one):
 ```sh
 make build   # builds the web interface, then bin/mithrandir with it embedded
 make model   # downloads the built-in embedding model into models/
-MITHRANDIR_SERVER_PUBLIC_URL=https://mithrandir.example.com \
-MITHRANDIR_DEPLOYMENT_KEY="$(cat deployment.key)" \
-bin/mithrandir
+MITHRANDIR_SERVER_PUBLIC_URL=https://mithrandir.example.com bin/mithrandir
 ```
 
 Outside Docker the database defaults to `data/mithrandir.db` under the
-current directory, and the embedding model to
+current directory, with the generated `data/deployment.key` beside it, and the embedding model to
 `models/granite-embedding-small-english-r2`. Without the model files Embed
 stays unpicked until you choose another embedding model. `bin/mithrandir
 --demo` runs the demo on http://127.0.0.1:8080.

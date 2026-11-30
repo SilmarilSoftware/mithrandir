@@ -102,6 +102,10 @@ func TestRunMigratesServesAndShutsDown(t *testing.T) {
 		_ = resp.Body.Close()
 		t.Error("server still answers after shutdown")
 	}
+	// Demo mode keeps its deployment key in memory.
+	if _, err := os.Stat(filepath.Join(filepath.Dir(cfg.Database.Path), "deployment.key")); !os.IsNotExist(err) {
+		t.Errorf("demo mode wrote deployment.key (stat err = %v)", err)
+	}
 
 	// The database was migrated and closed cleanly: it reopens at version 1.
 	st, err := store.Open(context.Background(), cfg.Database.Path, store.Options{})
