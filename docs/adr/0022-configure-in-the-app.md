@@ -1,0 +1,90 @@
+# 0022. Configure in the app, not in a file
+
+Date: 2026-11-30. Status: proposed. Replaces the YAML file with environment
+overrides described under Configuration in `docs/spec.md`.
+
+## Context
+
+Mithrandir needs a YAML file or `MITHRANDIR_*` variables before it will
+start, and two of them are required: a public URL and a deployment key the
+person must generate with `openssl`. Most homelab installs (Unraid, Docker
+Compose, TrueNAS) never mount a config file, because persisting one is extra
+work. Mike (2026-11-30): configure through the app; use environment
+variables only when there is no other way.
+
+A setting can live in the database only if the app can start, open the
+database and serve its first page without it.
+
+## Decision
+
+**A zero-variable install works.** `docker run -p 8080:8080 -v
+<dir>:/config ghcr.io/silmarilsoftware/mithrandir` starts, prints a setup
+link, and everything else is set in the app.
+
+**Environment only, because it is needed before the database opens or is
+platform plumbing:**
+
+| Variable | Why it stays |
+| --- | --- |
+| `MITHRANDIR_DATABASE_PATH` | Where the database is. The image sets `/config/mithrandir.db` |
+| `PORT`, `MITHRANDIR_SERVER_ADDRESS` | The listener exists before the database |
+| `MITHRANDIR_DEMO`, `--demo` | Picks the process mode |
+| `MITHRANDIR_DEPLOYMENT_KEY` | Optional. Opens the sealed secrets in the database |
+| `OTEL_EXPORTER_OTLP_*` | The OpenTelemetry convention; its headers and TLS settings are environment-only in the SDK anyway |
+| `MITHRANDIR_MODELS_BUILTIN_DIR`, `MITHRANDIR_DATABASE_MIGRATE_ON_START` | Packaging and operations; set by the image or not at all. Not in the README's main table |
+| `MITHRANDIR_TEST_MODE`, `MITHRANDIR_TESTING_ALLOW_LOOPBACK_PLEX` | Tests only |
+
+**The deployment key is generated on first start.** With no
+`MITHRANDIR_DEPLOYMENT_KEY`, the app reads `deployment.key` beside the
+database. If that file is missing and the database holds no sealed values,
+it writes 32 random bytes there (mode 0600) and logs that the key must be
+backed up with the database. If the file is missing and sealed values exist,
+startup fails and says so, rather than making a key that opens nothing. The
+database keeps one sealed check value, so a wrong key fails startup with a
+clear message instead of failing every decrypt later. A data directory that
+is not writable fails startup naming the directory and the user ID. The
+variable still wins when set, for people who keep the key apart from the
+backup.
+
+**Mithrandir learns its address instead of requiring a public URL.** The
+public URL did three things: it pinned the exact `Origin` on unsafe requests,
+chose `__Host-` cookie names and set HSTS. These move to a list of
+addresses stored in the database (Settings > Network):
+
+- Before anyone has claimed the instance, an unsafe request is allowed when
+  its `Origin` matches its `Host`, as demo mode does today. The setup link is
+  printed as a path to open at whatever address the person uses.
+- Claiming the instance saves the origin the admin used as the first address.
+- After that, `Origin` must be one of the addresses. The request's `Host`
+  picks the address, and its scheme picks the cookie names and HSTS. A page
+  opened at an unlisted host loads but cannot sign in, and says that an admin
+  can add the address. This keeps the DNS-rebinding protection the pin gave.
+- An admin can add and remove addresses, but not the one they are using.
+- `MITHRANDIR_SERVER_PUBLIC_URL` stays as an override for hosted and
+  infrastructure-as-code installs, and as the way back after a mistake. When
+  set it is the only address and the page is read-only.
+
+Whether a plain `http://` LAN address is accepted is Mike's call (#390).
+
+**Everything else moves to Settings and is stored in the database**, read
+live so a change needs no restart:
+
+| Setting | Where |
+| --- | --- |
+| Sync schedule (default every 6 hours, or off) | Settings > Libraries |
+| Metrics endpoint on/off and its bearer token (shown once, stored as a hash) | Settings > Monitoring |
+| Trusted proxies | Settings > Network, which suggests the peer address of the current request when it came through a proxy. `MITHRANDIR_SERVER_TRUSTED_PROXIES` stays as an override, like the address |
+
+**The YAML file and `--config` are removed.** A removed variable that is
+still set logs a warning naming the Settings page that replaced it.
+
+## Consequences
+
+- Setup asks no new questions: the two required settings disappear, and the
+  rest are defaults an admin changes in Settings.
+- A stolen `/config` backup now holds the key and the sealed values together
+  unless the person sets the variable. The README says so.
+- The address list, cookie names and origin check change `internal/auth`, a
+  protected path, so those pull requests need Mike's review.
+- Each new setting gets a migration and an admin API, and the scheduler,
+  metrics handler and client-address walk read their setting at run time.
