@@ -191,6 +191,14 @@ WHERE p.library_id = @library_id AND p.user_id = @user_id
     )
 ORDER BY p.title, p.id;
 
+-- name: GetMirroredPlaylistID :one
+-- The user's own playlist with @rating_key under the library, as the last
+-- sync saw it.
+SELECT p.id
+FROM plex_playlists p
+JOIN tenant_users t ON t.id = p.user_id
+WHERE p.library_id = @library_id AND p.rating_key = @rating_key AND p.user_id = @user_id;
+
 -- name: ListMirroredPlaylistItems :many
 -- The live items the last sync saw in one of the user's playlists, in
 -- Plex's order, once each.

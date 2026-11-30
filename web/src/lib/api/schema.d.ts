@@ -2454,7 +2454,7 @@ export interface components {
 			/** @description Recorded films Plex does not hold */
 			notInPlex: components['schemas']['ItemSummary'][] | null;
 			/**
-			 * @description unknown until a sync reads it after Mithrandir's last write (always, for playlists, until their mirror exists); missing when the last sync did not find it in Plex
+			 * @description unknown until a sync reads it after Mithrandir's last write; missing when the last sync did not find it in Plex
 			 * @enum {string}
 			 */
 			status: 'unknown' | 'in_sync' | 'drifted' | 'missing';

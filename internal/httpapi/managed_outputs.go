@@ -48,7 +48,7 @@ type autoApplyOff struct {
 }
 
 type outputDrift struct {
-	Status string `json:"status" enum:"unknown,in_sync,drifted,missing" doc:"unknown until a sync reads it after Mithrandir's last write (always, for playlists, until their mirror exists); missing when the last sync did not find it in Plex"`
+	Status string `json:"status" enum:"unknown,in_sync,drifted,missing" doc:"unknown until a sync reads it after Mithrandir's last write; missing when the last sync did not find it in Plex"`
 	// CheckedAt is null when the library never finished a sync.
 	CheckedAt  *time.Time    `json:"checkedAt" doc:"When the library's last sync read Plex, or null"`
 	InPlexOnly []itemSummary `json:"inPlexOnly" doc:"Films Plex holds that Mithrandir did not record"`
@@ -316,8 +316,8 @@ func toOutputSummary(o store.ManagedOutput, conn store.PlexConnection, items []s
 }
 
 // outputDetailOf gathers an output's recorded films and compares them with
-// the library's mirror of Plex. Playlists have no mirror yet, so their drift
-// is unknown.
+// the library's mirror of Plex: its collections, or the user's own
+// playlists.
 func outputDetailOf(ctx context.Context, tn *store.Tenant, o store.ManagedOutput, conn store.PlexConnection) (outputDetail, error) {
 	items, err := tn.ManagedOutputItems(ctx, o.ID)
 	if err != nil {
@@ -331,11 +331,13 @@ func outputDetailOf(ctx context.Context, tn *store.Tenant, o store.ManagedOutput
 	var mirrored []store.ProposalItem
 	if o.Kind == string(proposals.TargetCollection) {
 		mirrored, mirror.Found, err = tn.MirroredCollectionItems(ctx, o.LibraryID, o.RatingKey)
-		if err != nil {
-			return outputDetail{}, err
-		}
-		mirror.SyncedAt, mirror.ItemIDs = lib.SyncedAt, itemIDs(mirrored)
+	} else {
+		mirrored, mirror.Found, err = tn.MirroredPlaylistItems(ctx, o.LibraryID, o.RatingKey)
 	}
+	if err != nil {
+		return outputDetail{}, err
+	}
+	mirror.SyncedAt, mirror.ItemIDs = lib.SyncedAt, itemIDs(mirrored)
 	drift := outputs.ComputeDrift(itemIDs(items), o.LastSyncedAt, mirror)
 
 	d := outputDetail{

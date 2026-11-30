@@ -107,7 +107,7 @@ describe('OutputView', () => {
 		).toBeInTheDocument();
 	});
 
-	it('says a playlist is not compared yet', () => {
+	it('says a playlist is not checked yet, as a collection', () => {
 		render(OutputView, {
 			output: detail({
 				kind: 'playlist',
@@ -116,9 +116,9 @@ describe('OutputView', () => {
 			now
 		});
 		expect(screen.getByText('Playlist · Movies')).toBeInTheDocument();
-		expect(screen.getByText('not compared with Plex')).toHaveAttribute(
+		expect(screen.getByText('not checked yet')).toHaveAttribute(
 			'title',
-			'Mithrandir does not compare playlists with Plex yet.'
+			'Not compared with Plex yet. The next sync checks it.'
 		);
 		expect(screen.queryByText(/Plex last read/)).not.toBeInTheDocument();
 		expect(screen.queryByRole('switch')).not.toBeInTheDocument();

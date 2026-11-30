@@ -3290,7 +3290,7 @@
             ]
           },
           "status": {
-            "description": "unknown until a sync reads it after Mithrandir's last write (always, for playlists, until their mirror exists); missing when the last sync did not find it in Plex",
+            "description": "unknown until a sync reads it after Mithrandir's last write; missing when the last sync did not find it in Plex",
             "enum": [
               "unknown",
               "in_sync",

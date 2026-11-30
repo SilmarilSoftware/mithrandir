@@ -35,8 +35,8 @@ describe('driftNote', () => {
 			'unknown',
 			'playlist',
 			'neutral',
-			'Mithrandir does not compare playlists with Plex yet.',
-			'not compared with Plex'
+			'Not compared with Plex yet. The next sync checks it.',
+			'not checked yet'
 		]
 	] as const)('%s %s', (status, kind, tone, text, short) => {
 		expect(driftNote({ status }, kind)).toEqual({ tone, text, short });
