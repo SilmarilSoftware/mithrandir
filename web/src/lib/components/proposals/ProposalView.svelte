@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
+	import { resolve } from '$app/paths';
 	import { ApplyTracker } from '$lib/proposals/apply.svelte';
 	import { ProposalEditor } from '$lib/proposals/editor.svelte';
 	import { kindLabel, type ProposalDetail } from '$lib/proposals/states';
@@ -35,6 +36,9 @@
 	const ids = $derived(editor.items.map((i) => i.id));
 	const target = $derived(p.target === 'collection' ? 'Collection' : 'Playlist');
 	const source = $derived(p.why.source === 'chat' ? 'chat' : 'auto-categorize');
+	// A proposal that adds films to a collection Mithrandir already manages:
+	// its title is only a label, since applying keeps the collection's name.
+	const addsTo = $derived(p.outputId ? p.outputTitle || 'a collection' : '');
 	let adding = $state(false);
 
 	let first = true;
@@ -49,12 +53,22 @@
 	<header class="flex flex-col gap-2">
 		<p class="flex flex-wrap items-center gap-2 text-xs tracking-wider text-muted-fg uppercase">
 			<span>
-				{target} · {kindLabel(p.type)} · suggested by {source}
+				{#if p.outputId}
+					Adds to
+					{#if p.outputTitle}
+						<a class="underline" href={resolve(`/collections/${p.outputId}`)}>{p.outputTitle}</a>
+					{:else}
+						a collection
+					{/if}
+				{:else}
+					{target} · {kindLabel(p.type)}
+				{/if}
+				· suggested by {source}
 				<RelativeTime at={p.createdAt} />
 			</span>
 			{#if p.state !== 'staged'}<StateBadge state={p.state} />{/if}
 		</p>
-		{#if p.editable}
+		{#if p.editable && !addsTo}
 			<h2>
 				<InlineEdit
 					label="Title"
@@ -66,6 +80,17 @@
 					class="font-display text-3xl font-bold tracking-tight md:text-4xl"
 				/>
 			</h2>
+			<InlineEdit
+				label="Description"
+				value={p.explanation}
+				maxlength={1000}
+				placeholder="Add a description"
+				disabled={busy}
+				onsave={(d) => editor.describe(d)}
+				class="text-base text-muted-fg"
+			/>
+		{:else if p.editable}
+			<h2 class="font-display text-3xl font-bold tracking-tight md:text-4xl">{p.title}</h2>
 			<InlineEdit
 				label="Description"
 				value={p.explanation}
@@ -87,7 +112,7 @@
 	>
 		<h3 id="why-heading" class="font-sans text-sm font-semibold">Why Mithrandir suggested this</h3>
 		<ul class="flex flex-col gap-2 text-sm">
-			{#each whyLines(p.why) as line (line)}
+			{#each whyLines(p.why, addsTo) as line (line)}
 				<li class="flex gap-2.5">
 					<svg viewBox="0 0 24 24" class="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true">
 						<path d="M5 12l5 5L20 7" stroke="currentColor" stroke-width="2.2" fill="none" />
