@@ -79,10 +79,27 @@ func (t *Tenant) EnqueueScheduledJobOnce(ctx context.Context, jobType string, pa
 	return t.enqueueJobOnce(ctx, jobType, payload, true)
 }
 
+// EnqueueJobOnceUnless queues a job like EnqueueJobOnce, but returns
+// ErrJobBlocked instead while this user has a queued or running job of one
+// of the blocking types with the same payload. The checks and the insert
+// share one write transaction, so a blocking job queued at the same moment
+// cannot slip in between them.
+func (t *Tenant) EnqueueJobOnceUnless(ctx context.Context, jobType string, payload []byte, blocking ...string) (run JobRun, created bool, err error) {
+	return t.s.enqueueJob(ctx, jobType, t.activeJobRun(ctx, jobType, payload, blocking), t.insertJobRun(ctx, jobType, payload, false))
+}
+
 func (t *Tenant) enqueueJobOnce(ctx context.Context, jobType string, payload []byte, scheduled bool) (JobRun, bool, error) {
-	active := func(q *db.Queries) (string, error) {
+	return t.s.enqueueJob(ctx, jobType, t.activeJobRun(ctx, jobType, payload, nil), t.insertJobRun(ctx, jobType, payload, scheduled))
+}
+
+// activeJobRun returns the check enqueueJob runs inside its transaction. It
+// fails with ErrJobBlocked while this user has a queued or running job of
+// one of the blocking types with the payload, and otherwise returns the ID
+// of such a job of jobType, or "" if there is none.
+func (t *Tenant) activeJobRun(ctx context.Context, jobType string, payload []byte, blocking []string) func(q *db.Queries) (string, error) {
+	find := func(q *db.Queries, typ string) (string, error) {
 		row, err := q.GetActiveTenantJobRun(ctx, db.GetActiveTenantJobRunParams{
-			UserID: nullString(t.userID), Type: jobType, Payload: nonNil(payload),
+			UserID: nullString(t.userID), Type: typ, Payload: nonNil(payload),
 		})
 		if errors.Is(err, sql.ErrNoRows) {
 			return "", nil
@@ -92,7 +109,18 @@ func (t *Tenant) enqueueJobOnce(ctx context.Context, jobType string, payload []b
 		}
 		return row.ID, nil
 	}
-	return t.s.enqueueJob(ctx, jobType, active, t.insertJobRun(ctx, jobType, payload, scheduled))
+	return func(q *db.Queries) (string, error) {
+		for _, typ := range blocking {
+			id, err := find(q, typ)
+			if err != nil {
+				return "", err
+			}
+			if id != "" {
+				return "", fmt.Errorf("%w: %s", ErrJobBlocked, typ)
+			}
+		}
+		return find(q, jobType)
+	}
 }
 
 func (t *Tenant) insertJobRun(ctx context.Context, jobType string, payload []byte, scheduled bool) func(q *db.Queries, id, messageID string) error {

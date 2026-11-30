@@ -25,12 +25,12 @@ var ErrDeleteRunning = errors.New("this collection or playlist is being deleted"
 // or running. The caller has checked that the user may see the output; the
 // job checks again before it deletes anything.
 func (s *Service) StartDelete(ctx context.Context, tn *store.Tenant, outputID string) (run store.JobRun, started bool, err error) {
-	if _, err := tn.ActiveJobRun(ctx, UpdateJobType, []byte(outputID)); err == nil {
+	// The update check and the enqueue share one transaction, so an update
+	// queued at the same moment cannot slip in between them.
+	run, started, err = tn.EnqueueJobOnceUnless(ctx, DeleteJobType, []byte(outputID), UpdateJobType)
+	if errors.Is(err, store.ErrJobBlocked) {
 		return store.JobRun{}, false, ErrUpdateRunning
-	} else if !errors.Is(err, store.ErrNotFound) {
-		return store.JobRun{}, false, err
 	}
-	run, started, err = tn.EnqueueJobOnce(ctx, DeleteJobType, []byte(outputID))
 	if err != nil {
 		return store.JobRun{}, false, fmt.Errorf("start delete: %w", err)
 	}

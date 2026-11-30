@@ -181,28 +181,24 @@ type OutputItem struct{ ID, RatingKey string }
 // queued or running.
 var ErrJobActive = errors.New("store: a job for this is already queued or running")
 
+// ErrJobBlocked means a job that rules this one out, such as a delete of the
+// output an update would write, is queued or running for the same thing.
+var ErrJobBlocked = errors.New("store: a conflicting job for this is queued or running")
+
 // StartOutputEdit saves the items an edit of one of the user's outputs asks
 // for, in order, and queues jobType with the output ID as its payload, in
 // one write transaction. If such a job is already queued or running it
 // saves nothing and returns ErrJobActive, so a running job's edit cannot
-// change under it. It returns ErrUnknownItem if an item is not a live item
-// of the output's library, and ErrNotFound for a foreign output.
-func (t *Tenant) StartOutputEdit(ctx context.Context, id string, itemIDs []string, jobType string) (JobRun, error) {
+// change under it. While a job of one of the blocking types is queued or
+// running for the output it saves nothing and returns ErrJobBlocked; that
+// check shares the same transaction. It returns ErrUnknownItem if an item
+// is not a live item of the output's library, and ErrNotFound for a foreign
+// output.
+func (t *Tenant) StartOutputEdit(ctx context.Context, id string, itemIDs []string, jobType string, blocking ...string) (JobRun, error) {
 	if _, err := t.ManagedOutput(ctx, id); err != nil {
 		return JobRun{}, err
 	}
-	active := func(q *db.Queries) (string, error) {
-		row, err := q.GetActiveTenantJobRun(ctx, db.GetActiveTenantJobRunParams{
-			UserID: nullString(t.userID), Type: jobType, Payload: []byte(id),
-		})
-		if errors.Is(err, sql.ErrNoRows) {
-			return "", nil
-		}
-		if err != nil {
-			return "", fmt.Errorf("find active job run: %w", err)
-		}
-		return row.ID, nil
-	}
+	active := t.activeJobRun(ctx, jobType, []byte(id), blocking)
 	insertRun := t.insertJobRun(ctx, jobType, []byte(id), false)
 	insert := func(q *db.Queries, runID, messageID string) error {
 		if err := q.DeleteManagedOutputEdit(ctx, db.DeleteManagedOutputEditParams{OutputID: id, UserID: t.userID}); err != nil {
