@@ -5,11 +5,18 @@ type Library = components['schemas']['Library'];
 type HomeLibrary = components['schemas']['HomeLibrary'];
 type Role = components['schemas']['ModelRole'];
 
-export type StepId = 'server' | 'libraries' | 'models' | 'first-look';
+export type StepId = 'server' | 'libraries' | 'models' | 'first-look' | 'webhook';
 export type Step = {
 	id: StepId;
 	title: string;
 	done: boolean;
+	/**
+	 * An optional step never holds setup up: it is left out of the "N of M
+	 * steps done" count and never opens by itself. Like every step it is done
+	 * by its data alone; skipping it is not remembered, because nothing needs
+	 * to know.
+	 */
+	optional: boolean;
 	/** Why the step's Continue is off, in one line; '' once the step is done. */
 	blocker: string;
 };
@@ -27,6 +34,8 @@ export type SetupFacts = {
 	checks?: ModelSettings['checks'];
 	/** Each library's sync, index and categorize status, from the home summary. */
 	home: HomeLibrary[];
+	/** When the Plex webhook last received an event, for an admin; null for never. */
+	webhookEventAt?: string | null;
 };
 
 // Every role has a provider and a model, so chat and categorization can run.
@@ -46,13 +55,21 @@ export function firstLookDone(f: SetupFacts): boolean {
 // Admins also pick the libraries and the AI model, which are instance-wide.
 // An admin's libraries start off and only the admin turns them on, by
 // confirming the library step or in Settings, so the step is done once one
-// is on.
+// is on. An admin's last step, the Plex webhook, is optional and done once
+// Plex has sent it an event.
 export function setupSteps(f: SetupFacts): Step[] {
 	const admin = f.roles !== null;
-	const step = (id: StepId, title: string, done: boolean, blocker: string): Step => ({
+	const step = (
+		id: StepId,
+		title: string,
+		done: boolean,
+		blocker: string,
+		optional = false
+	): Step => ({
 		id,
 		title,
 		done,
+		optional,
 		blocker: done ? '' : blocker
 	});
 	const steps: Step[] = [
@@ -74,8 +91,26 @@ export function setupSteps(f: SetupFacts): Step[] {
 			)
 		);
 	}
-	steps.push(step('first-look', 'First look', firstLookDone(f), ''));
+	steps.push(
+		step(
+			'first-look',
+			'First look',
+			firstLookDone(f),
+			'Continue once your libraries have synced and indexed.'
+		)
+	);
+	if (admin) {
+		steps.push(step('webhook', 'Get new films right away', !!f.webhookEventAt, '', true));
+	}
 	return steps;
+}
+
+// countDone counts the steps setup needs and how many of them are done.
+// Optional steps are left out, done or not, so they never count against the
+// user.
+export function countDone(steps: Step[]): { done: number; total: number } {
+	const needed = steps.filter((s) => !s.optional);
+	return { done: needed.filter((s) => s.done).length, total: needed.length };
 }
 
 // Whether a job's check is running or failed: done means working, so the
@@ -104,9 +139,10 @@ function modelsBlocker(roles: Role[], checks: ModelSettings['checks']): string {
 	return `${names(failed.map((f) => jobs[f.role].label))} ${verb} working${why}`;
 }
 
-// The step to show open when the page loads: the first one not done, or null
-// when all are.
-export const firstUndone = (steps: Step[]): StepId | null => steps.find((s) => !s.done)?.id ?? null;
+// The step to show open when the page loads: the first needed one not done,
+// or null when all are. An optional step only opens when the user opens it.
+export const firstUndone = (steps: Step[]): StepId | null =>
+	steps.find((s) => !s.done && !s.optional)?.id ?? null;
 
 // What the user pressed on the setup page: a step's Continue, or its header.
 export type SetupPress = { continue: StepId } | { toggle: StepId };

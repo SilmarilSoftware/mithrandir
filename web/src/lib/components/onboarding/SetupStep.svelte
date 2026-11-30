@@ -1,11 +1,13 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { cn } from '$lib/utils';
+	import Badge from '../ui/Badge.svelte';
 
 	let {
 		number,
 		title,
 		done,
+		optional = false,
 		open,
 		summary,
 		ontoggle,
@@ -14,6 +16,8 @@
 		number: number;
 		title: string;
 		done: boolean;
+		/** Whether setup is finished without it; shown beside the title. */
+		optional?: boolean;
 		open: boolean;
 		/** One line on what was set up, shown while the step is closed. */
 		summary?: string;
@@ -65,7 +69,10 @@
 					{/if}
 				</span>
 				<span class="flex min-w-0 flex-1 flex-col">
-					<span class="font-medium">{title}</span>
+					<span class="flex flex-wrap items-center gap-2">
+						<span class="font-medium">{title}</span>
+						{#if optional}<Badge>Optional</Badge>{/if}
+					</span>
 					{#if summary && !open}
 						<span class="truncate text-sm text-muted-fg">{summary}</span>
 					{/if}

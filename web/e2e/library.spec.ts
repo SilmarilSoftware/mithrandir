@@ -60,6 +60,14 @@ test('the owner claims setup, is guided through connecting, picking libraries an
 	await expect(page.getByText('4 of 4 steps done')).toBeVisible();
 	await expect(page.getByRole('heading', { name: "You're all set" })).toBeVisible();
 	await expect(look).toContainText('21 movies in Movies.');
+	// The Plex webhook is an optional last step: it stays closed and setup is
+	// done without it.
+	const hook = page.getByRole('region', { name: 'Get new films right away' });
+	await expect(hook).toContainText('Optional');
+	await expect(hook.getByRole('button', { name: /Get new films right away/ })).toHaveAttribute(
+		'aria-expanded',
+		'false'
+	);
 	await page
 		.getByRole('region', { name: 'Choose an AI model' })
 		.getByRole('button', { name: 'Continue', exact: true })
@@ -118,6 +126,36 @@ test('the owner claims setup, is guided through connecting, picking libraries an
 	const film = page.getByRole('article', { name: 'Sherlock Jr.' });
 	await expect(film).toContainText('1924');
 	await expect(film).toContainText('Buster Keaton');
+});
+
+test('the owner, set up without the webhook, connects it from setup and sees Plex connected', async ({
+	page,
+	request
+}) => {
+	// Setup is done without the optional webhook step, so signing in lands on Home.
+	await page.goto('/signin');
+	await signInWithPlex(page, 'Demo Owner');
+	await expect(page).toHaveURL(/:\d+\/$/);
+
+	await page.goto('/welcome');
+	await expect(page.getByText('4 of 4 steps done')).toBeVisible();
+	const hook = page.getByRole('region', { name: 'Get new films right away' });
+	await hook.getByRole('button', { name: /Get new films right away/ }).click();
+	// Opening the step made the URL; the check waits for Plex.
+	const url = (await hook.getByTestId('webhook-url').textContent())?.trim() ?? '';
+	expect(url).toMatch(/\/api\/v1\/webhooks\/plex\/.+/);
+	const check = hook.getByRole('status', { name: 'Webhook check' });
+	await expect(check).toContainText('Waiting for Plex…');
+
+	// Plex posts any event, as it does when something plays.
+	const res = await request.post(url, {
+		multipart: { payload: JSON.stringify({ event: 'media.play' }) }
+	});
+	expect(res.ok()).toBe(true);
+
+	await expect(check).toHaveText('Plex is connected.', { timeout: 15_000 });
+	await hook.getByRole('button', { name: 'Done', exact: true }).click();
+	await expect(page).toHaveURL(/:\d+\/$/);
 });
 
 test('categorization stages proposals; the owner edits one and adds it to Plex', async ({
