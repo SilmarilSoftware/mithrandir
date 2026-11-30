@@ -187,4 +187,61 @@ describe('ProposalQueue', () => {
 		expect(screen.queryByRole('combobox', { name: 'Library' })).not.toBeInTheDocument();
 		expect(alien).toHaveAccessibleDescription('Auto-categorize · 2 films');
 	});
+
+	it('deletes every rejected proposal of the library picked, after asking once', async () => {
+		const seen = stubApi({
+			[route]: list(
+				row(),
+				row({ id: 'p2', title: 'Saw', state: 'rejected' }),
+				row({ id: 'p3', title: 'Hook', state: 'rejected' }),
+				row({
+					id: 'p4',
+					title: 'Totoro',
+					libraryId: 'l2',
+					libraryTitle: 'Anime',
+					state: 'rejected'
+				})
+			),
+			'DELETE /api/v1/proposals': { status: 200, body: { deleted: 2 } }
+		});
+		const onremoved = vi.fn();
+		render(ProposalQueue, { queue: new ReviewQueue('l1'), libraries, onremoved });
+		await screen.findByRole('list', { name: 'Proposals' });
+		expect(screen.queryByRole('button', { name: 'Delete all rejected' })).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Rejected 2' }));
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete all rejected' }));
+		const dialog = await screen.findByRole('dialog', { name: 'Delete all rejected?' });
+		expect(dialog).toHaveTextContent(
+			'Delete 2 rejected proposals? They go away for good. Nothing in Plex changes.'
+		);
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Delete all' }));
+		await vi.waitFor(() => expect(onremoved).toHaveBeenCalledWith(['p2', 'p3']));
+		const sent = new URL(seen[1].url);
+		expect([
+			seen[1].method,
+			sent.searchParams.get('state'),
+			sent.searchParams.get('library')
+		]).toEqual(['DELETE', 'rejected', 'l1']);
+		expect(screen.getByRole('button', { name: 'Rejected 0' })).toBeInTheDocument();
+		expect(screen.getByText('Nothing has been rejected.')).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Delete all rejected' })).not.toBeInTheDocument();
+
+		await fireEvent.change(screen.getByRole('combobox', { name: 'Library' }), {
+			target: { value: 'l2' }
+		});
+		expect(screen.getByRole('button', { name: 'Rejected 1' })).toBeInTheDocument();
+	});
+
+	it('drops a deleted row and picks the next one in its tab', () => {
+		const queue = new ReviewQueue();
+		queue.proposals = [
+			row({ id: 'a', state: 'rejected' }),
+			row({ id: 'b', state: 'staged' }),
+			row({ id: 'c', state: 'rejected' })
+		];
+		expect(queue.remove('a', 'rejected')?.id).toBe('c');
+		expect(queue.remove('c', 'rejected')).toBeUndefined();
+		expect(queue.counts).toEqual({ waiting: 1, in_plex: 0, rejected: 0 });
+	});
 });

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { setContext, untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import ProposalQueue from '$lib/components/proposals/ProposalQueue.svelte';
@@ -41,6 +42,18 @@
 		queue.update(p);
 		void refreshNav();
 	});
+
+	// A deleted proposal leaves the queue, and the next one in its tab opens
+	// (or none, on the last).
+	setContext('review:deleted', (id: string) => {
+		const next = queue.remove(id, tab);
+		void goto(next ? resolve(`/review/${next.id}`) : resolve('/review'));
+	});
+
+	// Deleting every rejected proposal closes the open one if it was among them.
+	function removed(ids: string[]) {
+		if (ids.includes(openId)) void goto(resolve('/review'));
+	}
 </script>
 
 <div class="flex flex-col gap-6 lg:grid lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-10">
@@ -57,7 +70,13 @@
 				library first.
 			</EmptyState>
 		{:else}
-			<ProposalQueue {queue} libraries={data.libraries} currentId={openId} bind:tab />
+			<ProposalQueue
+				{queue}
+				libraries={data.libraries}
+				currentId={openId}
+				onremoved={removed}
+				bind:tab
+			/>
 		{/if}
 	</aside>
 	<div class={['min-w-0', !openId && 'hidden lg:block']}>
