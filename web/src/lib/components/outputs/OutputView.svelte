@@ -18,7 +18,7 @@
 		output,
 		now = () => new Date(),
 		onsaved = () => invalidateAll(),
-		ondeleted = () => goto(resolve(`/libraries/${output.libraryId}/outputs`))
+		ondeleted = () => goto(resolve('/collections'))
 	}: {
 		output: OutputDetail;
 		now?: () => Date;

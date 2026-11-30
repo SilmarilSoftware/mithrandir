@@ -87,11 +87,18 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 	);
 	expect(added?.items).toHaveLength(7);
 
-	// The review queue and the library fit too.
+	// The review queue, the Collections tab and the library fit too.
 	await tabs.getByRole('link', { name: /^Review/ }).click();
 	await expect(page.getByRole('list', { name: 'Proposals' })).toBeVisible();
 	await fitsTheScreen(page);
-	await tabs.getByRole('link', { name: 'Library' }).click();
+	await tabs.getByRole('link', { name: 'Collections' }).click();
+	await expect(
+		page
+			.getByRole('list', { name: 'Collections and playlists' })
+			.getByRole('link', { name: 'Silent Comedies' })
+	).toBeVisible();
+	await fitsTheScreen(page);
+	await page.getByRole('list', { name: 'Libraries' }).getByRole('link', { name: 'Movies' }).click();
 	const grid = page.getByRole('list', { name: 'Movies' }).getByRole('listitem');
 	await expect(grid).toHaveCount(21);
 	await fitsTheScreen(page);

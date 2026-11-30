@@ -36,7 +36,7 @@ type listAllAdoptableInput struct {
 
 // libraryAdoptable is a row of the adoptable list across libraries.
 type libraryAdoptable struct {
-	adoptableOutput
+	AdoptableOutput
 	LibraryID    string `json:"libraryId"`
 	LibraryTitle string `json:"libraryTitle"`
 }
@@ -175,7 +175,7 @@ func registerOutputsAcrossLibraries(api huma.API, d Deps) {
 			}
 			for _, a := range list {
 				out.Body.Adoptable = append(out.Body.Adoptable, libraryAdoptable{
-					adoptableOutput: toAdoptableOutput(a), LibraryID: rl.lib.ID, LibraryTitle: rl.lib.Title,
+					AdoptableOutput: toAdoptableOutput(a), LibraryID: rl.lib.ID, LibraryTitle: rl.lib.Title,
 				})
 			}
 		}

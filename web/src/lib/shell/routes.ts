@@ -1,11 +1,14 @@
 // Where the app's places live, and where the routes from before the redesign
-// (docs/specs/ui-redesign.md, Information architecture) send a bookmark now.
+// (docs/specs/ui-redesign.md, Information architecture) and before the
+// Collections tab send a bookmark now.
 // Plain functions so the route files stay one line each.
 
 import { resolve } from '$app/paths';
 
 /**
  * The app's main places, in top bar order, with the review count on Review.
+ * Collections stays current on a library's pages, which its Browse films
+ * section opens.
  * Settings is a tab on desktop only: the phone tab bar keeps four places and
  * reaches Settings from the account menu.
  */
@@ -14,7 +17,7 @@ export function mainPlaces(staged: number) {
 		{ href: resolve('/'), label: 'Home' },
 		{ href: resolve('/chat'), label: 'Chat' },
 		{ href: resolve('/review'), label: 'Review', badge: staged },
-		{ href: resolve('/libraries'), label: 'Library' },
+		{ href: resolve('/collections'), label: 'Collections', also: ['/libraries'] },
 		{ href: resolve('/settings'), label: 'Settings', desktopOnly: true }
 	];
 }
@@ -53,6 +56,14 @@ export function legacyPath(pathname: string, search = ''): string | null {
 		query.set('library', decodeURIComponent(chat[1]));
 		return withQuery('/chat');
 	}
+	if (path === '/libraries') return withQuery('/collections');
+	const outputs = path.match(/^\/libraries\/([^/]+)\/outputs$/);
+	if (outputs) {
+		query.set('library', decodeURIComponent(outputs[1]));
+		return withQuery('/collections');
+	}
+	const output = path.match(/^\/libraries\/[^/]+\/outputs\/([^/]+)$/);
+	if (output) return withQuery(`/collections/${output[1]}`);
 	if (path === '/proposals') return withQuery('/review');
 	const proposal = path.match(/^\/proposals\/([^/]+)$/);
 	if (proposal) return withQuery(`/review/${proposal[1]}`);

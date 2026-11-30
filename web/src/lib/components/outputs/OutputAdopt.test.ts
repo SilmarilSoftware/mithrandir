@@ -1,12 +1,14 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Adoptable } from '$lib/outputs/drift';
+import type { AdoptableRow } from '$lib/outputs/collections';
 import { stubApi } from '$lib/testing/fetch';
 import OutputAdopt from './OutputAdopt.svelte';
 
-const post = 'POST /api/v1/libraries/l1/outputs';
-const adoptable: Adoptable[] = [
+const post = 'POST /api/v1/libraries/l2/outputs';
+const adoptable: AdoptableRow[] = [
 	{
+		libraryId: 'l1',
+		libraryTitle: 'Movies',
 		kind: 'collection',
 		ratingKey: '70',
 		title: 'Westerns',
@@ -16,21 +18,31 @@ const adoptable: Adoptable[] = [
 			{ id: 'i2', title: 'Go West' }
 		]
 	},
-	{ kind: 'playlist', ratingKey: '80', title: 'Friday', itemCount: 1, posters: [] }
+	{
+		libraryId: 'l2',
+		libraryTitle: 'Anime',
+		kind: 'playlist',
+		ratingKey: '80',
+		title: 'Friday',
+		itemCount: 1,
+		posters: []
+	}
 ];
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe('OutputAdopt', () => {
-	it('lists what was made in Plex and adopts one', async () => {
+	it('lists what was made in Plex in any library and adopts one in its library', async () => {
 		const seen = stubApi({ [post]: { status: 201, body: { id: 'o1' } } });
 		const onadopted = vi.fn();
-		render(OutputAdopt, { libraryId: 'l1', adoptable, onadopted });
+		render(OutputAdopt, { adoptable, showLibrary: true, onadopted });
 		const rows = within(screen.getByRole('list', { name: 'Made in Plex' }));
 		expect(rows.getByRole('listitem', { name: 'Westerns' })).toHaveTextContent(
-			'Collection · 2 films'
+			'Collection · 2 films · Movies'
 		);
-		expect(rows.getByRole('listitem', { name: 'Friday' })).toHaveTextContent('Playlist · 1 film');
+		expect(rows.getByRole('listitem', { name: 'Friday' })).toHaveTextContent(
+			'Playlist · 1 film · Anime'
+		);
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Adopt Friday' }));
 		await vi.waitFor(() => expect(onadopted).toHaveBeenCalledOnce());
@@ -46,7 +58,8 @@ describe('OutputAdopt', () => {
 			}
 		});
 		const onadopted = vi.fn();
-		render(OutputAdopt, { libraryId: 'l1', adoptable, onadopted });
+		render(OutputAdopt, { adoptable, onadopted });
+		expect(screen.getByRole('listitem', { name: 'Friday' })).not.toHaveTextContent('Anime');
 		await fireEvent.click(screen.getByRole('button', { name: 'Adopt Friday' }));
 		expect(await screen.findByRole('alert')).toHaveTextContent('not a film');
 		expect(onadopted).not.toHaveBeenCalled();
@@ -54,7 +67,7 @@ describe('OutputAdopt', () => {
 	});
 
 	it('shows nothing when there is nothing to adopt', () => {
-		render(OutputAdopt, { libraryId: 'l1', adoptable: [] });
+		render(OutputAdopt, { adoptable: [] });
 		expect(screen.queryByRole('list', { name: 'Made in Plex' })).not.toBeInTheDocument();
 	});
 });

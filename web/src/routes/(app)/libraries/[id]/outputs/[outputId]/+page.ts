@@ -1,13 +1,8 @@
-import { api, problemDetail } from '$lib/api/client';
+import { redirect } from '@sveltejs/kit';
+import { legacyPath } from '$lib/shell/routes';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ params }) => {
-	const { data, error } = await api.GET('/api/v1/outputs/{id}', {
-		params: { path: { id: params.outputId } }
-	});
-	return {
-		libraryId: params.id,
-		output: data ?? null,
-		failure: data ? '' : problemDetail(error, 'Could not load this collection or playlist.')
-	};
+// A route from before the Collections tab: send the bookmark to its new place.
+export const load: PageLoad = ({ url }) => {
+	redirect(308, legacyPath(url.pathname, url.search) ?? '/collections');
 };

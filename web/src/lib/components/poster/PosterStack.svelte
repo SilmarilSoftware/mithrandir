@@ -17,12 +17,17 @@
 		max?: number;
 		/** How many films the group has, when items holds only its first few. */
 		total?: number;
-		/** sm for a list row, md for a card. */
-		size?: 'sm' | 'md';
+		/** sm for a list row, md for a card, lg for a collection card's cover. */
+		size?: 'sm' | 'md' | 'lg';
 	} = $props();
-	const width = $derived(
-		size === 'sm' ? 'w-8 not-first:-ml-5' : 'w-12 not-first:-ml-5 sm:w-14 sm:not-first:-ml-6'
-	);
+	const widths = {
+		sm: 'w-8 not-first:-ml-5',
+		md: 'w-12 not-first:-ml-5 sm:w-14 sm:not-first:-ml-6',
+		lg: 'w-14 not-first:-ml-5 sm:w-20 sm:not-first:-ml-7'
+	};
+	const frames = { sm: 'w-8', md: 'w-12 sm:w-14', lg: 'w-14 sm:w-20' };
+	const sizes = { sm: '2rem', md: '3.5rem', lg: '5rem' };
+	const width = $derived(widths[size]);
 
 	const shown = $derived(items.slice(0, max));
 	const rest = $derived(Math.max(0, (total ?? items.length) - shown.length));
@@ -48,15 +53,10 @@
 			style:transform={`rotate(${tilt(i)}deg)`}
 			style:z-index={shown.length - i}
 		>
-			<Poster itemId={film.id} title={film.title} sizes={size === 'sm' ? '2rem' : '3.5rem'} />
+			<Poster itemId={film.id} title={film.title} sizes={sizes[size]} />
 		</div>
 	{:else}
-		<div
-			class={[
-				'aspect-[2/3] rounded-md border border-dashed border-border',
-				size === 'sm' ? 'w-8' : 'w-12 sm:w-14'
-			]}
-		></div>
+		<div class={['aspect-[2/3] rounded-md border border-dashed border-border', frames[size]]}></div>
 	{/each}
 	{#each spare, i (i)}
 		<div aria-hidden="true" class={['shrink-0', width]}></div>
