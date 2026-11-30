@@ -2360,6 +2360,8 @@ export interface components {
 			 */
 			lastSyncedAt: string | null;
 			libraryId: string;
+			/** @description The name of the library it belongs to */
+			libraryTitle: string;
 			/**
 			 * Format: uri
 			 * @description Where to open it in Plex Web

@@ -123,6 +123,15 @@ func TestOutputListAndDetailShowDriftFromPlex(t *testing.T) {
 		t.Errorf("list row = %v", row)
 	}
 
+	lib, err := r.tn.Library(ctx, r.libraryID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	libraryTitle := lib.Title
+	if libraryTitle == "" {
+		t.Fatal("the test library has no title")
+	}
+
 	path := "/api/v1/outputs/" + o.ID
 	drift := func() map[string]any {
 		t.Helper()
@@ -130,7 +139,8 @@ func TestOutputListAndDetailShowDriftFromPlex(t *testing.T) {
 		if status != http.StatusOK {
 			t.Fatalf("GET %s = %d %v", path, status, body)
 		}
-		if !slices.Equal(idsOf(body["items"]), r.items[:2]) || body["proposalId"] != r.collection || body["plexUrl"] != wantURL {
+		if !slices.Equal(idsOf(body["items"]), r.items[:2]) || body["proposalId"] != r.collection ||
+			body["plexUrl"] != wantURL || body["libraryTitle"] != libraryTitle {
 			t.Errorf("detail = %v", body)
 		}
 		return body["drift"].(map[string]any)

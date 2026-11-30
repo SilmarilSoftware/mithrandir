@@ -17,16 +17,17 @@
 		max?: number;
 		/** How many films the group has, when items holds only its first few. */
 		total?: number;
-		/** sm for a list row, md for a card, lg for a collection card's cover. */
-		size?: 'sm' | 'md' | 'lg';
+		/** sm for a list row, md for a card, lg for a collection card's cover, xl for a collection page. */
+		size?: 'sm' | 'md' | 'lg' | 'xl';
 	} = $props();
 	const widths = {
 		sm: 'w-8 not-first:-ml-5',
 		md: 'w-12 not-first:-ml-5 sm:w-14 sm:not-first:-ml-6',
-		lg: 'w-14 not-first:-ml-5 sm:w-20 sm:not-first:-ml-7'
+		lg: 'w-14 not-first:-ml-5 sm:w-20 sm:not-first:-ml-7',
+		xl: 'w-20 not-first:-ml-7 sm:w-28 sm:not-first:-ml-10'
 	};
-	const frames = { sm: 'w-8', md: 'w-12 sm:w-14', lg: 'w-14 sm:w-20' };
-	const sizes = { sm: '2rem', md: '3.5rem', lg: '5rem' };
+	const frames = { sm: 'w-8', md: 'w-12 sm:w-14', lg: 'w-14 sm:w-20', xl: 'w-20 sm:w-28' };
+	const sizes = { sm: '2rem', md: '3.5rem', lg: '5rem', xl: '7rem' };
 	const width = $derived(widths[size]);
 
 	const shown = $derived(items.slice(0, max));

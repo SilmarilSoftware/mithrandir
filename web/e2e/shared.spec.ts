@@ -162,12 +162,12 @@ test('a shared user drafts a playlist in chat, adds it to their Plex, edits and 
 	await outputs.getByRole('link', { name: 'Movie Night' }).click();
 	await expect(page.getByRole('heading', { name: 'Movie Night' })).toBeVisible();
 	await fitsTheScreen(page);
-	await page.getByRole('button', { name: 'Edit films' }).click();
+	await page.getByRole('button', { name: 'Add or remove films' }).click();
 	const remove = page.getByRole('button', { name: /^Remove / }).first();
 	const dropped = ((await remove.getAttribute('aria-label')) ?? '').replace(/^Remove /, '');
 	expect(dropped).not.toBe('');
 	await remove.click();
-	await expect(page.getByRole('heading', { name: '2 films' })).toBeVisible();
+	await expect(page.getByText('2 films', { exact: true })).toBeVisible();
 	await page.getByRole('button', { name: 'Save to Plex' }).click();
 	await expect(page.getByText('Saved to Plex.')).toBeVisible();
 	await expect(page.getByRole('list', { name: 'Titles' }).getByRole('listitem')).toHaveCount(2);
@@ -176,7 +176,11 @@ test('a shared user drafts a playlist in chat, adds it to their Plex, edits and 
 	expect(edited[0].items).not.toContain(dropped);
 
 	// Delete it: it goes from Plex and from the list.
-	await page.getByRole('button', { name: 'Delete playlist' }).click();
+	await page.getByRole('button', { name: 'More actions' }).click();
+	await page
+		.getByRole('group', { name: 'More actions' })
+		.getByRole('button', { name: 'Delete playlist' })
+		.click();
 	await page
 		.getByRole('dialog', { name: 'Delete “Movie Night” from Plex?' })
 		.getByRole('button', { name: 'Delete', exact: true })

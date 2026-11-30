@@ -91,10 +91,11 @@
 </script>
 
 <section aria-label="Films" class="flex flex-col gap-3">
-	<div class="flex flex-wrap items-center justify-between gap-2">
-		<h3 class="text-lg font-semibold">{films(editing ? draft.length : items.length)}</h3>
+	<div class="flex flex-wrap items-baseline gap-x-3 gap-y-2">
+		<h3 class="text-xl font-semibold">Films</h3>
+		<p class="flex-1 text-sm text-muted-fg">{films(editing ? draft.length : items.length)}</p>
 		{#if !editing}
-			<Button variant="outline" size="sm" onclick={edit}>Edit films</Button>
+			<Button variant="outline" size="sm" onclick={edit}>Add or remove films</Button>
 		{/if}
 	</div>
 	{#if editing}

@@ -32,7 +32,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 async function editTo(add: string) {
-	await fireEvent.click(screen.getByRole('button', { name: 'Edit films' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Add or remove films' }));
 	// Nothing to save until the films change.
 	expect(screen.getByRole('button', { name: 'Save to Plex' })).toBeDisabled();
 	await fireEvent.click(screen.getByRole('button', { name: 'Remove The General' }));
@@ -78,7 +78,7 @@ describe('OutputFilms', () => {
 		FakeEventSource.last!.send('job', job({ status: 'succeeded' }));
 		await vi.waitFor(() => expect(onsaved).toHaveBeenCalledOnce());
 		expect(FakeEventSource.last!.closed).toBe(true);
-		expect(await screen.findByRole('button', { name: 'Edit films' })).toBeInTheDocument();
+		expect(await screen.findByRole('button', { name: 'Add or remove films' })).toBeInTheDocument();
 	});
 
 	it('keeps the edit and says what happened when the update fails', async () => {

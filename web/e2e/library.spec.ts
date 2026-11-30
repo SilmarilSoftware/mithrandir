@@ -205,9 +205,9 @@ test('categorization stages proposals; the owner edits one and adds it to Plex',
 	await expect(page).toHaveURL(/\/collections\/[^/]+$/);
 	await expect(page.getByRole('heading', { name: 'Keaton at His Best' })).toBeVisible();
 	await expect(page.getByRole('list', { name: 'Titles' }).getByRole('listitem')).toHaveCount(2);
-	await expect(page.getByRole('region', { name: 'Compared with Plex' })).toContainText(
-		'Not compared with Plex yet.'
-	);
+	await expect(page.getByText('Collection · Movies')).toBeVisible();
+	await expect(page.getByText('not checked yet')).toBeVisible();
+	await expect(page.getByRole('region', { name: 'Compared with Plex' })).toHaveCount(0);
 	await expect(page.getByRole('link', { name: 'Open in Plex' })).toHaveAttribute(
 		'href',
 		/^https:\/\/app\.plex\.tv\//

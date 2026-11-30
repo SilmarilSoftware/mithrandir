@@ -32,9 +32,10 @@ type OutputSummary struct {
 
 type outputDetail struct {
 	OutputSummary
-	ProposalID string        `json:"proposalId,omitempty" doc:"The proposal it was last written from"`
-	Items      []itemSummary `json:"items" doc:"The films Mithrandir recorded for it, in order"`
-	Drift      outputDrift   `json:"drift" doc:"How Plex compares with the recorded films, as of the library's last sync"`
+	LibraryTitle string        `json:"libraryTitle" doc:"The name of the library it belongs to"`
+	ProposalID   string        `json:"proposalId,omitempty" doc:"The proposal it was last written from"`
+	Items        []itemSummary `json:"items" doc:"The films Mithrandir recorded for it, in order"`
+	Drift        outputDrift   `json:"drift" doc:"How Plex compares with the recorded films, as of the library's last sync"`
 	// AutoApplySetAt is null while the rule is off.
 	AutoApplySetAt *time.Time `json:"autoApplySetAt" doc:"When the auto-apply rule was turned on, or null"`
 	// AutoApplyOff is set when the rule turned itself off.
@@ -339,6 +340,7 @@ func outputDetailOf(ctx context.Context, tn *store.Tenant, o store.ManagedOutput
 
 	d := outputDetail{
 		OutputSummary: toOutputSummary(o, conn, items),
+		LibraryTitle:  lib.Title,
 		ProposalID:    o.LastProposalID,
 		Items:         summaries(items),
 		Drift: outputDrift{
