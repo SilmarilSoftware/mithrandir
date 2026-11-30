@@ -63,6 +63,7 @@ type chatDraftJSON struct {
 	Draft      json.RawMessage `json:"draft" doc:"The draft the model produced"`
 	Items      []itemSummary   `json:"items" doc:"The draft's items that are still in the library, in draft order"`
 	ProposalID string          `json:"proposalId,omitempty" doc:"The proposal staged from the draft, once staged"`
+	Deleted    bool            `json:"proposalDeleted,omitempty" doc:"True when the proposal staged from the draft was deleted; the draft can be staged again"`
 	CreatedAt  time.Time       `json:"createdAt"`
 }
 
@@ -371,7 +372,8 @@ func draftsJSON(ctx context.Context, tn *store.Tenant, libraryID string, drafts 
 			}
 		}
 		out = append(out, chatDraftJSON{
-			ID: dr.ID, MessageID: dr.MessageID, Draft: dr.Draft, Items: items, ProposalID: dr.ProposalID, CreatedAt: dr.CreatedAt,
+			ID: dr.ID, MessageID: dr.MessageID, Draft: dr.Draft, Items: items, ProposalID: dr.ProposalID,
+			Deleted: dr.ProposalDeleted, CreatedAt: dr.CreatedAt,
 		})
 	}
 	return out, nil

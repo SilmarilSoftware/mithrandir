@@ -97,5 +97,10 @@
 			{missing === 1 ? '1 film is' : `${missing} films are`} no longer in the library.
 		</p>
 	{/if}
+	{#if draft.proposalDeleted && !draft.proposalId}
+		<p class="text-sm text-muted-fg">
+			Its proposal was deleted from Review. You can send it again.
+		</p>
+	{/if}
 	{#if error}<ErrorState message={error} />{/if}
 </article>

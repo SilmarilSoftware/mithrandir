@@ -94,6 +94,28 @@ func (q *Queries) DeleteProposalItems(ctx context.Context, arg DeleteProposalIte
 	return err
 }
 
+const deleteRejectedProposal = `-- name: DeleteRejectedProposal :execrows
+DELETE FROM proposals
+WHERE proposals.id = ?1 AND proposals.user_id = ?2 AND proposals.state = 'rejected'
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = proposals.user_id)
+    AND NOT EXISTS (SELECT 1 FROM managed_outputs m WHERE m.last_proposal_id = proposals.id AND m.user_id = proposals.user_id)
+`
+
+type DeleteRejectedProposalParams struct {
+	ID     string
+	UserID string
+}
+
+// Deletes a proposal, only while it is rejected and no managed output
+// points at it; its items go with it.
+func (q *Queries) DeleteRejectedProposal(ctx context.Context, arg DeleteRejectedProposalParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteRejectedProposal, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getProposal = `-- name: GetProposal :one
 SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, p.output_id
 FROM proposals p
@@ -735,6 +757,55 @@ func (q *Queries) ListProposals(ctx context.Context, arg ListProposalsParams) ([
 	return items, nil
 }
 
+const listRejectedProposalIDs = `-- name: ListRejectedProposalIDs :many
+SELECT p.id
+FROM proposals p
+JOIN tenant_users t ON t.id = p.user_id
+JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
+JOIN libraries l ON l.id = r.library_id AND l.user_id = r.user_id
+JOIN plex_connections c ON c.id = l.connection_id AND c.user_id = l.user_id
+WHERE p.user_id = ?1 AND p.state = 'rejected' AND l.gone_at IS NULL
+    AND (p.target = 'playlist' OR c.role = 'owner')
+    AND (CAST(?2 AS TEXT) = '' OR r.library_id = ?2)
+    AND (CAST(?3 AS TEXT) = '' OR p.target = ?3)
+    AND NOT EXISTS (SELECT 1 FROM managed_outputs m WHERE m.last_proposal_id = p.id AND m.user_id = p.user_id)
+ORDER BY p.id
+`
+
+type ListRejectedProposalIDsParams struct {
+	UserID    string
+	LibraryID string
+	Target    string
+}
+
+// The rejected proposals the Rejected tab lists, as ListTenantProposals
+// does: live libraries, collections only on a server Plex last reported
+// the user owns. One a managed output points at stays, as
+// DeleteRejectedProposal would refuse it. An empty @library_id or @target
+// matches every value.
+func (q *Queries) ListRejectedProposalIDs(ctx context.Context, arg ListRejectedProposalIDsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listRejectedProposalIDs, arg.UserID, arg.LibraryID, arg.Target)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTenantProposals = `-- name: ListTenantProposals :many
 SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, p.output_id, r.source, r.library_id, l.title AS library_title,
     (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count
@@ -943,4 +1014,23 @@ func (q *Queries) TouchStagedCollectionProposal(ctx context.Context, arg TouchSt
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const unlinkDeletedProposalDrafts = `-- name: UnlinkDeletedProposalDrafts :exec
+UPDATE chat_proposals SET proposal_id = NULL, proposal_deleted_at = ?1, updated_at = ?1
+WHERE chat_proposals.proposal_id = ?2 AND chat_proposals.user_id = ?3
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = chat_proposals.user_id)
+`
+
+type UnlinkDeletedProposalDraftsParams struct {
+	Now        sql.NullInt64
+	ProposalID sql.NullString
+	UserID     string
+}
+
+// Before a proposal is deleted, the chat drafts staged as it keep a mark
+// instead of the link.
+func (q *Queries) UnlinkDeletedProposalDrafts(ctx context.Context, arg UnlinkDeletedProposalDraftsParams) error {
+	_, err := q.db.ExecContext(ctx, unlinkDeletedProposalDrafts, arg.Now, arg.ProposalID, arg.UserID)
+	return err
 }

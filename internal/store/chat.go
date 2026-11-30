@@ -55,9 +55,11 @@ type ChatMessage struct {
 }
 
 // ChatDraft is a proposal draft the model produced in a conversation.
-// ProposalID is set once the draft is staged.
+// ProposalID is set once the draft is staged. ProposalDeleted is true when
+// the proposal it was staged as has been deleted since.
 type ChatDraft struct {
 	ID, ConversationID, MessageID, ProposalID string
+	ProposalDeleted                           bool
 	Draft                                     json.RawMessage
 	CreatedAt, UpdatedAt                      time.Time
 }
@@ -326,7 +328,7 @@ func (t *Tenant) ChatDrafts(ctx context.Context, conversationID string) ([]ChatD
 	for _, r := range rows {
 		out = append(out, ChatDraft{
 			ID: r.ID, ConversationID: r.ConversationID, MessageID: r.MessageID, ProposalID: r.ProposalID.String,
-			Draft: json.RawMessage(r.Draft), CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
+			ProposalDeleted: r.ProposalDeletedAt.Valid, Draft: json.RawMessage(r.Draft), CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
 		})
 	}
 	return out, nil
@@ -355,7 +357,7 @@ func (t *Tenant) ChatDraft(ctx context.Context, id string) (ChatDraft, string, e
 	}
 	return ChatDraft{
 		ID: r.ID, ConversationID: r.ConversationID, MessageID: r.MessageID, ProposalID: r.ProposalID.String,
-		Draft: json.RawMessage(r.Draft), CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
+		ProposalDeleted: r.ProposalDeletedAt.Valid, Draft: json.RawMessage(r.Draft), CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
 	}, r.LibraryID, nil
 }
 
