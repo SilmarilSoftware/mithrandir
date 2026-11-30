@@ -30,6 +30,7 @@
 	type IndexStatus = components['schemas']['IndexStatusOutputBody'];
 	type Library = components['schemas']['Library'];
 	type Seed = components['schemas']['ItemSummary'];
+	type SeedOutput = components['schemas']['SeedOutputJSON'];
 
 	let {
 		conversationId,
@@ -52,8 +53,14 @@
 	let conversations = $state<Conversation[]>([]);
 	let current = $state('');
 	// The open conversation's library and title, from its detail, for one
-	// that is not on the loaded page of the list, and the film it started from.
-	let opened = $state<{ libraryId: string; title: string; seed?: Seed }>({
+	// that is not on the loaded page of the list, and the film or collection
+	// it started from.
+	let opened = $state<{
+		libraryId: string;
+		title: string;
+		seed?: Seed;
+		seedOutput?: SeedOutput;
+	}>({
 		libraryId: '',
 		title: ''
 	});
@@ -124,7 +131,12 @@
 		}
 		messages = data.messages ?? [];
 		drafts = data.drafts ?? [];
-		opened = { libraryId: data.libraryId, title: data.title, seed: data.seed };
+		opened = {
+			libraryId: data.libraryId,
+			title: data.title,
+			seed: data.seed,
+			seedOutput: data.seedOutput
+		};
 		// A new chat from here opens on the open chat's library, when it is offered.
 		if (offeredLibraries(libraries).some((l) => l.id === data.libraryId)) picked = data.libraryId;
 		// The saved messages now hold the turn's reply, unless it is still running.
@@ -355,6 +367,15 @@
 				>
 					<Poster itemId={seed.id} title={seed.title} sizes="1.75rem" class="w-7 rounded-sm" />
 					<span class="hidden truncate sm:inline">{seed.title}</span>
+				</a>
+			{:else if current && opened.seedOutput}
+				{@const seed = opened.seedOutput}
+				<a
+					href={resolve(`/collections/${seed.id}`)}
+					aria-label={`Started from ${seed.title}`}
+					class="max-w-[40%] shrink-0 truncate rounded-md p-1 text-sm hover:bg-raised"
+				>
+					{seed.title}
 				</a>
 			{/if}
 			<a

@@ -114,26 +114,21 @@ describe('OutputHero', () => {
 		expect(screen.queryByRole('switch')).not.toBeInTheDocument();
 	});
 
-	it('chats about the first film in a new chat in the library', async () => {
+	it.each([
+		['with films', {}],
+		['with no films', { items: [], itemCount: 0, posters: [] }]
+	])('chats about the collection itself in a new chat in the library, %s', async (_, over) => {
 		const seen = stubApi({
 			'POST /api/v1/libraries/l1/conversations': { status: 201, body: { id: 'c9' } }
 		});
-		render(OutputHero, props());
+		render(OutputHero, props(over));
 		await fireEvent.click(screen.getByRole('button', { name: 'Chat about it' }));
 		await vi.waitFor(() =>
 			expect(goto).toHaveBeenCalledWith(
 				`/chat/c9?prompt=${encodeURIComponent('More films that fit “Keaton at His Best”')}`
 			)
 		);
-		expect(await seen[0].json()).toEqual({ seedItemId: 'i1' });
-	});
-
-	it('opens Chat on the library when there is no film to start from', async () => {
-		const seen = stubApi({});
-		render(OutputHero, props({ items: [], itemCount: 0, posters: [] }));
-		await fireEvent.click(screen.getByRole('button', { name: 'Chat about it' }));
-		await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/chat?library=l1'));
-		expect(seen).toHaveLength(0);
+		expect(await seen[0].json()).toEqual({ seedOutputId: 'o1' });
 	});
 
 	it('says why a chat could not start', async () => {

@@ -6,24 +6,18 @@
 	import Button from '../ui/Button.svelte';
 
 	// Chat about a collection or playlist: a new chat in its library, seeded
-	// with its first film and opened with a suggestion in the composer. A
-	// chat cannot be seeded with a whole collection, so with no films it
-	// opens Chat on the library instead.
+	// with it, so the chat model knows which one "this collection" means and
+	// can draft films to add to it, opened with a suggestion in the composer.
 	let { output }: { output: OutputDetail } = $props();
 
 	let starting = $state(false);
 	let failure = $state('');
 
 	async function chat() {
-		const first = output.items?.[0];
-		if (!first) {
-			await goto(resolve(`/chat?library=${encodeURIComponent(output.libraryId)}`));
-			return;
-		}
 		[starting, failure] = [true, ''];
 		const { data, error } = await api.POST('/api/v1/libraries/{id}/conversations', {
 			params: { path: { id: output.libraryId } },
-			body: { seedItemId: first.id }
+			body: { seedOutputId: output.id }
 		});
 		if (!data) {
 			[starting, failure] = [false, problemDetail(error, 'Could not start a chat.')];

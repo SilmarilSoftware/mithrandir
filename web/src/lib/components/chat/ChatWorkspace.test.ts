@@ -349,6 +349,26 @@ describe('ChatWorkspace', () => {
 		expect(composer).toHaveFocus();
 	});
 
+	it('heads a chat started from a collection with a link to it', async () => {
+		routes({
+			'GET /api/v1/conversations': list(conv('c4', '')),
+			'GET /api/v1/conversations/c4': {
+				status: 200,
+				body: {
+					...conv('c4', ''),
+					seedOutputId: 'o2',
+					seedOutput: { id: 'o2', kind: 'collection', title: 'Kung Fu' },
+					messages: [],
+					drafts: []
+				}
+			}
+		});
+		render(ChatWorkspace, { conversationId: 'c4', libraries, now });
+		FakeEventSource.last!.send('ready', {});
+		const seed = await screen.findByRole('link', { name: 'Started from Kung Fu' });
+		expect(seed).toHaveAttribute('href', '/collections/o2');
+	});
+
 	it('starts a new chat when another library is picked in the composer', async () => {
 		routes({
 			'GET /api/v1/conversations/c1': detail('c1', [msg('m1', 'user', 'Hi')])

@@ -151,3 +151,39 @@ func TestDraftAdditionRefusesItemsOfAnotherLibrary(t *testing.T) {
 		t.Errorf("draft with another library's item = %v, want refused", err)
 	}
 }
+
+func TestOutputSeed(t *testing.T) {
+	ctx := context.Background()
+	s, all := additionSession(t)
+
+	got, err := s.OutputSeed(ctx, "o-west")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`their collection "Westerns", which has 2 films; "this collection" means it.`,
+		all[0].Title, all[1].Title,
+		`call draft_addition with collection "Westerns"`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("seed part = %q, want it to hold %q", got, want)
+		}
+	}
+	// Its films are on cards with aliases, so the model can pass them on.
+	if id, ok := s.Aliases.ID(1); !ok || id != all[0].ID {
+		t.Errorf("alias 1 = %q, want the collection's first film", id)
+	}
+
+	if got, _ := s.OutputSeed(ctx, "o-late"); !strings.Contains(got, `playlist "Late night", which has 0 films`) || strings.Contains(got, "draft_addition") {
+		t.Errorf("playlist seed part = %q, want no draft_addition", got)
+	}
+	for _, id := range []string{"o-other", "no-such-output"} {
+		if got, err := s.OutputSeed(ctx, id); err != nil || got != "" {
+			t.Errorf("seed part for %s = %q, %v, want none", id, got, err)
+		}
+	}
+	s.Owner = false
+	if got, _ := s.OutputSeed(ctx, "o-west"); got != "" {
+		t.Errorf("a shared user's seed part for a collection = %q, want none", got)
+	}
+}

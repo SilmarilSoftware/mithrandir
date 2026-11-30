@@ -1570,6 +1570,8 @@ export interface components {
 			seed?: components['schemas']['ItemSummary'];
 			/** @description The library item the conversation was started from, if any */
 			seedItemId?: string;
+			/** @description The managed collection or playlist the conversation was started from, while Mithrandir manages it and the user may see it */
+			seedOutput?: components['schemas']['SeedOutputJSON'];
 			/** @description Empty until the conversation is titled */
 			title: string;
 			/**
@@ -1586,6 +1588,8 @@ export interface components {
 			libraryTitle: string;
 			/** @description The library item the conversation was started from, if any */
 			seedItemId?: string;
+			/** @description The managed collection or playlist the conversation was started from, if any */
+			seedOutputId?: string;
 			/** @description Empty until the conversation is titled */
 			title: string;
 			/**
@@ -1607,6 +1611,8 @@ export interface components {
 			libraryId: string;
 			/** @description The library item the conversation was started from, if any */
 			seedItemId?: string;
+			/** @description The managed collection or playlist the conversation was started from, if any */
+			seedOutputId?: string;
 			/** @description Empty until the conversation is titled */
 			title: string;
 			/**
@@ -1624,6 +1630,8 @@ export interface components {
 			readonly $schema?: string;
 			/** @description Optional; an item of the library to start from, which the chat model is told about */
 			seedItemId?: string;
+			/** @description Optional; a managed collection or playlist of the library to start from, which the chat model is told about */
+			seedOutputId?: string;
 			/** @description Optional; left empty for an automatic title later */
 			title?: string;
 		};
@@ -2690,6 +2698,12 @@ export interface components {
 			job: components['schemas']['Job'];
 			/** @description False when a re-sync of this output was already queued or running; job is that one */
 			started: boolean;
+		};
+		SeedOutputJSON: {
+			id: string;
+			/** @enum {string} */
+			kind: 'collection' | 'playlist';
+			title: string;
 		};
 		SendMessageInputBody: {
 			/**
