@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func stored(list ...string) *Addresses {
@@ -60,20 +61,24 @@ func TestCheckOriginAddresses(t *testing.T) {
 }
 
 func TestAddressesPickCookiesAndHSTS(t *testing.T) {
-	a := stored("https://m.example.com", "http://127.0.0.1:8080")
+	a := stored("https://m.example.com", "http://127.0.0.1:8080", "http://192.168.1.10:8080")
 	tests := []struct {
-		name, host      string
-		prefixed, known bool
+		name, host              string
+		prefixed, secure, known bool
 	}{
-		{"HTTPS address", "m.example.com", true, true},
-		{"HTTPS address, Host case and port differ", "M.Example.com:443", true, true},
-		{"loopback HTTP address", "127.0.0.1:8080", false, true},
-		{"unlisted host", "192.168.1.5:8080", false, false},
+		{"HTTPS address", "m.example.com", true, true, true},
+		{"HTTPS address, Host case and port differ", "M.Example.com:443", true, true, true},
+		{"loopback HTTP address", "127.0.0.1:8080", false, false, true},
+		{"private HTTP address", "192.168.1.10:8080", false, false, true},
+		{"unlisted host", "192.168.1.5:8080", false, true, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := a.Cookies(tt.host).HostPrefixed(); got != tt.prefixed {
 				t.Errorf("Cookies(%q).HostPrefixed() = %v, want %v", tt.host, got, tt.prefixed)
+			}
+			if got := a.Cookies(tt.host).Session("t", time.Time{}).Secure; got != tt.secure {
+				t.Errorf("Cookies(%q) Secure = %v, want %v", tt.host, got, tt.secure)
 			}
 			if got := a.HSTS(tt.host); got != tt.prefixed {
 				t.Errorf("HSTS(%q) = %v, want %v", tt.host, got, tt.prefixed)
@@ -85,6 +90,13 @@ func TestAddressesPickCookiesAndHSTS(t *testing.T) {
 	}
 	if !stored().Known("anything.example") {
 		t.Error("before the claim every host should be known")
+	}
+	// Before the claim the request's Host decides: a LAN host gets cookies
+	// a browser keeps over plain HTTP, any other host keeps Secure.
+	for host, secure := range map[string]bool{"192.168.1.10:8080": false, "tower.local:8080": false, "m.example.com": true} {
+		if got := stored().Cookies(host).Session("t", time.Time{}).Secure; got != secure {
+			t.Errorf("before the claim, Cookies(%q) Secure = %v, want %v", host, got, secure)
+		}
 	}
 	// A public URL picks the cookies for every host, as before addresses.
 	if !NewAddresses("https://m.example.com", nil, nil).Cookies("localhost:8080").HostPrefixed() {

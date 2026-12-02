@@ -23,6 +23,10 @@ test('with no settings, claiming setup teaches Mithrandir its address', async ({
 	await expect(page.getByRole('heading', { name: 'Welcome, Demo Owner' })).toBeVisible();
 	const session = await page.request.get('/api/v1/auth/session');
 	expect(((await session.json()) as { user: { role: string } }).user.role).toBe('admin');
+	// Over plain HTTP the session cookie has no Secure flag, which browsers
+	// would refuse on a LAN address.
+	const cookie = (await page.context().cookies()).find((c) => c.name === 'mithrandir_session');
+	expect(cookie?.secure).toBe(false);
 
 	// The same server under another name is not an address yet.
 	const here = new URL(baseURL!);
@@ -45,7 +49,10 @@ test('with no settings, claiming setup teaches Mithrandir its address', async ({
 	// once; removing it closes it again.
 	await page.goto('/settings/network');
 	const list = page.getByRole('list', { name: 'Addresses' });
-	await expect(list.getByRole('listitem', { name: here.origin })).toContainText('This address');
+	const hereItem = list.getByRole('listitem', { name: here.origin });
+	await expect(hereItem).toContainText('This address');
+	// Plain HTTP on a home network address signs in, and says so.
+	await expect(hereItem).toContainText('Not encrypted');
 	await page.getByLabel('Add an address').fill(elsewhere);
 	await page.getByRole('button', { name: 'Add', exact: true }).click();
 	await expect(list.getByRole('listitem', { name: elsewhere })).toBeVisible();
