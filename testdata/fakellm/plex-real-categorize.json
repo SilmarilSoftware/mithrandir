@@ -1,6 +1,6 @@
 {
   "unordered": true,
-  "models": ["fake-chat"],
+  "models": ["fake-chat", "fake-embed"],
   "steps": [
     {
       "expect": { "model": "fake-chat", "lastUserContains": "directed by Buster Keaton" },

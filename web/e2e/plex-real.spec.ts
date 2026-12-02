@@ -151,8 +151,8 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 	await expect(page.getByRole('heading', { name: /^Welcome, / })).toBeVisible({ timeout: 60_000 });
 
 	// The models first, so the owner can auto-categorize once the server
-	// synced. Home sends an admin to setup until every job has a model, so
-	// Chat gets fakellm too; the built-in embedder already has the search index.
+	// synced. Home sends an admin to setup until every job has a model, and
+	// this build has no built-in embedder, so fakellm serves every job.
 	await page.goto('/settings/models');
 	await page.getByRole('button', { name: 'Add provider' }).click();
 	const form = page.getByRole('dialog', { name: 'Add provider' });
@@ -161,13 +161,17 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 	await form.getByLabel('Base URL').fill(fakellmURL);
 	await form.getByRole('button', { name: 'Save provider' }).click();
 	await expect(form).toBeHidden();
-	for (const name of ['Chat', 'Auto-categorize']) {
+	for (const [name, model] of [
+		['Chat', 'fake-chat'],
+		['Auto-categorize', 'fake-chat'],
+		['Search index', 'fake-embed']
+	]) {
 		const job = page.getByRole('form', { name: `${name} job` });
 		await job
 			.getByRole('combobox', { name: 'Provider', exact: true })
 			.selectOption({ label: 'fakellm' });
-		await job.getByRole('combobox', { name: 'Model', exact: true }).selectOption('fake-chat');
-		await expect(job.getByText(`✓ Saved. ${name} now uses fake-chat.`)).toBeVisible();
+		await job.getByRole('combobox', { name: 'Model', exact: true }).selectOption(model);
+		await expect(job.getByText(`✓ Saved. ${name} now uses ${model}.`)).toBeVisible();
 	}
 
 	// Connect the test server, which plex.tv lists for the owner.
