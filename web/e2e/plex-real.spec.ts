@@ -143,7 +143,9 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 	await signInAsOwner(page);
 	await expect(page.getByRole('heading', { name: /^Welcome, / })).toBeVisible({ timeout: 60_000 });
 
-	// The model first, so the owner can auto-categorize once the server synced.
+	// The models first, so the owner can auto-categorize once the server
+	// synced. Home sends an admin to setup until every job has a model, so
+	// Chat gets fakellm too; the built-in embedder already has the search index.
 	await page.goto('/settings/models');
 	await page.getByRole('button', { name: 'Add provider' }).click();
 	const form = page.getByRole('dialog', { name: 'Add provider' });
@@ -152,12 +154,14 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 	await form.getByLabel('Base URL').fill(fakellmURL);
 	await form.getByRole('button', { name: 'Save provider' }).click();
 	await expect(form).toBeHidden();
-	const job = page.getByRole('form', { name: 'Auto-categorize job' });
-	await job
-		.getByRole('combobox', { name: 'Provider', exact: true })
-		.selectOption({ label: 'fakellm' });
-	await job.getByRole('combobox', { name: 'Model', exact: true }).selectOption('fake-chat');
-	await expect(job.getByText('✓ Saved. Auto-categorize now uses fake-chat.')).toBeVisible();
+	for (const name of ['Chat', 'Auto-categorize']) {
+		const job = page.getByRole('form', { name: `${name} job` });
+		await job
+			.getByRole('combobox', { name: 'Provider', exact: true })
+			.selectOption({ label: 'fakellm' });
+		await job.getByRole('combobox', { name: 'Model', exact: true }).selectOption('fake-chat');
+		await expect(job.getByText(`✓ Saved. ${name} now uses fake-chat.`)).toBeVisible();
+	}
 
 	// Connect the test server, which plex.tv lists for the owner.
 	await page.goto('/welcome');
@@ -180,6 +184,7 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 	// runs auto-categorize from its card on Home, which fakellm answers with
 	// the Keaton films (testdata/fakellm/plex-real-categorize.json).
 	await page.goto('/');
+	await expect(page).toHaveURL(/\/$/);
 	const filmsCard = page.getByRole('article', { name: 'Films' });
 	await expect(filmsCard.getByText('Not auto-categorized yet')).toBeVisible({ timeout: 60_000 });
 	await expect(filmsCard).not.toContainText('Never', { timeout: 3 * 60_000 });
