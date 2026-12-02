@@ -44,3 +44,53 @@ func (a *Admin) SetSyncInterval(ctx context.Context, d time.Duration) error {
 func (a *Admin) SyncInterval(ctx context.Context) (time.Duration, error) {
 	return a.t.s.SyncInterval(ctx)
 }
+
+// MetricsSettings say whether /metrics is served and which bearer token it
+// requires.
+type MetricsSettings struct {
+	// Enabled serves /metrics. Off until an admin turns it on.
+	Enabled bool
+	// TokenHash is the SHA-256 of the bearer token /metrics requires, or
+	// nil when there is none and only loopback and the trusted proxies may
+	// scrape. The token itself is never stored.
+	TokenHash []byte
+}
+
+// MetricsSettings reads the instance's metrics settings: off with no token
+// until an admin changes them.
+func (s *Store) MetricsSettings(ctx context.Context) (MetricsSettings, error) {
+	row, err := s.q.GetMetricsSettings(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return MetricsSettings{}, nil
+	}
+	if err != nil {
+		return MetricsSettings{}, fmt.Errorf("get metrics settings: %w", err)
+	}
+	return MetricsSettings{Enabled: row.MetricsEnabled != 0, TokenHash: row.MetricsTokenHash}, nil
+}
+
+// MetricsSettings reports the instance's metrics settings to an admin.
+func (a *Admin) MetricsSettings(ctx context.Context) (MetricsSettings, error) {
+	return a.t.s.MetricsSettings(ctx)
+}
+
+// SetMetricsEnabled turns /metrics on or off for the whole instance.
+func (a *Admin) SetMetricsEnabled(ctx context.Context, on bool) error {
+	var v int64
+	if on {
+		v = 1
+	}
+	n, err := a.t.s.q.AdminSetMetricsEnabled(ctx, db.AdminSetMetricsEnabledParams{
+		MetricsEnabled: v, Now: a.t.s.nowMillis(), AdminID: a.t.userID,
+	})
+	return rowsOrNotFound("set metrics enabled", n, err)
+}
+
+// SetMetricsTokenHash replaces the SHA-256 of the token /metrics requires;
+// nil removes the token.
+func (a *Admin) SetMetricsTokenHash(ctx context.Context, hash []byte) error {
+	n, err := a.t.s.q.AdminSetMetricsTokenHash(ctx, db.AdminSetMetricsTokenHashParams{
+		MetricsTokenHash: hash, Now: a.t.s.nowMillis(), AdminID: a.t.userID,
+	})
+	return rowsOrNotFound("set metrics token", n, err)
+}

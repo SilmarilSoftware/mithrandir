@@ -96,8 +96,8 @@ demo: true
 				},
 				Database:      Database{Path: "/config/mithrandir.db", MigrateOnStart: false},
 				Models:        Models{BuiltinDir: "/models/minilm"},
-				Metrics:       Metrics{Enabled: true, Token: Secret("file-token")},
 				OTel:          OTel{ExporterOTLPEndpoint: "http://file-collector:4318"},
+				Metrics:       true,
 				Sync:          true,
 				DeploymentKey: Secret(testKey),
 				Demo:          true,
@@ -141,8 +141,8 @@ deployment_key: "` + testKey + `"
 				},
 				Database:      Database{Path: "env.db", MigrateOnStart: false},
 				Models:        Models{BuiltinDir: "/env/minilm"},
-				Metrics:       Metrics{Enabled: true, Token: Secret("env-token")},
 				OTel:          OTel{ExporterOTLPEndpoint: "https://ours:4318"},
+				Metrics:       true,
 				Sync:          true,
 				DeploymentKey: Secret(testKey),
 				Demo:          true,
@@ -258,6 +258,18 @@ deployment_key: "` + testKey + `"
 				Database: Database{Path: "data/mithrandir.db", MigrateOnStart: true},
 				Models:   Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
 				Sync:     true,
+				Demo:     true,
+			},
+		},
+		{
+			name: "the removed metrics section in the file is noted, not read",
+			file: "metrics:\n  enabled: true\n  token: file-token\n",
+			env:  map[string]string{"MITHRANDIR_DEMO": "1"},
+			want: Config{
+				Server:   Server{Address: ":8080", TrustedProxies: []string{}},
+				Database: Database{Path: "data/mithrandir.db", MigrateOnStart: true},
+				Models:   Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
+				Metrics:  true,
 				Demo:     true,
 			},
 		},
@@ -625,5 +637,15 @@ func TestWarningsNameTheSettingsPageThatReplacedASetting(t *testing.T) {
 	w := cfg.Warnings()
 	if len(w) != 1 || !strings.Contains(w[0], "MITHRANDIR_SYNC_INTERVAL") || !strings.Contains(w[0], "Settings > Libraries") {
 		t.Errorf("Warnings with MITHRANDIR_SYNC_INTERVAL set = %q, want one naming it and Settings > Libraries", w)
+	}
+	for _, k := range []string{"MITHRANDIR_METRICS_ENABLED", "MITHRANDIR_METRICS_TOKEN"} {
+		cfg, err = Load("", envMap(map[string]string{"MITHRANDIR_DEMO": "1", k: "x"}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		w = cfg.Warnings()
+		if len(w) != 1 || !strings.Contains(w[0], k) || !strings.Contains(w[0], "Settings > Monitoring") {
+			t.Errorf("Warnings with %s set = %q, want one naming it and Settings > Monitoring", k, w)
+		}
 	}
 }

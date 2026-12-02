@@ -120,7 +120,15 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 	await page.getByRole('button', { name: 'Account' }).click();
 	await page.getByRole('link', { name: 'Settings' }).click();
 	const menu = page.getByRole('navigation', { name: 'Settings' });
-	for (const name of ['Plex servers', 'Libraries', 'AI models', 'People', 'Debug', 'About']) {
+	for (const name of [
+		'Plex servers',
+		'Libraries',
+		'Monitoring',
+		'AI models',
+		'People',
+		'Debug',
+		'About'
+	]) {
 		await menu.getByRole('link', { name }).click();
 		await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
 		await fitsTheScreen(page);

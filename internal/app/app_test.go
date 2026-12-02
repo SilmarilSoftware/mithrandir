@@ -656,10 +656,42 @@ func TestServerTimeouts(t *testing.T) {
 	}
 }
 
+// enableMetrics turns /metrics on in the database at path, as an admin
+// does in Settings > Monitoring.
+func enableMetrics(t *testing.T, path string) {
+	t.Helper()
+	ctx := context.Background()
+	st, err := store.Open(ctx, path, store.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	u, err := st.CreateUser(ctx, store.NewUser{PlexUUID: "plex-admin", Username: "admin", Role: store.RoleAdmin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tn, err := st.Tenant(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := tn.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetMetricsEnabled(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestDemoModeServesMetricsOnlyWhenEnabled(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		cfg := testConfig(t, true)
-		cfg.Metrics.Enabled = enabled
+		if enabled {
+			enableMetrics(t, cfg.Database.Path)
+		}
 		base, stop := start(t, cfg)
 		want := http.StatusNotFound
 		if enabled {
@@ -717,7 +749,7 @@ func TestOTLPExportSeesARequestAJobAndALog(t *testing.T) {
 		t.Errorf("GET /healthz = %d, want 200", got)
 	}
 	if got := status(t, base+"/metrics"); got != http.StatusNotFound {
-		t.Errorf("GET /metrics = %d, want 404 while metrics.enabled is off", got)
+		t.Errorf("GET /metrics = %d, want 404 while metrics are off in Settings", got)
 	}
 	select {
 	case <-jobDone:

@@ -1,10 +1,13 @@
 package httpapi
 
 import (
+	"crypto/sha256"
 	"crypto/subtle"
 	"net/http"
 	"net/netip"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -13,6 +16,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/metrics"
+	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
 // MetricsPath serves the Prometheus metrics when they are on. It is outside
@@ -23,19 +27,57 @@ const MetricsPath = "/metrics"
 // pages, so a raw path never becomes a label.
 const unmatchedRoute = "unmatched"
 
-// serveMetrics answers /metrics: 404 when metrics are off; with a token,
-// 401 unless the request carries it as a bearer token; without one, 404
-// unless the client is loopback or a trusted proxy.
-func serveMetrics(m *metrics.Metrics, token string, trusted []netip.Prefix) http.HandlerFunc {
+// metricsGate holds the metrics settings /metrics reads on every scrape. An
+// admin's save writes the database and swaps the copy here, so a change needs
+// no restart; mu orders the saves so the copy matches the last one written.
+type metricsGate struct {
+	mu  sync.Mutex
+	cur atomic.Pointer[store.MetricsSettings]
+}
+
+func newMetricsGate(s store.MetricsSettings) *metricsGate {
+	g := &metricsGate{}
+	g.cur.Store(&s)
+	return g
+}
+
+func (g *metricsGate) load() store.MetricsSettings { return *g.cur.Load() }
+
+// save runs write while no other save runs, then swaps in what read returns.
+func (g *metricsGate) save(write func() error, read func() (store.MetricsSettings, error)) (store.MetricsSettings, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err := write(); err != nil {
+		return store.MetricsSettings{}, err
+	}
+	s, err := read()
+	if err != nil {
+		return store.MetricsSettings{}, err
+	}
+	g.cur.Store(&s)
+	return s, nil
+}
+
+// hashMetricsToken is what the database keeps of a metrics token.
+func hashMetricsToken(token string) []byte {
+	h := sha256.Sum256([]byte(token))
+	return h[:]
+}
+
+// serveMetrics answers /metrics by the settings in gate: 404 when metrics
+// are off; with a token, 401 unless the request carries it as a bearer
+// token; without one, 404 unless the client is loopback or a trusted proxy.
+func serveMetrics(m *metrics.Metrics, gate *metricsGate, trusted []netip.Prefix) http.HandlerFunc {
 	h := m.Handler()
 	return func(w http.ResponseWriter, r *http.Request) {
+		s := gate.load()
 		switch {
-		case h == nil:
+		case h == nil || !s.Enabled:
 			http.NotFound(w, r)
 			return
-		case token != "":
+		case s.TokenHash != nil:
 			got, ok := bearer(r)
-			if !ok || subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
+			if !ok || subtle.ConstantTimeCompare(hashMetricsToken(got), s.TokenHash) != 1 {
 				w.Header().Set("WWW-Authenticate", `Bearer realm="metrics"`)
 				http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
 				return

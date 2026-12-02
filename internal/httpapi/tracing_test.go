@@ -42,12 +42,12 @@ func TestRequestSpanIsNamedByRoute(t *testing.T) {
 	}
 }
 
-func TestHiddenMetricsAnswer404(t *testing.T) {
+func TestMetricsTurnedOffAnswer404(t *testing.T) {
+	// Metrics are recorded (OTLP export reads them) but not served.
 	h := New(Deps{
-		NewID:       func() string { return "req" },
-		Logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Metrics:     metrics.New("dev", metrics.Gauges{}, nil),
-		HideMetrics: true,
+		NewID:   func() string { return "req" },
+		Logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Metrics: metrics.New("dev", metrics.Gauges{}, nil),
 	})
 	if got := scrapeStatus(h, "127.0.0.1:5000", ""); got != http.StatusNotFound {
 		t.Errorf("GET /metrics = %d, want 404", got)

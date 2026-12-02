@@ -177,6 +177,8 @@ type InstanceSetting struct {
 	ID                  int64
 	SyncIntervalSeconds int64
 	UpdatedAt           int64
+	MetricsEnabled      int64
+	MetricsTokenHash    []byte
 }
 
 type Invitation struct {
