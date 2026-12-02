@@ -313,7 +313,7 @@ func (c Config) validate() error {
 
 // ValidateAddress checks an address Mithrandir is reached at: the public
 // URL, or one an admin adds in Settings > Network. It must be an origin
-// only, over HTTPS except plain HTTP on loopback.
+// only, over HTTPS except plain HTTP on a host PlainHTTPHost allows.
 func ValidateAddress(raw string) error {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u.Scheme == "" || u.Host == "" || u.Opaque != "" {
@@ -322,16 +322,38 @@ func ValidateAddress(raw string) error {
 	if u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
 		return errors.New("must be an origin only, with no credentials, path, query or fragment")
 	}
-	host := u.Hostname()
-	loopback := strings.EqualFold(host, "localhost")
-	if ip := net.ParseIP(host); ip != nil {
-		loopback = ip.IsLoopback()
-	}
 	scheme := strings.ToLower(u.Scheme)
-	if allowed := scheme == "https" || (loopback && scheme == "http"); !allowed {
-		return errors.New("must use HTTPS, except plain HTTP on loopback for development")
+	if allowed := scheme == "https" || (scheme == "http" && PlainHTTPHost(u.Hostname())); !allowed {
+		return errors.New("must use HTTPS, except plain HTTP on a home network address (a private IP, a single-label name, or a name ending in .local, .lan, .home.arpa or .internal)")
 	}
 	return nil
+}
+
+// lanSuffixes are the name endings that only resolve inside a home network.
+var lanSuffixes = []string{".local", ".lan", ".home.arpa", ".internal"}
+
+// PlainHTTPHost reports whether an address on host may use plain HTTP:
+// loopback, a private or link-local IP, a single-label name, or a name
+// ending in .local, .lan, .home.arpa or .internal. Browsers send cookies to
+// such a host only without the Secure flag, so those addresses get plain
+// cookies and no HSTS.
+func PlainHTTPHost(host string) bool {
+	host = strings.TrimSuffix(strings.ToLower(strings.Trim(host, "[]")), ".")
+	if host == "" {
+		return false
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()
+	}
+	if host == "localhost" || !strings.Contains(host, ".") {
+		return true
+	}
+	for _, s := range lanSuffixes {
+		if strings.HasSuffix(host, s) {
+			return true
+		}
+	}
+	return false
 }
 
 func validKey(s Secret) bool {

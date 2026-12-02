@@ -155,6 +155,66 @@ func TestSetupClaimLearnsTheAddress(t *testing.T) {
 	}
 }
 
+// A homelab opens Mithrandir at its LAN IP over plain HTTP, with no proxy.
+// Browsers drop Secure cookies there, so the whole journey uses plain
+// cookies without Secure, and no HSTS.
+func TestSetupClaimOverPlainHTTPOnTheLAN(t *testing.T) {
+	t.Parallel()
+	e, _ := newAddressEnv(t, "")
+	const host, origin = "192.168.1.10:8080", "http://192.168.1.10:8080"
+	start, _ := e.via(t, hostCall{method: http.MethodPost, path: "/api/v1/auth/plex/start", host: host, origin: origin,
+		body: map[string]string{"kind": auth.KindSetup, "capability": setupCapability(t, e)}})
+	state := start.cookies[auth.SignInCookieName]
+	if start.status != http.StatusCreated || state == nil || state.Secure {
+		t.Fatalf("start = %d %v %+v, want 201 with a plain sign-in cookie without Secure", start.status, start.body, state)
+	}
+	e.approve(t)
+	poll, header := e.via(t, hostCall{method: http.MethodPost, path: "/api/v1/auth/plex/poll", host: host, origin: origin,
+		cookies: []*http.Cookie{state}, body: map[string]string{}})
+	session := poll.cookies[auth.CookieName]
+	if poll.status != http.StatusOK || session == nil || session.Secure || session.Value == "" {
+		t.Fatalf("poll = %d %v %v, want 200 with a plain session cookie without Secure", poll.status, poll.body, poll.cookies)
+	}
+	if cleared := poll.cookies[auth.SignInCookieName]; cleared == nil || cleared.MaxAge >= 0 || cleared.Secure {
+		t.Errorf("poll cleared the sign-in cookie with %+v, want an expired cookie without Secure", cleared)
+	}
+	if header.Get("Strict-Transport-Security") != "" {
+		t.Errorf("poll sent HSTS %q over plain HTTP", header.Get("Strict-Transport-Security"))
+	}
+	if got, err := e.st.InstanceAddresses(context.Background()); err != nil || !reflect.DeepEqual(got, []string{origin}) {
+		t.Errorf("addresses after the claim = %v, %v; want [%s]", got, err, origin)
+	}
+
+	got, header := e.via(t, hostCall{method: http.MethodGet, path: "/api/v1/auth/session", host: host,
+		cookies: []*http.Cookie{{Name: session.Name, Value: session.Value}}})
+	if got.status != http.StatusOK || header.Get("Strict-Transport-Security") != "" {
+		t.Fatalf("session at the LAN address = %d, HSTS %q; want 200 without HSTS", got.status, header.Get("Strict-Transport-Security"))
+	}
+	csrf, _ := got.body["csrfToken"].(string)
+	r, err := http.NewRequest(http.MethodPost, e.srv.URL+"/api/v1/auth/logout", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Host = host
+	r.Header.Set("Origin", origin)
+	r.Header.Set("X-CSRF-Token", csrf)
+	r.AddCookie(&http.Cookie{Name: session.Name, Value: session.Value})
+	resp, err := http.DefaultClient.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	var cleared *http.Cookie
+	for _, c := range resp.Cookies() {
+		if c.Name == auth.CookieName {
+			cleared = c
+		}
+	}
+	if resp.StatusCode != http.StatusNoContent || cleared == nil || cleared.MaxAge >= 0 || cleared.Secure {
+		t.Errorf("logout = %d with %+v, want 204 and an expired session cookie without Secure", resp.StatusCode, cleared)
+	}
+}
+
 // Before the claim, a page whose Origin matches its Host passes the origin
 // check, as a DNS-rebinding page would. Without the setup capability it can
 // neither claim the instance nor store its address.

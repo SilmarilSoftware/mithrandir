@@ -67,9 +67,11 @@ func (e *authEnv) start(t *testing.T, kind, capability, returnTo string) string 
 	if e.cookies.HostPrefixed() {
 		wantPath = "/"
 	}
+	// A plain-HTTP LAN address drops Secure, which browsers refuse there.
+	wantSecure := e.cookies.Session("", time.Time{}).Secure
 	cookie := c.cookies[e.cookies.SignInName()]
-	if cookie == nil || cookie.Value == "" || !cookie.HttpOnly || !cookie.Secure || cookie.Path != wantPath {
-		t.Fatalf("start set sign-in cookie %+v, want HttpOnly, Secure, on %s", cookie, wantPath)
+	if cookie == nil || cookie.Value == "" || !cookie.HttpOnly || cookie.Secure != wantSecure || cookie.Path != wantPath {
+		t.Fatalf("start set sign-in cookie %+v, want HttpOnly, Secure %v, on %s", cookie, wantSecure, wantPath)
 	}
 	authURL, _ := c.body["authUrl"].(string)
 	if !strings.HasPrefix(authURL, auth.PlexAuthURL+"#?") || !strings.Contains(authURL, "clientID=test-client") || !strings.Contains(authURL, "code=FAKEPIN") {
@@ -163,8 +165,9 @@ func TestPlexSignInSetup(t *testing.T) {
 	}
 }
 
-// Without an HTTPS public URL the cookies keep their plain names, and the
-// sign-in cookie stays on the sign-in routes.
+// Without an HTTPS public URL the cookies keep their plain names, the
+// sign-in cookie stays on the sign-in routes, and on a LAN name they drop
+// Secure.
 func TestPlexSignInOverPlainHTTP(t *testing.T) {
 	t.Parallel()
 	const origin = "http://mithrandir.local:8080"

@@ -90,11 +90,17 @@ func (a *Addresses) Known(host string) bool {
 }
 
 // Cookies returns the cookies for a request with this Host: __Host- names
-// when its address is HTTPS. A configured public URL picks them for every
-// host, as before addresses were stored.
+// when its address is HTTPS, and no Secure flag when it is plain HTTP on a
+// home network host. Before the claim there is no address, so the Host
+// alone decides: a home network host may be reached over plain HTTP. A
+// configured public URL picks them for every host, as before addresses were
+// stored.
 func (a *Addresses) Cookies(host string) Cookies {
 	if a != nil && a.fixed != "" {
 		return NewCookies(a.fixed)
+	}
+	if len(a.All()) == 0 {
+		return NewCookies("http://" + host)
 	}
 	return NewCookies(a.For(host))
 }

@@ -296,6 +296,21 @@ deployment_key: "` + testKey + `"
 				DeploymentKey: Secret(testKey),
 			},
 		},
+		{
+			name: "LAN public URL may use plain HTTP",
+			env:  with(map[string]string{"MITHRANDIR_SERVER_PUBLIC_URL": "http://tower.local:8080"}),
+			want: Config{
+				Server: Server{
+					Address:        ":8080",
+					PublicURL:      "http://tower.local:8080",
+					TrustedProxies: []string{},
+				},
+				Database:      Database{Path: "data/mithrandir.db", MigrateOnStart: true},
+				Models:        Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
+				Sync:          Sync{Interval: 6 * time.Hour},
+				DeploymentKey: Secret(testKey),
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -579,6 +594,48 @@ func TestTestPlexTVURLNeedsTestMode(t *testing.T) {
 			}
 			if got := cfg.TestPlexTVURL(); got != tt.want {
 				t.Errorf("TestPlexTVURL() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestValidateAddressPlainHTTP(t *testing.T) {
+	for _, tt := range []struct {
+		origin string
+		ok     bool
+	}{
+		{"https://mithrandir.example.com", true},
+		{"https://203.0.113.7", true},
+		{"http://localhost:8080", true},
+		{"http://127.0.0.1:8080", true},
+		{"http://[::1]:8080", true},
+		{"http://192.168.1.10:8080", true},
+		{"http://10.0.0.5", true},
+		{"http://172.16.4.2:8080", true},
+		{"http://[fd12:3456::1]:8080", true},
+		{"http://169.254.10.1", true},
+		{"http://[fe80::1]:8080", true},
+		{"http://tower:8080", true},
+		{"http://TOWER.local:8080", true},
+		{"http://tower.lan", true},
+		{"http://mithrandir.home.arpa", true},
+		{"http://nas.internal:8080", true},
+		{"http://mithrandir.example.com", false},
+		{"http://203.0.113.7:8080", false},
+		{"http://172.32.0.1", false},
+		{"http://[2001:db8::1]", false},
+		{"http://local", true},
+		{"http://notlocal.com", false},
+		{"http://tower.local.example.com", false},
+		{"http://100.64.0.1", false},
+	} {
+		t.Run(tt.origin, func(t *testing.T) {
+			err := ValidateAddress(tt.origin)
+			if (err == nil) != tt.ok {
+				t.Errorf("ValidateAddress(%q) = %v, want ok %v", tt.origin, err, tt.ok)
+			}
+			if !tt.ok && err != nil && !strings.Contains(err.Error(), "HTTPS") {
+				t.Errorf("error %q does not say HTTPS", err)
 			}
 		})
 	}

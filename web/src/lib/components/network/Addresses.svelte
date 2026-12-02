@@ -27,6 +27,8 @@
 	let failure = $state('');
 
 	const shown = $derived(current ?? addresses);
+	/** Plain HTTP, which Mithrandir allows only on a home network address. */
+	const unencrypted = (origin: string) => origin.startsWith('http://');
 	const list = $derived(shown.addresses ?? []);
 
 	async function add(event: SubmitEvent) {
@@ -64,7 +66,14 @@
 				<span class="flex flex-wrap items-center gap-2 font-medium break-all">
 					{a.origin}
 					{#if a.origin === here}<Badge tone="accent">This address</Badge>{/if}
+					{#if unencrypted(a.origin)}<Badge>Not encrypted</Badge>{/if}
 				</span>
+				{#if unencrypted(a.origin)}
+					<span class="block text-sm text-muted-fg">
+						Anyone on your network can read what is sent here, sign-in included, so use HTTPS for
+						access from outside your home.
+					</span>
+				{/if}
 				{#snippet actions()}
 					{#if !shown.lockedByEnvironment && a.origin !== here && list.length > 1}
 						<Button
@@ -89,7 +98,10 @@
 	{:else}
 		<form class="flex flex-wrap items-end gap-2" onsubmit={add}>
 			<div class="min-w-0 flex-1 basis-64">
-				<Field label="Add an address" hint="HTTPS, or plain HTTP on this computer (localhost).">
+				<Field
+					label="Add an address"
+					hint="HTTPS, or plain HTTP on your home network: a private IP, or a name such as tower.local."
+				>
 					<Input
 						bind:value={adding}
 						type="url"

@@ -43,16 +43,27 @@ describe('Settings > Network', () => {
 			'POST /api/v1/admin/addresses': {
 				status: 422,
 				body: {
-					detail: 'the address must use HTTPS, except plain HTTP on loopback for development'
+					detail: 'the address must use HTTPS, except plain HTTP on a home network address'
 				}
 			}
 		});
 		page({ addresses: [{ origin: here }], lockedByEnvironment: false });
 		await fireEvent.input(screen.getByLabelText('Add an address'), {
-			target: { value: 'http://nas.lan' }
+			target: { value: 'http://mithrandir.example.com' }
 		});
 		await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 		expect(await screen.findByRole('alert')).toHaveTextContent('must use HTTPS');
+	});
+
+	it('marks a plain-HTTP address not encrypted', () => {
+		const lan = 'http://192.168.1.10:8080';
+		page({ addresses: [{ origin: proxy }, { origin: lan }], lockedByEnvironment: false });
+		const item = screen.getByRole('listitem', { name: lan });
+		expect(within(item).getByText('Not encrypted')).toBeInTheDocument();
+		expect(within(item).getByText(/Anyone on your network can read/)).toBeInTheDocument();
+		expect(
+			within(screen.getByRole('listitem', { name: proxy })).queryByText('Not encrypted')
+		).toBeNull();
 	});
 
 	it('is read-only when the variable sets the address', () => {

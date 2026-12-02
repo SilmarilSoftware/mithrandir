@@ -42,9 +42,11 @@ You need:
 
 - A Plex Media Server and the Plex account that owns it. Shared users can
   sign in too once the owner has set things up.
-- An HTTPS address for Mithrandir, usually through the reverse proxy you
-  already run (see [HTTPS and reverse proxies](#https-and-reverse-proxies)).
-  Plain HTTP works only on `localhost`.
+- An address to open it at. At home that is just `http://<server IP>:8080`,
+  such as `http://192.168.1.10:8080`, or a LAN name such as
+  `http://tower.local:8080`. For access from outside your home, use HTTPS
+  through a reverse proxy or a Cloudflare Tunnel (see
+  [HTTPS and reverse proxies](#https-and-reverse-proxies)).
 - A model for chat and categorizing: Ollama on your network, or an API key
   for Anthropic, OpenAI or OpenRouter. You add it in the web interface after
   setup.
@@ -97,10 +99,12 @@ docker logs mithrandir 2>&1 | grep setup_link
 ```
 
 Within 30 minutes, open it at the address you will use Mithrandir at, such as
-`https://mithrandir.example.com/setup#abc123…`, and sign in with the Plex
+`http://192.168.1.10:8080/setup#abc123…` at home or
+`https://mithrandir.example.com/setup#abc123…` behind a proxy, and sign in with the Plex
 account that owns your server. You become the admin, and that address
 becomes the one people sign in at; Mithrandir refuses changes from any other
-address. If the link expires, restart the container to get a new one.
+address. If the link expires, restart the container to get a new one. Add
+more addresses later under **Settings › Network**.
 
 ### 3. Connect Plex and pick a model
 
@@ -126,7 +130,7 @@ Every setting is an environment variable. None is required.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `MITHRANDIR_SERVER_PUBLIC_URL` | none | Fixes the address people open Mithrandir at, such as `https://mithrandir.example.com`, instead of learning it at setup. Must be HTTPS, except `http://localhost`. |
+| `MITHRANDIR_SERVER_PUBLIC_URL` | none | Fixes the address people open Mithrandir at, such as `https://mithrandir.example.com`, instead of learning it at setup. Must be HTTPS, except plain HTTP on a home network address (see [Plain HTTP at home](#plain-http-at-home)). It is also the way back in if you lock yourself out of Settings › Network: set it to an address you can reach, restart, and fix the list. |
 | `MITHRANDIR_DEPLOYMENT_KEY` | none | Base64 of 32 random bytes (`openssl rand -base64 32`). Without it, the key is read from `deployment.key` beside the database, which is generated on the first start. Set it to keep the key out of your `/config` backup. |
 | `MITHRANDIR_SERVER_ADDRESS` | `:8080` | Where the server listens inside the container. `PORT` also works, for hosting platforms. |
 | `MITHRANDIR_SERVER_TRUSTED_PROXIES` | empty | Comma-separated IPs or CIDRs of your reverse proxies, so client addresses and `/metrics` access are worked out correctly. |
@@ -147,13 +151,24 @@ naming every bad setting.
 Model providers and API keys are not configuration. Admins add them in the
 web interface, and keys are stored encrypted with the deployment key.
 
+## Plain HTTP at home
+
+At home you need no proxy: open Mithrandir at `http://<server IP>:<port>`.
+Plain HTTP works when the host is a private IP (such as `192.168.x.x` or
+`10.x.x.x`), `localhost`, a single-label name such as `tower`, or a name
+ending in `.local`, `.lan`, `.home.arpa` or `.internal`. Every other address
+must be HTTPS. Settings › Network marks plain-HTTP addresses "Not
+encrypted": anyone on your network can read what is sent there, sign-in
+included, so use HTTPS for anything reachable from outside your home.
+
 ## HTTPS and reverse proxies
 
-Mithrandir's sign-in cookies only work over HTTPS (browsers make an
-exception for `localhost`), so run it behind the reverse proxy you already use (Caddy, Traefik, Nginx Proxy Manager, SWAG and
-so on), or a Cloudflare Tunnel, and open the setup link at that address.
-Mithrandir remembers it and refuses changes that come from any other origin.
-It takes HTTPS from the address you set up at, not from the connection, so a
+For access from outside your home, run Mithrandir behind the reverse proxy
+you already use (Caddy, Traefik, Nginx Proxy Manager, SWAG and so on), or a
+Cloudflare Tunnel, and add that HTTPS address under **Settings › Network**
+(or open the setup link there on a fresh install). Mithrandir refuses changes
+that come from any address not on that list.
+It takes HTTPS from the address, not from the connection, so a
 proxy that talks plain HTTP to Mithrandir is fine.
 
 Your proxy must pass the original `Host` header through. One that rewrites
@@ -172,6 +187,25 @@ mithrandir.example.com {
     reverse_proxy mithrandir:8080
 }
 ```
+
+### Cloudflare Tunnel
+
+Cloudflare serves HTTPS, and cloudflared talks plain HTTP to Mithrandir:
+
+1. Point the tunnel's public hostname, such as `mithrandir.example.com`, at
+   `http://mithrandir:8080` (or the server's IP and port).
+2. Keep cloudflared's `Host` header: leave **HTTP Host Header**
+   (`httpHostHeader`) empty.
+3. Add `https://mithrandir.example.com` under **Settings › Network**.
+4. Set `MITHRANDIR_SERVER_TRUSTED_PROXIES` to the network cloudflared runs
+   on, such as its Docker network `172.18.0.0/16`.
+
+### Locked out
+
+If you remove the address you use, or your proxy's name changes, set
+`MITHRANDIR_SERVER_PUBLIC_URL` to an address you can open, restart, and sign
+in there. While it is set it is the only address; fix the list under
+**Settings › Network**, then unset it and restart.
 
 Mithrandir reaches your Plex server through the addresses Plex itself
 publishes, the `*.plex.direct` HTTPS names, so it works on the same network
