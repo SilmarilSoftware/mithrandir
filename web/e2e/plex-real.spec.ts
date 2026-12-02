@@ -130,13 +130,6 @@ test.afterAll(async () => {
 	}
 });
 
-// DEBUG (temporary): print the page when the journey fails.
-test.afterEach(async ({ page }, info) => {
-	if (info.status === info.expectedStatus) return;
-	console.log('DEBUG URL', page.url());
-	console.log('DEBUG PAGE\n' + (await page.locator('body').ariaSnapshot()));
-});
-
 test('the owner signs in, syncs and categorizes the real server, and adds a collection to Plex', async ({
 	page
 }) => {
