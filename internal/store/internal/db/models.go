@@ -173,6 +173,12 @@ type InstanceAddress struct {
 	CreatedAt int64
 }
 
+type InstanceSetting struct {
+	ID                  int64
+	SyncIntervalSeconds int64
+	UpdatedAt           int64
+}
+
 type Invitation struct {
 	ID              string
 	CapabilityHash  []byte

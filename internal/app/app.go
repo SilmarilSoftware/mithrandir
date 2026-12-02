@@ -283,6 +283,9 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		log.Info("demo mode", "plex_url", info.PlexURL, "model_url", info.ModelURL, "database", cfg.Database.Path)
 	}
 
+	for _, w := range cfg.Warnings() {
+		log.Warn(w)
+	}
 	if !cfg.Demo {
 		if err := checkDataDir(filepath.Dir(cfg.Database.Path)); err != nil {
 			return err
@@ -426,9 +429,10 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	}
 	runner.Register(catalog.SyncJobType, cat.Sync)
 	// Demo mode keeps the schedule off: its fake library never changes.
-	syncInterval := cfg.Sync.Interval
-	if cfg.Demo {
-		syncInterval = 0
+	// Otherwise it reads the interval from Settings > Libraries each tick.
+	var syncInterval func(context.Context) (time.Duration, error)
+	if !cfg.Demo {
+		syncInterval = st.SyncInterval
 	}
 	if migrated.Load() {
 		if _, err := outs.RecoverApplies(startCtx); err != nil {
@@ -444,10 +448,9 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 			return err
 		}
 		defer stopPruning()
-		if syncInterval > 0 {
-			sched := &catalog.Schedule{Store: st, Catalog: cat, Interval: syncInterval, Clock: opts.Clock, Logger: log}
+		if syncInterval != nil {
+			sched := &catalog.Schedule{Store: st, Catalog: cat, Clock: opts.Clock, Logger: log}
 			defer startSyncSchedule(ctx, sched, opts.SyncTicks)()
-			log.Info("sync schedule on", "interval", syncInterval)
 		}
 	}
 	trusted, err := httpapi.ParseTrustedProxies(cfg.Server.TrustedProxies)

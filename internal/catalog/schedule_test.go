@@ -89,7 +89,7 @@ func TestScheduleQueuesOneSyncPerDueConnection(t *testing.T) {
 	}
 
 	sched := &Schedule{
-		Store: e.st, Catalog: e.svc, Interval: 6 * time.Hour,
+		Store: e.st, Catalog: e.svc,
 		Clock: func() time.Time { return *e.now }, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
 	tick := func(at time.Duration, want int) {
@@ -117,4 +117,46 @@ func TestScheduleQueuesOneSyncPerDueConnection(t *testing.T) {
 	}
 	tick(10*time.Hour, 0) // both just finished
 	tick(15*time.Hour, 2)
+}
+
+func TestScheduleFollowsTheStoredInterval(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	a, err := e.tn.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// conn-1 last synced at t0, by hand.
+	if run := e.sync(t); run.Status != store.JobSucceeded {
+		t.Fatalf("manual sync = %+v", run)
+	}
+	sched := &Schedule{
+		Store: e.st, Catalog: e.svc,
+		Clock: func() time.Time { return *e.now }, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
+	tick := func(at time.Duration, want int) {
+		t.Helper()
+		*e.now = t0.Add(at)
+		if n, err := sched.Tick(ctx); err != nil || n != want {
+			t.Errorf("Tick at t0+%s = %d, %v; want %d queued", at, n, err, want)
+		}
+	}
+	tick(time.Hour, 0) // the default six hours: not due yet
+	if err := a.SetSyncInterval(ctx, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	tick(time.Hour, 1) // the new interval applies on the next tick
+	if _, err := e.runner.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	tick(time.Hour+30*time.Minute, 0)
+	tick(2*time.Hour, 1)
+	if _, err := e.runner.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetSyncInterval(ctx, 0); err != nil {
+		t.Fatal(err)
+	}
+	tick(3*time.Hour, 0) // Off stops it
+	tick(48*time.Hour, 0)
 }

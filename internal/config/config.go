@@ -18,7 +18,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"time"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -30,7 +29,9 @@ type Config struct {
 	Models   Models   `yaml:"models"`
 	Metrics  Metrics  `yaml:"metrics"`
 	OTel     OTel     `yaml:"otel"`
-	Sync     Sync     `yaml:"sync"`
+	// Sync is the removed sync section (MITHRANDIR_SYNC_INTERVAL): the
+	// schedule is chosen in Settings > Libraries now (ADR 0022).
+	Sync removedSetting `yaml:"sync"`
 	// DeploymentKey seals secrets at rest. It is base64 of 32 bytes. Empty
 	// means the key file beside the database (see the app package).
 	DeploymentKey Secret `yaml:"deployment_key"`
@@ -109,46 +110,25 @@ type OTel struct {
 	ExporterOTLPEndpoint string `yaml:"exporter_otlp_endpoint"`
 }
 
-// MinSyncInterval is the shortest sync interval accepted, so the schedule
-// never hammers a Plex server.
-const MinSyncInterval = 15 * time.Minute
+// removedSetting is a setting Mithrandir no longer reads. A file or
+// environment that still sets it loads, and Warnings names where the setting
+// moved.
+type removedSetting bool
 
-// Sync holds the sync schedule.
-type Sync struct {
-	// Interval is how long after a connection's last sync finished the
-	// schedule syncs it again, as a Go duration such as 6h. 0 turns the
-	// schedule off. Demo mode never runs it.
-	Interval time.Duration `yaml:"interval"`
-}
-
-// UnmarshalYAML reads the interval as a Go duration, also accepting a bare 0.
-func (s *Sync) UnmarshalYAML(n *yaml.Node) error {
-	var raw struct {
-		Interval *string `yaml:"interval"`
-	}
-	if err := n.Decode(&raw); err != nil {
-		return err
-	}
-	if raw.Interval == nil {
-		return nil
-	}
-	d, err := parseInterval(*raw.Interval)
-	if err != nil {
-		return fmt.Errorf("sync.interval: %w", err)
-	}
-	s.Interval = d
+// UnmarshalYAML notes that the file sets the removed setting.
+func (r *removedSetting) UnmarshalYAML(*yaml.Node) error {
+	*r = true
 	return nil
 }
 
-func parseInterval(v string) (time.Duration, error) {
-	if v == "0" {
-		return 0, nil
+// Warnings are messages for settings that are set but no longer read, each
+// naming the Settings page that replaced it. Startup logs them.
+func (c Config) Warnings() []string {
+	var w []string
+	if c.Sync {
+		w = append(w, "MITHRANDIR_SYNC_INTERVAL (sync.interval) is no longer read; choose the sync schedule in Settings > Libraries")
 	}
-	d, err := time.ParseDuration(v)
-	if err != nil {
-		return 0, fmt.Errorf("%q is not a duration such as 6h or 90m", v)
-	}
-	return d, nil
+	return w
 }
 
 // Defaults returns the configuration before the file and environment apply.
@@ -157,7 +137,6 @@ func Defaults() Config {
 		Server:   Server{Address: ":8080", TrustedProxies: []string{}},
 		Database: Database{Path: "data/mithrandir.db", MigrateOnStart: true},
 		Models:   Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
-		Sync:     Sync{Interval: 6 * time.Hour},
 	}
 }
 
@@ -251,12 +230,8 @@ func applyEnv(cfg *Config, lookupEnv func(string) (string, bool)) error {
 	}
 	str(&cfg.OTel.ExporterOTLPEndpoint, "OTEL_EXPORTER_OTLP_ENDPOINT")
 	str(&cfg.OTel.ExporterOTLPEndpoint, "MITHRANDIR_OTEL_EXPORTER_OTLP_ENDPOINT")
-	if v, ok := get("MITHRANDIR_SYNC_INTERVAL"); ok {
-		if d, err := parseInterval(v); err != nil {
-			errs = append(errs, fmt.Errorf("MITHRANDIR_SYNC_INTERVAL: %w", err))
-		} else {
-			cfg.Sync.Interval = d
-		}
+	if _, ok := get("MITHRANDIR_SYNC_INTERVAL"); ok {
+		cfg.Sync = true
 	}
 	if v, ok := get("MITHRANDIR_DEPLOYMENT_KEY"); ok {
 		cfg.DeploymentKey = Secret(v)
@@ -292,9 +267,6 @@ func (c Config) validate() error {
 	}
 	if strings.TrimSpace(c.Database.Path) == "" {
 		errs = append(errs, errors.New("database.path (MITHRANDIR_DATABASE_PATH) must not be empty"))
-	}
-	if c.Sync.Interval != 0 && c.Sync.Interval < MinSyncInterval {
-		errs = append(errs, fmt.Errorf("sync.interval (MITHRANDIR_SYNC_INTERVAL) is %s; use at least %s, or 0 to turn the schedule off", c.Sync.Interval, MinSyncInterval))
 	}
 	if e := c.OTel.ExporterOTLPEndpoint; e != "" {
 		if u, err := url.Parse(e); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {

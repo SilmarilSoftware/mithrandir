@@ -3,6 +3,7 @@
 	import { api, problemDetail } from '$lib/api/client';
 	import CategorizeAfterSync from '$lib/components/library/CategorizeAfterSync.svelte';
 	import LibrarySwitches from '$lib/components/library/LibrarySwitches.svelte';
+	import SyncSchedule from '$lib/components/library/SyncSchedule.svelte';
 	import EmptyState from '$lib/components/shell/EmptyState.svelte';
 	import ErrorState from '$lib/components/shell/ErrorState.svelte';
 	import PageHeader from '$lib/components/shell/PageHeader.svelte';
@@ -37,6 +38,9 @@
 	</EmptyState>
 {:else}
 	<LibrarySwitches {libraries} onchange={setEnabled} />
+{/if}
+{#if data.sync}
+	<div class="mt-6"><SyncSchedule intervalSeconds={data.sync.intervalSeconds} /></div>
 {/if}
 {#if data.categorize}
 	<div class="mt-6"><CategorizeAfterSync afterSync={data.categorize.afterSync} /></div>

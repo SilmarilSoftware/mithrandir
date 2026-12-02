@@ -72,8 +72,9 @@ type Deps struct {
 	// PlexWebhook keeps the Plex webhook secret and queues the syncs its
 	// events ask for.
 	PlexWebhook *catalog.Webhook
-	// SyncInterval is the sync schedule's interval, or 0 when it is off.
-	SyncInterval time.Duration
+	// SyncInterval reads the sync schedule's interval, 0 when it is off.
+	// Nil means the schedule never runs, as in demo mode.
+	SyncInterval func(context.Context) (time.Duration, error)
 	// Outputs applies approved proposals to Plex.
 	Outputs *outputs.Service
 	// Categorize queues auto-categorization.
@@ -266,6 +267,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	registerAdminLibraries(g.admin, d)
 	registerAdminAddresses(g.admin, d)
 	registerAdminCategorize(g.admin, d)
+	registerAdminSync(g.admin, d)
 	registerAdminChat(g.admin, d)
 	registerAdminPlexWebhook(g.admin, d)
 	return r, g

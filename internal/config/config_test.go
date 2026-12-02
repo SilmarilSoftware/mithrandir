@@ -9,7 +9,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 )
 
 // testKey is a valid deployment key: base64 of 32 bytes.
@@ -64,7 +63,6 @@ func TestLoad(t *testing.T) {
 				},
 				Database:      Database{Path: "data/mithrandir.db", MigrateOnStart: true},
 				Models:        Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
-				Sync:          Sync{Interval: 6 * time.Hour},
 				DeploymentKey: Secret(testKey),
 			},
 		},
@@ -100,7 +98,7 @@ demo: true
 				Models:        Models{BuiltinDir: "/models/minilm"},
 				Metrics:       Metrics{Enabled: true, Token: Secret("file-token")},
 				OTel:          OTel{ExporterOTLPEndpoint: "http://file-collector:4318"},
-				Sync:          Sync{Interval: 12 * time.Hour},
+				Sync:          true,
 				DeploymentKey: Secret(testKey),
 				Demo:          true,
 			},
@@ -145,7 +143,7 @@ deployment_key: "` + testKey + `"
 				Models:        Models{BuiltinDir: "/env/minilm"},
 				Metrics:       Metrics{Enabled: true, Token: Secret("env-token")},
 				OTel:          OTel{ExporterOTLPEndpoint: "https://ours:4318"},
-				Sync:          Sync{Interval: 45 * time.Minute},
+				Sync:          true,
 				DeploymentKey: Secret(testKey),
 				Demo:          true,
 			},
@@ -161,7 +159,6 @@ deployment_key: "` + testKey + `"
 				},
 				Database:      Database{Path: "data/mithrandir.db", MigrateOnStart: true},
 				Models:        Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
-				Sync:          Sync{Interval: 6 * time.Hour},
 				DeploymentKey: Secret(testKey),
 			},
 		},
@@ -176,7 +173,6 @@ deployment_key: "` + testKey + `"
 				},
 				Database:      Database{Path: "data/mithrandir.db", MigrateOnStart: true},
 				Models:        Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
-				Sync:          Sync{Interval: 6 * time.Hour},
 				DeploymentKey: Secret(testKey),
 			},
 		},
@@ -192,7 +188,6 @@ deployment_key: "` + testKey + `"
 				},
 				Database:      Database{Path: "data/mithrandir.db", MigrateOnStart: true},
 				Models:        Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
-				Sync:          Sync{Interval: 6 * time.Hour},
 				DeploymentKey: Secret(testKey),
 			},
 		},
@@ -207,7 +202,6 @@ deployment_key: "` + testKey + `"
 				},
 				Database:      Database{Path: "data/mithrandir.db", MigrateOnStart: true},
 				Models:        Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
-				Sync:          Sync{Interval: 6 * time.Hour},
 				DeploymentKey: Secret(testKey),
 			},
 		},
@@ -222,7 +216,6 @@ deployment_key: "` + testKey + `"
 				},
 				Database: Database{Path: "data/mithrandir.db", MigrateOnStart: true},
 				Models:   Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
-				Sync:     Sync{Interval: 6 * time.Hour},
 			},
 		},
 		{
@@ -232,7 +225,6 @@ deployment_key: "` + testKey + `"
 				Server:   Server{Address: ":8080", TrustedProxies: []string{}},
 				Database: Database{Path: "data/mithrandir.db", MigrateOnStart: true},
 				Models:   Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
-				Sync:     Sync{Interval: 6 * time.Hour},
 				Demo:     true,
 			},
 		},
@@ -245,7 +237,6 @@ deployment_key: "` + testKey + `"
 				Server:   Server{Address: ":8080", TrustedProxies: []string{}},
 				Database: Database{Path: "data/mithrandir.db", MigrateOnStart: true},
 				Models:   Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
-				Sync:     Sync{Interval: 6 * time.Hour},
 			},
 		},
 		{
@@ -256,28 +247,29 @@ deployment_key: "` + testKey + `"
 				Database: Database{Path: "data/mithrandir.db", MigrateOnStart: true},
 				Models:   Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
 				OTel:     OTel{ExporterOTLPEndpoint: "http://collector:4318"},
-				Sync:     Sync{Interval: 6 * time.Hour},
 				Demo:     true,
 			},
 		},
 		{
-			name: "sync interval 0 turns the schedule off",
-			env:  map[string]string{"MITHRANDIR_DEMO": "1", "MITHRANDIR_SYNC_INTERVAL": "0"},
+			name: "the removed sync interval variable is noted, not read",
+			env:  map[string]string{"MITHRANDIR_DEMO": "1", "MITHRANDIR_SYNC_INTERVAL": "10m"},
 			want: Config{
 				Server:   Server{Address: ":8080", TrustedProxies: []string{}},
 				Database: Database{Path: "data/mithrandir.db", MigrateOnStart: true},
 				Models:   Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
+				Sync:     true,
 				Demo:     true,
 			},
 		},
 		{
-			name: "sync interval 0 in the file",
-			file: "sync:\n  interval: 0\n",
+			name: "the removed sync section in the file is noted, not read",
+			file: "sync:\n  interval: hourly\n",
 			env:  map[string]string{"MITHRANDIR_DEMO": "1"},
 			want: Config{
 				Server:   Server{Address: ":8080", TrustedProxies: []string{}},
 				Database: Database{Path: "data/mithrandir.db", MigrateOnStart: true},
 				Models:   Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
+				Sync:     true,
 				Demo:     true,
 			},
 		},
@@ -292,7 +284,6 @@ deployment_key: "` + testKey + `"
 				},
 				Database:      Database{Path: "data/mithrandir.db", MigrateOnStart: true},
 				Models:        Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
-				Sync:          Sync{Interval: 6 * time.Hour},
 				DeploymentKey: Secret(testKey),
 			},
 		},
@@ -307,7 +298,6 @@ deployment_key: "` + testKey + `"
 				},
 				Database:      Database{Path: "data/mithrandir.db", MigrateOnStart: true},
 				Models:        Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
-				Sync:          Sync{Interval: 6 * time.Hour},
 				DeploymentKey: Secret(testKey),
 			},
 		},
@@ -438,28 +428,6 @@ func TestLoadValidationFailures(t *testing.T) {
 			file:    "database:\n  path: \"\"\n",
 			env:     map[string]string{"MITHRANDIR_DEMO": "true"},
 			wantErr: []string{"database.path"},
-		},
-		{
-			name:    "sync interval is not a duration",
-			env:     map[string]string{"MITHRANDIR_DEMO": "true", "MITHRANDIR_SYNC_INTERVAL": "hourly"},
-			wantErr: []string{"MITHRANDIR_SYNC_INTERVAL", "hourly"},
-		},
-		{
-			name:    "sync interval in the file is not a duration",
-			file:    "sync:\n  interval: 6\n",
-			env:     map[string]string{"MITHRANDIR_DEMO": "true"},
-			wantErr: []string{"sync.interval", "6h"},
-		},
-		{
-			name:    "sync interval under 15 minutes",
-			env:     map[string]string{"MITHRANDIR_DEMO": "true", "MITHRANDIR_SYNC_INTERVAL": "10m"},
-			wantErr: []string{"sync.interval", "MITHRANDIR_SYNC_INTERVAL", "15m", "0 to turn the schedule off"},
-		},
-		{
-			name:    "negative sync interval",
-			file:    "sync:\n  interval: -1h\n",
-			env:     map[string]string{"MITHRANDIR_DEMO": "true"},
-			wantErr: []string{"sync.interval"},
 		},
 		{
 			name:    "bad boolean in environment",
@@ -638,5 +606,24 @@ func TestValidateAddressPlainHTTP(t *testing.T) {
 				t.Errorf("error %q does not say HTTPS", err)
 			}
 		})
+	}
+}
+
+func TestWarningsNameTheSettingsPageThatReplacedASetting(t *testing.T) {
+	t.Parallel()
+	cfg, err := Load("", envMap(map[string]string{"MITHRANDIR_DEMO": "1"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := cfg.Warnings(); len(w) != 0 {
+		t.Errorf("Warnings with nothing removed set = %q, want none", w)
+	}
+	cfg, err = Load("", envMap(map[string]string{"MITHRANDIR_DEMO": "1", "MITHRANDIR_SYNC_INTERVAL": "6h"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := cfg.Warnings()
+	if len(w) != 1 || !strings.Contains(w[0], "MITHRANDIR_SYNC_INTERVAL") || !strings.Contains(w[0], "Settings > Libraries") {
+		t.Errorf("Warnings with MITHRANDIR_SYNC_INTERVAL set = %q, want one naming it and Settings > Libraries", w)
 	}
 }

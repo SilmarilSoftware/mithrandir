@@ -136,7 +136,6 @@ Every setting is an environment variable. None is required.
 | `MITHRANDIR_SERVER_TRUSTED_PROXIES` | empty | Comma-separated IPs or CIDRs of your reverse proxies, so client addresses and `/metrics` access are worked out correctly. |
 | `MITHRANDIR_DATABASE_PATH` | `/config/mithrandir.db` in Docker | The SQLite file. |
 | `MITHRANDIR_DATABASE_MIGRATE_ON_START` | `true` | Upgrade the database schema at startup. |
-| `MITHRANDIR_SYNC_INTERVAL` | `6h` | How long after a server's last sync to sync it again, as a duration such as `90m` or `12h`. At least `15m`; `0` turns the schedule off. |
 | `MITHRANDIR_METRICS_ENABLED` | `false` | Serve Prometheus metrics at `/metrics`. |
 | `MITHRANDIR_METRICS_TOKEN` | none | Bearer token `/metrics` requires. Without one, only localhost and the trusted proxies can read it. |
 | `MITHRANDIR_OTEL_EXPORTER_OTLP_ENDPOINT` | none | Send traces, metrics and logs over OTLP/HTTP to this base URL, such as `http://otel-collector:4318`. `OTEL_EXPORTER_OTLP_ENDPOINT` works too. |
@@ -144,8 +143,8 @@ Every setting is an environment variable. None is required.
 | `MITHRANDIR_DEMO` | `false` | Run the demo against the bundled fakes. |
 
 You can also put settings in a YAML file and pass `--config /config/mithrandir.yaml`.
-Each variable maps to a YAML path, so `MITHRANDIR_SYNC_INTERVAL` is
-`sync.interval`; environment variables win. Startup fails with a message
+Each variable maps to a YAML path, so `MITHRANDIR_DATABASE_PATH` is
+`database.path`; environment variables win. Startup fails with a message
 naming every bad setting.
 
 Model providers and API keys are not configuration. Admins add them in the
@@ -251,8 +250,10 @@ by IBM, Apache 2.0) runs inside the container on the CPU.
 
 ## Keeping libraries fresh
 
-Mithrandir syncs each Plex server every 6 hours by default
-(`MITHRANDIR_SYNC_INTERVAL`), and you can sync by hand from the interface.
+Mithrandir syncs each Plex server every 6 hours by default. An admin can
+change that, or turn the schedule off, in Settings › Libraries, and you can
+sync by hand from the interface. (`MITHRANDIR_SYNC_INTERVAL` is no longer
+read; if it is still set, startup logs a warning.)
 
 With Plex Pass you can also have Plex tell Mithrandir about new films as soon
 as it adds them:
