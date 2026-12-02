@@ -83,7 +83,10 @@ type LibraryItem struct {
 // CatalogCollection is an existing Plex collection as a sync reads it.
 type CatalogCollection struct {
 	RatingKey, Title, Subtype string
-	ItemRatingKeys            []string
+	// Smart marks a smart collection, whose films come from rules. It stays
+	// in the mirror but is never adoptable.
+	Smart          bool
+	ItemRatingKeys []string
 }
 
 // PlexCollection is a stored Plex collection. Its ItemRatingKeys hold only
@@ -291,7 +294,7 @@ func (t *Tenant) FinishLibrarySync(ctx context.Context, libraryID, syncID string
 
 func (t *Tenant) saveCollection(ctx context.Context, q *db.Queries, libraryID, syncID string, c CatalogCollection) error {
 	id, err := q.UpsertPlexCollection(ctx, db.UpsertPlexCollectionParams{
-		ID: t.s.newID(), RatingKey: c.RatingKey, Title: c.Title, Subtype: c.Subtype, SyncID: syncID,
+		ID: t.s.newID(), RatingKey: c.RatingKey, Title: c.Title, Subtype: c.Subtype, Smart: boolInt(c.Smart), SyncID: syncID,
 		Now: t.s.nowMillis(), LibraryID: libraryID, UserID: t.userID,
 	})
 	if err != nil {
@@ -362,7 +365,7 @@ func (t *Tenant) PlexCollections(ctx context.Context, libraryID string) ([]PlexC
 	out := make([]PlexCollection, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, PlexCollection{ID: r.ID, LibraryID: r.LibraryID, CatalogCollection: CatalogCollection{
-			RatingKey: r.RatingKey, Title: r.Title, Subtype: r.Subtype, ItemRatingKeys: keys[r.ID],
+			RatingKey: r.RatingKey, Title: r.Title, Subtype: r.Subtype, Smart: r.Smart != 0, ItemRatingKeys: keys[r.ID],
 		}})
 	}
 	return out, nil

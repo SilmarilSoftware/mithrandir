@@ -19,6 +19,7 @@ type collection struct {
 	title     string
 	items     []string
 	addedAt   int64
+	smart     bool
 }
 
 // initCollections copies the fixture's collections and playlists into the
@@ -37,7 +38,7 @@ func (f *Fake) initCollections() {
 		}
 		for _, c := range s.Collections {
 			note(c.RatingKey)
-			f.cols[c.RatingKey] = &collection{ratingKey: c.RatingKey, section: s.Key, title: c.Title, items: slices.Clone(c.Items), addedAt: c.AddedAt}
+			f.cols[c.RatingKey] = &collection{ratingKey: c.RatingKey, section: s.Key, title: c.Title, items: slices.Clone(c.Items), addedAt: c.AddedAt, smart: c.Smart}
 			f.colOrder = append(f.colOrder, c.RatingKey)
 		}
 	}
@@ -56,7 +57,7 @@ func collectionJSON(c *collection) map[string]any {
 	return map[string]any{
 		"ratingKey": c.ratingKey, "key": "/library/collections/" + c.ratingKey + "/children",
 		"type": "collection", "subtype": "movie", "title": c.title, "childCount": len(c.items),
-		"librarySectionID": mustAtoi(c.section), "addedAt": c.addedAt,
+		"librarySectionID": mustAtoi(c.section), "addedAt": c.addedAt, "smart": c.smart,
 	}
 }
 

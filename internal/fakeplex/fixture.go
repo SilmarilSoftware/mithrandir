@@ -62,12 +62,13 @@ type Section struct {
 
 // Collection is an existing Plex collection in a section, or a playlist.
 // Items are movie rating keys. AddedAt is when it was made, in Unix
-// seconds.
+// seconds. Smart marks a smart collection, whose films come from rules.
 type Collection struct {
 	RatingKey string   `json:"ratingKey"`
 	Title     string   `json:"title"`
 	Items     []string `json:"items"`
 	AddedAt   int64    `json:"addedAt,omitempty"`
+	Smart     bool     `json:"smart,omitempty"`
 }
 
 // Movie is one item in a movie section.

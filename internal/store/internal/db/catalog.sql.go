@@ -1363,7 +1363,7 @@ func (q *Queries) ListPlaylistEntries(ctx context.Context, arg ListPlaylistEntri
 }
 
 const listPlexCollections = `-- name: ListPlexCollections :many
-SELECT c.id, c.user_id, c.library_id, c.rating_key, c.title, c.subtype, c.last_sync_id, c.created_at, c.updated_at
+SELECT c.id, c.user_id, c.library_id, c.rating_key, c.title, c.subtype, c.last_sync_id, c.created_at, c.updated_at, c.smart
 FROM plex_collections c
 JOIN tenant_users t ON t.id = c.user_id
 WHERE c.library_id = ?1 AND c.user_id = ?2
@@ -1394,6 +1394,7 @@ func (q *Queries) ListPlexCollections(ctx context.Context, arg ListPlexCollectio
 			&i.LastSyncID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Smart,
 		); err != nil {
 			return nil, err
 		}
@@ -1766,14 +1767,15 @@ func (q *Queries) UpsertLibraryItem(ctx context.Context, arg UpsertLibraryItemPa
 }
 
 const upsertPlexCollection = `-- name: UpsertPlexCollection :one
-INSERT INTO plex_collections (id, user_id, library_id, rating_key, title, subtype, last_sync_id, created_at, updated_at)
-SELECT ?1, l.user_id, l.id, ?2, ?3, ?4, ?5, ?6, ?6
+INSERT INTO plex_collections (id, user_id, library_id, rating_key, title, subtype, smart, last_sync_id, created_at, updated_at)
+SELECT ?1, l.user_id, l.id, ?2, ?3, ?4, ?5, ?6, ?7, ?7
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
-WHERE l.id = ?7 AND l.user_id = ?8
+WHERE l.id = ?8 AND l.user_id = ?9
 ON CONFLICT (library_id, rating_key) DO UPDATE SET
     title = excluded.title,
     subtype = excluded.subtype,
+    smart = excluded.smart,
     last_sync_id = excluded.last_sync_id,
     updated_at = excluded.updated_at
 RETURNING id
@@ -1784,6 +1786,7 @@ type UpsertPlexCollectionParams struct {
 	RatingKey string
 	Title     string
 	Subtype   string
+	Smart     int64
 	SyncID    string
 	Now       int64
 	LibraryID string
@@ -1796,6 +1799,7 @@ func (q *Queries) UpsertPlexCollection(ctx context.Context, arg UpsertPlexCollec
 		arg.RatingKey,
 		arg.Title,
 		arg.Subtype,
+		arg.Smart,
 		arg.SyncID,
 		arg.Now,
 		arg.LibraryID,

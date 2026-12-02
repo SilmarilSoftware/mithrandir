@@ -35,8 +35,16 @@ func TestAdoptRecordsAnExistingCollectionOrPlaylist(t *testing.T) {
 	if _, err := tn.SaveLibraryItems(ctx, shorts.ID, "sync-1", []CatalogItem{{RatingKey: "20", MediaType: "movie", Title: "Gamma"}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tn.FinishLibrarySync(ctx, movies.ID, "sync-1", []CatalogCollection{{RatingKey: "70", Title: "Westerns", ItemRatingKeys: []string{"11", "10"}}}); err != nil {
+	cols := []CatalogCollection{
+		{RatingKey: "70", Title: "Westerns", ItemRatingKeys: []string{"11", "10"}},
+		{RatingKey: "71", Title: "Recently Added", Smart: true, ItemRatingKeys: []string{"10"}},
+	}
+	if _, err := tn.FinishLibrarySync(ctx, movies.ID, "sync-1", cols); err != nil {
 		t.Fatal(err)
+	}
+	// The mirror keeps a smart collection, but it cannot be adopted.
+	if got, err := tn.PlexCollections(ctx, movies.ID); err != nil || len(got) != 2 || !got[0].Smart || got[1].Smart {
+		t.Fatalf("PlexCollections = %+v, %v, want smart Recently Added and regular Westerns", got, err)
 	}
 	read := []CatalogPlaylist{
 		{RatingKey: "80", Title: "Picks", Entries: []PlaylistEntry{{"1", "11"}, {"2", "10"}, {"3", "11"}}},

@@ -146,14 +146,15 @@ WHERE i.library_id = @library_id AND g.user_id = @user_id
 ORDER BY g.item_id, g.guid;
 
 -- name: UpsertPlexCollection :one
-INSERT INTO plex_collections (id, user_id, library_id, rating_key, title, subtype, last_sync_id, created_at, updated_at)
-SELECT @id, l.user_id, l.id, @rating_key, @title, @subtype, @sync_id, @now, @now
+INSERT INTO plex_collections (id, user_id, library_id, rating_key, title, subtype, smart, last_sync_id, created_at, updated_at)
+SELECT @id, l.user_id, l.id, @rating_key, @title, @subtype, @smart, @sync_id, @now, @now
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
 WHERE l.id = @library_id AND l.user_id = @user_id
 ON CONFLICT (library_id, rating_key) DO UPDATE SET
     title = excluded.title,
     subtype = excluded.subtype,
+    smart = excluded.smart,
     last_sync_id = excluded.last_sync_id,
     updated_at = excluded.updated_at
 RETURNING id;
