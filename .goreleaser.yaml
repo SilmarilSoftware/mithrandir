@@ -29,6 +29,13 @@ builds:
 
 archives:
   - formats: [tar.gz]
+    # Listing files replaces GoReleaser's defaults. Every archive carries the
+    # licence, the notice and the third-party notices make gen writes.
+    files:
+      - LICENSE
+      - NOTICE
+      - THIRD_PARTY_NOTICES
+      - README.md
 
 checksum:
   name_template: checksums.txt

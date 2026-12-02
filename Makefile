@@ -75,13 +75,14 @@ EMBED_MODELS ?= builtin
 eval-embeddings: model
 	go run ./internal/index/cmd/embedeval -builtin-dir $(MODEL_DIR) -ollama $(OLLAMA_URL) -models $(EMBED_MODELS) -v
 
-## gen: regenerate generated code and tidy modules (tools pinned in go.mod)
+## gen: regenerate generated code, tidy modules and refresh THIRD_PARTY_NOTICES (tools pinned in go.mod)
 gen:
 	@if [ -f sqlc.yaml ]; then go tool sqlc generate; fi
 	go run ./internal/httpapi/cmd/openapi -o api/openapi.json
 	$(MAKE) --no-print-directory web-deps
 	cd web && pnpm run gen:api
 	go mod tidy
+	go run ./internal/buildtools/cmd/notices
 
 ## gen-check: fail when running gen changes a tracked file
 gen-check:
