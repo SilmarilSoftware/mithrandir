@@ -21,15 +21,6 @@ func envMap(m map[string]string) func(string) (string, bool) {
 	}
 }
 
-func writeFile(t *testing.T, body string) string {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "mithrandir.yaml")
-	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
-
 func TestLoad(t *testing.T) {
 	required := map[string]string{
 		"MITHRANDIR_SERVER_PUBLIC_URL": "https://mithrandir.example.com",
@@ -48,7 +39,6 @@ func TestLoad(t *testing.T) {
 
 	tests := []struct {
 		name string
-		file string // YAML body; empty means no file
 		env  map[string]string
 		want Config
 	}{
@@ -67,71 +57,19 @@ func TestLoad(t *testing.T) {
 			},
 		},
 		{
-			name: "file values",
-			file: `
-server:
-  address: "127.0.0.1:9000"
-  public_url: "https://plex.example.org"
-  trusted_proxies: ["10.0.0.1", "192.168.0.0/16"]
-database:
-  path: "/config/mithrandir.db"
-  migrate_on_start: false
-models:
-  builtin_dir: "/models/minilm"
-metrics:
-  enabled: true
-  token: "file-token"
-otel:
-  exporter_otlp_endpoint: "http://file-collector:4318"
-sync:
-  interval: 12h
-deployment_key: "` + testKey + `"
-demo: true
-`,
-			want: Config{
-				Server: Server{
-					Address:        "127.0.0.1:9000",
-					PublicURL:      "https://plex.example.org",
-					TrustedProxies: []string{"10.0.0.1", "192.168.0.0/16"},
-				},
-				Database:      Database{Path: "/config/mithrandir.db", MigrateOnStart: false},
-				Models:        Models{BuiltinDir: "/models/minilm"},
-				OTel:          OTel{ExporterOTLPEndpoint: "http://file-collector:4318"},
-				Metrics:       true,
-				Sync:          true,
-				DeploymentKey: Secret(testKey),
-				Demo:          true,
-			},
-		},
-		{
-			name: "environment overrides file",
-			file: `
-server:
-  address: ":1111"
-  public_url: "https://from-file.example.com"
-  trusted_proxies: ["10.0.0.1"]
-database:
-  path: "file.db"
-  migrate_on_start: true
-sync:
-  interval: 0
-deployment_key: "` + testKey + `"
-`,
+			name: "environment sets every variable",
 			env: map[string]string{
-				"MITHRANDIR_SERVER_ADDRESS":              ":2222",
-				"MITHRANDIR_SERVER_PUBLIC_URL":           "https://from-env.example.com",
-				"MITHRANDIR_SERVER_TRUSTED_PROXIES":      "172.16.0.0/12, 10.0.0.2",
-				"MITHRANDIR_DATABASE_PATH":               "env.db",
-				"MITHRANDIR_DATABASE_MIGRATE_ON_START":   "false",
-				"MITHRANDIR_MODELS_BUILTIN_DIR":          "/env/minilm",
-				"MITHRANDIR_SYNC_INTERVAL":               "45m",
-				"MITHRANDIR_DEMO":                        "true",
-				"MITHRANDIR_METRICS_ENABLED":             "true",
-				"MITHRANDIR_METRICS_TOKEN":               "env-token",
-				"OTEL_EXPORTER_OTLP_ENDPOINT":            "http://standard:4318",
-				"MITHRANDIR_OTEL_EXPORTER_OTLP_ENDPOINT": "https://ours:4318",
-				"MITHRANDIR_UNRELATED_SETTING_IS_FINE":   "x",
-				"MITHRANDIR_DEPLOYMENT_KEY_IS_NOT_THIS":  "x",
+				"MITHRANDIR_SERVER_ADDRESS":             ":2222",
+				"MITHRANDIR_SERVER_PUBLIC_URL":          "https://from-env.example.com",
+				"MITHRANDIR_SERVER_TRUSTED_PROXIES":     "172.16.0.0/12, 10.0.0.2",
+				"MITHRANDIR_DATABASE_PATH":              "env.db",
+				"MITHRANDIR_DATABASE_MIGRATE_ON_START":  "false",
+				"MITHRANDIR_MODELS_BUILTIN_DIR":         "/env/minilm",
+				"MITHRANDIR_DEMO":                       "true",
+				"MITHRANDIR_DEPLOYMENT_KEY":             testKey,
+				"OTEL_EXPORTER_OTLP_ENDPOINT":           "http://standard:4318",
+				"MITHRANDIR_UNRELATED_SETTING_IS_FINE":  "x",
+				"MITHRANDIR_DEPLOYMENT_KEY_IS_NOT_THIS": "x",
 			},
 			want: Config{
 				Server: Server{
@@ -141,9 +79,7 @@ deployment_key: "` + testKey + `"
 				},
 				Database:      Database{Path: "env.db", MigrateOnStart: false},
 				Models:        Models{BuiltinDir: "/env/minilm"},
-				OTel:          OTel{ExporterOTLPEndpoint: "https://ours:4318"},
-				Metrics:       true,
-				Sync:          true,
+				OTel:          OTel{ExporterOTLPEndpoint: "http://standard:4318"},
 				DeploymentKey: Secret(testKey),
 				Demo:          true,
 			},
@@ -164,21 +100,6 @@ deployment_key: "` + testKey + `"
 		},
 		{
 			name: "PORT sets the listen port when no address is configured",
-			env:  with(map[string]string{"PORT": "5123"}),
-			want: Config{
-				Server: Server{
-					Address:        ":5123",
-					PublicURL:      "https://mithrandir.example.com",
-					TrustedProxies: []string{},
-				},
-				Database:      Database{Path: "data/mithrandir.db", MigrateOnStart: true},
-				Models:        Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
-				DeploymentKey: Secret(testKey),
-			},
-		},
-		{
-			name: "PORT overrides the YAML address",
-			file: "server:\n  address: \":7000\"\n",
 			env:  with(map[string]string{"PORT": "5123"}),
 			want: Config{
 				Server: Server{
@@ -251,41 +172,6 @@ deployment_key: "` + testKey + `"
 			},
 		},
 		{
-			name: "the removed sync interval variable is noted, not read",
-			env:  map[string]string{"MITHRANDIR_DEMO": "1", "MITHRANDIR_SYNC_INTERVAL": "10m"},
-			want: Config{
-				Server:   Server{Address: ":8080", TrustedProxies: []string{}},
-				Database: Database{Path: "data/mithrandir.db", MigrateOnStart: true},
-				Models:   Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
-				Sync:     true,
-				Demo:     true,
-			},
-		},
-		{
-			name: "the removed metrics section in the file is noted, not read",
-			file: "metrics:\n  enabled: true\n  token: file-token\n",
-			env:  map[string]string{"MITHRANDIR_DEMO": "1"},
-			want: Config{
-				Server:   Server{Address: ":8080", TrustedProxies: []string{}},
-				Database: Database{Path: "data/mithrandir.db", MigrateOnStart: true},
-				Models:   Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
-				Metrics:  true,
-				Demo:     true,
-			},
-		},
-		{
-			name: "the removed sync section in the file is noted, not read",
-			file: "sync:\n  interval: hourly\n",
-			env:  map[string]string{"MITHRANDIR_DEMO": "1"},
-			want: Config{
-				Server:   Server{Address: ":8080", TrustedProxies: []string{}},
-				Database: Database{Path: "data/mithrandir.db", MigrateOnStart: true},
-				Models:   Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
-				Sync:     true,
-				Demo:     true,
-			},
-		},
-		{
 			name: "loopback public URL may use plain HTTP",
 			env:  with(map[string]string{"MITHRANDIR_SERVER_PUBLIC_URL": "http://127.0.0.1:8080"}),
 			want: Config{
@@ -316,11 +202,7 @@ deployment_key: "` + testKey + `"
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			path := ""
-			if tt.file != "" {
-				path = writeFile(t, tt.file)
-			}
-			got, err := Load(path, envMap(tt.env))
+			got, err := Load(envMap(tt.env))
 			if err != nil {
 				t.Fatalf("Load: %v", err)
 			}
@@ -331,14 +213,20 @@ deployment_key: "` + testKey + `"
 	}
 }
 
-func TestLoadMissingFileUsesDefaultsAndEnvironment(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "absent.yaml")
-	_, err := Load(path, envMap(map[string]string{
-		"MITHRANDIR_SERVER_PUBLIC_URL": "https://mithrandir.example.com",
-		"MITHRANDIR_DEPLOYMENT_KEY":    testKey,
-	}))
+func TestLoadReadsNoFile(t *testing.T) {
+	// A config file where the old default looked for one is ignored.
+	dir := t.TempDir()
+	t.Chdir(dir)
+	body := "server:\n  address: \":9999\"\ndemo: true\ndatabase:\n  path: file.db\n"
+	if err := os.WriteFile(filepath.Join(dir, "mithrandir.yaml"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(envMap(nil))
 	if err != nil {
-		t.Fatalf("Load with a missing file: %v", err)
+		t.Fatalf("Load: %v", err)
+	}
+	if want := Defaults(); !reflect.DeepEqual(got, want) {
+		t.Errorf("Load with a mithrandir.yaml present =\n%+v\nwant the defaults\n%+v", got, want)
 	}
 }
 
@@ -349,7 +237,6 @@ func TestLoadValidationFailures(t *testing.T) {
 
 	tests := []struct {
 		name     string
-		file     string
 		env      map[string]string
 		wantErr  []string // each must appear in the error text
 		noSecret string   // must not appear in the error text
@@ -365,8 +252,8 @@ func TestLoadValidationFailures(t *testing.T) {
 		},
 		{
 			name:     "OTLP endpoint must be an http or https URL",
-			env:      map[string]string{"MITHRANDIR_DEMO": "1", "MITHRANDIR_OTEL_EXPORTER_OTLP_ENDPOINT": "collector:4318/user:s3cret"},
-			wantErr:  []string{"otel.exporter_otlp_endpoint", "MITHRANDIR_OTEL_EXPORTER_OTLP_ENDPOINT"},
+			env:      map[string]string{"MITHRANDIR_DEMO": "1", "OTEL_EXPORTER_OTLP_ENDPOINT": "collector:4318/user:s3cret"},
+			wantErr:  []string{"OTEL_EXPORTER_OTLP_ENDPOINT", "http or https"},
 			noSecret: "s3cret",
 		},
 		{
@@ -375,7 +262,7 @@ func TestLoadValidationFailures(t *testing.T) {
 				"MITHRANDIR_SERVER_PUBLIC_URL": "https://m.example.com",
 				"MITHRANDIR_DEPLOYMENT_KEY":    notBase64,
 			},
-			wantErr:  []string{"deployment_key", "32 bytes"},
+			wantErr:  []string{"MITHRANDIR_DEPLOYMENT_KEY", "32 bytes"},
 			noSecret: notBase64,
 		},
 		{
@@ -384,7 +271,7 @@ func TestLoadValidationFailures(t *testing.T) {
 				"MITHRANDIR_SERVER_PUBLIC_URL": "https://m.example.com",
 				"MITHRANDIR_DEPLOYMENT_KEY":    wrongLengthKey,
 			},
-			wantErr:  []string{"deployment_key", "32 bytes"},
+			wantErr:  []string{"MITHRANDIR_DEPLOYMENT_KEY", "32 bytes"},
 			noSecret: wrongLengthKey,
 		},
 		{
@@ -393,7 +280,7 @@ func TestLoadValidationFailures(t *testing.T) {
 				"MITHRANDIR_DEMO":           "true",
 				"MITHRANDIR_DEPLOYMENT_KEY": wrongLengthKey,
 			},
-			wantErr:  []string{"deployment_key"},
+			wantErr:  []string{"MITHRANDIR_DEPLOYMENT_KEY"},
 			noSecret: wrongLengthKey,
 		},
 		{
@@ -402,7 +289,7 @@ func TestLoadValidationFailures(t *testing.T) {
 				"MITHRANDIR_SERVER_PUBLIC_URL": "http://mithrandir.example.com",
 				"MITHRANDIR_DEPLOYMENT_KEY":    testKey,
 			},
-			wantErr: []string{"server.public_url", "HTTPS"},
+			wantErr: []string{"MITHRANDIR_SERVER_PUBLIC_URL", "HTTPS"},
 		},
 		{
 			name: "public URL has a path",
@@ -410,7 +297,7 @@ func TestLoadValidationFailures(t *testing.T) {
 				"MITHRANDIR_SERVER_PUBLIC_URL": "https://m.example.com/mithrandir",
 				"MITHRANDIR_DEPLOYMENT_KEY":    testKey,
 			},
-			wantErr: []string{"server.public_url", "origin"},
+			wantErr: []string{"MITHRANDIR_SERVER_PUBLIC_URL", "origin"},
 		},
 		{
 			name: "public URL is relative",
@@ -418,7 +305,7 @@ func TestLoadValidationFailures(t *testing.T) {
 				"MITHRANDIR_SERVER_PUBLIC_URL": "m.example.com",
 				"MITHRANDIR_DEPLOYMENT_KEY":    testKey,
 			},
-			wantErr: []string{"server.public_url", "origin"},
+			wantErr: []string{"MITHRANDIR_SERVER_PUBLIC_URL", "origin"},
 		},
 		{
 			name: "trusted proxy is not an IP or CIDR",
@@ -427,54 +314,27 @@ func TestLoadValidationFailures(t *testing.T) {
 				"MITHRANDIR_DEPLOYMENT_KEY":         testKey,
 				"MITHRANDIR_SERVER_TRUSTED_PROXIES": "10.0.0.1,proxy.local",
 			},
-			wantErr: []string{"server.trusted_proxies", "proxy.local"},
+			wantErr: []string{"MITHRANDIR_SERVER_TRUSTED_PROXIES", "proxy.local"},
 		},
 		{
-			name:    "empty listener address",
-			file:    "server:\n  address: \"\"\n",
-			env:     map[string]string{"MITHRANDIR_DEMO": "true"},
-			wantErr: []string{"server.address"},
+			name:    "blank listener address",
+			env:     map[string]string{"MITHRANDIR_DEMO": "true", "MITHRANDIR_SERVER_ADDRESS": " "},
+			wantErr: []string{"MITHRANDIR_SERVER_ADDRESS"},
 		},
 		{
-			name:    "empty database path",
-			file:    "database:\n  path: \"\"\n",
-			env:     map[string]string{"MITHRANDIR_DEMO": "true"},
-			wantErr: []string{"database.path"},
+			name:    "blank database path",
+			env:     map[string]string{"MITHRANDIR_DEMO": "true", "MITHRANDIR_DATABASE_PATH": " "},
+			wantErr: []string{"MITHRANDIR_DATABASE_PATH"},
 		},
 		{
 			name:    "bad boolean in environment",
 			env:     map[string]string{"MITHRANDIR_DEMO": "sometimes"},
 			wantErr: []string{"MITHRANDIR_DEMO", "sometimes"},
 		},
-		{
-			name:    "unknown key in file",
-			file:    "server:\n  listen: \":9000\"\n",
-			env:     map[string]string{"MITHRANDIR_DEMO": "true"},
-			wantErr: []string{"listen"},
-		},
-		{
-			name:    "malformed YAML",
-			file:    "server: [unclosed\n",
-			env:     map[string]string{"MITHRANDIR_DEMO": "true"},
-			wantErr: []string{"parse"},
-		},
-		{
-			name: "YAML error does not echo the deployment key",
-			file: "deployment_key: [\"" + notBase64 + "\"]\n",
-			env: map[string]string{
-				"MITHRANDIR_DEMO": "true",
-			},
-			wantErr:  []string{"parse"},
-			noSecret: notBase64,
-		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			path := ""
-			if tt.file != "" {
-				path = writeFile(t, tt.file)
-			}
-			_, err := Load(path, envMap(tt.env))
+			_, err := Load(envMap(tt.env))
 			if err == nil {
 				t.Fatal("Load succeeded, want an error")
 			}
@@ -546,7 +406,7 @@ func TestLoopbackPlexAllowedOnlyInDemoOrTestMode(t *testing.T) {
 			for k, v := range tt.env {
 				env[k] = v
 			}
-			cfg, err := Load("", envMap(env))
+			cfg, err := Load(envMap(env))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -568,7 +428,7 @@ func TestTestPlexTVURLNeedsTestMode(t *testing.T) {
 		{"in test mode", map[string]string{"MITHRANDIR_TESTING_PLEX_TV_URL": fake, "MITHRANDIR_TEST_MODE": "1"}, fake},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			cfg, err := Load("", envMap(tt.env))
+			cfg, err := Load(envMap(tt.env))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -621,31 +481,51 @@ func TestValidateAddressPlainHTTP(t *testing.T) {
 	}
 }
 
-func TestWarningsNameTheSettingsPageThatReplacedASetting(t *testing.T) {
+func TestEveryRemovedVariableLogsOneWarning(t *testing.T) {
 	t.Parallel()
-	cfg, err := Load("", envMap(map[string]string{"MITHRANDIR_DEMO": "1"}))
+	cfg, err := Load(envMap(map[string]string{"MITHRANDIR_DEMO": "1"}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if w := cfg.Warnings(); len(w) != 0 {
 		t.Errorf("Warnings with nothing removed set = %q, want none", w)
 	}
-	cfg, err = Load("", envMap(map[string]string{"MITHRANDIR_DEMO": "1", "MITHRANDIR_SYNC_INTERVAL": "6h"}))
+
+	tests := []struct {
+		name        string
+		replacement string
+	}{
+		{"MITHRANDIR_SYNC_INTERVAL", "Settings > Libraries"},
+		{"MITHRANDIR_METRICS_ENABLED", "Settings > Monitoring"},
+		{"MITHRANDIR_METRICS_TOKEN", "Settings > Monitoring"},
+		{"MITHRANDIR_OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_ENDPOINT"},
+	}
+	if len(tests) != len(removedVariables) {
+		t.Fatalf("test covers %d removed variables, the list has %d", len(tests), len(removedVariables))
+	}
+	all := map[string]string{"MITHRANDIR_DEMO": "1"}
+	for _, tt := range tests {
+		// A value that would fail validation if it were still read.
+		all[tt.name] = "not a valid value"
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := Load(envMap(map[string]string{"MITHRANDIR_DEMO": "1", tt.name: "not a valid value"}))
+			if err != nil {
+				t.Fatalf("Load with %s set: %v", tt.name, err)
+			}
+			w := cfg.Warnings()
+			if len(w) != 1 || !strings.Contains(w[0], tt.name) || !strings.Contains(w[0], tt.replacement) {
+				t.Errorf("Warnings with %s set = %q, want one naming it and %s", tt.name, w, tt.replacement)
+			}
+			if cfg.OTel.ExporterOTLPEndpoint != "" {
+				t.Errorf("OTLP endpoint = %q, want unset", cfg.OTel.ExporterOTLPEndpoint)
+			}
+		})
+	}
+	cfg, err = Load(envMap(all))
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := cfg.Warnings()
-	if len(w) != 1 || !strings.Contains(w[0], "MITHRANDIR_SYNC_INTERVAL") || !strings.Contains(w[0], "Settings > Libraries") {
-		t.Errorf("Warnings with MITHRANDIR_SYNC_INTERVAL set = %q, want one naming it and Settings > Libraries", w)
-	}
-	for _, k := range []string{"MITHRANDIR_METRICS_ENABLED", "MITHRANDIR_METRICS_TOKEN"} {
-		cfg, err = Load("", envMap(map[string]string{"MITHRANDIR_DEMO": "1", k: "x"}))
-		if err != nil {
-			t.Fatal(err)
-		}
-		w = cfg.Warnings()
-		if len(w) != 1 || !strings.Contains(w[0], k) || !strings.Contains(w[0], "Settings > Monitoring") {
-			t.Errorf("Warnings with %s set = %q, want one naming it and Settings > Monitoring", k, w)
-		}
+	if w := cfg.Warnings(); len(w) != len(tests) {
+		t.Errorf("Warnings with every removed variable set = %q, want %d", w, len(tests))
 	}
 }

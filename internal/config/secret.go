@@ -26,5 +26,5 @@ func (s Secret) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte(redacted)) }
 // LogValue keeps the value out of slog output.
 func (s Secret) LogValue() slog.Value { return slog.StringValue(redacted) }
 
-// MarshalText keeps the value out of JSON and YAML encodings.
+// MarshalText keeps the value out of JSON and other text encodings.
 func (s Secret) MarshalText() ([]byte, error) { return []byte(redacted), nil }

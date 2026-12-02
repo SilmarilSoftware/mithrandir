@@ -1,60 +1,66 @@
-// Package config loads Mithrandir's settings from a YAML file with
-// environment overrides and validates them before anything starts.
+// Package config reads Mithrandir's bootstrap settings from environment
+// variables and validates them before anything starts.
 //
-// Every setting has an environment variable named after its YAML path:
-// MITHRANDIR_ followed by the path in upper case with dots as underscores,
-// so server.public_url becomes MITHRANDIR_SERVER_PUBLIC_URL. An empty
-// variable leaves the setting alone.
+// Mithrandir is configured in the app (ADR 0022): these variables are only
+// what is needed before the database opens, or platform plumbing, and none
+// is required. There is no config file. An empty variable leaves the setting
+// alone.
 package config
 
 import (
-	"bytes"
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/url"
-	"os"
+	"slices"
 	"strconv"
 	"strings"
-
-	"go.yaml.in/yaml/v3"
 )
+
+// FileRemoved is what the binary prints when it is given the removed
+// --config flag.
+const FileRemoved = "mithrandir: --config was removed; there is no config file. " +
+	"Set things up in the app, and see the README for the few environment variables that remain."
+
+// removedVariables lists every variable Mithrandir no longer reads, each with
+// what replaced it. A removed variable that is still set does not stop
+// startup; Warnings names its replacement.
+var removedVariables = []struct{ name, replacement string }{
+	{"MITHRANDIR_SYNC_INTERVAL", "choose the sync schedule in Settings > Libraries"},
+	{"MITHRANDIR_METRICS_ENABLED", "turn /metrics on in Settings > Monitoring"},
+	{"MITHRANDIR_METRICS_TOKEN", "make the /metrics token in Settings > Monitoring"},
+	{"MITHRANDIR_OTEL_EXPORTER_OTLP_ENDPOINT", "set OTEL_EXPORTER_OTLP_ENDPOINT instead"},
+}
 
 // Config is the validated configuration.
 type Config struct {
-	Server   Server   `yaml:"server"`
-	Database Database `yaml:"database"`
-	Models   Models   `yaml:"models"`
-	OTel     OTel     `yaml:"otel"`
-	// Metrics is the removed metrics section (MITHRANDIR_METRICS_ENABLED
-	// and MITHRANDIR_METRICS_TOKEN): /metrics is turned on and its token
-	// made in Settings > Monitoring now (ADR 0022).
-	Metrics removedSetting `yaml:"metrics"`
-	// Sync is the removed sync section (MITHRANDIR_SYNC_INTERVAL): the
-	// schedule is chosen in Settings > Libraries now (ADR 0022).
-	Sync removedSetting `yaml:"sync"`
+	Server   Server
+	Database Database
+	Models   Models
+	OTel     OTel
 	// DeploymentKey seals secrets at rest. It is base64 of 32 bytes. Empty
 	// means the key file beside the database (see the app package).
-	DeploymentKey Secret `yaml:"deployment_key"`
+	DeploymentKey Secret
 	// Demo runs the app against the bundled fakes. It needs no public URL
 	// or deployment key.
-	Demo bool `yaml:"demo"`
+	Demo bool
 	// Testing holds settings honored only when MITHRANDIR_TEST_MODE=1.
-	Testing Testing `yaml:"testing"`
+	Testing Testing
 
 	testMode bool
+	// warnings name each removed variable that is set and its replacement.
+	warnings []string
 }
 
 // Testing holds test-only settings.
 type Testing struct {
 	// AllowLoopbackPlex lets Plex endpoints resolve to loopback, for tests
 	// that run fakeplex locally.
-	AllowLoopbackPlex bool `yaml:"allow_loopback_plex"`
+	AllowLoopbackPlex bool
 	// PlexTVURL points Plex sign-in at a fake plex.tv, such as fakeplex,
 	// for browser tests outside demo mode.
-	PlexTVURL string `yaml:"plex_tv_url"`
+	PlexTVURL string
 }
 
 // TestPlexTVURL returns the fake plex.tv URL to sign in with, or "" unless
@@ -75,60 +81,41 @@ func (c Config) LoopbackPlexAllowed() bool {
 
 // Server holds the HTTP listener settings.
 type Server struct {
-	Address string `yaml:"address"`
-	// PublicURL is the browser-visible origin, used for Plex callbacks.
-	PublicURL string `yaml:"public_url"`
+	Address string
+	// PublicURL, when set, is the only address Mithrandir is reached at,
+	// overriding the addresses stored in Settings > Network.
+	PublicURL string
 	// TrustedProxies are IPs or CIDRs of reverse proxies whose forwarding
-	// headers are believed.
-	TrustedProxies []string `yaml:"trusted_proxies"`
+	// headers are believed. Set, they override Settings > Network.
+	TrustedProxies []string
 }
 
 // Database holds the SQLite settings.
 type Database struct {
-	Path           string `yaml:"path"`
-	MigrateOnStart bool   `yaml:"migrate_on_start"`
+	Path           string
+	MigrateOnStart bool
 }
 
 // Models says where bundled model files live.
 type Models struct {
 	// BuiltinDir holds the builtin embedding model's files (docs/adr/0015).
 	// The image ships them; elsewhere `make model` fetches them here.
-	BuiltinDir string `yaml:"builtin_dir"`
+	BuiltinDir string
 }
 
 // OTel holds the OpenTelemetry export settings.
 type OTel struct {
 	// ExporterOTLPEndpoint is the OTLP/HTTP base URL traces, metrics and
-	// logs are sent to. Empty turns export off. The standard
-	// OTEL_EXPORTER_OTLP_ENDPOINT variable sets it too.
-	ExporterOTLPEndpoint string `yaml:"exporter_otlp_endpoint"`
+	// logs are sent to, from the standard OTEL_EXPORTER_OTLP_ENDPOINT
+	// variable. Empty turns export off.
+	ExporterOTLPEndpoint string
 }
 
-// removedSetting is a setting Mithrandir no longer reads. A file or
-// environment that still sets it loads, and Warnings names where the setting
-// moved.
-type removedSetting bool
+// Warnings are messages for removed variables that are still set, one per
+// variable, each naming what replaced it. Startup logs them.
+func (c Config) Warnings() []string { return slices.Clone(c.warnings) }
 
-// UnmarshalYAML notes that the file sets the removed setting.
-func (r *removedSetting) UnmarshalYAML(*yaml.Node) error {
-	*r = true
-	return nil
-}
-
-// Warnings are messages for settings that are set but no longer read, each
-// naming the Settings page that replaced it. Startup logs them.
-func (c Config) Warnings() []string {
-	var w []string
-	if c.Sync {
-		w = append(w, "MITHRANDIR_SYNC_INTERVAL (sync.interval) is no longer read; choose the sync schedule in Settings > Libraries")
-	}
-	if c.Metrics {
-		w = append(w, "MITHRANDIR_METRICS_ENABLED and MITHRANDIR_METRICS_TOKEN (metrics.enabled, metrics.token) are no longer read; turn /metrics on and make its token in Settings > Monitoring")
-	}
-	return w
-}
-
-// Defaults returns the configuration before the file and environment apply.
+// Defaults returns the configuration before the environment applies.
 func Defaults() Config {
 	return Config{
 		Server:   Server{Address: ":8080", TrustedProxies: []string{}},
@@ -137,43 +124,17 @@ func Defaults() Config {
 	}
 }
 
-// Load reads the YAML file at path, applies environment overrides through
-// lookupEnv (os.LookupEnv in production), and validates the result. An empty
-// path or a missing file means defaults plus environment only.
-func Load(path string, lookupEnv func(string) (string, bool)) (Config, error) {
+// Load applies the environment through lookupEnv (os.LookupEnv in
+// production) to the defaults and validates the result. No file is read.
+func Load(lookupEnv func(string) (string, bool)) (Config, error) {
 	cfg := Defaults()
-	if err := readFile(path, &cfg); err != nil {
-		return Config{}, err
-	}
 	if err := applyEnv(&cfg, lookupEnv); err != nil {
 		return Config{}, err
-	}
-	if cfg.Server.TrustedProxies == nil {
-		cfg.Server.TrustedProxies = []string{}
 	}
 	if err := cfg.validate(); err != nil {
 		return Config{}, err
 	}
 	return cfg, nil
-}
-
-func readFile(path string, cfg *Config) error {
-	if path == "" {
-		return nil
-	}
-	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("read config: %w", err)
-	}
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
-	if err := dec.Decode(cfg); err != nil && !errors.Is(err, io.EOF) {
-		return fmt.Errorf("parse config %s: %w", path, err)
-	}
-	return nil
 }
 
 func applyEnv(cfg *Config, lookupEnv func(string) (string, bool)) error {
@@ -200,8 +161,8 @@ func applyEnv(cfg *Config, lookupEnv func(string) (string, bool)) error {
 		*dst = b
 	}
 
-	// PORT is what hosting platforms such as Railway set. It overrides the
-	// YAML address, and MITHRANDIR_SERVER_ADDRESS overrides it.
+	// PORT is what hosting platforms such as Railway set.
+	// MITHRANDIR_SERVER_ADDRESS overrides it.
 	if v, ok := get("PORT"); ok {
 		if n, err := strconv.Atoi(v); err != nil || n < 1 || n > 65535 {
 			errs = append(errs, fmt.Errorf("PORT: %q is not a port number", v))
@@ -221,16 +182,7 @@ func applyEnv(cfg *Config, lookupEnv func(string) (string, bool)) error {
 	str(&cfg.Database.Path, "MITHRANDIR_DATABASE_PATH")
 	boolean(&cfg.Database.MigrateOnStart, "MITHRANDIR_DATABASE_MIGRATE_ON_START")
 	str(&cfg.Models.BuiltinDir, "MITHRANDIR_MODELS_BUILTIN_DIR")
-	for _, k := range []string{"MITHRANDIR_METRICS_ENABLED", "MITHRANDIR_METRICS_TOKEN"} {
-		if _, ok := get(k); ok {
-			cfg.Metrics = true
-		}
-	}
 	str(&cfg.OTel.ExporterOTLPEndpoint, "OTEL_EXPORTER_OTLP_ENDPOINT")
-	str(&cfg.OTel.ExporterOTLPEndpoint, "MITHRANDIR_OTEL_EXPORTER_OTLP_ENDPOINT")
-	if _, ok := get("MITHRANDIR_SYNC_INTERVAL"); ok {
-		cfg.Sync = true
-	}
 	if v, ok := get("MITHRANDIR_DEPLOYMENT_KEY"); ok {
 		cfg.DeploymentKey = Secret(v)
 	}
@@ -240,19 +192,24 @@ func applyEnv(cfg *Config, lookupEnv func(string) (string, bool)) error {
 	if v, ok := get("MITHRANDIR_TEST_MODE"); ok {
 		cfg.testMode = v == "1"
 	}
+	for _, r := range removedVariables {
+		if _, ok := get(r.name); ok {
+			cfg.warnings = append(cfg.warnings, r.name+" is no longer read; "+r.replacement)
+		}
+	}
 	return errors.Join(errs...)
 }
 
 func (c Config) validate() error {
 	var errs []error
 	if strings.TrimSpace(c.Server.Address) == "" {
-		errs = append(errs, errors.New("server.address (MITHRANDIR_SERVER_ADDRESS) must not be empty"))
+		errs = append(errs, errors.New("MITHRANDIR_SERVER_ADDRESS must not be blank"))
 	}
 	// An unset public URL is fine: Mithrandir then learns its address when
 	// the first admin claims it (ADR 0022).
 	if strings.TrimSpace(c.Server.PublicURL) != "" {
 		if err := ValidateAddress(c.Server.PublicURL); err != nil {
-			errs = append(errs, fmt.Errorf("server.public_url: %w", err))
+			errs = append(errs, fmt.Errorf("MITHRANDIR_SERVER_PUBLIC_URL: %w", err))
 		}
 	}
 	for _, p := range c.Server.TrustedProxies {
@@ -260,23 +217,23 @@ func (c Config) validate() error {
 			continue
 		}
 		if _, _, err := net.ParseCIDR(p); err != nil {
-			errs = append(errs, fmt.Errorf("server.trusted_proxies: %q is not an IP address or CIDR", p))
+			errs = append(errs, fmt.Errorf("MITHRANDIR_SERVER_TRUSTED_PROXIES: %q is not an IP address or CIDR", p))
 		}
 	}
 	if strings.TrimSpace(c.Database.Path) == "" {
-		errs = append(errs, errors.New("database.path (MITHRANDIR_DATABASE_PATH) must not be empty"))
+		errs = append(errs, errors.New("MITHRANDIR_DATABASE_PATH must not be blank"))
 	}
 	if e := c.OTel.ExporterOTLPEndpoint; e != "" {
 		if u, err := url.Parse(e); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			// Never include the value: it may carry credentials.
-			errs = append(errs, errors.New("otel.exporter_otlp_endpoint (MITHRANDIR_OTEL_EXPORTER_OTLP_ENDPOINT) must be an http or https URL such as http://collector:4318"))
+			errs = append(errs, errors.New("OTEL_EXPORTER_OTLP_ENDPOINT must be an http or https URL such as http://collector:4318"))
 		}
 	}
 	// An unset deployment key is fine: the app then reads deployment.key
 	// beside the database, or generates it on first start.
 	if c.DeploymentKey != "" && !validKey(c.DeploymentKey) {
 		// Never include the value: this text reaches logs and the terminal.
-		errs = append(errs, errors.New("deployment_key (MITHRANDIR_DEPLOYMENT_KEY) must be standard base64 of exactly 32 bytes"))
+		errs = append(errs, errors.New("MITHRANDIR_DEPLOYMENT_KEY must be standard base64 of exactly 32 bytes"))
 	}
 	return errors.Join(errs...)
 }
