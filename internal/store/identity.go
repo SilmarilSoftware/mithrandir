@@ -194,8 +194,9 @@ func (s *Store) LiveMemberInvitation(ctx context.Context, capabilityHash []byte)
 // creates its claimant with the invitation's role, in one transaction.
 // u.Role is ignored. It returns ErrNotFound if the invitation is unknown, of
 // another kind, consumed, revoked or expired, or, for a setup invitation, if
-// a user already exists.
-func (s *Store) ClaimInvitation(ctx context.Context, invitationID, kind string, u NewUser) (User, error) {
+// a user already exists. A non-empty address is stored as an instance
+// address in the same transaction; only a setup claim passes one.
+func (s *Store) ClaimInvitation(ctx context.Context, invitationID, kind string, u NewUser, address string) (User, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return User{}, fmt.Errorf("claim invitation: %w", err)
@@ -217,6 +218,9 @@ func (s *Store) ClaimInvitation(ctx context.Context, invitationID, kind string, 
 	}
 	if err := q.SetInvitationClaimedBy(ctx, db.SetInvitationClaimedByParams{UserID: sql.NullString{String: row.ID, Valid: true}, ID: invitationID}); err != nil {
 		return User{}, fmt.Errorf("record claimant: %w", err)
+	}
+	if err := addAddress(ctx, q, address, now); err != nil {
+		return User{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return User{}, fmt.Errorf("claim invitation: %w", err)

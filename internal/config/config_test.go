@@ -237,6 +237,18 @@ deployment_key: "` + testKey + `"
 			},
 		},
 		{
+			// Mithrandir learns its address when the first admin claims it
+			// (ADR 0022), and generates the deployment key on first start.
+			name: "no public URL and no demo mode pass validation",
+			env:  map[string]string{},
+			want: Config{
+				Server:   Server{Address: ":8080", TrustedProxies: []string{}},
+				Database: Database{Path: "data/mithrandir.db", MigrateOnStart: true},
+				Models:   Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
+				Sync:     Sync{Interval: 6 * time.Hour},
+			},
+		},
+		{
 			name: "the standard OTLP endpoint variable sets the endpoint",
 			env:  map[string]string{"MITHRANDIR_DEMO": "1", "OTEL_EXPORTER_OTLP_ENDPOINT": "http://collector:4318"},
 			want: Config{
@@ -325,11 +337,6 @@ func TestLoadValidationFailures(t *testing.T) {
 		wantErr  []string // each must appear in the error text
 		noSecret string   // must not appear in the error text
 	}{
-		{
-			name:    "missing public URL",
-			env:     map[string]string{"MITHRANDIR_DEPLOYMENT_KEY": testKey},
-			wantErr: []string{"server.public_url", "MITHRANDIR_SERVER_PUBLIC_URL"},
-		},
 		{
 			name: "PORT must be a port number",
 			env: map[string]string{
@@ -550,6 +557,28 @@ func TestLoopbackPlexAllowedOnlyInDemoOrTestMode(t *testing.T) {
 			}
 			if got := cfg.LoopbackPlexAllowed(); got != tt.want {
 				t.Errorf("LoopbackPlexAllowed() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestTestPlexTVURLNeedsTestMode(t *testing.T) {
+	const fake = "http://127.0.0.1:4190"
+	for _, tt := range []struct {
+		name string
+		env  map[string]string
+		want string
+	}{
+		{"without test mode", map[string]string{"MITHRANDIR_TESTING_PLEX_TV_URL": fake}, ""},
+		{"in test mode", map[string]string{"MITHRANDIR_TESTING_PLEX_TV_URL": fake, "MITHRANDIR_TEST_MODE": "1"}, fake},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := Load("", envMap(tt.env))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := cfg.TestPlexTVURL(); got != tt.want {
+				t.Errorf("TestPlexTVURL() = %q, want %q", got, tt.want)
 			}
 		})
 	}

@@ -71,7 +71,7 @@ func (s *Setup) Check(ctx context.Context, capability string) (time.Time, error)
 // Claim consumes a setup capability and creates u as the first admin. It
 // succeeds at most once per link; afterwards it returns ErrInvalidSetupLink.
 func (s *Setup) Claim(ctx context.Context, capability string, u store.NewUser) (store.User, error) {
-	user, err := s.Store.ClaimSetupInvitation(ctx, HashCapability(capability), u)
+	user, err := s.Store.ClaimSetupInvitation(ctx, HashCapability(capability), u, "")
 	if errors.Is(err, store.ErrNotFound) {
 		return store.User{}, ErrInvalidSetupLink
 	}

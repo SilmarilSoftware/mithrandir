@@ -60,8 +60,6 @@ services:
     restart: unless-stopped
     ports:
       - "8080:8080"
-    environment:
-      MITHRANDIR_SERVER_PUBLIC_URL: https://mithrandir.example.com
     volumes:
       - mithrandir-config:/config
 
@@ -75,7 +73,6 @@ Then run `docker compose up -d`. Or with plain Docker:
 docker volume create mithrandir-config
 docker run -d --name mithrandir --restart unless-stopped \
   -p 8080:8080 \
-  -e MITHRANDIR_SERVER_PUBLIC_URL=https://mithrandir.example.com \
   -v mithrandir-config:/config \
   ghcr.io/silmarilsoftware/mithrandir:latest
 ```
@@ -92,15 +89,18 @@ The image is built for `linux/amd64` and `linux/arm64`.
 
 ### 2. Become the admin
 
-On a fresh database Mithrandir logs a one-time setup link:
+On a fresh database Mithrandir logs a one-time setup path, such as
+`/setup#abc123…`:
 
 ```sh
 docker logs mithrandir 2>&1 | grep setup_link
 ```
 
-Open the link within 30 minutes and sign in with the Plex account that owns
-your server. You become the admin. If the link expires, restart the
-container to get a new one.
+Within 30 minutes, open it at the address you will use Mithrandir at, such as
+`https://mithrandir.example.com/setup#abc123…`, and sign in with the Plex
+account that owns your server. You become the admin, and that address
+becomes the one people sign in at; Mithrandir refuses changes from any other
+address. If the link expires, restart the container to get a new one.
 
 ### 3. Connect Plex and pick a model
 
@@ -122,11 +122,11 @@ with their own Plex account and build their own playlists.
 
 ## Configuration
 
-Every setting is an environment variable. Only the first one is required.
+Every setting is an environment variable. None is required.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `MITHRANDIR_SERVER_PUBLIC_URL` | none | The address people open Mithrandir at, such as `https://mithrandir.example.com`. Must be HTTPS, except `http://localhost`. |
+| `MITHRANDIR_SERVER_PUBLIC_URL` | none | Fixes the address people open Mithrandir at, such as `https://mithrandir.example.com`, instead of learning it at setup. Must be HTTPS, except `http://localhost`. |
 | `MITHRANDIR_DEPLOYMENT_KEY` | none | Base64 of 32 random bytes (`openssl rand -base64 32`). Without it, the key is read from `deployment.key` beside the database, which is generated on the first start. Set it to keep the key out of your `/config` backup. |
 | `MITHRANDIR_SERVER_ADDRESS` | `:8080` | Where the server listens inside the container. `PORT` also works, for hosting platforms. |
 | `MITHRANDIR_SERVER_TRUSTED_PROXIES` | empty | Comma-separated IPs or CIDRs of your reverse proxies, so client addresses and `/metrics` access are worked out correctly. |
@@ -151,9 +151,15 @@ web interface, and keys are stored encrypted with the deployment key.
 
 Mithrandir's sign-in cookies only work over HTTPS (browsers make an
 exception for `localhost`), so run it behind the reverse proxy you already use (Caddy, Traefik, Nginx Proxy Manager, SWAG and
-so on) and set `MITHRANDIR_SERVER_PUBLIC_URL` to that address. Open
-Mithrandir only at that address: it refuses changes that come from any other
-origin.
+so on), or a Cloudflare Tunnel, and open the setup link at that address.
+Mithrandir remembers it and refuses changes that come from any other origin.
+It takes HTTPS from the address you set up at, not from the connection, so a
+proxy that talks plain HTTP to Mithrandir is fine.
+
+Your proxy must pass the original `Host` header through. One that rewrites
+it (cloudflared's `httpHostHeader`, or Nginx's
+`proxy_set_header Host localhost`) makes Mithrandir fall back to plain cookie
+names without HSTS, and it logs this once.
 
 Also set `MITHRANDIR_SERVER_TRUSTED_PROXIES` to your proxy's address. Live
 progress uses server-sent events, so turn off response buffering for

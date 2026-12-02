@@ -64,6 +64,6 @@ func registerSession(api huma.API, d Deps) {
 			d.Logger.ErrorContext(ctx, "logout", "err", err)
 			return nil, huma.Error500InternalServerError("")
 		}
-		return &logoutOutput{SetCookie: d.cookies.ClearedSession()}, nil
+		return &logoutOutput{SetCookie: d.cookiesFor(ctx).ClearedSession()}, nil
 	})
 }

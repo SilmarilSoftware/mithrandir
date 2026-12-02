@@ -349,6 +349,23 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/auth/address': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Whether this address can sign in */
+		get: operations['getAddressStatus'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/auth/logout': {
 		parameters: {
 			query?: never;
@@ -1197,6 +1214,16 @@ export interface components {
 			job: components['schemas']['Job'];
 			/** @description False when an apply of this proposal was already queued or running */
 			started: boolean;
+		};
+		AddressStatusOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/AddressStatusOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description Whether this address can sign in: false when it is not one of the instance's addresses, so an admin must add it */
+			addressKnown: boolean;
 		};
 		AdminUser: {
 			/** Format: date-time */
@@ -4456,6 +4483,35 @@ export interface operations {
 			};
 		};
 	};
+	getAddressStatus: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['AddressStatusOutputBody'];
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
 	logout: {
 		parameters: {
 			query?: never;
@@ -4505,12 +4561,15 @@ export interface operations {
 	pollPlexSignIn: {
 		parameters: {
 			query?: never;
-			header?: never;
+			header?: {
+				/** @description Sent by the browser; claiming the instance stores it as the first address */
+				Origin?: string;
+			};
 			path?: never;
 			cookie?: {
-				/** @description Set by the start operation when the public URL is HTTPS */
+				/** @description Set by the start operation when the address is HTTPS */
 				'__Host-mithrandir_signin'?: string;
-				/** @description Set by the start operation when the public URL is not HTTPS */
+				/** @description Set by the start operation when the address is not HTTPS */
 				mithrandir_signin?: string;
 			};
 		};

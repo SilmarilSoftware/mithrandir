@@ -329,6 +329,22 @@ func TestStartupIssuesSetupLinkUntilAUserExists(t *testing.T) {
 	}
 }
 
+// Without a public URL Mithrandir cannot know the address people reach it
+// at, so it logs the setup link as a path to open there.
+func TestStartupLogsSetupPathWithoutPublicURL(t *testing.T) {
+	cfg := testConfig(t, true)
+	var logs bytes.Buffer
+	info, stop := startWith(t, cfg, slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { _ = stop() })
+	if !strings.HasPrefix(info.SetupLink, "/setup#") {
+		t.Fatalf("SetupLink = %q, want the path /setup#…", info.SetupLink)
+	}
+	if !strings.Contains(logs.String(), "open this setup path at the address you reach Mithrandir at") ||
+		strings.Contains(logs.String(), "setup_link=http") {
+		t.Errorf("setup log does not say to open the path at Mithrandir's address:\n%s", logs.String())
+	}
+}
+
 // postJSON posts body from the configured public origin and returns the
 // status and the cookies the response set.
 func postJSON(t *testing.T, url string, body any, cookies ...*http.Cookie) (int, []*http.Cookie) {

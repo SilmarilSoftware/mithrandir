@@ -48,6 +48,28 @@
         ],
         "type": "object"
       },
+      "AddressStatusOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/AddressStatusOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "addressKnown": {
+            "description": "Whether this address can sign in: false when it is not one of the instance's addresses, so an admin must add it",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "addressKnown"
+        ],
+        "type": "object"
+      },
       "AdminUser": {
         "additionalProperties": false,
         "properties": {
@@ -6319,6 +6341,37 @@
         ]
       }
     },
+    "/api/v1/auth/address": {
+      "get": {
+        "operationId": "getAddressStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressStatusOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Whether this address can sign in",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/auth/logout": {
       "post": {
         "operationId": "logout",
@@ -6376,20 +6429,29 @@
         "operationId": "pollPlexSignIn",
         "parameters": [
           {
-            "description": "Set by the start operation when the public URL is HTTPS",
+            "description": "Set by the start operation when the address is HTTPS",
             "in": "cookie",
             "name": "__Host-mithrandir_signin",
             "schema": {
-              "description": "Set by the start operation when the public URL is HTTPS",
+              "description": "Set by the start operation when the address is HTTPS",
               "type": "string"
             }
           },
           {
-            "description": "Set by the start operation when the public URL is not HTTPS",
+            "description": "Set by the start operation when the address is not HTTPS",
             "in": "cookie",
             "name": "mithrandir_signin",
             "schema": {
-              "description": "Set by the start operation when the public URL is not HTTPS",
+              "description": "Set by the start operation when the address is not HTTPS",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Sent by the browser; claiming the instance stores it as the first address",
+            "in": "header",
+            "name": "Origin",
+            "schema": {
+              "description": "Sent by the browser; claiming the instance stores it as the first address",
               "type": "string"
             }
           }
