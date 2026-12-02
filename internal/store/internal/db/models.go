@@ -326,6 +326,7 @@ type PlexCollection struct {
 	LastSyncID string
 	CreatedAt  int64
 	UpdatedAt  int64
+	Smart      int64
 }
 
 type PlexCollectionItem struct {

@@ -72,9 +72,25 @@ func TestPMSReads(t *testing.T) {
 	if err != nil || len(cols) != 2 || cols[0] != (Collection{RatingKey: "9001", Title: "Westerns", Subtype: "movie", ChildCount: 5}) {
 		t.Errorf("Collections() = %+v, %v", cols, err)
 	}
+	if cols[1].Smart {
+		t.Errorf("Collections()[1] = %+v, want a regular collection", cols[1])
+	}
 	items, err := c.CollectionItems(ctx, "9002")
 	if err != nil || len(items) != 3 || items[2].RatingKey != "2120" || len(items[2].ExternalIDs) != 2 {
 		t.Errorf("CollectionItems() = %+v, %v", items, err)
+	}
+}
+
+func TestPMSCollectionsReadTheSmartFlag(t *testing.T) {
+	fx, err := fakeplex.LoadFile(libraryFixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fx.Sections[0].Collections[1].Smart = true
+	c := newPMSFor(t, fakeplex.New(fx, fakeplex.Options{}), "fake-server-token")
+	cols, err := c.Collections(context.Background(), "1")
+	if err != nil || len(cols) != 2 || cols[0].Smart || !cols[1].Smart {
+		t.Errorf("Collections() = %+v, %v, want only the second smart", cols, err)
 	}
 }
 

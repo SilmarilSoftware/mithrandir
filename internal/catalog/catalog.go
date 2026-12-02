@@ -340,7 +340,7 @@ func readCollections(ctx context.Context, pms plex.PMS, sectionKey string) ([]st
 		for _, m := range members {
 			keys = append(keys, m.RatingKey)
 		}
-		out = append(out, store.CatalogCollection{RatingKey: c.RatingKey, Title: c.Title, Subtype: c.Subtype, ItemRatingKeys: keys})
+		out = append(out, store.CatalogCollection{RatingKey: c.RatingKey, Title: c.Title, Subtype: c.Subtype, Smart: c.Smart, ItemRatingKeys: keys})
 	}
 	return out, nil
 }

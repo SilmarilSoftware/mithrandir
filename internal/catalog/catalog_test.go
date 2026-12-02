@@ -189,6 +189,23 @@ func TestSyncReadsMoviesAndCollections(t *testing.T) {
 	}
 }
 
+func TestSyncRecordsSmartCollections(t *testing.T) {
+	e := setup(t)
+	e.fx.Sections[0].Collections[1].Smart = true
+	e.serve(t, e.fx)
+	if run := e.sync(t); run.Status != store.JobSucceeded {
+		t.Fatalf("sync = %+v", run)
+	}
+	lib, _ := e.library(t)
+	cols, err := e.tn.PlexCollections(context.Background(), lib.ID)
+	if err != nil || len(cols) != 2 {
+		t.Fatalf("PlexCollections = %v, %v, want 2", cols, err)
+	}
+	if cols[0].Title != "Ada Fixture Retrospective" || !cols[0].Smart || cols[1].Smart {
+		t.Errorf("PlexCollections = %+v, want only Ada Fixture Retrospective smart", cols)
+	}
+}
+
 func TestSyncMirrorsEachUsersOwnPlaylists(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()

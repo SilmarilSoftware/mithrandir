@@ -66,6 +66,8 @@ type Collection struct {
 	Subtype    string
 	ChildCount int
 	AddedAt    time.Time
+	// Smart is true for a smart collection, whose films come from rules.
+	Smart bool
 }
 
 // PMS is the Plex Media Server read API Mithrandir uses. Collection writes
@@ -131,11 +133,12 @@ type metadataJSON struct {
 	Label      []tagJSON             `json:"Label"`
 	// LibrarySectionID is the section of an item or collection.
 	LibrarySectionID int `json:"librarySectionID"`
+	// Collections and playlists.
+	Smart flexBool `json:"smart"`
 	// Playlists only.
-	Smart          flexBool `json:"smart"`
-	LeafCount      int      `json:"leafCount"`
-	PlaylistType   string   `json:"playlistType"`
-	PlaylistItemID int64    `json:"playlistItemID"`
+	LeafCount      int    `json:"leafCount"`
+	PlaylistType   string `json:"playlistType"`
+	PlaylistItemID int64  `json:"playlistItemID"`
 }
 
 // flexBool reads a Plex flag sent as true or false, 1 or 0, or a string
@@ -163,7 +166,7 @@ func (m metadataJSON) addedAt() time.Time {
 }
 
 func (m metadataJSON) collection() Collection {
-	return Collection{RatingKey: m.RatingKey, Title: m.Title, Subtype: m.Subtype, ChildCount: m.ChildCount, AddedAt: m.addedAt()}
+	return Collection{RatingKey: m.RatingKey, Title: m.Title, Subtype: m.Subtype, ChildCount: m.ChildCount, AddedAt: m.addedAt(), Smart: bool(m.Smart)}
 }
 
 func tags(in []tagJSON) []string {

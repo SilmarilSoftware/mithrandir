@@ -162,12 +162,12 @@ WHERE managed_output_items.output_id = @output_id AND managed_output_items.user_
     );
 
 -- name: ListAdoptableCollections :many
--- The library's Plex collections, as the last sync saw them, that
--- Mithrandir does not manage (or once managed).
+-- The library's regular (not smart) Plex collections, as the last sync saw
+-- them, that Mithrandir does not manage (or once managed).
 SELECT c.id, c.rating_key, c.title
 FROM plex_collections c
 JOIN tenant_users t ON t.id = c.user_id
-WHERE c.library_id = @library_id AND c.user_id = @user_id
+WHERE c.library_id = @library_id AND c.user_id = @user_id AND c.smart = 0
     AND NOT EXISTS (
         SELECT 1 FROM managed_outputs m
         WHERE m.user_id = c.user_id AND m.library_id = c.library_id AND m.kind = 'collection' AND m.rating_key = c.rating_key
