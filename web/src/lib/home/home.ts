@@ -1,4 +1,5 @@
 import type { components } from '$lib/api/schema';
+import { relativeTime } from '$lib/time';
 
 // The words on Home, as plain functions over the home summary, so the page
 // components only lay them out.
@@ -46,26 +47,53 @@ const jobNames: Record<string, string> = {
 	'proposals.categorize': 'Auto-categorizing'
 };
 
-/** What a running job on a library card says: "Auto-categorizing · 3 of 8". */
+/**
+ * What a running job on a library card says: "Auto-categorizing · 3 of 8".
+ * A job Mithrandir queued on its own says so: a sync the schedule queued
+ * runs "automatically", and a categorization a sync queued runs "after sync".
+ */
 export function jobLine(job: Job): string {
-	const name = jobNames[job.type] ?? 'Working';
+	let name = jobNames[job.type] ?? 'Working';
+	if (job.trigger === 'schedule')
+		name += job.type === 'proposals.categorize' ? ' after sync' : ' automatically';
 	if (job.status === 'queued') return `${name} · waiting to start`;
 	return job.progressTotal > 0 ? `${name} · ${job.progressDone} of ${job.progressTotal}` : name;
+}
+
+/**
+ * When the sync schedule next syncs the library: "Next sync in 4 hours", or
+ * "Next sync soon" once that time has passed. Empty when the schedule is off.
+ */
+export function nextSyncLine(lib: HomeLibrary, now: Date): string {
+	if (!lib.nextSyncAt) return '';
+	const at = new Date(lib.nextSyncAt);
+	if (Number.isNaN(at.getTime())) return '';
+	return at.getTime() - now.getTime() < 60_000
+		? 'Next sync soon'
+		: `Next sync ${relativeTime(at, now)}`;
 }
 
 /** Whether a categorization of the library is queued or running. */
 export const categorizing = (lib: HomeLibrary | undefined) =>
 	!!lib?.jobs?.some((j) => j.type === 'proposals.categorize');
 
-/** The line above "Waiting for you": how many and from which library. */
-export function waitingLine(lib: HomeLibrary): string {
-	const n = lib.stagedProposals;
+/**
+ * The line under "Waiting for you": how many proposals wait and where, from
+ * every library on Home.
+ */
+export function waitingLine(libs: HomeLibrary[]): string {
+	const n = libs.reduce((sum, l) => sum + l.stagedProposals, 0);
+	const holding = libs.filter((l) => l.stagedProposals > 0);
+	const proposals = `${n} ${n === 1 ? 'proposal' : 'proposals'} waiting`;
 	const count =
 		n === 0
-			? `Nothing waiting in ${lib.title}`
-			: `${n} ${n === 1 ? 'proposal' : 'proposals'} waiting in ${lib.title}`;
-	if (categorizing(lib)) return `${count} · auto-categorize is running`;
-	return lib.lastCategorize ? `${count} · auto-categorize last ran` : `${count}`;
+			? libs.length === 1
+				? `Nothing waiting in ${libs[0].title}`
+				: 'Nothing waiting'
+			: holding.length === 1
+				? `${proposals} in ${holding[0].title}`
+				: `${proposals} across ${holding.length} libraries`;
+	return libs.some(categorizing) ? `${count} · auto-categorize is running` : count;
 }
 
 /** "Collection · director" for a proposal card. */

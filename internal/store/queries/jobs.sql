@@ -2,8 +2,8 @@
 -- person go through the tenant_users view and @user_id like every tenant query.
 
 -- name: CreateTenantJobRun :execrows
-INSERT INTO job_runs (id, user_id, type, status, message_id, payload, created_at, updated_at)
-SELECT @id, t.id, @type, 'queued', @message_id, @payload, @now, @now
+INSERT INTO job_runs (id, user_id, type, status, message_id, payload, scheduled, created_at, updated_at)
+SELECT @id, t.id, @type, 'queued', @message_id, @payload, @scheduled, @now, @now
 FROM tenant_users t
 WHERE t.id = @user_id;
 
@@ -79,3 +79,23 @@ JOIN tenant_users t ON t.id = j.user_id
 WHERE j.user_id = @user_id AND j.type = @type AND j.status IN ('queued', 'running')
 ORDER BY j.created_at, j.id
 LIMIT 1;
+
+-- name: CountQueuedJobRunsByType :many
+-- Instance-wide, for the metrics endpoint: no user's data, only counts.
+SELECT type, COUNT(*) AS n FROM job_runs WHERE status = 'queued' GROUP BY type ORDER BY type;
+
+-- name: ListConnectionSyncs :many
+-- Every live user's connections with when a job of the type for that
+-- connection (its payload is the connection ID) last finished, 0 if never,
+-- and whether one is queued or running. It is for the sync schedule, which
+-- works across every user and then queues each sync through the user's
+-- tenant.
+SELECT c.user_id, c.id AS connection_id,
+    CAST(coalesce((SELECT max(j.finished_at) FROM job_runs j
+        WHERE j.user_id = c.user_id AND j.type = @type AND j.payload = CAST(c.id AS BLOB)), 0) AS INTEGER) AS last_finished_at,
+    CAST(EXISTS (SELECT 1 FROM job_runs j
+        WHERE j.user_id = c.user_id AND j.type = @type AND j.payload = CAST(c.id AS BLOB)
+            AND j.status IN ('queued', 'running')) AS INTEGER) AS active
+FROM plex_connections c
+JOIN tenant_users t ON t.id = c.user_id
+ORDER BY c.user_id, c.id;

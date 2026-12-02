@@ -1,5 +1,5 @@
 {
-  "models": ["demo-chat", "demo-embed"],
+  "models": ["demo-chat", "demo-embed", "text-embedding-3-small"],
   "embeddingDimensions": 8,
   "unordered": true,
   "steps": [
@@ -70,6 +70,34 @@
     {
       "expect": { "model": "demo-chat", "lastUserContains": "silent comedies" },
       "reply": { "text": "I drafted Silent Comedies with the seven comedies from the 1920s. Send it to review if it looks right." }
+    },
+    {
+      "expect": { "model": "demo-chat", "lastUserContains": "More like this" },
+      "reply": { "toolCalls": [{ "name": "similar_items", "arguments": { "item": 1, "limit": 4 } }] }
+    },
+    {
+      "expect": { "model": "demo-chat", "lastUserContains": "More like this" },
+      "reply": {
+        "toolCalls": [
+          {
+            "name": "draft_proposal",
+            "arguments": {
+              "title": "More Like This",
+              "type": "genre",
+              "items": [1, 2, 3, 4, 5],
+              "explanation": "The film this chat started from and the four closest to it."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "expect": { "model": "demo-chat", "lastUserContains": "Message: More like this" },
+      "reply": { "text": "More like this" }
+    },
+    {
+      "expect": { "model": "demo-chat", "lastUserContains": "More like this" },
+      "reply": { "text": "I drafted More Like This with the film you started from and the four closest to it. Send it to review if it looks right." }
     },
     {
       "expect": { "model": "demo-chat", "lastUserContains": "Write a title" },

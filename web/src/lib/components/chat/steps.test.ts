@@ -23,6 +23,20 @@ const msg = (id: string, role: 'user' | 'assistant' | 'tool', text = '', extra =
 });
 
 describe('turnLine', () => {
+	it('words the collection tools', () => {
+		expect(stepLine(step('list_collections', {}), 'Movies')).toBe(
+			'Looked at the collections in Movies'
+		);
+		expect(
+			stepLine(step('draft_addition', { collection: 'Kung Fu' }, { count: 2 }), 'Movies')
+		).toBe('Drafted films to add to Kung Fu · 2 films');
+		const steps = [
+			step('filter_library', { genre: 'Action' }, { count: 9 }),
+			step('draft_addition', { collection: 'Kung Fu' }, { count: 2 })
+		];
+		expect(turnLine(steps, 'Movies')).toBe('Looked through Movies for action films · 9 films');
+	});
+
 	it('words a filter and the films it found', () => {
 		const steps = [
 			step('filter_library', { genre: 'Comedy', yearTo: 1929 }, { count: 7 }),
@@ -48,6 +62,12 @@ describe('turnLine', () => {
 			'Looked through Movies for films labelled Halloween from 1978'
 		],
 		[{ genre: 'Western' }, 'Looked through Movies for western films'],
+		[{ maxMinutes: 90 }, 'Looked through Movies for films of 90 minutes or less'],
+		[{ minMinutes: 150 }, 'Looked through Movies for films of 150 minutes or more'],
+		[
+			{ genre: 'Thriller', minMinutes: 80, maxMinutes: 100 },
+			'Looked through Movies for thriller films of 80 to 100 minutes'
+		],
 		[{}, 'Looked through Movies']
 	])('words filter %j', (input, want) => {
 		expect(turnLine([step('filter_library', input)], 'Movies')).toBe(want);
@@ -56,6 +76,7 @@ describe('turnLine', () => {
 	it('words each kind of call without tool names', () => {
 		const lines = [
 			step('search_library', { query: 'heists' }, { count: 1 }),
+			step('similar_items', { item: 1 }, { count: 4 }),
 			step('inspect_items', { items: [1, 2] }),
 			step('suggest_candidates', { type: 'director' }),
 			step('draft_proposal', { title: 'Heist Night' }, { count: 3 }),
@@ -64,6 +85,7 @@ describe('turnLine', () => {
 		].map((s) => stepLine(s, 'Movies'));
 		expect(lines).toEqual([
 			'Searched Movies for “heists” · 1 film',
+			'Found films in Movies like this one · 4 films',
 			'Checked the details of 2 films',
 			'Looked at director groups in Movies',
 			'Drafted Heist Night · 3 films',

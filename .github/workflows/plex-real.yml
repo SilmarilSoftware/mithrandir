@@ -75,8 +75,38 @@ jobs:
       # The read contract suite and the disposable write suites.
       - run: make contract-plex
 
+  # The owner's browser journey (docs/specs/real-plex-test-env.md, "Browser
+  # journey"): the built binary with fakellm, signed in as the test owner. It
+  # takes about ten minutes, so pull requests skip it. No traces and no HTML
+  # report: only failure screenshots leave the job, and the page never shows
+  # the token.
+  plex-journey:
+    needs: plex-health-and-seed
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: "mithrandir / plex-test"
+    timeout-minutes: 25
+    env:
+      PLEX_TEST_URL: ${{ vars.PLEX_TEST_URL || 'https://plex-test-production.up.railway.app' }}
+      PLEX_TEST_SERVER: ${{ vars.PLEX_TEST_SERVER || secrets.PLEX_TEST_SERVER || 'mithrandir-test' }}
+      PLEX_TEST_OWNER_TOKEN: ${{ secrets.PLEX_TEST_OWNER_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-go
+      - uses: ./.github/actions/setup-web
+      - run: make web-deps
+      - run: cd web && pnpm exec playwright install --with-deps chromium
+      - run: make e2e-plex-real
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: plex-journey-screenshots
+          path: web/test-results/**/*.png
+          retention-days: 7
+          if-no-files-found: ignore
+
   report:
-    needs: [plex-health-and-seed, plex-contract]
+    needs: [plex-health-and-seed, plex-contract, plex-journey]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5

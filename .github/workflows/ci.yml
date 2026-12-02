@@ -36,6 +36,7 @@ jobs:
       app: ${{ steps.decide.outputs.app }}
       migrations: ${{ steps.decide.outputs.migrations }}
       image: ${{ steps.decide.outputs.image }}
+      release: ${{ steps.decide.outputs.release }}
     steps:
       # A pull request run checks out the merge of the pull request into its
       # base, so the first parent is the base and the diff is the pull
@@ -114,7 +115,7 @@ jobs:
       - uses: docker/setup-buildx-action@v4
       # buildx reads the Actions cache service from these variables, which the
       # runner gives only to JavaScript actions. Pass them to later steps.
-      - uses: actions/github-script@v8
+      - uses: actions/github-script@v9
         with:
           script: |
             for (const [k, v] of Object.entries(process.env)) {
@@ -131,15 +132,44 @@ jobs:
       - if: github.event_name == 'push'
         run: make image-multiarch BUILDX_FLAGS=
 
-  security:
+  # A release dry run (#389): goreleaser builds every release archive, with
+  # its hooks building the web UI and the builtin model archive, publishes
+  # nothing, and release-smoke runs this machine's binary from its archive.
+  # It runs on main pushes and on pull requests that change the release
+  # build, since four cross-compiles and the model download take minutes.
+  release-dry-run:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.go != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.release != 'false' }}
     runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: ./.github/actions/setup-go
+      - uses: ./.github/actions/setup-web
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          version: "~> v2"
+          args: release --snapshot --clean
+      - run: make release-smoke
+
+  security:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.outputs.go != 'false' || needs.changes.outputs.web != 'false') }}
+    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v7
+      - if: needs.changes.outputs.go != 'false'
+        uses: ./.github/actions/setup-go
       # govulncheck is pinned in go.mod and runs through go tool.
-      - run: go tool govulncheck ./...
+      - if: needs.changes.outputs.go != 'false'
+        run: go tool govulncheck ./...
+      # pnpm audit of web/'s shipped dependencies. Accepted advisories, each
+      # with its reason, are in web/pnpm-workspace.yaml.
+      - if: needs.changes.outputs.web != 'false'
+        uses: ./.github/actions/setup-web
+      - if: needs.changes.outputs.web != 'false'
+        run: make web-audit
 
   # The jobs below are placeholders so the required check names exist from day
   # one. Each is filled in by the milestone 1 issue that adds what it tests.

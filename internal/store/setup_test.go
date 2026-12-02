@@ -30,7 +30,7 @@ func TestRotateSetupInvitation(t *testing.T) {
 	if err != nil || !old.Revoked {
 		t.Errorf("old setup invitation after rotation = %+v, %v; want revoked", old, err)
 	}
-	if _, err := s.ClaimSetupInvitation(ctx, hash("first"), NewUser{PlexUUID: "plex-a"}); !errors.Is(err, ErrNotFound) {
+	if _, err := s.ClaimSetupInvitation(ctx, hash("first"), NewUser{PlexUUID: "plex-a"}, ""); !errors.Is(err, ErrNotFound) {
 		t.Errorf("claim of a rotated-out link = %v, want ErrNotFound", err)
 	}
 }
@@ -47,7 +47,7 @@ func TestClaimSetupInvitation(t *testing.T) {
 			t.Fatal(err)
 		}
 		// The role in the input is ignored: setup always grants admin.
-		u, err := s.ClaimSetupInvitation(ctx, hash("cap"), NewUser{PlexUUID: "plex-a", Username: "alice", Role: RoleMember})
+		u, err := s.ClaimSetupInvitation(ctx, hash("cap"), NewUser{PlexUUID: "plex-a", Username: "alice", Role: RoleMember}, "")
 		if err != nil {
 			t.Fatalf("ClaimSetupInvitation: %v", err)
 		}
@@ -61,7 +61,7 @@ func TestClaimSetupInvitation(t *testing.T) {
 		if has, err := s.HasUsers(ctx); err != nil || !has {
 			t.Errorf("HasUsers after claim = %v, %v", has, err)
 		}
-		if _, err := s.ClaimSetupInvitation(ctx, hash("cap"), NewUser{PlexUUID: "plex-b"}); !errors.Is(err, ErrNotFound) {
+		if _, err := s.ClaimSetupInvitation(ctx, hash("cap"), NewUser{PlexUUID: "plex-b"}, ""); !errors.Is(err, ErrNotFound) {
 			t.Errorf("second claim = %v, want ErrNotFound", err)
 		}
 		if _, err := s.UserByPlexUUID(ctx, "plex-b"); !errors.Is(err, ErrNotFound) {
@@ -76,7 +76,7 @@ func TestClaimSetupInvitation(t *testing.T) {
 			t.Fatal(err)
 		}
 		*now = t0.Add(30 * time.Minute)
-		if _, err := s.ClaimSetupInvitation(ctx, hash("cap"), NewUser{PlexUUID: "plex-a"}); !errors.Is(err, ErrNotFound) {
+		if _, err := s.ClaimSetupInvitation(ctx, hash("cap"), NewUser{PlexUUID: "plex-a"}, ""); !errors.Is(err, ErrNotFound) {
 			t.Errorf("claim at expiry = %v, want ErrNotFound", err)
 		}
 		if has, _ := s.HasUsers(ctx); has {
@@ -87,7 +87,7 @@ func TestClaimSetupInvitation(t *testing.T) {
 	t.Run("unknown or member capability fails", func(t *testing.T) {
 		t.Parallel()
 		s, _ := openIdentity(t)
-		if _, err := s.ClaimSetupInvitation(ctx, hash("nope"), NewUser{PlexUUID: "plex-a"}); !errors.Is(err, ErrNotFound) {
+		if _, err := s.ClaimSetupInvitation(ctx, hash("nope"), NewUser{PlexUUID: "plex-a"}, ""); !errors.Is(err, ErrNotFound) {
 			t.Errorf("claim of unknown capability = %v, want ErrNotFound", err)
 		}
 	})
@@ -99,7 +99,7 @@ func TestClaimSetupInvitation(t *testing.T) {
 			t.Fatal(err)
 		}
 		mustUser(t, s, "plex-existing", RoleAdmin)
-		if _, err := s.ClaimSetupInvitation(ctx, hash("cap"), NewUser{PlexUUID: "plex-a"}); !errors.Is(err, ErrNotFound) {
+		if _, err := s.ClaimSetupInvitation(ctx, hash("cap"), NewUser{PlexUUID: "plex-a"}, ""); !errors.Is(err, ErrNotFound) {
 			t.Errorf("claim with an existing user = %v, want ErrNotFound", err)
 		}
 	})

@@ -1,29 +1,33 @@
 <script lang="ts">
 	import type { components } from '$lib/api/schema';
 	import { SetupFlow } from '$lib/onboarding/flow.svelte';
-	import { firstUndone, type StepId } from '$lib/onboarding/steps';
+	import {
+		countDone,
+		firstUndone,
+		hasNext,
+		openAfter,
+		type SetupPress
+	} from '$lib/onboarding/steps';
+	import Button from '../ui/Button.svelte';
 	import Progress from '../ui/Progress.svelte';
+	import AdoptStep from './AdoptStep.svelte';
 	import FirstLookStep from './FirstLookStep.svelte';
 	import LibraryStep from './LibraryStep.svelte';
 	import ModelStep from './ModelStep.svelte';
 	import NextSteps from './NextSteps.svelte';
 	import ServerStep from './ServerStep.svelte';
 	import SetupStep from './SetupStep.svelte';
+	import WebhookStep from './WebhookStep.svelte';
 
 	let { flow }: { flow: SetupFlow } = $props();
 
-	// The open step: the one the user picked, else the first not done. When a
-	// step gets done, the pick is dropped so the next step opens by itself.
-	let picked = $state<StepId | null | undefined>();
-	const open = $derived(picked === undefined ? firstUndone(flow.steps) : picked);
-	const doneCount = $derived(flow.steps.filter((s) => s.done).length);
-	let lastDone = 0;
-	$effect(() => {
-		if (doneCount > lastDone) picked = undefined;
-		lastDone = doneCount;
-	});
-
-	const toggle = (id: StepId) => (picked = open === id ? null : id);
+	// The open step: the first not done when the page opens, then only what the
+	// user presses. A step getting done never moves on by itself.
+	// svelte-ignore state_referenced_locally
+	let open = $state(firstUndone(flow.steps));
+	const press = (p: SetupPress) => (open = openAfter(flow.steps, open, p));
+	// Only the steps setup needs count: an optional step never counts against the user.
+	const progress = $derived(countDone(flow.steps));
 
 	const titles = (libs: components['schemas']['Library'][]) =>
 		libs.length === 1 ? libs[0].title : `${libs.length} libraries`;
@@ -33,7 +37,9 @@
 		server: connectedSummary(flow.servers),
 		libraries: on.length ? `Organising ${titles(on)}.` : '',
 		models: flow.done('models') ? 'Every job has a model.' : '',
-		'first-look': movieSummary(on)
+		'first-look': movieSummary(on),
+		adopt: flow.done('adopt') ? adoptSummary(flow.adoptable?.length ?? 0) : '',
+		webhook: flow.done('webhook') ? 'Plex is connected.' : ''
 	});
 	// The way onward shows as soon as some movies are in.
 	const moviesIn = $derived(on.some((l) => l.syncedAt !== null));
@@ -41,6 +47,10 @@
 	function connectedSummary(servers: components['schemas']['Server'][]) {
 		const names = servers.filter((s) => s.connectionId !== null).map((s) => s.name);
 		return names.length ? `Connected to ${names.join(', ')}.` : '';
+	}
+
+	function adoptSummary(left: number) {
+		return left ? 'You can adopt the rest from Collections.' : 'Nothing left to adopt.';
 	}
 
 	function movieSummary(libs: components['schemas']['Library'][]) {
@@ -60,8 +70,8 @@
 
 <div class="flex max-w-3xl flex-col gap-6">
 	<div class="flex flex-col gap-2">
-		<p class="text-sm text-muted-fg">{doneCount} of {flow.steps.length} steps done</p>
-		<Progress label="Setup progress" value={doneCount} max={flow.steps.length} />
+		<p class="text-sm text-muted-fg">{progress.done} of {progress.total} steps done</p>
+		<Progress label="Setup progress" value={progress.done} max={progress.total} />
 	</div>
 	<ol class="flex flex-col gap-3">
 		{#each flow.steps as step, i (step.id)}
@@ -69,25 +79,42 @@
 				number={i + 1}
 				title={step.title}
 				done={step.done}
+				optional={step.optional}
 				open={open === step.id}
 				summary={summaries[step.id]}
-				ontoggle={() => toggle(step.id)}
+				ontoggle={() => press({ toggle: step.id })}
 			>
 				{#if step.id === 'server'}
 					<ServerStep {flow} />
 				{:else if step.id === 'libraries'}
-					<LibraryStep {flow} />
+					<LibraryStep {flow} oncontinue={() => press({ continue: 'libraries' })} />
 				{:else if step.id === 'models' && flow.models}
 					<ModelStep settings={flow.models} />
 				{:else if step.id === 'first-look'}
 					<FirstLookStep {flow} />
+				{:else if step.id === 'adopt'}
+					<AdoptStep {flow} oncontinue={() => press({ continue: 'adopt' })} />
+				{:else if step.id === 'webhook'}
+					<WebhookStep {flow} />
+				{/if}
+				<!-- The library step confirms its picks with its own Continue until one is on;
+				     the adopt step moves on with its own Adopt and Skip. -->
+				{#if hasNext(flow.steps, step.id) && (step.id !== 'libraries' || step.done) && step.id !== 'adopt'}
+					<div class="flex flex-wrap items-center gap-3">
+						<Button disabled={!step.done} onclick={() => press({ continue: step.id })}>
+							Continue
+						</Button>
+						{#if step.blocker}
+							<p class="text-sm text-muted-fg">{step.blocker}</p>
+						{/if}
+					</div>
 				{/if}
 			</SetupStep>
 		{/each}
 	</ol>
 	{#if flow.done('server') && moviesIn}
 		<NextSteps
-			ready={doneCount === flow.steps.length}
+			ready={progress.done === progress.total}
 			admin={flow.models !== null}
 			modelsDone={flow.models === null || flow.done('models')}
 		/>

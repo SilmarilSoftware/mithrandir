@@ -3,6 +3,7 @@
 	import type { components } from '$lib/api/schema';
 	import { session } from '$lib/session.svelte';
 	import DraftCard from './DraftCard.svelte';
+	import Markdown from './Markdown.svelte';
 	import type { ChatDraft } from './draft';
 	import { liveSteps } from './steps';
 	import StepsLine from './StepsLine.svelte';
@@ -59,7 +60,7 @@
 				<StepsLine steps={t.steps} {library} />
 				{#each draftsOf(t) as d (d.id)}{@render draftCard(d)}{/each}
 				{#each t.replies as r (r.id)}
-					<p class="leading-relaxed whitespace-pre-wrap">{r.text}</p>
+					<Markdown text={r.text} />
 				{/each}
 				{#if debuggable(t)}
 					<a
@@ -79,7 +80,7 @@
 		<li aria-label="Reply in progress" aria-busy="true" class="flex flex-col gap-3">
 			<StepsLine steps={liveSteps(live.tools)} {library} />
 			{#if live.text}
-				<p class="leading-relaxed whitespace-pre-wrap">{live.text}</p>
+				<Markdown text={live.text} />
 			{:else}
 				<p class="text-sm text-muted-fg">Thinking…</p>
 			{/if}

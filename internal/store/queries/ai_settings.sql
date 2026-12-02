@@ -70,3 +70,13 @@ SELECT id FROM ai_providers WHERE type = @type ORDER BY created_at, id LIMIT 1;
 -- name: BootstrapAddAIProvider :exec
 INSERT INTO ai_providers (id, type, name, base_url, api_key_sealed, supports_tools, supports_json_schema, supports_streaming, context_tokens, monthly_token_cap, created_at, updated_at)
 VALUES (@id, @type, @name, @base_url, @api_key_sealed, @supports_tools, @supports_json_schema, @supports_streaming, @context_tokens, @monthly_token_cap, @now, @now);
+
+-- name: BootstrapRepointDemoModel :execrows
+-- The demo's fake model listens on a new loopback port at every start; this
+-- moves the provider demo mode seeded (an OpenAI-compatible host on
+-- 127.0.0.1) to the current one.
+UPDATE ai_providers
+SET base_url = @base_url, updated_at = @now
+WHERE type = 'openai_compatible'
+  AND base_url LIKE 'http://127.0.0.1:%/v1'
+  AND base_url <> @base_url;

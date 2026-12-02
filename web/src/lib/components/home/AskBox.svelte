@@ -3,12 +3,28 @@
 	import { resolve } from '$app/paths';
 	import { api, problemDetail } from '$lib/api/client';
 	import { suggestions } from '$lib/home/home';
+	import { defaultLibrary, rememberLibrary, storedLibrary } from '$lib/shell/nav.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import Button from '../ui/Button.svelte';
+	import LibraryPicker from '../ui/LibraryPicker.svelte';
 
-	// Home's ask box: sending starts a new chat in the library and opens it,
-	// with the question already on its way.
-	let { libraryId, libraryTitle }: { libraryId: string; libraryTitle: string } = $props();
+	type Choice = { id: string; title: string; enabled: boolean };
+
+	// Home's ask box: sending starts a new chat in the picked library and opens
+	// it, with the question already on its way. It opens on the library this
+	// browser used last, and picking one here becomes that library.
+	let { libraries }: { libraries: Choice[] } = $props();
+
+	// svelte-ignore state_referenced_locally
+	let picked = $state(defaultLibrary(libraries, storedLibrary()));
+	const library = $derived(libraries.find((l) => l.id === picked) ?? libraries[0]);
+	const libraryId = $derived(library?.id ?? '');
+	const libraryTitle = $derived(library?.title ?? '');
+
+	function pick(id: string) {
+		picked = id;
+		rememberLibrary(id);
+	}
 
 	let text = $state('');
 	let sending = $state(false);
@@ -50,13 +66,15 @@
 <div class="flex flex-col gap-3">
 	<form
 		onsubmit={ask}
-		class="flex max-w-3xl items-center gap-2 rounded-2xl border bg-surface p-2 pl-4 sm:pl-5"
+		class="flex max-w-3xl items-center gap-2 rounded-2xl border bg-surface p-2 sm:pl-5"
 	>
+		<span class="hidden shrink-0 text-base text-muted-fg sm:inline">Ask about</span>
+		<LibraryPicker {libraries} value={libraryId} label="Ask about" onpick={pick} />
 		<input
 			bind:this={input}
 			bind:value={text}
 			aria-label={`Ask about ${libraryTitle}`}
-			placeholder={`Ask about ${libraryTitle}: a mood, a theme, a person…`}
+			placeholder="a mood, a theme, a person…"
 			class="h-11 min-w-0 flex-1 bg-transparent text-base placeholder:text-muted-fg focus:outline-none"
 		/>
 		<Button

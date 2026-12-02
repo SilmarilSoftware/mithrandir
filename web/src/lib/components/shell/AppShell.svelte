@@ -9,12 +9,15 @@
 		badge?: number;
 		/** The path the link stands for, when its href is one page under it. */
 		match?: string;
+		/** Other paths the link stays current under, such as pages it leads to. */
+		also?: string[];
+		/** Shown in the top bar only, not in the phone tab bar. */
+		desktopOnly?: boolean;
 	};
 
 	let {
 		nav,
 		current,
-		switcher,
 		actions,
 		children
 	}: {
@@ -22,9 +25,7 @@
 		nav: Link[];
 		/** The current path; the link it starts with is marked as the current page. */
 		current: string;
-		/** The library switcher, kept in the top bar on phones. */
-		switcher?: Snippet;
-		/** Settings and the account menu, at the end of the top bar. */
+		/** The account menu, at the end of the top bar. */
 		actions?: Snippet;
 		children: Snippet;
 	} = $props();
@@ -32,10 +33,14 @@
 	// A link with a count says what the count is, for screen readers.
 	const name = (link: Link) => (link.badge ? `${link.label}, ${link.badge} waiting` : undefined);
 
+	const under = (path: string) =>
+		current === path || (path !== '/' && current.startsWith(path + '/'));
+
 	function isCurrent(link: Link): boolean {
-		const path = link.match ?? link.href;
-		return current === path || (path !== '/' && current.startsWith(path + '/'));
+		return [link.match ?? link.href, ...(link.also ?? [])].some(under);
 	}
+
+	const tabs = $derived(nav.filter((link) => !link.desktopOnly));
 </script>
 
 {#snippet badge(count: number | undefined, tab: boolean)}
@@ -77,7 +82,6 @@
 				{/each}
 			</nav>
 			<div class="ml-auto flex min-w-0 items-center gap-2">
-				{@render switcher?.()}
 				{@render actions?.()}
 			</div>
 		</div>
@@ -89,7 +93,7 @@
 		aria-label="Tabs"
 		class="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
 	>
-		{#each nav as link (link.label)}
+		{#each tabs as link (link.label)}
 			<!-- eslint-disable svelte/no-navigation-without-resolve -->
 			<a
 				href={link.href}

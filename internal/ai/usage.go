@@ -7,6 +7,11 @@ import (
 	"log/slog"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/trace/noop"
+
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
@@ -91,11 +96,17 @@ func (s *Settings) meter(p store.AIProvider, role, model string) meter {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return meter{usage: s.Usage, now: now, log: log, provider: p, role: role, model: model}
+	tracer := s.Tracer
+	if tracer == nil {
+		tracer = noop.NewTracerProvider().Tracer("")
+	}
+	return meter{usage: s.Usage, observe: s.Observe, tracer: tracer, now: now, log: log, provider: p, role: role, model: model}
 }
 
 type meter struct {
 	usage    UsageStore
+	observe  func(role, providerKind string, inputTokens, outputTokens int, ok bool)
+	tracer   trace.Tracer
 	now      func() time.Time
 	log      *slog.Logger
 	provider store.AIProvider
@@ -117,9 +128,28 @@ func (m meter) check(ctx context.Context) error {
 	return nil
 }
 
-// record stores the call even when ctx was cancelled. A failure to record
-// is logged rather than returned, so it never loses a reply.
-func (m meter) record(ctx context.Context, start time.Time, u Usage, callErr error) {
+// span starts the call's span. Only the role, provider type and model name
+// go in it, and record adds the token counts: never the request, reply,
+// error text or key.
+func (m meter) span(ctx context.Context) (context.Context, trace.Span) {
+	return m.tracer.Start(ctx, "ai "+m.role, trace.WithSpanKind(trace.SpanKindClient), trace.WithAttributes(
+		attribute.String("mithrandir.ai.role", m.role), attribute.String("gen_ai.provider.name", m.provider.Type),
+		attribute.String("gen_ai.request.model", m.model)))
+}
+
+// record ends span and stores the call even when ctx was cancelled. A
+// failure to record is logged rather than returned, so it never loses a
+// reply.
+func (m meter) record(ctx context.Context, span trace.Span, start time.Time, u Usage, callErr error) {
+	span.SetAttributes(attribute.Int("gen_ai.usage.input_tokens", max(u.InputTokens, 0)),
+		attribute.Int("gen_ai.usage.output_tokens", max(u.OutputTokens, 0)))
+	if callErr != nil {
+		span.SetStatus(codes.Error, "")
+	}
+	span.End()
+	if m.observe != nil {
+		m.observe(m.role, m.provider.Type, u.InputTokens, u.OutputTokens, callErr == nil)
+	}
 	err := m.usage.RecordAIUsage(context.WithoutCancel(ctx), store.AIUsage{
 		ProviderID: m.provider.ID, Role: m.role, Model: m.model,
 		InputTokens: max(u.InputTokens, 0), OutputTokens: max(u.OutputTokens, 0),
@@ -141,13 +171,14 @@ func (m *meteredModel) Chat(ctx context.Context, req Request) (*Response, error)
 	if err := m.meter.check(ctx); err != nil {
 		return nil, err
 	}
+	ctx, span := m.meter.span(ctx)
 	start := m.meter.now()
 	resp, err := m.inner.Chat(ctx, req)
 	u := spentUsage(err)
 	if resp != nil {
 		u = resp.Usage
 	}
-	m.meter.record(ctx, start, u, err)
+	m.meter.record(ctx, span, start, u, err)
 	return resp, err
 }
 
@@ -160,8 +191,9 @@ func (e *meteredEmbedder) Embed(ctx context.Context, texts []string) ([][]float3
 	if err := e.meter.check(ctx); err != nil {
 		return nil, err
 	}
+	ctx, span := e.meter.span(ctx)
 	start := e.meter.now()
 	out, err := e.inner.Embed(ctx, texts)
-	e.meter.record(ctx, start, Usage{}, err)
+	e.meter.record(ctx, span, start, Usage{}, err)
 	return out, err
 }

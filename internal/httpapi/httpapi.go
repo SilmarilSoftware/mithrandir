@@ -11,12 +11,14 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/ai"
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
@@ -26,6 +28,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/index"
+	"github.com/SilmarilSoftware/mithrandir/internal/metrics"
 	"github.com/SilmarilSoftware/mithrandir/internal/outputs"
 	"github.com/SilmarilSoftware/mithrandir/internal/version"
 )
@@ -42,8 +45,12 @@ type Deps struct {
 	Web http.Handler
 	// Sessions checks session cookies for the signed-in and admin groups.
 	Sessions *auth.Sessions
-	// PublicOrigin is the only Origin allowed on unsafe requests, from
-	// server.public_url. Empty (demo mode) allows the request's own host.
+	// Addresses are the origins allowed on unsafe requests; the one a
+	// request's Host matches picks its cookies and HSTS. Nil means
+	// PublicOrigin alone.
+	Addresses *auth.Addresses
+	// PublicOrigin, used only when Addresses is nil, is the only Origin
+	// allowed on unsafe requests. Empty allows the request's own host.
 	PublicOrigin string
 	// Events feeds each session's live event stream. Nil ends every stream
 	// at once.
@@ -60,6 +67,11 @@ type Deps struct {
 	Random io.Reader
 	// Catalog syncs connected servers' libraries.
 	Catalog *catalog.Service
+	// PlexWebhook keeps the Plex webhook secret and queues the syncs its
+	// events ask for.
+	PlexWebhook *catalog.Webhook
+	// SyncInterval is the sync schedule's interval, or 0 when it is off.
+	SyncInterval time.Duration
 	// Outputs applies approved proposals to Plex.
 	Outputs *outputs.Service
 	// Categorize queues auto-categorization.
@@ -72,9 +84,26 @@ type Deps struct {
 	AISettings *ai.Settings
 	// Chat takes chat messages and queues the turns that answer them.
 	Chat *chat.Service
+	// Limits guard the public routes. Nil turns them off.
+	Limits *Limits
 	// DemoPlexAuth, in demo mode only, is the fake Plex sign-in page, served
 	// at DemoPlexAuthPath. Nil serves nothing there.
 	DemoPlexAuth http.Handler
+	// Metrics records request metrics and is served at MetricsPath. Nil
+	// turns metrics off, and MetricsPath answers 404.
+	Metrics *metrics.Metrics
+	// MetricsToken, when set, is the bearer token MetricsPath requires.
+	MetricsToken string
+	// HideMetrics records Metrics but answers 404 at MetricsPath, for when
+	// only the OTLP exporter reads them.
+	HideMetrics bool
+	// Tracer, if set, records a span for every request.
+	Tracer trace.Tracer
+}
+
+// cookiesFor returns the session and sign-in cookies for the request in ctx.
+func (d Deps) cookiesFor(ctx context.Context) auth.Cookies {
+	return d.Addresses.Cookies(requestHost(ctx))
 }
 
 // DemoPlexAuthPath is where demo mode serves the fake Plex sign-in page.
@@ -122,12 +151,29 @@ func OpenAPIJSON() ([]byte, error) {
 }
 
 func build(d Deps) (*chi.Mux, *groups) {
+	if d.Addresses == nil {
+		d.Addresses = auth.NewAddresses(d.PublicOrigin, nil, d.Logger)
+	}
 	r := chi.NewRouter()
-	r.Use(requestID(d.NewID), recoverer(d.Logger), auth.CheckOrigin(d.PublicOrigin))
+	var trusted []netip.Prefix
+	if d.Limits != nil {
+		trusted = d.Limits.TrustedProxies
+	}
+	clock := d.Clock
+	if clock == nil {
+		clock = time.Now
+	}
+	r.Use(traceRequests(d.Tracer), requestID(d.NewID), observe(d.Metrics, clock), withHost, securityHeaders(d.Addresses.HSTS), realIP(trusted), bodyDeadline(bodyReadTimeout),
+		recoverer(d.Logger), skipOriginCheck(d.Addresses.CheckOrigin))
 
 	if d.Web != nil {
 		r.NotFound(d.Web.ServeHTTP)
 	}
+	served := d.Metrics
+	if d.HideMetrics {
+		served = nil
+	}
+	r.Get(MetricsPath, serveMetrics(served, d.MetricsToken, trusted))
 	if d.DemoPlexAuth != nil {
 		r.Handle(DemoPlexAuthPath, d.DemoPlexAuth)
 	}
@@ -140,7 +186,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	g := &groups{public: api}
 	sessions := func() *auth.Sessions { return d.Sessions }
 	r.Group(func(r chi.Router) {
-		r.Use(auth.RequireSession(sessions, d.Logger), auth.RequireCSRF)
+		r.Use(auth.RequireSession(sessions, d.Addresses, d.Logger), auth.RequireCSRF)
 		g.signedIn = groupAPI(r, cfg)
 		r.Group(func(r chi.Router) {
 			r.Use(auth.RequireAdmin)
@@ -189,13 +235,18 @@ func build(d Deps) (*chi.Mux, *groups) {
 	})
 	registerSession(g.signedIn, d)
 	registerEvents(g.signedIn, d)
-	registerSetup(g.public, d)
-	registerPlexSignIn(g.public, d)
+	registerJobs(g.signedIn, d)
+	limits := newPublicLimits(d)
+	registerSetup(g.public, d, limits)
+	registerAddressStatus(g.public, d)
+	registerPlexSignIn(g.public, d, limits)
+	registerPlexWebhook(g.public, d, limits)
 	registerConnections(g.signedIn, d)
 	registerLibraries(g.signedIn, d)
 	registerHome(g.signedIn, d)
 	registerPosters(g.signedIn, d)
 	registerProposals(g.signedIn, d)
+	registerProposalDelete(g.signedIn, d)
 	registerChat(g.signedIn, d)
 	registerApply(g.signedIn, d)
 	registerOutputs(g.signedIn, d)
@@ -203,12 +254,17 @@ func build(d Deps) (*chi.Mux, *groups) {
 	registerOutputDelete(g.signedIn, d)
 	registerOutputResync(g.signedIn, d)
 	registerOutputAdopt(g.signedIn, d)
+	registerOutputsAcrossLibraries(g.signedIn, d)
+	registerOutputAutoApply(g.signedIn, d)
+	registerAutoAdditionUndo(g.signedIn, d)
 	registerCategorize(g.signedIn, d)
 	registerIndex(g.signedIn, d)
 	registerAdmin(g.admin, d)
 	registerAdminAI(g.admin, d)
 	registerAdminLibraries(g.admin, d)
+	registerAdminCategorize(g.admin, d)
 	registerAdminChat(g.admin, d)
+	registerAdminPlexWebhook(g.admin, d)
 	return r, g
 }
 

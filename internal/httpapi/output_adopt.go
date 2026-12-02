@@ -12,7 +12,10 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
-type adoptableOutput struct {
+// AdoptableOutput is a collection or playlist made in Plex that the user
+// could adopt. It is exported so that rows embedding it list its fields in
+// the OpenAPI document.
+type AdoptableOutput struct {
 	Kind      string       `json:"kind" enum:"collection,playlist"`
 	RatingKey string       `json:"ratingKey" doc:"Its Plex rating key, to pass when adopting it"`
 	Title     string       `json:"title"`
@@ -22,7 +25,7 @@ type adoptableOutput struct {
 
 type listAdoptableOutput struct {
 	Body struct {
-		Adoptable []adoptableOutput `json:"adoptable" doc:"Collections first (server owner only), then playlists, each by title"`
+		Adoptable []AdoptableOutput `json:"adoptable" doc:"Collections first (server owner only), then playlists, each by title"`
 	}
 }
 
@@ -61,16 +64,9 @@ func registerOutputAdopt(api huma.API, d Deps) {
 			return nil, huma.Error500InternalServerError("")
 		}
 		out := &listAdoptableOutput{}
-		out.Body.Adoptable = make([]adoptableOutput, 0, len(list))
+		out.Body.Adoptable = make([]AdoptableOutput, 0, len(list))
 		for _, a := range list {
-			o := adoptableOutput{
-				Kind: a.Kind, RatingKey: a.RatingKey, Title: a.Title, ItemCount: len(a.Items),
-				Posters: make([]posterItem, 0, min(len(a.Items), 4)),
-			}
-			for _, it := range a.Items[:min(len(a.Items), 4)] {
-				o.Posters = append(o.Posters, posterItem{ID: it.ID, Title: it.Title})
-			}
-			out.Body.Adoptable = append(out.Body.Adoptable, o)
+			out.Body.Adoptable = append(out.Body.Adoptable, toAdoptableOutput(a))
 		}
 		return out, nil
 	})
@@ -117,4 +113,15 @@ func registerOutputAdopt(api huma.API, d Deps) {
 		}
 		return &adoptOutputOutput{Body: toOutputSummary(o, conn, items)}, nil
 	})
+}
+
+func toAdoptableOutput(a store.Adoptable) AdoptableOutput {
+	o := AdoptableOutput{
+		Kind: a.Kind, RatingKey: a.RatingKey, Title: a.Title, ItemCount: len(a.Items),
+		Posters: make([]posterItem, 0, min(len(a.Items), 4)),
+	}
+	for _, it := range a.Items[:min(len(a.Items), 4)] {
+		o.Posters = append(o.Posters, posterItem{ID: it.ID, Title: it.Title})
+	}
+	return o
 }

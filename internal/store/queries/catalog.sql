@@ -71,8 +71,8 @@ WHERE libraries.id = @library_id AND libraries.user_id = @user_id
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = libraries.user_id);
 
 -- name: UpsertLibraryItem :one
-INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, year, summary, thumb, last_sync_id, created_at, updated_at)
-SELECT @id, l.user_id, l.id, @rating_key, @media_type, @plex_guid, @title, @year, @summary, @thumb, @sync_id, @now, @now
+INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, search_title, year, summary, thumb, duration_ms, last_sync_id, first_sync_id, created_at, updated_at)
+SELECT @id, l.user_id, l.id, @rating_key, @media_type, @plex_guid, @title, CAST(@search_title AS TEXT), @year, @summary, @thumb, @duration_ms, @sync_id, @sync_id, @now, @now
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
 WHERE l.id = @library_id AND l.user_id = @user_id
@@ -80,13 +80,29 @@ ON CONFLICT (library_id, rating_key) DO UPDATE SET
     media_type = excluded.media_type,
     plex_guid = excluded.plex_guid,
     title = excluded.title,
+    search_title = excluded.search_title,
     year = excluded.year,
     summary = excluded.summary,
     thumb = excluded.thumb,
+    duration_ms = excluded.duration_ms,
     last_sync_id = excluded.last_sync_id,
     deleted_at = NULL,
     updated_at = excluded.updated_at
 RETURNING id;
+
+-- name: ListItemIDsFirstSynced :many
+-- The library's live items that the sync first saved, by title.
+SELECT id FROM library_items
+WHERE library_id = @library_id AND user_id = @user_id AND first_sync_id = @sync_id AND deleted_at IS NULL
+ORDER BY title, id;
+
+-- name: ListItemsWithoutSearchTitle :many
+-- Library items of every user with no search title yet. Store.Migrate fills
+-- them; this is the only query that crosses tenants, and only for that.
+SELECT id, title FROM library_items WHERE search_title IS NULL;
+
+-- name: SetItemSearchTitle :exec
+UPDATE library_items SET search_title = CAST(@search_title AS TEXT) WHERE id = @id;
 
 -- name: DeleteItemFacets :exec
 DELETE FROM library_item_facets WHERE item_id = @item_id AND user_id = @user_id;
@@ -193,7 +209,7 @@ SELECT count(*)
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NULL
-    AND instr(lower(i.title), lower(@query)) > 0
+    AND (CAST(@query AS TEXT) = '' OR instr(i.search_title, @query) > 0)
     AND (CAST(@decade AS INTEGER) = 0 OR (i.year >= @decade AND i.year < @decade + 10))
     AND (CAST(@genre AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
         WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'genre' AND lower(f.value) = lower(@genre)))
@@ -202,22 +218,23 @@ WHERE i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NU
             WHERE m.item_id = i.id AND m.user_id = i.user_id));
 
 -- name: SearchLiveLibraryItems :many
--- Live items whose title contains @query, ignoring ASCII case, by title.
--- An empty query matches every item. A non-zero @decade keeps the ten years
+-- Live items whose search_title contains @query, itself a search key
+-- (store.searchKey), titles that start with it first, then by title. An
+-- empty query matches every item. A non-zero @decade keeps the ten years
 -- from it, @genre a genre ignoring ASCII case, and @collection 'in' or
 -- 'none' the items in a Plex collection or in none.
-SELECT i.*
+SELECT sqlc.embed(i), CAST(coalesce(instr(i.search_title, @query) = 1, 0) AS INTEGER) AS prefix
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NULL
-    AND instr(lower(i.title), lower(@query)) > 0
+    AND (CAST(@query AS TEXT) = '' OR instr(i.search_title, @query) > 0)
     AND (CAST(@decade AS INTEGER) = 0 OR (i.year >= @decade AND i.year < @decade + 10))
     AND (CAST(@genre AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
         WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'genre' AND lower(f.value) = lower(@genre)))
     AND (CAST(@collection AS TEXT) = ''
         OR (@collection = 'in') = EXISTS (SELECT 1 FROM plex_collection_items m
             WHERE m.item_id = i.id AND m.user_id = i.user_id))
-ORDER BY i.title, i.id
+ORDER BY prefix DESC, i.title, i.id
 LIMIT @lim OFFSET @off;
 
 -- name: ListItemsFacetValues :many
@@ -281,6 +298,9 @@ ORDER BY c.title, c.id;
 -- The IDs of a library's live items that match every filter that is set,
 -- by year, then title. A text filter matches a facet value or a Plex
 -- collection title exactly, ignoring ASCII case; a zero year bound is unset.
+-- A runtime bound is in minutes and compares the runtime rounded to the
+-- minute; a zero bound is unset, and an item with no runtime never matches
+-- a set one.
 SELECT i.id
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
@@ -288,6 +308,8 @@ WHERE i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NU
     AND (CAST(@year AS INTEGER) = 0 OR i.year = @year)
     AND (CAST(@year_from AS INTEGER) = 0 OR i.year >= @year_from)
     AND (CAST(@year_to AS INTEGER) = 0 OR i.year <= @year_to)
+    AND (CAST(@min_minutes AS INTEGER) = 0 OR (i.duration_ms > 0 AND (i.duration_ms + 30000) / 60000 >= @min_minutes))
+    AND (CAST(@max_minutes AS INTEGER) = 0 OR (i.duration_ms > 0 AND (i.duration_ms + 30000) / 60000 <= @max_minutes))
     AND (CAST(@actor AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
         WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'actor' AND lower(f.value) = lower(@actor)))
     AND (CAST(@director AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f

@@ -82,6 +82,10 @@ func setupRoles(t *testing.T, role store.PlexRole, roles map[string]string, step
 	if e.tn, err = st.Tenant(ctx, u.ID); err != nil {
 		t.Fatal(err)
 	}
+	// These tests follow the run a sync queues, so the admin turned on
+	// categorizing after each sync. TestNothingCategorizesOnItsOwnByDefault
+	// covers the default.
+	setAfterSync(t, e.tn, true)
 	sealer, err := seal.New(make([]byte, seal.KeySize), zeros{})
 	if err != nil {
 		t.Fatal(err)
@@ -103,6 +107,7 @@ func setupRoles(t *testing.T, role store.PlexRole, roles map[string]string, step
 	if err != nil {
 		t.Fatal(err)
 	}
+	pickLibraries(t, e.tn, e.conn.ID, fx)
 
 	e.llm = fakellm.New(fakellm.Script{Models: []string{"judge"}, Steps: steps})
 	llmSrv := httptest.NewServer(e.llm)
@@ -651,6 +656,52 @@ func TestOnlyAnOwnerWithACategorizeModelIsCategorized(t *testing.T) {
 	}
 }
 
+// setAfterSync turns categorizing after each sync on or off, as an admin
+// does in Settings.
+func setAfterSync(t *testing.T, tn *store.Tenant, on bool) {
+	t.Helper()
+	a, err := tn.Admin(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetCategorizeAfterSync(context.Background(), on); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNothingCategorizesOnItsOwnByDefault(t *testing.T) {
+	ctx := context.Background()
+	e := setupRoles(t, store.PlexRoleOwner, map[string]string{ai.ModelRoleCategorize: "judge", ai.ModelRoleEmbed: "judge"})
+	setAfterSync(t, e.tn, false)
+	e.sync(t)
+	lib := e.library(t)
+	idx, err := e.tn.StartEmbeddingIndex(ctx, lib.ID, "fp", 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.tn.PublishEmbeddingIndex(ctx, idx.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.AfterIndex(ctx, e.tn, lib.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.AfterSync(ctx, e.tn, e.conn.ID); err != nil {
+		t.Fatal(err)
+	}
+	if runs := e.categorizeRuns(t); len(runs) != 0 {
+		t.Fatalf("with categorizing after sync off, a sync and the first ready index queued %+v", runs)
+	}
+
+	// Turned on, the next sync queues one run.
+	setAfterSync(t, e.tn, true)
+	if err := e.svc.AfterSync(ctx, e.tn, e.conn.ID); err != nil {
+		t.Fatal(err)
+	}
+	if runs := e.categorizeRuns(t); len(runs) != 1 || !runs[0].Scheduled {
+		t.Errorf("with categorizing after sync on, a sync queued %+v, want one run Mithrandir started", runs)
+	}
+}
+
 func TestSyncWaitsForTheFirstReadyIndexOnceTheIndexExists(t *testing.T) {
 	ctx := context.Background()
 	e := setupRoles(t, store.PlexRoleOwner, map[string]string{ai.ModelRoleCategorize: "judge", ai.ModelRoleEmbed: "judge"})
@@ -675,8 +726,8 @@ func TestSyncWaitsForTheFirstReadyIndexOnceTheIndexExists(t *testing.T) {
 		t.Fatal(err)
 	}
 	runs := e.categorizeRuns(t)
-	if len(runs) != 1 || runs[0].Status != store.JobQueued {
-		t.Fatalf("after the first ready index, categorize runs = %+v, want one queued", runs)
+	if len(runs) != 1 || runs[0].Status != store.JobQueued || !runs[0].Scheduled {
+		t.Fatalf("after the first ready index, categorize runs = %+v, want one queued that Mithrandir started", runs)
 	}
 
 	e.drain(t)
@@ -685,8 +736,17 @@ func TestSyncWaitsForTheFirstReadyIndexOnceTheIndexExists(t *testing.T) {
 	if err := e.svc.AfterSync(ctx, e.tn, e.conn.ID); err != nil {
 		t.Fatal(err)
 	}
-	if again := e.categorizeRuns(t); len(again) != 2 || again[1].Status != store.JobQueued {
-		t.Errorf("categorize runs after a later sync = %+v, want a second one queued", again)
+	if again := e.categorizeRuns(t); len(again) != 2 || again[1].Status != store.JobQueued || !again[1].Scheduled {
+		t.Errorf("categorize runs after a later sync = %+v, want a second one queued that Mithrandir started", again)
+	}
+
+	// A run a person starts is theirs, so Home can tell the two apart (#396).
+	e.drain(t)
+	if _, _, err := e.svc.Start(ctx, e.tn, lib.ID); err != nil {
+		t.Fatal(err)
+	}
+	if runs := e.categorizeRuns(t); len(runs) != 3 || runs[2].Scheduled {
+		t.Errorf("categorize runs after Start = %+v, want a third one a person started", runs)
 	}
 }
 
@@ -720,7 +780,7 @@ func TestADisabledLibraryIsNotCategorized(t *testing.T) {
 	}
 
 	// A run queued before the library was turned off asks the model nothing.
-	if _, _, err := e.svc.enqueue(ctx, e.tn, lib.ID); err != nil {
+	if _, _, err := e.svc.enqueue(ctx, lib.ID, e.tn.EnqueueJobOnce); err != nil {
 		t.Fatal(err)
 	}
 	e.drain(t)
@@ -737,5 +797,63 @@ func TestADisabledLibraryIsNotCategorized(t *testing.T) {
 	}
 	if runs := e.categorizeRuns(t); len(runs) != 2 || runs[1].Status != store.JobQueued {
 		t.Errorf("categorize runs after turning the library on = %+v, want a second one queued", runs)
+	}
+}
+
+// pickLibraries turns on the fixture's movie libraries before the first
+// sync, as an admin does in setup: an admin's libraries start off.
+func pickLibraries(t *testing.T, tn *store.Tenant, connectionID string, fx fakeplex.Fixture) {
+	t.Helper()
+	for _, sec := range fx.Sections {
+		if sec.Type != "movie" {
+			continue
+		}
+		if _, err := tn.SaveLibrary(context.Background(), connectionID, sec.Key, sec.Title, "movie", true); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestADeletedRejectedProposalDoesNotComeBack(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, store.PlexRoleOwner,
+		answer(harbor, `{"keep": true, "members": [1, 2, 3, 4], "title": "Harbor Watch", "type": "series", "reason": "Sequels."}`),
+		answer(glimmer, dropped), answer(dev, dropped), answer(eli, dropped), answer(tide, dropped), answer(rewatch, dropped),
+	)
+	e.sync(t)
+	lib := e.library(t)
+	list, err := e.tn.LibraryProposals(ctx, lib.ID, store.ProposalFilter{Limit: 10})
+	if err != nil || len(list) != 1 {
+		t.Fatalf("LibraryProposals = %+v, %v, want the Harbor Watch proposal", list, err)
+	}
+	id := list[0].ID
+	if err := e.tn.SetProposalState(ctx, id, "staged", "rejected"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.tn.DeleteRejectedProposal(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+
+	// The verdict outlives the proposal: a later sync and a run started by
+	// hand judge nothing and stage nothing.
+	e.sync(t)
+	if _, started, err := e.svc.Start(ctx, e.tn, lib.ID); err != nil || !started {
+		t.Fatalf("Start = %v, %v", started, err)
+	}
+	e.drain(t)
+	runs := e.categorizeRuns(t)
+	if len(runs) < 2 {
+		t.Fatalf("categorize runs = %+v, want a later run", runs)
+	}
+	for _, r := range runs[1:] {
+		if r.Status != store.JobSucceeded || r.ProgressTotal != 0 {
+			t.Errorf("a later categorize run = %+v, want one that judged nothing", r)
+		}
+	}
+	if got := e.staged(t); len(got) != 0 {
+		t.Errorf("staged after the deleted proposal = %v, want none", got)
+	}
+	if err := e.llm.AssertDone(); err != nil {
+		t.Error(err)
 	}
 }

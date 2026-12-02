@@ -15,6 +15,11 @@ import (
 	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/trace/noop"
+
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
@@ -72,6 +77,14 @@ type Options struct {
 	// Events, if set, receives the run's state each time a user's job
 	// starts, reports progress, is retried or finishes.
 	Events *events.Broker
+	// Observe, if set, is told each attempt's job type, outcome (succeeded,
+	// retried, failed or interrupted) and how long it ran.
+	Observe func(jobType, outcome string, d time.Duration)
+	// Clock times attempts for Observe. Default time.Now.
+	Clock func() time.Time
+	// Tracer records a span for each attempt, the parent of the spans its
+	// handler starts. Default records nothing.
+	Tracer trace.Tracer
 }
 
 // Runner runs jobs from the store's queue.
@@ -97,6 +110,12 @@ func New(st *store.Store, opts Options) *Runner {
 	}
 	if opts.PollInterval <= 0 {
 		opts.PollInterval = time.Second
+	}
+	if opts.Clock == nil {
+		opts.Clock = time.Now
+	}
+	if opts.Tracer == nil {
+		opts.Tracer = noop.NewTracerProvider().Tracer("")
 	}
 	return &Runner{st: st, opts: opts, wake: make(chan struct{}, 1), handlers: map[string]Handler{}}
 }
@@ -179,6 +198,9 @@ func (r *Runner) RunNext(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	log := r.opts.Logger.With("job_id", run.ID, "job_type", run.Type, "attempt", run.Attempts)
+	ctx, span := r.opts.Tracer.Start(ctx, "job "+run.Type, trace.WithAttributes(
+		attribute.String("job.type", run.Type), attribute.Int("job.attempt", run.Attempts)))
+	defer span.End()
 
 	r.mu.RLock()
 	h := r.handlers[run.Type]
@@ -197,19 +219,33 @@ func (r *Runner) RunNext(ctx context.Context) (bool, error) {
 
 	r.publishRun(run)
 	job := &Job{ID: run.ID, Type: run.Type, UserID: run.UserID, Payload: run.Payload, Attempt: run.Attempts, r: r}
+	start := r.opts.Clock()
 	herr := call(ctx, h, job)
+	observe := func(outcome string) {
+		span.SetAttributes(attribute.String("job.outcome", outcome))
+		if outcome != "succeeded" {
+			span.SetStatus(codes.Error, outcome)
+		}
+		if r.opts.Observe != nil {
+			r.opts.Observe(run.Type, outcome, r.opts.Clock().Sub(start))
+		}
+	}
 	var perm permanentError
 	switch {
 	case herr == nil:
 		log.Info("job succeeded")
+		observe("succeeded")
 		return true, r.finish(wctx, run, "")
 	case ctx.Err() != nil:
 		log.Info("job interrupted by shutdown; it will be recovered on next start")
+		observe("interrupted")
 		return true, ctx.Err()
 	case errors.As(herr, &perm) || run.Attempts >= r.opts.MaxAttempts:
 		log.Error("job failed", "err", herr)
+		observe("failed")
 		return true, r.finish(wctx, run, herr.Error())
 	default:
+		observe("retried")
 		delay := r.opts.Backoff(run.Attempts)
 		log.Warn("job attempt failed; retrying", "err", herr, "delay", delay)
 		if err := r.st.RetryJob(wctx, run.ID, herr.Error(), delay); err != nil {
@@ -247,6 +283,7 @@ func (r *Runner) publishRun(run store.JobRun) {
 	r.opts.Events.Publish(run.UserID, events.Job{
 		ID: run.ID, Type: run.Type, Status: string(run.Status), Attempts: run.Attempts,
 		ProgressDone: run.ProgressDone, ProgressTotal: run.ProgressTotal, Error: run.Error,
+		Trigger: events.TriggerOf(run.Scheduled),
 	})
 }
 

@@ -2,11 +2,21 @@
 -- child rows reach their parent through the composite (id, user_id) keys.
 
 -- name: CreateChatConversation :execrows
-INSERT INTO chat_conversations (id, user_id, library_id, title, created_at, updated_at)
-SELECT @id, l.user_id, l.id, @title, @now, @now
+-- A seed item, when given, must be one of the user's live items in the
+-- library, and a seed output one of the user's live managed outputs in it.
+INSERT INTO chat_conversations (id, user_id, library_id, title, seed_item_id, seed_output_id, created_at, updated_at)
+SELECT @id, l.user_id, l.id, @title, sqlc.narg(seed_item_id), sqlc.narg(seed_output_id), @now, @now
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
-WHERE l.id = @library_id AND l.user_id = @user_id;
+WHERE l.id = @library_id AND l.user_id = @user_id
+    AND (sqlc.narg(seed_item_id) IS NULL OR EXISTS (
+        SELECT 1 FROM library_items i
+        WHERE i.id = sqlc.narg(seed_item_id) AND i.library_id = l.id AND i.user_id = l.user_id AND i.deleted_at IS NULL
+    ))
+    AND (sqlc.narg(seed_output_id) IS NULL OR EXISTS (
+        SELECT 1 FROM managed_outputs m
+        WHERE m.id = sqlc.narg(seed_output_id) AND m.library_id = l.id AND m.user_id = l.user_id AND m.deleted_at IS NULL
+    ));
 
 -- name: GetChatConversation :one
 SELECT c.*
@@ -135,6 +145,6 @@ WHERE p.id = @id AND p.user_id = @user_id;
 
 -- name: LinkChatProposal :execrows
 -- Links a draft to the proposal staged from it, only if it has none yet.
-UPDATE chat_proposals SET proposal_id = @proposal_id, updated_at = @now
+UPDATE chat_proposals SET proposal_id = @proposal_id, proposal_deleted_at = NULL, updated_at = @now
 WHERE chat_proposals.id = @id AND chat_proposals.user_id = @user_id AND chat_proposals.proposal_id IS NULL
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = chat_proposals.user_id);

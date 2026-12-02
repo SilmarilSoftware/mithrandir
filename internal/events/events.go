@@ -16,6 +16,21 @@ type Job struct {
 	ProgressDone  int64  `json:"progressDone" doc:"Units of work done"`
 	ProgressTotal int64  `json:"progressTotal" doc:"Units of work in total, or 0 when unknown"`
 	Error         string `json:"error,omitempty" doc:"Why the last attempt failed"`
+	Trigger       string `json:"trigger,omitempty" enum:"manual,schedule" doc:"schedule for a job Mithrandir queued on its own: a sync the schedule or a Plex webhook queued, or an auto-categorization a sync queued; manual for any other job"`
+}
+
+// Job triggers: what queued a job.
+const (
+	TriggerManual   = "manual"
+	TriggerSchedule = "schedule"
+)
+
+// TriggerOf is a job's Trigger, from whether Mithrandir queued it on its own.
+func TriggerOf(scheduled bool) string {
+	if scheduled {
+		return TriggerSchedule
+	}
+	return TriggerManual
 }
 
 // Chat is one step of a chat turn, published as it happens: a piece of the
@@ -44,6 +59,17 @@ const (
 	ChatFinished     = "finished"
 	ChatFailed       = "failed"
 )
+
+// AutoAdded is published when a collection's auto-apply rule adds a new
+// film to it in Plex.
+type AutoAdded struct {
+	ID          string `json:"id" doc:"The addition's ID, for undoing it"`
+	OutputID    string `json:"outputId" doc:"The managed collection the film joined"`
+	OutputTitle string `json:"outputTitle" doc:"The collection's title"`
+	LibraryID   string `json:"libraryId" doc:"The collection's library"`
+	ItemID      string `json:"itemId" doc:"The film that joined it"`
+	ItemTitle   string `json:"itemTitle" doc:"The film's title"`
+}
 
 // Buffer is how many events a subscriber may fall behind before the broker
 // drops it.

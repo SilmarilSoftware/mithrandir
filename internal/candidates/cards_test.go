@@ -61,6 +61,8 @@ func TestCard(t *testing.T) {
 		{"full", alien, TierFull, "3 | Alien (1979) | Sci-Fi, Horror, Thriller | dir. Ridley Scott | Sigourney Weaver, Tom Skerritt, Veronica Cartwright, Harry Dean Stanton | " + words(60) + "..."},
 		{"short summary", Item{Title: "Short", Year: 2000, Summary: "Two words."}, TierFull, "3 | Short (2000) | Two words."},
 		{"empty fields left out", Item{Title: "Bare"}, TierSummary, "3 | Bare"},
+		{"runtime after the year", Item{Title: "Alien", Year: 1979, Minutes: 117}, TierBasic, "3 | Alien (1979, 117 min)"},
+		{"runtime with no year", Item{Title: "Alien", Minutes: 117}, TierBasic, "3 | Alien (117 min)"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

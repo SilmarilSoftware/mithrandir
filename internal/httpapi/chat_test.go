@@ -249,3 +249,102 @@ func TestChatConversationsAcrossLibraries(t *testing.T) {
 		t.Errorf("stale GET /conversations = %d, want 502", status)
 	}
 }
+
+func TestSeededConversation(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newAuthEnv(t, testOrigin)
+	r := e.newReviewer(t, "plex-a", fakeAccountToken)
+	other := e.newReviewer(t, "plex-b", fakeAccountToken)
+	list := "/api/v1/libraries/" + r.libraryID + "/conversations"
+	seed, err := r.tn.Item(ctx, r.libraryID, r.items[2])
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	status, created := e.review(t, r.s, "POST", list, map[string]any{"seedItemId": seed.ID})
+	id, _ := created["id"].(string)
+	if status != http.StatusCreated || created["seedItemId"] != seed.ID {
+		t.Fatalf("POST seeded conversation = %d %v", status, created)
+	}
+	status, conv := e.review(t, r.s, "GET", "/api/v1/conversations/"+id, nil)
+	got, _ := conv["seed"].(map[string]any)
+	if status != http.StatusOK || got["id"] != seed.ID || got["title"] != seed.Title {
+		t.Errorf("GET seeded conversation = %d, seed %v, want %q", status, conv["seed"], seed.Title)
+	}
+	// A plain conversation has no seed.
+	_, plain := e.review(t, r.s, "POST", list, map[string]any{})
+	if _, ok := plain["seedItemId"]; ok {
+		t.Errorf("POST plain conversation = %v, want no seed", plain)
+	}
+
+	// A seed the user cannot see in the library is 404, and starts nothing.
+	for _, c := range []struct {
+		name string
+		as   reviewer
+		seed string
+	}{
+		{"an unknown item", r, "no-such-item"},
+		{"another user's item", other, r.items[0]},
+	} {
+		path := "/api/v1/libraries/" + c.as.libraryID + "/conversations"
+		if status, body := e.review(t, c.as.s, "POST", path, map[string]any{"seedItemId": c.seed}); status != http.StatusNotFound {
+			t.Errorf("%s: POST = %d %v, want 404", c.name, status, body)
+		}
+	}
+	if _, body := e.review(t, other.s, "GET", "/api/v1/libraries/"+other.libraryID+"/conversations", nil); len(conversationIDs(body)) != 0 {
+		t.Errorf("a refused seed started a conversation: %v", body)
+	}
+}
+
+func TestChatSeededFromACollection(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newAuthEnv(t, testOrigin)
+	r := e.newReviewer(t, "plex-a", fakeAccountToken)
+	friend := e.newReviewer(t, "plex-friend", "fake-friend-token")
+	list := func(rv reviewer) string { return "/api/v1/libraries/" + rv.libraryID + "/conversations" }
+	col, err := r.tn.AdoptOutput(ctx, store.Adoption{LibraryID: r.libraryID, Kind: "collection", RatingKey: "70", Title: "Heists"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	status, created := e.review(t, r.s, "POST", list(r), map[string]any{"seedOutputId": col.ID})
+	id, _ := created["id"].(string)
+	if status != http.StatusCreated || created["seedOutputId"] != col.ID {
+		t.Fatalf("POST collection-seeded conversation = %d %v", status, created)
+	}
+	status, conv := e.review(t, r.s, "GET", "/api/v1/conversations/"+id, nil)
+	got, _ := conv["seedOutput"].(map[string]any)
+	if status != http.StatusOK || got["id"] != col.ID || got["title"] != "Heists" || got["kind"] != "collection" {
+		t.Errorf("GET collection-seeded conversation = %d, seedOutput %v", status, conv["seedOutput"])
+	}
+
+	// A collection is the server owner's: a shared user cannot start from
+	// one, even their own row, and anything unknown or foreign is 404.
+	shared, err := friend.tn.AdoptOutput(ctx, store.Adoption{LibraryID: friend.libraryID, Kind: "collection", RatingKey: "71", Title: "Theirs"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name string
+		as   reviewer
+		seed string
+	}{
+		{"an unknown output", r, "no-such-output"},
+		{"a shared user's collection", friend, shared.ID},
+		{"another user's collection", friend, col.ID},
+	} {
+		if status, body := e.review(t, c.as.s, "POST", list(c.as), map[string]any{"seedOutputId": c.seed}); status != http.StatusNotFound {
+			t.Errorf("%s: POST = %d %v, want 404", c.name, status, body)
+		}
+	}
+
+	// Once the collection is deleted the chat stays, without its seed.
+	if err := r.tn.MarkOutputDeleted(ctx, col.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, conv := e.review(t, r.s, "GET", "/api/v1/conversations/"+id, nil); conv["seedOutput"] != nil {
+		t.Errorf("seedOutput after delete = %v, want none", conv["seedOutput"])
+	}
+}

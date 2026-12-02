@@ -103,6 +103,37 @@ WHERE r.library_id = @library_id AND p.user_id = @user_id
 ORDER BY p.created_at DESC, p.id
 LIMIT @lim OFFSET @off;
 
+-- name: ListTenantProposals :many
+-- Proposals of every live library, newest first, with their library's title
+-- and item counts. A collection proposal is listed only on a server Plex
+-- last reported the user owns, as CountStagedProposalsByLibrary counts them.
+-- An empty @library_id, @state, @target or @run_id matches every value.
+SELECT p.*, r.source, r.library_id, l.title AS library_title,
+    (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count
+FROM proposals p
+JOIN tenant_users t ON t.id = p.user_id
+JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
+JOIN libraries l ON l.id = r.library_id AND l.user_id = r.user_id
+JOIN plex_connections c ON c.id = l.connection_id AND c.user_id = l.user_id
+WHERE p.user_id = @user_id AND l.gone_at IS NULL
+    AND (p.target = 'playlist' OR c.role = 'owner')
+    AND (CAST(@library_id AS TEXT) = '' OR r.library_id = @library_id)
+    AND (CAST(@state AS TEXT) = '' OR p.state = @state)
+    AND (CAST(@target AS TEXT) = '' OR p.target = @target)
+    AND (CAST(@run_id AS TEXT) = '' OR p.run_id = @run_id)
+ORDER BY p.created_at DESC, p.id
+LIMIT @lim OFFSET @off;
+
+-- name: ListProposalPosters :many
+-- The first @per items of each of @ids, for poster stacks. The slice comes
+-- last so that sqlc numbers the parameters before it.
+SELECT pi.proposal_id, i.id, i.title
+FROM proposal_items pi
+JOIN tenant_users t ON t.id = pi.user_id
+JOIN library_items i ON i.id = pi.item_id AND i.user_id = pi.user_id
+WHERE pi.user_id = @user_id AND pi.position < @per AND pi.proposal_id IN (sqlc.slice('ids'))
+ORDER BY pi.proposal_id, pi.position;
+
 -- name: ListProposalItemSummaries :many
 SELECT i.id, i.title, i.year
 FROM proposal_items pi
@@ -123,13 +154,14 @@ WHERE r.library_id = @library_id AND pi.user_id = @user_id AND pi.position < @pe
 ORDER BY pi.proposal_id, pi.position;
 
 -- name: ListLibraryProposalItems :many
--- Every proposal of a library with its items, whatever its state.
+-- Every proposal of a library with its items, whatever its state, except
+-- those that add films to a managed output.
 SELECT p.id, p.type, p.title, p.state, p.target, pi.item_id
 FROM proposals p
 JOIN tenant_users t ON t.id = p.user_id
 JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
 JOIN proposal_items pi ON pi.proposal_id = p.id AND pi.user_id = p.user_id
-WHERE r.library_id = @library_id AND p.user_id = @user_id
+WHERE r.library_id = @library_id AND p.user_id = @user_id AND p.output_id IS NULL
 ORDER BY p.id, pi.position;
 
 -- name: TouchStagedCollectionProposal :execrows
@@ -166,3 +198,37 @@ JOIN proposals p ON p.id = pi.proposal_id AND p.user_id = pi.user_id
 JOIN tenant_users t ON t.id = pi.user_id
 WHERE pi.item_id = @item_id AND pi.user_id = @user_id AND p.state <> 'rejected'
 ORDER BY p.created_at DESC, p.id;
+
+-- name: UnlinkDeletedProposalDrafts :exec
+-- Before a proposal is deleted, the chat drafts staged as it keep a mark
+-- instead of the link.
+UPDATE chat_proposals SET proposal_id = NULL, proposal_deleted_at = @now, updated_at = @now
+WHERE chat_proposals.proposal_id = @proposal_id AND chat_proposals.user_id = @user_id
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = chat_proposals.user_id);
+
+-- name: DeleteRejectedProposal :execrows
+-- Deletes a proposal, only while it is rejected and no managed output
+-- points at it; its items go with it.
+DELETE FROM proposals
+WHERE proposals.id = @id AND proposals.user_id = @user_id AND proposals.state = 'rejected'
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = proposals.user_id)
+    AND NOT EXISTS (SELECT 1 FROM managed_outputs m WHERE m.last_proposal_id = proposals.id AND m.user_id = proposals.user_id);
+
+-- name: ListRejectedProposalIDs :many
+-- The rejected proposals the Rejected tab lists, as ListTenantProposals
+-- does: live libraries, collections only on a server Plex last reported
+-- the user owns. One a managed output points at stays, as
+-- DeleteRejectedProposal would refuse it. An empty @library_id or @target
+-- matches every value.
+SELECT p.id
+FROM proposals p
+JOIN tenant_users t ON t.id = p.user_id
+JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
+JOIN libraries l ON l.id = r.library_id AND l.user_id = r.user_id
+JOIN plex_connections c ON c.id = l.connection_id AND c.user_id = l.user_id
+WHERE p.user_id = @user_id AND p.state = 'rejected' AND l.gone_at IS NULL
+    AND (p.target = 'playlist' OR c.role = 'owner')
+    AND (CAST(@library_id AS TEXT) = '' OR r.library_id = @library_id)
+    AND (CAST(@target AS TEXT) = '' OR p.target = @target)
+    AND NOT EXISTS (SELECT 1 FROM managed_outputs m WHERE m.last_proposal_id = p.id AND m.user_id = p.user_id)
+ORDER BY p.id;

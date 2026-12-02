@@ -18,7 +18,13 @@ export type Step = {
 };
 
 // The calls whose result is a number of films worth showing.
-const counted = new Set(['filter_library', 'search_library', 'draft_proposal']);
+const counted = new Set([
+	'filter_library',
+	'search_library',
+	'similar_items',
+	'draft_proposal',
+	'draft_addition'
+]);
 
 const asObject = (v: unknown): Record<string, unknown> => {
 	if (typeof v === 'string') {
@@ -93,7 +99,10 @@ export function savedSteps(messages: Message[]): Step[] {
 
 const films = (n: number) => (n === 1 ? '1 film' : `${n} films`);
 
-/** What a filter asked for, in words: "comedy films by Buster Keaton before 1930". */
+/**
+ * What a filter asked for, in words: "comedy films by Buster Keaton before
+ * 1930", "films of 90 minutes or less".
+ */
 function filterWords(input: Record<string, unknown>): string {
 	const genre = str(input.genre).toLowerCase();
 	const parts = [genre ? `${genre} films` : 'films'];
@@ -108,6 +117,10 @@ function filterWords(input: Record<string, unknown>): string {
 	else if (from && to) parts.push(from === to ? `from ${from}` : `from ${from} to ${to}`);
 	else if (to) parts.push(`before ${to + 1}`);
 	else if (from) parts.push(`from ${from} on`);
+	const [least, most] = [num(input.minMinutes), num(input.maxMinutes)];
+	if (least && most) parts.push(`of ${least} to ${most} minutes`);
+	else if (most) parts.push(`of ${most} minutes or less`);
+	else if (least) parts.push(`of ${least} minutes or more`);
 	return genre || parts.length > 1 ? parts.join(' ') : '';
 }
 
@@ -124,6 +137,8 @@ export function stepWords(step: Step, library: string): string {
 			const q = str(input.query);
 			return `${d ? 'Searched' : 'Searching'} ${library}${q ? ` for “${q}”` : ''}`;
 		}
+		case 'similar_items':
+			return `${d ? 'Found' : 'Finding'} films in ${library} like this one`;
 		case 'inspect_items': {
 			const n = Array.isArray(input.items) ? input.items.length : 0;
 			return `${d ? 'Checked' : 'Checking'} the details of ${n ? films(n) : 'some films'}`;
@@ -135,6 +150,12 @@ export function stepWords(step: Step, library: string): string {
 		case 'draft_proposal': {
 			const title = str(input.title);
 			return `${d ? 'Drafted' : 'Drafting'} ${title || 'a list'}`;
+		}
+		case 'list_collections':
+			return `${d ? 'Looked' : 'Looking'} at the collections in ${library}`;
+		case 'draft_addition': {
+			const title = str(input.collection);
+			return `${d ? 'Drafted' : 'Drafting'} films to add to ${title || 'a collection'}`;
 		}
 		case 'ask_user':
 			return d ? 'Asked you a question' : 'Asking you a question';
@@ -162,7 +183,9 @@ function withOutcome(words: string, step: Pick<Step, 'count' | 'failed' | 'done'
 export function turnLine(steps: Step[], library: string): string {
 	const running = steps.findLast((s) => !s.done);
 	if (running) return stepLine(running, library);
-	const main = steps.find((s) => s.tool !== 'draft_proposal' && s.tool !== 'ask_user') ?? steps[0];
+	const main =
+		steps.find((s) => !['draft_proposal', 'draft_addition', 'ask_user'].includes(s.tool)) ??
+		steps[0];
 	if (!main) return '';
 	const count = main.count ?? steps.findLast((s) => s.count !== null)?.count ?? null;
 	return withOutcome(stepWords(main, library), { ...main, count });

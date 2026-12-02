@@ -123,6 +123,15 @@ func TestOutputListAndDetailShowDriftFromPlex(t *testing.T) {
 		t.Errorf("list row = %v", row)
 	}
 
+	lib, err := r.tn.Library(ctx, r.libraryID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	libraryTitle := lib.Title
+	if libraryTitle == "" {
+		t.Fatal("the test library has no title")
+	}
+
 	path := "/api/v1/outputs/" + o.ID
 	drift := func() map[string]any {
 		t.Helper()
@@ -130,7 +139,8 @@ func TestOutputListAndDetailShowDriftFromPlex(t *testing.T) {
 		if status != http.StatusOK {
 			t.Fatalf("GET %s = %d %v", path, status, body)
 		}
-		if !slices.Equal(idsOf(body["items"]), r.items[:2]) || body["proposalId"] != r.collection || body["plexUrl"] != wantURL {
+		if !slices.Equal(idsOf(body["items"]), r.items[:2]) || body["proposalId"] != r.collection ||
+			body["plexUrl"] != wantURL || body["libraryTitle"] != libraryTitle {
 			t.Errorf("detail = %v", body)
 		}
 		return body["drift"].(map[string]any)
@@ -235,5 +245,69 @@ func TestOutputsFollowTheUsersRoleAndTenancy(t *testing.T) {
 		if status, _ := e.review(t, r.s, "GET", p, nil); status != http.StatusNotFound {
 			t.Errorf("gone library GET %s = %d, want 404", p, status)
 		}
+	}
+}
+
+func TestOutputDetailShowsPlaylistDriftFromTheUsersMirror(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newAuthEnv(t, testOrigin)
+	r := e.newReviewer(t, "plex-a", fakeAccountToken)
+	pw := e.plexAs(t, r).(plex.UserPlaylists)
+	keys := ratingKeys(t, r, r.items[0], r.items[1], r.items[2])
+	e.advance(time.Minute)
+	pl, err := pw.CreatePlaylist(ctx, "A playlist", keys[:2])
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := recordPlaylist(t, r, pl.RatingKey)
+
+	path := "/api/v1/outputs/" + o.ID
+	drift := func() map[string]any {
+		t.Helper()
+		status, body := e.review(t, r.s, "GET", path, nil)
+		if status != http.StatusOK || !slices.Equal(idsOf(body["items"]), r.items[:2]) {
+			t.Fatalf("GET %s = %d %v", path, status, body)
+		}
+		return body["drift"].(map[string]any)
+	}
+
+	// No sync has read Plex since Mithrandir wrote it.
+	if d := drift(); d["status"] != "unknown" {
+		t.Errorf("drift before a sync = %v, want unknown", d)
+	}
+
+	// The next sync sees it as written.
+	e.resyncLater(t, r)
+	if d := drift(); d["status"] != "in_sync" || d["checkedAt"] == nil ||
+		len(idsOf(d["inPlexOnly"])) != 0 || len(idsOf(d["notInPlex"])) != 0 {
+		t.Errorf("drift after a sync = %v, want in_sync", d)
+	}
+
+	// Someone swaps a film in Plex.
+	entries, err := pw.PlaylistItems(ctx, pl.RatingKey)
+	if err != nil || len(entries) != 2 {
+		t.Fatalf("PlaylistItems = %v, %v", entries, err)
+	}
+	if err := pw.RemoveFromPlaylist(ctx, pl.RatingKey, entries[1].PlaylistItemID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pw.AddToPlaylist(ctx, pl.RatingKey, keys[2:3]); err != nil {
+		t.Fatal(err)
+	}
+	e.resyncLater(t, r)
+	d := drift()
+	if d["status"] != "drifted" || !slices.Equal(idsOf(d["inPlexOnly"]), r.items[2:3]) ||
+		!slices.Equal(idsOf(d["notInPlex"]), r.items[1:2]) {
+		t.Errorf("drift after a swap = %v, want items[2] in Plex only and items[1] not in Plex", d)
+	}
+
+	// Someone deletes it in Plex.
+	if err := pw.DeletePlaylist(ctx, pl.RatingKey); err != nil {
+		t.Fatal(err)
+	}
+	e.resyncLater(t, r)
+	if d := drift(); d["status"] != "missing" {
+		t.Errorf("drift after a delete = %v, want missing", d)
 	}
 }

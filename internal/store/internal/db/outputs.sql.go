@@ -73,6 +73,53 @@ func (q *Queries) DeleteManagedOutputItems(ctx context.Context, arg DeleteManage
 	return err
 }
 
+const disableManagedOutputAutoApply = `-- name: DisableManagedOutputAutoApply :execrows
+UPDATE managed_outputs SET auto_apply = 0, auto_apply_set_by = NULL, auto_apply_set_at = NULL,
+    auto_apply_off_reason = NULL, auto_apply_off_at = NULL, updated_at = ?1
+WHERE managed_outputs.id = ?2 AND managed_outputs.user_id = ?3
+    AND managed_outputs.kind = 'collection' AND managed_outputs.deleted_at IS NULL
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = managed_outputs.user_id)
+`
+
+type DisableManagedOutputAutoApplyParams struct {
+	Now    int64
+	ID     string
+	UserID string
+}
+
+// Turns a managed collection's auto-apply rule off at the user's request.
+func (q *Queries) DisableManagedOutputAutoApply(ctx context.Context, arg DisableManagedOutputAutoApplyParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, disableManagedOutputAutoApply, arg.Now, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const enableManagedOutputAutoApply = `-- name: EnableManagedOutputAutoApply :execrows
+UPDATE managed_outputs SET auto_apply = 1, auto_apply_set_by = ?1, auto_apply_set_at = ?2,
+    auto_apply_off_reason = NULL, auto_apply_off_at = NULL, updated_at = ?2
+WHERE managed_outputs.id = ?3 AND managed_outputs.user_id = ?1
+    AND managed_outputs.kind = 'collection' AND managed_outputs.deleted_at IS NULL
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = managed_outputs.user_id)
+`
+
+type EnableManagedOutputAutoApplyParams struct {
+	UserID sql.NullString
+	Now    sql.NullInt64
+	ID     string
+}
+
+// Turns a managed collection's auto-apply rule on at the user's request,
+// recording who and when and clearing why it last turned off.
+func (q *Queries) EnableManagedOutputAutoApply(ctx context.Context, arg EnableManagedOutputAutoApplyParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, enableManagedOutputAutoApply, arg.UserID, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getApplyResult = `-- name: GetApplyResult :one
 SELECT r.proposal_id, r.user_id, r.rating_key, r.created_at, r.updated_at
 FROM proposal_apply_results r
@@ -99,7 +146,7 @@ func (q *Queries) GetApplyResult(ctx context.Context, arg GetApplyResultParams) 
 }
 
 const getManagedOutput = `-- name: GetManagedOutput :one
-SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at, m.deleted_at
+SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at, m.deleted_at, m.auto_apply, m.auto_apply_set_by, m.auto_apply_set_at, m.auto_apply_off_reason, m.auto_apply_off_at
 FROM managed_outputs m
 JOIN tenant_users t ON t.id = m.user_id
 WHERE m.id = ?1 AND m.user_id = ?2 AND m.deleted_at IS NULL
@@ -126,6 +173,11 @@ func (q *Queries) GetManagedOutput(ctx context.Context, arg GetManagedOutputPara
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.AutoApply,
+		&i.AutoApplySetBy,
+		&i.AutoApplySetAt,
+		&i.AutoApplyOffReason,
+		&i.AutoApplyOffAt,
 	)
 	return i, err
 }
@@ -146,6 +198,28 @@ type GetMirroredCollectionIDParams struct {
 // The library's Plex collection with @rating_key, as the last sync saw it.
 func (q *Queries) GetMirroredCollectionID(ctx context.Context, arg GetMirroredCollectionIDParams) (string, error) {
 	row := q.db.QueryRowContext(ctx, getMirroredCollectionID, arg.LibraryID, arg.RatingKey, arg.UserID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const getMirroredPlaylistID = `-- name: GetMirroredPlaylistID :one
+SELECT p.id
+FROM plex_playlists p
+JOIN tenant_users t ON t.id = p.user_id
+WHERE p.library_id = ?1 AND p.rating_key = ?2 AND p.user_id = ?3
+`
+
+type GetMirroredPlaylistIDParams struct {
+	LibraryID string
+	RatingKey string
+	UserID    string
+}
+
+// The user's own playlist with @rating_key under the library, as the last
+// sync saw it.
+func (q *Queries) GetMirroredPlaylistID(ctx context.Context, arg GetMirroredPlaylistIDParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, getMirroredPlaylistID, arg.LibraryID, arg.RatingKey, arg.UserID)
 	var id string
 	err := row.Scan(&id)
 	return id, err
@@ -438,7 +512,7 @@ func (q *Queries) ListAdoptablePlaylists(ctx context.Context, arg ListAdoptableP
 }
 
 const listLibraryManagedOutputs = `-- name: ListLibraryManagedOutputs :many
-SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at, m.deleted_at
+SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at, m.deleted_at, m.auto_apply, m.auto_apply_set_by, m.auto_apply_set_at, m.auto_apply_off_reason, m.auto_apply_off_at
 FROM managed_outputs m
 JOIN tenant_users t ON t.id = m.user_id
 WHERE m.library_id = ?1 AND m.user_id = ?2 AND m.deleted_at IS NULL
@@ -472,6 +546,11 @@ func (q *Queries) ListLibraryManagedOutputs(ctx context.Context, arg ListLibrary
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+			&i.AutoApply,
+			&i.AutoApplySetBy,
+			&i.AutoApplySetAt,
+			&i.AutoApplyOffReason,
+			&i.AutoApplyOffAt,
 		); err != nil {
 			return nil, err
 		}
@@ -587,7 +666,7 @@ func (q *Queries) ListManagedOutputItems(ctx context.Context, arg ListManagedOut
 }
 
 const listManagedOutputs = `-- name: ListManagedOutputs :many
-SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at, m.deleted_at
+SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at, m.deleted_at, m.auto_apply, m.auto_apply_set_by, m.auto_apply_set_at, m.auto_apply_off_reason, m.auto_apply_off_at
 FROM managed_outputs m
 JOIN tenant_users t ON t.id = m.user_id
 WHERE m.user_id = ?1 AND m.deleted_at IS NULL
@@ -615,6 +694,11 @@ func (q *Queries) ListManagedOutputs(ctx context.Context, userID string) ([]Mana
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+			&i.AutoApply,
+			&i.AutoApplySetBy,
+			&i.AutoApplySetAt,
+			&i.AutoApplyOffReason,
+			&i.AutoApplyOffAt,
 		); err != nil {
 			return nil, err
 		}
@@ -855,5 +939,59 @@ type MoveManagedOutputEditParams struct {
 // Makes an edit's items the output's recorded items.
 func (q *Queries) MoveManagedOutputEdit(ctx context.Context, arg MoveManagedOutputEditParams) error {
 	_, err := q.db.ExecContext(ctx, moveManagedOutputEdit, arg.OutputID, arg.UserID)
+	return err
+}
+
+const turnOffConnectionAutoApply = `-- name: TurnOffConnectionAutoApply :exec
+UPDATE managed_outputs SET auto_apply = 0, auto_apply_off_reason = ?1, auto_apply_off_at = ?2, updated_at = ?2
+WHERE managed_outputs.user_id = ?3 AND managed_outputs.auto_apply = 1
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = managed_outputs.user_id)
+    AND EXISTS (
+        SELECT 1 FROM libraries l
+        WHERE l.id = managed_outputs.library_id AND l.user_id = managed_outputs.user_id AND l.connection_id = ?4
+    )
+`
+
+type TurnOffConnectionAutoApplyParams struct {
+	Reason       sql.NullString
+	Now          sql.NullInt64
+	UserID       string
+	ConnectionID string
+}
+
+// Turns off, recording why, the auto-apply rule of every output in the
+// user's libraries on a server.
+func (q *Queries) TurnOffConnectionAutoApply(ctx context.Context, arg TurnOffConnectionAutoApplyParams) error {
+	_, err := q.db.ExecContext(ctx, turnOffConnectionAutoApply,
+		arg.Reason,
+		arg.Now,
+		arg.UserID,
+		arg.ConnectionID,
+	)
+	return err
+}
+
+const turnOffManagedOutputAutoApply = `-- name: TurnOffManagedOutputAutoApply :exec
+UPDATE managed_outputs SET auto_apply = 0, auto_apply_off_reason = ?1, auto_apply_off_at = ?2, updated_at = ?2
+WHERE managed_outputs.id = ?3 AND managed_outputs.user_id = ?4 AND managed_outputs.auto_apply = 1
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = managed_outputs.user_id)
+`
+
+type TurnOffManagedOutputAutoApplyParams struct {
+	Reason sql.NullString
+	Now    sql.NullInt64
+	ID     string
+	UserID string
+}
+
+// Turns an output's auto-apply rule off by itself, recording why. An
+// output whose rule is off is left as it is.
+func (q *Queries) TurnOffManagedOutputAutoApply(ctx context.Context, arg TurnOffManagedOutputAutoApplyParams) error {
+	_, err := q.db.ExecContext(ctx, turnOffManagedOutputAutoApply,
+		arg.Reason,
+		arg.Now,
+		arg.ID,
+		arg.UserID,
+	)
 	return err
 }

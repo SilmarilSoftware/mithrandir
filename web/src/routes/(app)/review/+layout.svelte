@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { setContext, untrack } from 'svelte';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import ProposalQueue from '$lib/components/proposals/ProposalQueue.svelte';
 	import EmptyState from '$lib/components/shell/EmptyState.svelte';
 	import ErrorState from '$lib/components/shell/ErrorState.svelte';
-	import { ReviewQueue } from '$lib/proposals/queue.svelte';
+	import { libraryFilter, ReviewQueue } from '$lib/proposals/queue.svelte';
 	import { tabOf, type ProposalDetail, type ReviewTab } from '$lib/proposals/states';
-	import { nav, refreshNav, selectLibrary } from '$lib/shell/nav.svelte';
+	import { refreshNav } from '$lib/shell/nav.svelte';
 
 	let { data, children } = $props();
 
@@ -16,18 +17,14 @@
 	const openId = $derived(page.params.id ?? '');
 	const open = $derived(page.data.proposal as ProposalDetail | null | undefined);
 
-	// Opening a proposal of another library makes that library the selected
-	// one, so the queue beside it is its library's.
-	$effect(() => {
-		const lib = open?.libraryId;
-		untrack(() => {
-			if (lib && lib !== nav.libraryId) selectLibrary(lib);
-		});
+	// One queue for every library. Each time a ?library= link is followed it
+	// narrows the queue, even to the library it named before; in between the
+	// filter is the person's to change, and opening a proposal keeps it.
+	const queue = new ReviewQueue(untrack(() => data.library));
+	afterNavigate(({ to }) => {
+		const want = libraryFilter(data.libraries, to?.url.searchParams.get('library') ?? null);
+		if (want) queue.library = want;
 	});
-
-	// The top bar's switcher picks the library whose queue this is.
-	const libraryId = $derived(nav.libraryId || data.libraryId);
-	const queue = $derived(libraryId ? new ReviewQueue(libraryId) : undefined);
 
 	// The tab opens on the open proposal's (or a ?state= link's), then is the
 	// person's to change.
@@ -41,9 +38,21 @@
 
 	// The proposal pane tells the queue and the top bar's count what changed.
 	setContext('review:changed', (p: ProposalDetail) => {
-		queue?.update(p);
+		queue.update(p);
 		void refreshNav();
 	});
+
+	// A deleted proposal leaves the queue, and the next one in its tab opens
+	// (or none, on the last).
+	setContext('review:deleted', (id: string) => {
+		const next = queue.remove(id, tab);
+		void goto(next ? resolve(`/review/${next.id}`) : resolve('/review'));
+	});
+
+	// Deleting every rejected proposal closes the open one if it was among them.
+	function removed(ids: string[]) {
+		if (ids.includes(openId)) void goto(resolve('/review'));
+	}
 </script>
 
 <div class="flex flex-col gap-6 lg:grid lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-10">
@@ -54,15 +63,19 @@
 		<h1 class="text-2xl font-bold">Review</h1>
 		{#if data.failure}
 			<ErrorState message={data.failure} />
-		{:else if !queue}
+		{:else if !data.libraries.length}
 			<EmptyState title="No libraries yet">
 				<a href={resolve('/settings/servers')} class="underline">Connect a Plex server</a> and sync a
 				library first.
 			</EmptyState>
 		{:else}
-			{#key queue}
-				<ProposalQueue {queue} currentId={openId} bind:tab />
-			{/key}
+			<ProposalQueue
+				{queue}
+				libraries={data.libraries}
+				currentId={openId}
+				onremoved={removed}
+				bind:tab
+			/>
 		{/if}
 	</aside>
 	<div class={['min-w-0', !openId && 'hidden lg:block']}>

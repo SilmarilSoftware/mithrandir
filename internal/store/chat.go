@@ -11,10 +11,17 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
 )
 
-// Conversation is one chat about one library.
+// Conversation is one chat about one library. SeedItemID is the item it
+// was started from, or empty; SeedOutputID the managed output, or empty.
 type Conversation struct {
-	ID, LibraryID, Title string
-	CreatedAt, UpdatedAt time.Time
+	ID, LibraryID, Title, SeedItemID, SeedOutputID string
+	CreatedAt, UpdatedAt                           time.Time
+}
+
+// ConversationSeed is what a conversation is started from: one of the
+// library's live items, one of its live managed outputs, both or neither.
+type ConversationSeed struct {
+	ItemID, OutputID string
 }
 
 // ToolCall is one native tool call an assistant message made. Input is the
@@ -54,18 +61,29 @@ type ChatMessage struct {
 }
 
 // ChatDraft is a proposal draft the model produced in a conversation.
-// ProposalID is set once the draft is staged.
+// ProposalID is set once the draft is staged. ProposalDeleted is true when
+// the proposal it was staged as has been deleted since.
 type ChatDraft struct {
 	ID, ConversationID, MessageID, ProposalID string
+	ProposalDeleted                           bool
 	Draft                                     json.RawMessage
 	CreatedAt, UpdatedAt                      time.Time
 }
 
 // CreateConversation starts a conversation in one of the user's libraries.
 func (t *Tenant) CreateConversation(ctx context.Context, libraryID, title string) (Conversation, error) {
+	return t.CreateSeededConversation(ctx, libraryID, title, ConversationSeed{})
+}
+
+// CreateSeededConversation starts a conversation in one of the user's
+// libraries from a seed. A library, seed item or seed output the user
+// cannot see in that library is ErrNotFound.
+func (t *Tenant) CreateSeededConversation(ctx context.Context, libraryID, title string, seed ConversationSeed) (Conversation, error) {
 	id := t.s.newID()
 	n, err := t.s.q.CreateChatConversation(ctx, db.CreateChatConversationParams{
 		ID: id, Title: title, Now: t.s.nowMillis(), LibraryID: libraryID, UserID: t.userID,
+		SeedItemID:   sql.NullString{String: seed.ItemID, Valid: seed.ItemID != ""},
+		SeedOutputID: sql.NullString{String: seed.OutputID, Valid: seed.OutputID != ""},
 	})
 	if err := rowsOrNotFound("create conversation", n, err); err != nil {
 		return Conversation{}, err
@@ -135,7 +153,7 @@ func (t *Tenant) ConversationsOnConnections(ctx context.Context, connectionIDs [
 	for _, r := range rows {
 		out = append(out, ConversationInLibrary{
 			Conversation: Conversation{
-				ID: r.ID, LibraryID: r.LibraryID, Title: r.Title,
+				ID: r.ID, LibraryID: r.LibraryID, Title: r.Title, SeedItemID: r.SeedItemID.String, SeedOutputID: r.SeedOutputID.String,
 				CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
 			},
 			LibraryTitle: r.LibraryTitle,
@@ -182,7 +200,7 @@ func (t *Tenant) StartChatTurn(ctx context.Context, conversationID, text, jobTyp
 		return row.ID, nil
 	}
 	var msg ChatMessage
-	insertRun := t.insertJobRun(ctx, jobType, []byte(conversationID))
+	insertRun := t.insertJobRun(ctx, jobType, []byte(conversationID), false)
 	run, created, err := t.s.enqueueJob(ctx, jobType, active, func(q *db.Queries, id, messageID string) error {
 		var err error
 		if msg, err = t.appendChatMessage(ctx, q, NewChatMessage{ConversationID: conversationID, Role: "user", Text: text}); err != nil {
@@ -317,7 +335,7 @@ func (t *Tenant) ChatDrafts(ctx context.Context, conversationID string) ([]ChatD
 	for _, r := range rows {
 		out = append(out, ChatDraft{
 			ID: r.ID, ConversationID: r.ConversationID, MessageID: r.MessageID, ProposalID: r.ProposalID.String,
-			Draft: json.RawMessage(r.Draft), CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
+			ProposalDeleted: r.ProposalDeletedAt.Valid, Draft: json.RawMessage(r.Draft), CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
 		})
 	}
 	return out, nil
@@ -325,7 +343,7 @@ func (t *Tenant) ChatDrafts(ctx context.Context, conversationID string) ([]ChatD
 
 func conversationFromRow(r db.ChatConversation) Conversation {
 	return Conversation{
-		ID: r.ID, LibraryID: r.LibraryID, Title: r.Title,
+		ID: r.ID, LibraryID: r.LibraryID, Title: r.Title, SeedItemID: r.SeedItemID.String, SeedOutputID: r.SeedOutputID.String,
 		CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
 	}
 }
@@ -346,7 +364,7 @@ func (t *Tenant) ChatDraft(ctx context.Context, id string) (ChatDraft, string, e
 	}
 	return ChatDraft{
 		ID: r.ID, ConversationID: r.ConversationID, MessageID: r.MessageID, ProposalID: r.ProposalID.String,
-		Draft: json.RawMessage(r.Draft), CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
+		ProposalDeleted: r.ProposalDeletedAt.Valid, Draft: json.RawMessage(r.Draft), CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
 	}, r.LibraryID, nil
 }
 
@@ -358,7 +376,8 @@ var errAlreadyStaged = errors.New("chat draft already staged")
 // np (whose RunID is ignored), linked from the draft. A draft that is
 // already staged gets no second proposal: it returns the existing one and
 // created is false. It returns ErrUnknownItem if an item is not in the
-// library.
+// library, and ErrUnknownOutput if np.OutputID is set and is not a live
+// managed collection of the library.
 func (t *Tenant) StageChatDraft(ctx context.Context, draftID string, np NewProposal) (p Proposal, created bool, err error) {
 	var proposalID string
 	err = t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
@@ -378,12 +397,25 @@ func (t *Tenant) StageChatDraft(ctx context.Context, draftID string, np NewPropo
 			return err
 		}
 		proposalID = t.s.newID()
-		n, err = q.CreateProposal(ctx, db.CreateProposalParams{
-			ID: proposalID, Type: np.Type, Title: np.Title, Explanation: np.Explanation, Target: np.Target,
-			Now: now, RunID: runID, UserID: t.userID,
-		})
-		if err := rowsOrNotFound("create proposal", n, err); err != nil {
-			return err
+		if np.OutputID != "" {
+			n, err = q.CreateAddProposal(ctx, db.CreateAddProposalParams{
+				ID: proposalID, Title: np.Title, Explanation: np.Explanation, Now: now,
+				RunID: runID, UserID: t.userID, OutputID: np.OutputID,
+			})
+			if err != nil {
+				return fmt.Errorf("create add proposal: %w", err)
+			}
+			if n == 0 {
+				return ErrUnknownOutput
+			}
+		} else {
+			n, err = q.CreateProposal(ctx, db.CreateProposalParams{
+				ID: proposalID, Type: np.Type, Title: np.Title, Explanation: np.Explanation, Target: np.Target,
+				Now: now, RunID: runID, UserID: t.userID,
+			})
+			if err := rowsOrNotFound("create proposal", n, err); err != nil {
+				return err
+			}
 		}
 		if err := t.insertProposalItems(ctx, q, proposalID, np.ItemIDs); errors.Is(err, ErrNotFound) {
 			return ErrUnknownItem

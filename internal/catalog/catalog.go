@@ -47,16 +47,39 @@ type Service struct {
 	// AfterSync, if set, runs once every section of a connection synced,
 	// such as queueing auto-categorization. Its error fails the attempt.
 	AfterSync func(ctx context.Context, tn *store.Tenant, connectionID string) error
+	// AfterNewItems, if set, runs after AfterSync once for each library the
+	// sync added items to, with the IDs of the items first seen in this
+	// sync, including those an earlier failed attempt of it saved; an item a
+	// sync sees again after it was deleted is not new. Its error fails the
+	// attempt.
+	AfterNewItems func(ctx context.Context, tn *store.Tenant, libraryID string, itemIDs []string) error
+	// Observe, if set, is told how many items a sync that read every
+	// section added, updated and removed.
+	Observe func(added, updated, removed int64)
 }
 
 // StartSync queues a sync of one of the user's connections. If a sync of it
 // is already queued or running, it returns that run and started is false. A
 // foreign or unknown connection is store.ErrNotFound.
 func (s *Service) StartSync(ctx context.Context, tn *store.Tenant, connectionID string) (run store.JobRun, started bool, err error) {
+	return s.startSync(ctx, tn, connectionID, false)
+}
+
+// StartScheduledSync is StartSync for the sync schedule; the run records
+// that the schedule queued it.
+func (s *Service) StartScheduledSync(ctx context.Context, tn *store.Tenant, connectionID string) (run store.JobRun, started bool, err error) {
+	return s.startSync(ctx, tn, connectionID, true)
+}
+
+func (s *Service) startSync(ctx context.Context, tn *store.Tenant, connectionID string, scheduled bool) (run store.JobRun, started bool, err error) {
 	if _, err := tn.PlexConnection(ctx, connectionID); err != nil {
 		return store.JobRun{}, false, err
 	}
-	run, started, err = tn.EnqueueJobOnce(ctx, SyncJobType, []byte(connectionID))
+	enqueue := tn.EnqueueJobOnce
+	if scheduled {
+		enqueue = tn.EnqueueScheduledJobOnce
+	}
+	run, started, err = enqueue(ctx, SyncJobType, []byte(connectionID))
 	if err != nil {
 		return store.JobRun{}, false, fmt.Errorf("start sync: %w", err)
 	}
@@ -90,20 +113,27 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 		return err
 	}
 	// Every movie section is recorded before any is read, so a sync that
-	// fails part way still records the whole server. The libraries a
-	// server's first sync finds start enabled; one that appears in a later
-	// sync waits for an admin to turn it on.
+	// fails part way still records the whole server. An admin's libraries
+	// start off and are listed but not read until the admin turns them on.
+	// A member, who cannot turn libraries on, gets the libraries their
+	// server's first sync finds turned on; one that appears in a later sync
+	// waits for an admin.
 	known, err := tn.ConnectionHasLibraries(ctx, conn.ID)
 	if err != nil {
 		return err
 	}
+	owner, err := tn.User(ctx)
+	if err != nil {
+		return permanentIfNotFound("sync owner", err)
+	}
+	onIfNew := !known && owner.Role != store.RoleAdmin
 	var libs []store.Library
 	var seen []string
 	for _, sec := range sections {
 		if sec.Type != mediaMovie {
 			continue
 		}
-		lib, err := tn.SaveLibrary(ctx, conn.ID, sec.Key, sec.Title, mediaMovie, !known)
+		lib, err := tn.SaveLibrary(ctx, conn.ID, sec.Key, sec.Title, mediaMovie, onIfNew)
 		if err != nil {
 			return err
 		}
@@ -117,6 +147,7 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 	all := libs
 	p := &progress{j: j}
 	read := map[string]bool{}
+	var order []string // libraries in the order they were read
 	for len(libs) > 0 {
 		for _, lib := range libs {
 			if !lib.Enabled || read[lib.ID] {
@@ -126,6 +157,7 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 				return fmt.Errorf("sync section %s: %w", lib.SectionKey, err)
 			}
 			read[lib.ID] = true
+			order = append(order, lib.ID)
 		}
 		// An admin may have turned a library on while this sync ran, when
 		// starting another sync returned this one: read it too.
@@ -147,9 +179,27 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 	if _, err := tn.MarkGoneLibraries(ctx, conn.ID, seen); err != nil {
 		return err
 	}
+	if s.Observe != nil {
+		s.Observe(p.added, p.done-p.added, p.removed)
+	}
 	if s.AfterSync != nil {
 		if err := s.AfterSync(ctx, tn, conn.ID); err != nil {
 			return fmt.Errorf("after sync: %w", err)
+		}
+	}
+	if s.AfterNewItems != nil {
+		for _, id := range order {
+			// The store, not this attempt, says what is new: an earlier
+			// attempt of this sync may have saved the new items already.
+			added, err := tn.FirstSyncedItemIDs(ctx, id, j.ID)
+			if err != nil {
+				return err
+			}
+			if len(added) > 0 {
+				if err := s.AfterNewItems(ctx, tn, id, added); err != nil {
+					return fmt.Errorf("after new items: %w", err)
+				}
+			}
 		}
 	}
 	return nil
@@ -170,9 +220,12 @@ func (s *Service) turnedOn(ctx context.Context, tn *store.Tenant, connectionID s
 	return out, nil
 }
 
+// progress counts the movies a sync read out of the total, and those it
+// added and removed.
 type progress struct {
-	j           *jobs.Job
-	done, total int64
+	j              *jobs.Job
+	done, total    int64
+	added, removed int64
 }
 
 // syncLibrary reads one library's movies and collections, and records the
@@ -195,9 +248,11 @@ func (s *Service) syncLibrary(ctx context.Context, tn *store.Tenant, pms plex.PM
 		for _, m := range page.Movies {
 			items = append(items, catalogItem(m))
 		}
-		if err := tn.SaveLibraryItems(ctx, lib.ID, syncID, items); err != nil {
+		added, err := tn.SaveLibraryItems(ctx, lib.ID, syncID, items)
+		if err != nil {
 			return err
 		}
+		p.added += int64(len(added))
 		start += len(page.Movies)
 		total = page.Total
 		p.done += int64(len(page.Movies))
@@ -217,9 +272,11 @@ func (s *Service) syncLibrary(ctx context.Context, tn *store.Tenant, pms plex.PM
 	if err != nil {
 		return err
 	}
-	if _, err := tn.FinishLibrarySync(ctx, lib.ID, syncID, cols); err != nil {
+	removed, err := tn.FinishLibrarySync(ctx, lib.ID, syncID, cols)
+	if err != nil {
 		return err
 	}
+	p.removed += removed
 	if pls == nil {
 		return nil // The client cannot read playlists, so the mirror stays as it was.
 	}
@@ -292,7 +349,7 @@ func catalogItem(m plex.Movie) store.CatalogItem {
 	return store.CatalogItem{
 		RatingKey: m.RatingKey, MediaType: mediaMovie, PlexGUID: m.GUID, Title: m.Title, Year: m.Year,
 		GUIDs: m.ExternalIDs, Directors: m.Directors, Genres: m.Genres, Cast: m.Cast,
-		Studio: m.Studio, Summary: m.Summary, Labels: m.Labels, Thumb: m.Thumb,
+		Studio: m.Studio, Summary: m.Summary, Labels: m.Labels, Thumb: m.Thumb, Duration: m.Duration,
 	}
 }
 

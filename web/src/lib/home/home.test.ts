@@ -3,6 +3,7 @@ import {
 	greeting,
 	jobLine,
 	libraryBadge,
+	nextSyncLine,
 	proposalKind,
 	readyForChat,
 	waitingLine,
@@ -72,17 +73,28 @@ describe('jobLine', () => {
 		);
 		expect(jobLine(job('plex.sync', 'queued'))).toBe('Syncing · waiting to start');
 		expect(jobLine(job('index.library'))).toBe('Getting films ready for chat');
+		expect(jobLine({ ...job('plex.sync', 'running', 3, 8), trigger: 'schedule' })).toBe(
+			'Syncing automatically · 3 of 8'
+		);
+		expect(jobLine({ ...job('plex.sync'), trigger: 'manual' })).toBe('Syncing');
+		expect(jobLine({ ...job('proposals.categorize', 'running', 3, 8), trigger: 'schedule' })).toBe(
+			'Auto-categorizing after sync · 3 of 8'
+		);
 	});
 });
 
 describe('waitingLine', () => {
-	it('says how many proposals wait and whether auto-categorize ran', () => {
-		expect(waitingLine(lib())).toBe('Nothing waiting in Movies');
-		const ran = { jobId: 'j', status: 'succeeded' as const, finishedAt: '' };
-		expect(waitingLine(lib({ stagedProposals: 2, lastCategorize: ran }))).toBe(
-			'2 proposals waiting in Movies · auto-categorize last ran'
+	it('says how many proposals wait and in which libraries', () => {
+		const westerns = lib({ id: 'l2', title: 'Westerns' });
+		expect(waitingLine([lib()])).toBe('Nothing waiting in Movies');
+		expect(waitingLine([lib(), westerns])).toBe('Nothing waiting');
+		expect(waitingLine([lib({ stagedProposals: 2 }), westerns])).toBe(
+			'2 proposals waiting in Movies'
 		);
-		expect(waitingLine(lib({ stagedProposals: 1, jobs: [job('proposals.categorize')] }))).toBe(
+		expect(waitingLine([lib({ stagedProposals: 1 }), { ...westerns, stagedProposals: 11 }])).toBe(
+			'12 proposals waiting across 2 libraries'
+		);
+		expect(waitingLine([lib({ stagedProposals: 1, jobs: [job('proposals.categorize')] })])).toBe(
 			'1 proposal waiting in Movies · auto-categorize is running'
 		);
 	});
@@ -92,5 +104,23 @@ describe('proposalKind', () => {
 	it('puts the target before the kind of group', () => {
 		expect(proposalKind('collection', 'director')).toBe('Collection · director');
 		expect(proposalKind('playlist', '')).toBe('Playlist');
+	});
+});
+
+describe('nextSyncLine', () => {
+	const now = new Date('2026-11-29T12:00:00Z');
+	it('says when the schedule syncs next', () => {
+		expect(nextSyncLine(lib({ nextSyncAt: '2026-11-29T16:00:00Z' }), now)).toBe(
+			'Next sync in 4 hours'
+		);
+		expect(nextSyncLine(lib({ nextSyncAt: '2026-11-29T12:20:00Z' }), now)).toBe(
+			'Next sync in 20 minutes'
+		);
+	});
+	it('says soon once the time has passed', () => {
+		expect(nextSyncLine(lib({ nextSyncAt: '2026-11-29T11:00:00Z' }), now)).toBe('Next sync soon');
+	});
+	it('says nothing when the schedule is off', () => {
+		expect(nextSyncLine(lib(), now)).toBe('');
 	});
 });

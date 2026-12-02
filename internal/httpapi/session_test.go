@@ -64,15 +64,21 @@ type authEnv struct {
 	plexURL    string
 	sealer     *seal.Sealer
 	catalog    *catalog.Service
+	webhook    *catalog.Webhook
 	posters    *catalog.Posters
 	outputs    *outputs.Service
 	categorize *categorize.Service
 	index      *index.Service
+	// aiSettings are the model settings; a demo test fixes them.
+	aiSettings *ai.Settings
 	// plexTransport carries the outputs service's requests to the fake
 	// Plex; a test may wrap it to fail a request.
 	plexTransport http.RoundTripper
-	mu            sync.Mutex
-	now           time.Time
+	// origin is the server's public origin; cookies are its cookie names.
+	origin  string
+	cookies auth.Cookies
+	mu      sync.Mutex
+	now     time.Time
 	// queries counts the store's statements outside transactions.
 	queries atomic.Int64
 }
@@ -96,8 +102,15 @@ func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 // adjusts the Plex sign-in before the server starts.
 func newAuthEnvWith(t *testing.T, publicOrigin string, fx fakeplex.Fixture, opts ...func(*auth.PlexSignIn)) *authEnv {
 	t.Helper()
+	return newAuthEnvDeps(t, publicOrigin, fx, nil, opts...)
+}
+
+// newAuthEnvDeps is newAuthEnvWith with deps, when set, adjusting the HTTP
+// layer's dependencies before the server starts.
+func newAuthEnvDeps(t *testing.T, publicOrigin string, fx fakeplex.Fixture, deps func(*Deps), opts ...func(*auth.PlexSignIn)) *authEnv {
+	t.Helper()
 	ctx := context.Background()
-	e := &authEnv{now: t0}
+	e := &authEnv{now: t0, origin: publicOrigin, cookies: auth.NewCookies(publicOrigin)}
 	n := 0
 	var idMu sync.Mutex
 	newID := func() string { idMu.Lock(); defer idMu.Unlock(); n++; return fmt.Sprintf("id-%03d", n) }
@@ -140,6 +153,10 @@ func newAuthEnvWith(t *testing.T, publicOrigin string, fx fakeplex.Fixture, opts
 	}}
 	e.index = &index.Service{Store: st}
 	e.catalog = &catalog.Service{Store: st, Sealer: sealer, NewPMS: newPMS, AfterSync: e.categorize.AfterSync}
+	e.webhook = &catalog.Webhook{
+		Store: st, Sealer: sealer, Catalog: e.catalog, Clock: e.clock, Random: rnd,
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
 	e.plexTransport = plexSrv.Client().Transport
 	e.posters = &catalog.Posters{Sealer: sealer, NewPMS: newPMS}
 	conns := &connections.Service{TV: tv, Sealer: sealer, Clock: e.clock, NewID: newID, NewPMS: newPMS}
@@ -157,7 +174,8 @@ func newAuthEnvWith(t *testing.T, publicOrigin string, fx fakeplex.Fixture, opts
 	for _, opt := range opts {
 		opt(signIn)
 	}
-	r, g := build(Deps{
+	e.aiSettings = &ai.Settings{Sealer: sealer, NewID: newID, Usage: st, Clock: e.clock}
+	d := Deps{
 		Ready:        func(context.Context) error { return nil },
 		NewID:        newID,
 		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -170,16 +188,21 @@ func newAuthEnvWith(t *testing.T, publicOrigin string, fx fakeplex.Fixture, opts
 		PlexSignIn:   signIn,
 		Connections:  conns,
 		Catalog:      e.catalog,
+		PlexWebhook:  e.webhook,
 		Posters:      e.posters,
 		Outputs:      e.outputs,
 		Categorize:   e.categorize,
 		Index:        e.index,
-		AISettings:   &ai.Settings{Sealer: sealer, NewID: newID, Usage: st, Clock: e.clock},
+		AISettings:   e.aiSettings,
 		// Chat turns are only queued here; the job runs in its own package's tests.
 		Chat: &chat.Service{Store: st, Model: func(context.Context) (ai.Model, error) {
 			return nil, errors.New("no model in API tests")
 		}},
-	})
+	}
+	if deps != nil {
+		deps(&d)
+	}
+	r, g := build(d)
 	huma.Register(g.admin, huma.Operation{Method: http.MethodGet, Path: "/api/v1/test/admin"},
 		func(context.Context, *struct{}) (*struct{}, error) { return &struct{}{}, nil })
 	e.srv = httptest.NewServer(r)
@@ -229,7 +252,7 @@ func (e *authEnv) do(t *testing.T, rq req) (result, map[string]any) {
 		r.Header.Set("Content-Type", "application/json")
 	}
 	if rq.token != "" {
-		r.AddCookie(&http.Cookie{Name: auth.CookieName, Value: rq.token})
+		r.AddCookie(&http.Cookie{Name: e.cookies.SessionName(), Value: rq.token})
 	}
 	if rq.origin != "" {
 		r.Header.Set("Origin", rq.origin)
@@ -373,12 +396,12 @@ func TestLogout(t *testing.T) {
 	}
 	var cleared *http.Cookie
 	for _, c := range resp.Cookies() {
-		if c.Name == auth.CookieName {
+		if c.Name == e.cookies.SessionName() {
 			cleared = c
 		}
 	}
 	if cleared == nil || cleared.MaxAge >= 0 || cleared.Value != "" || !cleared.HttpOnly || !cleared.Secure {
-		t.Errorf("logout cookie = %+v, want an expired HttpOnly Secure %s", cleared, auth.CookieName)
+		t.Errorf("logout cookie = %+v, want an expired HttpOnly Secure %s", cleared, e.cookies.SessionName())
 	}
 	if got := e.status(t, req{method: "GET", path: "/api/v1/auth/session", token: s.Token}); got != http.StatusUnauthorized {
 		t.Errorf("session after logout = %d, want 401", got)

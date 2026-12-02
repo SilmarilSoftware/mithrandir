@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/candidates"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
@@ -28,7 +29,7 @@ const (
 
 // LibraryTools are the tools that read the conversation's library.
 func LibraryTools() []Tool {
-	return []Tool{SearchLibrary(), FilterLibrary(), InspectItems(), SuggestCandidates()}
+	return []Tool{SearchLibrary(), SimilarItems(), FilterLibrary(), InspectItems(), SuggestCandidates()}
 }
 
 // FilterInput is the input of filter_library. Every field is optional; the
@@ -43,23 +44,31 @@ type FilterInput struct {
 	Year       int    `json:"year,omitempty" jsonschema_description:"One release year"`
 	YearFrom   int    `json:"yearFrom,omitempty" jsonschema_description:"The earliest release year, inclusive"`
 	YearTo     int    `json:"yearTo,omitempty" jsonschema_description:"The latest release year, inclusive"`
+	MinMinutes int    `json:"minMinutes,omitempty" jsonschema_description:"The shortest runtime in minutes, inclusive"`
+	MaxMinutes int    `json:"maxMinutes,omitempty" jsonschema_description:"The longest runtime in minutes, inclusive, such as 90 for films under 90 minutes"`
 	Offset     int    `json:"offset,omitempty" jsonschema_description:"Items to skip: the nextOffset of an earlier result"`
 	Limit      int    `json:"limit,omitempty" jsonschema_description:"Most items to return, up to 50 (default 20)"`
 }
 
 // FilterResult is the output of filter_library. Cards is one item card per
 // line, alias first. NextOffset is set when more items match than are shown.
+// Note says why a runtime filter may have matched nothing.
 type FilterResult struct {
 	Total      int64  `json:"total"`
 	Cards      string `json:"cards"`
 	NextOffset int    `json:"nextOffset,omitempty"`
+	Note       string `json:"note,omitempty"`
 }
+
+// noRuntimeNote is filter_library's note when a runtime filter matched
+// nothing: items whose runtime is unknown never match one.
+const noRuntimeNote = "Items with no known runtime never match minMinutes or maxMinutes. A library synced before runtimes were kept has none until its next sync."
 
 // FilterLibrary lists the library's items that match metadata filters.
 func FilterLibrary() Tool {
 	return Define("filter_library",
-		"List items of the library by actor, director, genre, collection, label, studio, year or year range. "+
-			"Returns item cards, one per line, starting with the item's alias. Page with offset.",
+		"List items of the library by actor, director, genre, collection, label, studio, year or year range, and runtime in minutes. "+
+			"Returns item cards, one per line, starting with the item's alias, with the year and runtime after the title. Page with offset.",
 		filterLibrary)
 }
 
@@ -67,13 +76,17 @@ func filterLibrary(ctx context.Context, s *Session, in FilterInput) (any, error)
 	f := store.ItemFilter{
 		Actor: strings.TrimSpace(in.Actor), Director: strings.TrimSpace(in.Director), Genre: strings.TrimSpace(in.Genre),
 		Collection: strings.TrimSpace(in.Collection), Label: strings.TrimSpace(in.Label), Studio: strings.TrimSpace(in.Studio),
-		Year: in.Year, YearFrom: in.YearFrom, YearTo: in.YearTo,
+		Year: in.Year, YearFrom: in.YearFrom, YearTo: in.YearTo, MinMinutes: in.MinMinutes, MaxMinutes: in.MaxMinutes,
 	}
 	switch {
 	case in.Year < 0 || in.YearFrom < 0 || in.YearTo < 0:
 		return nil, errors.New("years cannot be negative")
 	case in.YearFrom > 0 && in.YearTo > 0 && in.YearFrom > in.YearTo:
 		return nil, fmt.Errorf("yearFrom %d is after yearTo %d", in.YearFrom, in.YearTo)
+	case in.MinMinutes < 0 || in.MaxMinutes < 0:
+		return nil, errors.New("minutes cannot be negative")
+	case in.MinMinutes > 0 && in.MaxMinutes > 0 && in.MinMinutes > in.MaxMinutes:
+		return nil, fmt.Errorf("minMinutes %d is over maxMinutes %d", in.MinMinutes, in.MaxMinutes)
 	case in.Offset < 0 || in.Limit < 0:
 		return nil, errors.New("offset and limit cannot be negative")
 	}
@@ -100,6 +113,9 @@ func filterLibrary(ctx context.Context, s *Session, in FilterInput) (any, error)
 	if next := in.Offset + len(lines); int64(next) < page.Total {
 		out.NextOffset = next
 	}
+	if page.Total == 0 && (in.MinMinutes > 0 || in.MaxMinutes > 0) {
+		out.Note = noRuntimeNote
+	}
 	return out, nil
 }
 
@@ -118,7 +134,7 @@ type InspectResult struct {
 // InspectItems returns the exact facts of items the model already knows.
 func InspectItems() Tool {
 	return Define("inspect_items",
-		"Get the exact facts of items by alias: genres, directors, cast, studio, labels, collections and summary.",
+		"Get the exact facts of items by alias: runtime, genres, directors, cast, studio, labels, collections and summary.",
 		inspectItems)
 }
 
@@ -192,21 +208,20 @@ func fitLines(s *Session, ids []string, render func(i, alias int) string) ([]str
 func candidateItem(it store.LibraryItem) candidates.Item {
 	return candidates.Item{
 		ID: it.ID, Title: it.Title, Year: it.Year, Genres: it.Genres, Directors: it.Directors,
-		Actors: it.Cast, Studio: it.Studio, Labels: it.Labels, Summary: it.Summary,
+		Actors: it.Cast, Studio: it.Studio, Labels: it.Labels, Summary: it.Summary, Minutes: minutes(it.Duration),
 	}
 }
 
+// minutes is a runtime rounded to the minute, as filter_library compares it.
+func minutes(d time.Duration) int { return int((d + 30*time.Second) / time.Minute) }
+
 // detailCard renders every fact of an item as a line, with its alias first:
 //
-//	3 | Alien (1979) | genres: Sci-Fi, Horror | directors: Ridley Scott | cast: ... | studio: ... | summary: ...
+//	3 | Alien (1979, 117 min) | genres: Sci-Fi, Horror | directors: Ridley Scott | cast: ... | studio: ... | summary: ...
 //
 // Empty fields are left out; cast and summary are cut to a length.
 func detailCard(alias int, d store.ItemDetail) string {
-	title := d.Title
-	if d.Year > 0 {
-		title += " (" + strconv.Itoa(d.Year) + ")"
-	}
-	f := []string{strconv.Itoa(alias), title}
+	f := []string{strconv.Itoa(alias), candidates.TitleLine(d.Title, d.Year, minutes(d.Duration))}
 	add := func(name string, values []string) {
 		if len(values) > 0 {
 			f = append(f, name+": "+strings.Join(values, ", "))

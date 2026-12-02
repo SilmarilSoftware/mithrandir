@@ -6,6 +6,8 @@
 	import {
 		capabilitySummary,
 		presetFor,
+		sameHost,
+		tierFor,
 		type ModelSettings,
 		type Preset,
 		type Provider,
@@ -26,6 +28,8 @@
 	let type = $state(start?.type ?? 'ollama');
 	let name = $state(start?.name ?? '');
 	let baseUrl = $state(start?.baseUrl ?? '');
+	// The host the stored key was entered for.
+	let keyUrl = $state(start?.baseUrl ?? '');
 	let apiKey = $state('');
 	let removeKey = $state(false);
 	let caps = $state({
@@ -40,11 +44,25 @@
 	let saving = $state(false);
 
 	const preset = $derived(presets.find((p) => p.id === presetId));
+	// A local host's hardware tier, read from the context window it sets.
+	const tiers = $derived(preset?.tiers ?? []);
+	const tier = $derived(tierFor(tiers, Number(caps.contextTokens) || 0));
+	const tierHint = $derived.by(() => {
+		const s = tier?.suggested;
+		if (!tier || !s?.chat) return '';
+		const models =
+			s.chat === s.categorize
+				? `${s.chat} for Chat and Auto-categorize`
+				: `${s.chat} for Chat and ${s.categorize} for Auto-categorize`;
+		return `Suggests ${models}, with a ${tier.contextTokens / 1024}k-token context window.`;
+	});
 	// A new provider shows its fields once a host is picked.
 	const picked = $derived(Boolean(start || preset));
 	const local = $derived(type === 'ollama' || preset?.id === 'custom');
 	const needsUrl = $derived(type === 'ollama' || type === 'openai_compatible');
 	const keyRequired = $derived(Boolean(preset?.keyRequired));
+	// Saving with another host drops the stored key, so it must be entered again.
+	const keyKept = $derived(Boolean(provider?.apiKeySet) && sameHost(baseUrl, keyUrl));
 
 	// svelte-ignore state_referenced_locally
 	settings.presets().then((list) => {
@@ -53,7 +71,7 @@
 		const match = presetFor(start, list);
 		presetId = match.id;
 		// A cloud provider saved with an empty base URL uses the preset's.
-		if (!baseUrl && match.type === start.type) baseUrl = match.baseUrl;
+		if (!baseUrl && match.type === start.type) baseUrl = keyUrl = match.baseUrl;
 	});
 
 	// Picking a host fills in its endpoint, name and what its models support.
@@ -66,6 +84,13 @@
 		baseUrl = next.baseUrl;
 		if (!name.trim() || name === prev?.name) name = next.id === 'custom' ? '' : next.name;
 		caps = { ...next.capabilities };
+		// A local host starts on the smallest tier.
+		if (next.tiers?.length) caps.contextTokens = next.tiers[0].contextTokens;
+	}
+
+	function pickTier(id: string) {
+		const t = tiers.find((t) => t.id === id);
+		if (t) caps.contextTokens = t.contextTokens;
 	}
 
 	async function submit(event: SubmitEvent) {
@@ -73,7 +98,7 @@
 		// Input binds through `...rest`, so Svelte does not coerce number fields.
 		const capabilities = { ...caps, contextTokens: Number(caps.contextTokens) || 0 };
 		const body: ProviderBody = { type, name, baseUrl, capabilities };
-		if (removeKey) body.apiKey = '';
+		if (removeKey && keyKept) body.apiKey = '';
 		else if (apiKey) body.apiKey = apiKey;
 		saving = true;
 		failure = await settings.save(body, provider?.id);
@@ -82,11 +107,13 @@
 	}
 
 	const keyHint = $derived(
-		provider?.apiKeySet
+		keyKept
 			? 'A key is stored. Leave empty to keep it.'
-			: keyRequired
-				? `${preset?.name ?? 'This provider'} needs an API key.`
-				: 'Optional for local servers.'
+			: provider?.apiKeySet
+				? 'The base URL points at another host, so the stored key will be removed. Enter the key again.'
+				: keyRequired
+					? `${preset?.name ?? 'This provider'} needs an API key.`
+					: 'Optional for local servers.'
 	);
 	const urlHint = $derived(
 		preset?.note ??
@@ -118,16 +145,23 @@
 				placeholder={local ? 'http://ollama:11434' : ''}
 			/>
 		</Field>
+		{#if tier}
+			<Field label="Hardware" hint={tierHint}>
+				<Select value={tier.id} onchange={(e) => pickTier(e.currentTarget.value)}>
+					{#each tiers as t (t.id)}<option value={t.id}>{t.label}</option>{/each}
+				</Select>
+			</Field>
+		{/if}
 		<Field label="API key" hint={keyHint}>
 			<Input
 				bind:value={apiKey}
 				type="password"
 				autocomplete="off"
-				disabled={removeKey}
-				required={keyRequired && !provider?.apiKeySet}
+				disabled={removeKey && keyKept}
+				required={keyRequired && !keyKept}
 			/>
 		</Field>
-		{#if provider?.apiKeySet && !keyRequired}
+		{#if keyKept && !keyRequired}
 			<label class="flex items-center gap-2 text-sm">
 				<input type="checkbox" bind:checked={removeKey} /> Remove the stored key
 			</label>

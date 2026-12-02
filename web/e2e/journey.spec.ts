@@ -13,19 +13,40 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 }) => {
 	const tabs = page.getByRole('navigation', { name: 'Tabs' });
 
-	// Setup: connect the server, then the library step shows Movies on.
+	// Setup: connect the server, then pick Movies in the library step. No
+	// step moves on by itself; each waits for Continue.
 	await page.goto(setupLink(phoneServerLog));
 	await fitsTheScreen(page);
 	await signInWithPlex(page, 'Demo Owner');
 	await expect(page.getByRole('heading', { name: 'Welcome, Demo Owner' })).toBeVisible();
-	await page
-		.getByRole('region', { name: 'Connect your Plex server' })
+	const connect = page.getByRole('region', { name: 'Connect your Plex server' });
+	await connect
 		.getByRole('listitem', { name: 'Demo Plex Server' })
 		.getByRole('button', { name: 'Connect', exact: true })
 		.click();
+	await connect.getByRole('button', { name: 'Continue', exact: true }).click();
 	const pick = page.getByRole('region', { name: 'Pick the libraries to organise' });
+	await pick.getByRole('switch', { name: 'Organise Movies' }).click();
+	await fitsTheScreen(page);
+	await pick.getByRole('button', { name: 'Continue with 1 library' }).click();
 	await expect(pick).toContainText('Organising Movies.');
+	// Demo mode comes with its models set; the step still waits for Continue.
+	const models = page.getByRole('region', { name: 'Choose an AI model' });
+	await models.getByRole('button', { name: 'Continue', exact: true }).click();
+	await expect(
+		page.getByRole('region', { name: 'First look' }).getByRole('button', { name: /First look/ })
+	).toHaveAttribute('aria-expanded', 'true');
 	await expect(page.getByText('4 of 4 steps done')).toBeVisible();
+	// First look is done without categorizing; it asks, and the owner says yes.
+	const look = page.getByRole('region', { name: 'First look' });
+	await expect(
+		look.getByText("You can do this any time from the library's card on Home.")
+	).toBeVisible();
+	await fitsTheScreen(page);
+	await look.getByRole('button', { name: 'Auto-categorize' }).click();
+	await expect(look.getByRole('status', { name: 'Movies Auto-categorize' })).toHaveText(
+		'2 proposals waiting for review'
+	);
 	await pick.getByRole('button', { name: /Pick the libraries/ }).click();
 	await expect(pick.getByRole('switch', { name: 'Organise Movies' })).toHaveAttribute(
 		'aria-checked',
@@ -76,11 +97,18 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 	);
 	expect(added?.items).toHaveLength(7);
 
-	// The review queue and the library fit too.
+	// The review queue, the Collections tab and the library fit too.
 	await tabs.getByRole('link', { name: /^Review/ }).click();
 	await expect(page.getByRole('list', { name: 'Proposals' })).toBeVisible();
 	await fitsTheScreen(page);
-	await tabs.getByRole('link', { name: 'Library' }).click();
+	await tabs.getByRole('link', { name: 'Collections' }).click();
+	await expect(
+		page
+			.getByRole('list', { name: 'Collections and playlists' })
+			.getByRole('link', { name: 'Silent Comedies' })
+	).toBeVisible();
+	await fitsTheScreen(page);
+	await page.getByRole('list', { name: 'Libraries' }).getByRole('link', { name: 'Movies' }).click();
 	const grid = page.getByRole('list', { name: 'Movies' }).getByRole('listitem');
 	await expect(grid).toHaveCount(21);
 	await fitsTheScreen(page);

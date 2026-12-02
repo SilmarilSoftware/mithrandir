@@ -80,6 +80,15 @@ describe('DraftCard', () => {
 		);
 	});
 
+	it('says when its proposal was deleted and offers to send it again', () => {
+		render(DraftCard, { draft: draft({ proposalDeleted: true }), onstaged: () => {} });
+		expect(
+			screen.getByText('Its proposal was deleted from Review. You can send it again.')
+		).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Send to review' })).toBeEnabled();
+		expect(screen.queryByRole('link', { name: 'Open in Review' })).not.toBeInTheDocument();
+	});
+
 	it('says in words why a collection cannot be staged by someone who is not the owner', async () => {
 		stubApi({
 			'POST /api/v1/chat-drafts/d1/stage': { status: 404, body: { detail: 'no such draft' } }
@@ -106,5 +115,23 @@ describe('DraftCard', () => {
 			'an item of this draft is no longer in the library'
 		);
 		expect(screen.getByRole('button', { name: 'Send to review' })).toBeEnabled();
+	});
+
+	it('heads a draft that adds to an existing collection with that collection', () => {
+		const addition = draft({
+			draft: {
+				title: 'Add 2 films to Heists',
+				type: 'plex_collection',
+				target: 'collection',
+				outputId: 'o1',
+				collection: 'Heists',
+				items: ['i1', 'i2']
+			}
+		});
+		render(DraftCard, { draft: addition, onstaged: () => {} });
+		const card = screen.getByRole('article', { name: 'Draft: Add 2 films to Heists' });
+		expect(within(card).getByText('Add to Heists')).toBeInTheDocument();
+		expect(within(card).queryByText('Draft collection')).not.toBeInTheDocument();
+		expect(within(card).getByRole('button', { name: 'Send to review' })).toBeEnabled();
 	});
 });

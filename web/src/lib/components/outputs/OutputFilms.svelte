@@ -2,7 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { api, problemDetail } from '$lib/api/client';
 	import type { components } from '$lib/api/schema';
-	import { connectJobs, type Job } from '$lib/events';
+	import { JobFollower, notConnected, type Job } from '$lib/events';
 	import { films, type OutputDetail } from '$lib/outputs/drift';
 	import PosterGrid from '../poster/PosterGrid.svelte';
 	import ItemGrid from '../proposals/ItemGrid.svelte';
@@ -26,16 +26,14 @@
 	let phase = $state<'idle' | 'starting' | 'running'>('idle');
 	let job = $state<Job>();
 	let failure = $state('');
-	let stop: (() => void) | undefined;
-	// Events that arrive before the save request answers, by job ID.
-	let early: Record<string, Job> = {};
+	let follower: JobFollower | undefined;
 
 	const ids = $derived(draft.map((i) => i.id));
 	const changed = $derived(ids.join() !== items.map((i) => i.id).join());
 	const busy = $derived(phase !== 'idle');
 	const filmHref = (f: { id: string }) => resolve(`/libraries/${output.libraryId}/items/${f.id}`);
 
-	$effect(() => () => stop?.());
+	$effect(() => () => follower?.stop());
 
 	function edit() {
 		draft = [...items];
@@ -46,11 +44,13 @@
 	async function save() {
 		phase = 'starting';
 		failure = '';
-		early = {};
-		stop?.();
-		const stream = connectJobs(onjob);
-		stop = stream.stop;
-		await stream.ready;
+		follower?.stop();
+		follower = new JobFollower(track);
+		if (!(await follower.connect())) {
+			end();
+			failure = notConnected;
+			return;
+		}
 		const { data, error } = await api.PUT('/api/v1/outputs/{id}/items', {
 			params: { path: { id: output.id } },
 			body: { itemIds: ids }
@@ -61,12 +61,7 @@
 			return;
 		}
 		phase = 'running';
-		track(early[data.job.id] ?? data.job);
-	}
-
-	function onjob(j: Job) {
-		if (phase === 'starting') early[j.id] = j;
-		else if (phase === 'running' && j.id === job?.id) track(j);
+		follower.follow(data.job);
 	}
 
 	async function track(j: Job) {
@@ -83,18 +78,19 @@
 	}
 
 	function end() {
-		stop?.();
-		stop = undefined;
+		follower?.stop();
+		follower = undefined;
 		phase = 'idle';
 		job = undefined;
 	}
 </script>
 
 <section aria-label="Films" class="flex flex-col gap-3">
-	<div class="flex flex-wrap items-center justify-between gap-2">
-		<h3 class="text-lg font-semibold">{films(editing ? draft.length : items.length)}</h3>
+	<div class="flex flex-wrap items-baseline gap-x-3 gap-y-2">
+		<h3 class="text-xl font-semibold">Films</h3>
+		<p class="flex-1 text-sm text-muted-fg">{films(editing ? draft.length : items.length)}</p>
 		{#if !editing}
-			<Button variant="outline" size="sm" onclick={edit}>Edit films</Button>
+			<Button variant="outline" size="sm" onclick={edit}>Add or remove films</Button>
 		{/if}
 	</div>
 	{#if editing}

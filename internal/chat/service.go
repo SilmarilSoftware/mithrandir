@@ -8,6 +8,7 @@ import (
 	"log/slog"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/ai"
+	"github.com/SilmarilSoftware/mithrandir/internal/candidates"
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
@@ -164,7 +165,7 @@ func saveDebug(ctx context.Context, tn *store.Tenant, conversationID, messageID 
 		return nil
 	}
 	if runErr != nil {
-		d.Error = runErr.Error()
+		d.Error = errorDetail(runErr)
 	}
 	raw, err := json.Marshal(d)
 	if err != nil {
@@ -213,16 +214,25 @@ func (s *Service) turn(ctx context.Context, tn *store.Tenant, conv store.Convers
 	if err != nil {
 		return nil, err
 	}
-	reg, err := NewRegistry(append(LibraryTools(), TurnTools()...)...)
+	owner := conn.Role == store.PlexRoleOwner
+	tools, base := append(LibraryTools(), TurnTools()...), SystemPrompt
+	if owner {
+		tools, base = append(tools, CollectionTools()...), SystemPrompt+"\n"+AdditionPrompt
+	}
+	reg, err := NewRegistry(tools...)
 	if err != nil {
 		return nil, err
 	}
 	window := model.Capabilities().ContextTokens
 	sess := NewSession(tn, conv.LibraryID, window, NewAliases(ids...))
-	sess.Owner = conn.Role == store.PlexRoleOwner
+	sess.Owner = owner
 	sess.Embed = s.Embed
+	system, err := seedPrompt(ctx, tn, conv, sess, base)
+	if err != nil {
+		return nil, err
+	}
 	return &Turn{
-		Model: model, Tools: reg, Session: sess, Budget: NewBudget(window, fixedTokens),
+		System: system, Model: model, Tools: reg, Session: sess, Budget: NewBudget(window, fixedTokens),
 		Save: func(ctx context.Context, m ai.Message, u ai.Usage) (string, error) {
 			saved, err := tn.AppendChatMessage(ctx, storeMessage(conv.ID, m, u))
 			return saved.ID, err
@@ -236,6 +246,36 @@ func (s *Service) turn(ctx context.Context, tn *store.Tenant, conv store.Convers
 			return saved.ID, err
 		},
 	}, nil
+}
+
+// seedPrompt is the system prompt of a conversation started from a managed
+// output or an item: the base prompt, then the output's part (see
+// Session.OutputSeed), then the seed item's card, with an alias handed out,
+// so the model can name it and pass it to similar_items without searching
+// for it. A seed that has left the library adds nothing.
+func seedPrompt(ctx context.Context, tn *store.Tenant, conv store.Conversation, sess *Session, base string) (string, error) {
+	prompt := base
+	if conv.SeedOutputID != "" {
+		part, err := sess.OutputSeed(ctx, conv.SeedOutputID)
+		if err != nil {
+			return "", fmt.Errorf("chat seed: %w", err)
+		}
+		if part != "" {
+			prompt += "\n" + part
+		}
+	}
+	if conv.SeedItemID == "" {
+		return prompt, nil
+	}
+	d, err := tn.Item(ctx, conv.LibraryID, conv.SeedItemID)
+	if errors.Is(err, store.ErrNotFound) {
+		return prompt, nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("chat seed: %w", err)
+	}
+	card := candidates.Card(sess.Aliases.Alias(d.ID), candidateItem(d.LibraryItem), sess.Tier)
+	return prompt + "\nThe user started this chat from this item; \"this\" and \"this film\" mean it:\n" + card, nil
 }
 
 func storeMessage(conversationID string, m ai.Message, u ai.Usage) store.NewChatMessage {

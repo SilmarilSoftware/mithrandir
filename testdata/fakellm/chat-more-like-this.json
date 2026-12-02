@@ -1,0 +1,31 @@
+{
+  "models": ["fake-chat"],
+  "steps": [
+    {
+      "expect": { "model": "fake-chat", "lastUserContains": "More like this" },
+      "reply": {
+        "toolCalls": [{ "name": "similar_items", "arguments": { "item": 1, "limit": 2 } }]
+      }
+    },
+    {
+      "expect": { "model": "fake-chat" },
+      "reply": {
+        "toolCalls": [
+          {
+            "name": "draft_proposal",
+            "arguments": {
+              "title": "More Like This",
+              "type": "genre",
+              "items": [1, 2, 3],
+              "explanation": "The film you started from and the two closest to it."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "expect": { "model": "fake-chat" },
+      "reply": { "text": "I drafted More Like This with three films." }
+    }
+  ]
+}

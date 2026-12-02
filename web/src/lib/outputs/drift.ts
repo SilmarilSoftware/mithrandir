@@ -12,27 +12,39 @@ export const kindLabel: Record<OutputKind, string> = {
 
 export const films = (n: number) => (n === 1 ? '1 film' : `${n} films`);
 
-/** What the detail page says about how Plex compares with what Mithrandir added. */
+/**
+ * What the detail page says about how Plex compares with what Mithrandir
+ * added: a sentence, and a few words for the line under the title.
+ */
 export function driftNote(
 	drift: Pick<OutputDrift, 'status'>,
 	kind: OutputKind
-): { tone: 'neutral' | 'success' | 'danger'; text: string } {
+): { tone: 'neutral' | 'success' | 'danger'; text: string; short: string } {
 	const noun = kind === 'collection' ? 'collection' : 'playlist';
 	switch (drift.status) {
 		case 'in_sync':
-			return { tone: 'success', text: 'Plex holds exactly the films Mithrandir added.' };
+			return {
+				tone: 'success',
+				text: 'Plex holds exactly the films Mithrandir added.',
+				short: 'in step with Plex'
+			};
 		case 'drifted':
 			return {
 				tone: 'danger',
-				text: `Someone changed this ${noun} in Plex since Mithrandir added it.`
+				text: `Someone changed this ${noun} in Plex since Mithrandir added it.`,
+				short: 'changed in Plex'
 			};
 		case 'missing':
-			return { tone: 'danger', text: `The last sync did not find this ${noun} in Plex.` };
+			return {
+				tone: 'danger',
+				text: `The last sync did not find this ${noun} in Plex.`,
+				short: 'missing from Plex'
+			};
 		default:
-			return kind === 'playlist'
-				? { tone: 'neutral', text: 'Mithrandir does not compare playlists with Plex yet.' }
-				: { tone: 'neutral', text: 'Not compared with Plex yet. The next sync checks it.' };
+			return {
+				tone: 'neutral',
+				text: 'Not compared with Plex yet. The next sync checks it.',
+				short: 'not checked yet'
+			};
 	}
 }
-
-export type Adoptable = components['schemas']['AdoptableOutput'];

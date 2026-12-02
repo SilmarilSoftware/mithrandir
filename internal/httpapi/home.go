@@ -22,6 +22,10 @@ type homeLibrary struct {
 	LastCategorize  *homeCategorizeRun `json:"lastCategorize,omitempty" doc:"The latest finished auto-categorization, absent when none has finished"`
 	Jobs            []events.Job       `json:"jobs" doc:"Queued or running jobs for the library: a sync of its server, indexing, categorization; oldest first"`
 	StagedProposals int64              `json:"stagedProposals" doc:"Proposals waiting for review; collection proposals count only for the server owner"`
+	// The schedule is per server, so these follow the latest finished sync
+	// of the library's server.
+	SyncedAutomatically bool       `json:"syncedAutomatically,omitempty" doc:"Whether the sync schedule queued the latest finished sync of the library's server"`
+	NextSyncAt          *time.Time `json:"nextSyncAt,omitempty" doc:"When the sync schedule next syncs the library's server; absent when the schedule is off or no sync has finished"`
 }
 
 type homeIndex struct {
@@ -34,12 +38,14 @@ type homeCategorizeRun struct {
 	JobID      string    `json:"jobId"`
 	Status     string    `json:"status" enum:"succeeded,failed"`
 	FinishedAt time.Time `json:"finishedAt"`
+	Trigger    string    `json:"trigger,omitempty" enum:"manual,schedule" doc:"schedule when a sync queued the run, manual when a person started it"`
 }
 
 type homeOutput struct {
 	Body struct {
-		Libraries       []homeLibrary `json:"libraries" doc:"The user's synced libraries, by title"`
-		StagedProposals int64         `json:"stagedProposals" doc:"Proposals waiting for review in all libraries, for the Review badge"`
+		Libraries       []homeLibrary  `json:"libraries" doc:"The user's synced libraries, by title"`
+		StagedProposals int64          `json:"stagedProposals" doc:"Proposals waiting for review in all libraries, for the Review badge"`
+		AutoAdded       []autoAddition `json:"autoAdded" doc:"The latest films auto-apply rules added to collections and nobody undid, newest first; only on servers Plex last reported the user owns"`
 	}
 }
 
@@ -60,22 +66,37 @@ func registerHome(api huma.API, d Deps) {
 		if !ok {
 			return nil, huma.Error401Unauthorized("sign in to continue")
 		}
-		h, err := p.Tenant.Home(ctx, index.JobType, categorize.JobType)
+		h, err := p.Tenant.Home(ctx, index.JobType, categorize.JobType, catalog.SyncJobType)
 		if err != nil {
 			d.Logger.ErrorContext(ctx, "home summary", "err", err)
 			return nil, huma.Error500InternalServerError("")
 		}
-		return homeSummary(h), nil
+		return homeSummary(h, d.SyncInterval), nil
 	})
 }
 
-// homeSummary shapes what the store read for the browser.
-func homeSummary(h store.Home) *homeOutput {
+// homeSummary shapes what the store read for the browser; syncInterval is
+// the sync schedule's, 0 when it is off.
+func homeSummary(h store.Home, syncInterval time.Duration) *homeOutput {
 	names := make(map[string]string, len(h.Connections))
 	for _, c := range h.Connections {
 		names[c.ID] = c.Name
 	}
 	out := &homeOutput{}
+	owned := map[string]bool{}
+	for _, c := range h.Connections {
+		owned[c.ID] = c.Role == store.PlexRoleOwner
+	}
+	ownedLibrary := map[string]bool{}
+	for _, l := range h.Libraries {
+		ownedLibrary[l.ID] = owned[l.ConnectionID]
+	}
+	out.Body.AutoAdded = []autoAddition{}
+	for _, a := range h.AutoAdded {
+		if ownedLibrary[a.LibraryID] {
+			out.Body.AutoAdded = append(out.Body.AutoAdded, toAutoAddition(a))
+		}
+	}
 	out.Body.Libraries = make([]homeLibrary, 0, len(h.Libraries))
 	for _, l := range h.Libraries {
 		lib := homeLibrary{Jobs: []events.Job{}, StagedProposals: h.Staged[l.ID]}
@@ -96,6 +117,13 @@ func homeSummary(h store.Home) *homeOutput {
 
 		latestIndex := activeIndex
 		for i, j := range h.LastFinished {
+			if j.Type == catalog.SyncJobType && bytes.Equal(j.Payload, []byte(l.ConnectionID)) {
+				lib.SyncedAutomatically = j.Scheduled
+				if next := catalog.NextSync(j.FinishedAt, syncInterval); !next.IsZero() {
+					lib.NextSyncAt = &next
+				}
+				continue
+			}
 			if !bytes.Equal(j.Payload, []byte(l.ID)) {
 				continue
 			}
@@ -105,7 +133,7 @@ func homeSummary(h store.Home) *homeOutput {
 					latestIndex = &h.LastFinished[i]
 				}
 			case categorize.JobType:
-				lib.LastCategorize = &homeCategorizeRun{JobID: j.ID, Status: string(j.Status), FinishedAt: j.FinishedAt}
+				lib.LastCategorize = &homeCategorizeRun{JobID: j.ID, Status: string(j.Status), FinishedAt: j.FinishedAt, Trigger: events.TriggerOf(j.Scheduled)}
 			}
 		}
 		var ready, building *store.EmbeddingIndex

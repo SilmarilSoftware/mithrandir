@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/catalog"
 	"github.com/SilmarilSoftware/mithrandir/internal/categorize"
@@ -146,7 +147,7 @@ func TestHome(t *testing.T) {
 		t.Errorf("staged = %v and %v, want 2 and 0", movies["stagedProposals"], shorts["stagedProposals"])
 	}
 	last, _ := movies["lastCategorize"].(map[string]any)
-	if last["status"] != "succeeded" || last["jobId"] == "" || last["finishedAt"] == nil || shorts["lastCategorize"] != nil {
+	if last["status"] != "succeeded" || last["jobId"] == "" || last["finishedAt"] == nil || last["trigger"] != "manual" || shorts["lastCategorize"] != nil {
 		t.Errorf("lastCategorize = %v and %v, want Movies' succeeded run only", movies["lastCategorize"], shorts["lastCategorize"])
 	}
 	if idx, _ := movies["index"].(map[string]any); idx["state"] != "none" {
@@ -246,6 +247,43 @@ func TestHomeSchemaListsLibraryFields(t *testing.T) {
 	for _, name := range []string{"id", "title", "enabled", "itemCount", "syncedAt", "syncState", "index"} {
 		if _, ok := props[name]; !ok {
 			t.Errorf("HomeLibrary schema has no %q property", name)
+		}
+	}
+}
+
+func TestHomeShowsTheSyncSchedule(t *testing.T) {
+	t.Parallel()
+	finished := time.Date(2026, 11, 29, 8, 0, 0, 0, time.UTC)
+	h := store.Home{
+		Connections: []store.PlexConnection{{ID: "c1", Name: "Basement"}, {ID: "c2", Name: "Attic"}},
+		Libraries: []store.LibrarySummary{
+			{ID: "l1", ConnectionID: "c1", Title: "Movies", Enabled: true, SyncedAt: finished},
+			{ID: "l2", ConnectionID: "c2", Title: "Westerns", Enabled: true, SyncedAt: finished},
+			{ID: "l3", ConnectionID: "c3", Title: "Never synced", Enabled: true},
+		},
+		ActiveJobs: []store.JobRun{{ID: "j3", Type: catalog.SyncJobType, Status: store.JobRunning, Payload: []byte("c3"), Scheduled: true}},
+		LastFinished: []store.JobRun{
+			{ID: "j1", Type: catalog.SyncJobType, Status: store.JobSucceeded, Payload: []byte("c1"), Scheduled: true, FinishedAt: finished},
+			{ID: "j2", Type: catalog.SyncJobType, Status: store.JobFailed, Payload: []byte("c2"), FinishedAt: finished.Add(time.Hour)},
+		},
+	}
+	libs := map[string]homeLibrary{}
+	for _, l := range homeSummary(h, 6*time.Hour).Body.Libraries {
+		libs[l.Title] = l
+	}
+	movies, westerns, never := libs["Movies"], libs["Westerns"], libs["Never synced"]
+	if !movies.SyncedAutomatically || movies.NextSyncAt == nil || !movies.NextSyncAt.Equal(finished.Add(6*time.Hour)) {
+		t.Errorf("Movies = automatic %v, next %v; want a scheduled sync and the next six hours after it", movies.SyncedAutomatically, movies.NextSyncAt)
+	}
+	if westerns.SyncedAutomatically || westerns.NextSyncAt == nil || !westerns.NextSyncAt.Equal(finished.Add(7*time.Hour)) {
+		t.Errorf("Westerns = automatic %v, next %v; want a manual sync and the next six hours after it", westerns.SyncedAutomatically, westerns.NextSyncAt)
+	}
+	if never.NextSyncAt != nil || len(never.Jobs) != 1 || never.Jobs[0].Trigger != "schedule" {
+		t.Errorf("Never synced = next %v, jobs %+v; want no next sync and its scheduled sync running", never.NextSyncAt, never.Jobs)
+	}
+	for _, l := range homeSummary(h, 0).Body.Libraries {
+		if l.NextSyncAt != nil {
+			t.Errorf("%s with the schedule off has next sync %v, want none", l.Title, l.NextSyncAt)
 		}
 	}
 }

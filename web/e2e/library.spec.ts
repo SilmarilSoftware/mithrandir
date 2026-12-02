@@ -39,34 +39,66 @@ test('the owner claims setup, is guided through connecting, picking libraries an
 		.getByRole('listitem', { name: 'Demo Plex Server' });
 	await expect(server).toContainText('Owner');
 	await server.getByRole('button', { name: 'Connect' }).click();
+	await page
+		.getByRole('region', { name: 'Connect your Plex server' })
+		.getByRole('button', { name: 'Continue', exact: true })
+		.click();
 
-	// The server's first sync turns its movie library on.
+	// The server's first sync lists its two movie libraries, both off, and
+	// the step waits for the owner to pick: they organise Movies only.
 	const pick = page.getByRole('region', { name: 'Pick the libraries to organise' });
+	const shorts = pick.getByRole('switch', { name: 'Organise Shorts' });
+	await expect(shorts).toHaveAttribute('aria-checked', 'false');
+	await expect(page.getByText('2 of 4 steps done')).toBeVisible();
+	await pick.getByRole('switch', { name: 'Organise Movies' }).click();
+	await pick.getByRole('button', { name: 'Continue with 1 library' }).click();
 	await expect(pick).toContainText('Organising Movies.');
 
-	// The last step follows the sync, the search index and the first
-	// auto-categorize run; setup is done when all three are.
+	// The last step follows the sync and the search index; setup is done when
+	// both are. Nothing auto-categorizes on its own: it asks.
 	const look = page.getByRole('region', { name: 'First look' });
 	await expect(page.getByText('4 of 4 steps done')).toBeVisible();
 	await expect(page.getByRole('heading', { name: "You're all set" })).toBeVisible();
 	await expect(look).toContainText('21 movies in Movies.');
-	await look.getByRole('button', { name: /First look/ }).click();
+	// The Plex webhook is an optional last step: it stays closed and setup is
+	// done without it.
+	const hook = page.getByRole('region', { name: 'Get new films right away' });
+	await expect(hook).toContainText('Optional');
+	await expect(hook.getByRole('button', { name: /Get new films right away/ })).toHaveAttribute(
+		'aria-expanded',
+		'false'
+	);
+	await page
+		.getByRole('region', { name: 'Choose an AI model' })
+		.getByRole('button', { name: 'Continue', exact: true })
+		.click();
 	await expect(look.getByRole('status', { name: 'Movies Sync' })).toHaveText('21 movies');
 	await expect(look.getByRole('status', { name: 'Movies Search index' })).toHaveText(
 		'21 of 21 films ready for chat'
 	);
 	await expect(look.getByRole('status', { name: 'Movies Auto-categorize' })).toHaveText(
-		'2 proposals waiting for review'
+		'Ready to look for collections'
+	);
+	await expect(look.getByRole('button', { name: 'Auto-categorize' })).toBeVisible();
+	await look.getByRole('button', { name: 'Not now' }).click();
+	await expect(look.getByRole('status', { name: 'Movies Auto-categorize' })).toHaveText(
+		'Skipped for now'
 	);
 	await pick.getByRole('button', { name: /Pick the libraries/ }).click();
 	await expect(pick.getByRole('switch', { name: 'Organise Movies' })).toHaveAttribute(
 		'aria-checked',
 		'true'
 	);
+	// Only the picked library synced: Shorts stays off and unread.
+	await expect(shorts).toHaveAttribute('aria-checked', 'false');
+	await expect(pick.getByRole('listitem', { name: 'Shorts' })).toContainText(
+		'Demo Plex Server · off'
+	);
 
 	await page.getByRole('link', { name: /Browse your movies/ }).click();
 	const library = page.getByRole('article', { name: 'Movies' });
 	await expect(library).toContainText('Demo Plex Server · 21 films');
+	await expect(library).toContainText('Not auto-categorized yet');
 
 	// The library is a poster grid with filter chips from what it holds.
 	await library.getByRole('link', { name: 'Browse' }).click();
@@ -96,6 +128,36 @@ test('the owner claims setup, is guided through connecting, picking libraries an
 	await expect(film).toContainText('Buster Keaton');
 });
 
+test('the owner, set up without the webhook, connects it from setup and sees Plex connected', async ({
+	page,
+	request
+}) => {
+	// Setup is done without the optional webhook step, so signing in lands on Home.
+	await page.goto('/signin');
+	await signInWithPlex(page, 'Demo Owner');
+	await expect(page).toHaveURL(/:\d+\/$/);
+
+	await page.goto('/welcome');
+	await expect(page.getByText('4 of 4 steps done')).toBeVisible();
+	const hook = page.getByRole('region', { name: 'Get new films right away' });
+	await hook.getByRole('button', { name: /Get new films right away/ }).click();
+	// Opening the step made the URL; the check waits for Plex.
+	const url = (await hook.getByTestId('webhook-url').textContent())?.trim() ?? '';
+	expect(url).toMatch(/\/api\/v1\/webhooks\/plex\/.+/);
+	const check = hook.getByRole('status', { name: 'Webhook check' });
+	await expect(check).toContainText('Waiting for Plex…');
+
+	// Plex posts any event, as it does when something plays.
+	const res = await request.post(url, {
+		multipart: { payload: JSON.stringify({ event: 'media.play' }) }
+	});
+	expect(res.ok()).toBe(true);
+
+	await expect(check).toHaveText('Plex is connected.', { timeout: 15_000 });
+	await hook.getByRole('button', { name: 'Done', exact: true }).click();
+	await expect(page).toHaveURL(/:\d+\/$/);
+});
+
 test('categorization stages proposals; the owner edits one and adds it to Plex', async ({
 	page,
 	request
@@ -104,8 +166,12 @@ test('categorization stages proposals; the owner edits one and adds it to Plex',
 	await signInWithPlex(page, 'Demo Owner');
 	await expect(page).toHaveURL(/:\d+\/$/);
 
-	// The first sync queued a categorization run, and the demo model kept two
-	// groups. The queue reloads when the run finishes.
+	// The owner runs auto-categorize from the library's card on Home, and the
+	// demo model keeps two groups. The queue reloads when the run finishes.
+	await page
+		.getByRole('article', { name: 'Movies' })
+		.getByRole('button', { name: 'Auto-categorize' })
+		.click();
 	await mainNav(page)
 		.getByRole('link', { name: /^Review/ })
 		.click();
@@ -158,14 +224,17 @@ test('categorization stages proposals; the owner edits one and adds it to Plex',
 	await expect(queue).toHaveCount(1);
 	await expect(queue).toContainText('Keaton at His Best');
 
-	// The library lists it under its collections and playlists, with its
-	// films; no sync has compared it with Plex yet.
-	await mainNav(page).getByRole('link', { name: 'Library' }).click();
-	await page.getByRole('link', { name: 'Collections and playlists' }).click();
+	// The Collections tab shows it as a card, with its films; no sync has
+	// compared it with Plex yet. With one library there are no library chips.
+	await mainNav(page).getByRole('link', { name: 'Collections' }).click();
+	await expect(page).toHaveURL(/\/collections$/);
+	await expect(page.getByRole('heading', { name: 'Collections', exact: true })).toBeVisible();
+	await expect(page.getByRole('navigation', { name: 'Libraries' })).toHaveCount(0);
 	const outputs = page.getByRole('list', { name: 'Collections and playlists' });
 	await expect(
 		outputs.getByRole('link', { name: 'Keaton at His Best' })
-	).toHaveAccessibleDescription(/^Collection · 2 films · added /);
+	).toHaveAccessibleDescription('Collection · 2 films');
+	await expect(page.getByText('1 collection and 0 playlists')).toBeVisible();
 
 	// A playlist the owner made in Plex can be adopted without changing Plex.
 	const madeInPlex = page.getByRole('list', { name: 'Made in Plex' });
@@ -174,20 +243,29 @@ test('categorization stages proposals; the owner edits one and adds it to Plex',
 		'Playlist · 2 films'
 	);
 	await expect(madeInPlex).toHaveCount(0);
+	await page
+		.getByRole('group', { name: 'Kind' })
+		.getByRole('button', { name: 'Playlists' })
+		.click();
+	await expect(outputs.getByRole('link')).toHaveCount(1);
+	await page.getByRole('group', { name: 'Kind' }).getByRole('button', { name: 'All' }).click();
 	await outputs.getByRole('link', { name: 'Keaton at His Best' }).click();
+	await expect(page).toHaveURL(/\/collections\/[^/]+$/);
 	await expect(page.getByRole('heading', { name: 'Keaton at His Best' })).toBeVisible();
 	await expect(page.getByRole('list', { name: 'Titles' }).getByRole('listitem')).toHaveCount(2);
-	await expect(page.getByRole('region', { name: 'Compared with Plex' })).toContainText(
-		'Not compared with Plex yet.'
-	);
+	await expect(page.getByText('Collection · Movies')).toBeVisible();
+	await expect(page.getByText('not checked yet')).toBeVisible();
+	await expect(page.getByRole('region', { name: 'Compared with Plex' })).toHaveCount(0);
 	await expect(page.getByRole('link', { name: 'Open in Plex' })).toHaveAttribute(
 		'href',
 		/^https:\/\/app\.plex\.tv\//
 	);
+	await page.getByRole('link', { name: '← Collections' }).click();
+	await expect(page).toHaveURL(/\/collections$/);
 
-	// In the library, the films still waiting for review carry a badge, and a
-	// film's page links to its proposal.
-	await mainNav(page).getByRole('link', { name: 'Library' }).click();
+	// Browse films opens the library, where the films still waiting for
+	// review carry a badge, and a film's page links to its proposal.
+	await page.getByRole('list', { name: 'Libraries' }).getByRole('link', { name: 'Movies' }).click();
 	await page
 		.getByRole('navigation', { name: 'Filters' })
 		.getByRole('link', { name: 'Comedy' })
@@ -220,7 +298,7 @@ test('a shared user joins through an invitation, sees no collection proposals an
 	const proposalPath = (await ownersProposal.getAttribute('href')) ?? '';
 	expect(proposalPath).toMatch(/^\/review\/.+/);
 
-	await page.getByRole('link', { name: 'Settings' }).click();
+	await mainNav(page).getByRole('link', { name: 'Settings' }).click();
 	await page
 		.getByRole('navigation', { name: 'Settings' })
 		.getByRole('link', { name: 'People' })
@@ -238,7 +316,7 @@ test('a shared user joins through an invitation, sees no collection proposals an
 
 	// Settings shows them only what they can use; they connect the shared
 	// server there and sync the same library.
-	await friend.getByRole('link', { name: 'Settings' }).click();
+	await mainNav(friend).getByRole('link', { name: 'Settings' }).click();
 	const settings = friend.getByRole('navigation', { name: 'Settings' });
 	await expect(settings.getByRole('link', { name: 'People' })).toHaveCount(0);
 	await expect(settings.getByRole('link', { name: 'Plex servers' })).toHaveAttribute(
@@ -307,7 +385,7 @@ test('settings lead with what each job uses, and the owner cannot disable themse
 	await page.goto('/signin');
 	await signInWithPlex(page, 'Demo Owner');
 	await expect(page).toHaveURL(/:\d+\/$/);
-	await page.getByRole('link', { name: 'Settings' }).click();
+	await mainNav(page).getByRole('link', { name: 'Settings' }).click();
 	const menu = page.getByRole('navigation', { name: 'Settings' });
 	await expect(menu.getByRole('link')).toHaveText([
 		'Plex servers',
@@ -354,6 +432,26 @@ test('settings lead with what each job uses, and the owner cannot disable themse
 	await expect(self.getByRole('button')).toHaveCount(0);
 });
 
+test('the demo shows its model settings read-only', async ({ page }) => {
+	await page.goto('/signin');
+	await signInWithPlex(page, 'Demo Owner');
+	await expect(page).toHaveURL(/:\d+\/$/);
+
+	// Any visitor is the demo's admin, so its models stay on the bundled fake.
+	await page.goto('/settings/models');
+	await expect(page.getByText(/its model settings are fixed/)).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Add provider' })).toHaveCount(0);
+	const demo = page.getByRole('listitem', { name: 'Demo model' });
+	await expect(demo.getByRole('button', { name: 'Test' })).toBeVisible();
+	await expect(demo.getByRole('button', { name: 'Edit' })).toHaveCount(0);
+	await expect(demo.getByRole('button', { name: 'Delete' })).toHaveCount(0);
+	const embed = page.getByRole('form', { name: 'Search index job' });
+	await expect(embed.getByRole('combobox', { name: 'Provider' })).toBeDisabled();
+	await expect(embed.getByRole('combobox', { name: 'Model' })).toBeDisabled();
+	await expect(embed.getByRole('combobox', { name: 'Model' })).toHaveValue('demo-embed');
+	await expect(embed.getByRole('region', { name: 'Suggested cloud model' })).toHaveCount(0);
+});
+
 test('the owner asks chat for silent comedies and stages the draft into the review queue', async ({
 	page
 }) => {
@@ -368,7 +466,8 @@ test('the owner asks chat for silent comedies and stages the draft into the revi
 	await mainNav(page).getByRole('link', { name: 'Chat' }).click();
 	await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
 	await expect(page.getByText('Movies · 21 films')).toBeVisible();
-	await expect(page.getByRole('combobox', { name: 'Chat about' })).toHaveValue(/.+/);
+	// With one library the composer names it instead of offering a choice.
+	await expect(page.getByRole('combobox', { name: 'Chat about' })).toHaveCount(0);
 	await page.getByRole('textbox', { name: 'Message' }).fill('Find me some silent comedies');
 	await page.getByRole('button', { name: 'Send' }).click();
 
@@ -399,7 +498,8 @@ test('the owner asks chat for silent comedies and stages the draft into the revi
 	const conversations = page.getByRole('navigation', { name: 'Conversations' });
 	const listed = conversations.getByRole('region', { name: 'Today' }).getByRole('listitem');
 	await expect(listed.getByRole('link', { name: 'Silent comedies', exact: true })).toBeVisible();
-	await expect(listed).toContainText('Movies');
+	// Movies is the only library turned on, so the row names no library.
+	await expect(listed).toHaveText(/^\s*Silent comedies\s*Delete\s*$/);
 	await expect(page.getByRole('heading', { name: 'Silent comedies', exact: true })).toBeVisible();
 
 	// Reloading the address opens the same conversation.
@@ -434,7 +534,7 @@ test('the owner asks chat for silent comedies and stages the draft into the revi
 	).toBeVisible();
 });
 
-test('the top bar follows the selected library, old links still work, and the version is in About', async ({
+test('the top bar has no library picker, old links still work, and the version is in About', async ({
 	page,
 	request
 }) => {
@@ -442,18 +542,37 @@ test('the top bar follows the selected library, old links still work, and the ve
 	await signInWithPlex(page, 'Demo Owner');
 	await expect(page).toHaveURL(/:\d+\/$/);
 
-	// The switcher holds the selected library, and Library and Chat open it.
-	await expect(page.getByRole('combobox', { name: 'Library' })).toHaveValue(/.+/);
-	await expect(page.getByRole('option', { name: 'Movies' })).toBeAttached();
-	await mainNav(page).getByRole('link', { name: 'Library' }).click();
+	// No page picks a library in the top bar. Collections leads to the
+	// library's films, and a new chat is about the only library.
+	const topBar = page.getByRole('banner');
+	await expect(topBar.getByRole('combobox')).toHaveCount(0);
+	// Settings is the last tab, not a separate gear button.
+	await expect(mainNav(page).getByRole('link')).toHaveText([
+		'Home',
+		'Chat',
+		/^Review/,
+		'Collections',
+		'Settings'
+	]);
+	await expect(topBar.getByRole('link', { name: 'Settings' })).toHaveCount(1);
+	await mainNav(page).getByRole('link', { name: 'Collections' }).click();
+	await expect(page).toHaveURL(/\/collections$/);
+	await page.getByRole('list', { name: 'Libraries' }).getByRole('link', { name: 'Movies' }).click();
+	await expect(page).toHaveURL(/\/libraries\/[^/]+$/);
 	await expect(page.getByRole('heading', { name: 'Movies', exact: true })).toBeVisible();
+	await expect(mainNav(page).getByRole('link', { name: 'Collections' })).toHaveAttribute(
+		'aria-current',
+		'page'
+	);
+	await expect(topBar.getByRole('combobox')).toHaveCount(0);
+	const movies = new URL(page.url()).pathname.split('/').pop();
 	await mainNav(page).getByRole('link', { name: 'Chat' }).click();
 	await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
 	await expect(page.getByText(/^Movies · \d+ films$/)).toBeVisible();
+	await expect(topBar.getByRole('combobox')).toHaveCount(0);
 
 	// Bookmarks from before the redesign land on the new places.
 	for (const [from, to, heading] of [
-		['/libraries', /:\d+\/$/, 'Your libraries'],
 		['/servers', /\/settings\/servers$/, 'Plex servers'],
 		['/admin/users', /\/settings\/people$/, 'People'],
 		['/admin/models', /\/settings\/models$/, 'AI models'],
@@ -463,14 +582,19 @@ test('the top bar follows the selected library, old links still work, and the ve
 		await expect(page).toHaveURL(to);
 		await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
 	}
-	const movies = await page.getByRole('combobox', { name: 'Library' }).inputValue();
 	await page.goto(`/libraries/${movies}/chat`);
 	await expect(page).toHaveURL(/\/chat\?library=/);
 	await expect(page.getByText(/^Movies · \d+ films$/)).toBeVisible();
+	// So do the library list and collection links from before the Collections tab.
+	await page.goto('/libraries');
+	await expect(page).toHaveURL(/\/collections$/);
+	await page.goto(`/libraries/${movies}/outputs`);
+	await expect(page).toHaveURL(new RegExp(`/collections\\?library=${movies}$`));
+	await expect(page.getByRole('heading', { name: 'Collections', exact: true })).toBeVisible();
 
 	// The server version moved from the footer to Settings › About.
 	const { version } = (await (await request.get('/api/v1/version')).json()) as { version: string };
-	await page.getByRole('link', { name: 'Settings' }).click();
+	await mainNav(page).getByRole('link', { name: 'Settings' }).click();
 	await page
 		.getByRole('navigation', { name: 'Settings' })
 		.getByRole('link', { name: 'About' })
@@ -478,12 +602,14 @@ test('the top bar follows the selected library, old links still work, and the ve
 	await expect(page.getByTestId('server-version')).toContainText(version);
 	await expect(page.getByRole('contentinfo')).toHaveCount(0);
 
-	// On a phone the places move to a tab bar; the logo and switcher stay on top.
+	// On a phone the places move to a tab bar; the logo stays on top.
 	await page.setViewportSize({ width: 390, height: 844 });
 	await expect(mainNav(page)).toBeHidden();
 	const tabs = page.getByRole('navigation', { name: 'Tabs' });
-	await expect(tabs.getByRole('link')).toHaveText(['Home', 'Library', 'Chat', /^Review/]);
-	await expect(page.getByRole('combobox', { name: 'Library' })).toBeVisible();
+	await expect(tabs.getByRole('link')).toHaveText(['Home', 'Chat', /^Review/, 'Collections']);
+	await expect(topBar.getByRole('combobox')).toHaveCount(0);
+	await tabs.getByRole('link', { name: 'Collections' }).click();
+	await expect(page.getByRole('heading', { name: 'Collections', exact: true })).toBeVisible();
 	await tabs.getByRole('link', { name: 'Home' }).click();
 	await expect(page.getByRole('heading', { name: 'Your libraries' })).toBeVisible();
 });
@@ -496,11 +622,12 @@ test('Home shows what waits for review and each library, and asks in a new chat'
 	await expect(page).toHaveURL(/:\d+\/$/);
 	await expect(page.getByRole('heading', { name: /What are we watching\?/ })).toBeVisible();
 
-	// What auto-categorize and chat staged in the selected library waits here.
+	// What auto-categorize and chat staged in any library waits here, each
+	// card naming its library.
 	const waiting = page.getByRole('region', { name: 'Waiting for you' });
 	await expect(waiting).toContainText('2 proposals waiting in Movies');
 	const tramp = waiting.getByRole('article', { name: "Chaplin's Tramp" });
-	await expect(tramp).toContainText('Collection');
+	await expect(tramp).toContainText('Movies · Collection');
 	await waiting
 		.getByRole('article', { name: 'Silent Comedies' })
 		.getByRole('link', { name: 'Look closer' })
@@ -514,14 +641,10 @@ test('Home shows what waits for review and each library, and asks in a new chat'
 	await expect(tramp).toHaveCount(0);
 	await expect(waiting).toContainText('1 proposal waiting in Movies');
 
-	// The library's card, and a row of its posters.
+	// The library's card; Home shows no row of posters.
 	const movies = page.getByRole('article', { name: 'Movies' });
 	await expect(movies).toContainText('21 of 21');
-	const shelf = page.getByRole('list', { name: 'From your library' }).getByRole('listitem');
-	await expect(shelf).toHaveCount(8);
-	await shelf.first().getByRole('link').click();
-	await expect(page).toHaveURL(/\/libraries\/[^/]+\/items\/[^/]+$/);
-	await page.goBack();
+	await expect(page.getByRole('heading', { name: 'From your library' })).toHaveCount(0);
 
 	// Asking opens a new chat with the question on its way. (The demo model
 	// has used up its chat script, so its reply is not checked here.)
@@ -535,4 +658,31 @@ test('Home shows what waits for review and each library, and asks in a new chat'
 	await expect(messages.getByRole('listitem', { name: 'You' })).toContainText(
 		'Find me some silent comedies'
 	);
+});
+
+test('the owner rejects a proposal and deletes it for good', async ({ page }) => {
+	await page.goto('/signin');
+	await signInWithPlex(page, 'Demo Owner');
+	await expect(page).toHaveURL(/:\d+\/$/);
+
+	await mainNav(page)
+		.getByRole('link', { name: /^Review/ })
+		.click();
+	const queue = page.getByRole('list', { name: 'Proposals' });
+	await queue.getByRole('link', { name: 'Silent Comedies' }).click();
+	await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Silent Comedies');
+	await page.getByRole('button', { name: 'Reject', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Rejected 1' })).toBeVisible();
+
+	// Delete asks once, then the proposal leaves Rejected; nothing was left to open.
+	await page.getByRole('button', { name: 'Delete', exact: true }).click();
+	const dialog = page.getByRole('dialog', { name: 'Delete proposal?' });
+	await expect(dialog).toContainText('Delete “Silent Comedies”? It goes away for good.');
+	await dialog.getByRole('button', { name: 'Delete' }).click();
+	await expect(page).toHaveURL(/\/review$/);
+	await page.getByRole('button', { name: 'Rejected 0' }).click();
+	await expect(page.getByText('Nothing has been rejected.')).toBeVisible();
+	await page.reload();
+	await page.getByRole('button', { name: 'Rejected 0' }).click();
+	await expect(page.getByText('Nothing has been rejected.')).toBeVisible();
 });

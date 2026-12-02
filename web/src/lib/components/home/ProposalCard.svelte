@@ -2,18 +2,26 @@
 	import { resolve } from '$app/paths';
 	import type { components } from '$lib/api/schema';
 	import { proposalKind } from '$lib/home/home';
+	import { films } from '$lib/outputs/drift';
 	import PosterStack from '../poster/PosterStack.svelte';
 	import Button from '../ui/Button.svelte';
 
 	type Proposal = components['schemas']['ProposalDetail'];
 
-	// A staged proposal on Home: its posters, kind, title and why, with
-	// Approve and a link to the review page.
+	// A staged proposal on Home: its posters, library, kind, film count, title and why,
+	// with Approve and a link to the review page.
 	let {
 		proposal,
+		library = '',
 		busy = false,
 		onapprove
-	}: { proposal: Proposal; busy?: boolean; onapprove: () => void } = $props();
+	}: { proposal: Proposal; library?: string; busy?: boolean; onapprove: () => void } = $props();
+
+	const eyebrow = $derived(
+		[library, proposalKind(proposal.target, proposal.type), films(proposal.itemCount)]
+			.filter(Boolean)
+			.join(' · ')
+	);
 
 	const reason = $derived(proposal.why?.explanation || proposal.explanation);
 </script>
@@ -24,7 +32,7 @@
 	</div>
 	<div class="flex min-w-0 flex-1 flex-col gap-2">
 		<span class="text-xs tracking-widest text-muted-fg uppercase">
-			{proposalKind(proposal.target, proposal.type)}
+			{eyebrow}
 		</span>
 		<h3 class="text-xl font-semibold">{proposal.title}</h3>
 		{#if reason}<p class="line-clamp-2 text-sm text-muted-fg">{reason}</p>{/if}

@@ -18,6 +18,9 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      # goreleaser's hooks build the web UI (make web) and the builtin model
+      # archive (make model-archive) before the binaries.
+      - uses: ./.github/actions/setup-web
       - uses: goreleaser/goreleaser-action@v7
         with:
           version: "~> v2"

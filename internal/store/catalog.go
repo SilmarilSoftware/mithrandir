@@ -34,6 +34,8 @@ type CatalogItem struct {
 	// Thumb is the item's Plex poster path, such as
 	// /library/metadata/100/thumb/1700000000, or empty.
 	Thumb string
+	// Duration is the item's runtime, or zero when Plex has none.
+	Duration time.Duration
 }
 
 // Facet kinds stored in library_item_facets.
@@ -182,17 +184,25 @@ func (t *Tenant) MarkGoneLibraries(ctx context.Context, connectionID string, see
 }
 
 // SaveLibraryItems upserts items seen by the sync syncID, with their GUIDs
-// and facets, in one transaction. An item seen again is no longer deleted.
-func (t *Tenant) SaveLibraryItems(ctx context.Context, libraryID, syncID string, items []CatalogItem) error {
-	return t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+// and facets, in one transaction, and returns the IDs of those new to the
+// library. An item seen again is no longer deleted; it is not new, even if
+// it was deleted.
+func (t *Tenant) SaveLibraryItems(ctx context.Context, libraryID, syncID string, items []CatalogItem) (added []string, err error) {
+	err = t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		added = nil
 		for _, it := range items {
+			newID := t.s.newID()
 			id, err := q.UpsertLibraryItem(ctx, db.UpsertLibraryItemParams{
-				ID: t.s.newID(), RatingKey: it.RatingKey, MediaType: it.MediaType, PlexGuid: it.PlexGUID,
-				Title: it.Title, Year: int64(it.Year), Summary: it.Summary, Thumb: it.Thumb, SyncID: syncID, Now: t.s.nowMillis(),
+				ID: newID, RatingKey: it.RatingKey, MediaType: it.MediaType, PlexGuid: it.PlexGUID,
+				Title: it.Title, SearchTitle: searchKey(it.Title), Year: int64(it.Year), Summary: it.Summary, Thumb: it.Thumb,
+				DurationMs: it.Duration.Milliseconds(), SyncID: syncID, Now: t.s.nowMillis(),
 				LibraryID: libraryID, UserID: t.userID,
 			})
 			if err != nil {
 				return notFound("save library item", err)
+			}
+			if id == newID {
+				added = append(added, id)
 			}
 			if err := t.replaceItemDetails(ctx, q, id, it); err != nil {
 				return err
@@ -200,6 +210,21 @@ func (t *Tenant) SaveLibraryItems(ctx context.Context, libraryID, syncID string,
 		}
 		return nil
 	})
+	return added, err
+}
+
+// FirstSyncedItemIDs returns the IDs of the library's live items that the
+// sync syncID saved first, by title. Unlike SaveLibraryItems' added items,
+// they include those an earlier failed attempt of the same sync saved.
+func (t *Tenant) FirstSyncedItemIDs(ctx context.Context, libraryID, syncID string) ([]string, error) {
+	if syncID == "" {
+		return nil, nil // Items saved before syncs were recorded have none.
+	}
+	ids, err := t.s.q.ListItemIDsFirstSynced(ctx, db.ListItemIDsFirstSyncedParams{LibraryID: libraryID, UserID: t.userID, SyncID: syncID})
+	if err != nil {
+		return nil, fmt.Errorf("list first synced items: %w", err)
+	}
+	return ids, nil
 }
 
 func (t *Tenant) replaceItemDetails(ctx context.Context, q *db.Queries, itemID string, it CatalogItem) error {

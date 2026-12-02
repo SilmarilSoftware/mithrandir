@@ -5,11 +5,18 @@
 	import { api, problemDetail } from '$lib/api/client';
 	import type { components } from '$lib/api/schema';
 	import { subscribeChat, type ChatEvent, type Job } from '$lib/events';
-	import { nav, selectLibrary, switcherLibraries } from '$lib/shell/nav.svelte';
+	import {
+		defaultLibrary,
+		offeredLibraries,
+		rememberLibrary,
+		storedLibrary
+	} from '$lib/shell/nav.svelte';
+	import Poster from '../poster/Poster.svelte';
 	import EmptyState from '../shell/EmptyState.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import Button from '../ui/Button.svelte';
 	import Dialog from '../ui/Dialog.svelte';
+	import LibraryPicker from '../ui/LibraryPicker.svelte';
 	import Sheet from '../ui/Sheet.svelte';
 	import ConversationList from './ConversationList.svelte';
 	import { libraryLine } from './conversations';
@@ -22,48 +29,72 @@
 	type Message = components['schemas']['ChatMessageJSON'];
 	type IndexStatus = components['schemas']['IndexStatusOutputBody'];
 	type Library = components['schemas']['Library'];
+	type Seed = components['schemas']['ItemSummary'];
+	type SeedOutput = components['schemas']['SeedOutputJSON'];
 
 	let {
 		conversationId,
 		libraries,
+		wanted = '',
+		prompt = '',
 		now = () => new Date()
 	}: {
 		/** The conversation the URL opens, or '' for a new chat. */
 		conversationId: string;
 		/** Every library of the user, for the header and the picker. */
 		libraries: Library[];
+		/** The library a ?library= link names for a new chat, or ''. */
+		wanted?: string;
+		/** Text a ?prompt= link puts in the composer, ready to send or edit. */
+		prompt?: string;
 		now?: () => Date;
 	} = $props();
 
 	let conversations = $state<Conversation[]>([]);
 	let current = $state('');
 	// The open conversation's library and title, from its detail, for one
-	// that is not on the loaded page of the list.
-	let opened = $state({ libraryId: '', title: '' });
+	// that is not on the loaded page of the list, and the film or collection
+	// it started from.
+	let opened = $state<{
+		libraryId: string;
+		title: string;
+		seed?: Seed;
+		seedOutput?: SeedOutput;
+	}>({
+		libraryId: '',
+		title: ''
+	});
 	let messages = $state<Message[]>([]);
 	let drafts = $state<ChatDraft[]>([]);
 	let turn = $state<Turn | null>(null);
 	let index = $state<IndexStatus | null>(null);
 	let failure = $state('');
 	let sendError = $state('');
-	let text = $state('');
+	// svelte-ignore state_referenced_locally
+	let text = $state(prompt);
+	let composer: HTMLTextAreaElement | undefined = $state();
 	let sending = $state(false);
 	let deleting = $state<Conversation | null>(null);
 	let confirming = $state(false);
 	// On a phone the conversation list is a drawer opened from the header.
 	let drawer = $state(false);
 
+	// A new chat's library: picked in the composer, opening on the one a link
+	// names or else the last library this browser used.
+	// svelte-ignore state_referenced_locally
+	let picked = $state(defaultLibrary(offeredLibraries(libraries), wanted || storedLibrary()));
+
 	// A chat belongs to one library: the open conversation's, or for a new
-	// chat the library selected in the top bar or the composer.
+	// chat the composer's.
 	const listed = $derived(conversations.find((c) => c.id === current));
-	const libraryId = $derived(current ? (listed?.libraryId ?? opened.libraryId) : nav.libraryId);
+	const libraryId = $derived(current ? (listed?.libraryId ?? opened.libraryId) : picked);
 	const library = $derived(libraries.find((l) => l.id === libraryId));
 	const title = $derived(current ? listed?.title || opened.title || 'New chat' : 'New chat');
 	// The picker offers the libraries the switcher does, and the open
 	// conversation's even when it is turned off.
 	const choices = $derived(
-		switcherLibraries(libraries).concat(
-			library && !switcherLibraries(libraries).includes(library) ? [library] : []
+		offeredLibraries(libraries).concat(
+			library && !offeredLibraries(libraries).includes(library) ? [library] : []
 		)
 	);
 
@@ -100,10 +131,14 @@
 		}
 		messages = data.messages ?? [];
 		drafts = data.drafts ?? [];
-		opened = { libraryId: data.libraryId, title: data.title };
-		// The top bar follows the open chat, when it offers its library.
-		if (nav.libraries.some((l) => l.id === data.libraryId) && nav.libraryId !== data.libraryId)
-			selectLibrary(data.libraryId);
+		opened = {
+			libraryId: data.libraryId,
+			title: data.title,
+			seed: data.seed,
+			seedOutput: data.seedOutput
+		};
+		// A new chat from here opens on the open chat's library, when it is offered.
+		if (offeredLibraries(libraries).some((l) => l.id === data.libraryId)) picked = data.libraryId;
 		// The saved messages now hold the turn's reply, unless it is still running.
 		if (turn?.done && !turn.error) turn = null;
 		else if (turn && answered(turn.messageId)) turn = null;
@@ -130,10 +165,13 @@
 		loads++;
 	}
 
-	// Picking another library starts a new chat in it.
+	// Picking another library starts a new chat in it, and becomes the
+	// default next time.
 	function pickLibrary(id: string) {
-		selectLibrary(id);
-		if (current && id !== libraryId) void goto(resolve('/chat'));
+		const switching = current && id !== libraryId;
+		picked = id;
+		rememberLibrary(id);
+		if (switching) void goto(resolve('/chat'));
 	}
 
 	async function send(e: Event) {
@@ -239,6 +277,13 @@
 
 	$effect(() => subscribeChat(onchat, onready, onjob));
 
+	// A prefilled composer gets the cursor, after its text.
+	$effect(() => {
+		if (!prompt || !composer) return;
+		composer.focus();
+		composer.setSelectionRange(composer.value.length, composer.value.length);
+	});
+
 	// The URL picks the conversation: a link in the list, back and forward.
 	$effect(() => {
 		const id = conversationId;
@@ -263,6 +308,7 @@
 {#snippet list()}
 	<ConversationList
 		{conversations}
+		{libraries}
 		{current}
 		{now}
 		ondelete={(c) => ([deleting, confirming] = [c, true])}
@@ -312,6 +358,26 @@
 					{library ? libraryLine(library) : listed?.libraryTitle}
 				</p>
 			</div>
+			{#if current && opened.seed}
+				{@const seed = opened.seed}
+				<a
+					href={resolve(`/libraries/${libraryId}/items/${seed.id}`)}
+					aria-label={`Started from ${seed.title}`}
+					class="flex max-w-[40%] shrink-0 items-center gap-2 rounded-md p-1 text-sm hover:bg-raised"
+				>
+					<Poster itemId={seed.id} title={seed.title} sizes="1.75rem" class="w-7 rounded-sm" />
+					<span class="hidden truncate sm:inline">{seed.title}</span>
+				</a>
+			{:else if current && opened.seedOutput}
+				{@const seed = opened.seedOutput}
+				<a
+					href={resolve(`/collections/${seed.id}`)}
+					aria-label={`Started from ${seed.title}`}
+					class="max-w-[40%] shrink-0 truncate rounded-md p-1 text-sm hover:bg-raised"
+				>
+					{seed.title}
+				</a>
+			{/if}
 			<a
 				href={resolve('/chat')}
 				aria-label="New chat"
@@ -350,17 +416,14 @@
 			class="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] mx-auto w-full max-w-3xl bg-bg pt-2 pb-3 md:bottom-0 md:pb-6"
 		>
 			<div class="flex items-end gap-2 rounded-2xl border bg-surface p-2">
-				<select
-					aria-label="Chat about"
-					class="h-11 max-w-36 min-w-0 shrink truncate rounded-xl bg-raised px-3 text-sm font-medium"
+				<LibraryPicker
+					libraries={choices}
 					value={libraryId}
-					onchange={(e) => pickLibrary(e.currentTarget.value)}
-				>
-					{#each choices as l (l.id)}
-						<option value={l.id}>{l.title}</option>
-					{/each}
-				</select>
+					label="Chat about"
+					onpick={pickLibrary}
+				/>
 				<textarea
+					bind:this={composer}
 					bind:value={text}
 					{onkeydown}
 					aria-label="Message"

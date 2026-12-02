@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 )
 
 func TestLiveItemsKeepsOrderAndLeavesOutGoneItems(t *testing.T) {
@@ -21,7 +22,7 @@ func TestLiveItemsKeepsOrderAndLeavesOutGoneItems(t *testing.T) {
 		id[it.Title] = it.ID
 	}
 	// A second sync no longer sees Beta.
-	if err := a.SaveLibraryItems(ctx, lib.ID, "sync-2", []CatalogItem{
+	if _, err := a.SaveLibraryItems(ctx, lib.ID, "sync-2", []CatalogItem{
 		{RatingKey: "a", MediaType: "movie", Title: "Alpha"}, {RatingKey: "c", MediaType: "movie", Title: "Gamma"},
 	}); err != nil {
 		t.Fatal(err)
@@ -53,7 +54,7 @@ func TestBrowseItemsFiltersAndMarksProposals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{
+	if _, err := a.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{
 		{RatingKey: "a", MediaType: "movie", Title: "Alpha", Year: 1924, Directors: []string{"Keaton"}, Genres: []string{"Comedy"}},
 		{RatingKey: "b", MediaType: "movie", Title: "Beta", Year: 1927, Directors: []string{"Lang", "Pabst"}, Genres: []string{"Drama", "Comedy"}},
 		{RatingKey: "c", MediaType: "movie", Title: "Gamma", Year: 1945, Genres: []string{"Crime"}},
@@ -148,5 +149,114 @@ func TestBrowseItemsFiltersAndMarksProposals(t *testing.T) {
 	}
 	if f, err := b.LibraryFilters(ctx, lib.ID); err != nil || len(f.Decades) != 0 || len(f.Genres) != 0 {
 		t.Errorf("other user's LibraryFilters = %+v, %v, want nothing", f, err)
+	}
+}
+
+func TestBrowseItemsMatchesTitlesForgivingly(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, a := mustUser(t, s, "plex-a", RoleAdmin)
+	_, b := mustUser(t, s, "plex-b", RoleMember)
+	lib, _ := mustLibraryItems(t, a, "conn-a", "Amélie", "Berserk: The Golden Age Arc I", "Pokémon: The First Movie", "Detective Pikachu", "Pokémon Detective Pikachu")
+
+	tests := []struct {
+		name, text string
+		want       []string
+	}{
+		{"upper case accented", "AMÉLIE", []string{"Amélie"}},
+		{"no accent", "amelie", []string{"Amélie"}},
+		{"exact", "Amélie", []string{"Amélie"}},
+		{"punctuation ignored", "berserk the golden", []string{"Berserk: The Golden Age Arc I"}},
+		{"accent folded both ways", "POKEMON", []string{"Pokémon Detective Pikachu", "Pokémon: The First Movie"}},
+		{"prefix first", "detective", []string{"Detective Pikachu", "Pokémon Detective Pikachu"}},
+		{"query punctuation only matches all", "...", []string{"Amélie", "Berserk: The Golden Age Arc I", "Detective Pikachu", "Pokémon Detective Pikachu", "Pokémon: The First Movie"}},
+	}
+	for _, tt := range tests {
+		page, err := a.BrowseItems(ctx, lib.ID, ItemQuery{Text: tt.text}, 0, 10)
+		got := make([]string, 0, len(page.Items))
+		for _, it := range page.Items {
+			got = append(got, it.Title)
+		}
+		if err != nil || !slices.Equal(got, tt.want) || page.Total != int64(len(tt.want)) {
+			t.Errorf("%s: BrowseItems(%q) = %v total %d, %v, want %v", tt.name, tt.text, got, page.Total, err, tt.want)
+		}
+	}
+
+	// A synced title change is searchable under its new name.
+	if _, err := a.SaveLibraryItems(ctx, lib.ID, "sync-2", []CatalogItem{{RatingKey: "a", MediaType: "movie", Title: "Le Fabuleux Destin d'Amélie Poulain"}}); err != nil {
+		t.Fatal(err)
+	}
+	if page, err := a.BrowseItems(ctx, lib.ID, ItemQuery{Text: "destin d amelie"}, 0, 10); err != nil || len(page.Items) != 1 {
+		t.Errorf("BrowseItems after a rename = %+v, %v, want the renamed film", page.Items, err)
+	}
+
+	// Another user still sees nothing of a foreign library.
+	if page, err := b.BrowseItems(ctx, lib.ID, ItemQuery{Text: "amelie"}, 0, 10); err != nil || page.Total != 0 || len(page.Items) != 0 {
+		t.Errorf("other user's BrowseItems = %+v, %v, want nothing", page, err)
+	}
+}
+
+func TestMigrateFillsMissingSearchTitles(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, a := mustUser(t, s, "plex-a", RoleAdmin)
+	lib, _ := mustLibraryItems(t, a, "conn-a", "Amélie", "Brazil")
+	// Rows from before the column existed have no search title.
+	if _, err := s.db.ExecContext(ctx, `UPDATE library_items SET search_title = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	page, err := a.BrowseItems(ctx, lib.ID, ItemQuery{Text: "AMELIE"}, 0, 10)
+	if err != nil || len(page.Items) != 1 || page.Items[0].Title != "Amélie" {
+		t.Errorf("BrowseItems after Migrate = %+v, %v, want Amélie", page.Items, err)
+	}
+}
+
+func TestFilterItemsByRuntime(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, a := mustUser(t, s, "plex-a", RoleAdmin)
+	conn := mustConnection(t, a, "conn-a")
+	lib, err := a.SaveLibrary(ctx, conn.ID, "1", "Movies", "movie", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{
+		{RatingKey: "a", MediaType: "movie", Title: "Short", Year: 1990, Duration: 89*time.Minute + 29*time.Second},
+		{RatingKey: "b", MediaType: "movie", Title: "Rounds up", Year: 1991, Duration: 89*time.Minute + 30*time.Second},
+		{RatingKey: "c", MediaType: "movie", Title: "Long", Year: 1992, Duration: 2 * time.Hour},
+		{RatingKey: "d", MediaType: "movie", Title: "Unknown", Year: 1993},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name string
+		f    ItemFilter
+		want []string
+	}{
+		{"no bound", ItemFilter{}, []string{"Short", "Rounds up", "Long", "Unknown"}},
+		{"max on the rounded minute", ItemFilter{MaxMinutes: 89}, []string{"Short"}},
+		{"max inclusive", ItemFilter{MaxMinutes: 90}, []string{"Short", "Rounds up"}},
+		{"min", ItemFilter{MinMinutes: 90}, []string{"Rounds up", "Long"}},
+		{"range", ItemFilter{MinMinutes: 90, MaxMinutes: 119}, []string{"Rounds up"}},
+	}
+	for _, tt := range tests {
+		page, err := a.FilterItems(ctx, lib.ID, tt.f, 0, 10)
+		got := make([]string, 0, len(page.Items))
+		for _, it := range page.Items {
+			got = append(got, it.Title)
+		}
+		if err != nil || !slices.Equal(got, tt.want) {
+			t.Errorf("%s: FilterItems = %v, %v, want %v", tt.name, got, err, tt.want)
+		}
+	}
+	page, err := a.FilterItems(ctx, lib.ID, ItemFilter{MinMinutes: 120}, 0, 10)
+	if err != nil || len(page.Items) != 1 || page.Items[0].Duration != 2*time.Hour {
+		t.Errorf("FilterItems min 120 = %+v, %v, want Long with its runtime", page.Items, err)
 	}
 }

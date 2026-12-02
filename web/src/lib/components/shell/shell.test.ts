@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
+import { mainPlaces } from '$lib/shell/routes';
 import { html } from '$lib/testing/snippet';
 import AccountMenu from './AccountMenu.svelte';
 import AppShell from './AppShell.svelte';
@@ -7,22 +8,20 @@ import AuthLayout from './AuthLayout.svelte';
 import BackLink from './BackLink.svelte';
 import EmptyState from './EmptyState.svelte';
 import ErrorState from './ErrorState.svelte';
-import LibrarySwitcher from './LibrarySwitcher.svelte';
 import LoadingState from './LoadingState.svelte';
 import PageHeader from './PageHeader.svelte';
 
 const nav = [
 	{ href: '/', label: 'Home' },
-	{ href: '/libraries/l1', label: 'Library', match: '/libraries' },
+	{ href: '/collections', label: 'Collections', also: ['/libraries'] },
 	{ href: '/review', label: 'Review', badge: 3 }
 ];
 
 describe('AppShell', () => {
-	it('shows the places in the top bar and as phone tabs, with the switcher, actions and page', () => {
+	it('shows the places in the top bar and as phone tabs, with the actions and page', () => {
 		render(AppShell, {
 			nav,
 			current: '/review',
-			switcher: html('<select aria-label="Library"></select>'),
 			actions: html('<button>Account</button>'),
 			children: html('<p>page body</p>')
 		});
@@ -35,16 +34,44 @@ describe('AppShell', () => {
 			);
 		}
 		expect(screen.getByRole('link', { name: 'Mithrandir' })).toHaveAttribute('href', '/');
-		expect(screen.getByRole('combobox', { name: 'Library' })).toBeInTheDocument();
+		// No library picker: each page that needs a library offers its own.
+		expect(within(screen.getByRole('banner')).queryByRole('combobox')).not.toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Account' })).toBeInTheDocument();
 		expect(screen.getByRole('main')).toHaveTextContent('page body');
 		expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
 	});
 
-	it('marks the place for the current page, including its sub-pages', () => {
-		render(AppShell, { nav, current: '/libraries/l2/items/i9', children: html('<p></p>') });
+	it.each(['/collections/o1', '/libraries/l2/items/i9'])(
+		'marks the place for the current page %s, including its sub-pages and the pages it leads to',
+		(current) => {
+			render(AppShell, { nav, current, children: html('<p></p>') });
+			const main = within(screen.getByRole('navigation', { name: 'Main' }));
+			expect(main.getByRole('link', { name: 'Collections' })).toHaveAttribute(
+				'aria-current',
+				'page'
+			);
+			expect(main.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current');
+		}
+	);
+
+	it('lists Home, Chat, Review, Collections and Settings, with Settings left off the phone tabs', () => {
+		render(AppShell, { nav: mainPlaces(2), current: '/', children: html('<p></p>') });
+		const labels = (name: string) =>
+			within(screen.getByRole('navigation', { name }))
+				.getAllByRole('link')
+				.map((a) => a.textContent?.replace(/\d+$/, '').trim());
+		expect(labels('Main')).toEqual(['Home', 'Chat', 'Review', 'Collections', 'Settings']);
+		expect(labels('Tabs')).toEqual(['Home', 'Chat', 'Review', 'Collections']);
+		// The top bar has no separate gear button: Settings is one of the tabs.
+		expect(
+			within(screen.getByRole('banner')).getAllByRole('link', { name: 'Settings' })
+		).toHaveLength(1);
+	});
+
+	it.each(['/settings', '/settings/libraries'])('marks Settings as current on %s', (current) => {
+		render(AppShell, { nav: mainPlaces(0), current, children: html('<p></p>') });
 		const main = within(screen.getByRole('navigation', { name: 'Main' }));
-		expect(main.getByRole('link', { name: 'Library' })).toHaveAttribute('aria-current', 'page');
+		expect(main.getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
 		expect(main.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current');
 	});
 
@@ -56,48 +83,6 @@ describe('AppShell', () => {
 		});
 		const main = within(screen.getByRole('navigation', { name: 'Main' }));
 		expect(main.getByRole('link', { name: 'Review' })).toHaveTextContent(/^Review$/);
-	});
-});
-
-describe('LibrarySwitcher', () => {
-	const lib = (id: string, title: string, serverName = 'Basement') => ({
-		id,
-		title,
-		serverName,
-		connectionId: 'c1',
-		mediaType: 'movie',
-		enabled: true,
-		itemCount: 1,
-		syncedAt: null,
-		syncState: 'synced' as const
-	});
-
-	it('shows the selected library and reports a new pick', async () => {
-		const onpick = vi.fn();
-		render(LibrarySwitcher, {
-			libraries: [lib('l1', 'Movies'), lib('l2', 'Anime')],
-			value: 'l2',
-			onpick
-		});
-		const select = screen.getByRole('combobox', { name: 'Library' });
-		expect(select).toHaveValue('l2');
-		await fireEvent.change(select, { target: { value: 'l1' } });
-		expect(onpick).toHaveBeenCalledWith('l1');
-	});
-
-	it('names the server only when two libraries share a name', () => {
-		render(LibrarySwitcher, {
-			libraries: [lib('l1', 'Movies'), lib('l2', 'Movies', 'Attic'), lib('l3', 'Anime')],
-			value: 'l1',
-			onpick: () => {}
-		});
-		expect(screen.getByRole('option', { name: 'Movies · Attic' })).toBeInTheDocument();
-		expect(screen.getByRole('option', { name: 'Anime' })).toBeInTheDocument();
-	});
-
-	it('is absent without libraries', () => {
-		render(LibrarySwitcher, { libraries: [], value: '', onpick: () => {} });
-		expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
 	});
 });
 

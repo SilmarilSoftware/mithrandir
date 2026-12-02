@@ -72,7 +72,7 @@ page:
 | Component      | Props                                                                                                                                                                                                                                |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `Poster`       | `itemId`, `title`, `sizes`; the image comes from Mithrandir's poster route, with a title-initials tile until it loads or if it fails                                                                                                 |
-| `PosterStack`  | `items` (`id`, `title`), `max` (default 4), `total` (the group's size when `items` is only its first few), `size` (`sm` for list rows, `md`); an overlapping fan of posters and a "+N" count, named for screen readers by its titles |
+| `PosterStack`  | `items` (`id`, `title`), `max` (default 4), `total` (the group's size when `items` is only its first few), `size` (`sm` for list rows, `md`, `lg` for a collection card's cover, `xl` for a collection page's hero); an overlapping fan of posters, always as wide as `max` posters so the text beside it lines up; it shows no count (put "N films" in the text beside it) and is named for screen readers by its titles and "and N more" |
 | `PosterGrid`   | `items` (`id`, `title`, `year`, `directors`), `label`, `href` (a link per film), `badge` snippet (laid over the poster), `extra` snippet (a button per film under it)                                                                |
 | `RelativeTime` | `at`, `now` (the clock, injected in tests); "2 minutes ago" with the full time on hover                                                                                                                                              |
 
@@ -80,18 +80,24 @@ page:
 plain functions behind `RelativeTime`, for text that is not a `<time>` element.
 
 The shell lives in `web/src/lib/components/shell`: `AppShell` (the top bar
-with the logo, the main places, a `switcher` snippet and an `actions` snippet;
-on phones the places move to a bottom tab bar, and a link's `badge` count shows
-on both), `LibrarySwitcher` (the top bar's library picker), `AccountMenu` (the
+with the logo, the main places and an `actions` snippet; on phones the places
+move to a bottom tab bar, except a link marked `desktopOnly` (Settings), and a
+link's `badge` count shows on both, and its `also` paths keep it current
+(Collections on a library's pages); there is no library picker in the top bar;
+the places and their order come from `mainPlaces` in
+`web/src/lib/shell/routes.ts`), `AccountMenu` (the
 signed-in name with the theme switch, Settings and Sign out), `PageHeader` (title, description,
 actions), `BackLink` (a link to the parent page), and `EmptyState`,
 `LoadingState` and `ErrorState` for the three states every data page has.
 There is no footer; the server version is on Settings › About.
 
-The top bar's state lives in `web/src/lib/shell/nav.svelte.ts`: the
-switcher's libraries, the selected library (remembered in local storage;
-`selectLibrary`, and `libraryFor` for a page that takes `?library=`) and the
-review count. The app layout refreshes it after every navigation. Where each
+The top bar's state lives in `web/src/lib/shell/nav.svelte.ts`: the review
+count, which the app layout refreshes after every navigation. The same file
+keeps the library this browser used last (`storedLibrary`, `rememberLibrary`,
+in local storage), the default for the ask box and chat composer pickers
+(`defaultLibrary`), and `offeredLibraries` (the enabled libraries, or all
+when none is on). The Collections tab's Browse films section is
+`LibraryList` in `web/src/lib/components/library`, one card per library. Where each
 place lives, the settings menu, and where a pre-redesign route now goes are
 plain data and functions in `web/src/lib/shell/routes.ts`; an old route's
 `+page.ts` only calls `legacyPath`. Settings pages share
@@ -105,23 +111,40 @@ left column on the wider Settings page. Job names, their one-line descriptions a
 how a provider test or the index summary reads as a job's health are plain
 data and functions in `settings.svelte.ts`.
 
-A library's managed collections and playlists live in
-`web/src/lib/components/outputs`: `OutputList` (one row per output with a poster
-stack, kind, film count and when it was added; an empty state that points at
-Review) on `/libraries/{id}/outputs`, which the library page header links to as
-"Collections and playlists". Below the list, `OutputAdopt` ("Made in Plex",
-hidden when empty) lists the collections and the user's own playlists made in
-Plex that Mithrandir does not manage, each with an Adopt button that records it
-and reloads the page. Then `OutputView` (the films as a `PosterGrid`, Open
-in Plex, and a "Compared with Plex" box with what Plex gained or lost) on
-`/libraries/{id}/outputs/{outputId}`. `OutputFilms` is that page's films
-section: Edit films reuses Review's `ItemGrid` and `ItemSearch` on a local
-draft, and Save to Plex sends the whole list and follows the `output.update`
-job over the event stream. `OutputResync` sits at the foot of the "Compared
-with Plex" box: Re-sync queues `output.resync`, follows the job and reloads the
-page once Plex matches the recorded films. `OutputDelete` ends the page: Delete opens a
-confirmation naming the output and saying its films stay, then follows the
-`output.delete` job and goes back to the list once it succeeds. Labels and the
+Managed collections and playlists live in `web/src/lib/components/outputs`.
+The Collections tab (`/collections`) is `CollectionGrid` (library chips as
+`FilterChips` links to `?library=`, hidden with one library; a Collections /
+Playlists / All switch; a title search; the count line; an empty state that
+points at Review and Chat) of `CollectionCard`s (a cover with a large
+`PosterStack`, the title, "Collection · 13 films", the library when showing
+all, and an "Auto-add on" badge). The filters, the count line and a card's
+line are plain functions in `web/src/lib/outputs/collections.ts`; the page
+only loads. Below the grid, `OutputAdopt` ("Made in Plex", hidden when empty)
+shows the collections and the user's own playlists made in Plex that
+Mithrandir does not manage, in any library, as compact cards each with an
+Adopt button that records it in its library and reloads the page.
+
+`OutputView` on `/collections/{outputId}` stacks three pieces, each its own
+component so the page is easy to rearrange. `OutputHero` comes first: a fan of
+four posters (`PosterStack` at `xl`), "Collection · Movies", the title, and
+"13 films · added to Plex 2 days ago · in step with Plex", the last words
+`driftNote`'s short phrase coloured by its tone, with the full sentence as a
+tooltip. Its actions are Open in Plex, `OutputChat` (Chat about it: a new chat
+in the library seeded with the first film, or Chat on the library when there
+are no films) and `OutputMore`, a small menu holding Re-sync and Delete. A
+collection's `OutputAutoApply` switch ("Add new films that fit") is a row under
+them. On a phone the posters sit above the text. `OutputDrift` ("Compared with
+Plex") follows only when Plex changed or lost it, with the full sentence and
+what Plex gained or lost. Then `OutputFilms`: "Films", the count and Add or
+remove films, which reuses Review's `ItemGrid` and `ItemSearch` on a local
+draft; Save to Plex sends the whole list and follows the `output.update` job
+over the event stream. `OutputResync` and `OutputDelete` keep their jobs; in
+the hero they run in `menu` mode, with no button of their own, started from
+the More menu through `bind:this`, and they show progress or a failure under
+the actions. Re-sync queues `output.resync`, follows the job and reloads the
+page once Plex matches the recorded films. Delete opens a confirmation naming
+the output and saying its films stay, then follows the
+`output.delete` job and goes back to Collections once it succeeds. Labels and the
 drift wording are plain data and functions in `web/src/lib/outputs/drift.ts`.
 
 `AuthLayout` frames the signed-out pages (`/signin`, `/setup`, `/invite`): the
@@ -137,13 +160,14 @@ model settings, and each library's status from `GET /api/v1/home`) is the
 it a content component. The steps are: connect a server; pick the libraries
 to organise (admins, `LibraryStep`, the same `LibrarySwitches` as Settings ›
 Libraries); choose an AI model (admins); and First look (`FirstLookStep`),
-which follows each library's sync, search index and, for an admin, first
-auto-categorize run, worded by `firstLookLines` in `firstlook.ts`, with an
-Auto-categorize now button when no run has finished.
+which follows each library's sync and search index and, for an admin, asks
+whether to auto-categorize a ready library (Auto-categorize, Not now, and
+Auto-categorize all for several), worded by `firstLookLines` and
+`readyToAsk` in `firstlook.ts`.
 
 Home (`/`) lives in `web/src/lib/components/home`: `Home` holds the page's
 state (the home summary from `GET /api/v1/home`, kept current by the job
-stream, plus the selected library's staged proposals and a row of its
+stream, plus the staged proposals of every library and a row of their
 posters), `AskBox` starts a new chat with the question already sent,
 `ProposalCard` is a staged proposal with Approve and Look closer, and
 `LibraryCard` is one library with its state, running jobs and quick actions

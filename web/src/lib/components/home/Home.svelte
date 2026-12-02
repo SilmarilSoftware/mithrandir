@@ -1,31 +1,31 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { api, problemDetail } from '$lib/api/client';
 	import type { components } from '$lib/api/schema';
 	import { subscribeJobs, type Job } from '$lib/events';
-	import { categorizing, greeting, waitingLine, type HomeLibrary } from '$lib/home/home';
-	import { nav, refreshNav } from '$lib/shell/nav.svelte';
-	import PosterGrid from '../poster/PosterGrid.svelte';
-	import RelativeTime from '../poster/RelativeTime.svelte';
+	import { greeting, waitingLine, type HomeLibrary } from '$lib/home/home';
+	import { refreshNav, offeredLibraries } from '$lib/shell/nav.svelte';
 	import EmptyState from '../shell/EmptyState.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
-	import Button from '../ui/Button.svelte';
 	import AskBox from './AskBox.svelte';
+	import AutoAdded from './AutoAdded.svelte';
 	import LibraryCard from './LibraryCard.svelte';
 	import ProposalCard from './ProposalCard.svelte';
 
-	type Proposal = components['schemas']['ProposalDetail'];
-	type Film = components['schemas']['BrowseItem'];
+	type Proposal = components['schemas']['ProposalDetail'] & { libraryTitle: string };
+	type Addition = components['schemas']['AutoAddition'];
 
 	let {
 		libraries,
+		autoAdded = [],
 		name,
 		admin,
 		now = () => new Date()
 	}: {
 		/** The home summary's libraries, as the page loaded them. */
 		libraries: HomeLibrary[];
+		/** The home summary's latest automatic additions to collections. */
+		autoAdded?: Addition[];
 		name: string;
 		admin: boolean;
 		now?: () => Date;
@@ -34,50 +34,43 @@
 	// The event stream keeps this copy current; the prop is the first load.
 	// svelte-ignore state_referenced_locally
 	let libs = $state([...libraries]);
+	// svelte-ignore state_referenced_locally
+	let added = $state([...autoAdded]);
 	let proposals = $state<Proposal[]>([]);
-	let shelf = $state<Film[]>([]);
 	let failure = $state('');
 	let approving = $state('');
-	let looking = $state(false);
 
-	// Home is about the library selected in the top bar.
-	const lib = $derived(libs.find((l) => l.id === nav.libraryId) ?? libs.find((l) => l.enabled));
-	const libId = $derived(lib?.id ?? '');
-	const libOn = $derived(!!lib?.enabled);
+	// Home is about every library: the ask box offers the ones Mithrandir
+	// organises (all of them when none is on) and the cards cover every
+	// library. The top bar's selection plays no part.
+	const choices = $derived(offeredLibraries(libs));
 
 	let loads = 0;
 	async function reload() {
 		const n = ++loads;
 		const { data } = await api.GET('/api/v1/home');
-		if (n === loads && data) libs = data.libraries ?? [];
+		if (n === loads && data) {
+			libs = data.libraries ?? [];
+			added = data.autoAdded ?? [];
+		}
 	}
 
-	// The cards show the newest staged proposals of the selected library.
+	// The cards show the six newest staged proposals across all libraries.
+	const waitingCards = 6;
 	let proposalLoads = 0;
 	async function loadProposals() {
 		const n = ++proposalLoads;
-		const id = libId;
-		if (!id) return void (proposals = []);
-		const { data } = await api.GET('/api/v1/libraries/{id}/proposals', {
-			params: { path: { id }, query: { state: 'staged', limit: 4 } }
+		const { data } = await api.GET('/api/v1/proposals', {
+			params: { query: { state: 'staged', limit: waitingCards } }
 		});
+		const rows = (data?.proposals ?? []).slice(0, waitingCards);
 		const details = await Promise.all(
-			(data?.proposals ?? []).map((p) =>
-				api.GET('/api/v1/proposals/{id}', { params: { path: { id: p.id } } })
-			)
+			rows.map((p) => api.GET('/api/v1/proposals/{id}', { params: { path: { id: p.id } } }))
 		);
-		if (n === proposalLoads) proposals = details.flatMap((d) => (d.data ? [d.data] : []));
-	}
-
-	let shelfLoads = 0;
-	async function loadShelf() {
-		const n = ++shelfLoads;
-		const id = libOn ? libId : '';
-		if (!id) return void (shelf = []);
-		const { data } = await api.GET('/api/v1/libraries/{id}/items', {
-			params: { path: { id }, query: { limit: 8 } }
-		});
-		if (n === shelfLoads) shelf = data?.items ?? [];
+		if (n !== proposalLoads) return;
+		proposals = details.flatMap((d, i) =>
+			d.data ? [{ ...d.data, libraryTitle: rows[i].libraryTitle }] : []
+		);
 	}
 
 	async function approve(p: Proposal) {
@@ -93,26 +86,15 @@
 		void refreshNav();
 	}
 
-	async function lookForMore() {
-		if (!lib) return;
-		looking = true;
-		const { error, response } = await api.POST('/api/v1/libraries/{id}/categorize', {
-			params: { path: { id: lib.id } }
-		});
-		looking = false;
-		failure = response.ok ? '' : problemDetail(error, 'Could not start auto-categorize.');
-		void reload();
-	}
-
 	// Progress of a job a card shows updates in place; anything else, such as
-	// a job starting or ending, reloads the summary. A categorization ending
-	// may have staged new proposals.
+	// a job starting or ending, reloads the summary.
 	function onjob(job: Job) {
 		const active = job.status === 'queued' || job.status === 'running';
 		const card = libs.find((l) => l.jobs?.some((j) => j.id === job.id));
 		if (card && active) card.jobs = (card.jobs ?? []).map((j) => (j.id === job.id ? job : j));
 		else void reload();
-		if (job.type === 'proposals.categorize' && !active) {
+		// Categorization and the new-media step may have staged proposals.
+		if ((job.type === 'proposals.categorize' || job.type === 'outputs.new_media') && !active) {
 			void loadProposals();
 			void refreshNav();
 		}
@@ -120,15 +102,7 @@
 
 	$effect(() => subscribeJobs(onjob, () => void reload()));
 
-	// Picking another library in the top bar reloads its cards and posters.
-	$effect(() => {
-		void libId;
-		void libOn;
-		untrack(() => {
-			void loadProposals();
-			void loadShelf();
-		});
-	});
+	$effect(() => void loadProposals());
 </script>
 
 <div class="flex flex-col gap-14 py-4">
@@ -137,38 +111,36 @@
 			<span class="hidden sm:inline">{greeting(now(), name)}<br /></span>
 			<span class="sm:text-muted-fg">What are we watching?</span>
 		</h1>
-		{#if lib}
-			<AskBox libraryId={lib.id} libraryTitle={lib.title} />
+		{#if choices.length}
+			<AskBox libraries={choices} />
 		{/if}
 	</section>
 
 	{#if failure}<ErrorState message={failure} />{/if}
 
-	{#if lib}
+	{#if libs.length}
 		<section aria-labelledby="home-waiting" class="flex flex-col gap-4">
 			<div class="flex flex-wrap items-end justify-between gap-3">
 				<div class="flex flex-col gap-1">
 					<h2 id="home-waiting" class="text-2xl font-semibold">Waiting for you</h2>
-					<p class="text-sm text-muted-fg">
-						{waitingLine(lib)}
-						{#if lib.lastCategorize && !categorizing(lib)}
-							<RelativeTime at={lib.lastCategorize.finishedAt} {now} />
-						{/if}
-					</p>
+					<p class="text-sm text-muted-fg">{waitingLine(libs)}</p>
 				</div>
 				<div class="flex items-center gap-4">
-					{#if admin && lib.enabled}
-						<Button variant="outline" onclick={lookForMore} disabled={looking || categorizing(lib)}>
-							Look for more groups
-						</Button>
-					{/if}
 					<a href={resolve('/review')} class="text-sm text-muted-fg hover:text-fg">All proposals</a>
 				</div>
 			</div>
+			{#if added.length}
+				<AutoAdded additions={added} onchanged={() => void reload()} />
+			{/if}
 			{#if proposals.length}
 				<div class="grid gap-5 md:grid-cols-2">
 					{#each proposals as p (p.id)}
-						<ProposalCard proposal={p} busy={approving === p.id} onapprove={() => approve(p)} />
+						<ProposalCard
+							proposal={p}
+							library={p.libraryTitle}
+							busy={approving === p.id}
+							onapprove={() => approve(p)}
+						/>
 					{/each}
 				</div>
 			{/if}
@@ -190,20 +162,4 @@
 			</EmptyState>
 		{/if}
 	</section>
-
-	{#if lib && shelf.length}
-		<section aria-labelledby="home-shelf" class="flex flex-col gap-4">
-			<div class="flex flex-wrap items-baseline justify-between gap-3">
-				<h2 id="home-shelf" class="text-2xl font-semibold">From your library</h2>
-				<a href={resolve(`/libraries/${lib.id}`)} class="text-sm text-muted-fg hover:text-fg">
-					All {lib.itemCount} films
-				</a>
-			</div>
-			<PosterGrid
-				items={shelf}
-				label="From your library"
-				href={(f) => resolve(`/libraries/${lib.id}/items/${f.id}`)}
-			/>
-		</section>
-	{/if}
 </div>

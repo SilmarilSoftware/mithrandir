@@ -5,14 +5,17 @@
 	import ModelPicker from './ModelPicker.svelte';
 	import {
 		canEmbed,
+		cloudEmbedCost,
 		isBuiltin,
 		jobs,
 		servesRole,
+		fixInProvider,
 		suggestedEmbedModel,
-		testHealth,
 		typeLabel,
+		type CheckedRole,
 		type Health,
 		type ModelSettings,
+		type Provider,
 		type Role
 	} from './settings.svelte';
 
@@ -20,8 +23,25 @@
 	// model works. A pick saves at once and says so, so there is no Save button
 	// to miss. The search index's health comes from the page; Chat and
 	// Auto-categorize check theirs with a provider test on request, because a
-	// test is a model call that may cost money.
-	let { settings, role, index }: { settings: ModelSettings; role: Role; index?: Health } = $props();
+	// test is a model call that may cost money. films is how many films the
+	// enabled libraries hold, for the cost of a cloud embedding model. shared
+	// means the list already says, once for the provider, why this job's
+	// check failed; onedit opens the provider to fix a rejected key.
+	let {
+		settings,
+		role,
+		index,
+		films = 0,
+		shared = false,
+		onedit
+	}: {
+		settings: ModelSettings;
+		role: Role;
+		index?: Health;
+		films?: number;
+		shared?: boolean;
+		onedit?: (p: Provider) => void;
+	} = $props();
 
 	// svelte-ignore state_referenced_locally
 	let providerId = $state(role.providerId ?? '');
@@ -29,19 +49,62 @@
 	let model = $state(role.model ?? '');
 	// svelte-ignore state_referenced_locally
 	let savedModel = $state(role.model ?? '');
+	// svelte-ignore state_referenced_locally
+	let savedProviderId = $state(role.providerId ?? '');
 	let status = $state<'' | 'saving' | 'saved' | 'pick'>('');
 	let failure = $state('');
-	let checked = $state<Health | 'checking' | undefined>();
 	const job = $derived(jobs[role.role]);
 	const embed = $derived(role.role === 'embed');
 	const provider = $derived(settings.provider(providerId));
 	const cannotEmbed = $derived(embed && provider !== undefined && !canEmbed(provider.type));
+	// For Embed, the built-in default comes first in the provider list.
+	const providers = $derived(
+		embed
+			? [...settings.providers].sort((a, b) => Number(isBuiltin(b)) - Number(isBuiltin(a)))
+			: settings.providers
+	);
 
+	// A cloud embedding model on a provider the admin already has, by provider
+	// ID. The first one is offered as a one-click switch unless Embed uses it.
+	let cloud = $state<Record<string, string>>({});
+	$effect(() => {
+		if (!embed || settings.fixed) return;
+		void settings.providers.length;
+		settings.cloudEmbeds().then((c) => (cloud = c));
+	});
+	const offer = $derived.by(() => {
+		const p = providers.find((p) => cloud[p.id]);
+		if (!p || (savedProviderId === p.id && savedModel === cloud[p.id])) return undefined;
+		return { provider: p, model: cloud[p.id] };
+	});
+
+	// The server's suggested model for a job with none picked yet, offered as
+	// a one-click pick. A picked model is never replaced or suggested over.
+	let suggested = $state<{ provider: Provider; model: string }>();
+	$effect(() => {
+		suggested = undefined;
+		if (savedModel || settings.fixed) return;
+		const id = providerId;
+		void settings.providers.length;
+		settings.suggestion(role.role, id).then((s) => {
+			if (id === providerId && !savedModel) suggested = s;
+		});
+	});
+
+	const checked = $derived(embed ? undefined : settings.checks[role.role as CheckedRole]);
 	const health = $derived.by((): Health | 'checking' | undefined => {
 		if (!savedModel) return { tone: 'quiet', text: 'No model picked' };
-		if (role.role === 'embed') return index;
-		return checked;
+		if (embed) return index;
+		if (checked === 'checking' || !checked) return checked;
+		if (checked.ok) return { tone: 'good', text: 'Working' };
+		return { tone: 'bad', text: shared ? 'Not working' : `Not working: ${checked.reason}` };
 	});
+	// The provider to fix when its key was rejected or its cap is spent.
+	const editable = $derived(
+		!shared && !settings.fixed && onedit && typeof checked === 'object' && fixInProvider(checked)
+			? settings.provider(checked.providerId)
+			: undefined
+	);
 	// With nothing to say, the line takes no room but stays, so a screen reader
 	// still hears what a pick does. It sits below the grid, whose gap would
 	// otherwise leave room for it.
@@ -62,16 +125,18 @@
 		status = failure ? '' : 'saved';
 		if (!failure) {
 			savedModel = picked;
-			checked = undefined;
+			savedProviderId = providerId;
 		}
 	}
 
-	async function check() {
-		if (role.role === 'embed') return;
-		const r = role.role;
-		checked = 'checking';
-		checked = testHealth(r, await settings.test(providerId, savedModel));
+	function use(p: { id: string }, picked: string) {
+		providerId = p.id;
+		model = picked;
+		failure = '';
+		void save(picked);
 	}
+
+	const check = () => settings.check(role.role as CheckedRole);
 </script>
 
 <!--
@@ -109,14 +174,24 @@
 							{health ? 'Check again' : 'Check'}
 						</Button>
 					{/if}
+					{#if editable}
+						<Button size="sm" variant="outline" onclick={() => onedit?.(editable)}>
+							Edit provider
+						</Button>
+					{/if}
 				</div>
 			{/if}
 			<p class="text-sm text-muted-fg @xl:col-span-2 @3xl:col-span-1">{job.what}</p>
 		</div>
 		<Field label="Provider">
-			<Select value={providerId} onchange={(e) => pickProvider(e.currentTarget.value)} required>
+			<Select
+				value={providerId}
+				onchange={(e) => pickProvider(e.currentTarget.value)}
+				required
+				disabled={settings.fixed}
+			>
 				<option value="" disabled>Pick a provider</option>
-				{#each settings.providers as p (p.id)}
+				{#each providers as p (p.id)}
 					<option value={p.id} disabled={!servesRole(p, role.role)}>
 						{p.name}{embed && !canEmbed(p.type)
 							? ' (no embedding models)'
@@ -137,7 +212,11 @@
 				? ''
 				: isBuiltin(provider)
 					? 'The default. It runs inside Mithrandir, so nothing leaves your server.'
-					: `Suggested: ${suggestedEmbedModel} (ollama pull ${suggestedEmbedModel}).`}
+					: cloud[providerId]
+						? `Suggested: ${cloud[providerId]}.`
+						: `Suggested: ${suggestedEmbedModel} (ollama pull ${suggestedEmbedModel}).`}
+			suggestion={cloud[providerId]}
+			disabled={settings.fixed}
 			bind:value={model}
 			onpick={save}
 		/>
@@ -157,4 +236,42 @@
 			<span class="text-muted-fg">Pick a model to save.</span>
 		{/if}
 	</p>
+	{#if suggested}
+		<section
+			aria-label="Suggested model"
+			class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-dashed p-4 text-sm @3xl:ml-[calc(14rem+1.5rem)]"
+		>
+			<p class="max-w-prose">
+				Suggested: <span class="font-medium">{suggested.model}</span> on {suggested.provider.name}.
+				{#if suggested.provider.type === 'ollama'}
+					<span class="text-muted-fg">Run ollama pull {suggested.model} on that server first.</span>
+				{/if}
+			</p>
+			<Button
+				size="sm"
+				variant="outline"
+				onclick={() => use(suggested!.provider, suggested!.model)}
+			>
+				Use {suggested.model}
+			</Button>
+		</section>
+	{/if}
+	{#if offer}
+		<section
+			aria-label="Suggested cloud model"
+			class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-dashed p-4 text-sm @3xl:ml-[calc(14rem+1.5rem)]"
+		>
+			<div class="flex max-w-prose flex-col gap-1">
+				<p class="font-medium">Sharper search: {offer.model} on {offer.provider.name}</p>
+				<p class="text-muted-fg">
+					Embedding {films > 0 ? `your ${films.toLocaleString('en-US')}` : '10,000'} films costs
+					{cloudEmbedCost(films > 0 ? films : 10_000)}, once. Your films' titles, cast and summaries
+					are sent to {offer.provider.name}; later syncs send only the films that changed.
+				</p>
+			</div>
+			<Button size="sm" variant="outline" onclick={() => use(offer.provider, offer.model)}>
+				Use {offer.model}
+			</Button>
+		</section>
+	{/if}
 </form>

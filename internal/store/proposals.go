@@ -21,6 +21,9 @@ var (
 	// ErrUnknownItem means an edit named an item that is not in the
 	// proposal run's library.
 	ErrUnknownItem = errors.New("item is not in the proposal's library")
+	// ErrUnknownOutput means a proposal to add to a managed collection named
+	// one that is not a live managed collection of the run's library.
+	ErrUnknownOutput = errors.New("collection is not a managed collection of the proposal's library")
 )
 
 // ProposalRun is one batch of proposals for a library, from auto-categorization
@@ -35,14 +38,21 @@ type ProposalRun struct {
 type NewProposal struct {
 	RunID, Type, Title, Explanation, Target string
 	ItemIDs                                 []string
+	// OutputID, read only by StageChatDraft, makes it a proposal to add the
+	// items to that managed collection: its type and target are then
+	// plex_collection and collection, whatever Type and Target say.
+	OutputID string
 }
 
 // Proposal is a stored proposal. The proposals package owns the lifecycle
 // rules for State.
 type Proposal struct {
 	ID, RunID, Type, Title, Explanation, Target, State string
-	ItemIDs                                            []string
-	CreatedAt, UpdatedAt                               time.Time
+	// OutputID is the managed collection an add proposal adds its items
+	// to, or empty for a proposal that creates a new output.
+	OutputID             string
+	ItemIDs              []string
+	CreatedAt, UpdatedAt time.Time
 }
 
 // CreateProposalRun starts a run of the given source in one of the user's
@@ -159,6 +169,58 @@ func (t *Tenant) SetProposalState(ctx context.Context, id, from, to string) erro
 	return nil
 }
 
+// DeleteRejectedProposal deletes one of the user's proposals with its items,
+// only while it is rejected; otherwise it returns ErrStateChanged. Chat
+// drafts staged as it lose the link and are marked as having had their
+// proposal deleted.
+func (t *Tenant) DeleteRejectedProposal(ctx context.Context, id string) error {
+	return t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		if _, err := q.GetProposal(ctx, db.GetProposalParams{ID: id, UserID: t.userID}); err != nil {
+			return notFound("proposal", err)
+		}
+		return t.deleteRejected(ctx, q, id)
+	})
+}
+
+// DeleteRejectedProposals deletes the rejected proposals the user's list
+// across libraries shows, narrowed to one library and one target when they
+// are not empty, and returns how many it deleted.
+func (t *Tenant) DeleteRejectedProposals(ctx context.Context, libraryID, target string) (int, error) {
+	var n int
+	err := t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		ids, err := q.ListRejectedProposalIDs(ctx, db.ListRejectedProposalIDsParams{
+			UserID: t.userID, LibraryID: libraryID, Target: target,
+		})
+		if err != nil {
+			return fmt.Errorf("list rejected proposals: %w", err)
+		}
+		for _, id := range ids {
+			if err := t.deleteRejected(ctx, q, id); err != nil {
+				return err
+			}
+			n++
+		}
+		return nil
+	})
+	return n, err
+}
+
+func (t *Tenant) deleteRejected(ctx context.Context, q *db.Queries, id string) error {
+	if err := q.UnlinkDeletedProposalDrafts(ctx, db.UnlinkDeletedProposalDraftsParams{
+		Now: sql.NullInt64{Int64: t.s.nowMillis(), Valid: true}, ProposalID: nullString(id), UserID: t.userID,
+	}); err != nil {
+		return fmt.Errorf("unlink chat drafts: %w", err)
+	}
+	n, err := q.DeleteRejectedProposal(ctx, db.DeleteRejectedProposalParams{ID: id, UserID: t.userID})
+	if err != nil {
+		return fmt.Errorf("delete proposal: %w", err)
+	}
+	if n == 0 {
+		return ErrStateChanged
+	}
+	return nil
+}
+
 // SetProposalItems replaces a proposal's items, in order, in one transaction.
 // It returns ErrNotEditable unless the proposal is staged or approved, and
 // ErrNotFound if any item is not in the run's library.
@@ -203,7 +265,8 @@ func proposalRunFromRow(r db.ProposalRun) ProposalRun {
 func proposalFromRow(r db.Proposal) Proposal {
 	return Proposal{
 		ID: r.ID, RunID: r.RunID, Type: r.Type, Title: r.Title, Explanation: r.Explanation,
-		Target: r.Target, State: r.State, CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
+		Target: r.Target, State: r.State, OutputID: r.OutputID.String,
+		CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
 	}
 }
 
@@ -260,8 +323,59 @@ func (t *Tenant) LibraryProposals(ctx context.Context, libraryID string, f Propo
 			Source: r.Source, ItemCount: r.ItemCount, Posters: posters[r.ID],
 			Proposal: proposalFromRow(db.Proposal{
 				ID: r.ID, UserID: r.UserID, RunID: r.RunID, Type: r.Type, Title: r.Title, Explanation: r.Explanation,
-				Target: r.Target, State: r.State, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+				Target: r.Target, State: r.State, OutputID: r.OutputID, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 			}),
+		})
+	}
+	return out, nil
+}
+
+// LibraryProposal is a proposal in a list across libraries: a summary with
+// its library.
+type LibraryProposal struct {
+	ProposalSummary
+	LibraryID, LibraryTitle string
+}
+
+// AllProposals lists the proposals of every live library, newest first, or
+// of libraryID alone when it is not empty. A collection proposal is listed
+// only on a server Plex last reported the user owns, as Home counts them.
+// A foreign library has none.
+func (t *Tenant) AllProposals(ctx context.Context, libraryID string, f ProposalFilter) ([]LibraryProposal, error) {
+	rows, err := t.s.q.ListTenantProposals(ctx, db.ListTenantProposalsParams{
+		UserID: t.userID, LibraryID: libraryID, State: f.State, Target: f.Target, RunID: f.RunID,
+		Off: int64(f.Offset), Lim: int64(f.Limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list proposals: %w", err)
+	}
+	posters := map[string][]ProposalPoster{}
+	if len(rows) > 0 {
+		ids := make([]string, 0, len(rows))
+		for _, r := range rows {
+			ids = append(ids, r.ID)
+		}
+		prow, err := t.s.q.ListProposalPosters(ctx, db.ListProposalPostersParams{
+			Ids: ids, UserID: t.userID, Per: postersPerProposal,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("list proposal posters: %w", err)
+		}
+		for _, r := range prow {
+			posters[r.ProposalID] = append(posters[r.ProposalID], ProposalPoster{ID: r.ID, Title: r.Title})
+		}
+	}
+	out := make([]LibraryProposal, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, LibraryProposal{
+			LibraryID: r.LibraryID, LibraryTitle: r.LibraryTitle,
+			ProposalSummary: ProposalSummary{
+				Source: r.Source, ItemCount: r.ItemCount, Posters: posters[r.ID],
+				Proposal: proposalFromRow(db.Proposal{
+					ID: r.ID, UserID: r.UserID, RunID: r.RunID, Type: r.Type, Title: r.Title, Explanation: r.Explanation,
+					Target: r.Target, State: r.State, OutputID: r.OutputID, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+				}),
+			},
 		})
 	}
 	return out, nil

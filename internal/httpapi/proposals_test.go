@@ -34,22 +34,9 @@ func (e *authEnv) newReviewer(t *testing.T, plexUUID, accountToken string) revie
 func (e *authEnv) newReviewerAs(t *testing.T, plexUUID, accountToken string, role store.Role) reviewer {
 	t.Helper()
 	ctx := context.Background()
-	s := e.signInWithPlexTokenAs(t, plexUUID, accountToken, role)
-	if status, body := e.connect(t, s, ownedServer); status != http.StatusOK {
-		t.Fatalf("connect = %d %v", status, body)
-	}
-	runner := jobs.New(e.st, jobs.Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Events: e.events})
-	runner.Register(catalog.SyncJobType, e.catalog.Sync)
-	if _, err := runner.Drain(ctx); err != nil {
-		t.Fatal(err)
-	}
-	tn, err := e.st.Tenant(ctx, s.Session.UserID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	libs, err := tn.Libraries(ctx)
-	if err != nil || len(libs) != 1 {
-		t.Fatalf("Libraries = %v, %v", libs, err)
+	s, tn, libs := e.syncedUser(t, plexUUID, accountToken, role)
+	if len(libs) != 1 {
+		t.Fatalf("Libraries = %v", libs)
 	}
 	stored, err := tn.LibraryItems(ctx, libs[0].ID)
 	if err != nil {
@@ -74,6 +61,61 @@ func (e *authEnv) newReviewerAs(t *testing.T, plexUUID, accountToken string, rol
 		*id = p.ID
 	}
 	return r
+}
+
+// syncedUser signs a user in, connects them to the owned server and syncs
+// it, returning their session, tenant and libraries.
+func (e *authEnv) syncedUser(t *testing.T, plexUUID, accountToken string, role store.Role) (auth.Started, *store.Tenant, []store.Library) {
+	t.Helper()
+	ctx := context.Background()
+	s := e.signInWithPlexTokenAs(t, plexUUID, accountToken, role)
+	if status, body := e.connect(t, s, ownedServer); status != http.StatusOK {
+		t.Fatalf("connect = %d %v", status, body)
+	}
+	runner := jobs.New(e.st, jobs.Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Events: e.events})
+	runner.Register(catalog.SyncJobType, e.catalog.Sync)
+	if _, err := runner.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	tn, err := e.st.Tenant(ctx, s.Session.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if role == store.RoleAdmin {
+		// An admin's libraries start off: turn them on, as setup does, and sync again.
+		e.turnOnLibraries(t, tn)
+		if _, err := runner.Drain(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	libs, err := tn.Libraries(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, tn, libs
+}
+
+// turnOnLibraries turns on each of an admin's libraries and queues a sync
+// of their servers.
+func (e *authEnv) turnOnLibraries(t *testing.T, tn *store.Tenant) {
+	t.Helper()
+	ctx := context.Background()
+	admin, err := tn.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	libs, err := tn.Libraries(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range libs {
+		if err := admin.SetLibraryEnabled(ctx, l.ID, true); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := e.catalog.StartSync(ctx, tn, l.ConnectionID); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func (e *authEnv) review(t *testing.T, s auth.Started, method, path string, body any) (int, map[string]any) {

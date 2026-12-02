@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { setSession } from '$lib/session.svelte';
 import { stubApi } from '$lib/testing/fetch';
 import ModelAdmin from './ModelAdmin.svelte';
-import type { Provider, Role } from './settings.svelte';
+import { cloudEmbedCost, type Provider, type Role } from './settings.svelte';
 
 const caps = { tools: true, jsonSchema: false, streaming: false, contextTokens: 0 };
 const ollama: Provider = {
@@ -36,8 +36,15 @@ const preset = {
 	modelList: 'openai',
 	keyRequired: true,
 	supported: true,
-	capabilities: { tools: true, jsonSchema: true, streaming: true, contextTokens: 128000 }
+	capabilities: { tools: true, jsonSchema: true, streaming: true, contextTokens: 128000 },
+	suggested: {}
 };
+const tier = (id: string, label: string, contextTokens: number, model: string) => ({
+	id,
+	label,
+	contextTokens,
+	suggested: { chat: model, categorize: model, embed: 'embeddinggemma' }
+});
 const presets = [
 	{
 		...preset,
@@ -54,7 +61,8 @@ const presets = [
 		baseUrl: 'https://api.anthropic.com',
 		authHeader: 'X-Api-Key',
 		modelList: 'anthropic',
-		capabilities: { ...preset.capabilities, contextTokens: 200000 }
+		capabilities: { ...preset.capabilities, contextTokens: 200000 },
+		suggested: { chat: 'claude-sonnet-5-5', categorize: 'claude-haiku-5-5' }
 	},
 	{
 		...preset,
@@ -66,7 +74,13 @@ const presets = [
 		modelList: 'ollama',
 		keyRequired: false,
 		capabilities: caps,
-		note: 'Change the base URL to wherever Ollama listens.'
+		note: 'Change the base URL to wherever Ollama listens.',
+		suggested: { embed: 'embeddinggemma' },
+		tiers: [
+			tier('basic', 'Basic', 4096, 'qwen3:1.7b'),
+			tier('standard', 'Standard', 8192, 'qwen3:4b'),
+			tier('large', 'Large', 16384, 'qwen3:8b')
+		]
 	},
 	{
 		...preset,
@@ -156,6 +170,46 @@ describe('ModelAdmin', () => {
 		await expect.poll(() => health('Chat').textContent).toContain('Working');
 	});
 
+	const rejected = 'Claude rejected the API key. Check it in the provider.';
+	const failedTest = {
+		status: 200,
+		body: {
+			model: 'claude-sonnet',
+			tools: { ok: false, kind: 'auth', error: rejected },
+			structuredOutput: { ok: false, kind: 'auth', error: rejected }
+		}
+	};
+
+	it("says shortly why a job's model fails and links to the provider to fix the key", async () => {
+		stubApi({ ...listing, 'POST /api/v1/admin/model-providers/p2/test': failedTest });
+		renderPage();
+		const chat = within(screen.getByRole('form', { name: 'Chat job' }));
+		await fireEvent.click(chat.getByRole('button', { name: 'Check' }));
+		await expect.poll(() => health('Chat').textContent).toContain(`Not working: ${rejected}`);
+		await fireEvent.click(chat.getByRole('button', { name: 'Edit provider' }));
+		expect(await screen.findByRole('dialog', { name: 'Edit Claude' })).toBeInTheDocument();
+	});
+
+	it('says a reason every job on a provider shares once', async () => {
+		stubApi({ ...listing, 'POST /api/v1/admin/model-providers/p2/test': failedTest });
+		const both = roles.map((r) =>
+			r.role === 'categorize' ? { ...r, providerId: 'p2', model: 'claude-sonnet' } : r
+		);
+		render(ModelAdmin, { providers: [ollama, claude], roles: both });
+		for (const job of ['Chat', 'Auto-categorize']) {
+			const form = within(screen.getByRole('form', { name: `${job} job` }));
+			await fireEvent.click(form.getByRole('button', { name: 'Check' }));
+		}
+		const alert = await screen.findByRole('alert');
+		expect(alert).toHaveTextContent(rejected);
+		expect(screen.getAllByText(rejected)).toHaveLength(1);
+		expect(health('Chat')).toHaveTextContent(/^Not working$/);
+		expect(health('Auto-categorize')).toHaveTextContent(/^Not working$/);
+		expect(screen.getAllByRole('button', { name: 'Edit provider' })).toHaveLength(1);
+		await fireEvent.click(within(alert).getByRole('button', { name: 'Edit provider' }));
+		expect(await screen.findByRole('dialog', { name: 'Edit Claude' })).toBeInTheDocument();
+	});
+
 	it.each([
 		[[{ state: 'ready', itemsEmbedded: 21, itemsTotal: 21 }], '21 of 21 films indexed'],
 		[[{ state: 'building', itemsEmbedded: 5, itemsTotal: 21 }], 'Indexing: 5 of 21 films'],
@@ -201,6 +255,19 @@ describe('ModelAdmin', () => {
 		expect(
 			within(pick).getByRole('option', { name: 'Google Gemini (coming later)' })
 		).toBeDisabled();
+		// Sorted by name, with the placeholder first and the catch-all last.
+		expect(
+			within(pick)
+				.getAllByRole('option')
+				.map((o) => o.textContent?.trim())
+		).toEqual([
+			'Pick where your models run',
+			'Anthropic',
+			'Google Gemini (coming later)',
+			'Ollama',
+			'OpenAI',
+			'Other OpenAI-compatible server'
+		]);
 		await fireEvent.change(pick, { target: { value: 'ollama' } });
 
 		expect(dialog().getByLabelText('Name')).toHaveValue('Ollama');
@@ -275,6 +342,42 @@ describe('ModelAdmin', () => {
 		expect(await json(seen.find((r) => r.method === 'PUT')!)).not.toHaveProperty('apiKey');
 	});
 
+	it('asks for the key again when the base URL moves to another host', async () => {
+		const seen = stubApi({
+			...listing,
+			...listing,
+			'PUT /api/v1/admin/model-providers/p2': {
+				status: 200,
+				body: { ...claude, baseUrl: 'https://proxy.example' }
+			}
+		});
+		renderPage();
+
+		await fireEvent.click(row('Claude').getByRole('button', { name: 'Edit' }));
+		await expect
+			.poll(() => dialog().getByLabelText(/Base URL/))
+			.toHaveValue('https://api.anthropic.com');
+		const url = dialog().getByLabelText(/Base URL/);
+		await fireEvent.input(url, { target: { value: 'https://api.anthropic.com/v1/' } });
+		expect(dialog().getByText('A key is stored. Leave empty to keep it.')).toBeInTheDocument();
+
+		await fireEvent.input(url, { target: { value: 'https://proxy.example' } });
+		expect(
+			dialog().getByText(
+				'The base URL points at another host, so the stored key will be removed. Enter the key again.'
+			)
+		).toBeInTheDocument();
+		expect(dialog().getByLabelText(/API key/)).toBeRequired();
+		await fireEvent.input(dialog().getByLabelText(/API key/), { target: { value: 'sk-new' } });
+		await fireEvent.click(dialog().getByRole('button', { name: 'Save provider' }));
+
+		await expect.poll(() => seen.some((r) => r.method === 'PUT')).toBe(true);
+		expect(await json(seen.find((r) => r.method === 'PUT')!)).toMatchObject({
+			baseUrl: 'https://proxy.example',
+			apiKey: 'sk-new'
+		});
+	});
+
 	it('removes a stored key with an empty key', async () => {
 		const seen = stubApi({
 			...listing,
@@ -341,6 +444,92 @@ describe('ModelAdmin', () => {
 		await expect.poll(() => screen.queryByRole('listitem', { name: 'Home Ollama' })).toBeNull();
 	});
 
+	it('shows a demo’s fixed settings read-only', async () => {
+		stubApi({ ...listing });
+		render(ModelAdmin, { providers: [ollama], roles, fixed: true });
+		expect(screen.getByText(/its model settings are fixed/)).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Add provider' })).toBeNull();
+		expect(row('Home Ollama').queryByRole('button', { name: 'Edit' })).toBeNull();
+		expect(row('Home Ollama').queryByRole('button', { name: 'Delete' })).toBeNull();
+		expect(row('Home Ollama').getByRole('button', { name: 'Test' })).toBeInTheDocument();
+		const embed = within(screen.getByRole('form', { name: 'Search index job' }));
+		expect(embed.getByRole('combobox', { name: 'Provider' })).toBeDisabled();
+		await expect.poll(() => embed.getByRole('combobox', { name: 'Model' })).toBeDisabled();
+	});
+
+	it('suggests a model only for a job with none picked, and picks it in one click', async () => {
+		const seen = stubApi({
+			...listing,
+			'PUT /api/v1/admin/model-roles/categorize': { status: 204 }
+		});
+		renderPage();
+
+		const form = within(screen.getByRole('form', { name: 'Auto-categorize job' }));
+		const offer = within(await form.findByRole('region', { name: 'Suggested model' }));
+		expect(offer.getByText(/on Home Ollama/)).toHaveTextContent(
+			'Suggested: qwen3:1.7b on Home Ollama. Run ollama pull qwen3:1.7b on that server first.'
+		);
+		for (const job of ['Chat job', 'Search index job']) {
+			const picked = within(screen.getByRole('form', { name: job }));
+			expect(picked.queryByRole('region', { name: 'Suggested model' })).toBeNull();
+		}
+
+		await fireEvent.click(offer.getByRole('button', { name: 'Use qwen3:1.7b' }));
+		expect(await form.findByText('✓ Saved. Auto-categorize now uses qwen3:1.7b.')).toBeVisible();
+		expect(await json(seen.find((r) => r.method === 'PUT')!)).toEqual({
+			providerId: 'p1',
+			model: 'qwen3:1.7b'
+		});
+		expect(form.queryByRole('region', { name: 'Suggested model' })).toBeNull();
+	});
+
+	it('suggests by the hardware tier and the picked provider', async () => {
+		stubApi({ ...listing });
+		renderPage([{ ...ollama, capabilities: { ...caps, contextTokens: 8192 } }, claude]);
+
+		const form = within(screen.getByRole('form', { name: 'Auto-categorize job' }));
+		expect(await form.findByText(/Suggested:/)).toHaveTextContent('qwen3:4b on Home Ollama');
+		await fireEvent.change(form.getByLabelText('Provider'), { target: { value: 'p2' } });
+		await expect
+			.poll(() => form.getByRole('region', { name: 'Suggested model' }).textContent)
+			.toContain('claude-haiku-5-5 on Claude');
+	});
+
+	it("sets a new Ollama provider's context window from its hardware tier", async () => {
+		const seen = stubApi({
+			...listing,
+			'POST /api/v1/admin/model-providers': { status: 201, body: { ...ollama, id: 'p3' } }
+		});
+		renderPage([]);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Add provider' }));
+		const pick = dialog().getByLabelText('Provider');
+		await within(pick).findByRole('option', { name: 'Ollama' });
+		await fireEvent.change(pick, { target: { value: 'ollama' } });
+
+		const hardware = dialog().getByLabelText(/Hardware/);
+		expect(hardware).toHaveValue('basic');
+		expect(dialog().getByLabelText(/Context window/)).toHaveValue(4096);
+		expect(
+			dialog().getByText(
+				'Suggests qwen3:1.7b for Chat and Auto-categorize, with a 4k-token context window.'
+			)
+		).toBeInTheDocument();
+
+		await fireEvent.change(hardware, { target: { value: 'standard' } });
+		expect(dialog().getByLabelText(/Context window/)).toHaveValue(8192);
+		expect(dialog().getByText(/Suggests qwen3:4b/)).toBeInTheDocument();
+		await fireEvent.click(dialog().getByRole('button', { name: 'Save provider' }));
+		await expect.poll(() => seen.some((r) => r.method === 'POST')).toBe(true);
+		expect(await json(seen.find((r) => r.method === 'POST')!)).toMatchObject({
+			capabilities: { contextTokens: 8192 }
+		});
+		// A preset without tiers asks no hardware question.
+		await fireEvent.click(screen.getByRole('button', { name: 'Add provider' }));
+		await fireEvent.change(dialog().getByLabelText('Provider'), { target: { value: 'anthropic' } });
+		expect(dialog().queryByLabelText(/Hardware/)).toBeNull();
+	});
+
 	it('saves a role as soon as a model is picked from the list', async () => {
 		const seen = stubApi({
 			...listing,
@@ -380,7 +569,7 @@ describe('ModelAdmin', () => {
 			...listing,
 			'GET /api/v1/admin/model-providers/p2/models': {
 				status: 502,
-				body: { detail: 'the host answered 401 Unauthorized.' }
+				body: { detail: "Couldn't load Claude's model list (the key was rejected)." }
 			},
 			'PUT /api/v1/admin/model-roles/chat': { status: 204 }
 		});
@@ -389,7 +578,7 @@ describe('ModelAdmin', () => {
 		const form = within(screen.getByRole('form', { name: 'Chat job' }));
 		expect(
 			await form.findByText(
-				'Could not list models: the host answered 401 Unauthorized. Type a model name.'
+				"Couldn't load Claude's model list (the key was rejected). Type a model name."
 			)
 		).toBeInTheDocument();
 		const model = form.getByLabelText('Model');
@@ -479,7 +668,7 @@ describe('ModelAdmin', () => {
 			...ollama,
 			id: 'p4',
 			type: 'builtin',
-			name: 'Built-in (all-MiniLM-L6-v2)',
+			name: 'Built-in (Granite small r2)',
 			baseUrl: '',
 			roles: ['embed']
 		};
@@ -487,21 +676,24 @@ describe('ModelAdmin', () => {
 			...listing,
 			'GET /api/v1/admin/model-providers/p4/models': {
 				status: 200,
-				body: { listable: true, models: ['all-minilm-l6-v2'] }
+				body: { listable: true, models: ['granite-embedding-small-english-r2'] }
 			}
 		});
 		render(ModelAdmin, {
 			providers: [ollama, claude, builtin],
-			roles: [...roles.slice(0, 2), { role: 'embed', providerId: 'p4', model: 'all-minilm-l6-v2' }]
+			roles: [
+				...roles.slice(0, 2),
+				{ role: 'embed', providerId: 'p4', model: 'granite-embedding-small-english-r2' }
+			]
 		});
 
 		const chat = within(screen.getByRole('form', { name: 'Chat job' }));
 		expect(
-			chat.getByRole('option', { name: 'Built-in (all-MiniLM-L6-v2) (search index only)' })
+			chat.getByRole('option', { name: 'Built-in (Granite small r2) (search index only)' })
 		).toBeDisabled();
 		const embed = within(screen.getByRole('form', { name: 'Search index job' }));
 		expect(
-			embed.getByRole('option', { name: 'Built-in (all-MiniLM-L6-v2), the default' })
+			embed.getByRole('option', { name: 'Built-in (Granite small r2), the default' })
 		).toBeEnabled();
 		expect(embed.getByRole('option', { name: 'Home Ollama' })).toBeEnabled();
 		expect(
@@ -511,8 +703,89 @@ describe('ModelAdmin', () => {
 		).toBeInTheDocument();
 
 		// It runs in-process: nothing to test, edit or delete.
-		const item = row('Built-in (all-MiniLM-L6-v2)');
+		const item = row('Built-in (Granite small r2)');
 		expect(item.getByText('Built-in')).toBeInTheDocument();
 		expect(item.queryByRole('button')).toBeNull();
+	});
+});
+
+describe('cloud embedding suggestion', () => {
+	const builtin: Provider = {
+		...ollama,
+		id: 'p4',
+		type: 'builtin',
+		name: 'Built-in',
+		baseUrl: '',
+		roles: ['embed']
+	};
+	const openrouter: Provider = {
+		...ollama,
+		id: 'p5',
+		type: 'openai_compatible',
+		name: 'OpenRouter',
+		baseUrl: 'https://openrouter.ai/api/v1',
+		apiKeySet: true
+	};
+	const routerPreset = { ...presets[0], id: 'openrouter', name: 'OpenRouter' };
+
+	it('costs a cent or so per 10,000 films', () => {
+		expect(cloudEmbedCost(21)).toBe('under $0.01');
+		expect(cloudEmbedCost(10_000)).toBe('about $0.03');
+		expect(cloudEmbedCost(100_000)).toBe('about $0.26');
+	});
+
+	it('offers OpenRouter’s text-embedding-3-small next to the built-in default and saves it', async () => {
+		const seen = stubApi({
+			'GET /api/v1/admin/model-provider-presets': {
+				status: 200,
+				body: { presets: [{ ...routerPreset, baseUrl: 'https://openrouter.ai/api/v1' }] }
+			},
+			'GET /api/v1/admin/model-providers/p4/models': {
+				status: 200,
+				body: { listable: true, models: ['granite'] }
+			},
+			'GET /api/v1/admin/model-providers/p5/models': {
+				status: 200,
+				body: { listable: true, models: ['openai/gpt-5'] }
+			},
+			'PUT /api/v1/admin/model-roles/embed': { status: 204 }
+		});
+		render(ModelAdmin, {
+			providers: [openrouter, builtin],
+			roles: [
+				{ role: 'chat', providerId: null, model: null },
+				{ role: 'categorize', providerId: null, model: null },
+				{ role: 'embed', providerId: 'p4', model: 'granite' }
+			],
+			films: 4200
+		});
+
+		const embed = within(screen.getByRole('form', { name: 'Search index job' }));
+		const options = embed.getAllByRole('option').map((o) => o.textContent?.trim());
+		expect(options.slice(1, 3)).toEqual(['Built-in, the default', 'OpenRouter']);
+		const offer = within(await embed.findByRole('region', { name: 'Suggested cloud model' }));
+		expect(offer.getByText(/openai\/text-embedding-3-small on OpenRouter/)).toBeInTheDocument();
+		expect(
+			offer.getByText(/Embedding your 4,200 films costs about \$0\.01, once\./)
+		).toBeInTheDocument();
+		expect(
+			offer.getByText(/titles, cast and summaries are sent to OpenRouter/)
+		).toBeInTheDocument();
+
+		await fireEvent.click(offer.getByRole('button', { name: 'Use openai/text-embedding-3-small' }));
+		expect(
+			await embed.findByText('✓ Saved. Search index now uses openai/text-embedding-3-small.')
+		).toBeInTheDocument();
+		const put = seen.find((r) => r.method === 'PUT')!;
+		expect(await json(put)).toEqual({ providerId: 'p5', model: 'openai/text-embedding-3-small' });
+		expect(embed.queryByRole('region', { name: 'Suggested cloud model' })).toBeNull();
+	});
+
+	it('offers nothing without a provider that has the model', async () => {
+		stubApi(listing);
+		renderPage();
+		const embed = within(screen.getByRole('form', { name: 'Search index job' }));
+		await embed.findByRole('combobox', { name: 'Model' });
+		expect(embed.queryByRole('region', { name: 'Suggested cloud model' })).toBeNull();
 	});
 });

@@ -64,6 +64,39 @@ describe('The review bar', () => {
 		expect(screen.queryByRole('button', { name: 'Add to Plex' })).not.toBeInTheDocument();
 	});
 
+	it('offers Delete only on a rejected proposal, and asks once', async () => {
+		const seen = stubApi({ 'DELETE /api/v1/proposals/p1': { status: 204 } });
+		const ondelete = vi.fn();
+		const { unmount } = render(ProposalView, { proposal: detail() });
+		expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+		unmount();
+
+		render(ProposalView, { proposal: detail({ state: 'rejected' }), ondelete });
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+		const dialog = await screen.findByRole('dialog', { name: 'Delete proposal?' });
+		expect(dialog).toHaveTextContent(
+			'Delete “Alien”? It goes away for good. Nothing in Plex changes.'
+		);
+		expect(seen).toHaveLength(0);
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+		await vi.waitFor(() => expect(ondelete).toHaveBeenCalledWith('p1'));
+		expect(seen.map((r) => r.method)).toEqual(['DELETE']);
+	});
+
+	it('keeps a proposal the API refused to delete', async () => {
+		stubApi({
+			'DELETE /api/v1/proposals/p1': { status: 409, body: { detail: 'Only a rejected proposal.' } },
+			[getRoute]: { status: 200, body: detail({ state: 'staged' }) }
+		});
+		const ondelete = vi.fn();
+		render(ProposalView, { proposal: detail({ state: 'rejected' }), ondelete });
+		await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+		const dialog = await screen.findByRole('dialog', { name: 'Delete proposal?' });
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+		expect(await screen.findByRole('button', { name: 'Approve for later' })).toBeInTheDocument();
+		expect(ondelete).not.toHaveBeenCalled();
+	});
+
 	it('shows why a move was refused and reloads the proposal', async () => {
 		stubApi({
 			[stateRoute]: { status: 409, body: { detail: 'The proposal changed; reload it.' } },
@@ -256,5 +289,21 @@ describe('The review bar', () => {
 		render(ProposalView, { proposal: detail({ state: 'applied', editable: false, plexUrl }) });
 		expect(screen.getByRole('link', { name: 'Open in Plex' })).toHaveAttribute('href', plexUrl);
 		expect(screen.getByRole('link', { name: 'Open in Plex' })).toHaveAttribute('target', '_blank');
+	});
+
+	it('words an addition as adding to its collection', async () => {
+		const addition = { outputId: 'o1', outputTitle: 'Space' };
+		stubApi({ [applyRoute]: started });
+		render(ProposalView, { proposal: detail(addition) });
+		await fireEvent.click(screen.getByRole('button', { name: 'Add to collection' }));
+		const dialog = await screen.findByRole('dialog', { name: 'Add to Plex?' });
+		expect(dialog).toHaveTextContent('This adds 2 films to the collection “Space” in Plex.');
+	});
+
+	it('says the films of an applied addition are in the collection', () => {
+		stubApi({});
+		const addition = { outputId: 'o1', outputTitle: 'Space', state: 'applied' as const };
+		render(ProposalView, { proposal: detail({ ...addition, editable: false, plexUrl }) });
+		expect(screen.getByText('These films are in Space in Plex.')).toBeInTheDocument();
 	});
 });

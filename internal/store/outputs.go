@@ -16,6 +16,17 @@ import (
 type ManagedOutput struct {
 	ID, LibraryID, Kind, RatingKey, Title, LastProposalID string
 	LastSyncedAt, CreatedAt, UpdatedAt                    time.Time
+	// AutoApply is a collection's auto-apply rule: when it is on, single
+	// new films that fit may be added to it without a proposal.
+	AutoApply bool
+	// AutoApplySetBy and AutoApplySetAt say who last turned the rule on, and
+	// when; a person turning it off clears them.
+	AutoApplySetBy string
+	AutoApplySetAt time.Time
+	// AutoApplyOffReason is one of the AutoApplyOff reasons when the rule
+	// turned itself off, at AutoApplyOffAt.
+	AutoApplyOffReason string
+	AutoApplyOffAt     time.Time
 }
 
 // ProposalRatingKeys returns the Plex rating keys of a proposal's live items,
@@ -170,29 +181,25 @@ type OutputItem struct{ ID, RatingKey string }
 // queued or running.
 var ErrJobActive = errors.New("store: a job for this is already queued or running")
 
+// ErrJobBlocked means a job that rules this one out, such as a delete of the
+// output an update would write, is queued or running for the same thing.
+var ErrJobBlocked = errors.New("store: a conflicting job for this is queued or running")
+
 // StartOutputEdit saves the items an edit of one of the user's outputs asks
 // for, in order, and queues jobType with the output ID as its payload, in
 // one write transaction. If such a job is already queued or running it
 // saves nothing and returns ErrJobActive, so a running job's edit cannot
-// change under it. It returns ErrUnknownItem if an item is not a live item
-// of the output's library, and ErrNotFound for a foreign output.
-func (t *Tenant) StartOutputEdit(ctx context.Context, id string, itemIDs []string, jobType string) (JobRun, error) {
+// change under it. While a job of one of the blocking types is queued or
+// running for the output it saves nothing and returns ErrJobBlocked; that
+// check shares the same transaction. It returns ErrUnknownItem if an item
+// is not a live item of the output's library, and ErrNotFound for a foreign
+// output.
+func (t *Tenant) StartOutputEdit(ctx context.Context, id string, itemIDs []string, jobType string, blocking ...string) (JobRun, error) {
 	if _, err := t.ManagedOutput(ctx, id); err != nil {
 		return JobRun{}, err
 	}
-	active := func(q *db.Queries) (string, error) {
-		row, err := q.GetActiveTenantJobRun(ctx, db.GetActiveTenantJobRunParams{
-			UserID: nullString(t.userID), Type: jobType, Payload: []byte(id),
-		})
-		if errors.Is(err, sql.ErrNoRows) {
-			return "", nil
-		}
-		if err != nil {
-			return "", fmt.Errorf("find active job run: %w", err)
-		}
-		return row.ID, nil
-	}
-	insertRun := t.insertJobRun(ctx, jobType, []byte(id))
+	active := t.activeJobRun(ctx, jobType, []byte(id), blocking)
+	insertRun := t.insertJobRun(ctx, jobType, []byte(id), false)
 	insert := func(q *db.Queries, runID, messageID string) error {
 		if err := q.DeleteManagedOutputEdit(ctx, db.DeleteManagedOutputEditParams{OutputID: id, UserID: t.userID}); err != nil {
 			return fmt.Errorf("clear output edit: %w", err)
@@ -265,9 +272,15 @@ func (t *Tenant) FinishOutputEdit(ctx context.Context, id string) error {
 // MarkOutputDeleted records that one of the user's outputs was deleted from
 // Plex. Reads leave it out from then on. A foreign or already deleted
 // output is ErrNotFound.
+// Its auto-apply rule turns off, for AutoApplyOffDeleted.
 func (t *Tenant) MarkOutputDeleted(ctx context.Context, id string) error {
-	n, err := t.s.q.MarkManagedOutputDeleted(ctx, db.MarkManagedOutputDeletedParams{Now: t.nullNow(), ID: id, UserID: t.userID})
-	return rowsOrNotFound("mark managed output deleted", n, err)
+	return t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		if err := turnOffAutoApply(ctx, q, t, id, AutoApplyOffDeleted); err != nil {
+			return err
+		}
+		n, err := q.MarkManagedOutputDeleted(ctx, db.MarkManagedOutputDeletedParams{Now: t.nullNow(), ID: id, UserID: t.userID})
+		return rowsOrNotFound("mark managed output deleted", n, err)
+	})
 }
 
 // FinishOutputResync drops the recorded items of one of the user's outputs
@@ -314,6 +327,28 @@ func (t *Tenant) MirroredCollectionItems(ctx context.Context, libraryID, ratingK
 	return items, true, nil
 }
 
+// MirroredPlaylistItems returns the live items the library's last sync saw
+// in the user's own playlist with ratingKey, in Plex's order and once each,
+// and whether it saw that playlist under the library at all.
+func (t *Tenant) MirroredPlaylistItems(ctx context.Context, libraryID, ratingKey string) (items []ProposalItem, found bool, err error) {
+	id, err := t.s.q.GetMirroredPlaylistID(ctx, db.GetMirroredPlaylistIDParams{LibraryID: libraryID, RatingKey: ratingKey, UserID: t.userID})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("get mirrored playlist: %w", err)
+	}
+	rows, err := t.s.q.ListMirroredPlaylistItems(ctx, db.ListMirroredPlaylistItemsParams{PlaylistID: id, UserID: t.userID})
+	if err != nil {
+		return nil, false, fmt.Errorf("list mirrored playlist items: %w", err)
+	}
+	items = make([]ProposalItem, 0, len(rows))
+	for _, r := range rows {
+		items = append(items, ProposalItem{ID: r.ID, Title: r.Title, Year: int(r.Year)})
+	}
+	return items, true, nil
+}
+
 func managedOutputFromRow(r db.ManagedOutput) ManagedOutput {
 	o := ManagedOutput{
 		ID: r.ID, LibraryID: r.LibraryID, Kind: r.Kind, RatingKey: r.RatingKey, Title: r.Title,
@@ -322,6 +357,13 @@ func managedOutputFromRow(r db.ManagedOutput) ManagedOutput {
 	}
 	if r.LastSyncedAt.Valid {
 		o.LastSyncedAt = fromMillis(r.LastSyncedAt.Int64)
+	}
+	o.AutoApply, o.AutoApplySetBy, o.AutoApplyOffReason = r.AutoApply == 1, r.AutoApplySetBy.String, r.AutoApplyOffReason.String
+	if r.AutoApplySetAt.Valid {
+		o.AutoApplySetAt = fromMillis(r.AutoApplySetAt.Int64)
+	}
+	if r.AutoApplyOffAt.Valid {
+		o.AutoApplyOffAt = fromMillis(r.AutoApplyOffAt.Int64)
 	}
 	return o
 }

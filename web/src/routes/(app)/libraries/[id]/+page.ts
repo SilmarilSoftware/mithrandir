@@ -1,13 +1,13 @@
 import { api, problemDetail } from '$lib/api/client';
 import { parseBrowse } from '$lib/library/browse';
-import { selectLibrary } from '$lib/shell/nav.svelte';
+import { rememberLibrary } from '$lib/shell/nav.svelte';
 import type { PageLoad } from './$types';
 
 const pageSize = 60;
 
-// Opening a library makes it the selected one, for the top bar and chat.
+// Opening a library makes it the last one used, the default for asking and chat.
 export const load: PageLoad = async ({ params, url }) => {
-	selectLibrary(params.id);
+	rememberLibrary(params.id);
 	const query = parseBrowse(url.searchParams);
 	const [libraries, items] = await Promise.all([
 		api.GET('/api/v1/libraries'),

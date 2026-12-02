@@ -340,3 +340,80 @@ func TestDeleteChatMessagesAfterDropsLaterMessagesAndTheirDrafts(t *testing.T) {
 		t.Errorf("AppendChatMessage = %+v, %v, want position 3", m, err)
 	}
 }
+
+func TestSeededConversationTakesOnlyAnItemOfItsLibrary(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, a := mustUser(t, s, "plex-a", RoleAdmin)
+	_, b := mustUser(t, s, "plex-b", RoleMember)
+	lib, items := mustLibraryItems(t, a, "conn-a", "Alpha", "Beta")
+	_, otherItems := mustLibraryItems(t, a, "conn-a2", "Gamma")
+	libB, _ := mustLibraryItems(t, b, "conn-b", "Delta")
+
+	c, err := a.CreateSeededConversation(ctx, lib.ID, "", ConversationSeed{ItemID: items[1]})
+	if err != nil || c.SeedItemID != items[1] {
+		t.Fatalf("CreateSeededConversation = %+v, %v", c, err)
+	}
+	if got, err := a.Conversation(ctx, c.ID); err != nil || got.SeedItemID != items[1] {
+		t.Errorf("Conversation = %+v, %v, want the seed", got, err)
+	}
+	if plain, err := a.CreateConversation(ctx, lib.ID, ""); err != nil || plain.SeedItemID != "" {
+		t.Errorf("CreateConversation = %+v, %v, want no seed", plain, err)
+	}
+	for _, tt := range []struct {
+		name       string
+		tn         *Tenant
+		lib, input string
+	}{
+		{"an item of another library", a, lib.ID, otherItems[0]},
+		{"an unknown item", a, lib.ID, "no-such-item"},
+		{"another user's item", b, libB.ID, items[0]},
+	} {
+		if _, err := tt.tn.CreateSeededConversation(ctx, tt.lib, "", ConversationSeed{ItemID: tt.input}); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s: err = %v, want ErrNotFound", tt.name, err)
+		}
+	}
+}
+
+func TestSeededConversationTakesOnlyAnOutputOfItsLibrary(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, a := mustUser(t, s, "plex-a", RoleAdmin)
+	_, b := mustUser(t, s, "plex-b", RoleMember)
+	lib, _ := mustLibraryItems(t, a, "conn-a", "Alpha")
+	other, _ := mustLibraryItems(t, a, "conn-a2", "Gamma")
+	libB, _ := mustLibraryItems(t, b, "conn-b", "Delta")
+	adopt := func(tn *Tenant, libraryID, key string) ManagedOutput {
+		t.Helper()
+		o, err := tn.AdoptOutput(ctx, Adoption{LibraryID: libraryID, Kind: "collection", RatingKey: key, Title: "C" + key})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	col, elsewhere, gone, theirs := adopt(a, lib.ID, "70"), adopt(a, other.ID, "71"), adopt(a, lib.ID, "72"), adopt(b, libB.ID, "73")
+	if err := a.MarkOutputDeleted(ctx, gone.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	c, err := a.CreateSeededConversation(ctx, lib.ID, "", ConversationSeed{OutputID: col.ID})
+	if err != nil || c.SeedOutputID != col.ID || c.SeedItemID != "" {
+		t.Fatalf("CreateSeededConversation = %+v, %v", c, err)
+	}
+	if got, err := a.Conversation(ctx, c.ID); err != nil || got.SeedOutputID != col.ID {
+		t.Errorf("Conversation = %+v, %v, want the seed output", got, err)
+	}
+	for _, tt := range []struct {
+		name   string
+		output string
+	}{
+		{"an output of another library", elsewhere.ID},
+		{"a deleted output", gone.ID},
+		{"another user's output", theirs.ID},
+		{"an unknown output", "no-such-output"},
+	} {
+		if _, err := a.CreateSeededConversation(ctx, lib.ID, "", ConversationSeed{OutputID: tt.output}); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s: err = %v, want ErrNotFound", tt.name, err)
+		}
+	}
+}

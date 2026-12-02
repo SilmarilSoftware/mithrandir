@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +22,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/config"
 	"github.com/SilmarilSoftware/mithrandir/internal/index"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
+	"github.com/SilmarilSoftware/mithrandir/internal/telemetry/telemetrytest"
 )
 
 func testConfig(t *testing.T, migrate bool) config.Config {
@@ -98,6 +101,10 @@ func TestRunMigratesServesAndShutsDown(t *testing.T) {
 	if resp, err := client.Get(base + "/healthz"); err == nil {
 		_ = resp.Body.Close()
 		t.Error("server still answers after shutdown")
+	}
+	// Demo mode keeps its deployment key in memory.
+	if _, err := os.Stat(filepath.Join(filepath.Dir(cfg.Database.Path), "deployment.key")); !os.IsNotExist(err) {
+		t.Errorf("demo mode wrote deployment.key (stat err = %v)", err)
 	}
 
 	// The database was migrated and closed cleanly: it reopens at version 1.
@@ -322,6 +329,22 @@ func TestStartupIssuesSetupLinkUntilAUserExists(t *testing.T) {
 	}
 }
 
+// Without a public URL Mithrandir cannot know the address people reach it
+// at, so it logs the setup link as a path to open there.
+func TestStartupLogsSetupPathWithoutPublicURL(t *testing.T) {
+	cfg := testConfig(t, true)
+	var logs bytes.Buffer
+	info, stop := startWith(t, cfg, slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { _ = stop() })
+	if !strings.HasPrefix(info.SetupLink, "/setup#") {
+		t.Fatalf("SetupLink = %q, want the path /setup#…", info.SetupLink)
+	}
+	if !strings.Contains(logs.String(), "open this setup path at the address you reach Mithrandir at") ||
+		strings.Contains(logs.String(), "setup_link=http") {
+		t.Errorf("setup log does not say to open the path at Mithrandir's address:\n%s", logs.String())
+	}
+}
+
 // postJSON posts body from the configured public origin and returns the
 // status and the cookies the response set.
 func postJSON(t *testing.T, url string, body any, cookies ...*http.Cookie) (int, []*http.Cookie) {
@@ -407,7 +430,7 @@ func demoSignIn(t *testing.T, base string, body map[string]string) {
 	}
 	var session bool
 	for _, c := range cookies {
-		session = session || (c.Name == "mithrandir_session" && c.Value != "")
+		session = session || (c.Name == "__Host-mithrandir_session" && c.Value != "")
 	}
 	if !session {
 		t.Errorf("poll set cookies %v, want a session", cookies)
@@ -455,7 +478,7 @@ func TestDemoModeSeedsTheFakeModelForEveryRole(t *testing.T) {
 
 // builtinModelDir is where `make model` (which `make test` runs first) puts
 // the builtin embedding model's files.
-const builtinModelDir = "../../models/all-minilm-l6-v2"
+const builtinModelDir = "../../models/granite-embedding-small-english-r2"
 
 // realConfig is testConfig for the real setup rather than demo mode, with
 // the builtin model's files in dir.
@@ -503,11 +526,11 @@ func TestStartupPicksTheBuiltinEmbedderForEmbed(t *testing.T) {
 	ctx := context.Background()
 	st, a := runOnce(t, realConfig(t, builtinModelDir))
 	providers, err := a.AIProviders(ctx)
-	if err != nil || len(providers) != 1 || providers[0].Type != "builtin" || providers[0].Name != "Built-in (all-MiniLM-L6-v2)" {
+	if err != nil || len(providers) != 1 || providers[0].Type != "builtin" || providers[0].Name != "Built-in (Granite small r2)" {
 		t.Fatalf("AIProviders = %+v, %v; want the builtin provider", providers, err)
 	}
 	roles, err := a.AIRoleModels(ctx)
-	if err != nil || len(roles) != 1 || roles[0].Role != "embed" || roles[0].ProviderID != providers[0].ID || roles[0].Model != "all-minilm-l6-v2" {
+	if err != nil || len(roles) != 1 || roles[0].Role != "embed" || roles[0].ProviderID != providers[0].ID || roles[0].Model != "granite-embedding-small-english-r2" {
 		t.Fatalf("AIRoleModels = %+v, %v; want only Embed, on the builtin model", roles, err)
 	}
 	// So the first sync queues index.library.
@@ -551,4 +574,194 @@ func TestStartupNeverChangesAnEmbedPick(t *testing.T) {
 	if err != nil || len(roles) != 1 || roles[0].ProviderID != "ollama" || roles[0].Model != "embeddinggemma" {
 		t.Fatalf("AIRoleModels = %+v, %v; want Embed still on Ollama", roles, err)
 	}
+}
+
+func TestStalePruningAtStartupAndOnEachTick(t *testing.T) {
+	cfg := testConfig(t, true)
+	ctx := context.Background()
+	now := time.Date(2026, 11, 23, 0, 0, 0, 0, time.UTC)
+	st, err := store.Open(ctx, cfg.Database.Path, store.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	stale := func(name string) []byte {
+		t.Helper()
+		h := sha256.Sum256([]byte(name))
+		if _, err := st.CreateSetupInvitation(ctx, h[:], now.Add(-2*store.StaleAuthAge)); err != nil {
+			t.Fatal(err)
+		}
+		return h[:]
+	}
+	gone := func(h []byte) bool {
+		t.Helper()
+		_, err := st.InvitationByCapabilityHash(ctx, h)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			t.Fatal(err)
+		}
+		return errors.Is(err, store.ErrNotFound)
+	}
+	before := stale("before startup")
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	ticks := make(chan time.Time)
+	serving, done := make(chan Info, 1), make(chan error, 1)
+	go func() {
+		done <- Run(runCtx, cfg, Options{
+			Clock: func() time.Time { return now }, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+			Listener: ln, OnServe: func(i Info) { serving <- i }, PruneTicks: ticks,
+		})
+	}()
+	select {
+	case <-serving:
+	case err := <-done:
+		cancel()
+		t.Fatalf("Run returned before serving: %v", err)
+	}
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+	if !gone(before) {
+		t.Error("an invitation that expired two days before startup is still there")
+	}
+
+	later := stale("after startup")
+	// The loop takes one tick at a time, so once it takes the second, the
+	// prune for the first has finished.
+	ticks <- now
+	ticks <- now
+	if !gone(later) {
+		t.Error("an invitation that expired two days ago is still there after a tick")
+	}
+}
+
+func TestServerTimeouts(t *testing.T) {
+	srv := serverFor(http.NotFoundHandler())
+	if srv.ReadTimeout != 0 || srv.WriteTimeout != 0 {
+		t.Errorf("ReadTimeout %v, WriteTimeout %v, want none: they would cut off the event stream", srv.ReadTimeout, srv.WriteTimeout)
+	}
+	if srv.ReadHeaderTimeout <= 0 || srv.IdleTimeout <= 0 || srv.MaxHeaderBytes <= 0 || srv.MaxHeaderBytes >= http.DefaultMaxHeaderBytes {
+		t.Errorf("ReadHeaderTimeout %v, IdleTimeout %v, MaxHeaderBytes %d, want all set, headers under the 1 MB default",
+			srv.ReadHeaderTimeout, srv.IdleTimeout, srv.MaxHeaderBytes)
+	}
+}
+
+func TestDemoModeServesMetricsOnlyWhenEnabled(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		cfg := testConfig(t, true)
+		cfg.Metrics.Enabled = enabled
+		base, stop := start(t, cfg)
+		want := http.StatusNotFound
+		if enabled {
+			want = http.StatusOK
+		}
+		if got := status(t, base+"/healthz"); got != http.StatusOK {
+			t.Errorf("GET /healthz = %d, want 200", got)
+		}
+		resp, err := client.Get(base + "/metrics")
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Errorf("metrics enabled=%v: GET /metrics = %d, want %d", enabled, resp.StatusCode, want)
+		}
+		if enabled {
+			for _, series := range []string{`mithrandir_build_info{version="dev"} 1`, `mithrandir_http_requests_total{code="200",method="GET",route="/healthz"} 1`, `mithrandir_index_items{state="ready"} 0`} {
+				if !strings.Contains(string(body), series) {
+					t.Errorf("scrape has no %s", series)
+				}
+			}
+		}
+		if err := stop(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestOTLPExportSeesARequestAJobAndALog(t *testing.T) {
+	recv := telemetrytest.Start(t)
+	cfg := testConfig(t, true)
+	cfg.OTel.ExporterOTLPEndpoint = recv.URL
+	ctx := context.Background()
+	st, err := store.Open(ctx, cfg.Database.Path, store.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.EnqueueInstanceJob(ctx, "test.unhandled", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	jobDone := make(chan struct{})
+	log := slog.New(onMessage{"no handler for job type", jobDone})
+	info, stop := startWith(t, cfg, log)
+	base := "http://" + info.Addr
+	if got := status(t, base+"/healthz"); got != http.StatusOK {
+		t.Errorf("GET /healthz = %d, want 200", got)
+	}
+	if got := status(t, base+"/metrics"); got != http.StatusNotFound {
+		t.Errorf("GET /metrics = %d, want 404 while metrics.enabled is off", got)
+	}
+	select {
+	case <-jobDone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the queued job never ran")
+	}
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+
+	var names []string
+	for _, s := range recv.Spans() {
+		names = append(names, s.Name)
+	}
+	for _, want := range []string{"GET /healthz", "job test.unhandled"} {
+		if !slices.Contains(names, want) {
+			t.Errorf("spans = %v, want %q", names, want)
+		}
+	}
+	if !slices.Contains(recv.Logs(), "serving") {
+		t.Errorf("logs = %v, want the serving record", recv.Logs())
+	}
+	if !slices.Contains(recv.Metrics(), "mithrandir_http_requests_total") {
+		t.Errorf("metrics = %v, want mithrandir_http_requests_total", recv.Metrics())
+	}
+}
+
+// onMessage is a log handler that closes done on the first record with msg.
+type onMessage struct {
+	msg  string
+	done chan struct{}
+}
+
+func (h onMessage) Enabled(context.Context, slog.Level) bool { return true }
+func (h onMessage) WithAttrs([]slog.Attr) slog.Handler       { return h }
+func (h onMessage) WithGroup(string) slog.Handler            { return h }
+
+func (h onMessage) Handle(_ context.Context, r slog.Record) error {
+	if r.Message == h.msg {
+		select {
+		case <-h.done:
+		default:
+			close(h.done)
+		}
+	}
+	return nil
 }

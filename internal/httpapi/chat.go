@@ -12,6 +12,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 	"github.com/SilmarilSoftware/mithrandir/internal/chat"
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
+	"github.com/SilmarilSoftware/mithrandir/internal/proposals"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
@@ -21,6 +22,8 @@ type ConversationSummary struct {
 	ID        string    `json:"id"`
 	LibraryID string    `json:"libraryId"`
 	Title     string    `json:"title" doc:"Empty until the conversation is titled"`
+	SeedItem  string    `json:"seedItemId,omitempty" doc:"The library item the conversation was started from, if any"`
+	SeedOut   string    `json:"seedOutputId,omitempty" doc:"The managed collection or playlist the conversation was started from, if any"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt" doc:"When the conversation was created or last got a message"`
 }
@@ -62,6 +65,7 @@ type chatDraftJSON struct {
 	Draft      json.RawMessage `json:"draft" doc:"The draft the model produced"`
 	Items      []itemSummary   `json:"items" doc:"The draft's items that are still in the library, in draft order"`
 	ProposalID string          `json:"proposalId,omitempty" doc:"The proposal staged from the draft, once staged"`
+	Deleted    bool            `json:"proposalDeleted,omitempty" doc:"True when the proposal staged from the draft was deleted; the draft can be staged again"`
 	CreatedAt  time.Time       `json:"createdAt"`
 }
 
@@ -72,6 +76,8 @@ type conversationOutput struct {
 type conversationDetailOutput struct {
 	Body struct {
 		ConversationSummary
+		Seed     *itemSummary      `json:"seed,omitempty" doc:"The item the conversation was started from, while it is still in the library"`
+		SeedOut  *seedOutputJSON   `json:"seedOutput,omitempty" doc:"The managed collection or playlist the conversation was started from, while Mithrandir manages it and the user may see it"`
 		Messages []chatMessageJSON `json:"messages" doc:"In order"`
 		Drafts   []chatDraftJSON   `json:"drafts" doc:"Oldest first"`
 	}
@@ -80,8 +86,17 @@ type conversationDetailOutput struct {
 type createConversationInput struct {
 	LibraryID string `path:"id" maxLength:"64"`
 	Body      struct {
-		Title string `json:"title,omitempty" maxLength:"200" doc:"Optional; left empty for an automatic title later"`
+		Title        string `json:"title,omitempty" maxLength:"200" doc:"Optional; left empty for an automatic title later"`
+		SeedItemID   string `json:"seedItemId,omitempty" maxLength:"64" doc:"Optional; an item of the library to start from, which the chat model is told about"`
+		SeedOutputID string `json:"seedOutputId,omitempty" maxLength:"64" doc:"Optional; a managed collection or playlist of the library to start from, which the chat model is told about"`
 	}
+}
+
+// seedOutputJSON is the managed output a conversation was started from.
+type seedOutputJSON struct {
+	ID    string `json:"id"`
+	Kind  string `json:"kind" enum:"collection,playlist"`
+	Title string `json:"title"`
 }
 
 type listConversationsInput struct {
@@ -126,13 +141,20 @@ func registerChat(api huma.API, d Deps) {
 		OperationID: "createConversation", Method: http.MethodPost, Path: "/api/v1/libraries/{id}/conversations",
 		Summary: "Start a conversation about a library", Tags: tags, Errors: errs, DefaultStatus: http.StatusCreated,
 	}, func(ctx context.Context, in *createConversationInput) (*conversationOutput, error) {
-		p, _, err := libraryAccess(ctx, d, in.LibraryID)
+		p, conn, err := libraryAccess(ctx, d, in.LibraryID)
 		if err != nil {
 			return nil, err
 		}
-		c, err := p.Tenant.CreateConversation(ctx, in.LibraryID, in.Body.Title)
+		if in.Body.SeedOutputID != "" {
+			// A collection exists only for the server owner, as on its own page.
+			if _, ok := seedOutput(ctx, p.Tenant, conn, in.Body.SeedOutputID); !ok {
+				return nil, huma.Error404NotFound("no such library, item or collection")
+			}
+		}
+		seed := store.ConversationSeed{ItemID: in.Body.SeedItemID, OutputID: in.Body.SeedOutputID}
+		c, err := p.Tenant.CreateSeededConversation(ctx, in.LibraryID, in.Body.Title, seed)
 		if errors.Is(err, store.ErrNotFound) {
-			return nil, huma.Error404NotFound("no such library")
+			return nil, huma.Error404NotFound("no such library, item or collection")
 		}
 		if err != nil {
 			return nil, internalError(ctx, d, "create conversation", err)
@@ -208,6 +230,24 @@ func registerChat(api huma.API, d Deps) {
 		}
 		out := &conversationDetailOutput{}
 		out.Body.ConversationSummary = toConversationJSON(c)
+		if c.SeedItemID != "" {
+			live, err := p.Tenant.LiveItems(ctx, c.LibraryID, []string{c.SeedItemID})
+			if err != nil {
+				return nil, internalError(ctx, d, "get chat seed", err)
+			}
+			for _, it := range live {
+				out.Body.Seed = &itemSummary{ID: it.ID, Title: it.Title, Year: it.Year}
+			}
+		}
+		if c.SeedOutputID != "" {
+			_, conn, err := libraryAccess(ctx, d, c.LibraryID)
+			if err != nil {
+				return nil, err
+			}
+			if o, ok := seedOutput(ctx, p.Tenant, conn, c.SeedOutputID); ok {
+				out.Body.SeedOut = &seedOutputJSON{ID: o.ID, Kind: o.Kind, Title: o.Title}
+			}
+		}
 		out.Body.Messages = make([]chatMessageJSON, 0, len(msgs))
 		for _, m := range msgs {
 			out.Body.Messages = append(out.Body.Messages, toChatMessageJSON(m))
@@ -318,8 +358,19 @@ func toChatMessageJSON(m store.ChatMessage) chatMessageJSON {
 	}
 }
 
+// seedOutput returns a managed output the user may start a chat from or see
+// as a chat's seed: a live one of theirs, and a collection only while Plex
+// reports them as the server owner. Errors count as not found.
+func seedOutput(ctx context.Context, tn *store.Tenant, conn store.PlexConnection, id string) (store.ManagedOutput, bool) {
+	o, err := tn.ManagedOutput(ctx, id)
+	if err != nil || (o.Kind == string(proposals.TargetCollection) && conn.Role != store.PlexRoleOwner) {
+		return store.ManagedOutput{}, false
+	}
+	return o, true
+}
+
 func toConversationJSON(c store.Conversation) ConversationSummary {
-	return ConversationSummary{ID: c.ID, LibraryID: c.LibraryID, Title: c.Title, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt}
+	return ConversationSummary{ID: c.ID, LibraryID: c.LibraryID, Title: c.Title, SeedItem: c.SeedItemID, SeedOut: c.SeedOutputID, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt}
 }
 
 // draftsJSON answers with drafts and the titles of their items that are
@@ -359,7 +410,8 @@ func draftsJSON(ctx context.Context, tn *store.Tenant, libraryID string, drafts 
 			}
 		}
 		out = append(out, chatDraftJSON{
-			ID: dr.ID, MessageID: dr.MessageID, Draft: dr.Draft, Items: items, ProposalID: dr.ProposalID, CreatedAt: dr.CreatedAt,
+			ID: dr.ID, MessageID: dr.MessageID, Draft: dr.Draft, Items: items, ProposalID: dr.ProposalID,
+			Deleted: dr.ProposalDeleted, CreatedAt: dr.CreatedAt,
 		})
 	}
 	return out, nil

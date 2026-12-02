@@ -87,4 +87,31 @@ describe('MessageView', () => {
 
 		expect(screen.queryByRole('link', { name: 'Debug' })).not.toBeInTheDocument();
 	});
+
+	it('renders Markdown in replies, saved and streaming, and keeps the user’s words plain', () => {
+		const saved = [
+			message('m1', 'user', 'Pick **two**'),
+			message('m2', 'assistant', '- **Ponyo**: playful\n- Totoro'),
+			message('m3', 'user', 'More')
+		];
+		const turn = {
+			messageId: 'm3',
+			text: 'Also **Kiki** and **Por',
+			tools: [],
+			error: '',
+			done: false
+		};
+		render(MessageView, { messages: saved, turn });
+
+		const you = screen.getAllByRole('listitem', { name: 'You' })[0];
+		expect(you).toHaveTextContent('Pick **two**');
+		expect(you.querySelector('strong')).toBeNull();
+
+		const answer = screen.getByRole('listitem', { name: 'Mithrandir' });
+		expect(answer.querySelector('ul li strong')).toHaveTextContent('Ponyo');
+
+		const live = screen.getByRole('listitem', { name: 'Reply in progress' });
+		expect(live).toHaveTextContent('Also Kiki and **Por');
+		expect(live.querySelectorAll('strong')).toHaveLength(1);
+	});
 });

@@ -25,7 +25,7 @@ func mustLibraryItems(t *testing.T, tn *Tenant, connID string, titles ...string)
 	for i, title := range titles {
 		items = append(items, CatalogItem{RatingKey: string(rune('a' + i)), MediaType: "movie", Title: title})
 	}
-	if err := tn.SaveLibraryItems(ctx, lib.ID, "sync-1", items); err != nil {
+	if _, err := tn.SaveLibraryItems(ctx, lib.ID, "sync-1", items); err != nil {
 		t.Fatal(err)
 	}
 	stored, err := tn.LibraryItems(ctx, lib.ID)

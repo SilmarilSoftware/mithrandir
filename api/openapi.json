@@ -48,6 +48,28 @@
         ],
         "type": "object"
       },
+      "AddressStatusOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/AddressStatusOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "addressKnown": {
+            "description": "Whether this address can sign in: false when it is not one of the instance's addresses, so an admin must add it",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "addressKnown"
+        ],
+        "type": "object"
+      },
       "AdminUser": {
         "additionalProperties": false,
         "properties": {
@@ -198,6 +220,134 @@
         ],
         "type": "object"
       },
+      "AutoAdded": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "The addition's ID, for undoing it",
+            "type": "string"
+          },
+          "itemId": {
+            "description": "The film that joined it",
+            "type": "string"
+          },
+          "itemTitle": {
+            "description": "The film's title",
+            "type": "string"
+          },
+          "libraryId": {
+            "description": "The collection's library",
+            "type": "string"
+          },
+          "outputId": {
+            "description": "The managed collection the film joined",
+            "type": "string"
+          },
+          "outputTitle": {
+            "description": "The collection's title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "outputId",
+          "outputTitle",
+          "libraryId",
+          "itemId",
+          "itemTitle"
+        ],
+        "type": "object"
+      },
+      "AutoAddition": {
+        "additionalProperties": false,
+        "properties": {
+          "addedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "description": "The addition's ID, for undoing it",
+            "type": "string"
+          },
+          "itemId": {
+            "description": "The film",
+            "type": "string"
+          },
+          "itemTitle": {
+            "type": "string"
+          },
+          "itemYear": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "outputId": {
+            "description": "The managed collection the film joined",
+            "type": "string"
+          },
+          "outputTitle": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "outputId",
+          "outputTitle",
+          "libraryId",
+          "itemId",
+          "itemTitle",
+          "addedAt"
+        ],
+        "type": "object"
+      },
+      "AutoApplyInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/AutoApplyInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "enabled": {
+            "description": "Turn the rule on or off",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "AutoApplyOff": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reason": {
+            "description": "drifted or missing when a sync found it changed in or gone from Plex; lost_access when Plex stopped letting you write it",
+            "enum": [
+              "deleted",
+              "drifted",
+              "missing",
+              "lost_access"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "at"
+        ],
+        "type": "object"
+      },
       "BrowseItem": {
         "additionalProperties": false,
         "properties": {
@@ -239,7 +389,19 @@
         "additionalProperties": false,
         "properties": {
           "error": {
-            "description": "Why the check failed",
+            "description": "Why the check failed, in one short sentence. The host's own error stays in the server log.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What kind of failure it was, when the check failed: auth (the key was rejected), unreachable, model (no such model), cap (the monthly token cap is reached), unsupported (the model answered but could not do it) or other",
+            "enum": [
+              "auth",
+              "unreachable",
+              "model",
+              "cap",
+              "unsupported",
+              "other"
+            ],
             "type": "string"
           },
           "ok": {
@@ -351,6 +513,28 @@
         "required": [
           "job",
           "started"
+        ],
+        "type": "object"
+      },
+      "CategorizeSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/CategorizeSettings.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "afterSync": {
+            "description": "Whether each sync looks for new collections in every library that is on, on its own. Off by default: nothing categorizes until a person asks",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "afterSync"
         ],
         "type": "object"
       },
@@ -498,6 +682,10 @@
           "messageId": {
             "description": "The message that produced the draft",
             "type": "string"
+          },
+          "proposalDeleted": {
+            "description": "True when the proposal staged from the draft was deleted; the draft can be staged again",
+            "type": "boolean"
           },
           "proposalId": {
             "description": "The proposal staged from the draft, once staged",
@@ -903,6 +1091,18 @@
               "null"
             ]
           },
+          "seed": {
+            "$ref": "#/components/schemas/ItemSummary",
+            "description": "The item the conversation was started from, while it is still in the library"
+          },
+          "seedItemId": {
+            "description": "The library item the conversation was started from, if any",
+            "type": "string"
+          },
+          "seedOutput": {
+            "$ref": "#/components/schemas/SeedOutputJSON",
+            "description": "The managed collection or playlist the conversation was started from, while Mithrandir manages it and the user may see it"
+          },
           "title": {
             "description": "Empty until the conversation is titled",
             "type": "string"
@@ -938,6 +1138,14 @@
             "type": "string"
           },
           "libraryTitle": {
+            "type": "string"
+          },
+          "seedItemId": {
+            "description": "The library item the conversation was started from, if any",
+            "type": "string"
+          },
+          "seedOutputId": {
+            "description": "The managed collection or playlist the conversation was started from, if any",
             "type": "string"
           },
           "title": {
@@ -982,6 +1190,14 @@
           "libraryId": {
             "type": "string"
           },
+          "seedItemId": {
+            "description": "The library item the conversation was started from, if any",
+            "type": "string"
+          },
+          "seedOutputId": {
+            "description": "The managed collection or playlist the conversation was started from, if any",
+            "type": "string"
+          },
           "title": {
             "description": "Empty until the conversation is titled",
             "type": "string"
@@ -1011,6 +1227,16 @@
             ],
             "format": "uri",
             "readOnly": true,
+            "type": "string"
+          },
+          "seedItemId": {
+            "description": "Optional; an item of the library to start from, which the chat model is told about",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "seedOutputId": {
+            "description": "Optional; a managed collection or playlist of the library to start from, which the chat model is told about",
+            "maxLength": 64,
             "type": "string"
           },
           "title": {
@@ -1044,6 +1270,29 @@
         "required": [
           "job",
           "started"
+        ],
+        "type": "object"
+      },
+      "DeleteRejectedProposalsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/DeleteRejectedProposalsOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "deleted": {
+            "description": "How many rejected proposals were deleted",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deleted"
         ],
         "type": "object"
       },
@@ -1166,6 +1415,38 @@
         },
         "type": "object"
       },
+      "HardwareTier": {
+        "additionalProperties": false,
+        "properties": {
+          "contextTokens": {
+            "description": "The context window a new provider on this tier is set to",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "enum": [
+              "basic",
+              "standard",
+              "large"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "suggested": {
+            "$ref": "#/components/schemas/ModelSuggestions",
+            "description": "The model to suggest for each job on this tier"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "contextTokens",
+          "suggested"
+        ],
+        "type": "object"
+      },
       "HealthOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -1205,6 +1486,14 @@
             "enum": [
               "succeeded",
               "failed"
+            ],
+            "type": "string"
+          },
+          "trigger": {
+            "description": "schedule when a sync queued the run, manual when a person started it",
+            "enum": [
+              "manual",
+              "schedule"
             ],
             "type": "string"
           }
@@ -1286,6 +1575,11 @@
             ],
             "type": "string"
           },
+          "nextSyncAt": {
+            "description": "When the sync schedule next syncs the library's server; absent when the schedule is off or no sync has finished",
+            "format": "date-time",
+            "type": "string"
+          },
           "serverName": {
             "type": "string"
           },
@@ -1310,6 +1604,10 @@
               "string",
               "null"
             ]
+          },
+          "syncedAutomatically": {
+            "description": "Whether the sync schedule queued the latest finished sync of the library's server",
+            "type": "boolean"
           },
           "title": {
             "type": "string"
@@ -1343,6 +1641,16 @@
             "readOnly": true,
             "type": "string"
           },
+          "autoAdded": {
+            "description": "The latest films auto-apply rules added to collections and nobody undid, newest first; only on servers Plex last reported the user owns",
+            "items": {
+              "$ref": "#/components/schemas/AutoAddition"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "libraries": {
             "description": "The user's synced libraries, by title",
             "items": {
@@ -1361,7 +1669,8 @@
         },
         "required": [
           "libraries",
-          "stagedProposals"
+          "stagedProposals",
+          "autoAdded"
         ],
         "type": "object"
       },
@@ -1707,6 +2016,14 @@
             ],
             "type": "string"
           },
+          "trigger": {
+            "description": "schedule for a job Mithrandir queued on its own: a sync the schedule or a Plex webhook queued, or an auto-categorization a sync queued; manual for any other job",
+            "enum": [
+              "manual",
+              "schedule"
+            ],
+            "type": "string"
+          },
           "type": {
             "description": "Job type",
             "examples": [
@@ -1722,6 +2039,27 @@
           "attempts",
           "progressDone",
           "progressTotal"
+        ],
+        "type": "object"
+      },
+      "JobOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/JobOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job": {
+            "$ref": "#/components/schemas/Job"
+          }
+        },
+        "required": [
+          "job"
         ],
         "type": "object"
       },
@@ -1833,6 +2171,56 @@
         ],
         "type": "object"
       },
+      "LibraryAdoptable": {
+        "additionalProperties": false,
+        "properties": {
+          "itemCount": {
+            "description": "How many of the library's films the last sync saw in it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "collection",
+              "playlist"
+            ],
+            "type": "string"
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "libraryTitle": {
+            "type": "string"
+          },
+          "posters": {
+            "description": "Its first four films, in order, for a poster stack",
+            "items": {
+              "$ref": "#/components/schemas/PosterItem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "ratingKey": {
+            "description": "Its Plex rating key, to pass when adopting it",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "libraryId",
+          "libraryTitle",
+          "kind",
+          "ratingKey",
+          "title",
+          "itemCount",
+          "posters"
+        ],
+        "type": "object"
+      },
       "LibraryFilters": {
         "additionalProperties": false,
         "properties": {
@@ -1864,6 +2252,184 @@
         ],
         "type": "object"
       },
+      "LibraryOutputSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "autoApply": {
+            "description": "Whether new films that fit are added to this collection automatically; always false for a playlist",
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "itemCount": {
+            "description": "How many films Mithrandir recorded for it that are still in the library",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "collection",
+              "playlist"
+            ],
+            "type": "string"
+          },
+          "lastSyncedAt": {
+            "description": "When Mithrandir last wrote it to Plex, or null",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "libraryTitle": {
+            "type": "string"
+          },
+          "plexUrl": {
+            "description": "Where to open it in Plex Web",
+            "format": "uri",
+            "type": "string"
+          },
+          "posters": {
+            "description": "Its first four films, in order, for a poster stack",
+            "items": {
+              "$ref": "#/components/schemas/PosterItem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "libraryTitle",
+          "id",
+          "libraryId",
+          "kind",
+          "title",
+          "itemCount",
+          "posters",
+          "lastSyncedAt",
+          "createdAt",
+          "plexUrl",
+          "autoApply"
+        ],
+        "type": "object"
+      },
+      "LibraryProposalItem": {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "editable": {
+            "description": "Whether the title and items can change: only while staged or approved",
+            "type": "boolean"
+          },
+          "explanation": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "itemCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "libraryId": {
+            "type": "string"
+          },
+          "libraryTitle": {
+            "type": "string"
+          },
+          "outputId": {
+            "description": "For a proposal to add films to an existing managed collection, that collection; absent for one that creates a new collection or playlist",
+            "type": "string"
+          },
+          "posters": {
+            "description": "Its first four films, in order, for a poster stack",
+            "items": {
+              "$ref": "#/components/schemas/PosterItem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "runId": {
+            "type": "string"
+          },
+          "source": {
+            "description": "Auto-categorization or a chat draft",
+            "enum": [
+              "auto",
+              "chat"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "staged",
+              "approved",
+              "rejected",
+              "applying",
+              "apply_pending",
+              "applied",
+              "apply_uncertain"
+            ],
+            "type": "string"
+          },
+          "target": {
+            "enum": [
+              "collection",
+              "playlist"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "examples": [
+              "series"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "libraryTitle",
+          "source",
+          "posters",
+          "id",
+          "runId",
+          "libraryId",
+          "type",
+          "title",
+          "explanation",
+          "target",
+          "state",
+          "editable",
+          "itemCount",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
       "ListAdoptableOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -1880,6 +2446,34 @@
             "description": "Collections first (server owner only), then playlists, each by title",
             "items": {
               "$ref": "#/components/schemas/AdoptableOutput"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "adoptable"
+        ],
+        "type": "object"
+      },
+      "ListAllAdoptableOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/ListAllAdoptableOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "adoptable": {
+            "description": "By library title, then as each library's own list orders them",
+            "items": {
+              "$ref": "#/components/schemas/LibraryAdoptable"
             },
             "type": [
               "array",
@@ -1925,6 +2519,72 @@
         },
         "required": [
           "conversations",
+          "offset",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "ListAllOutputsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/ListAllOutputsOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "outputs": {
+            "description": "Newest first, from every library",
+            "items": {
+              "$ref": "#/components/schemas/LibraryOutputSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "outputs"
+        ],
+        "type": "object"
+      },
+      "ListAllProposalsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/ListAllProposalsOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "limit": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "offset": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "proposals": {
+            "description": "Newest first, from every library",
+            "items": {
+              "$ref": "#/components/schemas/LibraryProposalItem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "proposals",
           "offset",
           "limit"
         ],
@@ -2249,6 +2909,10 @@
               "null"
             ]
           },
+          "suggested": {
+            "$ref": "#/components/schemas/ModelSuggestions",
+            "description": "The model to suggest for each job; on a host with tiers, only the ones every tier shares"
+          },
           "suggestedModel": {
             "description": "The model to suggest for a host that cannot list its models",
             "type": "string"
@@ -2256,6 +2920,16 @@
           "supported": {
             "description": "False for a host Mithrandir cannot call yet",
             "type": "boolean"
+          },
+          "tiers": {
+            "description": "Hardware tiers for a local host, smallest first; a provider's tier is the largest whose context window fits its own",
+            "items": {
+              "$ref": "#/components/schemas/HardwareTier"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "type": {
             "enum": [
@@ -2277,7 +2951,8 @@
           "modelList",
           "keyRequired",
           "supported",
-          "capabilities"
+          "capabilities",
+          "suggested"
         ],
         "type": "object"
       },
@@ -2321,6 +2996,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "fixed": {
+            "description": "True on a demo instance, whose model settings cannot be changed and only call the bundled fake model",
+            "type": "boolean"
+          },
           "providers": {
             "items": {
               "$ref": "#/components/schemas/ModelProvider"
@@ -2332,7 +3011,8 @@
           }
         },
         "required": [
-          "providers"
+          "providers",
+          "fixed"
         ],
         "type": "object"
       },
@@ -2394,6 +3074,21 @@
         "required": [
           "roles"
         ],
+        "type": "object"
+      },
+      "ModelSuggestions": {
+        "additionalProperties": false,
+        "properties": {
+          "categorize": {
+            "type": "string"
+          },
+          "chat": {
+            "type": "string"
+          },
+          "embed": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "ModelUsageOutputBody": {
@@ -2480,6 +3175,22 @@
             "readOnly": true,
             "type": "string"
           },
+          "autoApply": {
+            "description": "Whether new films that fit are added to this collection automatically; always false for a playlist",
+            "type": "boolean"
+          },
+          "autoApplyOff": {
+            "$ref": "#/components/schemas/AutoApplyOff",
+            "description": "Why and when the auto-apply rule last turned itself off; absent when a person turned it off or it was never on"
+          },
+          "autoApplySetAt": {
+            "description": "When the auto-apply rule was turned on, or null",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -2524,6 +3235,10 @@
           "libraryId": {
             "type": "string"
           },
+          "libraryTitle": {
+            "description": "The name of the library it belongs to",
+            "type": "string"
+          },
           "plexUrl": {
             "description": "Where to open it in Plex Web",
             "format": "uri",
@@ -2548,8 +3263,10 @@
           }
         },
         "required": [
+          "libraryTitle",
           "items",
           "drift",
+          "autoApplySetAt",
           "id",
           "libraryId",
           "kind",
@@ -2558,7 +3275,8 @@
           "posters",
           "lastSyncedAt",
           "createdAt",
-          "plexUrl"
+          "plexUrl",
+          "autoApply"
         ],
         "type": "object"
       },
@@ -2594,7 +3312,7 @@
             ]
           },
           "status": {
-            "description": "unknown until a sync reads it after Mithrandir's last write (always, for playlists, until their mirror exists); missing when the last sync did not find it in Plex",
+            "description": "unknown until a sync reads it after Mithrandir's last write; missing when the last sync did not find it in Plex",
             "enum": [
               "unknown",
               "in_sync",
@@ -2623,6 +3341,10 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "autoApply": {
+            "description": "Whether new films that fit are added to this collection automatically; always false for a playlist",
+            "type": "boolean"
           },
           "createdAt": {
             "format": "date-time",
@@ -2682,7 +3404,42 @@
           "posters",
           "lastSyncedAt",
           "createdAt",
-          "plexUrl"
+          "plexUrl",
+          "autoApply"
+        ],
+        "type": "object"
+      },
+      "PlexWebhookStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/PlexWebhookStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "lastEventAt": {
+            "description": "When an event with the secret last arrived, or null",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "The webhook's path, secret included, to put after the public URL; null until an admin makes one",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "lastEventAt"
         ],
         "type": "object"
       },
@@ -2775,6 +3532,14 @@
           "libraryId": {
             "type": "string"
           },
+          "outputId": {
+            "description": "For a proposal to add films to an existing managed collection, that collection; absent for one that creates a new collection or playlist",
+            "type": "string"
+          },
+          "outputTitle": {
+            "description": "For a proposal to add films to an existing managed collection, that collection's title while Mithrandir manages it",
+            "type": "string"
+          },
           "plexUrl": {
             "description": "Where to open the collection or playlist in Plex Web, once applied",
             "format": "uri",
@@ -2860,6 +3625,10 @@
             "type": "integer"
           },
           "libraryId": {
+            "type": "string"
+          },
+          "outputId": {
+            "description": "For a proposal to add films to an existing managed collection, that collection; absent for one that creates a new collection or playlist",
             "type": "string"
           },
           "posters": {
@@ -3005,6 +3774,10 @@
             "type": "integer"
           },
           "libraryId": {
+            "type": "string"
+          },
+          "outputId": {
+            "description": "For a proposal to add films to an existing managed collection, that collection; absent for one that creates a new collection or playlist",
             "type": "string"
           },
           "runId": {
@@ -3228,6 +4001,30 @@
         "required": [
           "job",
           "started"
+        ],
+        "type": "object"
+      },
+      "SeedOutputJSON": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "collection",
+              "playlist"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title"
         ],
         "type": "object"
       },
@@ -3660,6 +4457,28 @@
         ],
         "type": "object"
       },
+      "UndoAutoAdditionOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/UndoAutoAdditionOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job": {
+            "$ref": "#/components/schemas/Job",
+            "description": "The output.update job that takes the film out of the collection"
+          }
+        },
+        "required": [
+          "job"
+        ],
+        "type": "object"
+      },
       "UpdateOutputInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -3797,6 +4616,146 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/categorize-settings": {
+      "get": {
+        "operationId": "getCategorizeSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategorizeSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "The instance's auto-categorize settings",
+        "tags": [
+          "admin"
+        ]
+      },
+      "put": {
+        "operationId": "setCategorizeSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategorizeSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategorizeSettings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Change the instance's auto-categorize settings",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/chat-turns/{id}/debug": {
       "get": {
         "description": "The turn is named by the user message it answered. Each round with tools sent the system prompt, the named tools, and messages followed by the replies and results of the rounds before it. Only the admin's last 20 turns are kept; older ones, and anyone else's, are 404.",
@@ -5028,6 +5987,129 @@
         ]
       }
     },
+    "/api/v1/admin/plex-webhook": {
+      "get": {
+        "operationId": "getPlexWebhook",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlexWebhookStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "The instance's Plex webhook URL and when its last event arrived",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/plex-webhook/rotate": {
+      "post": {
+        "description": "The old URL stops working at once. Webhooks then sync the servers of the admin who rotated it.",
+        "operationId": "rotatePlexWebhook",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlexWebhookStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Make a new Plex webhook secret",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/users": {
       "get": {
         "operationId": "listUsers",
@@ -5259,6 +6341,37 @@
         ]
       }
     },
+    "/api/v1/auth/address": {
+      "get": {
+        "operationId": "getAddressStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressStatusOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Whether this address can sign in",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/auth/logout": {
       "post": {
         "operationId": "logout",
@@ -5316,11 +6429,29 @@
         "operationId": "pollPlexSignIn",
         "parameters": [
           {
-            "description": "Set by the start operation",
+            "description": "Set by the start operation when the address is HTTPS",
+            "in": "cookie",
+            "name": "__Host-mithrandir_signin",
+            "schema": {
+              "description": "Set by the start operation when the address is HTTPS",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Set by the start operation when the address is not HTTPS",
             "in": "cookie",
             "name": "mithrandir_signin",
             "schema": {
-              "description": "Set by the start operation",
+              "description": "Set by the start operation when the address is not HTTPS",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Sent by the browser; claiming the instance stores it as the first address",
+            "in": "header",
+            "name": "Origin",
+            "schema": {
+              "description": "Sent by the browser; claiming the instance stores it as the first address",
               "type": "string"
             }
           }
@@ -5372,6 +6503,16 @@
               }
             },
             "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Too Many Requests"
           },
           "500": {
             "content": {
@@ -5451,6 +6592,16 @@
             },
             "description": "Unprocessable Entity"
           },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
           "500": {
             "content": {
               "application/problem+json": {
@@ -5519,9 +6670,101 @@
         ]
       }
     },
+    "/api/v1/auto-additions/{id}/undo": {
+      "post": {
+        "description": "Access is checked as for updating the collection. The addition leaves Home's list at once; the film leaves Plex when the job succeeds. 409 while an update or delete of the collection is queued or running, or when the film is its only one.",
+        "operationId": "undoAutoAddition",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UndoAutoAdditionOutputBody"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Take a film an auto-apply rule added back out of its collection: queue the update that removes it in Plex",
+        "tags": [
+          "outputs"
+        ]
+      }
+    },
     "/api/v1/chat-drafts/{id}/stage": {
       "post": {
-        "description": "Creates a chat proposal run in the conversation's library with one staged proposal and answers 201 with it. A draft that is already staged answers 200 with its proposal. 422 when an item is no longer in the library.",
+        "description": "Creates a chat proposal run in the conversation's library with one staged proposal and answers 201 with it. A draft that is already staged answers 200 with its proposal. A draft that adds films to an existing managed collection (its `outputId`) stages a proposal to add them to it. 422 when an item is no longer in the library, or the collection was deleted.",
         "operationId": "stageChatDraft",
         "parameters": [
           {
@@ -6156,7 +7399,7 @@
     },
     "/api/v1/events": {
       "get": {
-        "description": "A Server-Sent Events stream. It starts with a ready event; a job event follows each time one of the user's jobs starts, reports progress, is retried or finishes, and chat events carry each step of the user's chat turns as it happens. The stream holds no history, so after reconnecting the client reloads job state and conversations from the API.",
+        "description": "A Server-Sent Events stream. It starts with a ready event; a job event follows each time one of the user's jobs starts, reports progress, is retried or finishes, chat events carry each step of the user's chat turns as it happens, and an auto_added event follows each film a collection's auto-apply rule adds. The stream holds no history, so after reconnecting the client reloads job state and conversations from the API.",
         "operationId": "streamEvents",
         "responses": {
           "200": {
@@ -6166,6 +7409,39 @@
                   "description": "Each oneOf object in the array represents one possible Server Sent Events (SSE) message, serialized as UTF-8 text according to the SSE specification.",
                   "items": {
                     "oneOf": [
+                      {
+                        "properties": {
+                          "data": {
+                            "$ref": "#/components/schemas/AutoAdded"
+                          },
+                          "event": {
+                            "const": "auto_added",
+                            "description": "The event name.",
+                            "type": "string"
+                          },
+                          "id": {
+                            "description": "The event ID.",
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "retry": {
+                            "description": "The retry time in milliseconds.",
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "data",
+                          "event"
+                        ],
+                        "title": "Event auto_added",
+                        "type": "object"
+                      },
                       {
                         "properties": {
                           "data": {
@@ -6461,6 +7737,79 @@
         "summary": "An item's poster from its Plex server, scaled to one of a few widths",
         "tags": [
           "libraries"
+        ]
+      }
+    },
+    "/api/v1/jobs/{id}": {
+      "get": {
+        "description": "For catching up after the event stream reconnects. Another user's job, or an instance job, is 404.",
+        "operationId": "getJob",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "One of the signed-in user's jobs, as its job event reports it",
+        "tags": [
+          "events"
         ]
       }
     },
@@ -6968,12 +8317,12 @@
             }
           },
           {
-            "description": "Only items whose title contains this, ignoring case",
+            "description": "Only items whose title contains this, ignoring case, accents and punctuation; titles that start with it come first",
             "explode": false,
             "in": "query",
             "name": "q",
             "schema": {
-              "description": "Only items whose title contains this, ignoring case",
+              "description": "Only items whose title contains this, ignoring case, accents and punctuation; titles that start with it come first",
               "maxLength": 200,
               "type": "string"
             }
@@ -7467,6 +8816,118 @@
         ]
       }
     },
+    "/api/v1/libraries/{id}/outputs/{outputId}/auto-apply": {
+      "put": {
+        "description": "Nothing is written to Plex. 409 server_owner_required unless Plex reports the user as the server owner; a playlist, a foreign output or one in another library is 404.",
+        "operationId": "setOutputAutoApply",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "outputId",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutoApplyInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Turn a managed collection's auto-apply rule on or off: whether new films that fit are added to it automatically",
+        "tags": [
+          "outputs"
+        ]
+      }
+    },
     "/api/v1/libraries/{id}/proposals": {
       "get": {
         "operationId": "listProposals",
@@ -7613,6 +9074,190 @@
         "summary": "A page of a library's proposals, optionally filtered by state, target or run",
         "tags": [
           "proposals"
+        ]
+      }
+    },
+    "/api/v1/outputs": {
+      "get": {
+        "description": "Collections are listed only on a server Plex last reported the user owns, as getHome counts them; naming a library checks again with Plex, as listLibraryOutputs does.",
+        "operationId": "listAllOutputs",
+        "parameters": [
+          {
+            "description": "Only outputs of this library",
+            "explode": false,
+            "in": "query",
+            "name": "library",
+            "schema": {
+              "description": "Only outputs of this library",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only collections or only playlists",
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "description": "Only collections or only playlists",
+              "enum": [
+                "collection",
+                "playlist"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListAllOutputsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "The collections and playlists Mithrandir manages for the user in every library, optionally narrowed to one library or kind",
+        "tags": [
+          "outputs"
+        ]
+      }
+    },
+    "/api/v1/outputs/adoptable": {
+      "get": {
+        "description": "As each library's last sync saw them. Collections are listed only on a server Plex last reported the user owns; naming a library checks again with Plex, as listAdoptableOutputs does.",
+        "operationId": "listAllAdoptableOutputs",
+        "parameters": [
+          {
+            "description": "Only what this library holds",
+            "explode": false,
+            "in": "query",
+            "name": "library",
+            "schema": {
+              "description": "Only what this library holds",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListAllAdoptableOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Existing Plex collections and the user's own playlists in every library that Mithrandir could manage, optionally narrowed to one library",
+        "tags": [
+          "outputs"
         ]
       }
     },
@@ -8067,7 +9712,339 @@
         ]
       }
     },
+    "/api/v1/proposals": {
+      "delete": {
+        "description": "Without library, collection proposals count only on a server Plex last reported the user owns, as listAllProposals lists them; naming a library checks again with Plex.",
+        "operationId": "deleteRejectedProposals",
+        "parameters": [
+          {
+            "description": "Must be rejected: only rejected proposals can be deleted",
+            "explode": false,
+            "in": "query",
+            "name": "state",
+            "required": true,
+            "schema": {
+              "description": "Must be rejected: only rejected proposals can be deleted",
+              "enum": [
+                "rejected"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only proposals of this library",
+            "explode": false,
+            "in": "query",
+            "name": "library",
+            "schema": {
+              "description": "Only proposals of this library",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteRejectedProposalsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Delete every rejected proposal the list across libraries shows, optionally of one library",
+        "tags": [
+          "proposals"
+        ]
+      },
+      "get": {
+        "description": "Collection proposals are listed only on a server Plex last reported the user owns, as getHome counts them; naming a library checks again with Plex, as listProposals does.",
+        "operationId": "listAllProposals",
+        "parameters": [
+          {
+            "description": "Only proposals of this library",
+            "explode": false,
+            "in": "query",
+            "name": "library",
+            "schema": {
+              "description": "Only proposals of this library",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only proposals in this state",
+            "explode": false,
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "description": "Only proposals in this state",
+              "enum": [
+                "staged",
+                "approved",
+                "rejected",
+                "applying",
+                "apply_pending",
+                "applied",
+                "apply_uncertain"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only proposals with this target",
+            "explode": false,
+            "in": "query",
+            "name": "target",
+            "schema": {
+              "description": "Only proposals with this target",
+              "enum": [
+                "collection",
+                "playlist"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only proposals of this run",
+            "explode": false,
+            "in": "query",
+            "name": "runId",
+            "schema": {
+              "description": "Only proposals of this run",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListAllProposalsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "A page of the proposals of every library, optionally narrowed to one library, state, target or run",
+        "tags": [
+          "proposals"
+        ]
+      }
+    },
     "/api/v1/proposals/{id}": {
+      "delete": {
+        "operationId": "deleteProposal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Delete a rejected proposal with its items; nothing in Plex changes",
+        "tags": [
+          "proposals"
+        ]
+      },
       "get": {
         "operationId": "getProposal",
         "parameters": [
@@ -8724,6 +10701,16 @@
             },
             "description": "Unprocessable Entity"
           },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
           "500": {
             "content": {
               "application/problem+json": {
@@ -8769,6 +10756,83 @@
         "summary": "The server's version and commit",
         "tags": [
           "meta"
+        ]
+      }
+    },
+    "/api/v1/webhooks/plex/{secret}": {
+      "post": {
+        "description": "Plex posts multipart form data whose `payload` field is the event as JSON. On `library.new` for an enabled library of the webhook admin's servers it queues a sync of that server, at most once a minute per library; every other event is ignored. A wrong secret is 404.",
+        "operationId": "receivePlexWebhook",
+        "parameters": [
+          {
+            "description": "The instance's webhook secret, from Settings",
+            "in": "path",
+            "name": "secret",
+            "required": true,
+            "schema": {
+              "description": "The instance's webhook secret, from Settings",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Receive a Plex webhook",
+        "tags": [
+          "webhooks"
         ]
       }
     },

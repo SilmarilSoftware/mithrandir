@@ -1,0 +1,22 @@
+Mithrandir
+Copyright 2026 The Mithrandir Authors
+
+This product is licensed under the Apache License, Version 2.0. The full text
+is in the LICENSE file beside this one.
+
+Third-party components keep their own licences and notices:
+
+- The built-in embedding model, granite-embedding-small-english-r2 by IBM, is
+  Apache 2.0. Its notice and licence are in internal/ai/builtinmodel/, and the
+  Docker image ships them beside the model files.
+- The web interface bundles the Inter and Inter Tight typefaces, Copyright
+  2016 The Inter Project Authors (https://github.com/rsms/inter), licensed
+  under the SIL Open Font License, Version 1.1
+  (https://openfontlicense.org).
+- The database engine is SQLite, which is in the public domain, through
+  modernc.org/sqlite (BSD-3-Clause).
+- Every Go module compiled into the binary and every web package bundled into
+  the interface is under a permissive licence (Apache 2.0, MIT, BSD, ISC)
+  apart from the OFL fonts above. Their licence texts and notices are in
+  THIRD_PARTY_NOTICES, which the Docker image ships in /usr/share/doc/mithrandir
+  and every release archive carries beside this file.

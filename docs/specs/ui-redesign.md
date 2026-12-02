@@ -101,36 +101,46 @@ white text, so coral text and buttons stay readable on a light page.
 | Place | Route | Who |
 | --- | --- | --- |
 | Home | `/` | Everyone |
-| Library | `/libraries/{id}` (the selected library), items under it as today | Everyone |
+| Library | `/libraries` (the list, or straight to the only library), `/libraries/{id}` and items under it as today | Everyone |
 | Chat | `/chat` and `/chat/{conversationId}` | Everyone |
 | Review | `/review` and `/review/{proposalId}` | Admins (owners); shared users see their own once playlists land in M6 |
 | Settings | `/settings/servers`, `/settings/libraries`, `/settings/models`, `/settings/people`, `/settings/debug`, `/settings/about` | Servers for everyone; the rest admins only |
 | First-time setup | `/welcome` | As today |
 
-- Top bar: logo, then Home, Library, Chat, Review (with a count of staged
-  proposals), then a library switcher, a Settings button and the account menu.
-  The selected library is remembered per browser and is what Home, Library and
-  a new chat use.
-- Phone: the top bar keeps the logo and the library switcher; Home, Library,
-  Chat and Review move to a bottom tab bar.
-- Old routes (`/libraries`, `/libraries/{id}/chat`, `/proposals…`,
+- Top bar: logo, then Home, Chat, Review (with a count of staged
+  proposals), Library and Settings (a tab like the others since M7, which
+  removed the gear button), then the account menu, which also links to
+  Settings. There is no
+  library picker in the top bar (M7 removed the switcher): pages that need a
+  library offer their own, and the ask box and chat composer open on the
+  library this browser used last.
+- Phone: the top bar keeps the logo; Home, Chat, Review and Library move to a
+  bottom tab bar of four tabs. Settings is in the account menu.
+- Old routes (`/libraries/{id}/chat`, `/proposals…`,
   `/servers`, `/admin/…`) redirect to their new place so bookmarks keep
   working.
 - The server version moves from the footer to Settings › About.
 
 ## Screens
 
-**Home.** A greeting and the ask box ("Ask about Movies: a mood, a theme, a
-person…") with a few suggestion chips; sending opens a new chat in the
-selected library with that message. "Waiting for you": staged proposals as
-cards with a poster stack, a one-line reason, Approve and Look closer; above
-them the source ("Auto-categorize found 2 new groups in Movies · last run 2
-minutes ago") and a "Look for more groups" button. "Your libraries": one card
+**Home.** Home is about every library. A
+greeting and the ask box ("Ask about [Movies ▾]: a mood, a theme, a
+person…", the library a dropdown inside the box, just the name when there is
+one library) with a few suggestion chips; sending opens a new chat in the
+picked library with that message. "Waiting for you": the six newest staged
+proposals from all libraries as cards with a poster stack, the library, a
+one-line reason, Approve and Look closer; above them how many wait and where
+("12 proposals waiting across 2 libraries") and a link to Review. "Your libraries": one card
 per library with an overall badge (all good, working, problem), synced time,
 how many films are ready for chat, when auto-categorize last ran, and quick
 actions Auto-categorize, Sync now, Ask about it and Browse. A running job
 shows its progress on the card. A library that is not turned on shows as a
-dashed card with Turn on. "From your library": a row of posters.
+dashed card with Turn on. Home has no row of posters (removed in M7: it gave
+nothing to act on).
+
+**Libraries.** The Library tab lists the libraries, one row each with its
+title, film count, server and last sync; with one library it opens that
+library instead.
 
 **Library.** Title, count and server; a search box; filter chips (All films,
 Collections, decades and genres present in the library, Not in a
@@ -147,15 +157,17 @@ proposals or collections it is in.
 library under its title, grouped by Today and Earlier, with New chat on top.
 The open chat has a header with its title and library ("Movies · 21 films").
 Messages are centred with the composer pinned to the bottom. The composer has
-a library picker; a chat belongs to one library and picking another starts a
-new chat. Tool calls collapse into one quiet line per turn ("Looked through
+a library picker, opening on the library used last; a chat belongs to one
+library and picking another starts a new chat. Tool calls collapse into one quiet line per turn ("Looked through
 Movies for comedies before 1930 · 7 films"); admins get a "Debug this turn"
 link on the assistant's message, never inside the user's bubble. A draft is
 a card with its posters, Edit and Send to review. On a phone the conversation
 list is a drawer opened from the header.
 
-**Review.** A two-pane page: the queue on the left (tabs Waiting, In Plex,
-Rejected; each row with a poster stack, title, source and count), the open
+**Review.** A two-pane page: the queue of every library on the left (tabs
+Waiting, In Plex, Rejected; each row with a poster stack, title, source and
+count, and its library while the "All libraries" filter shows; the filter
+appears with two or more libraries), the open
 proposal on the right. The proposal shows its kind and source, the title and
 description edited in place, a "Why Mithrandir suggested this" box, the films
 as posters with a remove button each and an "Add a film" tile, and a sticky
@@ -188,10 +200,12 @@ Every page works at 390px wide.
    it had. Admins turn their libraries on and off in setup and Settings ›
    Libraries (`GET /api/v1/admin/libraries`, `PUT
    /api/v1/admin/libraries/{id}`); turning one on queues a sync of its
-   server. The libraries a server's first sync finds start on, so a new
-   install still syncs and setup's library step shows them on for the admin
-   to turn off what they do not want; a library a later sync finds starts
-   off. Starting every new library off is backlog (#239).
+   server. An admin's libraries start off: a server's first sync lists
+   them but reads nothing, so nothing is synced, indexed or auto-categorized
+   until the admin picks them in setup's library step ("Continue with N
+   libraries") or Settings › Libraries (#239). A member, who cannot turn
+   libraries on (#227), gets the libraries their server's first sync finds
+   turned on. A library a later sync finds starts off for everyone.
 2. **Home summary.** One call returns, for the signed-in user, each library's
    status (enabled, film count, last sync, index progress, last categorize
    run, running jobs) and the count of staged proposals, so Home and the

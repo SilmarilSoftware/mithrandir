@@ -151,17 +151,17 @@ func TestBootstrapAIRoleOnlyWhileTheRoleIsUnpicked(t *testing.T) {
 	}
 	builtin := AIProvider{ID: "builtin", Type: "builtin", Name: "Built-in"}
 
-	added, err := s.BootstrapAIRole(ctx, builtin, "embed", "all-minilm-l6-v2")
+	added, err := s.BootstrapAIRole(ctx, builtin, "embed", "granite-embedding-small-english-r2")
 	if err != nil || !added {
 		t.Fatalf("BootstrapAIRole = %v, %v; want added", added, err)
 	}
 	// A second run finds the role picked and adds nothing.
-	added, err = s.BootstrapAIRole(ctx, AIProvider{ID: "builtin-2", Type: "builtin", Name: "Built-in"}, "embed", "all-minilm-l6-v2")
+	added, err = s.BootstrapAIRole(ctx, AIProvider{ID: "builtin-2", Type: "builtin", Name: "Built-in"}, "embed", "granite-embedding-small-english-r2")
 	if err != nil || added {
 		t.Fatalf("second BootstrapAIRole = %v, %v; want not added", added, err)
 	}
 	// A picked role is never changed.
-	added, err = s.BootstrapAIRole(ctx, builtin, "chat", "all-minilm-l6-v2")
+	added, err = s.BootstrapAIRole(ctx, builtin, "chat", "granite-embedding-small-english-r2")
 	if err != nil || added {
 		t.Fatalf("BootstrapAIRole(chat) = %v, %v; want not added", added, err)
 	}
@@ -175,7 +175,7 @@ func TestBootstrapAIRoleOnlyWhileTheRoleIsUnpicked(t *testing.T) {
 	}
 	want := map[string]AIRoleModel{
 		"chat":  {Role: "chat", ProviderID: "ollama", Model: "qwen3"},
-		"embed": {Role: "embed", ProviderID: "builtin", Model: "all-minilm-l6-v2"},
+		"embed": {Role: "embed", ProviderID: "builtin", Model: "granite-embedding-small-english-r2"},
 	}
 	if len(roles) != len(want) {
 		t.Fatalf("AIRoleModels = %+v", roles)
@@ -198,7 +198,7 @@ func TestBootstrapAIRoleReusesAProviderOfTheSameType(t *testing.T) {
 	if _, err := a.CreateAIProvider(ctx, AIProvider{ID: "mine", Type: "builtin", Name: "My builtin"}); err != nil {
 		t.Fatal(err)
 	}
-	added, err := s.BootstrapAIRole(ctx, AIProvider{ID: "new", Type: "builtin", Name: "Built-in"}, "embed", "all-minilm-l6-v2")
+	added, err := s.BootstrapAIRole(ctx, AIProvider{ID: "new", Type: "builtin", Name: "Built-in"}, "embed", "granite-embedding-small-english-r2")
 	if err != nil || !added {
 		t.Fatalf("BootstrapAIRole = %v, %v; want added", added, err)
 	}

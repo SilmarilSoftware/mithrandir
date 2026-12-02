@@ -70,7 +70,7 @@ func registerPosters(api huma.API, d Deps) {
 		if err != nil {
 			return nil, err
 		}
-		out := &posterOutput{NoSniff: "nosniff", CSP: "default-src 'none'"}
+		out := &posterOutput{NoSniff: "nosniff", CSP: "default-src 'none'; frame-ancestors 'none'"}
 		img, err := d.Posters.Poster(ctx, conn, src.Thumb, in.Width)
 		if errors.Is(err, catalog.ErrNoPoster) {
 			out.ContentType, out.CacheControl, out.Body = "image/svg+xml", placeholderMaxAge, []byte(posterPlaceholder)

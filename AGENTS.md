@@ -23,6 +23,7 @@ Run everything through `make`. CI runs the same targets.
 | `make lint` | `go vet` and golangci-lint |
 | `make test` | Go tests with the race detector |
 | `make gen` | Regenerate generated code (sqlc, `api/openapi.json`, later the TypeScript client) and tidy modules |
+| `make web-audit` | `pnpm audit` of the web app's shipped dependencies; accepted advisories live in `web/pnpm-workspace.yaml` |
 | `make migrate-check` | Run every migration from empty, down to zero, then up again |
 | `make build` | Build `bin/mithrandir` |
 | `make image` | Build the Docker image |
@@ -32,7 +33,11 @@ Run everything through `make`. CI runs the same targets.
 
 1. The AI proposes and a person approves. No code path writes to Plex without
    an explicit user action, and only for a user Plex currently allows to write
-   that target.
+   that target. One standing action counts: a user who can write a managed
+   collection may turn on its auto-apply rule, which lets Mithrandir add
+   single new films that fit to that collection only. It is off by default,
+   can be turned off at any time, and turns itself off when the collection is
+   deleted, drifts or that user loses write access (ADR 0020).
 2. Every query is scoped to the signed-in user through the central tenancy
    scope in `internal/store`. Foreign or inaccessible IDs return 404, never 403.
 3. Tests never call the network except to the owned fakes (`cmd/fakeplex`,

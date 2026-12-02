@@ -88,6 +88,12 @@ type CategorizeResult struct {
 	CreatedAt int64
 }
 
+type CategorizeSetting struct {
+	ID        int64
+	AfterSync int64
+	UpdatedAt int64
+}
+
 type CategorizeVerdict struct {
 	LibraryID string
 	UserID    string
@@ -98,13 +104,15 @@ type CategorizeVerdict struct {
 }
 
 type ChatConversation struct {
-	ID          string
-	UserID      string
-	LibraryID   string
-	Title       string
-	CreatedAt   int64
-	UpdatedAt   int64
-	ItemAliases string
+	ID           string
+	UserID       string
+	LibraryID    string
+	Title        string
+	CreatedAt    int64
+	UpdatedAt    int64
+	ItemAliases  string
+	SeedItemID   sql.NullString
+	SeedOutputID sql.NullString
 }
 
 type ChatMessage struct {
@@ -122,14 +130,15 @@ type ChatMessage struct {
 }
 
 type ChatProposal struct {
-	ID             string
-	UserID         string
-	ConversationID string
-	MessageID      string
-	Draft          string
-	ProposalID     sql.NullString
-	CreatedAt      int64
-	UpdatedAt      int64
+	ID                string
+	UserID            string
+	ConversationID    string
+	MessageID         string
+	Draft             string
+	ProposalID        sql.NullString
+	CreatedAt         int64
+	UpdatedAt         int64
+	ProposalDeletedAt sql.NullInt64
 }
 
 type ChatTurnDebug struct {
@@ -138,6 +147,12 @@ type ChatTurnDebug struct {
 	ConversationID string
 	Debug          string
 	CreatedAt      int64
+}
+
+type DeploymentKeyCheck struct {
+	ID          int64
+	CheckSealed []byte
+	CreatedAt   int64
 }
 
 type Goqite struct {
@@ -149,6 +164,11 @@ type Goqite struct {
 	Timeout  string
 	Received int64
 	Priority int64
+}
+
+type InstanceAddress struct {
+	Origin    string
+	CreatedAt int64
 }
 
 type Invitation struct {
@@ -179,6 +199,7 @@ type JobRun struct {
 	UpdatedAt     int64
 	StartedAt     sql.NullInt64
 	FinishedAt    sql.NullInt64
+	Scheduled     int64
 }
 
 type Library struct {
@@ -209,20 +230,23 @@ type LibraryEmbeddingIndex struct {
 }
 
 type LibraryItem struct {
-	ID         string
-	UserID     string
-	LibraryID  string
-	RatingKey  string
-	MediaType  string
-	PlexGuid   string
-	Title      string
-	Year       int64
-	LastSyncID string
-	DeletedAt  sql.NullInt64
-	CreatedAt  int64
-	UpdatedAt  int64
-	Summary    string
-	Thumb      string
+	ID          string
+	UserID      string
+	LibraryID   string
+	RatingKey   string
+	MediaType   string
+	PlexGuid    string
+	Title       string
+	Year        int64
+	LastSyncID  string
+	DeletedAt   sql.NullInt64
+	CreatedAt   int64
+	UpdatedAt   int64
+	Summary     string
+	Thumb       string
+	SearchTitle sql.NullString
+	DurationMs  int64
+	FirstSyncID string
 }
 
 type LibraryItemEmbedding struct {
@@ -250,17 +274,22 @@ type LibraryItemGuid struct {
 }
 
 type ManagedOutput struct {
-	ID             string
-	UserID         string
-	LibraryID      string
-	Kind           string
-	RatingKey      string
-	Title          string
-	LastProposalID sql.NullString
-	LastSyncedAt   sql.NullInt64
-	CreatedAt      int64
-	UpdatedAt      int64
-	DeletedAt      sql.NullInt64
+	ID                 string
+	UserID             string
+	LibraryID          string
+	Kind               string
+	RatingKey          string
+	Title              string
+	LastProposalID     sql.NullString
+	LastSyncedAt       sql.NullInt64
+	CreatedAt          int64
+	UpdatedAt          int64
+	DeletedAt          sql.NullInt64
+	AutoApply          int64
+	AutoApplySetBy     sql.NullString
+	AutoApplySetAt     sql.NullInt64
+	AutoApplyOffReason sql.NullString
+	AutoApplyOffAt     sql.NullInt64
 }
 
 type ManagedOutputEdit struct {
@@ -275,6 +304,16 @@ type ManagedOutputItem struct {
 	ItemID   string
 	UserID   string
 	Position int64
+}
+
+type OutputAutoAddition struct {
+	ID        string
+	UserID    string
+	OutputID  string
+	ItemID    string
+	SetBy     sql.NullString
+	CreatedAt int64
+	UndoneAt  sql.NullInt64
 }
 
 type PlexCollection struct {
@@ -339,6 +378,15 @@ type PlexPlaylistItem struct {
 	Position       int64
 }
 
+type PlexWebhook struct {
+	ID           int64
+	UserID       string
+	SecretSealed []byte
+	LastEventAt  sql.NullInt64
+	CreatedAt    int64
+	UpdatedAt    int64
+}
+
 type Proposal struct {
 	ID          string
 	UserID      string
@@ -350,6 +398,7 @@ type Proposal struct {
 	State       string
 	CreatedAt   int64
 	UpdatedAt   int64
+	OutputID    sql.NullString
 }
 
 type ProposalApplyResult struct {

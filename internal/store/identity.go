@@ -194,8 +194,9 @@ func (s *Store) LiveMemberInvitation(ctx context.Context, capabilityHash []byte)
 // creates its claimant with the invitation's role, in one transaction.
 // u.Role is ignored. It returns ErrNotFound if the invitation is unknown, of
 // another kind, consumed, revoked or expired, or, for a setup invitation, if
-// a user already exists.
-func (s *Store) ClaimInvitation(ctx context.Context, invitationID, kind string, u NewUser) (User, error) {
+// a user already exists. A non-empty address is stored as an instance
+// address in the same transaction; only a setup claim passes one.
+func (s *Store) ClaimInvitation(ctx context.Context, invitationID, kind string, u NewUser, address string) (User, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return User{}, fmt.Errorf("claim invitation: %w", err)
@@ -217,6 +218,9 @@ func (s *Store) ClaimInvitation(ctx context.Context, invitationID, kind string, 
 	}
 	if err := q.SetInvitationClaimedBy(ctx, db.SetInvitationClaimedByParams{UserID: sql.NullString{String: row.ID, Valid: true}, ID: invitationID}); err != nil {
 		return User{}, fmt.Errorf("record claimant: %w", err)
+	}
+	if err := addAddress(ctx, q, address, now); err != nil {
+		return User{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return User{}, fmt.Errorf("claim invitation: %w", err)
@@ -308,4 +312,45 @@ func authFlowFromRow(r db.AuthFlow) AuthFlow {
 		ID: r.ID, Kind: r.Kind, InvitationID: r.InvitationID.String, ReturnPath: r.ReturnPath,
 		StateHash: r.StateHash, PlexPinCodeSealed: r.PlexPinCodeSealed, PlexPinID: r.PlexPinID, ExpiresAt: fromMillis(r.ExpiresAt),
 	}
+}
+
+// LiveAuthFlowCount counts the sign-ins still waiting for approval: not
+// consumed and not expired.
+func (s *Store) LiveAuthFlowCount(ctx context.Context) (int64, error) {
+	n, err := s.q.CountLiveAuthFlows(ctx, s.nowMillis())
+	if err != nil {
+		return 0, fmt.Errorf("count live auth flows: %w", err)
+	}
+	return n, nil
+}
+
+// StaleAuthAge is how long an expired, consumed or revoked sign-in, session
+// or invitation is kept before PruneAuth deletes it.
+const StaleAuthAge = 24 * time.Hour
+
+// PruneAuth deletes the sign-in flows, sessions and invitations that
+// expired, were consumed or were revoked more than StaleAuthAge ago, and
+// returns how many rows it deleted.
+func (s *Store) PruneAuth(ctx context.Context) (int64, error) {
+	before := s.now().Add(-StaleAuthAge).UnixMilli()
+	var total int64
+	err := s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		for _, del := range []struct {
+			table string
+			run   func(context.Context, int64) (int64, error)
+		}{
+			// Flows first: a flow cascades away with its invitation anyway.
+			{"auth flows", q.DeleteStaleAuthFlows},
+			{"sessions", q.DeleteStaleSessions},
+			{"invitations", q.DeleteStaleInvitations},
+		} {
+			n, err := del.run(ctx, before)
+			if err != nil {
+				return fmt.Errorf("prune %s: %w", del.table, err)
+			}
+			total += n
+		}
+		return nil
+	})
+	return total, err
 }

@@ -2,9 +2,11 @@ package httpapi
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 
@@ -154,6 +156,44 @@ func TestListProviderModels(t *testing.T) {
 	}
 }
 
+// A host that rejects the key gets a short, mapped reason in the API; its
+// own error, with the request ID and raw body, stays in the server log.
+func TestProviderChecksMapHostErrors(t *testing.T) {
+	t.Parallel()
+	const raw = `{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"},"request_id":"req_011secret"}`
+	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = io.WriteString(w, raw)
+	}))
+	t.Cleanup(host.Close)
+	e := newAuthEnv(t, testOrigin)
+	admin := e.signIn(t, "plex-admin", store.RoleAdmin)
+	id := e.createProvider(t, admin, `{"type":"anthropic","name":"Anthropic","baseUrl":"`+host.URL+`","apiKey":"`+testAPIKey+`"}`)
+	const base = "/api/v1/admin/model-providers/"
+
+	code, out := e.send(t, admin, "POST", base+id+"/test", `{"model":"claude-x"}`)
+	if code != http.StatusOK {
+		t.Fatalf("test = %d %v", code, out)
+	}
+	for _, key := range []string{"tools", "structuredOutput"} {
+		r := out[key].(map[string]any)
+		if r["ok"] != false || r["kind"] != "auth" || r["error"] != "Anthropic rejected the API key. Check it in the provider." {
+			t.Errorf("%s = %v, want the mapped auth failure", key, r)
+		}
+	}
+	code, list := e.send(t, admin, "GET", base+id+"/models", "")
+	if code != http.StatusBadGateway || list["detail"] != "Couldn't load Anthropic's model list (the key was rejected)." {
+		t.Errorf("models = %d %v, want 502 with the mapped reason", code, list)
+	}
+	for _, got := range []map[string]any{out, list} {
+		b, _ := json.Marshal(got)
+		if strings.Contains(string(b), "req_011secret") || strings.Contains(string(b), "x-api-key") || strings.Contains(string(b), "401") {
+			t.Errorf("the API returned the host's raw error: %s", b)
+		}
+	}
+}
+
 func TestProviderCheckRoutesHiddenFromMembers(t *testing.T) {
 	t.Parallel()
 	e := newAuthEnv(t, testOrigin)
@@ -207,6 +247,28 @@ func TestModelProviderPresets(t *testing.T) {
 	// Each preset carries the capability flags to fill in.
 	if caps, ok := byID["anthropic"]["capabilities"].(map[string]any); !ok || caps["tools"] != true || caps["contextTokens"] != float64(200000) {
 		t.Errorf("anthropic capabilities = %v, want tools and a 200k context", byID["anthropic"]["capabilities"])
+	}
+
+	// Each preset suggests a model per job; Ollama's depend on the hardware tier.
+	if s, _ := json.Marshal(byID["anthropic"]["suggested"]); string(s) != `{"categorize":"claude-haiku-5-5","chat":"claude-sonnet-5-5"}` {
+		t.Errorf("anthropic suggested = %s, want Haiku for Categorize and Sonnet for Chat", s)
+	}
+	if _, ok := byID["anthropic"]["tiers"]; ok {
+		t.Errorf("anthropic tiers = %v, want none", byID["anthropic"]["tiers"])
+	}
+	if s, _ := json.Marshal(byID["ollama"]["suggested"]); string(s) != `{"embed":"embeddinggemma"}` {
+		t.Errorf("ollama suggested = %s, want only the Embed every tier shares", s)
+	}
+	tiers, _ := byID["ollama"]["tiers"].([]any)
+	if len(tiers) != 3 {
+		t.Fatalf("ollama tiers = %v, want basic, standard and large", byID["ollama"]["tiers"])
+	}
+	basic, standard := tiers[0].(map[string]any), tiers[1].(map[string]any)
+	if basic["id"] != "basic" || basic["contextTokens"] != float64(4096) || basic["suggested"].(map[string]any)["chat"] != "qwen3:1.7b" {
+		t.Errorf("ollama basic tier = %v, want a 4k context suggesting qwen3:1.7b", basic)
+	}
+	if standard["id"] != "standard" || standard["contextTokens"] != float64(8192) || standard["suggested"].(map[string]any)["categorize"] != "qwen3:4b" {
+		t.Errorf("ollama standard tier = %v, want an 8k context suggesting qwen3:4b", standard)
 	}
 
 	// A preset fills in a provider an admin can save with just a key.

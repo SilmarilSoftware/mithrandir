@@ -78,6 +78,9 @@ type PlexSignIn struct {
 	// A login as that account on an instance with no users yet makes them
 	// the first admin, so a hosted demo needs no setup link from its logs.
 	DemoOwnerUUID string
+	// Addresses, if set, is refreshed when claiming the instance stores its
+	// first address.
+	Addresses *Addresses
 }
 
 // SignInRequest starts a sign-in. Capability is the setup or invitation
@@ -175,8 +178,9 @@ func (p *PlexSignIn) liveInvitation(ctx context.Context, kind, capability string
 // Poll checks the sign-in behind state. It returns (nil, nil) while the
 // person has not approved the PIN yet. Once they have, it consumes the
 // flow, creates or matches the user, stores their sealed Plex token and
-// starts a session.
-func (p *PlexSignIn) Poll(ctx context.Context, state string) (*SignedIn, error) {
+// starts a session. origin is the request's Origin header, which passed the
+// origin check: claiming the instance stores it as the first address.
+func (p *PlexSignIn) Poll(ctx context.Context, state, origin string) (*SignedIn, error) {
 	if state == "" {
 		return nil, ErrNoSignIn
 	}
@@ -219,7 +223,7 @@ func (p *PlexSignIn) Poll(ctx context.Context, state string) (*SignedIn, error) 
 	if account.UUID == "" {
 		return nil, errors.New("auth: plex.tv returned an account without a UUID")
 	}
-	user, err := p.matchUser(ctx, flow, account)
+	user, err := p.matchUser(ctx, flow, account, Origin(origin))
 	if err != nil {
 		return nil, err
 	}
@@ -250,7 +254,7 @@ func (p *PlexSignIn) Poll(ctx context.Context, state string) (*SignedIn, error) 
 // matchUser finds the account's user, or for setup and member flows claims
 // the invitation to create one. A person who already has a user signs in as
 // that user and leaves the invitation unused.
-func (p *PlexSignIn) matchUser(ctx context.Context, flow store.AuthFlow, a plex.User) (store.User, error) {
+func (p *PlexSignIn) matchUser(ctx context.Context, flow store.AuthFlow, a plex.User, origin string) (store.User, error) {
 	user, err := p.Store.UserByPlexUUID(ctx, a.UUID)
 	switch {
 	case err == nil:
@@ -261,21 +265,38 @@ func (p *PlexSignIn) matchUser(ctx context.Context, flow store.AuthFlow, a plex.
 	case !errors.Is(err, store.ErrNotFound):
 		return store.User{}, err
 	case flow.Kind == KindLogin && p.DemoOwnerUUID != "" && a.UUID == p.DemoOwnerUUID:
-		return p.demoOwnerSetup(ctx, a)
+		return p.demoOwnerSetup(ctx, a, origin)
 	case flow.Kind == KindLogin:
 		return store.User{}, ErrNotAllowed
 	}
-	user, err = p.Store.ClaimInvitation(ctx, flow.InvitationID, flow.Kind, newUser(a))
+	address := ""
+	if flow.Kind == KindSetup {
+		address = origin
+	}
+	user, err = p.Store.ClaimInvitation(ctx, flow.InvitationID, flow.Kind, newUser(a), address)
 	if errors.Is(err, store.ErrNotFound) {
 		return store.User{}, ErrInvalidInvitation
 	}
-	return user, err
+	if err != nil {
+		return store.User{}, err
+	}
+	return user, p.refreshAddresses(ctx, address)
+}
+
+func (p *PlexSignIn) refreshAddresses(ctx context.Context, added string) error {
+	if added == "" {
+		return nil
+	}
+	if err := p.Addresses.Refresh(ctx); err != nil {
+		return fmt.Errorf("refresh addresses: %w", err)
+	}
+	return nil
 }
 
 // demoOwnerSetup makes the demo owner the first admin, as if they had opened
 // the setup link, when the instance has no users yet. Once anyone else holds
 // it, the owner needs an account like everyone else.
-func (p *PlexSignIn) demoOwnerSetup(ctx context.Context, a plex.User) (store.User, error) {
+func (p *PlexSignIn) demoOwnerSetup(ctx context.Context, a plex.User, origin string) (store.User, error) {
 	has, err := p.Store.HasUsers(ctx)
 	if err != nil {
 		return store.User{}, err
@@ -290,11 +311,14 @@ func (p *PlexSignIn) demoOwnerSetup(ctx context.Context, a plex.User) (store.Use
 	if _, err := p.Store.RotateSetupInvitation(ctx, HashCapability(capability), p.Clock().Add(SetupLinkTTL)); err != nil {
 		return store.User{}, err
 	}
-	user, err := p.Store.ClaimSetupInvitation(ctx, HashCapability(capability), newUser(a))
+	user, err := p.Store.ClaimSetupInvitation(ctx, HashCapability(capability), newUser(a), origin)
 	if errors.Is(err, store.ErrNotFound) {
 		return store.User{}, ErrNotAllowed // another sign-in made the first admin
 	}
-	return user, err
+	if err != nil {
+		return store.User{}, err
+	}
+	return user, p.refreshAddresses(ctx, origin)
 }
 
 // newUser is the Mithrandir user for a Plex account.
@@ -323,26 +347,4 @@ func ValidReturnTo(returnTo string) (string, error) {
 		return "", ErrInvalidReturnTo
 	}
 	return returnTo, nil
-}
-
-// SignInCookieName carries a sign-in's state between start and poll.
-const SignInCookieName = "mithrandir_signin"
-
-// signInCookiePath limits the state cookie to the sign-in routes.
-const signInCookiePath = "/api/v1/auth/plex"
-
-// SignInCookie carries a pending sign-in's state until it expires.
-func SignInCookie(state string, expires time.Time) *http.Cookie {
-	return &http.Cookie{
-		Name: SignInCookieName, Value: state, Path: signInCookiePath, Expires: expires,
-		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
-	}
-}
-
-// ClearedSignInCookie removes the sign-in state cookie.
-func ClearedSignInCookie() *http.Cookie {
-	return &http.Cookie{
-		Name: SignInCookieName, Value: "", Path: signInCookiePath, MaxAge: -1,
-		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
-	}
 }

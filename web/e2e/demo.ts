@@ -17,6 +17,9 @@ function logged(log: string, key: string): string {
 /** The setup link the server logged at startup. It works once. */
 export const setupLink = (log: string) => logged(log, 'setup_link');
 
+/** The demo's fake Plex URL, which serves plex.tv and the server. */
+export const plexURL = (log: string) => logged(log, 'plex_url');
+
 /** The demo owner's server token on fake Plex. */
 export const ownerServerToken = 'fake-server-token';
 /** The demo friend's server token on fake Plex, for their own playlists. */
@@ -29,12 +32,35 @@ async function plexGet<T>(
 	path: string,
 	token = ownerServerToken
 ): Promise<T> {
-	const res = await request.get(`${logged(log, 'plex_url')}${path}`, {
+	const res = await request.get(`${plexURL(log)}${path}`, {
 		headers: { Accept: 'application/json', 'X-Plex-Token': token }
 	});
 	expect(res.ok()).toBe(true);
 	return ((await res.json()) as { MediaContainer: T }).MediaContainer;
 }
+
+/**
+ * Makes something in the demo's fake Plex directly, as a person would in
+ * Plex itself: a collection as the owner, or a playlist as whoever's token
+ * is given. The query names what to make and its films.
+ */
+export async function plexPost(
+	request: APIRequestContext,
+	log: string,
+	path: string,
+	token = ownerServerToken
+) {
+	const res = await request.post(`${plexURL(log)}${path}`, {
+		headers: { Accept: 'application/json', 'X-Plex-Token': token }
+	});
+	expect(res.ok()).toBe(true);
+}
+
+/** The demo server's films as a Plex item URI, for making a collection or playlist. */
+export const plexItems = (...ratingKeys: string[]) =>
+	encodeURIComponent(
+		`server://fake-pms-0001/com.plexapp.plugins.library/library/metadata/${ratingKeys.join(',')}`
+	);
 
 /** Each collection in the demo's movie section with its titles, as Plex holds them. */
 export async function plexCollections(request: APIRequestContext, log: string) {

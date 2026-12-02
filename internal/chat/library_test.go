@@ -82,7 +82,8 @@ func saveFixture(dir string) (*store.Store, error) {
 	var items []store.CatalogItem
 	for _, m := range sec.Movies {
 		it := store.CatalogItem{RatingKey: m.RatingKey, MediaType: "movie", PlexGUID: m.GUID, Title: m.Title, Year: m.Year,
-			Studio: m.Studio, Summary: m.Summary, GUIDs: m.GUIDs, Genres: m.Genres, Cast: m.Cast, Labels: m.Labels}
+			Studio: m.Studio, Summary: m.Summary, GUIDs: m.GUIDs, Genres: m.Genres, Cast: m.Cast, Labels: m.Labels,
+			Duration: time.Duration(m.Minutes) * time.Minute}
 		if m.Director != "" {
 			it.Directors = []string{m.Director}
 		}
@@ -112,7 +113,7 @@ func saveFixture(dir string) (*store.Store, error) {
 		if err != nil {
 			return tenantLibrary{}, err
 		}
-		if err := tn.SaveLibraryItems(ctx, lib.ID, "sync-1", items); err != nil {
+		if _, err := tn.SaveLibraryItems(ctx, lib.ID, "sync-1", items); err != nil {
 			return tenantLibrary{}, err
 		}
 		if _, err := tn.FinishLibrarySync(ctx, lib.ID, "sync-1", cols); err != nil {
@@ -218,6 +219,15 @@ func TestFilterLibrary(t *testing.T) {
 			}, limit: 20},
 		{name: "a limit over the cap is cut to 50", input: `{"limit":500}`, keep: func(fakeplex.Movie) bool { return true }, limit: 50, wantNext: true},
 		{name: "no match", input: `{"director":"Nobody"}`, keep: func(fakeplex.Movie) bool { return false }, limit: 20},
+		{name: "films under 90 minutes", input: `{"maxMinutes":90}`,
+			keep: func(m fakeplex.Movie) bool { return m.Minutes > 0 && m.Minutes <= 90 }, limit: 20},
+		{name: "runtime range and genre", input: `{"genre":"Drama","minMinutes":85,"maxMinutes":100}`,
+			keep: func(m fakeplex.Movie) bool {
+				return slices.Contains(m.Genres, "Drama") && m.Minutes >= 85 && m.Minutes <= 100
+			}, limit: 20},
+		{name: "long films", input: `{"minMinutes":100}`, keep: func(m fakeplex.Movie) bool { return m.Minutes >= 100 }, limit: 20},
+		{name: "backwards runtime range", input: `{"minMinutes":100,"maxMinutes":90}`, wantErr: "over maxMinutes"},
+		{name: "negative minutes", input: `{"maxMinutes":-90}`, wantErr: "negative"},
 		{name: "backwards year range", input: `{"yearFrom":1990,"yearTo":1980}`, wantErr: "after yearTo"},
 		{name: "negative year", input: `{"year":-1}`, wantErr: "negative"},
 		{name: "negative offset", input: `{"offset":-5}`, wantErr: "negative"},
@@ -417,7 +427,7 @@ func TestRegistry(t *testing.T) {
 	for _, tool := range r.Tools() {
 		names = append(names, tool.Name)
 	}
-	if !slices.Equal(names, []string{"search_library", "filter_library", "inspect_items", "suggest_candidates"}) {
+	if !slices.Equal(names, []string{"search_library", "similar_items", "filter_library", "inspect_items", "suggest_candidates"}) {
 		t.Errorf("tools = %v", names)
 	}
 	if tool, ok := r.Lookup("inspect_items"); !ok || tool.Input() == nil {
@@ -466,5 +476,35 @@ func TestRegistryToolsRunInAChat(t *testing.T) {
 	}
 	if result.Total != 5 || len(s.Aliases.IDs()) != 5 {
 		t.Errorf("tool result = %+v with %d aliases, want the 5 westerns", result, len(s.Aliases.IDs()))
+	}
+}
+
+func TestRuntimeOnCards(t *testing.T) {
+	a, _, _ := fixture(t)
+	s := NewSession(a.tn, a.lib.ID, 200_000, nil)
+	got, errMsg := call[FilterResult](t, FilterLibrary(), s, `{"maxMinutes":88}`)
+	if errMsg != "" {
+		t.Fatal(errMsg)
+	}
+	if got.Total != 2 || !strings.Contains(got.Cards, "| The Silent Harbor (1950, 88 min) |") || got.Note != "" {
+		t.Errorf("filter maxMinutes 88 = %+v, want The Silent Harbor with its runtime and one more", got)
+	}
+	var alias string
+	for line := range strings.Lines(got.Cards) {
+		if strings.Contains(line, "The Silent Harbor") {
+			alias = strings.SplitN(line, " | ", 2)[0]
+		}
+	}
+	detail, errMsg := call[InspectResult](t, InspectItems(), s, `{"items":[`+alias+`]}`)
+	if errMsg != "" || !strings.Contains(detail.Cards, " | The Silent Harbor (1950, 88 min) | ") {
+		t.Errorf("inspect = %q, %q, want the runtime after the year", detail.Cards, errMsg)
+	}
+
+	none, errMsg := call[FilterResult](t, FilterLibrary(), s, `{"maxMinutes":10}`)
+	if errMsg != "" || none.Total != 0 || none.Note != noRuntimeNote {
+		t.Errorf("filter maxMinutes 10 = %+v, %q, want no items and the runtime note", none, errMsg)
+	}
+	if plain, _ := call[FilterResult](t, FilterLibrary(), s, `{"director":"Nobody"}`); plain.Note != "" {
+		t.Errorf("a filter with no runtime bound has the note %q", plain.Note)
 	}
 }

@@ -9,7 +9,7 @@ IMAGE ?= mithrandir:dev
 # Extra docker buildx flags, such as the layer cache CI passes.
 BUILDX_FLAGS ?=
 
-.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test model contract-plex contract-providers eval-embeddings gen gen-check migrate-check web web-deps web-check build image image-smoke image-multiarch e2e clean
+.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test model model-archive release-smoke contract-plex contract-providers eval-embeddings gen gen-check migrate-check web web-deps web-check web-audit build image image-smoke image-multiarch e2e e2e-plex-real clean
 
 ## dev: run the real setup locally with a live-reloading UI at http://localhost:5173; settings in .env, made on first run
 dev:
@@ -47,6 +47,20 @@ MODEL_DIR ?= models/granite-embedding-small-english-r2
 model:
 	go run ./internal/ai/cmd/fetchmodel -dir $(MODEL_DIR)
 
+## model-archive: pack the builtin model with its LICENSE and NOTICE for a release; it unpacks to models/ (goreleaser runs it)
+MODEL_ARCHIVE ?= bin/release/mithrandir-model-granite-embedding-small-english-r2.tar.gz
+model-archive: model
+	rm -rf bin/release/stage
+	mkdir -p bin/release/stage/models
+	cp -R $(MODEL_DIR) bin/release/stage/models/
+	cp internal/ai/builtinmodel/LICENSE internal/ai/builtinmodel/NOTICE bin/release/stage/models/$(notdir $(MODEL_DIR))/
+	tar -C bin/release/stage -czf $(MODEL_ARCHIVE) models
+	rm -rf bin/release/stage
+
+## release-smoke: check a goreleaser snapshot in dist/: every archive, the model archive, and the binary serving the UI with the model
+release-smoke:
+	scripts/release-smoke.sh dist $(MODEL_ARCHIVE)
+
 ## contract-plex: the Plex contract suites; fakeplex unless MITHRANDIR_CONTRACT_PLEX_TOKEN is set (writes also need MITHRANDIR_CONTRACT_PLEX_WRITES=disposable, test server only)
 contract-plex:
 	go test -race -count=1 -run '^TestContract' -v ./internal/plex/
@@ -61,13 +75,14 @@ EMBED_MODELS ?= builtin
 eval-embeddings: model
 	go run ./internal/index/cmd/embedeval -builtin-dir $(MODEL_DIR) -ollama $(OLLAMA_URL) -models $(EMBED_MODELS) -v
 
-## gen: regenerate generated code and tidy modules (tools pinned in go.mod)
+## gen: regenerate generated code, tidy modules and refresh THIRD_PARTY_NOTICES (tools pinned in go.mod)
 gen:
 	@if [ -f sqlc.yaml ]; then go tool sqlc generate; fi
 	go run ./internal/httpapi/cmd/openapi -o api/openapi.json
 	$(MAKE) --no-print-directory web-deps
 	cd web && pnpm run gen:api
 	go mod tidy
+	go run ./internal/buildtools/cmd/notices
 
 ## gen-check: fail when running gen changes a tracked file
 gen-check:
@@ -94,6 +109,12 @@ web: web-deps
 web-check: web-deps
 	cd web && pnpm run lint && pnpm run check && pnpm run test
 
+## web-audit: fail on a high or critical advisory in web/'s shipped dependencies
+# Accepted advisories, each with its reason, are in web/pnpm-workspace.yaml.
+# It reads the lockfile and asks the npm registry, so it needs the network.
+web-audit:
+	cd web && pnpm audit --prod --audit-level high
+
 ## build: build bin/mithrandir
 # GOEXPERIMENT=simd makes the builtin embedder several times faster on amd64,
 # as in the image and release builds (ADR 0015). Tests run without it.
@@ -112,9 +133,15 @@ image-smoke:
 image-multiarch:
 	docker buildx build $(BUILDX_FLAGS) --platform linux/amd64,linux/arm64 --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) .
 
-## e2e: build the binary and run Playwright against it in demo mode
+## e2e: build the binary and run Playwright against it, in demo mode and once with no settings against fakeplex
 e2e: build
+	go build -o bin/fakeplex ./cmd/fakeplex
 	cd web && pnpm exec playwright test
+
+## e2e-plex-real: the owner's browser journey against the real Plex test server (plex-real.yml; needs PLEX_TEST_OWNER_TOKEN)
+e2e-plex-real: build
+	go build -o bin/fakellm ./cmd/fakellm
+	cd web && PLEX_REAL=1 pnpm exec playwright test --trace off
 
 clean:
 	rm -rf bin dist

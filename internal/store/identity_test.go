@@ -305,3 +305,88 @@ func TestCrossTenant(t *testing.T) {
 		t.Errorf("alice.PlexCredential = %+v, %v", got, err)
 	}
 }
+
+func TestPruneAuth(t *testing.T) {
+	t.Parallel()
+	s, now := openIdentity(t)
+	ctx := context.Background()
+	_, admin := mustUser(t, s, "plex-a", RoleAdmin)
+	flow := func(state string, ttl time.Duration) AuthFlow {
+		t.Helper()
+		f, err := s.CreateAuthFlow(ctx, AuthFlow{Kind: "login", StateHash: hash(state), PlexPinID: 1, PlexPinCodeSealed: []byte("p"), ReturnPath: "/", ExpiresAt: now.Add(ttl)})
+		if err != nil {
+			t.Fatalf("CreateAuthFlow: %v", err)
+		}
+		return f
+	}
+	session := func(token string, ttl time.Duration) Session {
+		t.Helper()
+		sess, err := admin.CreateSession(ctx, NewSession{TokenHash: hash(token), CSRFSealed: []byte("c"), IdleExpiresAt: now.Add(ttl), AbsoluteExpiresAt: now.Add(ttl)})
+		if err != nil {
+			t.Fatalf("CreateSession: %v", err)
+		}
+		return sess
+	}
+	invite := func(capability string, ttl time.Duration) Invitation {
+		t.Helper()
+		inv, err := admin.CreateMemberInvitation(ctx, hash(capability), now.Add(ttl))
+		if err != nil {
+			t.Fatalf("CreateMemberInvitation: %v", err)
+		}
+		return inv
+	}
+
+	// At t0: rows that will be stale a day later, by expiry, use or revocation.
+	flow("expired", time.Minute)
+	if err := s.ConsumeAuthFlow(ctx, flow("consumed", time.Hour).ID); err != nil {
+		t.Fatal(err)
+	}
+	session("expired", time.Hour)
+	if err := admin.RevokeSession(ctx, session("revoked", 30*24*time.Hour).ID); err != nil {
+		t.Fatal(err)
+	}
+	invite("expired", time.Hour)
+	if err := admin.RevokeInvitation(ctx, invite("revoked", 30*24*time.Hour).ID); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.LiveAuthFlowCount(ctx); err != nil || n != 1 {
+		t.Errorf("LiveAuthFlowCount = %d, %v, want 1 (the unexpired, unconsumed flow)", n, err)
+	}
+
+	// A day and a minute on, those are stale; rows that ended only recently,
+	// or have not ended, are kept.
+	*now = t0.Add(StaleAuthAge + 2*time.Hour)
+	flow("live", time.Minute)
+	flow("recent", -time.Minute)
+	live := session("live", time.Hour)
+	liveInv := invite("live", time.Hour)
+	if n, err := s.LiveAuthFlowCount(ctx); err != nil || n != 1 {
+		t.Errorf("LiveAuthFlowCount = %d, %v, want 1", n, err)
+	}
+	n, err := s.PruneAuth(ctx)
+	if err != nil || n != 6 {
+		t.Fatalf("PruneAuth = %d, %v, want 6 rows deleted", n, err)
+	}
+	if n, err := s.PruneAuth(ctx); err != nil || n != 0 {
+		t.Errorf("second PruneAuth = %d, %v, want 0", n, err)
+	}
+	var flows, sessions, invitations int
+	for q, dst := range map[string]*int{
+		"SELECT COUNT(*) FROM auth_flows":    &flows,
+		"SELECT COUNT(*) FROM auth_sessions": &sessions,
+		"SELECT COUNT(*) FROM invitations":   &invitations,
+	} {
+		if err := s.db.QueryRowContext(ctx, q).Scan(dst); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if flows != 2 || sessions != 1 || invitations != 1 {
+		t.Errorf("after prune: %d flows, %d sessions, %d invitations, want 2, 1, 1", flows, sessions, invitations)
+	}
+	if _, err := s.SessionByTokenHash(ctx, hash("live")); err != nil {
+		t.Errorf("live session %s pruned: %v", live.ID, err)
+	}
+	if got, err := admin.Invitation(ctx, liveInv.ID); err != nil || got.Revoked {
+		t.Errorf("live invitation after prune = %+v, %v", got, err)
+	}
+}

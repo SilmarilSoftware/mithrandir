@@ -5,10 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
+
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
@@ -38,6 +42,10 @@ func CanEmbed(providerType string) bool { return providerType != TypeAnthropic }
 // ErrInvalidSettings wraps every validation failure of provider settings.
 var ErrInvalidSettings = errors.New("ai: invalid provider settings")
 
+// ErrSettingsFixed refuses a change to fixed model settings, and a call to
+// any host but the fixed one (see Settings.FixedBaseURL).
+var ErrSettingsFixed = errors.New("the demo's model settings are fixed")
+
 // APIKeyAD binds a sealed API key to its provider row.
 func APIKeyAD(providerID string) seal.AD {
 	return seal.AD{Table: "ai_providers", Column: "api_key_sealed", ID: providerID}
@@ -61,11 +69,19 @@ type ProviderSettings struct {
 type Settings struct {
 	Sealer *seal.Sealer
 	NewID  func() string
-	// HTTPClient, when set, sends model list requests and Anthropic calls.
-	// Nil means http.DefaultClient.
+	// HTTPClient, when set, sends every request to a model host. Nil means
+	// the guarded client, which refuses link-local and cloud metadata
+	// addresses and redirects to another host. Only tests set it.
 	HTTPClient *http.Client
 	// Usage records every metered call and holds the token caps.
 	Usage UsageStore
+	// Observe, if set, is told about every metered call: its role, the
+	// provider's type, its tokens and whether it succeeded.
+	Observe func(role, providerKind string, inputTokens, outputTokens int, ok bool)
+	// Tracer, if set, records a span for every metered call, carrying the
+	// role, provider type, model name and token counts only: never a
+	// prompt, reply or key.
+	Tracer trace.Tracer
 	// Clock times calls and picks the month for the cap. Nil means time.Now.
 	Clock func() time.Time
 	// Logger reports usage that could not be recorded. Nil discards it.
@@ -73,13 +89,44 @@ type Settings struct {
 	// BuiltinModelDir holds the builtin embedding model's files; empty means
 	// they are not installed and the builtin provider cannot embed.
 	BuiltinModelDir string
+	// FixedBaseURL, when set (demo mode), fixes the model settings: providers
+	// cannot be added or changed, and Connect and ListModels refuse every
+	// provider whose base URL is not this one, so no model call goes anywhere
+	// but the bundled fake. The builtin provider calls no host and is allowed.
+	FixedBaseURL string
 
 	prices  priceCache
 	builtin builtinRuntime
+
+	guardOnce sync.Once
+	guarded   *http.Client
+}
+
+// client returns HTTPClient, or the guarded client when it is nil.
+func (s *Settings) client() *http.Client {
+	if s.HTTPClient != nil {
+		return s.HTTPClient
+	}
+	s.guardOnce.Do(func() { s.guarded = newGuardedClient(nil, nil) })
+	return s.guarded
+}
+
+// Fixed reports whether the model settings are fixed (see FixedBaseURL).
+func (s *Settings) Fixed() bool { return s != nil && s.FixedBaseURL != "" }
+
+// reachable refuses a provider whose host is not the fixed one.
+func (s *Settings) reachable(p store.AIProvider) error {
+	if s.Fixed() && p.Type != TypeBuiltin && p.BaseURL != s.FixedBaseURL {
+		return ErrSettingsFixed
+	}
+	return nil
 }
 
 // CreateProvider validates and adds a provider.
 func (s *Settings) CreateProvider(ctx context.Context, a *store.Admin, in ProviderSettings) (store.AIProvider, error) {
+	if s.Fixed() {
+		return store.AIProvider{}, ErrSettingsFixed
+	}
 	p, err := in.provider(s.NewID())
 	if err != nil {
 		return store.AIProvider{}, err
@@ -91,8 +138,13 @@ func (s *Settings) CreateProvider(ctx context.Context, a *store.Admin, in Provid
 }
 
 // UpdateProvider validates and replaces a provider's settings, keeping its
-// key unless in.APIKey is set. An unknown provider is store.ErrNotFound.
+// key unless in.APIKey is set or the base URL now names another scheme, host
+// or port: a key only ever goes to the host it was entered for. An unknown
+// provider is store.ErrNotFound.
 func (s *Settings) UpdateProvider(ctx context.Context, a *store.Admin, id string, in ProviderSettings) (store.AIProvider, error) {
+	if s.Fixed() {
+		return store.AIProvider{}, ErrSettingsFixed
+	}
 	p, err := in.provider(id)
 	if err != nil {
 		return store.AIProvider{}, err
@@ -101,7 +153,9 @@ func (s *Settings) UpdateProvider(ctx context.Context, a *store.Admin, id string
 	if err != nil {
 		return store.AIProvider{}, err
 	}
-	p.APIKeySealed = old.APIKeySealed
+	if sameHost(old, p) {
+		p.APIKeySealed = old.APIKeySealed
+	}
 	if in.MonthlyTokenCap == nil {
 		p.MonthlyTokenCap = old.MonthlyTokenCap
 	}
@@ -109,6 +163,29 @@ func (s *Settings) UpdateProvider(ctx context.Context, a *store.Admin, id string
 		return store.AIProvider{}, err
 	}
 	return a.UpdateAIProvider(ctx, p)
+}
+
+// sameHost reports whether two provider rows send requests to the same
+// scheme, host and port. A cloud provider's empty base URL means its
+// default endpoint.
+func sameHost(a, b store.AIProvider) bool {
+	return origin(a) == origin(b)
+}
+
+func origin(p store.AIProvider) string {
+	base := p.BaseURL
+	if base == "" && p.Type == TypeAnthropic {
+		base = AnthropicBaseURL
+	}
+	u, err := url.Parse(base)
+	if err != nil || u.Host == "" {
+		return base
+	}
+	scheme, port := strings.ToLower(u.Scheme), u.Port()
+	if port == "" {
+		port = map[string]string{"http": "80", "https": "443"}[scheme]
+	}
+	return scheme + "://" + net.JoinHostPort(strings.ToLower(u.Hostname()), port)
 }
 
 func (s *Settings) sealKey(p *store.AIProvider, key *string) error {

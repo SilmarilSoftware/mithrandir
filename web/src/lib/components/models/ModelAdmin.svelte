@@ -20,14 +20,24 @@
 	} from './settings.svelte';
 
 	// indexes: each library's search index, for the Search index card.
+	// films: how many films the enabled libraries hold.
+	// fixed: a demo instance, whose settings are shown read-only.
 	let {
 		providers,
 		roles,
-		indexes = []
-	}: { providers: Provider[]; roles: Role[]; indexes?: IndexSummary[] } = $props();
+		indexes = [],
+		films = 0,
+		fixed = false
+	}: {
+		providers: Provider[];
+		roles: Role[];
+		indexes?: IndexSummary[];
+		films?: number;
+		fixed?: boolean;
+	} = $props();
 
 	// svelte-ignore state_referenced_locally
-	const settings = new ModelSettings(providers, roles);
+	const settings = new ModelSettings(providers, roles, fixed);
 
 	// The dialogs: the provider form (new, or editing `editTarget`) and the test.
 	let formOpen = $state(false);
@@ -50,9 +60,13 @@
 	<section aria-labelledby="jobs-heading" class="flex flex-col gap-3">
 		<div class="flex flex-col gap-1">
 			<h3 id="jobs-heading" class="text-xl font-semibold">What each job uses</h3>
-			<p class="text-sm text-muted-fg">Changes save as you pick.</p>
+			<p class="text-sm text-muted-fg">
+				{settings.fixed
+					? 'This is a demo: its model settings are fixed to the bundled demo model.'
+					: 'Changes save as you pick.'}
+			</p>
 		</div>
-		<JobList {settings} index={indexHealth(indexes)} />
+		<JobList {settings} index={indexHealth(indexes)} {films} />
 	</section>
 
 	<section aria-labelledby="providers-heading" class="flex flex-col gap-3">
@@ -65,7 +79,7 @@
 					them on your network.
 				</p>
 			</div>
-			<Button onclick={() => openForm()}>Add provider</Button>
+			{#if !settings.fixed}<Button onclick={() => openForm()}>Add provider</Button>{/if}
 		</div>
 		{#if settings.providers.length === 0}
 			<EmptyState title="No providers yet">Add a local or cloud model provider.</EmptyState>
@@ -87,6 +101,8 @@
 						{#snippet actions()}
 							{#if !isBuiltin(p)}
 								<Button size="sm" variant="outline" onclick={() => openTest(p)}>Test</Button>
+							{/if}
+							{#if !isBuiltin(p) && !settings.fixed}
 								<Button size="sm" variant="outline" onclick={() => openForm(p)}>Edit</Button>
 								{#if confirmDelete === p.id}
 									<Button size="sm" variant="danger" onclick={() => remove(p)}>

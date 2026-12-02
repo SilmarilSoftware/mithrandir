@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PlexWebhook from '$lib/components/library/PlexWebhook.svelte';
 	import ServerList from '$lib/components/library/ServerList.svelte';
 	import ErrorState from '$lib/components/shell/ErrorState.svelte';
 	import PageHeader from '$lib/components/shell/PageHeader.svelte';
@@ -14,4 +15,7 @@
 	<ErrorState message={data.failure} />
 {:else}
 	<ServerList servers={data.servers} />
+{/if}
+{#if data.webhook}
+	<div class="mt-6"><PlexWebhook webhook={data.webhook} /></div>
 {/if}

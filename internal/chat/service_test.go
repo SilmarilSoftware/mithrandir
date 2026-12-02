@@ -96,6 +96,7 @@ func setupTurnAs(t *testing.T, role store.PlexRole, script fakellm.Script, provi
 	if err != nil {
 		t.Fatal(err)
 	}
+	pickLibraries(t, e.tn, conn.ID, fx)
 
 	script.Models = append(script.Models, "fake-embed")
 	e.llm = fakellm.New(script)
@@ -531,5 +532,100 @@ func TestARecoveredTurnReplacesTheRoundTheRestartCutOff(t *testing.T) {
 	}
 	if d := drafts(t, e); len(d) != 0 {
 		t.Errorf("drafts = %+v, want the cut-off round's draft gone", d)
+	}
+}
+
+func TestSeededTurnFindsItemsLikeTheSeed(t *testing.T) {
+	ctx := context.Background()
+	script, err := fakellm.LoadFile("../../testdata/fakellm/chat-more-like-this.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := setupTurn(t, script, store.AIProvider{ContextTokens: 8192})
+	seed, err := e.tn.Item(ctx, e.conv.LibraryID, e.keaton[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.conv, err = e.tn.CreateSeededConversation(ctx, e.conv.LibraryID, "Seeded", store.ConversationSeed{ItemID: seed.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if run := e.send(t, "More like this"); run.Status != store.JobSucceeded {
+		t.Fatalf("turn = %s %q", run.Status, run.Error)
+	}
+
+	// The model is told the seed's card with alias 1 before any tool call.
+	reqs := e.llm.Requests()
+	if sys := reqs[0].Messages[0]; sys.Role != "system" || !strings.Contains(sys.Text, "1 | "+seed.Title) {
+		t.Errorf("first request's system prompt = %+v, want the seed's card", sys)
+	}
+	msgs := e.messages(t)
+	if got := roles(msgs); got != "user,assistant,tool,assistant,tool,assistant" {
+		t.Fatalf("roles = %s", got)
+	}
+	var similar struct{ Cards string }
+	if r := msgs[2].ToolResults; len(r) != 1 || r[0].Name != "similar_items" || json.Unmarshal(r[0].Output, &similar) != nil ||
+		len(strings.Split(similar.Cards, "\n")) != 2 || strings.Contains(similar.Cards, seed.Title) {
+		t.Errorf("similar_items result = %+v, want two cards without the seed", r)
+	}
+	d := drafts(t, e)
+	if len(d) != 1 || len(d[0].Items) != 3 || d[0].Items[0] != seed.ID {
+		t.Fatalf("drafts = %+v, want the seed and two similar films", d)
+	}
+	if ids, _ := e.tn.ChatAliases(ctx, e.conv.ID); len(ids) != 3 || ids[0] != seed.ID {
+		t.Errorf("aliases = %v, want the seed first", ids)
+	}
+}
+
+// pickLibraries turns on the fixture's movie libraries before the first
+// sync, as an admin does in setup: an admin's libraries start off.
+func pickLibraries(t *testing.T, tn *store.Tenant, connectionID string, fx fakeplex.Fixture) {
+	t.Helper()
+	for _, sec := range fx.Sections {
+		if sec.Type != "movie" {
+			continue
+		}
+		if _, err := tn.SaveLibrary(context.Background(), connectionID, sec.Key, sec.Title, "movie", true); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// The server owner's chat can draft adding films to a managed collection;
+// a shared user's chat has no such tool, and its prompt does not offer one.
+func TestOwnerDraftsAnAddition(t *testing.T) {
+	ctx := context.Background()
+	for _, role := range []store.PlexRole{store.PlexRoleOwner, store.PlexRoleShared} {
+		t.Run(string(role), func(t *testing.T) {
+			e := setupTurnAs(t, role, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{
+				{Reply: fakellm.Reply{ToolCalls: []fakellm.ToolCall{{Name: "draft_addition",
+					Arguments: json.RawMessage(`{"collection":"keaton","items":[1,2],"explanation":"More Keaton."}`)}}}},
+				{Reply: fakellm.Reply{Text: "Done."}},
+			}}, store.AIProvider{})
+			col, err := e.tn.AdoptOutput(ctx, store.Adoption{LibraryID: e.conv.LibraryID, Kind: "collection", RatingKey: "70", Title: "Keaton"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := e.tn.SaveChatAliases(ctx, e.conv.ID, e.keaton[:2]); err != nil {
+				t.Fatal(err)
+			}
+			if run := e.send(t, "Add these to Keaton"); run.Status != store.JobSucceeded {
+				t.Fatalf("turn = %s %q", run.Status, run.Error)
+			}
+			system := e.llm.Requests()[0].Messages[0].Text
+			d := drafts(t, e)
+			if role == store.PlexRoleShared {
+				result := string(e.messages(t)[2].ToolResults[0].Output)
+				if len(d) != 0 || !strings.Contains(result, "no tool named") || strings.Contains(system, "draft_addition") {
+					t.Errorf("shared user: drafts %+v, result %s; want no draft_addition tool or prompt", d, result)
+				}
+				return
+			}
+			if len(d) != 1 || d[0].OutputID != col.ID || d[0].Title != "Add 2 films to Keaton" || !slices.Equal(d[0].Items, e.keaton[:2]) {
+				t.Errorf("drafts = %+v, want one addition of two Keaton films to %s", d, col.ID)
+			}
+			if !strings.Contains(system, chat.AdditionPrompt) {
+				t.Errorf("owner's system prompt = %q, want it to offer draft_addition", system)
+			}
+		})
 	}
 }

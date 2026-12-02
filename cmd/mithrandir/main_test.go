@@ -22,7 +22,11 @@ func TestRun(t *testing.T) {
 		wantStderr string
 	}{
 		{name: "version", args: []string{"--version"}, wantCode: 0, wantStdout: "mithrandir dev (none)"},
-		{name: "invalid config", args: []string{"--config", "does-not-exist.yaml"}, wantCode: 1, wantStderr: "server.public_url"},
+		{
+			name: "invalid config", args: []string{"--config", "does-not-exist.yaml"},
+			env:      map[string]string{"MITHRANDIR_SERVER_PUBLIC_URL": "http://mithrandir.example.com"},
+			wantCode: 1, wantStderr: "server.public_url",
+		},
 		{name: "unknown flag", args: []string{"--nope"}, wantCode: 2, wantStderr: "flag provided but not defined"},
 	}
 	for _, tt := range tests {

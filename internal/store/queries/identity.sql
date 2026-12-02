@@ -161,3 +161,19 @@ UPDATE users SET last_login_at = @now, updated_at = @now WHERE id = @id;
 
 -- name: DeletePlexCredential :exec
 DELETE FROM plex_credentials WHERE user_id = @user_id;
+
+-- name: CountLiveAuthFlows :one
+SELECT COUNT(*) FROM auth_flows
+WHERE consumed_at IS NULL AND expires_at > @now;
+
+-- name: DeleteStaleAuthFlows :execrows
+DELETE FROM auth_flows
+WHERE expires_at < @before OR consumed_at < @before;
+
+-- name: DeleteStaleSessions :execrows
+DELETE FROM auth_sessions
+WHERE idle_expires_at < @before OR absolute_expires_at < @before OR revoked_at < @before;
+
+-- name: DeleteStaleInvitations :execrows
+DELETE FROM invitations
+WHERE expires_at < @before OR consumed_at < @before OR revoked_at < @before;

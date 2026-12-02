@@ -2,7 +2,7 @@ import { redirect } from '@sveltejs/kit';
 import { legacyPath } from '$lib/shell/routes';
 import type { PageLoad } from './$types';
 
-// A route from before the redesign: send the bookmark to its new place.
+// A route from before the Collections tab: send the bookmark to its new place.
 export const load: PageLoad = ({ url }) => {
-	redirect(308, legacyPath(url.pathname, url.search) ?? '/');
+	redirect(308, legacyPath(url.pathname, url.search) ?? '/collections');
 };

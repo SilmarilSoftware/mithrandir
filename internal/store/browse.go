@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
 )
@@ -71,7 +72,8 @@ const (
 // ItemQuery narrows a library's live items for browsing. Unset fields
 // (empty or zero) do not filter.
 type ItemQuery struct {
-	// Text matches titles that contain it, ignoring ASCII case.
+	// Text matches titles that contain it, ignoring case, accents and
+	// punctuation (searchKey).
 	Text string
 	// Decade, such as 1920, keeps the items from 1920 to 1929.
 	Decade int
@@ -102,17 +104,18 @@ type LibraryFilters struct {
 }
 
 // BrowseItems returns a page of a library's live items that match q,
-// ordered by title, with their directors and whether each is in a staged
-// proposal. A foreign library has no items.
+// titles that start with q.Text first and then by title, with their
+// directors and whether each is in a staged proposal. A foreign library has no items.
 func (t *Tenant) BrowseItems(ctx context.Context, libraryID string, q ItemQuery, offset, limit int) (BrowsePage, error) {
+	key := searchKey(q.Text)
 	total, err := t.s.q.CountLiveLibraryItems(ctx, db.CountLiveLibraryItemsParams{
-		LibraryID: libraryID, UserID: t.userID, Query: q.Text, Decade: int64(q.Decade), Genre: q.Genre, Collection: q.Collection,
+		LibraryID: libraryID, UserID: t.userID, Query: key, Decade: int64(q.Decade), Genre: q.Genre, Collection: q.Collection,
 	})
 	if err != nil {
 		return BrowsePage{}, fmt.Errorf("count library items: %w", err)
 	}
 	rows, err := t.s.q.SearchLiveLibraryItems(ctx, db.SearchLiveLibraryItemsParams{
-		LibraryID: libraryID, UserID: t.userID, Query: q.Text, Decade: int64(q.Decade), Genre: q.Genre, Collection: q.Collection,
+		LibraryID: libraryID, UserID: t.userID, Query: key, Decade: int64(q.Decade), Genre: q.Genre, Collection: q.Collection,
 		Off: int64(offset), Lim: int64(limit),
 	})
 	if err != nil {
@@ -124,7 +127,7 @@ func (t *Tenant) BrowseItems(ctx context.Context, libraryID string, q ItemQuery,
 	}
 	ids := make([]string, 0, len(rows))
 	for _, r := range rows {
-		ids = append(ids, r.ID)
+		ids = append(ids, r.LibraryItem.ID)
 	}
 	directors, err := t.s.q.ListItemsFacetValues(ctx, db.ListItemsFacetValuesParams{UserID: t.userID, Kind: facetDirector, Ids: ids})
 	if err != nil {
@@ -138,7 +141,8 @@ func (t *Tenant) BrowseItems(ctx context.Context, libraryID string, q ItemQuery,
 	if err != nil {
 		return BrowsePage{}, fmt.Errorf("list items in proposals: %w", err)
 	}
-	for _, r := range rows {
+	for _, row := range rows {
+		r := row.LibraryItem
 		it := BrowseItem{LibraryItem: itemFromRow(r), InProposal: slices.Contains(staged, r.ID)}
 		it.Directors = byItem[r.ID]
 		page.Items = append(page.Items, it)
@@ -199,6 +203,9 @@ func (t *Tenant) Item(ctx context.Context, libraryID, id string) (ItemDetail, er
 type ItemFilter struct {
 	Actor, Director, Genre, Collection, Label, Studio string
 	Year, YearFrom, YearTo                            int
+	// MinMinutes and MaxMinutes bound the runtime, rounded to the minute,
+	// inclusive. Zero is unset; an item with no runtime matches no set bound.
+	MinMinutes, MaxMinutes int
 }
 
 // FilterItems returns a page of a library's live items that match every set
@@ -207,6 +214,7 @@ type ItemFilter struct {
 func (t *Tenant) FilterItems(ctx context.Context, libraryID string, f ItemFilter, offset, limit int) (ItemPage, error) {
 	ids, err := t.s.q.FilterLiveLibraryItemIDs(ctx, db.FilterLiveLibraryItemIDsParams{
 		LibraryID: libraryID, UserID: t.userID, Year: int64(f.Year), YearFrom: int64(f.YearFrom), YearTo: int64(f.YearTo),
+		MinMinutes: int64(f.MinMinutes), MaxMinutes: int64(f.MaxMinutes),
 		Actor: f.Actor, Director: f.Director, Genre: f.Genre, Studio: f.Studio, Label: f.Label, Collection: f.Collection,
 	})
 	if err != nil {
@@ -247,7 +255,7 @@ func (t *Tenant) liveItem(ctx context.Context, libraryID, id string) (LibraryIte
 func itemFromRow(r db.LibraryItem) LibraryItem {
 	it := LibraryItem{ID: r.ID, LibraryID: r.LibraryID, CatalogItem: CatalogItem{
 		RatingKey: r.RatingKey, MediaType: r.MediaType, PlexGUID: r.PlexGuid, Title: r.Title, Year: int(r.Year),
-		Summary: r.Summary, Thumb: r.Thumb,
+		Summary: r.Summary, Thumb: r.Thumb, Duration: time.Duration(r.DurationMs) * time.Millisecond,
 	}}
 	if r.DeletedAt.Valid {
 		it.DeletedAt = fromMillis(r.DeletedAt.Int64)

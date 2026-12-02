@@ -18,6 +18,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -27,7 +28,11 @@ type Config struct {
 	Server   Server   `yaml:"server"`
 	Database Database `yaml:"database"`
 	Models   Models   `yaml:"models"`
-	// DeploymentKey seals secrets at rest. It is base64 of 32 bytes.
+	Metrics  Metrics  `yaml:"metrics"`
+	OTel     OTel     `yaml:"otel"`
+	Sync     Sync     `yaml:"sync"`
+	// DeploymentKey seals secrets at rest. It is base64 of 32 bytes. Empty
+	// means the key file beside the database (see the app package).
 	DeploymentKey Secret `yaml:"deployment_key"`
 	// Demo runs the app against the bundled fakes. It needs no public URL
 	// or deployment key.
@@ -43,6 +48,18 @@ type Testing struct {
 	// AllowLoopbackPlex lets Plex endpoints resolve to loopback, for tests
 	// that run fakeplex locally.
 	AllowLoopbackPlex bool `yaml:"allow_loopback_plex"`
+	// PlexTVURL points Plex sign-in at a fake plex.tv, such as fakeplex,
+	// for browser tests outside demo mode.
+	PlexTVURL string `yaml:"plex_tv_url"`
+}
+
+// TestPlexTVURL returns the fake plex.tv URL to sign in with, or "" unless
+// MITHRANDIR_TEST_MODE=1 is set.
+func (c Config) TestPlexTVURL() string {
+	if !c.testMode {
+		return ""
+	}
+	return c.Testing.PlexTVURL
 }
 
 // LoopbackPlexAllowed reports whether Plex endpoints on loopback are
@@ -75,12 +92,72 @@ type Models struct {
 	BuiltinDir string `yaml:"builtin_dir"`
 }
 
+// Metrics holds the Prometheus /metrics endpoint settings.
+type Metrics struct {
+	// Enabled serves /metrics. Off by default.
+	Enabled bool `yaml:"enabled"`
+	// Token, when set, is the bearer token /metrics requires. When empty,
+	// /metrics answers only loopback and the trusted proxies.
+	Token Secret `yaml:"token"`
+}
+
+// OTel holds the OpenTelemetry export settings.
+type OTel struct {
+	// ExporterOTLPEndpoint is the OTLP/HTTP base URL traces, metrics and
+	// logs are sent to. Empty turns export off. The standard
+	// OTEL_EXPORTER_OTLP_ENDPOINT variable sets it too.
+	ExporterOTLPEndpoint string `yaml:"exporter_otlp_endpoint"`
+}
+
+// MinSyncInterval is the shortest sync interval accepted, so the schedule
+// never hammers a Plex server.
+const MinSyncInterval = 15 * time.Minute
+
+// Sync holds the sync schedule.
+type Sync struct {
+	// Interval is how long after a connection's last sync finished the
+	// schedule syncs it again, as a Go duration such as 6h. 0 turns the
+	// schedule off. Demo mode never runs it.
+	Interval time.Duration `yaml:"interval"`
+}
+
+// UnmarshalYAML reads the interval as a Go duration, also accepting a bare 0.
+func (s *Sync) UnmarshalYAML(n *yaml.Node) error {
+	var raw struct {
+		Interval *string `yaml:"interval"`
+	}
+	if err := n.Decode(&raw); err != nil {
+		return err
+	}
+	if raw.Interval == nil {
+		return nil
+	}
+	d, err := parseInterval(*raw.Interval)
+	if err != nil {
+		return fmt.Errorf("sync.interval: %w", err)
+	}
+	s.Interval = d
+	return nil
+}
+
+func parseInterval(v string) (time.Duration, error) {
+	if v == "0" {
+		return 0, nil
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil {
+		return 0, fmt.Errorf("%q is not a duration such as 6h or 90m", v)
+	}
+	return d, nil
+}
+
 // Defaults returns the configuration before the file and environment apply.
 func Defaults() Config {
 	return Config{
 		Server:   Server{Address: ":8080", TrustedProxies: []string{}},
 		Database: Database{Path: "data/mithrandir.db", MigrateOnStart: true},
 		Models:   Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
+		Sync:     Sync{Interval: 6 * time.Hour},
 	}
 }
 
@@ -168,11 +245,25 @@ func applyEnv(cfg *Config, lookupEnv func(string) (string, bool)) error {
 	str(&cfg.Database.Path, "MITHRANDIR_DATABASE_PATH")
 	boolean(&cfg.Database.MigrateOnStart, "MITHRANDIR_DATABASE_MIGRATE_ON_START")
 	str(&cfg.Models.BuiltinDir, "MITHRANDIR_MODELS_BUILTIN_DIR")
+	boolean(&cfg.Metrics.Enabled, "MITHRANDIR_METRICS_ENABLED")
+	if v, ok := get("MITHRANDIR_METRICS_TOKEN"); ok {
+		cfg.Metrics.Token = Secret(v)
+	}
+	str(&cfg.OTel.ExporterOTLPEndpoint, "OTEL_EXPORTER_OTLP_ENDPOINT")
+	str(&cfg.OTel.ExporterOTLPEndpoint, "MITHRANDIR_OTEL_EXPORTER_OTLP_ENDPOINT")
+	if v, ok := get("MITHRANDIR_SYNC_INTERVAL"); ok {
+		if d, err := parseInterval(v); err != nil {
+			errs = append(errs, fmt.Errorf("MITHRANDIR_SYNC_INTERVAL: %w", err))
+		} else {
+			cfg.Sync.Interval = d
+		}
+	}
 	if v, ok := get("MITHRANDIR_DEPLOYMENT_KEY"); ok {
 		cfg.DeploymentKey = Secret(v)
 	}
 	boolean(&cfg.Demo, "MITHRANDIR_DEMO")
 	boolean(&cfg.Testing.AllowLoopbackPlex, "MITHRANDIR_TESTING_ALLOW_LOOPBACK_PLEX")
+	str(&cfg.Testing.PlexTVURL, "MITHRANDIR_TESTING_PLEX_TV_URL")
 	if v, ok := get("MITHRANDIR_TEST_MODE"); ok {
 		cfg.testMode = v == "1"
 	}
@@ -184,12 +275,12 @@ func (c Config) validate() error {
 	if strings.TrimSpace(c.Server.Address) == "" {
 		errs = append(errs, errors.New("server.address (MITHRANDIR_SERVER_ADDRESS) must not be empty"))
 	}
-	if strings.TrimSpace(c.Server.PublicURL) == "" {
-		if !c.Demo {
-			errs = append(errs, errors.New("server.public_url (MITHRANDIR_SERVER_PUBLIC_URL) is required unless demo mode is on"))
+	// An unset public URL is fine: Mithrandir then learns its address when
+	// the first admin claims it (ADR 0022).
+	if strings.TrimSpace(c.Server.PublicURL) != "" {
+		if err := validatePublicURL(c.Server.PublicURL); err != nil {
+			errs = append(errs, fmt.Errorf("server.public_url: %w", err))
 		}
-	} else if err := validatePublicURL(c.Server.PublicURL); err != nil {
-		errs = append(errs, fmt.Errorf("server.public_url: %w", err))
 	}
 	for _, p := range c.Server.TrustedProxies {
 		if net.ParseIP(p) != nil {
@@ -202,11 +293,18 @@ func (c Config) validate() error {
 	if strings.TrimSpace(c.Database.Path) == "" {
 		errs = append(errs, errors.New("database.path (MITHRANDIR_DATABASE_PATH) must not be empty"))
 	}
-	if c.DeploymentKey == "" {
-		if !c.Demo {
-			errs = append(errs, errors.New("deployment_key (MITHRANDIR_DEPLOYMENT_KEY) is required unless demo mode is on; generate one with `openssl rand -base64 32`"))
+	if c.Sync.Interval != 0 && c.Sync.Interval < MinSyncInterval {
+		errs = append(errs, fmt.Errorf("sync.interval (MITHRANDIR_SYNC_INTERVAL) is %s; use at least %s, or 0 to turn the schedule off", c.Sync.Interval, MinSyncInterval))
+	}
+	if e := c.OTel.ExporterOTLPEndpoint; e != "" {
+		if u, err := url.Parse(e); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			// Never include the value: it may carry credentials.
+			errs = append(errs, errors.New("otel.exporter_otlp_endpoint (MITHRANDIR_OTEL_EXPORTER_OTLP_ENDPOINT) must be an http or https URL such as http://collector:4318"))
 		}
-	} else if !validKey(c.DeploymentKey) {
+	}
+	// An unset deployment key is fine: the app then reads deployment.key
+	// beside the database, or generates it on first start.
+	if c.DeploymentKey != "" && !validKey(c.DeploymentKey) {
 		// Never include the value: this text reaches logs and the terminal.
 		errs = append(errs, errors.New("deployment_key (MITHRANDIR_DEPLOYMENT_KEY) must be standard base64 of exactly 32 bytes"))
 	}

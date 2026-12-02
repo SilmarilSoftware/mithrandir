@@ -30,8 +30,11 @@ var ErrListUnsupported = errors.New("ai: this provider cannot list its models")
 
 // Connect opens p's API key and returns a client for its host. A setup
 // mistake, such as an Anthropic provider without a key, wraps
-// ErrInvalidSettings.
+// ErrInvalidSettings; a host other than the fixed one is ErrSettingsFixed.
 func (s *Settings) Connect(ctx context.Context, p store.AIProvider) (Host, error) {
+	if err := s.reachable(p); err != nil {
+		return nil, err
+	}
 	key, err := s.openKey(p)
 	if err != nil {
 		return nil, err
@@ -41,15 +44,15 @@ func (s *Settings) Connect(ctx context.Context, p store.AIProvider) (Host, error
 		preset, _ := PresetFor(p)
 		return NewOpenAICompatible(ctx, OpenAICompatibleConfig{
 			Name: "provider-" + p.ID, BaseURL: p.BaseURL, APIKey: key,
-			NullEncodingFormat: preset.NullEncodingFormat, HTTPClient: s.HTTPClient,
+			NullEncodingFormat: preset.NullEncodingFormat, HTTPClient: s.client(),
 		})
 	case TypeOllama:
-		return NewOllama(ctx, OllamaConfig{BaseURL: p.BaseURL, APIKey: key})
+		return NewOllama(ctx, OllamaConfig{BaseURL: p.BaseURL, APIKey: key, HTTPClient: s.client()})
 	case TypeAnthropic:
 		if key == "" {
 			return nil, fmt.Errorf("%w: an Anthropic provider needs an API key", ErrInvalidSettings)
 		}
-		return NewAnthropic(ctx, AnthropicConfig{APIKey: key, BaseURL: p.BaseURL, HTTPClient: s.HTTPClient})
+		return NewAnthropic(ctx, AnthropicConfig{APIKey: key, BaseURL: p.BaseURL, HTTPClient: s.client()})
 	case TypeBuiltin:
 		return s.builtin.host(ctx, s.BuiltinModelDir)
 	}
@@ -81,6 +84,9 @@ type ModelInfo struct {
 // ListModels returns the models p's host serves, sorted by name. A host that
 // cannot list is ErrListUnsupported; a failed request wraps ErrHost.
 func (s *Settings) ListModels(ctx context.Context, p store.AIProvider) ([]ModelInfo, error) {
+	if err := s.reachable(p); err != nil {
+		return nil, err
+	}
 	if p.Type == TypeBuiltin {
 		return []ModelInfo{{Name: BuiltinEmbedModel}}, nil
 	}
@@ -126,11 +132,7 @@ func (s *Settings) ListModels(ctx context.Context, p store.AIProvider) ([]ModelI
 		return nil, fmt.Errorf("%w: %w", ErrHost, err)
 	}
 	req.Header = header
-	hc := s.HTTPClient
-	if hc == nil {
-		hc = http.DefaultClient
-	}
-	resp, err := hc.Do(req)
+	resp, err := s.client().Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrHost, err)
 	}
@@ -140,7 +142,7 @@ func (s *Settings) ListModels(ctx context.Context, p store.AIProvider) ([]ModelI
 		return nil, fmt.Errorf("%w: %w", ErrHost, err)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%w: the host answered %s", ErrHost, resp.Status)
+		return nil, fmt.Errorf("%w: %w", ErrHost, &StatusError{Code: resp.StatusCode})
 	}
 	models, err := decode(body)
 	if err != nil {
@@ -215,11 +217,13 @@ func decodeOllamaTags(body []byte) ([]ModelInfo, error) {
 	return models, nil
 }
 
-// CheckResult is the outcome of one capability check. Error is a readable
-// reason when OK is false.
+// CheckResult is the outcome of one capability check. When OK is false,
+// either Err is the call that failed (see Explain) or Error says how the
+// model's answer fell short.
 type CheckResult struct {
 	OK    bool
 	Error string
+	Err   error
 }
 
 // TestResult says which capabilities passed when a model was tested.
@@ -231,9 +235,6 @@ type TestResult struct {
 // checkTimeout bounds each capability check; a local model on a CPU can be
 // slow.
 const checkTimeout = 2 * time.Minute
-
-// maxCheckError keeps a reported error readable.
-const maxCheckError = 300
 
 type addInput struct {
 	A int `json:"a"`
@@ -272,7 +273,7 @@ func checkTools(ctx context.Context, m Model) CheckResult {
 			}
 		}
 	}
-	return CheckResult{Error: "the model answered without calling the tool"}
+	return CheckResult{Error: "The model answered without calling the tool."}
 }
 
 func checkStructured(ctx context.Context, m Model) CheckResult {
@@ -285,15 +286,9 @@ func checkStructured(ctx context.Context, m Model) CheckResult {
 		return failed(err)
 	}
 	if out.Sum == nil {
-		return CheckResult{Error: `the reply had no "sum" field`}
+		return CheckResult{Error: `The reply had no "sum" field.`}
 	}
 	return CheckResult{OK: true}
 }
 
-func failed(err error) CheckResult {
-	msg := err.Error()
-	if len(msg) > maxCheckError {
-		msg = strings.ToValidUTF8(msg[:maxCheckError], "") + "…"
-	}
-	return CheckResult{Error: msg}
-}
+func failed(err error) CheckResult { return CheckResult{Err: err} }

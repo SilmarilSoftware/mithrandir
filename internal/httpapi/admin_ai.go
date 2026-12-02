@@ -47,6 +47,7 @@ type modelProviderOutput struct{ Body modelProvider }
 type modelProvidersOutput struct {
 	Body struct {
 		Providers []modelProvider `json:"providers"`
+		Fixed     bool            `json:"fixed" doc:"True on a demo instance, whose model settings cannot be changed and only call the bundled fake model"`
 	}
 }
 
@@ -92,6 +93,7 @@ func registerAdminAI(api huma.API, d Deps) {
 			return nil, internalError(ctx, d, "list model providers", err)
 		}
 		out := &modelProvidersOutput{}
+		out.Body.Fixed = d.AISettings.Fixed()
 		out.Body.Providers = make([]modelProvider, 0, len(ps))
 		for _, p := range ps {
 			out.Body.Providers = append(out.Body.Providers, toModelProvider(p))
@@ -101,6 +103,8 @@ func registerAdminAI(api huma.API, d Deps) {
 
 	saved := func(ctx context.Context, id string, p store.AIProvider, err error) (*modelProviderOutput, error) {
 		switch {
+		case errors.Is(err, ai.ErrSettingsFixed):
+			return nil, errSettingsFixed()
 		case errors.Is(err, ai.ErrInvalidSettings):
 			return nil, huma.Error422UnprocessableEntity(err.Error())
 		case errors.Is(err, store.ErrNotFound):
@@ -150,6 +154,9 @@ func registerAdminAI(api huma.API, d Deps) {
 		if err != nil {
 			return nil, scopeError(ctx, d, err)
 		}
+		if d.AISettings.Fixed() {
+			return nil, errSettingsFixed()
+		}
 		switch err := a.DeleteAIProvider(ctx, in.ID); {
 		case errors.Is(err, store.ErrNotFound):
 			return nil, huma.Error404NotFound("no such model provider")
@@ -195,6 +202,9 @@ func registerAdminAI(api huma.API, d Deps) {
 		if err != nil {
 			return nil, scopeError(ctx, d, err)
 		}
+		if d.AISettings.Fixed() {
+			return nil, errSettingsFixed()
+		}
 		switch p, err := a.AIProvider(ctx, in.Body.ProviderID); {
 		case errors.Is(err, store.ErrNotFound):
 			return nil, huma.Error404NotFound("no such model provider")
@@ -217,7 +227,8 @@ func registerAdminAI(api huma.API, d Deps) {
 
 type capabilityCheck struct {
 	OK    bool   `json:"ok"`
-	Error string `json:"error,omitempty" doc:"Why the check failed"`
+	Kind  string `json:"kind,omitempty" enum:"auth,unreachable,model,cap,unsupported,other" doc:"What kind of failure it was, when the check failed: auth (the key was rejected), unreachable, model (no such model), cap (the monthly token cap is reached), unsupported (the model answered but could not do it) or other"`
+	Error string `json:"error,omitempty" doc:"Why the check failed, in one short sentence. The host's own error stays in the server log."`
 }
 
 type testModelProviderInput struct {
@@ -257,6 +268,38 @@ type modelProviderPreset struct {
 	Note           string            `json:"note,omitempty"`
 	Roles          []string          `json:"roles,omitempty" enum:"chat,categorize,embed" doc:"The only roles the host can serve, such as embed for Voyage AI; absent means every role its type can serve"`
 	SuggestedModel string            `json:"suggestedModel,omitempty" doc:"The model to suggest for a host that cannot list its models"`
+	Suggested      modelSuggestions  `json:"suggested" doc:"The model to suggest for each job; on a host with tiers, only the ones every tier shares"`
+	Tiers          []hardwareTier    `json:"tiers,omitempty" doc:"Hardware tiers for a local host, smallest first; a provider's tier is the largest whose context window fits its own"`
+}
+
+type modelSuggestions struct {
+	Chat       string `json:"chat,omitempty"`
+	Categorize string `json:"categorize,omitempty"`
+	Embed      string `json:"embed,omitempty"`
+}
+
+type hardwareTier struct {
+	ID            string           `json:"id" enum:"basic,standard,large"`
+	Label         string           `json:"label"`
+	ContextTokens int              `json:"contextTokens" doc:"The context window a new provider on this tier is set to"`
+	Suggested     modelSuggestions `json:"suggested" doc:"The model to suggest for each job on this tier"`
+}
+
+func toModelSuggestions(s ai.Suggested) modelSuggestions {
+	return modelSuggestions{Chat: s.Chat, Categorize: s.Categorize, Embed: s.Embed}
+}
+
+// presetTiers lists a preset's hardware tiers with what each suggests, or
+// none for a host whose suggestions do not depend on the hardware.
+func presetTiers(preset string) []hardwareTier {
+	if !ai.HasTiers(preset) {
+		return nil
+	}
+	var out []hardwareTier
+	for _, t := range ai.Tiers() {
+		out = append(out, hardwareTier{ID: t.ID, Label: t.Label, ContextTokens: t.ContextTokens, Suggested: toModelSuggestions(ai.SuggestedModels(preset, t.ID))})
+	}
+	return out
 }
 
 type modelProviderPresetsOutput struct {
@@ -290,6 +333,7 @@ func registerProviderChecks(api huma.API, d Deps) {
 				ID: p.ID, Name: p.Name, Type: p.Type, BaseURL: p.BaseURL, AuthHeader: p.AuthHeader,
 				ModelList: p.ModelList, KeyRequired: p.KeyRequired, Supported: p.Supported, Note: p.Note,
 				Roles: p.Roles, SuggestedModel: p.SuggestedModel,
+				Suggested: toModelSuggestions(ai.SuggestedModels(p.ID, "")), Tiers: presetTiers(p.ID),
 				Capabilities: modelCapabilities{Tools: c.Tools, JSONSchema: c.JSONSchema, Streaming: c.Streaming, ContextTokens: c.ContextTokens},
 			})
 		}
@@ -326,6 +370,8 @@ func registerProviderChecks(api huma.API, d Deps) {
 		}
 		host, err := d.AISettings.Connect(ctx, p)
 		switch {
+		case errors.Is(err, ai.ErrSettingsFixed):
+			return nil, errSettingsFixed()
 		case errors.Is(err, ai.ErrInvalidSettings), errors.Is(err, ai.ErrTypeUnsupported):
 			return nil, huma.Error422UnprocessableEntity(err.Error())
 		case err != nil:
@@ -337,8 +383,19 @@ func registerProviderChecks(api huma.API, d Deps) {
 		res := ai.TestModel(ctx, d.AISettings.Metered(host.Model(in.Body.Model, caps), p, ai.ModelRoleTest, in.Body.Model))
 		out := &testModelProviderOutput{}
 		out.Body.Model = in.Body.Model
-		out.Body.Tools = capabilityCheck(res.Tools)
-		out.Body.StructuredOutput = capabilityCheck(res.Structured)
+		explain := func(name string, r ai.CheckResult) capabilityCheck {
+			switch {
+			case r.OK:
+				return capabilityCheck{OK: true}
+			case r.Err == nil:
+				return capabilityCheck{Kind: string(ai.FailureUnsupported), Error: r.Error}
+			}
+			f := ai.Explain(r.Err, p, in.Body.Model)
+			d.Logger.WarnContext(ctx, "model check failed", "provider", p.ID, "model", in.Body.Model, "check", name, "kind", f.Kind, "err", r.Err)
+			return capabilityCheck{Kind: string(f.Kind), Error: f.Message}
+		}
+		out.Body.Tools = explain("tools", res.Tools)
+		out.Body.StructuredOutput = explain("structured", res.Structured)
 		return out, nil
 	})
 
@@ -362,8 +419,12 @@ func registerProviderChecks(api huma.API, d Deps) {
 				out.Body.Suggested = preset.SuggestedModel
 			}
 			return out, nil
+		case errors.Is(err, ai.ErrSettingsFixed):
+			return nil, errSettingsFixed()
 		case errors.Is(err, ai.ErrHost):
-			return nil, huma.Error502BadGateway(err.Error())
+			f := ai.ExplainList(err, p)
+			d.Logger.WarnContext(ctx, "list provider models", "provider", p.ID, "kind", f.Kind, "err", err)
+			return nil, huma.Error502BadGateway(f.Message)
 		case err != nil:
 			return nil, internalError(ctx, d, "list provider models", err)
 		}
@@ -380,6 +441,10 @@ func registerProviderChecks(api huma.API, d Deps) {
 		return out, nil
 	})
 }
+
+// errSettingsFixed refuses a change to a demo instance's model settings, or
+// a call to a host other than its bundled fake model.
+func errSettingsFixed() error { return huma.Error403Forbidden(ai.ErrSettingsFixed.Error()) }
 
 func (b modelProviderBody) settings() ai.ProviderSettings {
 	c := b.Capabilities

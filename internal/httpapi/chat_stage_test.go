@@ -153,3 +153,50 @@ func TestConversationDraftsCarryTheirLiveItems(t *testing.T) {
 		t.Errorf("draft items = %v, want the two live items in draft order with titles", items)
 	}
 }
+
+func TestStageChatAdditionDraft(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newAuthEnv(t, testOrigin)
+	r := e.newReviewer(t, "plex-a", fakeAccountToken)
+	col, err := r.tn.AdoptOutput(ctx, store.Adoption{LibraryID: r.libraryID, Kind: "collection", RatingKey: "70", Title: "Heists"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	addition := map[string]any{
+		"title": "Add 2 films to Heists", "type": "plex_collection", "items": r.items[:2], "explanation": "More crews.",
+		"target": "collection", "outputId": col.ID, "collection": "Heists",
+	}
+
+	draftID, _ := r.saveDraft(t, addition)
+	status, staged := e.review(t, r.s, "POST", stagePath(draftID), nil)
+	if status != http.StatusCreated || staged["outputId"] != col.ID || staged["outputTitle"] != "Heists" || staged["target"] != "collection" ||
+		staged["type"] != "plex_collection" || staged["title"] != "Add 2 films to Heists" || staged["itemCount"] != 2.0 {
+		t.Fatalf("stage addition = %d %v, want an add proposal for %s", status, staged, col.ID)
+	}
+
+	// A collection that is no longer managed is 422 and stages nothing.
+	gone, _ := r.saveDraft(t, addition)
+	if err := r.tn.MarkOutputDeleted(ctx, col.ID); err != nil {
+		t.Fatal(err)
+	}
+	if status, body := e.review(t, r.s, "POST", stagePath(gone), nil); status != http.StatusUnprocessableEntity {
+		t.Errorf("stage an addition to a deleted collection = %d %v, want 422", status, body)
+	}
+	if d, _, err := r.tn.ChatDraft(ctx, gone); err != nil || d.ProposalID != "" {
+		t.Errorf("refused draft = %+v %v, want it unstaged", d, err)
+	}
+}
+
+func TestStageChatAdditionDraftNeedsTheServerOwner(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnv(t, testOrigin)
+	r := e.newReviewer(t, "plex-friend", "fake-friend-token")
+
+	id, _ := r.saveDraft(t, map[string]any{
+		"title": "Add 2 films to Heists", "type": "plex_collection", "items": r.items[:2], "target": "collection", "outputId": "some-output",
+	})
+	if status, body := e.review(t, r.s, "POST", stagePath(id), nil); status != http.StatusNotFound {
+		t.Errorf("shared user stages an addition = %d %v, want 404", status, body)
+	}
+}

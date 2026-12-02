@@ -131,7 +131,17 @@ GitHub auto-merge (squash) when both of these hold:
   writes. On pull requests it builds amd64 and runs the smoke test. The
   arm64 build runs only on main, so an arm64-only break shows up after merge,
   on main's `ci` run, not on the pull request.
+- The `release-dry-run` job runs `goreleaser release --snapshot` and then
+  `make release-smoke`, on main and on pull requests that change the release
+  build. It is not a required check, so a break shows up on main's `ci` run
+  before the next tag, not as a blocked merge.
 - Runs on main are never cancelled by a newer merge.
+- The `security` job runs `govulncheck` for Go and `make web-audit`
+  (`pnpm audit --prod --audit-level high`) for `web/`. To accept an advisory
+  that cannot apply to what ships, add its GHSA to `auditConfig.ignoreGhsas`
+  in `web/pnpm-workspace.yaml` with a comment giving the reason and what
+  removes it. Dependabot opens weekly update pull requests for Go modules,
+  Actions, the Docker base image and `web/`.
 - A pull request runs only the jobs its files need. The `changes` job feeds
   the diff to `scripts/ci-changes.sh`, and each job runs or is skipped on
   its answer:
@@ -139,10 +149,11 @@ GitHub auto-merge (squash) when both of these hold:
   | Changed | Jobs that run |
   | --- | --- |
   | Go code, `internal/`, `cmd/`, `testdata/`, `api/` | `lint` (Go half), `generated`, `go-test`, `security`, `provider-contract`, `image`, `e2e` |
-  | `web/` | `lint` (web half), `generated`, `image`, `e2e` |
+  | `web/` | `lint` (web half), `generated`, `security` (web half), `image`, `e2e` |
   | `internal/store/migrations/` | the Go jobs and `migrations` |
+  | `.goreleaser.yaml`, `release.yml`, `scripts/release-smoke.sh` | `release-dry-run` |
   | `ci.yml`, `.github/actions/`, `Makefile`, `go.mod`, `go.sum`, `Dockerfile`, `.dockerignore`, or any file the script does not know | everything |
-  | `docs/`, Markdown, `.claude/`, other workflows, `.goreleaser.yaml`, `.railway/`, `deploy/` | nothing but `ai-review` |
+  | `docs/`, Markdown, `.claude/`, other workflows, `.railway/`, `deploy/` | nothing but `ai-review` |
 
   GitHub counts a job skipped this way as a passing required check. If the
   `changes` job fails, every job runs. Pushes to `main` always run
@@ -203,7 +214,15 @@ ones, since only it gets the test tokens.
 2. `plex-contract`: `make contract-plex` with the owner token and
    `MITHRANDIR_CONTRACT_PLEX_WRITES=disposable`, so the read suite and the
    write suites run against the test server.
-3. On a failed scheduled run, `report` opens one issue titled "Real-Plex
+3. `plex-journey`, on schedule and on demand only (about ten minutes):
+   `make e2e-plex-real` starts the built binary, not in demo mode, with
+   fakellm, and Playwright (`web/e2e/plex-real.spec.ts`) signs in as the test
+   owner through the setup link, approving the plex.tv PIN with the owner's
+   token, connects the server, waits for the first sync, runs auto-categorize,
+   adds the Keaton collection to Plex, checks the server holds it, then
+   deletes it. It runs with `--trace off` and uploads only failure
+   screenshots.
+4. On a failed scheduled run, `report` opens one issue titled "Real-Plex
    tests failed", labelled `plex-contract`, or comments on the one already
    open, with what the health step found.
 

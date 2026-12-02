@@ -3,6 +3,7 @@ package ai_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/ai"
+	"github.com/SilmarilSoftware/mithrandir/internal/chat"
 )
 
 // The Anthropic contract suite runs the provider against recorded Anthropic
@@ -177,6 +179,68 @@ func TestContractAnthropicTools(t *testing.T) {
 		content, _ := last["content"].([]any)
 		if last["role"] != "user" || len(content) == 0 || content[0].(map[string]any)["type"] != "tool_result" {
 			t.Errorf("last message = %v, want a user turn with the tool result", last)
+		}
+	}
+}
+
+// feelGoodCards are search_library item cards in the chat format: alias,
+// title (year), then details.
+var feelGoodCards = []struct {
+	alias int
+	title string
+	card  string
+}{
+	{8, "Ponyo", "8 | Ponyo (2008) | genres: Animation, Family, Fantasy | directors: Hayao Miyazaki"},
+	{12, "My Neighbor Totoro", "12 | My Neighbor Totoro (1988) | genres: Animation, Family, Fantasy | directors: Hayao Miyazaki"},
+	{13, "Kiki's Delivery Service", "13 | Kiki's Delivery Service (1989) | genres: Animation, Family, Fantasy | directors: Hayao Miyazaki"},
+	{21, "Paddington 2", "21 | Paddington 2 (2017) | genres: Comedy, Family, Adventure | directors: Paul King"},
+}
+
+// TestContractAnthropicChatTitles runs the chat system prompt and the
+// search_library tool against Anthropic: the reply names films by title and
+// never shows the item aliases from the tool result.
+func TestContractAnthropicChatTitles(t *testing.T) {
+	a := newAnthropicTarget(t, "")
+	m := a.provider.Model(a.model, ai.Capabilities{Tools: true, JSONSchema: true})
+	lines := make([]string, len(feelGoodCards))
+	for i, c := range feelGoodCards {
+		lines[i] = c.card
+	}
+	search := chat.SearchLibrary()
+	searched := 0
+	tool := ai.NewTool(search.Name, search.Description, func(_ context.Context, _ chat.SearchInput) (any, error) {
+		searched++
+		return chat.SearchResult{Cards: strings.Join(lines, "\n")}, nil
+	})
+	resp, err := m.Chat(context.Background(), ai.Request{
+		System:   chat.SystemPrompt,
+		Messages: []ai.Message{{Role: ai.RoleUser, Text: "Find me some happy, feel-good movies."}},
+		Tools:    []ai.Tool{tool},
+	})
+	if err != nil {
+		t.Fatalf("Chat: %v", err)
+	}
+	if searched == 0 {
+		t.Fatalf("the model never searched; reply %q", resp.Text)
+	}
+	named := 0
+	for _, c := range feelGoodCards {
+		if strings.Contains(resp.Text, c.title) {
+			named++
+		}
+		for _, alias := range []string{fmt.Sprintf("(%d)", c.alias), fmt.Sprintf("#%d", c.alias), fmt.Sprintf("alias %d", c.alias)} {
+			if strings.Contains(resp.Text, alias) {
+				t.Errorf("reply shows the alias %s: %q", alias, resp.Text)
+			}
+		}
+	}
+	if named < 2 {
+		t.Errorf("reply names %d of the films by title, want at least 2: %q", named, resp.Text)
+	}
+	if sent := a.sent(); sent != nil {
+		sys, _ := sent[0]["system"].([]any)
+		if len(sys) != 1 || sys[0].(map[string]any)["text"] != chat.SystemPrompt {
+			t.Errorf("system = %v, want the chat system prompt", sent[0]["system"])
 		}
 	}
 }

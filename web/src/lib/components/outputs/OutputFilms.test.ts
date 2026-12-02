@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Job } from '$lib/events';
+import { connectTimeout, type Job } from '$lib/events';
 import type { OutputDetail } from '$lib/outputs/drift';
 import { FakeEventSource } from '$lib/testing/eventsource';
 import { stubApi } from '$lib/testing/fetch';
@@ -29,19 +29,21 @@ beforeEach(() => {
 	FakeEventSource.last = undefined;
 	vi.stubGlobal('EventSource', FakeEventSource);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllGlobals();
+});
 
 async function editTo(add: string) {
-	await fireEvent.click(screen.getByRole('button', { name: 'Edit films' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Add or remove films' }));
 	// Nothing to save until the films change.
 	expect(screen.getByRole('button', { name: 'Save to Plex' })).toBeDisabled();
 	await fireEvent.click(screen.getByRole('button', { name: 'Remove The General' }));
 	await fireEvent.click(screen.getByRole('button', { name: 'Add a film' }));
-	await fireEvent.input(screen.getByRole('searchbox', { name: 'Search the library' }), {
+	await fireEvent.input(screen.getByRole('combobox', { name: 'Search the library' }), {
 		target: { value: 'seven' }
 	});
-	await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
-	await fireEvent.click(await screen.findByRole('button', { name: `Add ${add}` }));
+	await fireEvent.click(await screen.findByRole('option', { name: new RegExp(add) }));
 }
 
 describe('OutputFilms', () => {
@@ -79,7 +81,7 @@ describe('OutputFilms', () => {
 		FakeEventSource.last!.send('job', job({ status: 'succeeded' }));
 		await vi.waitFor(() => expect(onsaved).toHaveBeenCalledOnce());
 		expect(FakeEventSource.last!.closed).toBe(true);
-		expect(await screen.findByRole('button', { name: 'Edit films' })).toBeInTheDocument();
+		expect(await screen.findByRole('button', { name: 'Add or remove films' })).toBeInTheDocument();
 	});
 
 	it('keeps the edit and says what happened when the update fails', async () => {
@@ -123,5 +125,26 @@ describe('OutputFilms', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Save to Plex' }));
 		await FakeEventSource.connect();
 		expect(await screen.findByRole('alert')).toHaveTextContent('already running');
+	});
+
+	it('starts nothing and offers to try again when live updates do not connect', async () => {
+		const seen = stubApi({
+			'GET /api/v1/libraries/l1/items': {
+				status: 200,
+				body: { items: [film('i3', 'Seven Chances')] }
+			},
+			[put]: { status: 202, body: { job: job() } }
+		});
+		render(OutputFilms, { output, onsaved: vi.fn() });
+		await editTo('Seven Chances');
+		vi.useFakeTimers();
+		await fireEvent.click(screen.getByRole('button', { name: 'Save to Plex' }));
+		expect(screen.getByText('Saving…')).toBeInTheDocument();
+		await vi.advanceTimersByTimeAsync(connectTimeout);
+		vi.useRealTimers();
+		expect(await screen.findByRole('alert')).toHaveTextContent('Live updates did not connect');
+		expect(seen.filter((r) => r.method === 'PUT')).toHaveLength(0);
+		expect(FakeEventSource.last!.closed).toBe(true);
+		expect(screen.getByRole('button', { name: 'Save to Plex' })).toBeEnabled();
 	});
 });

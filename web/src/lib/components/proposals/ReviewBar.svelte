@@ -7,13 +7,21 @@
 
 	// The sticky bar under a proposal: the decision for one still in review,
 	// the apply job's progress while it runs, and the outcome once it ends.
+	// A rejected proposal can be deleted for good; ondelete hears it went.
 	let {
 		editor,
 		apply,
-		disabled = false
-	}: { editor: ProposalEditor; apply: ApplyTracker; disabled?: boolean } = $props();
+		disabled = false,
+		ondelete
+	}: {
+		editor: ProposalEditor;
+		apply: ApplyTracker;
+		disabled?: boolean;
+		ondelete?: (id: string) => void;
+	} = $props();
 
 	let confirming = $state(false);
+	let deleting = $state(false);
 	const p = $derived(editor.proposal);
 	const job = $derived(apply.job);
 	const addable = $derived(p.state === 'staged' || p.state === 'approved');
@@ -21,10 +29,18 @@
 	// is made in the person's own Plex account.
 	const kind = $derived(p.target === 'playlist' ? 'playlist' : 'collection');
 	const films = $derived(p.itemCount === 1 ? '1 film' : `${p.itemCount} films`);
+	// An addition to a collection Mithrandir already manages, by its title.
+	const addsTo = $derived(p.outputId ? p.outputTitle || 'the collection' : '');
 
 	function confirm() {
 		confirming = false;
 		void apply.start();
+	}
+
+	async function remove() {
+		deleting = false;
+		const id = p.id;
+		if (await editor.delete()) ondelete?.(id);
 	}
 </script>
 
@@ -34,7 +50,13 @@
 	{#if apply.active}
 		<div class="flex flex-col gap-2" role="status" aria-label="Apply progress">
 			<p class="text-sm">
-				{job?.status === 'running' ? `Adding the ${kind} to Plex…` : 'Waiting to add it to Plex…'}
+				{#if job?.status !== 'running'}
+					Waiting to add it to Plex…
+				{:else if addsTo}
+					Adding the films to {addsTo} in Plex…
+				{:else}
+					Adding the {kind} to Plex…
+				{/if}
 			</p>
 			{#if job && job.progressTotal > 0}
 				<progress
@@ -47,7 +69,9 @@
 		</div>
 	{:else if p.state === 'applied'}
 		<div class="flex flex-wrap items-center justify-between gap-3">
-			<p class="text-sm text-success">This {kind} is in Plex.</p>
+			<p class="text-sm text-success">
+				{addsTo ? `These films are in ${addsTo} in Plex.` : `This ${kind} is in Plex.`}
+			</p>
 			{#if p.plexUrl}
 				<!-- eslint-disable svelte/no-navigation-without-resolve -- Plex Web, not an app route -->
 				<a
@@ -79,6 +103,14 @@
 				Nothing changes in Plex until you add it.
 			</p>
 			{#if p.state === 'rejected'}
+				<Button
+					variant="ghost"
+					class="text-danger underline"
+					{disabled}
+					onclick={() => (deleting = true)}
+				>
+					Delete
+				</Button>
 				<Button variant="secondary" {disabled} onclick={() => editor.setState('staged')}>
 					Move back to Waiting
 				</Button>
@@ -101,7 +133,9 @@
 					</Button>
 				{/if}
 				{#if addable}
-					<Button {disabled} onclick={() => (confirming = true)}>Add to Plex</Button>
+					<Button {disabled} onclick={() => (confirming = true)}>
+						{addsTo ? 'Add to collection' : 'Add to Plex'}
+					</Button>
 				{/if}
 			{/if}
 		</div>
@@ -111,12 +145,25 @@
 <Dialog
 	bind:open={confirming}
 	title="Add to Plex?"
-	description={kind === 'playlist'
-		? `This creates your playlist “${p.title}” with ${films} in your Plex account.`
-		: `This creates the collection “${p.title}” with ${films} in Plex.`}
+	description={addsTo
+		? `This adds ${films} to the collection “${addsTo}” in Plex. Films it already holds stay as they are.`
+		: kind === 'playlist'
+			? `This creates your playlist “${p.title}” with ${films} in your Plex account.`
+			: `This creates the collection “${p.title}” with ${films} in Plex.`}
 >
 	{#snippet footer()}
 		<Button variant="ghost" onclick={() => (confirming = false)}>Cancel</Button>
 		<Button {disabled} onclick={confirm}>Add it</Button>
+	{/snippet}
+</Dialog>
+
+<Dialog
+	bind:open={deleting}
+	title="Delete proposal?"
+	description={`Delete “${p.title}”? It goes away for good. Nothing in Plex changes.`}
+>
+	{#snippet footer()}
+		<Button variant="ghost" onclick={() => (deleting = false)}>Cancel</Button>
+		<Button variant="danger" {disabled} onclick={remove}>Delete</Button>
 	{/snippet}
 </Dialog>

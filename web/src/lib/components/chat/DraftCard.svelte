@@ -5,7 +5,7 @@
 	import Poster from '../poster/Poster.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import Button from '../ui/Button.svelte';
-	import { draftFields, stageError, type ChatDraft } from './draft';
+	import { draftFields, draftKicker, stageError, type ChatDraft } from './draft';
 
 	let { draft, onstaged }: { draft: ChatDraft; onstaged: (proposalId: string) => void } = $props();
 
@@ -51,7 +51,7 @@
 	<header class="flex flex-wrap items-start justify-between gap-3">
 		<div class="flex min-w-0 flex-col gap-1">
 			<span class="text-xs font-medium tracking-wider text-accent uppercase">
-				{f.target ? `Draft ${f.target}` : 'Draft'}
+				{draftKicker(f)}
 			</span>
 			<h3 class="font-display text-xl font-semibold">{f.title}</h3>
 			<p class="text-sm text-muted-fg">{about}</p>
@@ -95,6 +95,11 @@
 	{#if missing}
 		<p class="text-sm text-muted-fg">
 			{missing === 1 ? '1 film is' : `${missing} films are`} no longer in the library.
+		</p>
+	{/if}
+	{#if draft.proposalDeleted && !draft.proposalId}
+		<p class="text-sm text-muted-fg">
+			Its proposal was deleted from Review. You can send it again.
 		</p>
 	{/if}
 	{#if error}<ErrorState message={error} />{/if}

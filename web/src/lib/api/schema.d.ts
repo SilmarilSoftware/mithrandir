@@ -4,6 +4,24 @@
  */
 
 export interface paths {
+	'/api/v1/admin/categorize-settings': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The instance's auto-categorize settings */
+		get: operations['getCategorizeSettings'];
+		/** Change the instance's auto-categorize settings */
+		put: operations['setCategorizeSettings'];
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/admin/chat-turns/{id}/debug': {
 		parameters: {
 			query?: never;
@@ -243,6 +261,43 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/admin/plex-webhook': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The instance's Plex webhook URL and when its last event arrived */
+		get: operations['getPlexWebhook'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/admin/plex-webhook/rotate': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Make a new Plex webhook secret
+		 * @description The old URL stops working at once. Webhooks then sync the servers of the admin who rotated it.
+		 */
+		post: operations['rotatePlexWebhook'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/admin/users': {
 		parameters: {
 			query?: never;
@@ -288,6 +343,23 @@ export interface paths {
 		put?: never;
 		/** Disable a user and end their sessions */
 		post: operations['disableUser'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/auth/address': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Whether this address can sign in */
+		get: operations['getAddressStatus'];
+		put?: never;
+		post?: never;
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -365,6 +437,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/auto-additions/{id}/undo': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Take a film an auto-apply rule added back out of its collection: queue the update that removes it in Plex
+		 * @description Access is checked as for updating the collection. The addition leaves Home's list at once; the film leaves Plex when the job succeeds. 409 while an update or delete of the collection is queued or running, or when the film is its only one.
+		 */
+		post: operations['undoAutoAddition'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/chat-drafts/{id}/stage': {
 		parameters: {
 			query?: never;
@@ -376,7 +468,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Stage a chat draft as a proposal for review
-		 * @description Creates a chat proposal run in the conversation's library with one staged proposal and answers 201 with it. A draft that is already staged answers 200 with its proposal. 422 when an item is no longer in the library.
+		 * @description Creates a chat proposal run in the conversation's library with one staged proposal and answers 201 with it. A draft that is already staged answers 200 with its proposal. A draft that adds films to an existing managed collection (its `outputId`) stages a proposal to add them to it. 422 when an item is no longer in the library, or the collection was deleted.
 		 */
 		post: operations['stageChatDraft'];
 		delete?: never;
@@ -509,7 +601,7 @@ export interface paths {
 		};
 		/**
 		 * Live events for the signed-in user, such as job progress and chat replies
-		 * @description A Server-Sent Events stream. It starts with a ready event; a job event follows each time one of the user's jobs starts, reports progress, is retried or finishes, and chat events carry each step of the user's chat turns as it happens. The stream holds no history, so after reconnecting the client reloads job state and conversations from the API.
+		 * @description A Server-Sent Events stream. It starts with a ready event; a job event follows each time one of the user's jobs starts, reports progress, is retried or finishes, chat events carry each step of the user's chat turns as it happens, and an auto_added event follows each film a collection's auto-apply rule adds. The stream holds no history, so after reconnecting the client reloads job state and conversations from the API.
 		 */
 		get: operations['streamEvents'];
 		put?: never;
@@ -549,6 +641,26 @@ export interface paths {
 		};
 		/** An item's poster from its Plex server, scaled to one of a few widths */
 		get: operations['getItemPoster'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/jobs/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * One of the signed-in user's jobs, as its job event reports it
+		 * @description For catching up after the event stream reconnects. Another user's job, or an instance job, is 404.
+		 */
+		get: operations['getJob'];
 		put?: never;
 		post?: never;
 		delete?: never;
@@ -705,6 +817,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/libraries/{id}/outputs/{outputId}/auto-apply': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		/**
+		 * Turn a managed collection's auto-apply rule on or off: whether new films that fit are added to it automatically
+		 * @description Nothing is written to Plex. 409 server_owner_required unless Plex reports the user as the server owner; a playlist, a foreign output or one in another library is 404.
+		 */
+		put: operations['setOutputAutoApply'];
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/libraries/{id}/proposals': {
 		parameters: {
 			query?: never;
@@ -714,6 +846,46 @@ export interface paths {
 		};
 		/** A page of a library's proposals, optionally filtered by state, target or run */
 		get: operations['listProposals'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/outputs': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * The collections and playlists Mithrandir manages for the user in every library, optionally narrowed to one library or kind
+		 * @description Collections are listed only on a server Plex last reported the user owns, as getHome counts them; naming a library checks again with Plex, as listLibraryOutputs does.
+		 */
+		get: operations['listAllOutputs'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/outputs/adoptable': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Existing Plex collections and the user's own playlists in every library that Mithrandir could manage, optionally narrowed to one library
+		 * @description As each library's last sync saw them. Collections are listed only on a server Plex last reported the user owns; naming a library checks again with Plex, as listAdoptableOutputs does.
+		 */
+		get: operations['listAllAdoptableOutputs'];
 		put?: never;
 		post?: never;
 		delete?: never;
@@ -800,6 +972,30 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/proposals': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * A page of the proposals of every library, optionally narrowed to one library, state, target or run
+		 * @description Collection proposals are listed only on a server Plex last reported the user owns, as getHome counts them; naming a library checks again with Plex, as listProposals does.
+		 */
+		get: operations['listAllProposals'];
+		put?: never;
+		post?: never;
+		/**
+		 * Delete every rejected proposal the list across libraries shows, optionally of one library
+		 * @description Without library, collection proposals count only on a server Plex last reported the user owns, as listAllProposals lists them; naming a library checks again with Plex.
+		 */
+		delete: operations['deleteRejectedProposals'];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/proposals/{id}': {
 		parameters: {
 			query?: never;
@@ -811,7 +1007,8 @@ export interface paths {
 		get: operations['getProposal'];
 		put?: never;
 		post?: never;
-		delete?: never;
+		/** Delete a rejected proposal with its items; nothing in Plex changes */
+		delete: operations['deleteProposal'];
 		options?: never;
 		head?: never;
 		/** Rename a proposal, change its description or replace its items, while it is staged or approved */
@@ -943,6 +1140,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/webhooks/plex/{secret}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Receive a Plex webhook
+		 * @description Plex posts multipart form data whose `payload` field is the event as JSON. On `library.new` for an enabled library of the webhook admin's servers it queues a sync of that server, at most once a minute per library; every other event is ignored. A wrong secret is 404.
+		 */
+		post: operations['receivePlexWebhook'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/healthz': {
 		parameters: {
 			query?: never;
@@ -998,6 +1215,16 @@ export interface components {
 			/** @description False when an apply of this proposal was already queued or running */
 			started: boolean;
 		};
+		AddressStatusOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/AddressStatusOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description Whether this address can sign in: false when it is not one of the instance's addresses, so an admin must add it */
+			addressKnown: boolean;
+		};
 		AdminUser: {
 			/** Format: date-time */
 			createdAt: string;
@@ -1051,6 +1278,54 @@ export interface components {
 			/** @description False when an apply of this proposal was already queued or running */
 			started: boolean;
 		};
+		AutoAdded: {
+			/** @description The addition's ID, for undoing it */
+			id: string;
+			/** @description The film that joined it */
+			itemId: string;
+			/** @description The film's title */
+			itemTitle: string;
+			/** @description The collection's library */
+			libraryId: string;
+			/** @description The managed collection the film joined */
+			outputId: string;
+			/** @description The collection's title */
+			outputTitle: string;
+		};
+		AutoAddition: {
+			/** Format: date-time */
+			addedAt: string;
+			/** @description The addition's ID, for undoing it */
+			id: string;
+			/** @description The film */
+			itemId: string;
+			itemTitle: string;
+			/** Format: int64 */
+			itemYear?: number;
+			libraryId: string;
+			/** @description The managed collection the film joined */
+			outputId: string;
+			outputTitle: string;
+		};
+		AutoApplyInputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/AutoApplyInputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description Turn the rule on or off */
+			enabled: boolean;
+		};
+		AutoApplyOff: {
+			/** Format: date-time */
+			at: string;
+			/**
+			 * @description drifted or missing when a sync found it changed in or gone from Plex; lost_access when Plex stopped letting you write it
+			 * @enum {string}
+			 */
+			reason: 'deleted' | 'drifted' | 'missing' | 'lost_access';
+		};
 		BrowseItem: {
 			directors: string[] | null;
 			id: string;
@@ -1064,8 +1339,13 @@ export interface components {
 			year: number;
 		};
 		CapabilityCheck: {
-			/** @description Why the check failed */
+			/** @description Why the check failed, in one short sentence. The host's own error stays in the server log. */
 			error?: string;
+			/**
+			 * @description What kind of failure it was, when the check failed: auth (the key was rejected), unreachable, model (no such model), cap (the monthly token cap is reached), unsupported (the model answered but could not do it) or other
+			 * @enum {string}
+			 */
+			kind?: 'auth' | 'unreachable' | 'model' | 'cap' | 'unsupported' | 'other';
 			ok: boolean;
 		};
 		CategorizeEstimate: {
@@ -1121,6 +1401,16 @@ export interface components {
 			job: components['schemas']['Job'];
 			/** @description False when a categorization of this library was already queued or running */
 			started: boolean;
+		};
+		CategorizeSettings: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/CategorizeSettings.json
+			 */
+			readonly $schema?: string;
+			/** @description Whether each sync looks for new collections in every library that is on, on its own. Off by default: nothing categorizes until a person asks */
+			afterSync: boolean;
 		};
 		CategorizeStatusOutputBody: {
 			/**
@@ -1193,6 +1483,8 @@ export interface components {
 			items: components['schemas']['ItemSummary'][] | null;
 			/** @description The message that produced the draft */
 			messageId: string;
+			/** @description True when the proposal staged from the draft was deleted; the draft can be staged again */
+			proposalDeleted?: boolean;
 			/** @description The proposal staged from the draft, once staged */
 			proposalId?: string;
 		};
@@ -1321,6 +1613,12 @@ export interface components {
 			libraryId: string;
 			/** @description In order */
 			messages: components['schemas']['ChatMessageJSON'][] | null;
+			/** @description The item the conversation was started from, while it is still in the library */
+			seed?: components['schemas']['ItemSummary'];
+			/** @description The library item the conversation was started from, if any */
+			seedItemId?: string;
+			/** @description The managed collection or playlist the conversation was started from, while Mithrandir manages it and the user may see it */
+			seedOutput?: components['schemas']['SeedOutputJSON'];
 			/** @description Empty until the conversation is titled */
 			title: string;
 			/**
@@ -1335,6 +1633,10 @@ export interface components {
 			id: string;
 			libraryId: string;
 			libraryTitle: string;
+			/** @description The library item the conversation was started from, if any */
+			seedItemId?: string;
+			/** @description The managed collection or playlist the conversation was started from, if any */
+			seedOutputId?: string;
 			/** @description Empty until the conversation is titled */
 			title: string;
 			/**
@@ -1354,6 +1656,10 @@ export interface components {
 			createdAt: string;
 			id: string;
 			libraryId: string;
+			/** @description The library item the conversation was started from, if any */
+			seedItemId?: string;
+			/** @description The managed collection or playlist the conversation was started from, if any */
+			seedOutputId?: string;
 			/** @description Empty until the conversation is titled */
 			title: string;
 			/**
@@ -1369,6 +1675,10 @@ export interface components {
 			 * @example https://example.com/api/v1/schemas/CreateConversationInputBody.json
 			 */
 			readonly $schema?: string;
+			/** @description Optional; an item of the library to start from, which the chat model is told about */
+			seedItemId?: string;
+			/** @description Optional; a managed collection or playlist of the library to start from, which the chat model is told about */
+			seedOutputId?: string;
 			/** @description Optional; left empty for an automatic title later */
 			title?: string;
 		};
@@ -1382,6 +1692,19 @@ export interface components {
 			job: components['schemas']['Job'];
 			/** @description False when a delete of this output was already queued or running; job is that one */
 			started: boolean;
+		};
+		DeleteRejectedProposalsOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/DeleteRejectedProposalsOutputBody.json
+			 */
+			readonly $schema?: string;
+			/**
+			 * Format: int64
+			 * @description How many rejected proposals were deleted
+			 */
+			deleted: number;
 		};
 		EditProposalInputBody: {
 			/**
@@ -1444,6 +1767,18 @@ export interface components {
 			 */
 			type: string;
 		};
+		HardwareTier: {
+			/**
+			 * Format: int64
+			 * @description The context window a new provider on this tier is set to
+			 */
+			contextTokens: number;
+			/** @enum {string} */
+			id: 'basic' | 'standard' | 'large';
+			label: string;
+			/** @description The model to suggest for each job on this tier */
+			suggested: components['schemas']['ModelSuggestions'];
+		};
 		HealthOutputBody: {
 			/**
 			 * Format: uri
@@ -1463,6 +1798,11 @@ export interface components {
 			jobId: string;
 			/** @enum {string} */
 			status: 'succeeded' | 'failed';
+			/**
+			 * @description schedule when a sync queued the run, manual when a person started it
+			 * @enum {string}
+			 */
+			trigger?: 'manual' | 'schedule';
 		};
 		HomeIndex: {
 			/** Format: int64 */
@@ -1492,6 +1832,11 @@ export interface components {
 			lastCategorize?: components['schemas']['HomeCategorizeRun'];
 			/** @example movie */
 			mediaType: string;
+			/**
+			 * Format: date-time
+			 * @description When the sync schedule next syncs the library's server; absent when the schedule is off or no sync has finished
+			 */
+			nextSyncAt?: string;
 			serverName: string;
 			/**
 			 * Format: int64
@@ -1508,6 +1853,8 @@ export interface components {
 			 * @description When a sync of this library last finished, or null
 			 */
 			syncedAt: string | null;
+			/** @description Whether the sync schedule queued the latest finished sync of the library's server */
+			syncedAutomatically?: boolean;
 			title: string;
 		};
 		HomeOutputBody: {
@@ -1517,6 +1864,8 @@ export interface components {
 			 * @example https://example.com/api/v1/schemas/HomeOutputBody.json
 			 */
 			readonly $schema?: string;
+			/** @description The latest films auto-apply rules added to collections and nobody undid, newest first; only on servers Plex last reported the user owns */
+			autoAdded: components['schemas']['AutoAddition'][] | null;
 			/** @description The user's synced libraries, by title */
 			libraries: components['schemas']['HomeLibrary'][] | null;
 			/**
@@ -1663,10 +2012,24 @@ export interface components {
 			 */
 			status: 'queued' | 'running' | 'succeeded' | 'failed';
 			/**
+			 * @description schedule for a job Mithrandir queued on its own: a sync the schedule or a Plex webhook queued, or an auto-categorization a sync queued; manual for any other job
+			 * @enum {string}
+			 */
+			trigger?: 'manual' | 'schedule';
+			/**
 			 * @description Job type
 			 * @example plex.sync
 			 */
 			type: string;
+		};
+		JobOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/JobOutputBody.json
+			 */
+			readonly $schema?: string;
+			job: components['schemas']['Job'];
 		};
 		LibrariesOutputBody: {
 			/**
@@ -1710,11 +2073,94 @@ export interface components {
 			syncedAt: string | null;
 			title: string;
 		};
+		LibraryAdoptable: {
+			/**
+			 * Format: int64
+			 * @description How many of the library's films the last sync saw in it
+			 */
+			itemCount: number;
+			/** @enum {string} */
+			kind: 'collection' | 'playlist';
+			libraryId: string;
+			libraryTitle: string;
+			/** @description Its first four films, in order, for a poster stack */
+			posters: components['schemas']['PosterItem'][] | null;
+			/** @description Its Plex rating key, to pass when adopting it */
+			ratingKey: string;
+			title: string;
+		};
 		LibraryFilters: {
 			/** @description The decades of the library's items, such as 1920, oldest first */
 			decades: number[] | null;
 			/** @description The genres of the library's items, the most common first */
 			genres: string[] | null;
+		};
+		LibraryOutputSummary: {
+			/** @description Whether new films that fit are added to this collection automatically; always false for a playlist */
+			autoApply: boolean;
+			/** Format: date-time */
+			createdAt: string;
+			id: string;
+			/**
+			 * Format: int64
+			 * @description How many films Mithrandir recorded for it that are still in the library
+			 */
+			itemCount: number;
+			/** @enum {string} */
+			kind: 'collection' | 'playlist';
+			/**
+			 * Format: date-time
+			 * @description When Mithrandir last wrote it to Plex, or null
+			 */
+			lastSyncedAt: string | null;
+			libraryId: string;
+			libraryTitle: string;
+			/**
+			 * Format: uri
+			 * @description Where to open it in Plex Web
+			 */
+			plexUrl: string;
+			/** @description Its first four films, in order, for a poster stack */
+			posters: components['schemas']['PosterItem'][] | null;
+			title: string;
+		};
+		LibraryProposalItem: {
+			/** Format: date-time */
+			createdAt: string;
+			/** @description Whether the title and items can change: only while staged or approved */
+			editable: boolean;
+			explanation: string;
+			id: string;
+			/** Format: int64 */
+			itemCount: number;
+			libraryId: string;
+			libraryTitle: string;
+			/** @description For a proposal to add films to an existing managed collection, that collection; absent for one that creates a new collection or playlist */
+			outputId?: string;
+			/** @description Its first four films, in order, for a poster stack */
+			posters: components['schemas']['PosterItem'][] | null;
+			runId: string;
+			/**
+			 * @description Auto-categorization or a chat draft
+			 * @enum {string}
+			 */
+			source: 'auto' | 'chat';
+			/** @enum {string} */
+			state:
+				| 'staged'
+				| 'approved'
+				| 'rejected'
+				| 'applying'
+				| 'apply_pending'
+				| 'applied'
+				| 'apply_uncertain';
+			/** @enum {string} */
+			target: 'collection' | 'playlist';
+			title: string;
+			/** @example series */
+			type: string;
+			/** Format: date-time */
+			updatedAt: string;
 		};
 		ListAdoptableOutputBody: {
 			/**
@@ -1725,6 +2171,16 @@ export interface components {
 			readonly $schema?: string;
 			/** @description Collections first (server owner only), then playlists, each by title */
 			adoptable: components['schemas']['AdoptableOutput'][] | null;
+		};
+		ListAllAdoptableOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ListAllAdoptableOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description By library title, then as each library's own list orders them */
+			adoptable: components['schemas']['LibraryAdoptable'][] | null;
 		};
 		ListAllConversationsOutputBody: {
 			/**
@@ -1739,6 +2195,30 @@ export interface components {
 			limit: number;
 			/** Format: int64 */
 			offset: number;
+		};
+		ListAllOutputsOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ListAllOutputsOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description Newest first, from every library */
+			outputs: components['schemas']['LibraryOutputSummary'][] | null;
+		};
+		ListAllProposalsOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ListAllProposalsOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** Format: int64 */
+			limit: number;
+			/** Format: int64 */
+			offset: number;
+			/** @description Newest first, from every library */
+			proposals: components['schemas']['LibraryProposalItem'][] | null;
 		};
 		ListConversationsOutputBody: {
 			/**
@@ -1857,10 +2337,14 @@ export interface components {
 			note?: string;
 			/** @description The only roles the host can serve, such as embed for Voyage AI; absent means every role its type can serve */
 			roles?: ('chat' | 'categorize' | 'embed')[] | null;
+			/** @description The model to suggest for each job; on a host with tiers, only the ones every tier shares */
+			suggested: components['schemas']['ModelSuggestions'];
 			/** @description The model to suggest for a host that cannot list its models */
 			suggestedModel?: string;
 			/** @description False for a host Mithrandir cannot call yet */
 			supported: boolean;
+			/** @description Hardware tiers for a local host, smallest first; a provider's tier is the largest whose context window fits its own */
+			tiers?: components['schemas']['HardwareTier'][] | null;
 			/** @enum {string} */
 			type: 'openai_compatible' | 'ollama' | 'anthropic' | 'google' | 'builtin';
 		};
@@ -1881,6 +2365,8 @@ export interface components {
 			 * @example https://example.com/api/v1/schemas/ModelProvidersOutputBody.json
 			 */
 			readonly $schema?: string;
+			/** @description True on a demo instance, whose model settings cannot be changed and only call the bundled fake model */
+			fixed: boolean;
 			providers: components['schemas']['ModelProvider'][] | null;
 		};
 		ModelRole: {
@@ -1899,6 +2385,11 @@ export interface components {
 			readonly $schema?: string;
 			/** @description Every role, in a fixed order */
 			roles: components['schemas']['ModelRole'][] | null;
+		};
+		ModelSuggestions: {
+			categorize?: string;
+			chat?: string;
+			embed?: string;
 		};
 		ModelUsageOutputBody: {
 			/**
@@ -1937,6 +2428,15 @@ export interface components {
 			 * @example https://example.com/api/v1/schemas/OutputDetail.json
 			 */
 			readonly $schema?: string;
+			/** @description Whether new films that fit are added to this collection automatically; always false for a playlist */
+			autoApply: boolean;
+			/** @description Why and when the auto-apply rule last turned itself off; absent when a person turned it off or it was never on */
+			autoApplyOff?: components['schemas']['AutoApplyOff'];
+			/**
+			 * Format: date-time
+			 * @description When the auto-apply rule was turned on, or null
+			 */
+			autoApplySetAt: string | null;
 			/** Format: date-time */
 			createdAt: string;
 			/** @description How Plex compares with the recorded films, as of the library's last sync */
@@ -1957,6 +2457,8 @@ export interface components {
 			 */
 			lastSyncedAt: string | null;
 			libraryId: string;
+			/** @description The name of the library it belongs to */
+			libraryTitle: string;
 			/**
 			 * Format: uri
 			 * @description Where to open it in Plex Web
@@ -1979,7 +2481,7 @@ export interface components {
 			/** @description Recorded films Plex does not hold */
 			notInPlex: components['schemas']['ItemSummary'][] | null;
 			/**
-			 * @description unknown until a sync reads it after Mithrandir's last write (always, for playlists, until their mirror exists); missing when the last sync did not find it in Plex
+			 * @description unknown until a sync reads it after Mithrandir's last write; missing when the last sync did not find it in Plex
 			 * @enum {string}
 			 */
 			status: 'unknown' | 'in_sync' | 'drifted' | 'missing';
@@ -1991,6 +2493,8 @@ export interface components {
 			 * @example https://example.com/api/v1/schemas/OutputSummary.json
 			 */
 			readonly $schema?: string;
+			/** @description Whether new films that fit are added to this collection automatically; always false for a playlist */
+			autoApply: boolean;
 			/** Format: date-time */
 			createdAt: string;
 			id: string;
@@ -2015,6 +2519,21 @@ export interface components {
 			/** @description Its first four films, in order, for a poster stack */
 			posters: components['schemas']['PosterItem'][] | null;
 			title: string;
+		};
+		PlexWebhookStatus: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/PlexWebhookStatus.json
+			 */
+			readonly $schema?: string;
+			/**
+			 * Format: date-time
+			 * @description When an event with the secret last arrived, or null
+			 */
+			lastEventAt: string | null;
+			/** @description The webhook's path, secret included, to put after the public URL; null until an admin makes one */
+			path: string | null;
 		};
 		PollSignInOutputBody: {
 			/**
@@ -2053,6 +2572,10 @@ export interface components {
 			/** @description The proposal's items, in order */
 			items: components['schemas']['ItemSummary'][] | null;
 			libraryId: string;
+			/** @description For a proposal to add films to an existing managed collection, that collection; absent for one that creates a new collection or playlist */
+			outputId?: string;
+			/** @description For a proposal to add films to an existing managed collection, that collection's title while Mithrandir manages it */
+			outputTitle?: string;
 			/**
 			 * Format: uri
 			 * @description Where to open the collection or playlist in Plex Web, once applied
@@ -2088,6 +2611,8 @@ export interface components {
 			/** Format: int64 */
 			itemCount: number;
 			libraryId: string;
+			/** @description For a proposal to add films to an existing managed collection, that collection; absent for one that creates a new collection or playlist */
+			outputId?: string;
 			/** @description Its first four films, in order, for a poster stack */
 			posters: components['schemas']['PosterItem'][] | null;
 			runId: string;
@@ -2139,6 +2664,8 @@ export interface components {
 			/** Format: int64 */
 			itemCount: number;
 			libraryId: string;
+			/** @description For a proposal to add films to an existing managed collection, that collection; absent for one that creates a new collection or playlist */
+			outputId?: string;
 			runId: string;
 			/** @enum {string} */
 			state:
@@ -2229,6 +2756,12 @@ export interface components {
 			job: components['schemas']['Job'];
 			/** @description False when a re-sync of this output was already queued or running; job is that one */
 			started: boolean;
+		};
+		SeedOutputJSON: {
+			id: string;
+			/** @enum {string} */
+			kind: 'collection' | 'playlist';
+			title: string;
 		};
 		SendMessageInputBody: {
 			/**
@@ -2406,6 +2939,16 @@ export interface components {
 			name: string;
 			output: unknown;
 		};
+		UndoAutoAdditionOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/UndoAutoAdditionOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description The output.update job that takes the film out of the collection */
+			job: components['schemas']['Job'];
+		};
 		UpdateOutputInputBody: {
 			/**
 			 * Format: uri
@@ -2469,6 +3012,131 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+	getCategorizeSettings: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['CategorizeSettings'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	setCategorizeSettings: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['CategorizeSettings'];
+			};
+		};
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['CategorizeSettings'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
 	getChatTurnDebug: {
 		parameters: {
 			query?: never;
@@ -3499,6 +4167,118 @@ export interface operations {
 			};
 		};
 	};
+	getPlexWebhook: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['PlexWebhookStatus'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	rotatePlexWebhook: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['PlexWebhookStatus'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
 	listUsers: {
 		parameters: {
 			query?: never;
@@ -3703,6 +4483,35 @@ export interface operations {
 			};
 		};
 	};
+	getAddressStatus: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['AddressStatusOutputBody'];
+				};
+			};
+			/** @description Error */
+			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
 	logout: {
 		parameters: {
 			query?: never;
@@ -3752,10 +4561,15 @@ export interface operations {
 	pollPlexSignIn: {
 		parameters: {
 			query?: never;
-			header?: never;
+			header?: {
+				/** @description Sent by the browser; claiming the instance stores it as the first address */
+				Origin?: string;
+			};
 			path?: never;
 			cookie?: {
-				/** @description Set by the start operation */
+				/** @description Set by the start operation when the address is HTTPS */
+				'__Host-mithrandir_signin'?: string;
+				/** @description Set by the start operation when the address is not HTTPS */
 				mithrandir_signin?: string;
 			};
 		};
@@ -3791,6 +4605,15 @@ export interface operations {
 			};
 			/** @description Unprocessable Entity */
 			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Too Many Requests */
+			429: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -3859,6 +4682,15 @@ export interface operations {
 					'application/problem+json': components['schemas']['ErrorModel'];
 				};
 			};
+			/** @description Too Many Requests */
+			429: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
 			/** @description Internal Server Error */
 			500: {
 				headers: {
@@ -3908,6 +4740,82 @@ export interface operations {
 			};
 			/** @description Internal Server Error */
 			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	undoAutoAddition: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Accepted */
+			202: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['UndoAutoAdditionOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -4444,6 +5352,18 @@ export interface operations {
 				content: {
 					'text/event-stream': (
 						| {
+								data: components['schemas']['AutoAdded'];
+								/**
+								 * @description The event name.
+								 * @constant
+								 */
+								event: 'auto_added';
+								/** @description The event ID. */
+								id?: number | string;
+								/** @description The retry time in milliseconds. */
+								retry?: number;
+						  }
+						| {
 								data: components['schemas']['Chat'];
 								/**
 								 * @description The event name.
@@ -4609,6 +5529,64 @@ export interface operations {
 			};
 			/** @description Bad Gateway */
 			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	getJob: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['JobOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -5010,7 +5988,7 @@ export interface operations {
 	listLibraryItems: {
 		parameters: {
 			query?: {
-				/** @description Only items whose title contains this, ignoring case */
+				/** @description Only items whose title contains this, ignoring case, accents and punctuation; titles that start with it come first */
 				q?: string;
 				/** @description Only items from this decade, such as 1920 */
 				decade?: number;
@@ -5367,6 +6345,87 @@ export interface operations {
 			};
 		};
 	};
+	setOutputAutoApply: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+				outputId: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['AutoApplyInputBody'];
+			};
+		};
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['OutputDetail'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
 	listProposals: {
 		parameters: {
 			query?: {
@@ -5401,6 +6460,144 @@ export interface operations {
 				};
 				content: {
 					'application/json': components['schemas']['ListProposalsOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	listAllOutputs: {
+		parameters: {
+			query?: {
+				/** @description Only outputs of this library */
+				library?: string;
+				/** @description Only collections or only playlists */
+				kind?: 'collection' | 'playlist';
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ListAllOutputsOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	listAllAdoptableOutputs: {
+		parameters: {
+			query?: {
+				/** @description Only what this library holds */
+				library?: string;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ListAllAdoptableOutputBody'];
 				};
 			};
 			/** @description Unauthorized */
@@ -5816,6 +7013,159 @@ export interface operations {
 			};
 		};
 	};
+	listAllProposals: {
+		parameters: {
+			query?: {
+				/** @description Only proposals of this library */
+				library?: string;
+				/** @description Only proposals in this state */
+				state?:
+					| 'staged'
+					| 'approved'
+					| 'rejected'
+					| 'applying'
+					| 'apply_pending'
+					| 'applied'
+					| 'apply_uncertain';
+				/** @description Only proposals with this target */
+				target?: 'collection' | 'playlist';
+				/** @description Only proposals of this run */
+				runId?: string;
+				offset?: number;
+				limit?: number;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ListAllProposalsOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	deleteRejectedProposals: {
+		parameters: {
+			query: {
+				/** @description Must be rejected: only rejected proposals can be deleted */
+				state: 'rejected';
+				/** @description Only proposals of this library */
+				library?: string;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['DeleteRejectedProposalsOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
 	getProposal: {
 		parameters: {
 			query?: never;
@@ -5847,6 +7197,80 @@ export interface operations {
 			};
 			/** @description Not Found */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Bad Gateway */
+			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	deleteProposal: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description No Content */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Conflict */
+			409: {
 				headers: {
 					[name: string]: unknown;
 				};
@@ -6358,6 +7782,15 @@ export interface operations {
 					'application/problem+json': components['schemas']['ErrorModel'];
 				};
 			};
+			/** @description Too Many Requests */
+			429: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
 			/** @description Internal Server Error */
 			500: {
 				headers: {
@@ -6389,6 +7822,72 @@ export interface operations {
 			};
 			/** @description Error */
 			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	receivePlexWebhook: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description The instance's webhook secret, from Settings */
+				secret: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Bad Request */
+			400: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Too Many Requests */
+			429: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
 				headers: {
 					[name: string]: unknown;
 				};

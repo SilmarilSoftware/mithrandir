@@ -113,8 +113,8 @@ func (c countingDB) QueryRowContext(ctx context.Context, query string, args ...a
 // Close closes the database.
 func (s *Store) Close() error { return s.db.Close() }
 
-// Migrate applies every pending embedded migration. Running it again is a
-// no-op.
+// Migrate applies every pending embedded migration, then fills the search
+// titles SQL cannot compute (migration 0024). Running it again is a no-op.
 func (s *Store) Migrate(ctx context.Context) error {
 	p, err := newProvider(s.db)
 	if err != nil {
@@ -123,7 +123,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 	if _, err := p.Up(ctx); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
-	return nil
+	return s.fillSearchTitles(ctx)
 }
 
 // Ping checks that the database answers.

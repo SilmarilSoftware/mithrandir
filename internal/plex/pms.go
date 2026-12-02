@@ -47,6 +47,8 @@ type Movie struct {
 	// Thumb is the poster's path on the server, such as
 	// /library/metadata/100/thumb/1700000000, or empty.
 	Thumb string
+	// Duration is the movie's runtime, or zero when Plex has none.
+	Duration time.Duration
 }
 
 // MoviePage is one page of a section's movies.
@@ -119,6 +121,7 @@ type metadataJSON struct {
 	Studio     string                `json:"studio"`
 	Summary    string                `json:"summary"`
 	Thumb      string                `json:"thumb"`
+	Duration   int64                 `json:"duration"`
 	ChildCount int                   `json:"childCount"`
 	AddedAt    int64                 `json:"addedAt"`
 	Guids      []struct{ ID string } `json:"Guid"`
@@ -180,6 +183,7 @@ func (m metadataJSON) movie() Movie {
 		RatingKey: m.RatingKey, GUID: m.GUID, Title: m.Title, Year: m.Year,
 		ExternalIDs: ids, Directors: tags(m.Director), Genres: tags(m.Genre), Cast: tags(m.Role),
 		Studio: m.Studio, Summary: m.Summary, Labels: tags(m.Label), Thumb: m.Thumb,
+		Duration: time.Duration(max(0, m.Duration)) * time.Millisecond,
 	}
 }
 

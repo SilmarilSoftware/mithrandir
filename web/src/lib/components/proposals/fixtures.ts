@@ -18,6 +18,7 @@ export const summary = (over: Partial<ProposalSummary> = {}): ProposalSummary =>
 
 export const row = (over: Partial<ProposalRow> = {}): ProposalRow => ({
 	...summary(),
+	libraryTitle: 'Movies',
 	source: 'auto',
 	posters: [
 		{ id: 'i1', title: 'Alien' },

@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,7 +20,7 @@ import (
 // SystemPrompt is what the chat model is told on every call of a turn.
 const SystemPrompt = `You help the user build collections and playlists from their own movie library.
 Find items with the tools; never name an item you have not seen in a tool result.
-Each item card starts with the item's alias, a number: name items by alias.
+Each item card starts with the item's alias, a number. Use aliases only in tool calls; in your reply, name films by title, adding the year when two share a title, and never show an alias.
 When you have a good set, call draft_proposal. It creates nothing: the user reviews the draft and stages it.
 If the request is unclear, call ask_user with one short question.
 Keep replies short.`
@@ -74,6 +75,11 @@ type Draft struct {
 	Items       []string         `json:"items"`
 	Explanation string           `json:"explanation"`
 	Target      proposals.Target `json:"target"`
+	// OutputID is the managed collection a draft_addition draft adds its
+	// items to, and Collection that collection's title when it was drafted.
+	// Both are empty for a draft of a new collection or playlist.
+	OutputID   string `json:"outputId,omitempty"`
+	Collection string `json:"collection,omitempty"`
 }
 
 // DraftProposal checks a draft and keeps it for the turn to save. It stages
@@ -134,6 +140,8 @@ func (s *Session) Draft(ctx context.Context, in DraftInput) (Draft, error) {
 // Turn is one run of the agent loop, from the user's last message until the
 // model answers, asks a question or fails.
 type Turn struct {
+	// System is the system prompt of every call, or empty for SystemPrompt.
+	System  string
 	Model   ai.Model
 	Tools   *Registry
 	Session *Session
@@ -151,6 +159,8 @@ type Turn struct {
 	// Debug is what Run sent to the model, filled as it goes.
 	Debug TurnDebug
 }
+
+func (t *Turn) system() string { return cmp.Or(t.System, SystemPrompt) }
 
 func (t *Turn) emit(ev events.Chat) {
 	if t.Emit != nil {
@@ -192,7 +202,7 @@ func (t *Turn) Run(ctx context.Context, history []ai.Message) error {
 	}
 	request := msgs[len(msgs)-1].Text
 	tools := t.Tools.AITools(t.Session)
-	t.Debug = TurnDebug{System: SystemPrompt, Messages: slices.Clone(msgs)}
+	t.Debug = TurnDebug{System: t.system(), Messages: slices.Clone(msgs)}
 	for _, tool := range tools {
 		t.Debug.Tools = append(t.Debug.Tools, tool.Name)
 	}
@@ -201,10 +211,10 @@ func (t *Turn) Run(ctx context.Context, history []ai.Message) error {
 		if err := t.Budget.CheckPrompt(msgs); err != nil {
 			return err
 		}
-		resp, err := t.Model.Chat(ctx, ai.Request{System: SystemPrompt, Messages: msgs, Tools: tools, ReturnToolCalls: true,
+		resp, err := t.Model.Chat(ctx, ai.Request{System: t.system(), Messages: msgs, Tools: tools, ReturnToolCalls: true,
 			OnText: func(chunk string) error { t.reply(chunk); return nil }})
 		if err != nil {
-			return fmt.Errorf("the model did not answer: %w", err)
+			return &ModelError{What: "the model did not answer", Err: err}
 		}
 		reply := ai.Message{Role: ai.RoleAssistant, Text: resp.Text}
 		if n := len(resp.Messages); n > 0 {
@@ -294,9 +304,9 @@ func (t *Turn) structuredDraft(ctx context.Context, request string, f failedDraf
 	prompt := fmt.Sprintf("The user asked: %s\n\nYour draft_proposal arguments were rejected: %s\nArguments: %s\n\nAnswer with corrected arguments.",
 		request, f.err, f.args)
 	sent := []ai.Message{{Role: ai.RoleUser, Text: prompt}}
-	in, resp, err := ai.Structured[DraftInput](ctx, t.Model, ai.Request{System: SystemPrompt, Messages: sent})
+	in, resp, err := ai.Structured[DraftInput](ctx, t.Model, ai.Request{System: t.system(), Messages: sent})
 	if err != nil {
-		return fmt.Errorf("the model could not draft a valid proposal: %w", err)
+		return &ModelError{What: "the model could not draft a valid proposal", Err: err}
 	}
 	t.Debug.round(sent, ai.Message{Role: ai.RoleAssistant, Text: resp.Text}, resp.Usage)
 	d, err := t.Session.Draft(ctx, in)

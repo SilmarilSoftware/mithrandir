@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
-import { nav } from '$lib/shell/nav.svelte';
 import { FakeEventSource } from '$lib/testing/eventsource';
 import { stubApi, type Reply } from '$lib/testing/fetch';
 import ChatWorkspace from './ChatWorkspace.svelte';
@@ -65,8 +64,8 @@ function routes(extra: Record<string, Reply | Reply[] | ((r: Request) => Reply)>
 
 // The page loads once the stream says it is subscribed. conversationId is
 // the one the URL opens, '' for a new chat.
-async function start(conversationId = '') {
-	const view = render(ChatWorkspace, { conversationId, libraries, now });
+async function start(conversationId = '', wanted = '') {
+	const view = render(ChatWorkspace, { conversationId, libraries, wanted, now });
 	FakeEventSource.last!.send('ready', {});
 	return { stream: FakeEventSource.last!, view };
 }
@@ -80,8 +79,7 @@ const chat = (kind: string, rest: Record<string, string> = {}) => ({
 
 beforeEach(() => {
 	vi.stubGlobal('EventSource', FakeEventSource);
-	nav.libraries = libraries;
-	nav.libraryId = 'l1';
+	localStorage.clear();
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -312,7 +310,7 @@ describe('ChatWorkspace', () => {
 		expect(within(earlier).getByText('Movies')).toBeInTheDocument();
 	});
 
-	it('heads an open chat with its title and library, and follows it in the top bar', async () => {
+	it('heads an open chat with its title and library', async () => {
 		routes({
 			'GET /api/v1/conversations': list(conv('c2', 'Ghibli', 'l2')),
 			'GET /api/v1/conversations/c2': {
@@ -325,7 +323,50 @@ describe('ChatWorkspace', () => {
 		expect(screen.getByText('Anime · 9 films')).toBeInTheDocument();
 		expect(screen.getByRole('combobox', { name: 'Chat about' })).toHaveValue('l2');
 		expect(screen.getByRole('link', { name: 'Ghibli' })).toHaveAttribute('aria-current', 'page');
-		await waitFor(() => expect(nav.libraryId).toBe('l2'));
+	});
+
+	it('heads a chat started from a film with its poster, and prefills the composer', async () => {
+		routes({
+			'GET /api/v1/conversations': list(conv('c3', '')),
+			'GET /api/v1/conversations/c3': {
+				status: 200,
+				body: {
+					...conv('c3', ''),
+					seedItemId: 'i7',
+					seed: { id: 'i7', title: 'The General', year: 1926 },
+					messages: [],
+					drafts: []
+				}
+			}
+		});
+		render(ChatWorkspace, { conversationId: 'c3', libraries, prompt: 'More like this', now });
+		FakeEventSource.last!.send('ready', {});
+		const seed = await screen.findByRole('link', { name: 'Started from The General' });
+		expect(seed).toHaveAttribute('href', '/libraries/l1/items/i7');
+		expect(seed.querySelector('img')).toHaveAttribute('src', '/api/v1/items/i7/poster?w=160');
+		const composer = screen.getByRole('textbox', { name: 'Message' });
+		expect(composer).toHaveValue('More like this');
+		expect(composer).toHaveFocus();
+	});
+
+	it('heads a chat started from a collection with a link to it', async () => {
+		routes({
+			'GET /api/v1/conversations': list(conv('c4', '')),
+			'GET /api/v1/conversations/c4': {
+				status: 200,
+				body: {
+					...conv('c4', ''),
+					seedOutputId: 'o2',
+					seedOutput: { id: 'o2', kind: 'collection', title: 'Kung Fu' },
+					messages: [],
+					drafts: []
+				}
+			}
+		});
+		render(ChatWorkspace, { conversationId: 'c4', libraries, now });
+		FakeEventSource.last!.send('ready', {});
+		const seed = await screen.findByRole('link', { name: 'Started from Kung Fu' });
+		expect(seed).toHaveAttribute('href', '/collections/o2');
 	});
 
 	it('starts a new chat when another library is picked in the composer', async () => {
@@ -337,7 +378,7 @@ describe('ChatWorkspace', () => {
 		await fireEvent.change(screen.getByRole('combobox', { name: 'Chat about' }), {
 			target: { value: 'l2' }
 		});
-		expect(nav.libraryId).toBe('l2');
+		expect(localStorage.getItem('mithrandir.library')).toBe('l2');
 		expect(goto).toHaveBeenCalledWith('/chat');
 	});
 
@@ -363,6 +404,28 @@ describe('ChatWorkspace', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 		await screen.findByRole('alert');
 		expect(seen.some((r) => r.url.endsWith('/libraries/l2/conversations'))).toBe(true);
+	});
+
+	it('opens a new chat on the last library used, unless a link names one', async () => {
+		routes({ 'GET /api/v1/conversations': list() });
+		localStorage.setItem('mithrandir.library', 'l2');
+		const first = await start();
+		expect(screen.getByRole('combobox', { name: 'Chat about' })).toHaveValue('l2');
+		expect(screen.getByText('Anime · 9 films')).toBeInTheDocument();
+		first.view.unmount();
+
+		await start('', 'l1');
+		expect(screen.getByRole('combobox', { name: 'Chat about' })).toHaveValue('l1');
+	});
+
+	it('remembers the library picked for a new chat', async () => {
+		routes({ 'GET /api/v1/conversations': list() });
+		await start();
+		expect(screen.getByRole('combobox', { name: 'Chat about' })).toHaveValue('l1');
+		await fireEvent.change(screen.getByRole('combobox', { name: 'Chat about' }), {
+			target: { value: 'l2' }
+		});
+		expect(localStorage.getItem('mithrandir.library')).toBe('l2');
 	});
 
 	it('does not send on Enter while an input method is composing', async () => {

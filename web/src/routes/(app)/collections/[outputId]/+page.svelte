@@ -7,10 +7,7 @@
 	let { data } = $props();
 </script>
 
-<BackLink
-	href={resolve(`/libraries/${data.libraryId}/outputs`)}
-	label="Your collections and playlists"
-/>
+<BackLink href={resolve('/collections')} label="Collections" />
 {#if data.output}
 	<OutputView output={data.output} />
 {:else}

@@ -10,6 +10,7 @@ export type TestResult = components['schemas']['TestModelProviderOutputBody'];
 export type ModelList = components['schemas']['ProviderModelsOutputBody'] & { error?: string };
 export type Preset = components['schemas']['ModelProviderPreset'];
 export type Capabilities = Provider['capabilities'];
+export type Tier = components['schemas']['HardwareTier'];
 
 export const providerTypes: { value: ProviderType; label: string; needsUrl: boolean }[] = [
 	{ value: 'ollama', label: 'Ollama', needsUrl: true },
@@ -53,14 +54,48 @@ export function indexHealth(indexes: IndexSummary[]): Health {
 	};
 }
 
-// Whether a provider test shows a model can do a job: Chat needs tool calls,
-// Auto-categorize needs structured output.
-export function testHealth(role: 'chat' | 'categorize', r: TestResult | string): Health {
-	if (typeof r === 'string') return { tone: 'bad', text: r };
+// The jobs a provider test checks: Chat needs tool calls, Auto-categorize
+// needs structured output. The search index shows how much is indexed instead.
+export type CheckedRole = 'chat' | 'categorize';
+export const checkedRoles: CheckedRole[] = ['chat', 'categorize'];
+
+// The last check of a job's model: whether it works and, if not, the
+// server's one-line reason and its kind (auth, unreachable, model, …).
+export type Check = {
+	ok: boolean;
+	reason: string;
+	kind?: string;
+	providerId: string;
+	model: string;
+};
+
+// What a provider test says about one job's model.
+export function checkOf(
+	role: CheckedRole,
+	r: TestResult | string
+): Pick<Check, 'ok' | 'reason' | 'kind'> {
+	if (typeof r === 'string') return { ok: false, reason: r };
 	const check = role === 'chat' ? r.tools : r.structuredOutput;
 	return check.ok
-		? { tone: 'good', text: 'Working' }
-		: { tone: 'bad', text: `Not working: ${check.error || 'the check failed'}` };
+		? { ok: true, reason: '' }
+		: { ok: false, reason: check.error || 'The check failed.', kind: check.kind };
+}
+
+// A failure the admin fixes in the provider: a rejected key or a spent cap.
+export const fixInProvider = (c: Check | 'checking' | undefined) =>
+	typeof c === 'object' && !c.ok && (c.kind === 'auth' || c.kind === 'cap');
+
+// The failure to say once for its provider instead of once per job: when
+// Chat and Auto-categorize use the same provider and both failed for the same
+// reason. A pick clears its job's check, so a check always matches its pick.
+export function sharedFailures(
+	checks: ModelSettings['checks']
+): { providerId: string; check: Check }[] {
+	const [a, b] = checkedRoles.map((r) => checks[r]);
+	if (typeof a !== 'object' || typeof b !== 'object' || a.ok || b.ok) return [];
+	return a.providerId === b.providerId && a.reason === b.reason
+		? [{ providerId: a.providerId, check: a }]
+		: [];
 }
 
 export const typeLabel = (t: ProviderType) => providerTypes.find((p) => p.value === t)?.label ?? t;
@@ -76,8 +111,18 @@ export const customPreset: Preset = {
 	keyRequired: false,
 	supported: true,
 	capabilities: { tools: true, jsonSchema: false, streaming: false, contextTokens: 0 },
+	suggested: {},
 	note: 'LM Studio, vLLM, llama.cpp, LiteLLM or any server that speaks the OpenAI API.'
 };
+
+// The presets in the order the Provider list shows them: by name, ignoring
+// case, with the custom catch-all last. A new preset lands in place by itself.
+export function sortPresets(presets: Preset[]): Preset[] {
+	const last = (p: Preset) => (p.id === customPreset.id ? 1 : 0);
+	return presets.toSorted(
+		(a, b) => last(a) - last(b) || a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })
+	);
+}
 
 // The preset a stored provider was most likely made from: the one with its
 // type and base URL, else the only preset of its type, else the custom one.
@@ -90,6 +135,27 @@ export function presetFor(p: Pick<Provider, 'type' | 'baseUrl'>, presets: Preset
 	);
 }
 
+// The hardware tier a local host is on: the largest whose context window
+// fits the provider's, else the smallest.
+export const tierFor = (tiers: Tier[], contextTokens: number): Tier | undefined =>
+	tiers.findLast((t) => contextTokens >= t.contextTokens) ?? tiers[0];
+
+// The model the server suggests for a job on a provider, from the preset it
+// was made from and, on a local host, its tier (internal/ai/defaults.go).
+// '' when there is none.
+export function suggestionFor(p: Provider, role: Role['role'], presets: Preset[]): string {
+	const preset = presetFor(p, presets);
+	const tier = tierFor(preset.tiers ?? [], p.capabilities.contextTokens);
+	return tier?.suggested[role] || preset.suggested[role] || '';
+}
+
+// Whether two base URLs name the same scheme, host and port. The server keeps a
+// stored key only while they do; a key only ever goes to the host it was entered for.
+export function sameHost(a: string, b: string): boolean {
+	const origin = (u: string) => URL.parse(u)?.origin ?? u;
+	return origin(a) === origin(b);
+}
+
 // Whether a model name looks like an embedding model (nomic-embed-text,
 // text-embedding-3-small, all-minilm, bge-m3). Only used to sort the list.
 export const isEmbedding = (model: string) => /embed|minilm|(^|[/:-])bge|(^|[/-])e5-/i.test(model);
@@ -97,6 +163,25 @@ export const isEmbedding = (model: string) => /embed|minilm|(^|[/:-])bge|(^|[/-]
 // The embedding model to suggest for Embed, picked with the eval set
 // (docs/adr/0012-default-embedding-model.md).
 export const suggestedEmbedModel = 'embeddinggemma';
+
+// OpenAI's small embedding model, suggested for Embed on a provider that has
+// it (issue #223): on the OpenAI and OpenRouter presets by name, and on any
+// other OpenAI-compatible host that lists it. It costs $0.02 per million
+// tokens on both.
+export const cloudEmbedModels: Record<string, string> = {
+	openai: 'text-embedding-3-small',
+	openrouter: 'openai/text-embedding-3-small'
+};
+const cloudEmbedDollarsPerMillion = 0.02;
+// Tokens in one film's document: its title, cast and summary (index.Document).
+const tokensPerFilm = 130;
+
+// The one-time cost of embedding films with the cloud model, such as
+// "under $0.01" or "about $0.26".
+export function cloudEmbedCost(films: number): string {
+	const dollars = (films * tokensPerFilm * cloudEmbedDollarsPerMillion) / 1e6;
+	return dollars < 0.01 ? 'under $0.01' : `about $${dollars.toFixed(2)}`;
+}
 
 // The builtin provider runs the default embedding model inside Mithrandir
 // (docs/adr/0015-builtin-embedder.md). Startup picks it for Embed, and it
@@ -135,13 +220,18 @@ type Outcome = Promise<string>;
 export class ModelSettings {
 	providers = $state<Provider[]>([]);
 	roles = $state<Role[]>([]);
+	// The last check of Chat's and Auto-categorize's models, while their pick stands.
+	checks = $state<Partial<Record<CheckedRole, Check | 'checking'>>>({});
+	// A demo instance's settings are fixed: the page shows them read-only.
+	readonly fixed: boolean;
 	// A plain cache, not state: nothing renders from it directly.
 	private modelLists: Record<string, Promise<ModelList>> = {};
 	private presetList?: Promise<Preset[]>;
 
-	constructor(providers: Provider[], roles: Role[]) {
+	constructor(providers: Provider[], roles: Role[], fixed = false) {
 		this.providers = providers;
 		this.roles = roles;
+		this.fixed = fixed;
 	}
 
 	provider(id: string | null): Provider | undefined {
@@ -157,6 +247,9 @@ export class ModelSettings {
 		if (i >= 0) this.providers[i] = data;
 		else this.providers.push(data);
 		delete this.modelLists[data.id];
+		// A changed key or host may fix, or break, its jobs: check them again.
+		for (const r of this.roles)
+			if (r.providerId === data.id) delete this.checks[r.role as CheckedRole];
 		return '';
 	}
 
@@ -182,7 +275,7 @@ export class ModelSettings {
 	presets(): Promise<Preset[]> {
 		this.presetList ??= api
 			.GET('/api/v1/admin/model-provider-presets')
-			.then(({ data }) => [...(data?.presets ?? []), customPreset]);
+			.then(({ data }) => sortPresets([...(data?.presets ?? []), customPreset]));
 		return this.presetList;
 	}
 
@@ -203,6 +296,44 @@ export class ModelSettings {
 		return this.modelLists[id];
 	}
 
+	// The cloud embedding model each provider offers, by provider ID, for the
+	// providers that offer one. An OpenAI-compatible host made from neither
+	// the OpenAI nor the OpenRouter preset offers it when it lists it.
+	async cloudEmbeds(): Promise<Record<string, string>> {
+		const hosts = this.providers.filter(
+			(p) => p.type === 'openai_compatible' && servesRole(p, 'embed')
+		);
+		if (hosts.length === 0) return {};
+		const presets = await this.presets();
+		const found = await Promise.all(
+			hosts.map(async (p): Promise<[string, string] | null> => {
+				const named = cloudEmbedModels[presetFor(p, presets).id];
+				if (named) return [p.id, named];
+				const { models } = await this.models(p.id);
+				const listed = Object.values(cloudEmbedModels).find((m) => models?.includes(m));
+				return listed ? [p.id, listed] : null;
+			})
+		);
+		return Object.fromEntries(found.filter((f) => f !== null));
+	}
+
+	// A model to suggest for a job with none picked: on the picked provider,
+	// else on the first provider that has one.
+	async suggestion(
+		role: Role['role'],
+		providerId: string
+	): Promise<{ provider: Provider; model: string } | undefined> {
+		const presets = await this.presets();
+		const candidates = providerId
+			? this.providers.filter((p) => p.id === providerId)
+			: this.providers.filter((p) => servesRole(p, role));
+		for (const provider of candidates) {
+			const model = suggestionFor(provider, role, presets);
+			if (model) return { provider, model };
+		}
+		return undefined;
+	}
+
 	async assign(role: Role['role'], providerId: string, model: string): Outcome {
 		const { error } = await api.PUT('/api/v1/admin/model-roles/{role}', {
 			params: { path: { role } },
@@ -211,6 +342,20 @@ export class ModelSettings {
 		if (error) return problemDetail(error, 'Could not assign the model.');
 		const i = this.roles.findIndex((r) => r.role === role);
 		if (i >= 0) this.roles[i] = { role, providerId, model };
+		delete this.checks[role as CheckedRole];
 		return '';
+	}
+
+	// Runs a provider test on the job's model and keeps what it says, unless
+	// the job's pick changed meanwhile.
+	async check(role: CheckedRole): Promise<void> {
+		const picked = () => this.roles.find((r) => r.role === role);
+		const { providerId, model } = picked() ?? {};
+		if (!providerId || !model) return;
+		this.checks[role] = 'checking';
+		const result = checkOf(role, await this.test(providerId, model));
+		const now = picked();
+		if (now?.providerId === providerId && now.model === model)
+			this.checks[role] = { ...result, providerId, model };
 	}
 }

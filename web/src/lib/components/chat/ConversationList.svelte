@@ -3,18 +3,22 @@
 	import type { components } from '$lib/api/schema';
 	import { buttonVariants } from '../ui/button';
 	import Button from '../ui/Button.svelte';
-	import { groupConversations } from './conversations';
+	import { groupConversations, libraryLabels } from './conversations';
 
 	type Conversation = components['schemas']['ConversationInLibrary'];
+	type Library = components['schemas']['Library'];
 
 	let {
 		conversations,
+		libraries,
 		current,
 		now = () => new Date(),
 		ondelete
 	}: {
 		/** The user's conversations in every library, newest first. */
 		conversations: Conversation[];
+		/** Every library of the user, to name each conversation's. */
+		libraries: Library[];
 		current: string;
 		now?: () => Date;
 		ondelete: (c: Conversation) => void;
@@ -22,6 +26,7 @@
 
 	const groups = $derived(groupConversations(conversations, now()));
 	const name = (c: Conversation) => c.title || 'New chat';
+	const labels = $derived(libraryLabels(conversations, libraries));
 </script>
 
 <nav aria-label="Conversations" class="flex flex-col gap-4">
@@ -33,7 +38,7 @@
 			</h3>
 			<ul class="flex flex-col gap-1">
 				{#each g.conversations as c (c.id)}
-					<!-- The link covers the row; the library sits under the title. -->
+					<!-- The link covers the row; the library, if any, sits under the title. -->
 					<li
 						class="group relative flex items-center gap-1 rounded-xl hover:bg-raised has-[a[aria-current=page]]:bg-raised"
 					>
@@ -45,7 +50,9 @@
 							>
 								{name(c)}
 							</a>
-							<span class="truncate text-xs text-muted-fg">{c.libraryTitle}</span>
+							{#if labels.get(c.id)}
+								<span class="truncate text-xs text-muted-fg">{labels.get(c.id)}</span>
+							{/if}
 						</div>
 						<Button
 							variant="ghost"

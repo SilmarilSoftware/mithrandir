@@ -8,6 +8,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"strings"
 )
 
 const createProposal = `-- name: CreateProposal :execrows
@@ -93,8 +94,30 @@ func (q *Queries) DeleteProposalItems(ctx context.Context, arg DeleteProposalIte
 	return err
 }
 
+const deleteRejectedProposal = `-- name: DeleteRejectedProposal :execrows
+DELETE FROM proposals
+WHERE proposals.id = ?1 AND proposals.user_id = ?2 AND proposals.state = 'rejected'
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = proposals.user_id)
+    AND NOT EXISTS (SELECT 1 FROM managed_outputs m WHERE m.last_proposal_id = proposals.id AND m.user_id = proposals.user_id)
+`
+
+type DeleteRejectedProposalParams struct {
+	ID     string
+	UserID string
+}
+
+// Deletes a proposal, only while it is rejected and no managed output
+// points at it; its items go with it.
+func (q *Queries) DeleteRejectedProposal(ctx context.Context, arg DeleteRejectedProposalParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteRejectedProposal, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getProposal = `-- name: GetProposal :one
-SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at
+SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, p.output_id
 FROM proposals p
 JOIN tenant_users t ON t.id = p.user_id
 WHERE p.id = ?1 AND p.user_id = ?2
@@ -119,6 +142,7 @@ func (q *Queries) GetProposal(ctx context.Context, arg GetProposalParams) (Propo
 		&i.State,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OutputID,
 	)
 	return i, err
 }
@@ -266,7 +290,7 @@ FROM proposals p
 JOIN tenant_users t ON t.id = p.user_id
 JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
 JOIN proposal_items pi ON pi.proposal_id = p.id AND pi.user_id = p.user_id
-WHERE r.library_id = ?1 AND p.user_id = ?2
+WHERE r.library_id = ?1 AND p.user_id = ?2 AND p.output_id IS NULL
 ORDER BY p.id, pi.position
 `
 
@@ -284,7 +308,8 @@ type ListLibraryProposalItemsRow struct {
 	ItemID string
 }
 
-// Every proposal of a library with its items, whatever its state.
+// Every proposal of a library with its items, whatever its state, except
+// those that add films to a managed output.
 func (q *Queries) ListLibraryProposalItems(ctx context.Context, arg ListLibraryProposalItemsParams) ([]ListLibraryProposalItemsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listLibraryProposalItems, arg.LibraryID, arg.UserID)
 	if err != nil {
@@ -363,7 +388,7 @@ func (q *Queries) ListLibraryProposalPosters(ctx context.Context, arg ListLibrar
 }
 
 const listLibraryProposals = `-- name: ListLibraryProposals :many
-SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, r.source, (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count
+SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, p.output_id, r.source, (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count
 FROM proposals p
 JOIN tenant_users t ON t.id = p.user_id
 JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
@@ -396,6 +421,7 @@ type ListLibraryProposalsRow struct {
 	State       string
 	CreatedAt   int64
 	UpdatedAt   int64
+	OutputID    sql.NullString
 	Source      string
 	ItemCount   int64
 }
@@ -430,6 +456,7 @@ func (q *Queries) ListLibraryProposals(ctx context.Context, arg ListLibraryPropo
 			&i.State,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.OutputID,
 			&i.Source,
 			&i.ItemCount,
 		); err != nil {
@@ -581,6 +608,64 @@ func (q *Queries) ListProposalItemSummaries(ctx context.Context, arg ListProposa
 	return items, nil
 }
 
+const listProposalPosters = `-- name: ListProposalPosters :many
+SELECT pi.proposal_id, i.id, i.title
+FROM proposal_items pi
+JOIN tenant_users t ON t.id = pi.user_id
+JOIN library_items i ON i.id = pi.item_id AND i.user_id = pi.user_id
+WHERE pi.user_id = ?1 AND pi.position < ?2 AND pi.proposal_id IN (/*SLICE:ids*/?)
+ORDER BY pi.proposal_id, pi.position
+`
+
+type ListProposalPostersParams struct {
+	UserID string
+	Per    int64
+	Ids    []string
+}
+
+type ListProposalPostersRow struct {
+	ProposalID string
+	ID         string
+	Title      string
+}
+
+// The first @per items of each of @ids, for poster stacks. The slice comes
+// last so that sqlc numbers the parameters before it.
+func (q *Queries) ListProposalPosters(ctx context.Context, arg ListProposalPostersParams) ([]ListProposalPostersRow, error) {
+	query := listProposalPosters
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.UserID)
+	queryParams = append(queryParams, arg.Per)
+	if len(arg.Ids) > 0 {
+		for _, v := range arg.Ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(arg.Ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProposalPostersRow
+	for rows.Next() {
+		var i ListProposalPostersRow
+		if err := rows.Scan(&i.ProposalID, &i.ID, &i.Title); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProposalRuns = `-- name: ListProposalRuns :many
 SELECT r.id, r.user_id, r.library_id, r.source, r.created_at, r.updated_at
 FROM proposal_runs r
@@ -625,7 +710,7 @@ func (q *Queries) ListProposalRuns(ctx context.Context, arg ListProposalRunsPara
 }
 
 const listProposals = `-- name: ListProposals :many
-SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at
+SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, p.output_id
 FROM proposals p
 JOIN tenant_users t ON t.id = p.user_id
 WHERE p.run_id = ?1 AND p.user_id = ?2
@@ -657,6 +742,153 @@ func (q *Queries) ListProposals(ctx context.Context, arg ListProposalsParams) ([
 			&i.State,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.OutputID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRejectedProposalIDs = `-- name: ListRejectedProposalIDs :many
+SELECT p.id
+FROM proposals p
+JOIN tenant_users t ON t.id = p.user_id
+JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
+JOIN libraries l ON l.id = r.library_id AND l.user_id = r.user_id
+JOIN plex_connections c ON c.id = l.connection_id AND c.user_id = l.user_id
+WHERE p.user_id = ?1 AND p.state = 'rejected' AND l.gone_at IS NULL
+    AND (p.target = 'playlist' OR c.role = 'owner')
+    AND (CAST(?2 AS TEXT) = '' OR r.library_id = ?2)
+    AND (CAST(?3 AS TEXT) = '' OR p.target = ?3)
+    AND NOT EXISTS (SELECT 1 FROM managed_outputs m WHERE m.last_proposal_id = p.id AND m.user_id = p.user_id)
+ORDER BY p.id
+`
+
+type ListRejectedProposalIDsParams struct {
+	UserID    string
+	LibraryID string
+	Target    string
+}
+
+// The rejected proposals the Rejected tab lists, as ListTenantProposals
+// does: live libraries, collections only on a server Plex last reported
+// the user owns. One a managed output points at stays, as
+// DeleteRejectedProposal would refuse it. An empty @library_id or @target
+// matches every value.
+func (q *Queries) ListRejectedProposalIDs(ctx context.Context, arg ListRejectedProposalIDsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listRejectedProposalIDs, arg.UserID, arg.LibraryID, arg.Target)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTenantProposals = `-- name: ListTenantProposals :many
+SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, p.output_id, r.source, r.library_id, l.title AS library_title,
+    (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count
+FROM proposals p
+JOIN tenant_users t ON t.id = p.user_id
+JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
+JOIN libraries l ON l.id = r.library_id AND l.user_id = r.user_id
+JOIN plex_connections c ON c.id = l.connection_id AND c.user_id = l.user_id
+WHERE p.user_id = ?1 AND l.gone_at IS NULL
+    AND (p.target = 'playlist' OR c.role = 'owner')
+    AND (CAST(?2 AS TEXT) = '' OR r.library_id = ?2)
+    AND (CAST(?3 AS TEXT) = '' OR p.state = ?3)
+    AND (CAST(?4 AS TEXT) = '' OR p.target = ?4)
+    AND (CAST(?5 AS TEXT) = '' OR p.run_id = ?5)
+ORDER BY p.created_at DESC, p.id
+LIMIT ?7 OFFSET ?6
+`
+
+type ListTenantProposalsParams struct {
+	UserID    string
+	LibraryID string
+	State     string
+	Target    string
+	RunID     string
+	Off       int64
+	Lim       int64
+}
+
+type ListTenantProposalsRow struct {
+	ID           string
+	UserID       string
+	RunID        string
+	Type         string
+	Title        string
+	Explanation  string
+	Target       string
+	State        string
+	CreatedAt    int64
+	UpdatedAt    int64
+	OutputID     sql.NullString
+	Source       string
+	LibraryID    string
+	LibraryTitle string
+	ItemCount    int64
+}
+
+// Proposals of every live library, newest first, with their library's title
+// and item counts. A collection proposal is listed only on a server Plex
+// last reported the user owns, as CountStagedProposalsByLibrary counts them.
+// An empty @library_id, @state, @target or @run_id matches every value.
+func (q *Queries) ListTenantProposals(ctx context.Context, arg ListTenantProposalsParams) ([]ListTenantProposalsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTenantProposals,
+		arg.UserID,
+		arg.LibraryID,
+		arg.State,
+		arg.Target,
+		arg.RunID,
+		arg.Off,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTenantProposalsRow
+	for rows.Next() {
+		var i ListTenantProposalsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.RunID,
+			&i.Type,
+			&i.Title,
+			&i.Explanation,
+			&i.Target,
+			&i.State,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.OutputID,
+			&i.Source,
+			&i.LibraryID,
+			&i.LibraryTitle,
+			&i.ItemCount,
 		); err != nil {
 			return nil, err
 		}
@@ -782,4 +1014,23 @@ func (q *Queries) TouchStagedCollectionProposal(ctx context.Context, arg TouchSt
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const unlinkDeletedProposalDrafts = `-- name: UnlinkDeletedProposalDrafts :exec
+UPDATE chat_proposals SET proposal_id = NULL, proposal_deleted_at = ?1, updated_at = ?1
+WHERE chat_proposals.proposal_id = ?2 AND chat_proposals.user_id = ?3
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = chat_proposals.user_id)
+`
+
+type UnlinkDeletedProposalDraftsParams struct {
+	Now        sql.NullInt64
+	ProposalID sql.NullString
+	UserID     string
+}
+
+// Before a proposal is deleted, the chat drafts staged as it keep a mark
+// instead of the link.
+func (q *Queries) UnlinkDeletedProposalDrafts(ctx context.Context, arg UnlinkDeletedProposalDraftsParams) error {
+	_, err := q.db.ExecContext(ctx, unlinkDeletedProposalDrafts, arg.Now, arg.ProposalID, arg.UserID)
+	return err
 }
