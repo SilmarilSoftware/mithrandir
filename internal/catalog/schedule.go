@@ -37,22 +37,26 @@ func NextSync(lastFinished time.Time, interval time.Duration) time.Time {
 	return lastFinished.Add(interval)
 }
 
-// Schedule queues a sync of every connection on an interval. The same job
-// runs as for the Sync button; only its run records that the schedule
-// queued it.
+// Schedule queues a sync of every connection on the interval an admin
+// picked in Settings > Libraries. The same job runs as for the Sync button;
+// only its run records that the schedule queued it.
 type Schedule struct {
-	Store    *store.Store
-	Catalog  *Service
-	Interval time.Duration
-	Clock    func() time.Time
-	Logger   *slog.Logger
+	Store   *store.Store
+	Catalog *Service
+	Clock   func() time.Time
+	Logger  *slog.Logger
 }
 
 // Tick queues a scheduled sync of every due connection and returns how many
-// it queued. A connection that cannot be queued is logged and skipped, so
-// it does not hold up the others.
+// it queued. It reads the interval each time, so a change applies without a
+// restart. A connection that cannot be queued is logged and skipped, so it
+// does not hold up the others.
 func (s *Schedule) Tick(ctx context.Context) (int, error) {
-	if s.Interval <= 0 {
+	interval, err := s.Store.SyncInterval(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("sync schedule: %w", err)
+	}
+	if interval <= 0 {
 		return 0, nil
 	}
 	conns, err := s.Store.ConnectionSyncs(ctx, SyncJobType)
@@ -60,7 +64,7 @@ func (s *Schedule) Tick(ctx context.Context) (int, error) {
 		return 0, fmt.Errorf("sync schedule: %w", err)
 	}
 	queued := 0
-	for _, c := range DueSyncs(conns, s.Clock(), s.Interval) {
+	for _, c := range DueSyncs(conns, s.Clock(), interval) {
 		tn, err := s.Store.Tenant(ctx, c.UserID)
 		if err == nil {
 			var started bool

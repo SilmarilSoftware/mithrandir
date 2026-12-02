@@ -71,7 +71,14 @@ func registerHome(api huma.API, d Deps) {
 			d.Logger.ErrorContext(ctx, "home summary", "err", err)
 			return nil, huma.Error500InternalServerError("")
 		}
-		return homeSummary(h, d.SyncInterval), nil
+		var interval time.Duration
+		if d.SyncInterval != nil {
+			if interval, err = d.SyncInterval(ctx); err != nil {
+				d.Logger.ErrorContext(ctx, "home sync interval", "err", err)
+				return nil, huma.Error500InternalServerError("")
+			}
+		}
+		return homeSummary(h, interval), nil
 	})
 }
 
