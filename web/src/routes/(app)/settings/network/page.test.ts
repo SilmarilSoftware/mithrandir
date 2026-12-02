@@ -1,0 +1,71 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { stubApi } from '$lib/testing/fetch';
+import Page from './+page.svelte';
+
+afterEach(() => vi.unstubAllGlobals());
+
+const here = window.location.origin;
+const proxy = 'https://mithrandir.example.com';
+const page = (addresses: unknown, failure = '') =>
+	render(Page, { data: { addresses, failure } as never });
+
+describe('Settings > Network', () => {
+	it('lists the addresses, marks this one, adds and removes another', async () => {
+		const seen = stubApi({
+			'POST /api/v1/admin/addresses': {
+				status: 200,
+				body: { addresses: [{ origin: here }, { origin: proxy }], lockedByEnvironment: false }
+			},
+			'DELETE /api/v1/admin/addresses': {
+				status: 200,
+				body: { addresses: [{ origin: here }], lockedByEnvironment: false }
+			}
+		});
+		page({ addresses: [{ origin: here }], lockedByEnvironment: false });
+		const list = screen.getByRole('list', { name: 'Addresses' });
+		expect(within(list).getByText('This address')).toBeInTheDocument();
+		// The address in use, and the only one, has no Remove.
+		expect(within(list).queryByRole('button')).toBeNull();
+
+		await fireEvent.input(screen.getByLabelText('Add an address'), { target: { value: proxy } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+		await waitFor(() => expect(screen.getByRole('listitem', { name: proxy })).toBeInTheDocument());
+		expect(await seen[0].json()).toEqual({ origin: proxy });
+
+		await fireEvent.click(screen.getByRole('button', { name: `Remove ${proxy}` }));
+		await waitFor(() => expect(screen.queryByRole('listitem', { name: proxy })).toBeNull());
+		expect(new URL(seen[1].url).searchParams.get('origin')).toBe(proxy);
+	});
+
+	it('says why an address was refused', async () => {
+		stubApi({
+			'POST /api/v1/admin/addresses': {
+				status: 422,
+				body: {
+					detail: 'the address must use HTTPS, except plain HTTP on loopback for development'
+				}
+			}
+		});
+		page({ addresses: [{ origin: here }], lockedByEnvironment: false });
+		await fireEvent.input(screen.getByLabelText('Add an address'), {
+			target: { value: 'http://nas.lan' }
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+		expect(await screen.findByRole('alert')).toHaveTextContent('must use HTTPS');
+	});
+
+	it('is read-only when the variable sets the address', () => {
+		page({ addresses: [{ origin: proxy }], lockedByEnvironment: true });
+		expect(screen.getByRole('listitem', { name: proxy })).toBeInTheDocument();
+		expect(screen.getByText(/MITHRANDIR_SERVER_PUBLIC_URL sets this address/)).toBeInTheDocument();
+		expect(screen.queryByLabelText('Add an address')).toBeNull();
+		expect(screen.queryByRole('button')).toBeNull();
+	});
+
+	it('says when the addresses could not be loaded', () => {
+		page(null, 'Could not load the addresses.');
+		expect(screen.getByRole('alert')).toHaveTextContent('Could not load the addresses.');
+		expect(screen.queryByRole('list')).toBeNull();
+	});
+});

@@ -4,6 +4,31 @@
  */
 
 export interface paths {
+	'/api/v1/admin/addresses': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The addresses Mithrandir is reached at */
+		get: operations['listAddresses'];
+		put?: never;
+		/**
+		 * Add an address Mithrandir is reached at
+		 * @description The address follows the public URL's rule. Adding one already listed keeps it. Sign-in works there at once.
+		 */
+		post: operations['addAddress'];
+		/**
+		 * Remove an address Mithrandir is reached at
+		 * @description The address this request came from, and the last address, cannot be removed (409).
+		 */
+		delete: operations['removeAddress'];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/admin/categorize-settings': {
 		parameters: {
 			query?: never;
@@ -1202,6 +1227,16 @@ export interface components {
 			connectionId: string;
 			job: components['schemas']['Job'];
 		};
+		AddAddressInputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/AddAddressInputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description The address, such as https://mithrandir.example.com; a trailing slash and a default port are dropped */
+			origin: string;
+		};
 		AddToPlexOutputBody: {
 			/**
 			 * Format: uri
@@ -1224,6 +1259,18 @@ export interface components {
 			readonly $schema?: string;
 			/** @description Whether this address can sign in: false when it is not one of the instance's addresses, so an admin must add it */
 			addressKnown: boolean;
+		};
+		AddressesOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/AddressesOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description Oldest first */
+			addresses: components['schemas']['InstanceAddress'][] | null;
+			/** @description Whether MITHRANDIR_SERVER_PUBLIC_URL sets the only address, so the list cannot be changed */
+			lockedByEnvironment: boolean;
 		};
 		AdminUser: {
 			/** Format: date-time */
@@ -1909,6 +1956,13 @@ export interface components {
 			state: 'none' | 'building' | 'ready' | 'failed';
 			/** @description Why the library is not indexed, when no embed model is picked */
 			unavailable?: string;
+		};
+		InstanceAddress: {
+			/**
+			 * @description Scheme, host and port, as a browser sends it in Origin
+			 * @example https://mithrandir.example.com
+			 */
+			origin: string;
 		};
 		Invitation: {
 			/** Format: date-time */
@@ -3012,6 +3066,220 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+	listAddresses: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['AddressesOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	addAddress: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['AddAddressInputBody'];
+			};
+		};
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['AddressesOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	removeAddress: {
+		parameters: {
+			query: {
+				/** @description The address to remove */
+				origin: string;
+			};
+			header?: {
+				/** @description The address this request came from, which cannot be removed */
+				Origin?: string;
+			};
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['AddressesOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
 	getCategorizeSettings: {
 		parameters: {
 			query?: never;
@@ -4485,7 +4753,10 @@ export interface operations {
 	};
 	getAddressStatus: {
 		parameters: {
-			query?: never;
+			query?: {
+				/** @description The page's own origin (window.location.origin). When given, the answer is whether sign-in from it passes the origin check, which still holds behind a proxy that rewrites Host */
+				origin?: string;
+			};
 			header?: never;
 			path?: never;
 			cookie?: never;

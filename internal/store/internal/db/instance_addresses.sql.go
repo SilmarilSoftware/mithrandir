@@ -25,6 +25,79 @@ func (q *Queries) AddInstanceAddress(ctx context.Context, arg AddInstanceAddress
 	return err
 }
 
+const adminAddInstanceAddress = `-- name: AdminAddInstanceAddress :execrows
+INSERT INTO instance_addresses (origin, created_at)
+SELECT ?1, ?2
+WHERE EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = ?3 AND a.role = 'admin')
+ON CONFLICT (origin) DO UPDATE SET origin = excluded.origin
+`
+
+type AdminAddInstanceAddressParams struct {
+	Origin  string
+	Now     int64
+	AdminID string
+}
+
+// Adding an address already listed keeps it, and still counts as a row.
+func (q *Queries) AdminAddInstanceAddress(ctx context.Context, arg AdminAddInstanceAddressParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, adminAddInstanceAddress, arg.Origin, arg.Now, arg.AdminID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const adminDeleteInstanceAddress = `-- name: AdminDeleteInstanceAddress :execrows
+DELETE FROM instance_addresses
+WHERE instance_addresses.origin = ?1
+  AND (SELECT count(*) FROM instance_addresses other) > 1
+  AND EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = ?2 AND a.role = 'admin')
+`
+
+type AdminDeleteInstanceAddressParams struct {
+	Origin  string
+	AdminID string
+}
+
+// The last address is kept; the caller tells the cases apart.
+func (q *Queries) AdminDeleteInstanceAddress(ctx context.Context, arg AdminDeleteInstanceAddressParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, adminDeleteInstanceAddress, arg.Origin, arg.AdminID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const adminListInstanceAddresses = `-- name: AdminListInstanceAddresses :many
+SELECT origin
+FROM instance_addresses
+WHERE EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = ?1 AND a.role = 'admin')
+ORDER BY created_at, origin
+`
+
+func (q *Queries) AdminListInstanceAddresses(ctx context.Context, adminID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, adminListInstanceAddresses, adminID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var origin string
+		if err := rows.Scan(&origin); err != nil {
+			return nil, err
+		}
+		items = append(items, origin)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listInstanceAddresses = `-- name: ListInstanceAddresses :many
 SELECT origin
 FROM instance_addresses

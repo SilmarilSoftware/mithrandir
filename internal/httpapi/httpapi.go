@@ -49,8 +49,10 @@ type Deps struct {
 	// request's Host matches picks its cookies and HSTS. Nil means
 	// PublicOrigin alone.
 	Addresses *auth.Addresses
-	// PublicOrigin, used only when Addresses is nil, is the only Origin
-	// allowed on unsafe requests. Empty allows the request's own host.
+	// PublicOrigin is the configured public URL's origin. When set it is
+	// the only address, and Settings > Network cannot change the list.
+	// When Addresses is nil it is the only Origin allowed on unsafe
+	// requests; empty then allows the request's own host.
 	PublicOrigin string
 	// Events feeds each session's live event stream. Nil ends every stream
 	// at once.
@@ -262,6 +264,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	registerAdmin(g.admin, d)
 	registerAdminAI(g.admin, d)
 	registerAdminLibraries(g.admin, d)
+	registerAdminAddresses(g.admin, d)
 	registerAdminCategorize(g.admin, d)
 	registerAdminChat(g.admin, d)
 	registerAdminPlexWebhook(g.admin, d)

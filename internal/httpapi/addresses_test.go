@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"net/url"
 	"reflect"
 	"strings"
 	"testing"
@@ -212,4 +214,172 @@ func TestPublicURLIgnoresStoredAddresses(t *testing.T) {
 	if got := e.addressKnown(t, "mithrandir.example"); got != true {
 		t.Errorf("addressKnown at the public URL = %v, want true", got)
 	}
+}
+
+// adminAt sends an admin request from the browser origin from, with the
+// session's cookie and CSRF token.
+func (e *authEnv) adminAt(t *testing.T, s auth.Started, from, method, path string, body any) (int, map[string]any) {
+	t.Helper()
+	rq := req{method: method, path: path, token: s.Token}
+	if method != http.MethodGet {
+		rq.origin, rq.csrf = from, s.CSRFToken
+	}
+	if body != nil {
+		b, _ := json.Marshal(body)
+		rq.body = string(b)
+	}
+	resp, out := e.do(t, rq)
+	return resp.StatusCode, out
+}
+
+func origins(body map[string]any) []string {
+	out := []string{}
+	list, _ := body["addresses"].([]any)
+	for _, a := range list {
+		m, _ := a.(map[string]any)
+		o, _ := m["origin"].(string)
+		out = append(out, o)
+	}
+	return out
+}
+
+// An admin adds a second address, which can sign in at once, and removes
+// it again; the address in use and the last address stay.
+func TestAdminManagesAddresses(t *testing.T) {
+	t.Parallel()
+	e, _ := newAddressEnv(t, "")
+	admin := e.signIn(t, "plex-admin", store.RoleAdmin)
+	here := e.srv.URL // http://127.0.0.1:port, where every request below arrives
+	const path = "/api/v1/admin/addresses"
+
+	// The first address, added before there is any, as setup would store it.
+	if status, body := e.adminAt(t, admin, here, "POST", path, map[string]string{"origin": here + "/"}); status != http.StatusOK || !reflect.DeepEqual(origins(body), []string{here}) {
+		t.Fatalf("POST first address = %d %v, want [%s]", status, body, here)
+	}
+
+	// A second name for the same server cannot sign in until it is added.
+	const second = "http://localhost"
+	secondHost := strings.TrimPrefix(here, "http://127.0.0.1")
+	other := second + secondHost
+	if got := e.addressKnownAt(t, other); got != false {
+		t.Errorf("addressKnown for %s before it is added = %v, want false", other, got)
+	}
+	status, body := e.adminAt(t, admin, here, "POST", path, map[string]string{"origin": "HTTP://LOCALHOST" + secondHost})
+	if status != http.StatusOK || !reflect.DeepEqual(origins(body), []string{here, other}) || body["lockedByEnvironment"] != false {
+		t.Fatalf("POST second address = %d %v, want [%s %s] unlocked", status, body, here, other)
+	}
+	if got := e.addressKnownAt(t, other); got != true {
+		t.Errorf("addressKnown for %s after it is added = %v, want true", other, got)
+	}
+	if status, body := e.adminAt(t, admin, other, "GET", path, nil); status != http.StatusOK || !reflect.DeepEqual(origins(body), []string{here, other}) {
+		t.Errorf("GET addresses = %d %v", status, body)
+	}
+
+	for _, bad := range []string{"mithrandir.example", "http://mithrandir.example", "https://m.example/path", "https://user@m.example"} {
+		if status, body := e.adminAt(t, admin, here, "POST", path, map[string]string{"origin": bad}); status != http.StatusUnprocessableEntity {
+			t.Errorf("POST %q = %d %v, want 422", bad, status, body)
+		}
+	}
+
+	// The address the request came from stays.
+	if status, body := e.adminAt(t, admin, here, "DELETE", path+"?origin="+url.QueryEscape(here), nil); status != http.StatusConflict {
+		t.Errorf("DELETE the address in use = %d %v, want 409", status, body)
+	}
+	if status, body := e.adminAt(t, admin, here, "DELETE", path+"?origin="+url.QueryEscape("https://unknown.example"), nil); status != http.StatusNotFound {
+		t.Errorf("DELETE an unlisted address = %d %v, want 404", status, body)
+	}
+	status, body = e.adminAt(t, admin, here, "DELETE", path+"?origin="+url.QueryEscape(other), nil)
+	if status != http.StatusOK || !reflect.DeepEqual(origins(body), []string{here}) {
+		t.Fatalf("DELETE second address = %d %v, want [%s]", status, body, here)
+	}
+	if got := e.addressKnownAt(t, other); got != false {
+		t.Errorf("addressKnown for %s after it is removed = %v, want false", other, got)
+	}
+	// The last address stays too. Over HTTP it is always the one in use,
+	// since the origin check admits no other, so the store refuses it too.
+	if status, body := e.adminAt(t, admin, here, "DELETE", path+"?origin="+url.QueryEscape(here), nil); status != http.StatusConflict {
+		t.Errorf("DELETE the last address = %d %v, want 409", status, body)
+	}
+	a, err := e.st.Tenant(context.Background(), admin.Session.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope, err := a.Admin(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := scope.RemoveInstanceAddress(context.Background(), here); !errors.Is(err, store.ErrLastAddress) {
+		t.Errorf("remove the last address = %v, want ErrLastAddress", err)
+	}
+
+	member := e.signIn(t, "plex-member", store.RoleMember)
+	for _, m := range []string{"GET", "POST", "DELETE"} {
+		if status, body := e.adminAt(t, member, here, m, path+"?origin="+url.QueryEscape(here), map[string]string{"origin": "https://m.example"}); status != http.StatusNotFound {
+			t.Errorf("member %s addresses = %d %v, want 404", m, status, body)
+		}
+	}
+}
+
+// With MITHRANDIR_SERVER_PUBLIC_URL set, it is the only address and the
+// list cannot change.
+func TestAddressesLockedByPublicURL(t *testing.T) {
+	t.Parallel()
+	e, _ := newAddressEnv(t, testOrigin)
+	admin := e.signIn(t, "plex-admin", store.RoleAdmin)
+	const path = "/api/v1/admin/addresses"
+	status, body := e.adminAt(t, admin, testOrigin, "GET", path, nil)
+	if status != http.StatusOK || !reflect.DeepEqual(origins(body), []string{testOrigin}) || body["lockedByEnvironment"] != true {
+		t.Fatalf("GET addresses = %d %v, want the public URL, locked", status, body)
+	}
+	if status, body := e.adminAt(t, admin, testOrigin, "POST", path, map[string]string{"origin": "https://other.example"}); status != http.StatusConflict {
+		t.Errorf("POST with a public URL set = %d %v, want 409", status, body)
+	}
+	if status, body := e.adminAt(t, admin, testOrigin, "DELETE", path+"?origin="+url.QueryEscape("https://other.example"), nil); status != http.StatusConflict {
+		t.Errorf("DELETE with a public URL set = %d %v, want 409", status, body)
+	}
+}
+
+// Behind a proxy that rewrites Host, the page's own origin still tells
+// whether sign-in works there.
+func TestAddressKnownByPageOrigin(t *testing.T) {
+	t.Parallel()
+	e, addrs := newAddressEnv(t, "")
+	ctx := context.Background()
+	if _, err := e.st.RotateSetupInvitation(ctx, auth.HashCapability("cap"), t0.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	const origin = "https://mithrandir.example.com"
+	if _, err := e.st.ClaimSetupInvitation(ctx, auth.HashCapability("cap"), store.NewUser{PlexUUID: "plex-a"}, origin); err != nil {
+		t.Fatal(err)
+	}
+	if err := addrs.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		host, origin string
+		want         bool
+	}{
+		{"mithrandir:8080", "", false},
+		{"mithrandir:8080", origin, true},
+		{"mithrandir:8080", "HTTPS://Mithrandir.Example.com:443", true},
+		{"mithrandir.example.com", "https://evil.example", false},
+	} {
+		p := "/api/v1/auth/address"
+		if c.origin != "" {
+			p += "?origin=" + url.QueryEscape(c.origin)
+		}
+		got, _ := e.via(t, hostCall{method: http.MethodGet, path: p, host: c.host})
+		if got.status != http.StatusOK || got.body["addressKnown"] != c.want {
+			t.Errorf("address status at host %s for origin %q = %d %v, want %v", c.host, c.origin, got.status, got.body, c.want)
+		}
+	}
+}
+
+func (e *authEnv) addressKnownAt(t *testing.T, origin string) any {
+	t.Helper()
+	resp, body := e.do(t, req{method: "GET", path: "/api/v1/auth/address?origin=" + url.QueryEscape(origin)})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET address status for %s = %d %v", origin, resp.StatusCode, body)
+	}
+	return body["addressKnown"]
 }

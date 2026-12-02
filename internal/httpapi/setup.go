@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -50,6 +51,10 @@ func registerSetup(api huma.API, d Deps, limits *publicLimits) {
 	})
 }
 
+type addressStatusInput struct {
+	Origin string `query:"origin" maxLength:"2048" doc:"The page's own origin (window.location.origin). When given, the answer is whether sign-in from it passes the origin check, which still holds behind a proxy that rewrites Host"`
+}
+
 type addressStatusOutput struct {
 	Body struct {
 		AddressKnown bool `json:"addressKnown" doc:"Whether this address can sign in: false when it is not one of the instance's addresses, so an admin must add it"`
@@ -65,9 +70,14 @@ func registerAddressStatus(api huma.API, d Deps) {
 		Path:        "/api/v1/auth/address",
 		Summary:     "Whether this address can sign in",
 		Tags:        []string{"auth"},
-	}, func(ctx context.Context, _ *struct{}) (*addressStatusOutput, error) {
+	}, func(ctx context.Context, in *addressStatusInput) (*addressStatusOutput, error) {
 		out := &addressStatusOutput{}
-		out.Body.AddressKnown = d.Addresses.Known(requestHost(ctx))
+		if in.Origin == "" {
+			out.Body.AddressKnown = d.Addresses.Known(requestHost(ctx))
+			return out, nil
+		}
+		all := d.Addresses.All()
+		out.Body.AddressKnown = len(all) == 0 || slices.Contains(all, auth.Origin(in.Origin))
 		return out, nil
 	})
 }
