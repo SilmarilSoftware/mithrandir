@@ -36,6 +36,7 @@ jobs:
       app: ${{ steps.decide.outputs.app }}
       migrations: ${{ steps.decide.outputs.migrations }}
       image: ${{ steps.decide.outputs.image }}
+      release: ${{ steps.decide.outputs.release }}
     steps:
       # A pull request run checks out the merge of the pull request into its
       # base, so the first parent is the base and the diff is the pull
@@ -130,6 +131,27 @@ jobs:
       # again. The same builder reuses the amd64 run's web and module layers.
       - if: github.event_name == 'push'
         run: make image-multiarch BUILDX_FLAGS=
+
+  # A release dry run (#389): goreleaser builds every release archive, with
+  # its hooks building the web UI and the builtin model archive, publishes
+  # nothing, and release-smoke runs this machine's binary from its archive.
+  # It runs on main pushes and on pull requests that change the release
+  # build, since four cross-compiles and the model download take minutes.
+  release-dry-run:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.release != 'false' }}
+    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-go
+      - uses: ./.github/actions/setup-web
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          version: "~> v2"
+          args: release --snapshot --clean
+      - run: make release-smoke
 
   security:
     needs: changes

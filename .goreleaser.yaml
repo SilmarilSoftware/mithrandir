@@ -2,6 +2,15 @@ version: 2
 
 project_name: mithrandir
 
+# Both hooks run once, before any build. The web UI must be in
+# internal/web/dist before go build embeds it, so the release needs Node and
+# pnpm as well as Go. The builtin embedding model is too big to put in every
+# binary archive, so it ships once, as its own archive (docs/adr/0023).
+before:
+  hooks:
+    - make web
+    - make model-archive
+
 builds:
   - id: mithrandir
     main: ./cmd/mithrandir
@@ -23,6 +32,12 @@ archives:
 
 checksum:
   name_template: checksums.txt
+  extra_files:
+    - glob: bin/release/mithrandir-model-*.tar.gz
+
+release:
+  extra_files:
+    - glob: bin/release/mithrandir-model-*.tar.gz
 
 changelog:
   sort: asc
