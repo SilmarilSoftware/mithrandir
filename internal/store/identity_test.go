@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -17,8 +18,10 @@ func openIdentity(t *testing.T) (*Store, *time.Time) {
 	t.Helper()
 	now := t0
 	s := openTest(t, func() time.Time { return now })
-	n := 0
-	s.newID = func() string { n++; return fmt.Sprintf("id-%03d", n) }
+	// Atomic, because tests that race two requests make IDs from two
+	// goroutines.
+	var n atomic.Int64
+	s.newID = func() string { return fmt.Sprintf("id-%03d", n.Add(1)) }
 	return s, &now
 }
 

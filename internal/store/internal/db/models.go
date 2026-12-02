@@ -31,15 +31,17 @@ type AiRoleModel struct {
 }
 
 type AiUsage struct {
-	ID           int64
-	ProviderID   string
-	Role         string
-	Model        string
-	InputTokens  int64
-	OutputTokens int64
-	LatencyMs    int64
-	Ok           int64
-	CreatedAt    int64
+	ID               int64
+	ProviderID       string
+	Role             string
+	Model            string
+	InputTokens      int64
+	OutputTokens     int64
+	LatencyMs        int64
+	Ok               int64
+	CreatedAt        int64
+	CacheReadTokens  int64
+	CacheWriteTokens int64
 }
 
 type AppSetting struct {

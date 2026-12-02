@@ -5,6 +5,9 @@
         "method": "POST",
         "path": "/v1/messages",
         "body": {
+          "cache_control": {
+            "type": "ephemeral"
+          },
           "max_tokens": 4096,
           "messages": [
             {
@@ -20,6 +23,9 @@
           "model": "claude-haiku-4-5",
           "tools": [
             {
+              "cache_control": {
+                "type": "ephemeral"
+              },
               "description": "Look up a movie in the library by title.",
               "input_schema": {
                 "additionalProperties": false,
@@ -77,6 +83,9 @@
         "method": "POST",
         "path": "/v1/messages",
         "body": {
+          "cache_control": {
+            "type": "ephemeral"
+          },
           "max_tokens": 4096,
           "messages": [
             {
@@ -125,6 +134,9 @@
           "model": "claude-haiku-4-5",
           "tools": [
             {
+              "cache_control": {
+                "type": "ephemeral"
+              },
               "description": "Look up a movie in the library by title.",
               "input_schema": {
                 "additionalProperties": false,

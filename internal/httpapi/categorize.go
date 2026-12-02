@@ -45,8 +45,10 @@ type categorizeLastRun struct {
 	Status       string    `json:"status" enum:"succeeded,failed"`
 	FinishedAt   time.Time `json:"finishedAt"`
 	Calls        int64     `json:"calls" doc:"Model calls recorded while the run ran"`
-	InputTokens  int64     `json:"inputTokens"`
+	InputTokens  int64     `json:"inputTokens" doc:"Every input token, including those read from or written to the prompt cache"`
 	OutputTokens int64     `json:"outputTokens"`
+	CacheRead    int64     `json:"cacheReadTokens" doc:"Input tokens read from the host's prompt cache"`
+	CacheWrite   int64     `json:"cacheWriteTokens" doc:"Input tokens written to the host's prompt cache"`
 }
 
 type categorizeOutput struct {
@@ -102,6 +104,7 @@ func registerCategorize(api huma.API, d Deps) {
 			out.Body.LastRun = &categorizeLastRun{
 				JobID: l.JobID, Status: string(l.Status), FinishedAt: l.FinishedAt,
 				Calls: l.Calls, InputTokens: l.InputTokens, OutputTokens: l.OutputTokens,
+				CacheRead: l.CacheReadTokens, CacheWrite: l.CacheWriteTokens,
 			}
 		}
 		return out, nil

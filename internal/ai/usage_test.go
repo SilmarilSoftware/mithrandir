@@ -80,6 +80,12 @@ func TestMeteredModel(t *testing.T) {
 			want: []store.AIUsage{{ProviderID: "prov-1", Role: "chat", Model: "claude-x", InputTokens: 120, OutputTokens: 30, Latency: 1500 * time.Millisecond, OK: true}},
 		},
 		{
+			name:  "records cached tokens",
+			inner: &slowModel{took: time.Second, usage: Usage{InputTokens: 5600, OutputTokens: 13, CacheReadTokens: 5500, CacheWriteTokens: 40}}, wantCalls: 1,
+			want: []store.AIUsage{{ProviderID: "prov-1", Role: "chat", Model: "claude-x", InputTokens: 5600, OutputTokens: 13,
+				CacheReadTokens: 5500, CacheWriteTokens: 40, Latency: time.Second, OK: true}},
+		},
+		{
 			name:   "records a failed call",
 			budget: store.AITokenBudget{Cap: 1000, Used: 999},
 			inner:  &slowModel{took: time.Second, err: ErrHost}, wantErr: ErrHost, wantCalls: 1,

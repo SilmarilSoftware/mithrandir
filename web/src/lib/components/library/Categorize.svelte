@@ -90,7 +90,10 @@
 	const lastRun = $derived.by(() => {
 		const l = status?.lastRun;
 		if (!l) return '';
-		return `Last run: ${count(l.calls)} model ${l.calls === 1 ? 'call' : 'calls'}, ${count(l.inputTokens)} tokens in and ${count(l.outputTokens)} out.`;
+		const cached = l.cacheReadTokens
+			? ` ${count(l.cacheReadTokens)} of the tokens in were read from the prompt cache.`
+			: '';
+		return `Last run: ${count(l.calls)} model ${l.calls === 1 ? 'call' : 'calls'}, ${count(l.inputTokens)} tokens in and ${count(l.outputTokens)} out.${cached}`;
 	});
 </script>
 

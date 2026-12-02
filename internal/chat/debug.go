@@ -32,13 +32,16 @@ type RoundDebug struct {
 
 // UsageDebug is the token count of one call, as the provider reported it.
 type UsageDebug struct {
-	InputTokens  int `json:"inputTokens"`
-	OutputTokens int `json:"outputTokens"`
+	InputTokens      int `json:"inputTokens"`
+	OutputTokens     int `json:"outputTokens"`
+	CacheReadTokens  int `json:"cacheReadTokens,omitempty"`
+	CacheWriteTokens int `json:"cacheWriteTokens,omitempty"`
 }
 
 func (d *TurnDebug) round(request []ai.Message, reply ai.Message, u ai.Usage) {
 	d.Rounds = append(d.Rounds, RoundDebug{Request: request, Reply: reply,
-		Usage: UsageDebug{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens}})
+		Usage: UsageDebug{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
+			CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens}})
 }
 
 func (d *TurnDebug) results(r []ai.ToolResult) {

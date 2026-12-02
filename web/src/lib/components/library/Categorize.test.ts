@@ -147,7 +147,9 @@ describe('Categorize', () => {
 					finishedAt: '2026-11-26T06:00:00Z',
 					calls: 25,
 					inputTokens: 21040,
-					outputTokens: 1830
+					outputTokens: 1830,
+					cacheReadTokens: 16000,
+					cacheWriteTokens: 800
 				}
 			})
 		});
@@ -156,7 +158,9 @@ describe('Categorize', () => {
 			await screen.findByText('Next run: 6 groups, about 5,200 to 11,300 tokens, $0.02 to $0.03.')
 		).toBeInTheDocument();
 		expect(
-			screen.getByText('Last run: 25 model calls, 21,040 tokens in and 1,830 out.')
+			screen.getByText(
+				'Last run: 25 model calls, 21,040 tokens in and 1,830 out. 16,000 of the tokens in were read from the prompt cache.'
+			)
 		).toBeInTheDocument();
 	});
 

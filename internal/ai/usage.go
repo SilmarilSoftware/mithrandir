@@ -153,6 +153,7 @@ func (m meter) record(ctx context.Context, span trace.Span, start time.Time, u U
 	err := m.usage.RecordAIUsage(context.WithoutCancel(ctx), store.AIUsage{
 		ProviderID: m.provider.ID, Role: m.role, Model: m.model,
 		InputTokens: max(u.InputTokens, 0), OutputTokens: max(u.OutputTokens, 0),
+		CacheReadTokens: max(u.CacheReadTokens, 0), CacheWriteTokens: max(u.CacheWriteTokens, 0),
 		Latency: max(m.now().Sub(start), 0), OK: callErr == nil,
 	})
 	if err != nil {

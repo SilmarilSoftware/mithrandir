@@ -3,8 +3,8 @@
 -- admins only.
 
 -- name: RecordAIUsage :exec
-INSERT INTO ai_usage (provider_id, role, model, input_tokens, output_tokens, latency_ms, ok, created_at)
-VALUES (@provider_id, @role, @model, @input_tokens, @output_tokens, @latency_ms, @ok, @created_at);
+INSERT INTO ai_usage (provider_id, role, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, latency_ms, ok, created_at)
+VALUES (@provider_id, @role, @model, @input_tokens, @output_tokens, @cache_read_tokens, @cache_write_tokens, @latency_ms, @ok, @created_at);
 
 -- name: AIProviderTokenBudget :one
 -- The provider's cap and the tokens it used since @since.
@@ -27,6 +27,8 @@ SELECT p.id AS provider_id, p.name AS provider_name, p.monthly_token_cap,
        CAST(COALESCE(SUM(1 - u.ok), 0) AS INTEGER) AS failed_calls,
        CAST(COALESCE(SUM(u.input_tokens), 0) AS INTEGER) AS input_tokens,
        CAST(COALESCE(SUM(u.output_tokens), 0) AS INTEGER) AS output_tokens,
+       CAST(COALESCE(SUM(u.cache_read_tokens), 0) AS INTEGER) AS cache_read_tokens,
+       CAST(COALESCE(SUM(u.cache_write_tokens), 0) AS INTEGER) AS cache_write_tokens,
        CAST(COALESCE(SUM(u.latency_ms), 0) AS INTEGER) AS latency_ms
 FROM ai_providers p
 LEFT JOIN ai_usage u ON u.provider_id = p.id AND u.created_at >= @since AND u.created_at < @until
@@ -41,7 +43,9 @@ ORDER BY p.name, p.id;
 SELECT j.id, j.status, j.finished_at,
        CAST(COUNT(u.id) AS INTEGER) AS calls,
        CAST(COALESCE(SUM(u.input_tokens), 0) AS INTEGER) AS input_tokens,
-       CAST(COALESCE(SUM(u.output_tokens), 0) AS INTEGER) AS output_tokens
+       CAST(COALESCE(SUM(u.output_tokens), 0) AS INTEGER) AS output_tokens,
+       CAST(COALESCE(SUM(u.cache_read_tokens), 0) AS INTEGER) AS cache_read_tokens,
+       CAST(COALESCE(SUM(u.cache_write_tokens), 0) AS INTEGER) AS cache_write_tokens
 FROM job_runs j
 JOIN tenant_users t ON t.id = j.user_id
 LEFT JOIN ai_usage u ON u.role = @role AND u.created_at >= j.started_at AND u.created_at <= j.finished_at

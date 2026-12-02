@@ -17,9 +17,27 @@ type Price struct {
 	Output float64 `json:"output"`
 }
 
-// Cost is what tokens in and out cost at p, in US dollars.
+// Prompt cache rates, as multiples of the input price: Anthropic bills a
+// cache read at a tenth of it and a write with the 5-minute lifetime at 1.25
+// times it (docs/adr/0026-anthropic-prompt-caching.md).
+const (
+	cacheReadRate  = 0.1
+	cacheWriteRate = 1.25
+)
+
+// Cost is what tokens in and out cost at p, in US dollars, with no input
+// read from or written to a prompt cache.
 func (p Price) Cost(in, out int) float64 {
-	return (float64(in)*p.Input + float64(out)*p.Output) / 1e6
+	return p.UsageCost(Usage{InputTokens: in, OutputTokens: out})
+}
+
+// UsageCost is what u costs at p, in US dollars: cached input at the cache
+// rates and the rest of the input at the input price.
+func (p Price) UsageCost(u Usage) float64 {
+	read, write := max(u.CacheReadTokens, 0), max(u.CacheWriteTokens, 0)
+	plain := max(u.InputTokens-read-write, 0)
+	in := float64(plain) + cacheReadRate*float64(read) + cacheWriteRate*float64(write)
+	return (in*p.Input + float64(max(u.OutputTokens, 0))*p.Output) / 1e6
 }
 
 // RoleQuote is what an estimate of a role's calls needs to know about its

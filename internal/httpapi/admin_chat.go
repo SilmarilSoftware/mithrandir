@@ -26,8 +26,10 @@ type chatTurnRound struct {
 	Request      []chatTurnMessage  `json:"request,omitempty" doc:"Set for a call that did not send the conversation: the last-try draft call, without tools"`
 	Reply        chatTurnMessage    `json:"reply"`
 	Results      []store.ToolResult `json:"results" doc:"The answers to the reply's tool calls, as the next round sent them"`
-	InputTokens  int                `json:"inputTokens"`
+	InputTokens  int                `json:"inputTokens" doc:"Every input token, including those read from or written to the prompt cache"`
 	OutputTokens int                `json:"outputTokens"`
+	CacheRead    int                `json:"cacheReadTokens" doc:"Input tokens read from the host's prompt cache"`
+	CacheWrite   int                `json:"cacheWriteTokens" doc:"Input tokens written to the host's prompt cache"`
 }
 
 type chatTurnDebugOutput struct {
@@ -79,6 +81,7 @@ func registerAdminChat(api huma.API, d Deps) {
 			b.Rounds = append(b.Rounds, chatTurnRound{
 				Request: debugMessages(r.Request), Reply: debugMessage(r.Reply), Results: debugResults(r.Results),
 				InputTokens: r.Usage.InputTokens, OutputTokens: r.Usage.OutputTokens,
+				CacheRead: r.Usage.CacheReadTokens, CacheWrite: r.Usage.CacheWriteTokens,
 			})
 		}
 		return out, nil

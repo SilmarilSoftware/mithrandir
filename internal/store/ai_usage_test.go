@@ -37,7 +37,8 @@ func TestAIUsage(t *testing.T) {
 		}
 	}
 	record(monthStart.Add(-time.Hour), AIUsage{ProviderID: "prov-b", Role: "chat", Model: "claude", InputTokens: 500, OutputTokens: 500, Latency: time.Second, OK: true})
-	record(t0, AIUsage{ProviderID: "prov-b", Role: "categorize", Model: "claude", InputTokens: 300, OutputTokens: 100, Latency: 2 * time.Second, OK: true})
+	record(t0, AIUsage{ProviderID: "prov-b", Role: "categorize", Model: "claude", InputTokens: 300, OutputTokens: 100,
+		CacheReadTokens: 200, CacheWriteTokens: 50, Latency: 2 * time.Second, OK: true})
 	record(t0.Add(time.Minute), AIUsage{ProviderID: "prov-b", Role: "chat", Model: "claude", Latency: 500 * time.Millisecond})
 	record(t0.Add(2*time.Minute), AIUsage{ProviderID: "prov-a", Role: "embed", Model: "nomic", InputTokens: 7, Latency: 40 * time.Millisecond, OK: true})
 	if err := s.RecordAIUsage(ctx, AIUsage{ProviderID: "missing", Role: "chat", Model: "m"}); err == nil {
@@ -62,7 +63,8 @@ func TestAIUsage(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []AIProviderUsage{
-		{ProviderID: "prov-b", ProviderName: "Claude", MonthlyTokenCap: 1000, Calls: 2, FailedCalls: 1, InputTokens: 300, OutputTokens: 100, Latency: 2500 * time.Millisecond},
+		{ProviderID: "prov-b", ProviderName: "Claude", MonthlyTokenCap: 1000, Calls: 2, FailedCalls: 1, InputTokens: 300, OutputTokens: 100,
+			CacheReadTokens: 200, CacheWriteTokens: 50, Latency: 2500 * time.Millisecond},
 		{ProviderID: "prov-a", ProviderName: "Ollama", Calls: 1, InputTokens: 7, Latency: 40 * time.Millisecond},
 	}
 	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
@@ -130,7 +132,9 @@ func TestLastJobRunAIUsage(t *testing.T) {
 	record := func(at time.Time, role string, in, out int) {
 		t.Helper()
 		*now = at
-		if err := s.RecordAIUsage(ctx, AIUsage{ProviderID: "prov", Role: role, Model: "claude", InputTokens: in, OutputTokens: out, OK: true}); err != nil {
+		// A tenth of the input is read from the cache.
+		u := AIUsage{ProviderID: "prov", Role: role, Model: "claude", InputTokens: in, OutputTokens: out, CacheReadTokens: in / 10, OK: true}
+		if err := s.RecordAIUsage(ctx, u); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -160,7 +164,7 @@ func TestLastJobRunAIUsage(t *testing.T) {
 	})
 	record(t0.Add(time.Hour), "categorize", 1000, 1000) // after it
 	got, err := last(tn, "lib-1")
-	want := JobRunAIUsage{JobID: first, Status: JobSucceeded, FinishedAt: t0.Add(5 * time.Minute), Calls: 2, InputTokens: 500, OutputTokens: 160}
+	want := JobRunAIUsage{JobID: first, Status: JobSucceeded, FinishedAt: t0.Add(5 * time.Minute), Calls: 2, InputTokens: 500, OutputTokens: 160, CacheReadTokens: 50}
 	if err != nil || got != want {
 		t.Errorf("LastJobRunAIUsage = %+v, %v, want %+v", got, err, want)
 	}

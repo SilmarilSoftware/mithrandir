@@ -252,7 +252,8 @@ func totalUsage(resp *gai.ModelResponse) Usage {
 	if u == nil {
 		return Usage{}
 	}
-	return Usage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens}
+	return Usage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
+		CacheReadTokens: u.CachedContentTokens, CacheWriteTokens: u.CacheWriteTokens}
 }
 
 // usageError is the error of a call that failed after spending tokens.

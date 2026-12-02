@@ -5,6 +5,9 @@
         "method": "POST",
         "path": "/v1/messages",
         "body": {
+          "cache_control": {
+            "type": "ephemeral"
+          },
           "max_tokens": 4096,
           "messages": [
             {
@@ -20,6 +23,9 @@
           "model": "claude-haiku-4-5",
           "system": [
             {
+              "cache_control": {
+                "type": "ephemeral"
+              },
               "text": "You help the user build collections and playlists from their own movie library.\nFind items with the tools; never name an item you have not seen in a tool result.\nEach item card starts with the item's alias, a number. Use aliases only in tool calls; in your reply, name films by title, adding the year when two share a title, and never show an alias.\nWhen you have a good set, call draft_proposal. It creates nothing: the user reviews the draft and stages it.\nIf the request is unclear, call ask_user with one short question.\nKeep replies short.",
               "type": "text"
             }
@@ -84,6 +90,9 @@
         "method": "POST",
         "path": "/v1/messages",
         "body": {
+          "cache_control": {
+            "type": "ephemeral"
+          },
           "max_tokens": 4096,
           "messages": [
             {
@@ -128,6 +137,9 @@
           "model": "claude-haiku-4-5",
           "system": [
             {
+              "cache_control": {
+                "type": "ephemeral"
+              },
               "text": "You help the user build collections and playlists from their own movie library.\nFind items with the tools; never name an item you have not seen in a tool result.\nEach item card starts with the item's alias, a number. Use aliases only in tool calls; in your reply, name films by title, adding the year when two share a title, and never show an alias.\nWhen you have a good set, call draft_proposal. It creates nothing: the user reviews the draft and stages it.\nIf the request is unclear, call ask_user with one short question.\nKeep replies short.",
               "type": "text"
             }
