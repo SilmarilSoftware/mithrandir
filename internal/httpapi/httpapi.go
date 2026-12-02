@@ -30,6 +30,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/index"
 	"github.com/SilmarilSoftware/mithrandir/internal/metrics"
 	"github.com/SilmarilSoftware/mithrandir/internal/outputs"
+	"github.com/SilmarilSoftware/mithrandir/internal/store"
 	"github.com/SilmarilSoftware/mithrandir/internal/version"
 )
 
@@ -92,14 +93,13 @@ type Deps struct {
 	// DemoPlexAuth, in demo mode only, is the fake Plex sign-in page, served
 	// at DemoPlexAuthPath. Nil serves nothing there.
 	DemoPlexAuth http.Handler
-	// Metrics records request metrics and is served at MetricsPath. Nil
-	// turns metrics off, and MetricsPath answers 404.
+	// Metrics records request metrics, served at MetricsPath while the
+	// metrics settings turn it on. Nil means MetricsPath always answers 404.
 	Metrics *metrics.Metrics
-	// MetricsToken, when set, is the bearer token MetricsPath requires.
-	MetricsToken string
-	// HideMetrics records Metrics but answers 404 at MetricsPath, for when
-	// only the OTLP exporter reads them.
-	HideMetrics bool
+	// MetricsSettings are the stored metrics settings at startup: whether
+	// MetricsPath is served and its token's hash. Admins change them in
+	// Settings > Monitoring, which swaps them without a restart.
+	MetricsSettings store.MetricsSettings
 	// Tracer, if set, records a span for every request.
 	Tracer trace.Tracer
 }
@@ -172,11 +172,8 @@ func build(d Deps) (*chi.Mux, *groups) {
 	if d.Web != nil {
 		r.NotFound(d.Web.ServeHTTP)
 	}
-	served := d.Metrics
-	if d.HideMetrics {
-		served = nil
-	}
-	r.Get(MetricsPath, serveMetrics(served, d.MetricsToken, trusted))
+	gate := newMetricsGate(d.MetricsSettings)
+	r.Get(MetricsPath, serveMetrics(d.Metrics, gate, trusted))
 	if d.DemoPlexAuth != nil {
 		r.Handle(DemoPlexAuthPath, d.DemoPlexAuth)
 	}
@@ -268,6 +265,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	registerAdminAddresses(g.admin, d)
 	registerAdminCategorize(g.admin, d)
 	registerAdminSync(g.admin, d)
+	registerAdminMetrics(g.admin, d, gate)
 	registerAdminChat(g.admin, d)
 	registerAdminPlexWebhook(g.admin, d)
 	return r, g

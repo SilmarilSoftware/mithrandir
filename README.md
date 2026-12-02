@@ -136,8 +136,6 @@ Every setting is an environment variable. None is required.
 | `MITHRANDIR_SERVER_TRUSTED_PROXIES` | empty | Comma-separated IPs or CIDRs of your reverse proxies, so client addresses and `/metrics` access are worked out correctly. |
 | `MITHRANDIR_DATABASE_PATH` | `/config/mithrandir.db` in Docker | The SQLite file. |
 | `MITHRANDIR_DATABASE_MIGRATE_ON_START` | `true` | Upgrade the database schema at startup. |
-| `MITHRANDIR_METRICS_ENABLED` | `false` | Serve Prometheus metrics at `/metrics`. |
-| `MITHRANDIR_METRICS_TOKEN` | none | Bearer token `/metrics` requires. Without one, only localhost and the trusted proxies can read it. |
 | `MITHRANDIR_OTEL_EXPORTER_OTLP_ENDPOINT` | none | Send traces, metrics and logs over OTLP/HTTP to this base URL, such as `http://otel-collector:4318`. `OTEL_EXPORTER_OTLP_ENDPOINT` works too. |
 | `MITHRANDIR_MODELS_BUILTIN_DIR` | set in the image | Where the built-in embedding model's files are. |
 | `MITHRANDIR_DEMO` | `false` | Run the demo against the bundled fakes. |
@@ -277,13 +275,17 @@ only to that collection, and you can turn it off whenever you like.
 - `GET /healthz` answers when the process is up; `GET /readyz` answers when
   the database is ready. Point Uptime Kuma or your load balancer at
   `/readyz`.
-- With `MITHRANDIR_METRICS_ENABLED=true`, Prometheus can scrape `/metrics`:
+- Turn on Prometheus metrics in **Settings › Monitoring**, and Prometheus can
+  scrape `/metrics`. Make a token there to scrape from anywhere; it is shown
+  once. Without a token, only localhost and your trusted proxies can read
+  it. The page gives you this job to copy:
 
   ```yaml
   scrape_configs:
     - job_name: mithrandir
+      scheme: http
       authorization:
-        credentials: the value of MITHRANDIR_METRICS_TOKEN
+        credentials: <your token>
       static_configs:
         - targets: ["mithrandir:8080"]
   ```

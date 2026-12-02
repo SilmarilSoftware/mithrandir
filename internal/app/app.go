@@ -380,10 +380,16 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		return plex.NewPMSClient(baseURL, token, signIn.Identity, pmsHTTP)
 	}
 	conns := &connections.Service{TV: signIn.TV, Sealer: sealer, Clock: opts.Clock, NewID: opts.NewID, NewPMS: newPMS}
-	var m *metrics.Metrics
-	if cfg.Metrics.Enabled || tel != nil {
-		m = metrics.New(version.Version, metrics.Gauges{JobsQueued: st.QueuedJobs, IndexItems: st.IndexItems}, log)
-		if err := tel.ExportMetrics(startCtx, m.Gatherer()); err != nil {
+	// Metrics are always recorded: an admin can turn /metrics on in
+	// Settings > Monitoring at any time, and OTLP export reads them too.
+	m := metrics.New(version.Version, metrics.Gauges{JobsQueued: st.QueuedJobs, IndexItems: st.IndexItems}, log)
+	if err := tel.ExportMetrics(startCtx, m.Gatherer()); err != nil {
+		return err
+	}
+	// Until the migrations run, /metrics stays off.
+	var metricsSettings store.MetricsSettings
+	if migrated.Load() {
+		if metricsSettings, err = st.MetricsSettings(startCtx); err != nil {
 			return err
 		}
 	}
@@ -480,19 +486,18 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		PlexWebhook: &catalog.Webhook{
 			Store: st, Sealer: sealer, Catalog: cat, Clock: opts.Clock, Random: opts.Random, Logger: log,
 		},
-		SyncInterval: syncInterval,
-		Posters:      &catalog.Posters{Sealer: sealer, NewPMS: newPMS},
-		Outputs:      outs,
-		Categorize:   categorizer,
-		Index:        indexer,
-		AISettings:   aiSettings,
-		Chat:         chats,
-		DemoPlexAuth: demoPlexAuth(demoFakes),
-		Limits:       &httpapi.Limits{TrustedProxies: trusted, LiveSignIns: st.LiveAuthFlowCount},
-		Metrics:      m,
-		MetricsToken: cfg.Metrics.Token.Reveal(),
-		HideMetrics:  !cfg.Metrics.Enabled,
-		Tracer:       tracer,
+		SyncInterval:    syncInterval,
+		Posters:         &catalog.Posters{Sealer: sealer, NewPMS: newPMS},
+		Outputs:         outs,
+		Categorize:      categorizer,
+		Index:           indexer,
+		AISettings:      aiSettings,
+		Chat:            chats,
+		DemoPlexAuth:    demoPlexAuth(demoFakes),
+		Limits:          &httpapi.Limits{TrustedProxies: trusted, LiveSignIns: st.LiveAuthFlowCount},
+		Metrics:         m,
+		MetricsSettings: metricsSettings,
+		Tracer:          tracer,
 	})
 
 	ln := opts.Listener

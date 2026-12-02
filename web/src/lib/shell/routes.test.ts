@@ -53,6 +53,7 @@ describe('adminOnlySettings', () => {
 	it.each([
 		['/settings/libraries', true],
 		['/settings/network', true],
+		['/settings/monitoring', true],
 		['/settings/models', true],
 		['/settings/people', true],
 		['/settings/debug', true],

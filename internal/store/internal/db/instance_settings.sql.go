@@ -9,6 +9,52 @@ import (
 	"context"
 )
 
+const adminSetMetricsEnabled = `-- name: AdminSetMetricsEnabled :execrows
+INSERT INTO instance_settings (id, metrics_enabled, updated_at)
+SELECT 1, ?1, ?2
+WHERE EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = ?3 AND a.role = 'admin')
+ON CONFLICT (id) DO UPDATE SET
+    metrics_enabled = excluded.metrics_enabled,
+    updated_at = excluded.updated_at
+`
+
+type AdminSetMetricsEnabledParams struct {
+	MetricsEnabled int64
+	Now            int64
+	AdminID        string
+}
+
+func (q *Queries) AdminSetMetricsEnabled(ctx context.Context, arg AdminSetMetricsEnabledParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, adminSetMetricsEnabled, arg.MetricsEnabled, arg.Now, arg.AdminID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const adminSetMetricsTokenHash = `-- name: AdminSetMetricsTokenHash :execrows
+INSERT INTO instance_settings (id, metrics_token_hash, updated_at)
+SELECT 1, ?1, ?2
+WHERE EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = ?3 AND a.role = 'admin')
+ON CONFLICT (id) DO UPDATE SET
+    metrics_token_hash = excluded.metrics_token_hash,
+    updated_at = excluded.updated_at
+`
+
+type AdminSetMetricsTokenHashParams struct {
+	MetricsTokenHash []byte
+	Now              int64
+	AdminID          string
+}
+
+func (q *Queries) AdminSetMetricsTokenHash(ctx context.Context, arg AdminSetMetricsTokenHashParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, adminSetMetricsTokenHash, arg.MetricsTokenHash, arg.Now, arg.AdminID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const adminSetSyncInterval = `-- name: AdminSetSyncInterval :execrows
 INSERT INTO instance_settings (id, sync_interval_seconds, updated_at)
 SELECT 1, ?1, ?2
@@ -30,6 +76,22 @@ func (q *Queries) AdminSetSyncInterval(ctx context.Context, arg AdminSetSyncInte
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const getMetricsSettings = `-- name: GetMetricsSettings :one
+SELECT metrics_enabled, metrics_token_hash FROM instance_settings WHERE id = 1
+`
+
+type GetMetricsSettingsRow struct {
+	MetricsEnabled   int64
+	MetricsTokenHash []byte
+}
+
+func (q *Queries) GetMetricsSettings(ctx context.Context) (GetMetricsSettingsRow, error) {
+	row := q.db.QueryRowContext(ctx, getMetricsSettings)
+	var i GetMetricsSettingsRow
+	err := row.Scan(&i.MetricsEnabled, &i.MetricsTokenHash)
+	return i, err
 }
 
 const getSyncInterval = `-- name: GetSyncInterval :one

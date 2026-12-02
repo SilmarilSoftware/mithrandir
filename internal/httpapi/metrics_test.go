@@ -12,15 +12,22 @@ import (
 
 	"github.com/SilmarilSoftware/mithrandir/internal/metrics"
 	"github.com/SilmarilSoftware/mithrandir/internal/metrics/metricstest"
+	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
+// metricsHandler serves m with metrics on and, when token is set, that
+// token's hash stored.
 func metricsHandler(m *metrics.Metrics, token string, trusted ...netip.Prefix) http.Handler {
+	settings := store.MetricsSettings{Enabled: true}
+	if token != "" {
+		settings.TokenHash = hashMetricsToken(token)
+	}
 	return New(Deps{
-		NewID:        func() string { return "req" },
-		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Metrics:      m,
-		MetricsToken: token,
-		Limits:       &Limits{TrustedProxies: trusted},
+		NewID:           func() string { return "req" },
+		Logger:          slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Metrics:         m,
+		MetricsSettings: settings,
+		Limits:          &Limits{TrustedProxies: trusted},
 	})
 }
 

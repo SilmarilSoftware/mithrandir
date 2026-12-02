@@ -27,8 +27,11 @@ type Config struct {
 	Server   Server   `yaml:"server"`
 	Database Database `yaml:"database"`
 	Models   Models   `yaml:"models"`
-	Metrics  Metrics  `yaml:"metrics"`
 	OTel     OTel     `yaml:"otel"`
+	// Metrics is the removed metrics section (MITHRANDIR_METRICS_ENABLED
+	// and MITHRANDIR_METRICS_TOKEN): /metrics is turned on and its token
+	// made in Settings > Monitoring now (ADR 0022).
+	Metrics removedSetting `yaml:"metrics"`
 	// Sync is the removed sync section (MITHRANDIR_SYNC_INTERVAL): the
 	// schedule is chosen in Settings > Libraries now (ADR 0022).
 	Sync removedSetting `yaml:"sync"`
@@ -93,15 +96,6 @@ type Models struct {
 	BuiltinDir string `yaml:"builtin_dir"`
 }
 
-// Metrics holds the Prometheus /metrics endpoint settings.
-type Metrics struct {
-	// Enabled serves /metrics. Off by default.
-	Enabled bool `yaml:"enabled"`
-	// Token, when set, is the bearer token /metrics requires. When empty,
-	// /metrics answers only loopback and the trusted proxies.
-	Token Secret `yaml:"token"`
-}
-
 // OTel holds the OpenTelemetry export settings.
 type OTel struct {
 	// ExporterOTLPEndpoint is the OTLP/HTTP base URL traces, metrics and
@@ -127,6 +121,9 @@ func (c Config) Warnings() []string {
 	var w []string
 	if c.Sync {
 		w = append(w, "MITHRANDIR_SYNC_INTERVAL (sync.interval) is no longer read; choose the sync schedule in Settings > Libraries")
+	}
+	if c.Metrics {
+		w = append(w, "MITHRANDIR_METRICS_ENABLED and MITHRANDIR_METRICS_TOKEN (metrics.enabled, metrics.token) are no longer read; turn /metrics on and make its token in Settings > Monitoring")
 	}
 	return w
 }
@@ -224,9 +221,10 @@ func applyEnv(cfg *Config, lookupEnv func(string) (string, bool)) error {
 	str(&cfg.Database.Path, "MITHRANDIR_DATABASE_PATH")
 	boolean(&cfg.Database.MigrateOnStart, "MITHRANDIR_DATABASE_MIGRATE_ON_START")
 	str(&cfg.Models.BuiltinDir, "MITHRANDIR_MODELS_BUILTIN_DIR")
-	boolean(&cfg.Metrics.Enabled, "MITHRANDIR_METRICS_ENABLED")
-	if v, ok := get("MITHRANDIR_METRICS_TOKEN"); ok {
-		cfg.Metrics.Token = Secret(v)
+	for _, k := range []string{"MITHRANDIR_METRICS_ENABLED", "MITHRANDIR_METRICS_TOKEN"} {
+		if _, ok := get(k); ok {
+			cfg.Metrics = true
+		}
 	}
 	str(&cfg.OTel.ExporterOTLPEndpoint, "OTEL_EXPORTER_OTLP_ENDPOINT")
 	str(&cfg.OTel.ExporterOTLPEndpoint, "MITHRANDIR_OTEL_EXPORTER_OTLP_ENDPOINT")

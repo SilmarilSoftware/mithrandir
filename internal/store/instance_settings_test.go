@@ -1,7 +1,9 @@
 package store
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"testing"
 	"time"
 )
@@ -31,5 +33,49 @@ func TestSyncIntervalIsSixHoursUntilAnAdminPicksOne(t *testing.T) {
 	}
 	if d, _ := s.SyncInterval(ctx); d != 24*time.Hour {
 		t.Errorf("SyncInterval after a refused change = %v, want 24h kept", d)
+	}
+}
+
+func TestMetricsSettingsAreOffWithNoTokenUntilAnAdminChangesThem(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	if m, err := s.MetricsSettings(ctx); err != nil || m.Enabled || m.TokenHash != nil {
+		t.Fatalf("MetricsSettings on a new instance = %+v, %v, want off with no token", m, err)
+	}
+	_, adminTn := mustUser(t, s, "plex-admin", RoleAdmin)
+	a, err := adminTn.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The sync schedule shares the row and keeps its value.
+	if err := a.SetSyncInterval(ctx, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	hash := sha256.Sum256([]byte("token"))
+	if err := a.SetMetricsEnabled(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetMetricsTokenHash(ctx, hash[:]); err != nil {
+		t.Fatal(err)
+	}
+	m, err := s.MetricsSettings(ctx)
+	if err != nil || !m.Enabled || !bytes.Equal(m.TokenHash, hash[:]) {
+		t.Errorf("MetricsSettings after turning on with a token = %+v, %v", m, err)
+	}
+	if d, _ := s.SyncInterval(ctx); d != time.Hour {
+		t.Errorf("SyncInterval after the metrics changes = %v, want 1h kept", d)
+	}
+	if err := a.SetMetricsTokenHash(ctx, []byte("short")); err == nil {
+		t.Error("SetMetricsTokenHash with 5 bytes succeeded, want the database to refuse it")
+	}
+	if err := a.SetMetricsTokenHash(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetMetricsEnabled(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := s.MetricsSettings(ctx); err != nil || m.Enabled || m.TokenHash != nil {
+		t.Errorf("MetricsSettings after turning off and removing the token = %+v, %v", m, err)
 	}
 }
