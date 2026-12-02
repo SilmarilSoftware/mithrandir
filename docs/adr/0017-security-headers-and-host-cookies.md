@@ -1,6 +1,8 @@
 # 0017. Security headers on every response, and `__Host-` cookies on HTTPS
 
-Date: 2026-11-28. Status: accepted.
+Date: 2026-11-28. Status: accepted. Amended by ADR 0022: HSTS and the
+`__Host-` cookie names follow the request's stored address, not
+`server.public_url`.
 
 ## Context
 

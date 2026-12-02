@@ -126,7 +126,8 @@ with their own Plex account and build their own playlists.
 
 ## Configuration
 
-Every setting is an environment variable. None is required.
+You configure Mithrandir in the app. A few environment variables remain for
+what has to be known before the database opens. None is required.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
@@ -135,15 +136,12 @@ Every setting is an environment variable. None is required.
 | `MITHRANDIR_SERVER_ADDRESS` | `:8080` | Where the server listens inside the container. `PORT` also works, for hosting platforms. |
 | `MITHRANDIR_SERVER_TRUSTED_PROXIES` | none | Comma-separated IPs or CIDRs of your reverse proxies. Usually you set these in **Settings › Network** instead; when this is set, it replaces that list and the page is read-only. |
 | `MITHRANDIR_DATABASE_PATH` | `/config/mithrandir.db` in Docker | The SQLite file. |
-| `MITHRANDIR_DATABASE_MIGRATE_ON_START` | `true` | Upgrade the database schema at startup. |
-| `MITHRANDIR_OTEL_EXPORTER_OTLP_ENDPOINT` | none | Send traces, metrics and logs over OTLP/HTTP to this base URL, such as `http://otel-collector:4318`. `OTEL_EXPORTER_OTLP_ENDPOINT` works too. |
-| `MITHRANDIR_MODELS_BUILTIN_DIR` | set in the image | Where the built-in embedding model's files are. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | none | Send traces, metrics and logs over OTLP/HTTP to this base URL, such as `http://otel-collector:4318`. The other standard `OTEL_EXPORTER_OTLP_*` variables apply too. |
 | `MITHRANDIR_DEMO` | `false` | Run the demo against the bundled fakes. |
 
-You can also put settings in a YAML file and pass `--config /config/mithrandir.yaml`.
-Each variable maps to a YAML path, so `MITHRANDIR_DATABASE_PATH` is
-`database.path`; environment variables win. Startup fails with a message
-naming every bad setting.
+There is no config file: everything else is set in the app. Startup fails
+with a message naming every bad variable, and a variable Mithrandir no
+longer reads logs a warning naming what replaced it.
 
 Model providers and API keys are not configuration. Admins add them in the
 web interface, and keys are stored encrypted with the deployment key.

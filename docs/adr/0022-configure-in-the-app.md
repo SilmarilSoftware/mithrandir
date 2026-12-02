@@ -1,6 +1,6 @@
 # 0022. Configure in the app, not in a file
 
-Date: 2026-11-30. Status: proposed. Replaces the YAML file with environment
+Date: 2026-11-30. Status: accepted. Replaces the YAML file with environment
 overrides described under Configuration in `docs/spec.md`. Amends ADR 0017:
 HSTS and the `__Host-` cookie names follow the request's stored address, not
 `server.public_url`.
