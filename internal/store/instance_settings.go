@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -93,4 +94,43 @@ func (a *Admin) SetMetricsTokenHash(ctx context.Context, hash []byte) error {
 		MetricsTokenHash: hash, Now: a.t.s.nowMillis(), AdminID: a.t.userID,
 	})
 	return rowsOrNotFound("set metrics token", n, err)
+}
+
+// TrustedProxies are the reverse proxies, IP addresses and CIDRs, whose
+// X-Forwarded-For names the client: none until an admin adds some in
+// Settings > Network.
+func (s *Store) TrustedProxies(ctx context.Context) ([]string, error) {
+	raw, err := s.q.GetTrustedProxies(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return []string{}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get trusted proxies: %w", err)
+	}
+	list := []string{}
+	if err := json.Unmarshal([]byte(raw), &list); err != nil {
+		return nil, fmt.Errorf("decode trusted proxies: %w", err)
+	}
+	return list, nil
+}
+
+// TrustedProxies reports the stored trusted proxies to an admin.
+func (a *Admin) TrustedProxies(ctx context.Context) ([]string, error) {
+	return a.t.s.TrustedProxies(ctx)
+}
+
+// SetTrustedProxies replaces the instance's trusted proxies. The caller has
+// checked each is an IP address or CIDR.
+func (a *Admin) SetTrustedProxies(ctx context.Context, list []string) error {
+	if list == nil {
+		list = []string{}
+	}
+	raw, err := json.Marshal(list)
+	if err != nil {
+		return fmt.Errorf("encode trusted proxies: %w", err)
+	}
+	n, err := a.t.s.q.AdminSetTrustedProxies(ctx, db.AdminSetTrustedProxiesParams{
+		TrustedProxies: string(raw), Now: a.t.s.nowMillis(), AdminID: a.t.userID,
+	})
+	return rowsOrNotFound("set trusted proxies", n, err)
 }

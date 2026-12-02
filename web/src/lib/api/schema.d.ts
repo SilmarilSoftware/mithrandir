@@ -383,6 +383,27 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/admin/trusted-proxies': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The reverse proxies trusted to name the client */
+		get: operations['getTrustedProxies'];
+		/**
+		 * Replace the trusted reverse proxies
+		 * @description Each entry must be an IP address or CIDR (422 names the first that is not). The next request's client address follows the new list.
+		 */
+		put: operations['setTrustedProxies'];
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/admin/users': {
 		parameters: {
 			query?: never;
@@ -3052,6 +3073,16 @@ export interface components {
 			 */
 			state: 'approved' | 'rejected' | 'staged';
 		};
+		SetTrustedProxiesInputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/SetTrustedProxiesInputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description IP addresses and CIDRs of the reverse proxies to trust, replacing the list. An empty list trusts none */
+			proxies: string[] | null;
+		};
 		StartSignInInputBody: {
 			/**
 			 * Format: uri
@@ -3140,6 +3171,28 @@ export interface components {
 			callId: string;
 			name: string;
 			output: unknown;
+		};
+		TrustedProxies: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/TrustedProxies.json
+			 */
+			readonly $schema?: string;
+			/** @description Whether MITHRANDIR_SERVER_TRUSTED_PROXIES sets the list, so it cannot be changed */
+			lockedByEnvironment: boolean;
+			/**
+			 * @description IP addresses and CIDRs, in the order saved
+			 * @example [
+			 *       "172.18.0.0/16"
+			 *     ]
+			 */
+			proxies: string[] | null;
+			/**
+			 * @description The address this request came through: it sent X-Forwarded-For but is not a trusted proxy. Empty when there is nothing to suggest
+			 * @example 172.18.0.2
+			 */
+			suggestion?: string;
 		};
 		UndoAutoAdditionOutputBody: {
 			/**
@@ -5031,6 +5084,140 @@ export interface operations {
 			};
 			/** @description Not Found */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	getTrustedProxies: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['TrustedProxies'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	setTrustedProxies: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['SetTrustedProxiesInputBody'];
+			};
+		};
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['TrustedProxies'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Conflict */
+			409: {
 				headers: {
 					[name: string]: unknown;
 				};

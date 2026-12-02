@@ -27,3 +27,14 @@ ON CONFLICT (id) DO UPDATE SET
 
 -- name: GetMetricsSettings :one
 SELECT metrics_enabled, metrics_token_hash FROM instance_settings WHERE id = 1;
+
+-- name: AdminSetTrustedProxies :execrows
+INSERT INTO instance_settings (id, trusted_proxies, updated_at)
+SELECT 1, @trusted_proxies, @now
+WHERE EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = @admin_id AND a.role = 'admin')
+ON CONFLICT (id) DO UPDATE SET
+    trusted_proxies = excluded.trusted_proxies,
+    updated_at = excluded.updated_at;
+
+-- name: GetTrustedProxies :one
+SELECT trusted_proxies FROM instance_settings WHERE id = 1;

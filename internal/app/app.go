@@ -459,7 +459,16 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 			defer startSyncSchedule(ctx, sched, opts.SyncTicks)()
 		}
 	}
-	trusted, err := httpapi.ParseTrustedProxies(cfg.Server.TrustedProxies)
+	// MITHRANDIR_SERVER_TRUSTED_PROXIES, when set, overrides the list an
+	// admin keeps in Settings > Network.
+	proxies := cfg.Server.TrustedProxies
+	proxiesFromEnv := len(proxies) > 0
+	if !proxiesFromEnv && migrated.Load() {
+		if proxies, err = st.TrustedProxies(startCtx); err != nil {
+			return err
+		}
+	}
+	trusted, err := httpapi.ParseTrustedProxies(proxies)
 	if err != nil {
 		return err
 	}
@@ -486,18 +495,20 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		PlexWebhook: &catalog.Webhook{
 			Store: st, Sealer: sealer, Catalog: cat, Clock: opts.Clock, Random: opts.Random, Logger: log,
 		},
-		SyncInterval:    syncInterval,
-		Posters:         &catalog.Posters{Sealer: sealer, NewPMS: newPMS},
-		Outputs:         outs,
-		Categorize:      categorizer,
-		Index:           indexer,
-		AISettings:      aiSettings,
-		Chat:            chats,
-		DemoPlexAuth:    demoPlexAuth(demoFakes),
-		Limits:          &httpapi.Limits{TrustedProxies: trusted, LiveSignIns: st.LiveAuthFlowCount},
-		Metrics:         m,
-		MetricsSettings: metricsSettings,
-		Tracer:          tracer,
+		SyncInterval:                  syncInterval,
+		Posters:                       &catalog.Posters{Sealer: sealer, NewPMS: newPMS},
+		Outputs:                       outs,
+		Categorize:                    categorizer,
+		Index:                         indexer,
+		AISettings:                    aiSettings,
+		Chat:                          chats,
+		DemoPlexAuth:                  demoPlexAuth(demoFakes),
+		Limits:                        &httpapi.Limits{LiveSignIns: st.LiveAuthFlowCount},
+		TrustedProxies:                trusted,
+		TrustedProxiesFromEnvironment: proxiesFromEnv,
+		Metrics:                       m,
+		MetricsSettings:               metricsSettings,
+		Tracer:                        tracer,
 	})
 
 	ln := opts.Listener

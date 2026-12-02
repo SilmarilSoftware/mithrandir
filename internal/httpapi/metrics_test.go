@@ -27,7 +27,7 @@ func metricsHandler(m *metrics.Metrics, token string, trusted ...netip.Prefix) h
 		Logger:          slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Metrics:         m,
 		MetricsSettings: settings,
-		Limits:          &Limits{TrustedProxies: trusted},
+		TrustedProxies:  trusted,
 	})
 }
 

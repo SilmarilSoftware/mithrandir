@@ -67,7 +67,7 @@ func hashMetricsToken(token string) []byte {
 // serveMetrics answers /metrics by the settings in gate: 404 when metrics
 // are off; with a token, 401 unless the request carries it as a bearer
 // token; without one, 404 unless the client is loopback or a trusted proxy.
-func serveMetrics(m *metrics.Metrics, gate *metricsGate, trusted []netip.Prefix) http.HandlerFunc {
+func serveMetrics(m *metrics.Metrics, gate *metricsGate, trusted *proxyGate) http.HandlerFunc {
 	h := m.Handler()
 	return func(w http.ResponseWriter, r *http.Request) {
 		s := gate.load()
@@ -99,19 +99,8 @@ func bearer(r *http.Request) (string, bool) {
 	return v[len(prefix):], true
 }
 
-func localClient(a netip.Addr, trusted []netip.Prefix) bool {
-	if !a.IsValid() {
-		return false
-	}
-	if a.IsLoopback() {
-		return true
-	}
-	for _, p := range trusted {
-		if p.Contains(a) {
-			return true
-		}
-	}
-	return false
+func localClient(a netip.Addr, trusted *proxyGate) bool {
+	return a.IsValid() && (a.IsLoopback() || trusted.contains(a))
 }
 
 // observe records every request in m by its chi route pattern, method and
