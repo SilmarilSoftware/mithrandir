@@ -5,7 +5,7 @@ import { setupLink } from './demo';
 // `docker run` with no settings: not demo mode, no public URL and no
 // deployment key. The server cannot know its address, so it logs the setup
 // link as a path; claiming it here makes this address the instance's, and
-// another address can then no longer sign in.
+// another address can then no longer sign in until an admin adds it.
 
 test('with no settings, claiming setup teaches Mithrandir its address', async ({
 	page,
@@ -40,4 +40,23 @@ test('with no settings, claiming setup teaches Mithrandir its address', async ({
 		data: { kind: 'login' }
 	});
 	expect(refused.status()).toBe(403);
+
+	// The admin adds that name in Settings > Network, and it can sign in at
+	// once; removing it closes it again.
+	await page.goto('/settings/network');
+	const list = page.getByRole('list', { name: 'Addresses' });
+	await expect(list.getByRole('listitem', { name: here.origin })).toContainText('This address');
+	await page.getByLabel('Add an address').fill(elsewhere);
+	await page.getByRole('button', { name: 'Add', exact: true }).click();
+	await expect(list.getByRole('listitem', { name: elsewhere })).toBeVisible();
+	expect(await known(elsewhere)).toBe(true);
+	const allowed = await page.request.post(`${elsewhere}/api/v1/auth/plex/start`, {
+		headers: { Origin: elsewhere },
+		data: { kind: 'login' }
+	});
+	expect(allowed.status()).toBe(201);
+
+	await page.getByRole('button', { name: `Remove ${elsewhere}` }).click();
+	await expect(list.getByRole('listitem', { name: elsewhere })).toHaveCount(0);
+	expect(await known(elsewhere)).toBe(false);
 });

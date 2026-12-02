@@ -17,6 +17,29 @@
         ],
         "type": "object"
       },
+      "AddAddressInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/AddAddressInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "origin": {
+            "description": "The address, such as https://mithrandir.example.com; a trailing slash and a default port are dropped",
+            "maxLength": 2048,
+            "type": "string"
+          }
+        },
+        "required": [
+          "origin"
+        ],
+        "type": "object"
+      },
       "AddToPlexOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -67,6 +90,39 @@
         },
         "required": [
           "addressKnown"
+        ],
+        "type": "object"
+      },
+      "AddressesOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/AddressesOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "addresses": {
+            "description": "Oldest first",
+            "items": {
+              "$ref": "#/components/schemas/InstanceAddress"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "lockedByEnvironment": {
+            "description": "Whether MITHRANDIR_SERVER_PUBLIC_URL sets the only address, so the list cannot be changed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "addresses",
+          "lockedByEnvironment"
         ],
         "type": "object"
       },
@@ -1732,6 +1788,22 @@
           "state",
           "itemsEmbedded",
           "itemsTotal"
+        ],
+        "type": "object"
+      },
+      "InstanceAddress": {
+        "additionalProperties": false,
+        "properties": {
+          "origin": {
+            "description": "Scheme, host and port, as a browser sends it in Origin",
+            "examples": [
+              "https://mithrandir.example.com"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "origin"
         ],
         "type": "object"
       },
@@ -4616,6 +4688,260 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/addresses": {
+      "delete": {
+        "description": "The address this request came from, and the last address, cannot be removed (409).",
+        "operationId": "removeAddress",
+        "parameters": [
+          {
+            "description": "The address to remove",
+            "explode": false,
+            "in": "query",
+            "name": "origin",
+            "required": true,
+            "schema": {
+              "description": "The address to remove",
+              "maxLength": 2048,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The address this request came from, which cannot be removed",
+            "in": "header",
+            "name": "Origin",
+            "schema": {
+              "description": "The address this request came from, which cannot be removed",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressesOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Remove an address Mithrandir is reached at",
+        "tags": [
+          "admin"
+        ]
+      },
+      "get": {
+        "operationId": "listAddresses",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressesOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "The addresses Mithrandir is reached at",
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "description": "The address follows the public URL's rule. Adding one already listed keeps it. Sign-in works there at once.",
+        "operationId": "addAddress",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddAddressInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressesOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Add an address Mithrandir is reached at",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/categorize-settings": {
       "get": {
         "operationId": "getCategorizeSettings",
@@ -6344,6 +6670,19 @@
     "/api/v1/auth/address": {
       "get": {
         "operationId": "getAddressStatus",
+        "parameters": [
+          {
+            "description": "The page's own origin (window.location.origin). When given, the answer is whether sign-in from it passes the origin check, which still holds behind a proxy that rewrites Host",
+            "explode": false,
+            "in": "query",
+            "name": "origin",
+            "schema": {
+              "description": "The page's own origin (window.location.origin). When given, the answer is whether sign-in from it passes the origin check, which still holds behind a proxy that rewrites Host",
+              "maxLength": 2048,
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

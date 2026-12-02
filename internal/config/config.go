@@ -278,7 +278,7 @@ func (c Config) validate() error {
 	// An unset public URL is fine: Mithrandir then learns its address when
 	// the first admin claims it (ADR 0022).
 	if strings.TrimSpace(c.Server.PublicURL) != "" {
-		if err := validatePublicURL(c.Server.PublicURL); err != nil {
+		if err := ValidateAddress(c.Server.PublicURL); err != nil {
 			errs = append(errs, fmt.Errorf("server.public_url: %w", err))
 		}
 	}
@@ -311,7 +311,10 @@ func (c Config) validate() error {
 	return errors.Join(errs...)
 }
 
-func validatePublicURL(raw string) error {
+// ValidateAddress checks an address Mithrandir is reached at: the public
+// URL, or one an admin adds in Settings > Network. It must be an origin
+// only, over HTTPS except plain HTTP on loopback.
+func ValidateAddress(raw string) error {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u.Scheme == "" || u.Host == "" || u.Opaque != "" {
 		return errors.New("must be an absolute origin such as https://mithrandir.example.com")
