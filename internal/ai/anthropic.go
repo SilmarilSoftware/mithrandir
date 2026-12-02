@@ -40,7 +40,7 @@ func NewAnthropic(ctx context.Context, cfg AnthropicConfig) (*Provider, error) {
 	if baseURL == "" {
 		baseURL = AnthropicBaseURL
 	}
-	var opts []option.RequestOption
+	opts := []option.RequestOption{anthropicCaching()}
 	if cfg.HTTPClient != nil {
 		opts = append(opts, option.WithHTTPClient(cfg.HTTPClient))
 	}

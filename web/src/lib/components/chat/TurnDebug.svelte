@@ -11,6 +11,14 @@
 	const rounds = $derived(debug.rounds ?? []);
 	const input = $derived(rounds.reduce((n, r) => n + r.inputTokens, 0));
 	const output = $derived(rounds.reduce((n, r) => n + r.outputTokens, 0));
+	const cacheRead = $derived(rounds.reduce((n, r) => n + r.cacheReadTokens, 0));
+	const cacheWrite = $derived(rounds.reduce((n, r) => n + r.cacheWriteTokens, 0));
+	// Input tokens read from and written to the host's prompt cache, which
+	// are part of the input tokens and cost less and more than the rest.
+	const cached = (read: number, write: number) =>
+		read || write
+			? `, of the input ${read} read from the prompt cache and ${write} written to it`
+			: '';
 	const json = (v: unknown) => JSON.stringify(v, null, 2);
 </script>
 
@@ -30,7 +38,7 @@
 <div class="flex flex-col gap-4">
 	<p class="text-sm text-muted-fg" data-testid="turn-totals">
 		{rounds.length} model {rounds.length === 1 ? 'call' : 'calls'}, {input} input and {output} output
-		tokens
+		tokens{cached(cacheRead, cacheWrite)}
 	</p>
 	{#if debug.error}
 		<p class="rounded-md bg-danger-soft p-3 text-sm text-danger" role="alert">{debug.error}</p>
@@ -47,7 +55,13 @@
 		{#each debug.messages ?? [] as m, i (i)}{@render message(m)}{/each}
 	</Card>
 	{#each rounds as r, i (i)}
-		<Card title="Call {i + 1}" description="{r.inputTokens} input, {r.outputTokens} output tokens">
+		<Card
+			title="Call {i + 1}"
+			description="{r.inputTokens} input, {r.outputTokens} output tokens{cached(
+				r.cacheReadTokens,
+				r.cacheWriteTokens
+			)}"
+		>
 			{#if r.request?.length}
 				<p class="text-xs text-muted-fg">Sent without tools, instead of the conversation:</p>
 				{#each r.request as m, j (j)}{@render message(m)}{/each}

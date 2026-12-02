@@ -19,8 +19,10 @@ type providerUsage struct {
 	MonthlyTokenCap int64  `json:"monthlyTokenCap" doc:"0 means no cap"`
 	Calls           int64  `json:"calls"`
 	FailedCalls     int64  `json:"failedCalls"`
-	InputTokens     int64  `json:"inputTokens"`
+	InputTokens     int64  `json:"inputTokens" doc:"Every input token, including those read from or written to the prompt cache"`
 	OutputTokens    int64  `json:"outputTokens"`
+	CacheRead       int64  `json:"cacheReadTokens" doc:"Input tokens read from the host's prompt cache"`
+	CacheWrite      int64  `json:"cacheWriteTokens" doc:"Input tokens written to the host's prompt cache"`
 	LatencyMs       int64  `json:"latencyMs" doc:"Total time spent in calls"`
 }
 
@@ -68,6 +70,7 @@ func registerModelUsage(api huma.API, d Deps) {
 			out.Body.Providers = append(out.Body.Providers, providerUsage{
 				ProviderID: r.ProviderID, ProviderName: r.ProviderName, MonthlyTokenCap: r.MonthlyTokenCap,
 				Calls: r.Calls, FailedCalls: r.FailedCalls, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens,
+				CacheRead: r.CacheReadTokens, CacheWrite: r.CacheWriteTokens,
 				LatencyMs: r.Latency.Milliseconds(),
 			})
 		}

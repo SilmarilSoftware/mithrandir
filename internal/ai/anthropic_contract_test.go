@@ -1,12 +1,15 @@
 package ai_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -105,6 +108,50 @@ func TestContractAnthropicChat(t *testing.T) {
 		if len(sys) != 1 || sys[0].(map[string]any)["text"] != "You are terse." {
 			t.Errorf("system = %v, want the system prompt", body["system"])
 		}
+		checkCacheMarked(t, body)
+	}
+}
+
+// checkCacheMarked checks that a request asks Anthropic to cache its prompt:
+// the top-level cache_control, and a breakpoint on the last block of the
+// fixed prefix (the system prompt, or the tools when there is none).
+func checkCacheMarked(t *testing.T, body map[string]any) {
+	t.Helper()
+	want := map[string]any{"type": "ephemeral"}
+	if !reflect.DeepEqual(body["cache_control"], want) {
+		t.Errorf("cache_control = %v, want %v", body["cache_control"], want)
+	}
+	prefix, _ := body["system"].([]any)
+	if len(prefix) == 0 {
+		prefix, _ = body["tools"].([]any)
+	}
+	if len(prefix) == 0 {
+		return
+	}
+	if last, _ := prefix[len(prefix)-1].(map[string]any); !reflect.DeepEqual(last["cache_control"], want) {
+		t.Errorf("last block of the fixed prefix = %v, want cache_control %v", last, want)
+	}
+}
+
+// checkSamePrefix checks that every request sent the tools and the system
+// prompt byte for byte as the first did, so each can read the first's cache.
+func checkSamePrefix(t *testing.T, bodies [][]byte) {
+	t.Helper()
+	var first map[string]json.RawMessage
+	for i, b := range bodies {
+		var body map[string]json.RawMessage
+		if err := json.Unmarshal(b, &body); err != nil {
+			t.Fatalf("request %d: %v", i, err)
+		}
+		if i == 0 {
+			first = body
+			continue
+		}
+		for _, key := range []string{"tools", "system"} {
+			if !bytes.Equal(body[key], first[key]) {
+				t.Errorf("request %d %s = %s, want the first request's %s", i, key, body[key], first[key])
+			}
+		}
 	}
 }
 
@@ -174,6 +221,7 @@ func TestContractAnthropicTools(t *testing.T) {
 		if len(tools) != 1 || tools[0].(map[string]any)["name"] != "lookup_movie" {
 			t.Errorf("tools = %v, want lookup_movie", sent[0]["tools"])
 		}
+		checkCacheMarked(t, sent[1])
 		msgs, _ := sent[1]["messages"].([]any)
 		last, _ := msgs[len(msgs)-1].(map[string]any)
 		content, _ := last["content"].([]any)
@@ -242,6 +290,13 @@ func TestContractAnthropicChatTitles(t *testing.T) {
 		if len(sys) != 1 || sys[0].(map[string]any)["text"] != chat.SystemPrompt {
 			t.Errorf("system = %v, want the chat system prompt", sent[0]["system"])
 		}
+		if len(sent) < 2 {
+			t.Fatalf("sent %d requests, want a tool round and a reply", len(sent))
+		}
+		for _, body := range sent {
+			checkCacheMarked(t, body)
+		}
+		checkSamePrefix(t, a.replay.rawRequests())
 	}
 }
 
@@ -269,6 +324,64 @@ func TestContractAnthropicStructured(t *testing.T) {
 		if format["schema"] == nil {
 			t.Errorf("output_config = %v, want a JSON schema", sent[0]["output_config"])
 		}
+		checkCacheMarked(t, sent[0])
+	}
+}
+
+// cacheSystem is a categorize-style system prompt over 4,096 tokens, the
+// largest minimum any Claude model has for caching a prompt.
+var cacheSystem = func() string {
+	var b strings.Builder
+	b.WriteString("You sort films into a library's collections. Name the one collection from the list below that the user's film belongs in, and give the film's release year.\n\nCollections:\n")
+	for i := 1; i <= 250; i++ {
+		fmt.Fprintf(&b, "%d. Collection %d: films that share a director, a studio, a series or a theme.\n", i, i)
+	}
+	return b.String()
+}()
+
+type sorted struct {
+	Collection int `json:"collection"`
+	Year       int `json:"year"`
+}
+
+// TestContractAnthropicPromptCache makes two categorize-style calls with the
+// same long system prompt: the first writes it to the cache, the second
+// reads it back, and usage and price count both.
+func TestContractAnthropicPromptCache(t *testing.T) {
+	a := newAnthropicTarget(t, "")
+	m := a.provider.Model(a.model, ai.Capabilities{JSONSchema: true})
+	var usage []ai.Usage
+	for _, film := range []string{"Sherlock Jr. (1924)", "Steamboat Bill, Jr. (1928)"} {
+		_, resp, err := ai.Structured[sorted](context.Background(), m, ai.Request{
+			System:   cacheSystem,
+			Messages: []ai.Message{{Role: ai.RoleUser, Text: "Film: " + film}},
+		})
+		if err != nil {
+			t.Fatalf("Structured: %v", err)
+		}
+		usage = append(usage, resp.Usage)
+	}
+	first, second := usage[0], usage[1]
+	if first.CacheWriteTokens+first.CacheReadTokens == 0 {
+		t.Errorf("first call usage = %+v, want the prompt written to the cache", first)
+	}
+	if second.CacheReadTokens == 0 {
+		t.Errorf("second call usage = %+v, want the prompt read from the cache", second)
+	}
+	for _, u := range usage {
+		if u.InputTokens < u.CacheReadTokens+u.CacheWriteTokens {
+			t.Errorf("usage = %+v, want input tokens to include the cached ones", u)
+		}
+	}
+	price := ai.Price{Input: 1, Output: 5}
+	if got, full := price.UsageCost(second), price.Cost(second.InputTokens, second.OutputTokens); got >= full {
+		t.Errorf("second call cost %v, want less than %v uncached", got, full)
+	}
+	if sent := a.sent(); sent != nil {
+		for _, body := range sent {
+			checkCacheMarked(t, body)
+		}
+		checkSamePrefix(t, a.replay.rawRequests())
 	}
 }
 

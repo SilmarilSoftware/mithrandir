@@ -1425,12 +1425,25 @@ export interface components {
 		CategorizeLastRun: {
 			/**
 			 * Format: int64
+			 * @description Input tokens read from the host's prompt cache
+			 */
+			cacheReadTokens: number;
+			/**
+			 * Format: int64
+			 * @description Input tokens written to the host's prompt cache
+			 */
+			cacheWriteTokens: number;
+			/**
+			 * Format: int64
 			 * @description Model calls recorded while the run ran
 			 */
 			calls: number;
 			/** Format: date-time */
 			finishedAt: string;
-			/** Format: int64 */
+			/**
+			 * Format: int64
+			 * @description Every input token, including those read from or written to the prompt cache
+			 */
 			inputTokens: number;
 			jobId: string;
 			/** Format: int64 */
@@ -1584,7 +1597,20 @@ export interface components {
 			toolResults: components['schemas']['ToolResult'][] | null;
 		};
 		ChatTurnRound: {
-			/** Format: int64 */
+			/**
+			 * Format: int64
+			 * @description Input tokens read from the host's prompt cache
+			 */
+			cacheReadTokens: number;
+			/**
+			 * Format: int64
+			 * @description Input tokens written to the host's prompt cache
+			 */
+			cacheWriteTokens: number;
+			/**
+			 * Format: int64
+			 * @description Every input token, including those read from or written to the prompt cache
+			 */
 			inputTokens: number;
 			/** Format: int64 */
 			outputTokens: number;
@@ -2778,11 +2804,24 @@ export interface components {
 			suggested?: string;
 		};
 		ProviderUsage: {
+			/**
+			 * Format: int64
+			 * @description Input tokens read from the host's prompt cache
+			 */
+			cacheReadTokens: number;
+			/**
+			 * Format: int64
+			 * @description Input tokens written to the host's prompt cache
+			 */
+			cacheWriteTokens: number;
 			/** Format: int64 */
 			calls: number;
 			/** Format: int64 */
 			failedCalls: number;
-			/** Format: int64 */
+			/**
+			 * Format: int64
+			 * @description Every input token, including those read from or written to the prompt cache
+			 */
 			inputTokens: number;
 			/**
 			 * Format: int64

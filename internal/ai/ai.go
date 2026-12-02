@@ -85,9 +85,14 @@ type Request struct {
 const DefaultMaxToolTurns = 5
 
 // Usage is the token count of one call, summed over its tool rounds.
+// InputTokens counts every input token, including those read from or
+// written to the host's prompt cache, which CacheReadTokens and
+// CacheWriteTokens count again apart because they are priced apart.
 type Usage struct {
-	InputTokens  int
-	OutputTokens int
+	InputTokens      int
+	OutputTokens     int
+	CacheReadTokens  int
+	CacheWriteTokens int
 }
 
 // Response is the outcome of a chat call.

@@ -49,6 +49,7 @@ type replayer struct {
 	rec  recording
 	next int
 	sent []map[string]any // request bodies, for assertions
+	raw  [][]byte         // the same bodies as sent
 }
 
 func newReplayer(t *testing.T, path, authHdr string) *replayer {
@@ -96,6 +97,7 @@ func (r *replayer) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 	}
 	r.sent = append(r.sent, m)
+	r.raw = append(r.raw, body)
 	return in.Response.httpResponse(req), nil
 }
 
@@ -103,6 +105,13 @@ func (r *replayer) requests() []map[string]any {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return append([]map[string]any(nil), r.sent...)
+}
+
+// rawRequests returns the request bodies as they were sent.
+func (r *replayer) rawRequests() [][]byte {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([][]byte(nil), r.raw...)
 }
 
 func (rr recordedResponse) httpResponse(req *http.Request) *http.Response {

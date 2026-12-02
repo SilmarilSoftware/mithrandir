@@ -508,6 +508,16 @@
       "CategorizeLastRun": {
         "additionalProperties": false,
         "properties": {
+          "cacheReadTokens": {
+            "description": "Input tokens read from the host's prompt cache",
+            "format": "int64",
+            "type": "integer"
+          },
+          "cacheWriteTokens": {
+            "description": "Input tokens written to the host's prompt cache",
+            "format": "int64",
+            "type": "integer"
+          },
           "calls": {
             "description": "Model calls recorded while the run ran",
             "format": "int64",
@@ -518,6 +528,7 @@
             "type": "string"
           },
           "inputTokens": {
+            "description": "Every input token, including those read from or written to the prompt cache",
             "format": "int64",
             "type": "integer"
           },
@@ -542,7 +553,9 @@
           "finishedAt",
           "calls",
           "inputTokens",
-          "outputTokens"
+          "outputTokens",
+          "cacheReadTokens",
+          "cacheWriteTokens"
         ],
         "type": "object"
       },
@@ -936,7 +949,18 @@
       "ChatTurnRound": {
         "additionalProperties": false,
         "properties": {
+          "cacheReadTokens": {
+            "description": "Input tokens read from the host's prompt cache",
+            "format": "int64",
+            "type": "integer"
+          },
+          "cacheWriteTokens": {
+            "description": "Input tokens written to the host's prompt cache",
+            "format": "int64",
+            "type": "integer"
+          },
           "inputTokens": {
+            "description": "Every input token, including those read from or written to the prompt cache",
             "format": "int64",
             "type": "integer"
           },
@@ -972,7 +996,9 @@
           "reply",
           "results",
           "inputTokens",
-          "outputTokens"
+          "outputTokens",
+          "cacheReadTokens",
+          "cacheWriteTokens"
         ],
         "type": "object"
       },
@@ -4001,6 +4027,16 @@
       "ProviderUsage": {
         "additionalProperties": false,
         "properties": {
+          "cacheReadTokens": {
+            "description": "Input tokens read from the host's prompt cache",
+            "format": "int64",
+            "type": "integer"
+          },
+          "cacheWriteTokens": {
+            "description": "Input tokens written to the host's prompt cache",
+            "format": "int64",
+            "type": "integer"
+          },
           "calls": {
             "format": "int64",
             "type": "integer"
@@ -4010,6 +4046,7 @@
             "type": "integer"
           },
           "inputTokens": {
+            "description": "Every input token, including those read from or written to the prompt cache",
             "format": "int64",
             "type": "integer"
           },
@@ -4042,6 +4079,8 @@
           "failedCalls",
           "inputTokens",
           "outputTokens",
+          "cacheReadTokens",
+          "cacheWriteTokens",
           "latencyMs"
         ],
         "type": "object"

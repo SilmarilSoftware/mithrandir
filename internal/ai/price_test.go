@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -100,6 +101,28 @@ func TestPriceCost(t *testing.T) {
 	t.Parallel()
 	if got := (Price{Input: 2, Output: 10}).Cost(500_000, 100_000); got != 2 {
 		t.Errorf("cost = %v, want 2", got)
+	}
+}
+
+// Cached input is priced apart: a read at a tenth of the input price, a
+// write at 1.25 times it, and only the rest at the full price.
+func TestPriceUsageCost(t *testing.T) {
+	t.Parallel()
+	p := Price{Input: 1, Output: 5}
+	for _, tc := range []struct {
+		name string
+		u    Usage
+		want float64
+	}{
+		{"no cache", Usage{InputTokens: 1_000_000, OutputTokens: 100_000}, 1.5},
+		{"cache read", Usage{InputTokens: 1_000_000, CacheReadTokens: 1_000_000}, 0.1},
+		{"cache write", Usage{InputTokens: 1_000_000, CacheWriteTokens: 1_000_000}, 1.25},
+		{"mixed", Usage{InputTokens: 1_000_000, CacheReadTokens: 800_000, CacheWriteTokens: 100_000, OutputTokens: 20_000}, 0.1 + 0.08 + 0.125 + 0.1},
+		{"cached counts larger than the input", Usage{InputTokens: 10, CacheReadTokens: 1_000_000}, 0.1},
+	} {
+		if got := p.UsageCost(tc.u); math.Abs(got-tc.want) > 1e-9 {
+			t.Errorf("%s: cost = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }
 

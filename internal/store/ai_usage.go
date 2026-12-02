@@ -10,14 +10,18 @@ import (
 
 // AIUsage is one model call: who served it, for which role, the tokens it
 // used and how long it took. OK is false for a call that failed.
+// InputTokens includes the cache reads and writes, which are also counted
+// apart.
 type AIUsage struct {
-	ProviderID   string
-	Role         string
-	Model        string
-	InputTokens  int
-	OutputTokens int
-	Latency      time.Duration
-	OK           bool
+	ProviderID       string
+	Role             string
+	Model            string
+	InputTokens      int
+	OutputTokens     int
+	CacheReadTokens  int
+	CacheWriteTokens int
+	Latency          time.Duration
+	OK               bool
 }
 
 // AITokenBudget is a provider's monthly cap and what it used since a time.
@@ -35,7 +39,11 @@ type AIProviderUsage struct {
 	FailedCalls     int64
 	InputTokens     int64
 	OutputTokens    int64
-	Latency         time.Duration
+	// CacheReadTokens and CacheWriteTokens are the part of InputTokens read
+	// from and written to the host's prompt cache.
+	CacheReadTokens  int64
+	CacheWriteTokens int64
+	Latency          time.Duration
 }
 
 // RecordAIUsage stores one model call at the store's current time. Model
@@ -44,6 +52,7 @@ func (s *Store) RecordAIUsage(ctx context.Context, u AIUsage) error {
 	err := s.q.RecordAIUsage(ctx, db.RecordAIUsageParams{
 		ProviderID: u.ProviderID, Role: u.Role, Model: u.Model,
 		InputTokens: int64(u.InputTokens), OutputTokens: int64(u.OutputTokens),
+		CacheReadTokens: int64(u.CacheReadTokens), CacheWriteTokens: int64(u.CacheWriteTokens),
 		LatencyMs: u.Latency.Milliseconds(), Ok: boolInt(u.OK), CreatedAt: s.nowMillis(),
 	})
 	if err != nil {
@@ -86,6 +95,7 @@ func (a *Admin) AIUsageByProvider(ctx context.Context, since, until time.Time) (
 		out = append(out, AIProviderUsage{
 			ProviderID: r.ProviderID, ProviderName: r.ProviderName, MonthlyTokenCap: r.MonthlyTokenCap,
 			Calls: r.Calls, FailedCalls: r.FailedCalls, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens,
+			CacheReadTokens: r.CacheReadTokens, CacheWriteTokens: r.CacheWriteTokens,
 			Latency: time.Duration(r.LatencyMs) * time.Millisecond,
 		})
 	}
@@ -100,6 +110,9 @@ type JobRunAIUsage struct {
 	Calls        int64
 	InputTokens  int64
 	OutputTokens int64
+	// CacheReadTokens and CacheWriteTokens are the part of InputTokens read
+	// from and written to the host's prompt cache.
+	CacheReadTokens, CacheWriteTokens int64
 }
 
 // LastJobRunAIUsage returns this user's latest finished job of jobType with
@@ -116,5 +129,6 @@ func (t *Tenant) LastJobRunAIUsage(ctx context.Context, jobType string, payload 
 	return JobRunAIUsage{
 		JobID: r.ID, Status: JobStatus(r.Status), FinishedAt: fromMillis(r.FinishedAt.Int64),
 		Calls: r.Calls, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens,
+		CacheReadTokens: r.CacheReadTokens, CacheWriteTokens: r.CacheWriteTokens,
 	}, nil
 }

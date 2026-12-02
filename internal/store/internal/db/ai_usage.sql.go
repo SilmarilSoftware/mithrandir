@@ -76,6 +76,8 @@ SELECT p.id AS provider_id, p.name AS provider_name, p.monthly_token_cap,
        CAST(COALESCE(SUM(1 - u.ok), 0) AS INTEGER) AS failed_calls,
        CAST(COALESCE(SUM(u.input_tokens), 0) AS INTEGER) AS input_tokens,
        CAST(COALESCE(SUM(u.output_tokens), 0) AS INTEGER) AS output_tokens,
+       CAST(COALESCE(SUM(u.cache_read_tokens), 0) AS INTEGER) AS cache_read_tokens,
+       CAST(COALESCE(SUM(u.cache_write_tokens), 0) AS INTEGER) AS cache_write_tokens,
        CAST(COALESCE(SUM(u.latency_ms), 0) AS INTEGER) AS latency_ms
 FROM ai_providers p
 LEFT JOIN ai_usage u ON u.provider_id = p.id AND u.created_at >= ?1 AND u.created_at < ?2
@@ -91,14 +93,16 @@ type AdminAIUsageByProviderParams struct {
 }
 
 type AdminAIUsageByProviderRow struct {
-	ProviderID      string
-	ProviderName    string
-	MonthlyTokenCap int64
-	Calls           int64
-	FailedCalls     int64
-	InputTokens     int64
-	OutputTokens    int64
-	LatencyMs       int64
+	ProviderID       string
+	ProviderName     string
+	MonthlyTokenCap  int64
+	Calls            int64
+	FailedCalls      int64
+	InputTokens      int64
+	OutputTokens     int64
+	CacheReadTokens  int64
+	CacheWriteTokens int64
+	LatencyMs        int64
 }
 
 func (q *Queries) AdminAIUsageByProvider(ctx context.Context, arg AdminAIUsageByProviderParams) ([]AdminAIUsageByProviderRow, error) {
@@ -118,6 +122,8 @@ func (q *Queries) AdminAIUsageByProvider(ctx context.Context, arg AdminAIUsageBy
 			&i.FailedCalls,
 			&i.InputTokens,
 			&i.OutputTokens,
+			&i.CacheReadTokens,
+			&i.CacheWriteTokens,
 			&i.LatencyMs,
 		); err != nil {
 			return nil, err
@@ -135,19 +141,21 @@ func (q *Queries) AdminAIUsageByProvider(ctx context.Context, arg AdminAIUsageBy
 
 const recordAIUsage = `-- name: RecordAIUsage :exec
 
-INSERT INTO ai_usage (provider_id, role, model, input_tokens, output_tokens, latency_ms, ok, created_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+INSERT INTO ai_usage (provider_id, role, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, latency_ms, ok, created_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
 `
 
 type RecordAIUsageParams struct {
-	ProviderID   string
-	Role         string
-	Model        string
-	InputTokens  int64
-	OutputTokens int64
-	LatencyMs    int64
-	Ok           int64
-	CreatedAt    int64
+	ProviderID       string
+	Role             string
+	Model            string
+	InputTokens      int64
+	OutputTokens     int64
+	CacheReadTokens  int64
+	CacheWriteTokens int64
+	LatencyMs        int64
+	Ok               int64
+	CreatedAt        int64
 }
 
 // AI usage queries. Model calls run in jobs with no signed-in user, so
@@ -160,6 +168,8 @@ func (q *Queries) RecordAIUsage(ctx context.Context, arg RecordAIUsageParams) er
 		arg.Model,
 		arg.InputTokens,
 		arg.OutputTokens,
+		arg.CacheReadTokens,
+		arg.CacheWriteTokens,
 		arg.LatencyMs,
 		arg.Ok,
 		arg.CreatedAt,
@@ -171,7 +181,9 @@ const tenantLastJobRunAIUsage = `-- name: TenantLastJobRunAIUsage :one
 SELECT j.id, j.status, j.finished_at,
        CAST(COUNT(u.id) AS INTEGER) AS calls,
        CAST(COALESCE(SUM(u.input_tokens), 0) AS INTEGER) AS input_tokens,
-       CAST(COALESCE(SUM(u.output_tokens), 0) AS INTEGER) AS output_tokens
+       CAST(COALESCE(SUM(u.output_tokens), 0) AS INTEGER) AS output_tokens,
+       CAST(COALESCE(SUM(u.cache_read_tokens), 0) AS INTEGER) AS cache_read_tokens,
+       CAST(COALESCE(SUM(u.cache_write_tokens), 0) AS INTEGER) AS cache_write_tokens
 FROM job_runs j
 JOIN tenant_users t ON t.id = j.user_id
 LEFT JOIN ai_usage u ON u.role = ?1 AND u.created_at >= j.started_at AND u.created_at <= j.finished_at
@@ -189,12 +201,14 @@ type TenantLastJobRunAIUsageParams struct {
 }
 
 type TenantLastJobRunAIUsageRow struct {
-	ID           string
-	Status       string
-	FinishedAt   sql.NullInt64
-	Calls        int64
-	InputTokens  int64
-	OutputTokens int64
+	ID               string
+	Status           string
+	FinishedAt       sql.NullInt64
+	Calls            int64
+	InputTokens      int64
+	OutputTokens     int64
+	CacheReadTokens  int64
+	CacheWriteTokens int64
 }
 
 // The user's latest finished job of a type and payload, with the calls of
@@ -215,6 +229,8 @@ func (q *Queries) TenantLastJobRunAIUsage(ctx context.Context, arg TenantLastJob
 		&i.Calls,
 		&i.InputTokens,
 		&i.OutputTokens,
+		&i.CacheReadTokens,
+		&i.CacheWriteTokens,
 	)
 	return i, err
 }

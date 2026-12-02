@@ -19,13 +19,17 @@ const debug = {
 			},
 			results: [{ callId: 'call-1', name: 'filter_library', output: { total: 2 } }],
 			inputTokens: 300,
-			outputTokens: 12
+			outputTokens: 12,
+			cacheReadTokens: 0,
+			cacheWriteTokens: 0
 		},
 		{
 			reply: { role: 'assistant' as const, text: 'Two comedies.', toolCalls: [], toolResults: [] },
 			results: [],
 			inputTokens: 420,
-			outputTokens: 6
+			outputTokens: 6,
+			cacheReadTokens: 0,
+			cacheWriteTokens: 0
 		}
 	]
 };
@@ -75,5 +79,26 @@ describe('TurnDebug', () => {
 		expect(screen.getByRole('alert')).toHaveTextContent('could not draft a valid proposal');
 		expect(screen.getByText('Answer with corrected arguments.')).toBeInTheDocument();
 		expect(screen.getByTestId('turn-totals')).toHaveTextContent('1 model call,');
+	});
+
+	it('shows the input tokens read from and written to the prompt cache', () => {
+		render(TurnDebug, {
+			debug: {
+				...debug,
+				rounds: [
+					{ ...debug.rounds[0], cacheWriteTokens: 280 },
+					{ ...debug.rounds[1], cacheReadTokens: 280, cacheWriteTokens: 30 }
+				]
+			}
+		});
+
+		expect(screen.getByTestId('turn-totals')).toHaveTextContent(
+			'720 input and 18 output tokens, of the input 280 read from the prompt cache and 310 written to it'
+		);
+		expect(
+			screen.getByText(
+				'420 input, 6 output tokens, of the input 280 read from the prompt cache and 30 written to it'
+			)
+		).toBeInTheDocument();
 	});
 });

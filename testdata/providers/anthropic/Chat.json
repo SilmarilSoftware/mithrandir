@@ -5,6 +5,9 @@
         "method": "POST",
         "path": "/v1/messages",
         "body": {
+          "cache_control": {
+            "type": "ephemeral"
+          },
           "max_tokens": 4096,
           "messages": [
             {
@@ -20,6 +23,9 @@
           "model": "claude-haiku-4-5",
           "system": [
             {
+              "cache_control": {
+                "type": "ephemeral"
+              },
               "text": "You are terse.",
               "type": "text"
             }
