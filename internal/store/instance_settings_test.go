@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"slices"
 	"testing"
 	"time"
 )
@@ -77,5 +78,42 @@ func TestMetricsSettingsAreOffWithNoTokenUntilAnAdminChangesThem(t *testing.T) {
 	}
 	if m, err := s.MetricsSettings(ctx); err != nil || m.Enabled || m.TokenHash != nil {
 		t.Errorf("MetricsSettings after turning off and removing the token = %+v, %v", m, err)
+	}
+}
+
+func TestTrustedProxiesAreEmptyUntilAnAdminSetsThem(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	if got, err := s.TrustedProxies(ctx); err != nil || len(got) != 0 || got == nil {
+		t.Fatalf("TrustedProxies on a new instance = %#v, %v, want an empty list", got, err)
+	}
+	_, adminTn := mustUser(t, s, "plex-admin", RoleAdmin)
+	a, err := adminTn.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"10.0.0.1", "172.16.0.0/12"}
+	if err := a.SetTrustedProxies(ctx, want); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.TrustedProxies(ctx); err != nil || !slices.Equal(got, want) {
+		t.Errorf("TrustedProxies after setting = %v, %v, want %v", got, err, want)
+	}
+	if err := a.SetTrustedProxies(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := a.TrustedProxies(ctx); err != nil || len(got) != 0 {
+		t.Errorf("TrustedProxies after clearing = %v, %v, want none", got, err)
+	}
+	// Setting another column keeps the list.
+	if err := a.SetTrustedProxies(ctx, want); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetSyncInterval(ctx, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.TrustedProxies(ctx); !slices.Equal(got, want) {
+		t.Errorf("TrustedProxies after another setting changed = %v, want %v", got, want)
 	}
 }

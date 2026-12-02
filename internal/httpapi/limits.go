@@ -19,9 +19,6 @@ import (
 // Limits guard the public routes, which need no session, against a caller
 // that floods them. Nil turns every limit off.
 type Limits struct {
-	// TrustedProxies are the reverse proxies whose X-Forwarded-For header
-	// names the client, from server.trusted_proxies.
-	TrustedProxies []netip.Prefix
 	// LiveSignIns counts the sign-ins waiting for approval, for the cap on
 	// them. Nil means no cap.
 	LiveSignIns func(context.Context) (int64, error)
@@ -50,8 +47,8 @@ const maxLiveSignIns = 100
 // a connection. The event stream sends no body and is not affected.
 const bodyReadTimeout = 30 * time.Second
 
-// ParseTrustedProxies turns server.trusted_proxies, IP addresses or CIDRs,
-// into prefixes.
+// ParseTrustedProxies turns trusted proxies, IP addresses or CIDRs, into
+// prefixes. The error names the first entry that is neither.
 func ParseTrustedProxies(list []string) ([]netip.Prefix, error) {
 	out := make([]netip.Prefix, 0, len(list))
 	for _, s := range list {
@@ -69,7 +66,10 @@ func ParseTrustedProxies(list []string) ([]netip.Prefix, error) {
 	return out, nil
 }
 
-const clientAddrKey ctxKey = iota + 1
+const (
+	clientAddrKey ctxKey = iota + 1
+	forwarderKey
+)
 
 // clientAddr returns the client address the realIP middleware found, or the
 // zero address.
@@ -78,26 +78,34 @@ func clientAddr(ctx context.Context) netip.Addr {
 	return a
 }
 
+// forwarder returns the peer of a request that carried X-Forwarded-For,
+// trusted or not, or the zero address when the request had none.
+func forwarder(ctx context.Context) netip.Addr {
+	a, _ := ctx.Value(forwarderKey).(netip.Addr)
+	return a
+}
+
 // realIP puts the client's address in the request context: the peer, or,
 // when the peer is a trusted proxy, the nearest address in X-Forwarded-For
 // that is not a trusted proxy. A client can write anything in the header,
-// so only the entries trusted proxies appended count.
-func realIP(trusted []netip.Prefix) func(http.Handler) http.Handler {
-	isTrusted := func(a netip.Addr) bool {
-		for _, p := range trusted {
-			if p.Contains(a) {
-				return true
-			}
-		}
-		return false
-	}
+// so only the entries trusted proxies appended count. The trusted proxies
+// are read from gate on each request, so a save applies to the next one.
+// A peer that sent the header is kept too, for Settings > Network to
+// suggest trusting it.
+func realIP(gate *proxyGate) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			addr := peerAddr(r.RemoteAddr)
-			if addr.IsValid() && isTrusted(addr) {
-				addr = forwardedFor(r.Header.Values("X-Forwarded-For"), addr, isTrusted)
+			peer := peerAddr(r.RemoteAddr)
+			addr := peer
+			forwarded := r.Header.Values("X-Forwarded-For")
+			if peer.IsValid() && gate.contains(peer) {
+				addr = forwardedFor(forwarded, peer, gate.contains)
 			}
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), clientAddrKey, addr)))
+			ctx := context.WithValue(r.Context(), clientAddrKey, addr)
+			if peer.IsValid() && len(forwarded) > 0 {
+				ctx = context.WithValue(ctx, forwarderKey, peer)
+			}
+			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
 }

@@ -7,8 +7,13 @@ afterEach(() => vi.unstubAllGlobals());
 
 const here = window.location.origin;
 const proxy = 'https://mithrandir.example.com';
-const page = (addresses: unknown, failure = '') =>
-	render(Page, { data: { addresses, failure } as never });
+const noProxies = { proxies: [], lockedByEnvironment: false };
+const page = (
+	addresses: unknown,
+	failure = '',
+	proxies: unknown = noProxies,
+	proxiesFailure = ''
+) => render(Page, { data: { addresses, failure, proxies, proxiesFailure } as never });
 
 describe('Settings > Network', () => {
 	it('lists the addresses, marks this one, adds and removes another', async () => {
@@ -71,12 +76,33 @@ describe('Settings > Network', () => {
 		expect(screen.getByRole('listitem', { name: proxy })).toBeInTheDocument();
 		expect(screen.getByText(/MITHRANDIR_SERVER_PUBLIC_URL sets this address/)).toBeInTheDocument();
 		expect(screen.queryByLabelText('Add an address')).toBeNull();
-		expect(screen.queryByRole('button')).toBeNull();
+		const card = screen.getByRole('list', { name: 'Addresses' }).closest('section')!;
+		expect(within(card as HTMLElement).queryByRole('button')).toBeNull();
 	});
 
 	it('says when the addresses could not be loaded', () => {
 		page(null, 'Could not load the addresses.');
 		expect(screen.getByRole('alert')).toHaveTextContent('Could not load the addresses.');
 		expect(screen.queryByRole('list')).toBeNull();
+	});
+
+	it('shows the trusted proxies below the addresses', () => {
+		page({ addresses: [{ origin: here }], lockedByEnvironment: false }, '', {
+			proxies: ['172.18.0.2'],
+			lockedByEnvironment: false
+		});
+		expect(screen.getByRole('heading', { name: 'Trusted proxies' })).toBeInTheDocument();
+		expect(screen.getByRole('listitem', { name: '172.18.0.2' })).toBeInTheDocument();
+	});
+
+	it('says when the trusted proxies could not be loaded', () => {
+		page(
+			{ addresses: [{ origin: here }], lockedByEnvironment: false },
+			'',
+			null,
+			'Could not load the trusted proxies.'
+		);
+		expect(screen.getByRole('alert')).toHaveTextContent('Could not load the trusted proxies.');
+		expect(screen.getByRole('list', { name: 'Addresses' })).toBeInTheDocument();
 	});
 });

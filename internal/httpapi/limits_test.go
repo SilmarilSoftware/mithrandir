@@ -16,14 +16,18 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
 )
 
-// newLimitedEnv is newAuthEnv with the public route limits on.
-func newLimitedEnv(t *testing.T, limits Limits) *authEnv {
+// newLimitedEnv is newAuthEnv with the public route limits on, trusting
+// the given proxies.
+func newLimitedEnv(t *testing.T, limits Limits, trusted ...netip.Prefix) *authEnv {
 	t.Helper()
 	fx, err := fakeplex.LoadFile("../../testdata/fakeplex/small.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return newAuthEnvDeps(t, testOrigin, fx, func(d *Deps) { d.Limits = &limits })
+	return newAuthEnvDeps(t, testOrigin, fx, func(d *Deps) {
+		d.Limits = &limits
+		d.TrustedProxies = trusted
+	})
 }
 
 // posted is a public POST's status and Retry-After header.
@@ -113,7 +117,7 @@ func TestForwardedForCountsOnlyThroughTrustedProxies(t *testing.T) {
 
 	// Behind a trusted proxy, each forwarded client has its own budget,
 	// whatever it wrote in the header itself.
-	e := newLimitedEnv(t, Limits{TrustedProxies: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}})
+	e := newLimitedEnv(t, Limits{}, netip.MustParsePrefix("127.0.0.0/8"))
 	spend(e, "198.51.100.9, 203.0.113.1")
 	if resp := e.post(t, "/api/v1/auth/plex/start", startLogin, "192.0.2.77, 203.0.113.1"); resp.StatusCode != http.StatusTooManyRequests {
 		t.Errorf("same client with a different spoofed hop = %d, want 429", resp.StatusCode)

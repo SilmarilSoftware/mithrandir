@@ -233,6 +233,8 @@ type req struct {
 	method, path, token, origin, csrf string
 	// body, when set, is sent as JSON.
 	body string
+	// forwardedFor, when set, is sent as X-Forwarded-For.
+	forwardedFor string
 }
 
 type result struct {
@@ -259,6 +261,9 @@ func (e *authEnv) do(t *testing.T, rq req) (result, map[string]any) {
 	}
 	if rq.csrf != "" {
 		r.Header.Set(auth.CSRFHeader, rq.csrf)
+	}
+	if rq.forwardedFor != "" {
+		r.Header.Set("X-Forwarded-For", rq.forwardedFor)
 	}
 	resp, err := http.DefaultClient.Do(r)
 	if err != nil {

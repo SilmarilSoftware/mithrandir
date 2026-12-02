@@ -179,6 +179,7 @@ type InstanceSetting struct {
 	UpdatedAt           int64
 	MetricsEnabled      int64
 	MetricsTokenHash    []byte
+	TrustedProxies      string
 }
 
 type Invitation struct {

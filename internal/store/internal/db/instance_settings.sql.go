@@ -78,6 +78,29 @@ func (q *Queries) AdminSetSyncInterval(ctx context.Context, arg AdminSetSyncInte
 	return result.RowsAffected()
 }
 
+const adminSetTrustedProxies = `-- name: AdminSetTrustedProxies :execrows
+INSERT INTO instance_settings (id, trusted_proxies, updated_at)
+SELECT 1, ?1, ?2
+WHERE EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = ?3 AND a.role = 'admin')
+ON CONFLICT (id) DO UPDATE SET
+    trusted_proxies = excluded.trusted_proxies,
+    updated_at = excluded.updated_at
+`
+
+type AdminSetTrustedProxiesParams struct {
+	TrustedProxies string
+	Now            int64
+	AdminID        string
+}
+
+func (q *Queries) AdminSetTrustedProxies(ctx context.Context, arg AdminSetTrustedProxiesParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, adminSetTrustedProxies, arg.TrustedProxies, arg.Now, arg.AdminID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getMetricsSettings = `-- name: GetMetricsSettings :one
 SELECT metrics_enabled, metrics_token_hash FROM instance_settings WHERE id = 1
 `
@@ -103,4 +126,15 @@ func (q *Queries) GetSyncInterval(ctx context.Context) (int64, error) {
 	var sync_interval_seconds int64
 	err := row.Scan(&sync_interval_seconds)
 	return sync_interval_seconds, err
+}
+
+const getTrustedProxies = `-- name: GetTrustedProxies :one
+SELECT trusted_proxies FROM instance_settings WHERE id = 1
+`
+
+func (q *Queries) GetTrustedProxies(ctx context.Context) (string, error) {
+	row := q.db.QueryRowContext(ctx, getTrustedProxies)
+	var trusted_proxies string
+	err := row.Scan(&trusted_proxies)
+	return trusted_proxies, err
 }

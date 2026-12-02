@@ -133,7 +133,7 @@ Every setting is an environment variable. None is required.
 | `MITHRANDIR_SERVER_PUBLIC_URL` | none | Fixes the address people open Mithrandir at, such as `https://mithrandir.example.com`, instead of learning it at setup. Must be HTTPS, except plain HTTP on a home network address (see [Plain HTTP at home](#plain-http-at-home)). It is also the way back in if you lock yourself out of Settings › Network: set it to an address you can reach, restart, and fix the list. |
 | `MITHRANDIR_DEPLOYMENT_KEY` | none | Base64 of 32 random bytes (`openssl rand -base64 32`). Without it, the key is read from `deployment.key` beside the database, which is generated on the first start. Set it to keep the key out of your `/config` backup. |
 | `MITHRANDIR_SERVER_ADDRESS` | `:8080` | Where the server listens inside the container. `PORT` also works, for hosting platforms. |
-| `MITHRANDIR_SERVER_TRUSTED_PROXIES` | empty | Comma-separated IPs or CIDRs of your reverse proxies, so client addresses and `/metrics` access are worked out correctly. |
+| `MITHRANDIR_SERVER_TRUSTED_PROXIES` | none | Comma-separated IPs or CIDRs of your reverse proxies. Usually you set these in **Settings › Network** instead; when this is set, it replaces that list and the page is read-only. |
 | `MITHRANDIR_DATABASE_PATH` | `/config/mithrandir.db` in Docker | The SQLite file. |
 | `MITHRANDIR_DATABASE_MIGRATE_ON_START` | `true` | Upgrade the database schema at startup. |
 | `MITHRANDIR_OTEL_EXPORTER_OTLP_ENDPOINT` | none | Send traces, metrics and logs over OTLP/HTTP to this base URL, such as `http://otel-collector:4318`. `OTEL_EXPORTER_OTLP_ENDPOINT` works too. |
@@ -173,7 +173,9 @@ it (cloudflared's `httpHostHeader`, or Nginx's
 `proxy_set_header Host localhost`) makes Mithrandir fall back to plain cookie
 names without HSTS, and it logs this once.
 
-Also set `MITHRANDIR_SERVER_TRUSTED_PROXIES` to your proxy's address. Live
+Also add your proxy's address under **Trusted proxies** in **Settings ›
+Network**, so sign-in limits and `/metrics` see each visitor's own address.
+Open the page through the proxy and it offers the proxy's address to add. Live
 progress uses server-sent events, so turn off response buffering for
 Mithrandir if your proxy buffers by default (in Nginx, `proxy_buffering off`).
 
@@ -194,8 +196,9 @@ Cloudflare serves HTTPS, and cloudflared talks plain HTTP to Mithrandir:
 2. Keep cloudflared's `Host` header: leave **HTTP Host Header**
    (`httpHostHeader`) empty.
 3. Add `https://mithrandir.example.com` under **Settings › Network**.
-4. Set `MITHRANDIR_SERVER_TRUSTED_PROXIES` to the network cloudflared runs
-   on, such as its Docker network `172.18.0.0/16`.
+4. Under **Trusted proxies** on the same page, add the network cloudflared
+   runs on, such as its Docker network `172.18.0.0/16`, or press **Trust
+   private networks** if its address changes when it restarts.
 
 ### Locked out
 

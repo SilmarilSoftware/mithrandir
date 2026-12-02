@@ -90,6 +90,13 @@ type Deps struct {
 	Chat *chat.Service
 	// Limits guard the public routes. Nil turns them off.
 	Limits *Limits
+	// TrustedProxies are the reverse proxies whose X-Forwarded-For names
+	// the client at startup. Admins change them in Settings > Network,
+	// which swaps them without a restart.
+	TrustedProxies []netip.Prefix
+	// TrustedProxiesFromEnvironment means MITHRANDIR_SERVER_TRUSTED_PROXIES
+	// set TrustedProxies, so Settings > Network cannot change them.
+	TrustedProxiesFromEnvironment bool
 	// DemoPlexAuth, in demo mode only, is the fake Plex sign-in page, served
 	// at DemoPlexAuthPath. Nil serves nothing there.
 	DemoPlexAuth http.Handler
@@ -158,10 +165,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 		d.Addresses = auth.NewAddresses(d.PublicOrigin, nil, d.Logger)
 	}
 	r := chi.NewRouter()
-	var trusted []netip.Prefix
-	if d.Limits != nil {
-		trusted = d.Limits.TrustedProxies
-	}
+	trusted := newProxyGate(d.TrustedProxies)
 	clock := d.Clock
 	if clock == nil {
 		clock = time.Now
@@ -266,6 +270,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	registerAdminCategorize(g.admin, d)
 	registerAdminSync(g.admin, d)
 	registerAdminMetrics(g.admin, d, gate)
+	registerAdminTrustedProxies(g.admin, d, trusted)
 	registerAdminChat(g.admin, d)
 	registerAdminPlexWebhook(g.admin, d)
 	return r, g
