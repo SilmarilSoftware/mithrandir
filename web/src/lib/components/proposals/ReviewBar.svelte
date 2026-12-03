@@ -94,7 +94,10 @@
 	{:else}
 		{#if apply.outcome === 'failed'}
 			<p class="text-sm text-danger" role="alert">
-				Adding it to Plex failed{apply.error ? `: ${apply.error}` : '.'} Nothing was written to Plex.
+				Adding it to Plex failed{apply.error ? `: ${apply.error}` : '.'}
+				{addsTo
+					? `Plex may already have some of the films; adding again adds only the ones ${addsTo} lacks.`
+					: 'Nothing was written to Plex.'}
 			</p>
 		{/if}
 		<div class="flex flex-wrap items-center gap-2">

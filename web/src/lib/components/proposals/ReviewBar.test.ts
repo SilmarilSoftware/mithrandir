@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Job } from '$lib/events';
 import { FakeEventSource } from '$lib/testing/eventsource';
+import { toasts } from '../ui/toast.svelte';
 import { stubApi, type Reply } from '$lib/testing/fetch';
 import ProposalView from './ProposalView.svelte';
 import { detail } from './fixtures';
@@ -25,6 +26,7 @@ const job = (over: Partial<Job> = {}): Job => ({
 const started: Reply = { status: 202, body: { job: job(), started: true, approved: true } };
 
 beforeEach(() => {
+	toasts.length = 0;
 	FakeEventSource.last = undefined;
 	vi.stubGlobal('EventSource', FakeEventSource);
 });
@@ -234,6 +236,45 @@ describe('The review bar', () => {
 		FakeEventSource.last!.send('job', job({ status: 'failed', error: 'server owner required' }));
 		expect(await screen.findByRole('alert')).toHaveTextContent('failed: server owner required');
 		expect(addButton()).toBeEnabled();
+	});
+
+	it('does not claim nothing was written when adding films to a collection fails', async () => {
+		const addition = { outputId: 'o1', outputTitle: 'Space', state: 'approved' as const };
+		stubApi({
+			[applyRoute]: started,
+			[getRoute]: { status: 200, body: detail(addition) }
+		});
+		render(ProposalView, { proposal: detail(addition) });
+		await fireEvent.click(screen.getByRole('button', { name: 'Add to collection' }));
+		const dialog = await screen.findByRole('dialog', { name: 'Add to Plex?' });
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Add it' }));
+		await screen.findByRole('status', { name: 'Apply progress' });
+		FakeEventSource.last!.send('job', job({ status: 'failed', error: 'connection reset' }));
+		const alert = await screen.findByRole('alert');
+		expect(alert).toHaveTextContent('failed: connection reset');
+		expect(alert).toHaveTextContent(
+			'Plex may already have some of the films; adding again adds only the ones Space lacks.'
+		);
+		expect(alert).not.toHaveTextContent('Nothing was written');
+		expect(screen.getByRole('button', { name: 'Add to collection' })).toBeEnabled();
+	});
+
+	it('does not show a failure when the job succeeded but the proposal did not read back', async () => {
+		stubApi({
+			[applyRoute]: started,
+			[getRoute]: { status: 500, body: { title: 'Internal Server Error' } }
+		});
+		render(ProposalView, { proposal: detail({ state: 'approved' }) });
+		await confirmApply();
+		await screen.findByRole('status', { name: 'Apply progress' });
+		FakeEventSource.last!.send('job', job({ status: 'succeeded' }));
+		await vi.waitFor(() =>
+			expect(screen.queryByRole('status', { name: 'Apply progress' })).not.toBeInTheDocument()
+		);
+		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+		expect(toasts.map((t) => [t.message, t.tone])).toEqual([
+			['Added to Plex. Reload the page to see it.', 'success']
+		]);
 	});
 
 	it('shows the reason when adding is refused', async () => {
