@@ -3,11 +3,15 @@
 // each picked one as `@[Title](output:ID)`, which the server reads by its ID
 // and the message view shows as a link.
 
-/** A collection or playlist the user picked in the composer. */
-export type Mention = { id: string; title: string };
+/**
+ * A collection or playlist the user picked in the composer, and where its
+ * `@Title` starts in the text. Each pick keeps its own place, so two picks
+ * that share a title keep their own IDs.
+ */
+export type Mention = { id: string; title: string; start: number };
 
 /** One run of a sent message: plain text, or a mention. */
-export type Segment = { text: string } | { mention: Mention };
+export type Segment = { text: string } | { mention: { id: string; title: string } };
 
 const sent = /@\[([^[\]\n]{1,200})\]\(output:([A-Za-z0-9_-]{1,64})\)/g;
 
@@ -55,18 +59,53 @@ export function matchMentions<T extends { title: string }>(
 	return [...starts, ...contains].slice(0, limit);
 }
 
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const end = (m: Mention) => m.start + m.title.length + 1;
 
 /**
- * Writes each picked mention still in the text as `@[Title](output:ID)`.
- * Longer titles go first, so `@Star Wars Saga` is not read as `@Star Wars`.
+ * Moves the mentions after an edit from `before` to `after`: the text that
+ * changed is the part between their common start and common end. A mention
+ * before it stays, one after it moves by the change in length, and one the
+ * edit touched is dropped.
+ */
+export function shiftMentions(before: string, after: string, mentions: Mention[]): Mention[] {
+	let head = 0;
+	while (head < before.length && head < after.length && before[head] === after[head]) head++;
+	let tail = 0;
+	while (
+		tail < before.length - head &&
+		tail < after.length - head &&
+		before[before.length - 1 - tail] === after[after.length - 1 - tail]
+	)
+		tail++;
+	const changedEnd = before.length - tail;
+	const delta = after.length - before.length;
+	return mentions.flatMap((m) => {
+		if (end(m) <= head) return [m];
+		if (m.start >= changedEnd) return [{ ...m, start: m.start + delta }];
+		return [];
+	});
+}
+
+/**
+ * Writes each picked mention still in place in the text as
+ * `@[Title](output:ID)`. One whose `@Title` was edited, or now runs on into
+ * a letter or digit, stays plain text.
  */
 export function encodeMentions(text: string, picked: Mention[]): string {
-	const byTitle = new Map(picked.map((m) => [mentionTitle(m.title), m.id]));
-	const titles = [...byTitle.keys()].sort((a, b) => b.length - a.length);
-	if (titles.length === 0) return text;
-	const pattern = new RegExp(`@(${titles.map(escape).join('|')})(?![\\p{L}\\p{N}])`, 'gu');
-	return text.replace(pattern, (_, title: string) => `@[${title}](output:${byTitle.get(title)})`);
+	const intact = picked
+		.filter(
+			(m) =>
+				text.slice(m.start, end(m)) === `@${m.title}` && !/[\p{L}\p{N}]/u.test(text.charAt(end(m)))
+		)
+		.sort((a, b) => b.start - a.start);
+	let out = text;
+	let before = Infinity;
+	for (const m of intact) {
+		if (end(m) > before) continue; // overlaps one already written
+		out = `${out.slice(0, m.start)}@[${m.title}](output:${m.id})${out.slice(end(m))}`;
+		before = m.start;
+	}
+	return out;
 }
 
 /** Splits a sent message into text and mentions, for the message view. */

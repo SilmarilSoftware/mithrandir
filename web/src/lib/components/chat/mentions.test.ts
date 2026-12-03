@@ -5,6 +5,7 @@ import {
 	matchMentions,
 	mentionQuery,
 	plainMentions,
+	shiftMentions,
 	splitMentions
 } from './mentions';
 
@@ -58,18 +59,48 @@ describe('matchMentions', () => {
 });
 
 describe('encodeMentions', () => {
-	it('writes picked mentions with their IDs and leaves other text alone', () => {
+	it('writes each picked mention in place with its own ID, even when titles match', () => {
+		const text = '@Westerns and @Westerns, not @Westernsy or @Other';
 		const picked = [
-			{ id: 'o1', title: 'Star Wars' },
-			{ id: 'o2', title: 'Star Wars Saga' }
+			{ id: 'o2', title: 'Westerns', start: 14 },
+			{ id: 'o1', title: 'Westerns', start: 0 },
+			{ id: 'o3', title: 'Westerns', start: 29 }
 		];
-		expect(
-			encodeMentions('@Star Wars Saga and @Star Wars, not @Star Warsy or @Other', picked)
-		).toBe('@[Star Wars Saga](output:o2) and @[Star Wars](output:o1), not @Star Warsy or @Other');
+		expect(encodeMentions(text, picked)).toBe(
+			'@[Westerns](output:o1) and @[Westerns](output:o2), not @Westernsy or @Other'
+		);
 	});
 
-	it('leaves a mention the user deleted', () => {
-		expect(encodeMentions('just text', [{ id: 'o1', title: 'Space' }])).toBe('just text');
+	it('leaves a mention the user edited or deleted', () => {
+		expect(encodeMentions('just text', [{ id: 'o1', title: 'Space', start: 0 }])).toBe('just text');
+		expect(encodeMentions('@Spice', [{ id: 'o1', title: 'Space', start: 0 }])).toBe('@Spice');
+	});
+});
+
+describe('shiftMentions', () => {
+	const m = (start: number) => ({ id: 'o1', title: 'Space', start });
+
+	it('moves a mention after an edit and keeps one before it', () => {
+		expect(shiftMentions('see @Space now', 'please see @Space now', [m(4)])).toEqual([m(11)]);
+		expect(shiftMentions('@Space now', '@Space right now', [m(0)])).toEqual([m(0)]);
+		expect(shiftMentions('@Space ', '@Space x', [m(0)])).toEqual([m(0)]);
+	});
+
+	it('drops a mention the edit touched', () => {
+		expect(shiftMentions('@Space now', '@Spice now', [m(0)])).toEqual([]);
+		expect(shiftMentions('a @Space', 'a ', [m(2)])).toEqual([]);
+	});
+
+	it('keeps two picks that share a title apart through edits', () => {
+		const before = '@Space and @Space';
+		const picked = [
+			{ id: 'o1', title: 'Space', start: 0 },
+			{ id: 'o2', title: 'Space', start: 11 }
+		];
+		const after = 'Is @Space and @Space';
+		expect(encodeMentions(after, shiftMentions(before, after, picked))).toBe(
+			'Is @[Space](output:o1) and @[Space](output:o2)'
+		);
 	});
 });
 

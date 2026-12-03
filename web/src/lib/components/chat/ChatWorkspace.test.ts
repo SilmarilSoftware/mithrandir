@@ -516,6 +516,45 @@ describe('ChatWorkspace', () => {
 		expect(seen.filter((r) => r.url.endsWith('/outputs'))).toHaveLength(1);
 	});
 
+	it('sends two picked collections that share a title with their own IDs', async () => {
+		const output = (id: string) => ({
+			id,
+			libraryId: 'l1',
+			kind: 'collection',
+			title: 'Westerns',
+			itemCount: 2,
+			posters: [],
+			lastSyncedAt: null,
+			createdAt: at,
+			plexUrl: 'https://app.plex.tv/',
+			autoApply: false
+		});
+		const seen = routes({
+			'GET /api/v1/conversations/c1': detail('c1', []),
+			'GET /api/v1/libraries/l1/outputs': {
+				status: 200,
+				body: { outputs: [output('o1'), output('o2')] }
+			},
+			'POST /api/v1/conversations/c1/messages': { status: 500, body: {} }
+		});
+		await start('c1');
+		await screen.findByRole('heading', { name: 'Heists' });
+		const box = screen.getByRole('textbox', { name: 'Message' }) as HTMLTextAreaElement;
+		await fireEvent.input(box, { target: { value: 'Merge @' } });
+		await within(await screen.findByRole('listbox', { name: 'Mention' })).findAllByRole('option');
+		await fireEvent.keyDown(box, { key: 'ArrowDown' });
+		await fireEvent.keyDown(box, { key: 'Enter' });
+		await fireEvent.input(box, { target: { value: box.value + 'into @' } });
+		await within(await screen.findByRole('listbox', { name: 'Mention' })).findAllByRole('option');
+		await fireEvent.keyDown(box, { key: 'Enter' });
+		expect(box.value).toBe('Merge @Westerns into @Westerns ');
+		await fireEvent.keyDown(box, { key: 'Enter' });
+		await waitFor(() => expect(seen.filter((r) => r.method === 'POST')).toHaveLength(1));
+		expect(await seen.find((r) => r.method === 'POST')!.json()).toEqual({
+			text: 'Merge @[Westerns](output:o2) into @[Westerns](output:o1)'
+		});
+	});
+
 	it('closes the @ list on Escape and says when nothing matches', async () => {
 		routes({
 			'GET /api/v1/conversations/c1': detail('c1', []),

@@ -9,6 +9,7 @@
 		matchMentions,
 		mentionQuery,
 		mentionTitle,
+		shiftMentions,
 		type Mention
 	} from './mentions';
 
@@ -68,7 +69,10 @@
 		loaded[id] = data?.outputs ?? [];
 	}
 
+	// The text as the mentions last saw it, so an edit moves them along.
+	let seen = '';
 	function update() {
+		if (value !== seen) [mentions, seen] = [shiftMentions(seen, value, mentions), value];
 		const caret = element?.selectionStart ?? value.length;
 		query = mentionQuery(value, caret);
 		if (query && query.start !== dismissed) void load(libraryId);
@@ -78,17 +82,18 @@
 
 	async function pick(o: Output) {
 		if (!query) return;
+		if (value !== seen) [mentions, seen] = [shiftMentions(seen, value, mentions), value];
 		const next = insertMention(
 			value,
 			query.start,
 			element?.selectionStart ?? value.length,
 			o.title
 		);
-		value = next.text;
 		mentions = [
-			...mentions.filter((m) => m.id !== o.id),
-			{ id: o.id, title: mentionTitle(o.title) }
+			...shiftMentions(value, next.text, mentions),
+			{ id: o.id, title: mentionTitle(o.title), start: query.start }
 		];
+		[value, seen] = [next.text, next.text];
 		query = null;
 		await tick();
 		element?.focus();
