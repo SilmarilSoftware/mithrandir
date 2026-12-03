@@ -227,9 +227,21 @@ func (s *Service) turn(ctx context.Context, tn *store.Tenant, conv store.Convers
 	sess := NewSession(tn, conv.LibraryID, window, NewAliases(ids...))
 	sess.Owner = owner
 	sess.Embed = s.Embed
+	saved, err := tn.ChatDrafts(ctx, conv.ID)
+	if err != nil {
+		return nil, err
+	}
+	sess.Drafts = CurrentDrafts(saved)
 	system, err := seedPrompt(ctx, tn, conv, sess, base)
 	if err != nil {
 		return nil, err
+	}
+	part, err := sess.DraftsPrompt(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("chat drafts: %w", err)
+	}
+	if part != "" {
+		system += "\n" + part
 	}
 	return &Turn{
 		System: system, Model: model, Tools: reg, Session: sess, Budget: NewBudget(window, fixedTokens),

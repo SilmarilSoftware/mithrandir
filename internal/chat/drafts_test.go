@@ -1,0 +1,159 @@
+package chat
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/proposals"
+	"github.com/SilmarilSoftware/mithrandir/internal/store"
+)
+
+// draftSession is additionSession with two drafts in the chat: a new
+// collection "Fourth of July" of the first three films, and an addition of
+// the fourth film to Westerns.
+func draftSession(t *testing.T) (*Session, []store.LibraryItem, func(i int) int) {
+	t.Helper()
+	s, all := additionSession(t)
+	s.Drafts = []SavedDraft{
+		{ID: "d-july", Draft: Draft{Title: "Fourth of July", Type: proposals.TypeGenre, Target: proposals.TargetCollection,
+			Items: []string{all[0].ID, all[1].ID, all[2].ID}, Explanation: "Fireworks."}},
+		{ID: "d-west", Draft: Draft{Title: "Add " + all[3].Title + " to Westerns", Type: proposals.TypePlexCollection,
+			Target: proposals.TargetCollection, OutputID: "o-west", Collection: "Westerns", Items: []string{all[3].ID}}},
+	}
+	return s, all, func(i int) int { return s.Aliases.Alias(all[i].ID) }
+}
+
+func TestReviseDraft(t *testing.T) {
+	ctx := context.Background()
+	s, all, alias := draftSession(t)
+
+	// Films are added and removed by alias; the rest of the draft stays.
+	if _, errText := call[map[string]any](t, ReviseDraft(), s, fmt.Sprintf(`{"draft":" fourth OF july ","add":[%d,%d],"remove":[%d]}`, alias(4), alias(1), alias(0))); errText != "" {
+		t.Fatalf("revise_draft: %s", errText)
+	}
+	d := s.drafts[0]
+	if d.Replaces != "d-july" || d.Title != "Fourth of July" || d.Explanation != "Fireworks." || d.Type != proposals.TypeGenre ||
+		!slices.Equal(d.Items, []string{all[1].ID, all[2].ID, all[4].ID}) {
+		t.Errorf("revision = %+v", d)
+	}
+
+	// An addition is named by its collection and keeps adding to it.
+	d, err := s.Revise(ctx, ReviseInput{Draft: "Westerns", Add: []int{alias(5)}, Explanation: "Two more."})
+	if err != nil || d.Replaces != "d-west" || d.OutputID != "o-west" || d.Title != "Add 2 films to Westerns" || d.Explanation != "Two more." {
+		t.Errorf("revised addition = %+v, %v", d, err)
+	}
+	// A rename keeps the films.
+	if d, err := s.Revise(ctx, ReviseInput{Draft: "Fourth of July", Title: "Independence Day"}); err != nil || d.Title != "Independence Day" || len(d.Items) != 3 {
+		t.Errorf("renamed = %+v, %v", d, err)
+	}
+
+	s.Drafts = append(s.Drafts, SavedDraft{ID: "d-heist", Staged: true, Draft: Draft{Title: "Heists", Target: proposals.TargetCollection}},
+		SavedDraft{ID: "d-summer", Draft: Draft{Title: "Summer", Target: proposals.TargetCollection}})
+	for _, c := range []struct {
+		name string
+		in   ReviseInput
+		want string
+	}{
+		{"no such draft", ReviseInput{Draft: "Noir", Add: []int{alias(4)}}, `no draft titled "Noir"`},
+		{"in review", ReviseInput{Draft: "Heists", Add: []int{alias(4)}}, "already in review"},
+		{"no change", ReviseInput{Draft: "Fourth of July"}, "give films to add or remove"},
+		{"rename an addition", ReviseInput{Draft: "Westerns", Title: "Cowboys"}, "keeps the collection's title"},
+		{"too few left", ReviseInput{Draft: "Fourth of July", Remove: []int{alias(0), alias(1)}}, "give 2 to"},
+		{"unknown alias", ReviseInput{Draft: "Fourth of July", Remove: []int{999}}, "no item has the alias 999"},
+		{"rename onto another draft", ReviseInput{Draft: "Fourth of July", Title: "summer"}, `already has a draft titled "Summer"`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := s.Revise(ctx, c.in)
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("error = %v, want it to say %q", err, c.want)
+			}
+		})
+	}
+}
+
+func TestNewDraftsDoNotDuplicateOpenOnes(t *testing.T) {
+	s, _, alias := draftSession(t)
+	in := fmt.Sprintf(`{"title":"FOURTH of July","type":"genre","items":[%d,%d]}`, alias(4), alias(5))
+	if _, errText := call[map[string]any](t, DraftProposal(), s, in); !strings.Contains(errText, `call revise_draft with draft "Fourth of July"`) {
+		t.Errorf("a second Fourth of July = %q, want it pointed at revise_draft", errText)
+	}
+	addition := fmt.Sprintf(`{"collection":"Westerns","items":[%d]}`, alias(5))
+	if _, errText := call[map[string]any](t, DraftAddition(), s, addition); !strings.Contains(errText, `revise_draft with draft "Westerns"`) {
+		t.Errorf("a second addition to Westerns = %q, want it pointed at revise_draft", errText)
+	}
+	// Once a draft is in review, a new draft of that title is fine.
+	s.Drafts[0].Staged = true
+	if _, errText := call[map[string]any](t, DraftProposal(), s, in); errText != "" {
+		t.Errorf("a new draft beside one in review = %q", errText)
+	}
+}
+
+func TestDraftsPrompt(t *testing.T) {
+	ctx := context.Background()
+	s, all, alias := draftSession(t)
+	s.Drafts = append(s.Drafts, SavedDraft{ID: "d-heist", Staged: true, Draft: Draft{Title: "Heists"}})
+
+	got, err := s.DraftsPrompt(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := func(i int) string { return fmt.Sprintf("%d %s (%d)", alias(i), all[i].Title, all[i].Year) }
+	for _, want := range []string{
+		"has not sent to review", "call revise_draft",
+		fmt.Sprintf(`- "Fourth of July", a new collection, 3 films: %s; %s; %s`, line(0), line(1), line(2)),
+		fmt.Sprintf(`- "Westerns", adding to the existing collection of that title, 1 film: %s`, line(3)),
+		`Drafts already sent to review, which the user edits there: "Heists".`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("drafts part = %q, want it to hold %q", got, want)
+		}
+	}
+	// The newest draft comes first.
+	if strings.Index(got, "Westerns") > strings.Index(got, "Fourth of July") {
+		t.Errorf("drafts part = %q, want the newest first", got)
+	}
+
+	s.ItemTokens = 20
+	if got, _ := s.DraftsPrompt(ctx); !strings.Contains(got, "and 3 more") && !strings.Contains(got, "and 2 more") {
+		t.Errorf("drafts part on a small budget = %q, want the rest counted", got)
+	}
+	s.Drafts = nil
+	if got, err := s.DraftsPrompt(ctx); got != "" || err != nil {
+		t.Errorf("drafts part with no drafts = %q, %v", got, err)
+	}
+}
+
+func TestListCollectionsNamesTheChatsDrafts(t *testing.T) {
+	s, _, _ := draftSession(t)
+	got, _ := call[CollectionsResult](t, ListCollections(), s, `{"title":"July"}`)
+	if got.Total != 0 || got.Note != "" || !strings.Contains(got.Drafts, `"Fourth of July"`) || !strings.Contains(got.Drafts, "revise_draft") {
+		t.Errorf("list_collections July = %+v, want the draft named, not a missing collection", got)
+	}
+	if got, _ := call[CollectionsResult](t, ListCollections(), s, `{"title":"West"}`); got.Total != 1 || got.Drafts != "" {
+		t.Errorf("list_collections West = %+v, want the collection only", got)
+	}
+}
+
+func TestCurrentDrafts(t *testing.T) {
+	raw := func(v map[string]any) json.RawMessage { b, _ := json.Marshal(v); return b }
+	saved := []store.ChatDraft{
+		{ID: "a", Draft: raw(map[string]any{"title": "July"})},
+		{ID: "b", Draft: raw(map[string]any{"title": "July", "replaces": "a"})},
+		{ID: "c", Draft: raw(map[string]any{"title": "Heists"}), ProposalID: "p1"},
+	}
+	if r := Replaced(saved); len(r) != 1 || !r["a"] {
+		t.Errorf("Replaced = %v, want a", r)
+	}
+	got := CurrentDrafts(saved)
+	if len(got) != 2 || got[0].ID != "b" || got[0].Draft.Replaces != "a" || got[1].ID != "c" || !got[1].Staged {
+		t.Errorf("CurrentDrafts = %+v, want b then c in review", got)
+	}
+	// A revision that was deleted makes the draft before it current again.
+	if got := CurrentDrafts(append(saved[:1:1], saved[2])); len(got) != 2 || got[0].ID != "a" {
+		t.Errorf("CurrentDrafts without the revision = %+v, want a back", got)
+	}
+}

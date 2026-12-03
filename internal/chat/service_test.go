@@ -629,3 +629,45 @@ func TestOwnerDraftsAnAddition(t *testing.T) {
 		})
 	}
 }
+
+func TestALaterTurnRevisesTheChatsDraft(t *testing.T) {
+	ctx := context.Background()
+	e := setupTurn(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{
+		{Reply: fakellm.Reply{ToolCalls: []fakellm.ToolCall{{Name: "draft_proposal",
+			Arguments: json.RawMessage(`{"title":"Fourth of July","type":"genre","items":[1,2],"explanation":"Fireworks."}`)}}}},
+		{Reply: fakellm.Reply{Text: "Drafted."}},
+		{Reply: fakellm.Reply{ToolCalls: []fakellm.ToolCall{{Name: "revise_draft",
+			Arguments: json.RawMessage(`{"draft":"Fourth of July","add":[3]}`)}}}},
+		{Reply: fakellm.Reply{Text: "Added."}},
+	}}, store.AIProvider{ContextTokens: 8192})
+	if err := e.tn.SaveChatAliases(ctx, e.conv.ID, e.keaton); err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{"Make a Fourth of July collection", "Add The General too"} {
+		if run := e.send(t, text); run.Status != store.JobSucceeded {
+			t.Fatalf("turn %q = %s %q", text, run.Status, run.Error)
+		}
+	}
+
+	// The second turn's prompt lists the draft with its films, so the model
+	// works on it rather than on a collection in Plex.
+	reqs := e.llm.Requests()
+	if first := reqs[0].Messages[0].Text; strings.Contains(first, "Fourth of July") {
+		t.Errorf("first turn's prompt = %q, want no drafts yet", first)
+	}
+	if system := reqs[2].Messages[0].Text; !strings.Contains(system, `- "Fourth of July", a new collection, 2 films: 1 `) {
+		t.Errorf("second turn's prompt = %q, want the draft listed", system)
+	}
+	saved, err := e.tn.ChatDrafts(ctx, e.conv.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := drafts(t, e)
+	if len(d) != 2 || d[1].Replaces != saved[0].ID || d[1].Title != "Fourth of July" || d[1].Explanation != "Fireworks." ||
+		!slices.Equal(d[1].Items, e.keaton) {
+		t.Errorf("drafts = %+v, want the second to replace the first with all three films", d)
+	}
+	if current := chat.CurrentDrafts(saved); len(current) != 1 || current[0].ID != saved[1].ID {
+		t.Errorf("current drafts = %+v, want only the revision", current)
+	}
+}

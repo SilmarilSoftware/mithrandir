@@ -41,6 +41,7 @@ export function stageError(status: number, target: string, detail: string): stri
 			? 'Only the server owner can stage a collection. Ask for a playlist instead.'
 			: 'This draft is gone. It may have been deleted with its conversation.';
 	}
+	if (status === 409) return 'A newer version of this draft replaced it. Send that one to review.';
 	if (status === 422) return detail || 'An item of this draft is no longer in the library.';
 	return detail || 'Could not stage this draft.';
 }

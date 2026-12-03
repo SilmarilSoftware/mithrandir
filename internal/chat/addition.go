@@ -15,7 +15,8 @@ import (
 
 // AdditionPrompt is added to the system prompt of a user who may add to the
 // library's collections: the server owner.
-const AdditionPrompt = `The library already has collections. When the user wants films added to one of them, call list_collections to find it and draft_addition with its title, instead of drafting a new collection.`
+const AdditionPrompt = `The library already has collections. When the user asks to add films to one of them, call list_collections to find it and draft_addition with its title, instead of drafting a new collection.
+If films might also suit an existing collection the user has not named, suggest it and ask the user before you call draft_addition.`
 
 // maxListCollections is the most collections one list_collections call
 // shows; sampleFilms is how many of each collection's films it names.
@@ -46,6 +47,25 @@ type CollectionsResult struct {
 	Total       int    `json:"total"`
 	Collections string `json:"collections"`
 	Note        string `json:"note,omitempty"`
+	// Drafts names the chat's open drafts of new collections whose titles
+	// match, which are not collections yet.
+	Drafts string `json:"drafts,omitempty"`
+}
+
+// draftsNamed says which of the chat's open drafts of new collections have
+// a title containing q (any, for an empty q), or nothing if none do.
+func (s *Session) draftsNamed(q string) string {
+	var names []string
+	for _, o := range s.Drafts {
+		if !o.Staged && o.Draft.OutputID == "" && o.Draft.Target == proposals.TargetCollection &&
+			strings.Contains(strings.ToLower(o.Draft.Title), q) {
+			names = append(names, fmt.Sprintf("%q", o.Draft.Title))
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return "Drafts in this chat, not collections yet: " + strings.Join(names, ", ") + ". To add films to one, call revise_draft with its title."
 }
 
 // ListCollections lists the collections Mithrandir manages in the library.
@@ -82,8 +102,9 @@ func listCollections(ctx context.Context, s *Session, in CollectionsInput) (any,
 			cost += c
 		}
 	}
-	out := CollectionsResult{Total: total, Collections: strings.Join(lines, "\n")}
+	out := CollectionsResult{Total: total, Collections: strings.Join(lines, "\n"), Drafts: s.draftsNamed(q)}
 	switch {
+	case total == 0 && out.Drafts != "":
 	case total == 0 && q != "":
 		out.Note = "No collection's title contains that; call list_collections without a title to see them all."
 	case total == 0:
@@ -137,9 +158,12 @@ type AdditionInput struct {
 func DraftAddition() Tool {
 	return Define(additionToolName,
 		"Draft adding films to one of the library's existing collections, for the user to review. Films already in it are left out. "+
-			"Nothing changes until the user stages and approves it.",
+			"Call it only for a collection the user named or agreed to. Nothing changes until the user stages and approves it.",
 		func(ctx context.Context, s *Session, in AdditionInput) (any, error) {
 			d, err := s.DraftAddition(ctx, in)
+			if err == nil {
+				err = s.checkNew(d)
+			}
 			if err != nil {
 				return nil, err
 			}
