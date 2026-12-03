@@ -426,6 +426,10 @@ func proposalDetailOutput(ctx context.Context, d Deps, tn *store.Tenant, pr stor
 	}
 	if pr.State == string(proposals.Applied) {
 		u, err := appliedURL(ctx, tn, pr, libraryID)
+		if errors.Is(err, store.ErrNotFound) {
+			// Nothing left to link to: the proposal still reads as applied.
+			u, err = "", nil
+		}
 		if err != nil {
 			d.Logger.ErrorContext(ctx, "applied proposal link", "err", err)
 			return nil, huma.Error500InternalServerError("")
@@ -457,9 +461,11 @@ func whyOf(ctx context.Context, tn *store.Tenant, pr store.Proposal, itemCount i
 }
 
 // appliedURL links to an applied proposal's output in Plex Web, from the
-// rating key its apply recorded and the server's machine identifier.
+// server's machine identifier and the output's rating key: the one its apply
+// recorded, or for an addition the collection it added to, since adding
+// records no apply result of its own.
 func appliedURL(ctx context.Context, tn *store.Tenant, pr store.Proposal, libraryID string) (string, error) {
-	key, err := tn.ApplyResult(ctx, pr.ID)
+	key, err := appliedKey(ctx, tn, pr)
 	if err != nil {
 		return "", err
 	}
@@ -472,6 +478,17 @@ func appliedURL(ctx context.Context, tn *store.Tenant, pr store.Proposal, librar
 		return "", err
 	}
 	return plexWebURL(conn.MachineIdentifier, pr.Target, key), nil
+}
+
+func appliedKey(ctx context.Context, tn *store.Tenant, pr store.Proposal) (string, error) {
+	if pr.OutputID == "" {
+		return tn.ApplyResult(ctx, pr.ID)
+	}
+	o, err := tn.ManagedOutput(ctx, pr.OutputID)
+	if err != nil {
+		return "", err
+	}
+	return o.RatingKey, nil
 }
 
 // plexWebURL is the Plex Web page of a collection or playlist on a server.

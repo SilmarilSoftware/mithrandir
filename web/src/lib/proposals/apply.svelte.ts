@@ -129,6 +129,10 @@ export class ApplyTracker {
 		} else if (state === 'apply_uncertain') {
 			this.outcome = 'uncertain';
 			this.error = job?.error;
+		} else if (job?.status === 'succeeded') {
+			// The write went through but the proposal did not read back as
+			// applied, so do not call it a failure.
+			toast('Added to Plex. Reload the page to see it.', 'success');
 		} else {
 			this.outcome = 'failed';
 			this.error = job?.error;

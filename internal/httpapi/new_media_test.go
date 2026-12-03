@@ -260,6 +260,11 @@ func TestApprovingAnAddProposalAddsTheFilmToItsCollection(t *testing.T) {
 	if got := r.state(t, ps[0].ID); got != "applied" {
 		t.Errorf("state = %s, want applied", got)
 	}
+	// The applied addition reads back, linking to the collection it joined.
+	want := "https://app.plex.tv/desktop/#!/server/" + ownedServer + "/details?key=%2Flibrary%2Fmetadata%2F" + col.RatingKey
+	if status, body := e.review(t, r.s, "GET", path, nil); status != http.StatusOK || body["state"] != "applied" || body["plexUrl"] != want {
+		t.Errorf("GET applied add proposal = %d %v, want applied with plexUrl %s", status, body, want)
+	}
 	keys := ratingKeys(t, r, r.items[0], r.items[1], newFilm)
 	slices.Sort(keys)
 	if got := collectionKeys(t, e, r, col.RatingKey); !slices.Equal(got, keys) {
@@ -267,6 +272,15 @@ func TestApprovingAnAddProposalAddsTheFilmToItsCollection(t *testing.T) {
 	}
 	if items, _ := r.tn.ManagedOutputItems(ctx, col.ID); len(items) != 3 || items[2].ID != newFilm {
 		t.Errorf("recorded films = %+v, want the new film last", items)
+	}
+
+	// Once the collection is gone the addition still reads as applied, with
+	// nothing to link to.
+	if err := r.tn.MarkOutputDeleted(ctx, col.ID); err != nil {
+		t.Fatal(err)
+	}
+	if status, body := e.review(t, r.s, "GET", path, nil); status != http.StatusOK || body["state"] != "applied" || body["plexUrl"] != nil {
+		t.Errorf("GET add proposal after its collection went = %d %v, want applied with no plexUrl", status, body)
 	}
 }
 
