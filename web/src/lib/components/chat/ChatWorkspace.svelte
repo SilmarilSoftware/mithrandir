@@ -204,7 +204,8 @@
 		}
 		const { data, error, response } = await api.POST('/api/v1/conversations/{id}/messages', {
 			params: { path: { id: current } },
-			body: { text: encodeMentions(body, mentions) }
+			// Mentions know their place in the untrimmed text.
+			body: { text: encodeMentions(text, mentions).trim() }
 		});
 		sending = false;
 		if (!data) {

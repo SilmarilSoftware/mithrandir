@@ -548,6 +548,8 @@ describe('ChatWorkspace', () => {
 		await within(await screen.findByRole('listbox', { name: 'Mention' })).findAllByRole('option');
 		await fireEvent.keyDown(box, { key: 'Enter' });
 		expect(box.value).toBe('Merge @Westerns into @Westerns ');
+		// Leading space and lines do not move the mentions off their films.
+		await fireEvent.input(box, { target: { value: '\n  ' + box.value } });
 		await fireEvent.keyDown(box, { key: 'Enter' });
 		await waitFor(() => expect(seen.filter((r) => r.method === 'POST')).toHaveLength(1));
 		expect(await seen.find((r) => r.method === 'POST')!.json()).toEqual({

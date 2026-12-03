@@ -75,6 +75,8 @@
 		if (value !== seen) [mentions, seen] = [shiftMentions(seen, value, mentions), value];
 		const caret = element?.selectionStart ?? value.length;
 		query = mentionQuery(value, caret);
+		// An @ already picked stays closed, unless an edit undid the pick.
+		if (query && mentions.some((m) => m.start === query?.start)) query = null;
 		if (query && query.start !== dismissed) void load(libraryId);
 		if (!query) dismissed = -1;
 		active = 0;
