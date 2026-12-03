@@ -629,3 +629,51 @@ func TestOwnerDraftsAnAddition(t *testing.T) {
 		})
 	}
 }
+
+func TestALaterTurnRevisesTheChatsDraft(t *testing.T) {
+	ctx := context.Background()
+	e := setupTurn(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{
+		{Reply: fakellm.Reply{ToolCalls: []fakellm.ToolCall{{Name: "draft_proposal",
+			Arguments: json.RawMessage(`{"title":"Fourth of July","type":"genre","items":[1,2],"explanation":"Fireworks."}`)}}}},
+		{Reply: fakellm.Reply{Text: "Drafted."}},
+		{Reply: fakellm.Reply{ToolCalls: []fakellm.ToolCall{{Name: "revise_draft",
+			Arguments: json.RawMessage(`{"draft":"Fourth of July","add":[3]}`)}}}},
+		{Reply: fakellm.Reply{Text: "Added."}},
+	}}, store.AIProvider{ContextTokens: 8192})
+	if err := e.tn.SaveChatAliases(ctx, e.conv.ID, e.keaton); err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{"Make a Fourth of July collection", "Add The General too"} {
+		if run := e.send(t, text); run.Status != store.JobSucceeded {
+			t.Fatalf("turn %q = %s %q", text, run.Status, run.Error)
+		}
+	}
+
+	// The second turn's prompt lists the draft with its films, so the model
+	// works on it rather than on a collection in Plex.
+	reqs := e.llm.Requests()
+	if first := reqs[0].Messages[0].Text; strings.Contains(first, "Fourth of July") {
+		t.Errorf("first turn's prompt = %q, want no drafts yet", first)
+	}
+	if system := reqs[2].Messages[0].Text; !strings.Contains(system, `- "Fourth of July", a new collection, 2 films: 1 `) {
+		t.Errorf("second turn's prompt = %q, want the draft listed", system)
+	}
+	// Both drafts are saved at the same clock time, so their order is not
+	// fixed: tell them apart by what they replace.
+	saved, err := e.tn.ChatDrafts(ctx, e.conv.ID)
+	if err != nil || len(saved) != 2 {
+		t.Fatalf("saved drafts = %+v, %v; want two", saved, err)
+	}
+	d := drafts(t, e)
+	first, rev := 0, 1
+	if d[0].Replaces != "" {
+		first, rev = 1, 0
+	}
+	if d[rev].Replaces != saved[first].ID || d[rev].Title != "Fourth of July" || d[rev].Explanation != "Fireworks." ||
+		!slices.Equal(d[rev].Items, e.keaton) {
+		t.Errorf("drafts = %+v, want one to replace the other with all three films", d)
+	}
+	if current := chat.CurrentDrafts(saved); len(current) != 1 || current[0].ID != saved[rev].ID {
+		t.Errorf("current drafts = %+v, want only the revision", current)
+	}
+}

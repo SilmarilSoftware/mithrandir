@@ -200,3 +200,37 @@ func TestStageChatAdditionDraftNeedsTheServerOwner(t *testing.T) {
 		t.Errorf("shared user stages an addition = %d %v, want 404", status, body)
 	}
 }
+
+func TestStageChatDraftRefusesARevisedDraft(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newAuthEnv(t, testOrigin)
+	r := e.newReviewer(t, "plex-a", fakeAccountToken)
+
+	old, convID := r.saveDraft(t, map[string]any{"title": "Fourth of July", "type": "genre", "items": r.items[:2], "target": "collection"})
+	msg, err := r.tn.AppendChatMessage(ctx, store.NewChatMessage{ConversationID: convID, Role: "assistant"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(map[string]any{"title": "Fourth of July", "type": "genre", "items": r.items[:3], "target": "collection", "replaces": old})
+	revised, err := r.tn.SaveChatDraft(ctx, convID, msg.ID, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, conv := e.review(t, r.s, "GET", "/api/v1/conversations/"+convID, nil)
+	drafts, _ := conv["drafts"].([]any)
+	replaced := map[any]any{}
+	for _, d := range drafts {
+		replaced[d.(map[string]any)["id"]] = d.(map[string]any)["replaced"]
+	}
+	if len(drafts) != 2 || replaced[old] != true || replaced[revised.ID] != nil {
+		t.Errorf("conversation drafts = %v, want only the first one replaced", drafts)
+	}
+	if status, body := e.review(t, r.s, "POST", stagePath(old), nil); status != http.StatusConflict {
+		t.Errorf("stage a replaced draft = %d %v, want 409", status, body)
+	}
+	if status, body := e.review(t, r.s, "POST", stagePath(revised.ID), nil); status != http.StatusCreated || body["itemCount"] != 3.0 {
+		t.Errorf("stage the revision = %d %v, want 201 with 3 films", status, body)
+	}
+}

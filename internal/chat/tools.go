@@ -73,6 +73,9 @@ type Session struct {
 	// Owner is whether Plex reports the user as the server owner, who alone
 	// may draft collections or additions to them.
 	Owner bool
+	// Drafts are the conversation's current drafts, oldest first (see
+	// CurrentDrafts). The turn adds the ones it saves.
+	Drafts []SavedDraft
 
 	// What the turn tools produced, for the agent loop to take.
 	drafts   []Draft

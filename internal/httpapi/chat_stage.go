@@ -29,8 +29,9 @@ func registerChatStage(api huma.API, d Deps) {
 		Summary: "Stage a chat draft as a proposal for review", Tags: []string{"chat"}, DefaultStatus: http.StatusCreated,
 		Description: "Creates a chat proposal run in the conversation's library with one staged proposal and answers 201 with it. " +
 			"A draft that is already staged answers 200 with its proposal. A draft that adds films to an existing managed collection (its `outputId`) " +
-			"stages a proposal to add them to it. 422 when an item is no longer in the library, or the collection was deleted.",
-		Errors: []int{http.StatusUnauthorized, http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusBadGateway},
+			"stages a proposal to add them to it. 409 when a later draft in the conversation revised this one. " +
+			"422 when an item is no longer in the library, or the collection was deleted.",
+		Errors: []int{http.StatusUnauthorized, http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusBadGateway},
 	}, func(ctx context.Context, in *conversationIDInput) (*stageDraftOutput, error) {
 		p, ok := auth.PrincipalFrom(ctx)
 		if !ok {
@@ -60,6 +61,15 @@ func registerChatStage(api huma.API, d Deps) {
 		}
 		if dr.OutputID != "" && dr.Target != proposals.TargetCollection {
 			return nil, huma.Error422UnprocessableEntity("this draft is incomplete and cannot be staged")
+		}
+		if draft.ProposalID == "" {
+			all, err := p.Tenant.ChatDrafts(ctx, draft.ConversationID)
+			if err != nil {
+				return nil, internalError(ctx, d, "list chat drafts", err)
+			}
+			if chat.Replaced(all)[draft.ID] {
+				return nil, huma.Error409Conflict("a newer version of this draft replaced it; send that one to review")
+			}
 		}
 		pr, created, err := p.Tenant.StageChatDraft(ctx, draft.ID, store.NewProposal{
 			Type: string(dr.Type), Title: dr.Title, Explanation: dr.Explanation, Target: string(dr.Target), ItemIDs: dr.Items,

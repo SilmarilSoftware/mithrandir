@@ -574,7 +574,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Stage a chat draft as a proposal for review
-		 * @description Creates a chat proposal run in the conversation's library with one staged proposal and answers 201 with it. A draft that is already staged answers 200 with its proposal. A draft that adds films to an existing managed collection (its `outputId`) stages a proposal to add them to it. 422 when an item is no longer in the library, or the collection was deleted.
+		 * @description Creates a chat proposal run in the conversation's library with one staged proposal and answers 201 with it. A draft that is already staged answers 200 with its proposal. A draft that adds films to an existing managed collection (its `outputId`) stages a proposal to add them to it. 409 when a later draft in the conversation revised this one. 422 when an item is no longer in the library, or the collection was deleted.
 		 */
 		post: operations['stageChatDraft'];
 		delete?: never;
@@ -1628,6 +1628,8 @@ export interface components {
 			proposalDeleted?: boolean;
 			/** @description The proposal staged from the draft, once staged */
 			proposalId?: string;
+			/** @description True when a later draft in the conversation revised this one; it can no longer be staged */
+			replaced?: boolean;
 		};
 		ChatMessageJSON: {
 			/** Format: date-time */
@@ -5825,6 +5827,15 @@ export interface operations {
 			};
 			/** @description Not Found */
 			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Conflict */
+			409: {
 				headers: {
 					[name: string]: unknown;
 				};
