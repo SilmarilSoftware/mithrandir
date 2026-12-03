@@ -180,15 +180,104 @@ describe('AdoptStep', () => {
 	it('says so when there is nothing to adopt, or the libraries have not synced yet', async () => {
 		stubApi({ 'GET /api/v1/outputs/adoptable': listed() });
 		const { flow } = renderStep([]);
-		expect(screen.getByText(/no collections or playlists in Plex to adopt/)).toBeInTheDocument();
+		expect(
+			await screen.findByText(/no collections or playlists in Plex to adopt/)
+		).toBeInTheDocument();
 		expect(flow.done('adopt')).toBe(true);
 		expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+	});
+
+	it('shows it is looking while the list is read, then the list', async () => {
+		let answer: ((r: Reply) => void) | undefined;
+		stubApi({
+			'GET /api/v1/outputs/adoptable': () => new Promise<Reply>((r) => (answer = r))
+		});
+		renderStep(null);
+		await waitFor(() => expect(answer).toBeDefined());
+
+		expect(screen.getByRole('status')).toHaveTextContent(
+			'Looking for your collections and playlists in Plex…'
+		);
+		expect(screen.queryByText(/no collections or playlists/)).toBeNull();
+		expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
+
+		answer!(listed(westerns));
+		expect(await screen.findByRole('listitem', { name: 'Westerns' })).toBeInTheDocument();
+		expect(screen.queryByRole('status')).toBeNull();
+	});
+
+	it('looks rather than saying there is nothing while First look finishing reads the list again', async () => {
+		let answer: ((r: Reply) => void) | undefined;
+		stubApi({
+			'GET /api/v1/outputs/adoptable': () => new Promise<Reply>((r) => (answer = r))
+		});
+		// Read before the libraries synced: nothing yet.
+		renderStep([]);
+		await waitFor(() => expect(answer).toBeDefined());
+
+		expect(screen.getByRole('status')).toHaveTextContent('Looking for your collections');
+		expect(screen.queryByText(/no collections or playlists/)).toBeNull();
+
+		answer!(listed(friday));
+		expect(await screen.findByRole('listitem', { name: 'Friday' })).toBeInTheDocument();
+	});
+
+	it('looks again after Try again', async () => {
+		let answer: ((r: Reply) => void) | undefined;
+		stubApi({
+			'GET /api/v1/outputs/adoptable': { status: 500, body: { detail: 'Plex did not answer.' } }
+		});
+		const { flow } = renderStep(null);
+		await screen.findByText('Plex did not answer.');
+
+		stubApi({
+			'GET /api/v1/outputs/adoptable': () => new Promise<Reply>((r) => (answer = r))
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+		await waitFor(() => expect(answer).toBeDefined());
+		expect(screen.getByRole('status')).toHaveTextContent('Looking for your collections');
+		expect(screen.queryByRole('alert')).toBeNull();
+
+		answer!(listed(keaton));
+		expect(await screen.findByRole('listitem', { name: 'Keaton' })).toBeInTheDocument();
+		expect(flow.adoptableFailure).toBe('');
+	});
+
+	it('shows which one it is adopting and how far along it is', async () => {
+		const answers: ((r: Reply) => void)[] = [];
+		stubApi({
+			'GET /api/v1/outputs/adoptable': [listed(westerns, keaton), listed()],
+			'POST /api/v1/libraries/l1/outputs': () => new Promise<Reply>((r) => answers.push(r))
+		});
+		const { oncontinue } = renderStep([westerns, keaton]);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Adopt 2 collections' }));
+
+		await waitFor(() => expect(answers).toHaveLength(1));
+		expect(screen.getByRole('status')).toHaveTextContent('Adopting “Westerns” (1 of 2)…');
+		expect(screen.getByRole('progressbar', { name: 'Adopting' })).toHaveAttribute(
+			'aria-valuenow',
+			'0'
+		);
+		expect(screen.getByRole('button', { name: 'Adopting…' })).toBeDisabled();
+
+		answers[0]({ status: 201, body: { id: 'o1' } });
+		await waitFor(() => expect(answers).toHaveLength(2));
+		expect(screen.getByRole('status')).toHaveTextContent('Adopting “Keaton” (2 of 2)…');
+		expect(screen.getByRole('progressbar', { name: 'Adopting' })).toHaveAttribute(
+			'aria-valuenow',
+			'1'
+		);
+
+		answers[1]({ status: 201, body: { id: 'o2' } });
+		await waitFor(() => expect(oncontinue).toHaveBeenCalledOnce());
+		expect(screen.queryByRole('progressbar')).toBeNull();
 	});
 
 	it('waits for the libraries to sync', async () => {
 		stubApi({ 'GET /api/v1/outputs/adoptable': listed() });
 		const { flow } = renderStep([], false);
-		expect(screen.getByText(/once your libraries have synced/)).toBeInTheDocument();
+		expect(await screen.findByText(/once your libraries have synced/)).toBeInTheDocument();
 		expect(flow.done('adopt')).toBe(false);
 	});
 });

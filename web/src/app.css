@@ -79,6 +79,23 @@
 	--radius-sm: 0.5rem;
 	--radius-md: var(--radius-control);
 	--radius-lg: var(--radius-card);
+	/* A bar sliding across, for loading with no known end (AppShell), which
+	   appears only after a moment so quick loads never flash it. */
+	--animate-indeterminate: indeterminate 1.2s ease-in-out infinite;
+	--animate-appear: appear 150ms ease-out 200ms both;
+	@keyframes appear {
+		from {
+			opacity: 0;
+		}
+	}
+	@keyframes indeterminate {
+		from {
+			transform: translateX(-100%);
+		}
+		to {
+			transform: translateX(250%);
+		}
+	}
 }
 
 @layer base {

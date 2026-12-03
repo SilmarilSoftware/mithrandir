@@ -37,6 +37,8 @@ export class SetupFlow {
 	adoptableRows = $state<Adoptable[] | null>(null);
 	/** Why that could not be listed. */
 	adoptableFailure = $state('');
+	/** Whether that list is being read now. */
+	adoptableLoading = $state(false);
 	/** Whether the user adopted or skipped in the adopt step; forgotten on reload. */
 	adoptSeen = $state(false);
 
@@ -170,7 +172,9 @@ export class SetupFlow {
 
 	/** Lists again what the user made in Plex and could adopt, as the last syncs saw it. */
 	async loadAdoptable(): Promise<void> {
+		this.adoptableLoading = true;
 		const { data, error } = await api.GET('/api/v1/outputs/adoptable');
+		this.adoptableLoading = false;
 		if (data) this.adoptableRows = data.adoptable ?? [];
 		this.adoptableFailure = data
 			? ''
