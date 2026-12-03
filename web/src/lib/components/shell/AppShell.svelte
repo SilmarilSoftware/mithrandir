@@ -18,6 +18,7 @@
 	let {
 		nav,
 		current,
+		loading = false,
 		actions,
 		children
 	}: {
@@ -25,6 +26,11 @@
 		nav: Link[];
 		/** The current path; the link it starts with is marked as the current page. */
 		current: string;
+		/**
+		 * Whether the next page is loading, such as Collections reading every
+		 * collection: a bar slides along the bottom of the top bar meanwhile.
+		 */
+		loading?: boolean;
 		/** The account menu, at the end of the top bar. */
 		actions?: Snippet;
 		children: Snippet;
@@ -85,6 +91,18 @@
 				{@render actions?.()}
 			</div>
 		</div>
+		{#if loading}
+			<!-- Quick pages never show it: it fades in after a moment. -->
+			<div
+				role="progressbar"
+				aria-label="Loading the page"
+				class="absolute inset-x-0 -bottom-px h-1 animate-appear overflow-hidden bg-primary/15"
+			>
+				<div
+					class="h-full w-2/5 animate-indeterminate rounded-full bg-primary motion-reduce:w-full motion-reduce:animate-none"
+				></div>
+			</div>
+		{/if}
 	</header>
 	<main class="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-24 md:px-6 md:pb-10">
 		{@render children()}

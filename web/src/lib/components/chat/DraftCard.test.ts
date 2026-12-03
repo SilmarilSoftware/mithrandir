@@ -80,6 +80,13 @@ describe('DraftCard', () => {
 		);
 	});
 
+	it('says a revised draft was replaced and offers no buttons', () => {
+		render(DraftCard, { draft: draft({ replaced: true }), onstaged: () => {} });
+		expect(screen.getByText('Replaced by a newer version below')).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Send to review' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+	});
+
 	it('says when its proposal was deleted and offers to send it again', () => {
 		render(DraftCard, { draft: draft({ proposalDeleted: true }), onstaged: () => {} });
 		expect(

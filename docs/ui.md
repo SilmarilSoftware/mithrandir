@@ -83,7 +83,9 @@ The shell lives in `web/src/lib/components/shell`: `AppShell` (the top bar
 with the logo, the main places and an `actions` snippet; on phones the places
 move to a bottom tab bar, except a link marked `desktopOnly` (Settings), and a
 link's `badge` count shows on both, and its `also` paths keep it current
-(Collections on a library's pages); there is no library picker in the top bar;
+(Collections on a library's pages; while the next page loads, its `loading`
+bar slides along the bottom of the top bar, after a moment so quick pages
+never flash it); there is no library picker in the top bar;
 the places and their order come from `mainPlaces` in
 `web/src/lib/shell/routes.ts`), `AccountMenu` (the
 signed-in name with the theme switch, Settings and Sign out), `PageHeader` (title, description,

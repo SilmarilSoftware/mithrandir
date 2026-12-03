@@ -36,9 +36,9 @@ const draftToolName = "draft_proposal"
 // ErrTooManyRounds ends a turn whose model kept calling tools.
 var ErrTooManyRounds = errors.New("the model kept calling tools without answering; try asking for less in one message")
 
-// TurnTools are the tools that end or shape a turn: ask_user and
-// draft_proposal.
-func TurnTools() []Tool { return []Tool{AskUser(), DraftProposal()} }
+// TurnTools are the tools that end or shape a turn: ask_user,
+// draft_proposal and revise_draft.
+func TurnTools() []Tool { return []Tool{AskUser(), DraftProposal(), ReviseDraft()} }
 
 // AskInput is the input of ask_user.
 type AskInput struct {
@@ -80,6 +80,9 @@ type Draft struct {
 	// Both are empty for a draft of a new collection or playlist.
 	OutputID   string `json:"outputId,omitempty"`
 	Collection string `json:"collection,omitempty"`
+	// Replaces is the ID of the draft of the same conversation this one is
+	// a revision of (revise_draft). That draft can no longer be staged.
+	Replaces string `json:"replaces,omitempty"`
 }
 
 // DraftProposal checks a draft and keeps it for the turn to save. It stages
@@ -88,6 +91,9 @@ func DraftProposal() Tool {
 	return Define(draftToolName, "Draft a collection or playlist for the user to review. Nothing is created until the user stages and approves it.",
 		func(ctx context.Context, s *Session, in DraftInput) (any, error) {
 			d, err := s.Draft(ctx, in)
+			if err == nil {
+				err = s.checkNew(d)
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -179,6 +185,7 @@ func (t *Turn) reply(text string) {
 func (t *Turn) saveDraft(ctx context.Context, messageID string, d Draft) error {
 	id, err := t.SaveDraft(ctx, messageID, d)
 	if err == nil {
+		t.Session.saved(id, d)
 		t.emit(events.Chat{Kind: events.ChatDraft, DraftID: id})
 	}
 	return err
@@ -310,6 +317,9 @@ func (t *Turn) structuredDraft(ctx context.Context, request string, f failedDraf
 	}
 	t.Debug.round(sent, ai.Message{Role: ai.RoleAssistant, Text: resp.Text}, resp.Usage)
 	d, err := t.Session.Draft(ctx, in)
+	if err == nil {
+		err = t.Session.checkNew(d)
+	}
 	if err != nil {
 		return fmt.Errorf("the model could not draft a valid proposal: %w", err)
 	}

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { afterNavigate } from '$app/navigation';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import { signOut } from '$lib/auth';
 	import AccountMenu from '$lib/components/shell/AccountMenu.svelte';
 	import AppShell from '$lib/components/shell/AppShell.svelte';
@@ -17,7 +17,7 @@
 	const links = $derived(mainPlaces(nav.staged));
 </script>
 
-<AppShell nav={links} current={page.url.pathname}>
+<AppShell nav={links} current={page.url.pathname} loading={navigating.to !== null}>
 	{#snippet actions()}
 		<AccountMenu name={data.user.displayName || data.user.username} onsignout={signOut} />
 	{/snippet}

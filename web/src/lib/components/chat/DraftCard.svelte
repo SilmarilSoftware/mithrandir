@@ -46,7 +46,10 @@
 
 <article
 	aria-label={`Draft: ${f.title}`}
-	class="flex w-full flex-col gap-4 rounded-2xl border bg-surface p-4 sm:p-5"
+	class={[
+		'flex w-full flex-col gap-4 rounded-2xl border bg-surface p-4 sm:p-5',
+		draft.replaced && !draft.proposalId && 'opacity-60'
+	]}
 >
 	<header class="flex flex-wrap items-start justify-between gap-3">
 		<div class="flex min-w-0 flex-col gap-1">
@@ -62,6 +65,8 @@
 				<a href={resolve(`/review/${draft.proposalId}`)} class="text-sm underline">
 					Open in Review
 				</a>
+			{:else if draft.replaced}
+				<span class="text-sm text-muted-fg">Replaced by a newer version below</span>
 			{:else}
 				<Button
 					variant="secondary"

@@ -66,6 +66,7 @@ type chatDraftJSON struct {
 	Items      []itemSummary   `json:"items" doc:"The draft's items that are still in the library, in draft order"`
 	ProposalID string          `json:"proposalId,omitempty" doc:"The proposal staged from the draft, once staged"`
 	Deleted    bool            `json:"proposalDeleted,omitempty" doc:"True when the proposal staged from the draft was deleted; the draft can be staged again"`
+	Replaced   bool            `json:"replaced,omitempty" doc:"True when a later draft in the conversation revised this one; it can no longer be staged"`
 	CreatedAt  time.Time       `json:"createdAt"`
 }
 
@@ -401,6 +402,7 @@ func draftsJSON(ctx context.Context, tn *store.Tenant, libraryID string, drafts 
 	for _, it := range live {
 		byID[it.ID] = itemSummary{ID: it.ID, Title: it.Title, Year: it.Year}
 	}
+	replaced := chat.Replaced(drafts)
 	out := make([]chatDraftJSON, 0, len(drafts))
 	for i, dr := range drafts {
 		items := make([]itemSummary, 0, len(itemIDs[i]))
@@ -411,7 +413,7 @@ func draftsJSON(ctx context.Context, tn *store.Tenant, libraryID string, drafts 
 		}
 		out = append(out, chatDraftJSON{
 			ID: dr.ID, MessageID: dr.MessageID, Draft: dr.Draft, Items: items, ProposalID: dr.ProposalID,
-			Deleted: dr.ProposalDeleted, CreatedAt: dr.CreatedAt,
+			Deleted: dr.ProposalDeleted, Replaced: replaced[dr.ID] && dr.ProposalID == "", CreatedAt: dr.CreatedAt,
 		})
 	}
 	return out, nil

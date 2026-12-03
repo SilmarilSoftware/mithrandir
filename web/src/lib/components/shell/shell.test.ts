@@ -84,6 +84,19 @@ describe('AppShell', () => {
 		const main = within(screen.getByRole('navigation', { name: 'Main' }));
 		expect(main.getByRole('link', { name: 'Review' })).toHaveTextContent(/^Review$/);
 	});
+
+	it('shows a loading bar in the top bar while the next page loads', async () => {
+		const shell = render(AppShell, { nav, current: '/', children: html('<p></p>') });
+		expect(screen.queryByRole('progressbar')).toBeNull();
+
+		await shell.rerender({ nav, current: '/', loading: true, children: html('<p></p>') });
+		expect(
+			within(screen.getByRole('banner')).getByRole('progressbar', { name: 'Loading the page' })
+		).toBeInTheDocument();
+
+		await shell.rerender({ nav, current: '/', loading: false, children: html('<p></p>') });
+		expect(screen.queryByRole('progressbar')).toBeNull();
+	});
 });
 
 describe('AccountMenu', () => {

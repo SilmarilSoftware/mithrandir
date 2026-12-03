@@ -6,6 +6,7 @@
 	import { collectionMeta } from '$lib/outputs/collections';
 	import PosterStack from '../poster/PosterStack.svelte';
 	import Button from '../ui/Button.svelte';
+	import Progress from '../ui/Progress.svelte';
 	import { toast } from '../ui/toast.svelte';
 
 	type Adoptable = components['schemas']['LibraryAdoptable'];
@@ -23,6 +24,13 @@
 	});
 
 	const rows = $derived(flow.adoptable ?? []);
+	// Reading the list with nothing in it yet: First look finishing reads it
+	// again, and until that answers an empty list would wrongly say there is
+	// nothing to adopt.
+	const listing = $derived(
+		rows.length === 0 &&
+			(flow.adoptableLoading || (flow.adoptable === null && !flow.adoptableFailure))
+	);
 	const groups = $derived.by(() => {
 		const out: { id: string; title: string; rows: Adoptable[] }[] = [];
 		for (const a of rows) {
@@ -41,6 +49,8 @@
 		(unpicked = on ? unpicked.filter((k) => k !== key(a)) : [...unpicked, key(a)]);
 
 	let busy = $state(false);
+	// Which one is being adopted now, and how far along the run is.
+	let adopting = $state<{ key: string; title: string; at: number; total: number } | null>(null);
 	let failures = $state<Record<string, string>>({});
 	const failed = $derived(rows.filter((a) => failures[key(a)]).length);
 
@@ -63,11 +73,14 @@
 		busy = true;
 		const chosen = picked;
 		const why: Record<string, string> = {};
-		for (const a of chosen) {
+		for (const [i, a] of chosen.entries()) {
+			adopting = { key: key(a), title: a.title, at: i, total: chosen.length };
 			const failure = await flow.adopt(a);
 			if (failure) why[key(a)] = failure;
 		}
+		adopting = { key: '', title: '', at: chosen.length, total: chosen.length };
 		await flow.loadAdoptable();
+		adopting = null;
 		failures = why;
 		flow.adoptSeen = true;
 		busy = false;
@@ -90,7 +103,29 @@
 	Plex.
 </p>
 
-{#if flow.adoptableFailure && rows.length === 0}
+{#if listing}
+	<div class="flex flex-col gap-2">
+		<p role="status" class="flex items-center gap-2 text-sm text-muted-fg">
+			<span
+				aria-hidden="true"
+				class="size-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+			></span>
+			Looking for your collections and playlists in Plex…
+		</p>
+		<ul aria-hidden="true" class="grid gap-2 sm:grid-cols-2">
+			{#each [0, 1, 2, 3] as i (i)}
+				<li class="flex items-center gap-3 rounded-lg border p-3">
+					<span class="size-4 shrink-0 rounded bg-muted"></span>
+					<span class="h-12 w-16 shrink-0 animate-pulse rounded-md bg-muted"></span>
+					<span class="flex flex-1 flex-col gap-2">
+						<span class="h-3.5 w-2/3 animate-pulse rounded bg-muted"></span>
+						<span class="h-3 w-1/3 animate-pulse rounded bg-muted"></span>
+					</span>
+				</li>
+			{/each}
+		</ul>
+	</div>
+{:else if flow.adoptableFailure && rows.length === 0}
 	<div role="alert" class="flex flex-wrap items-center gap-3 text-sm text-danger">
 		<span>{flow.adoptableFailure}</span>
 		<Button variant="outline" size="sm" onclick={() => flow.loadAdoptable()}>Try again</Button>
@@ -112,6 +147,16 @@
 			Select none
 		</Button>
 	</div>
+	{#if adopting}
+		<div class="flex flex-col gap-2">
+			<p role="status" class="text-sm text-muted-fg">
+				{adopting.at < adopting.total
+					? `Adopting “${adopting.title}” (${adopting.at + 1} of ${adopting.total})…`
+					: 'Finishing up…'}
+			</p>
+			<Progress label="Adopting" value={adopting.at} max={adopting.total} />
+		</div>
+	{/if}
 	{#if failed}
 		<p role="alert" class="text-sm text-danger">
 			{failed} could not be adopted. Each says why below.
@@ -135,7 +180,15 @@
 							<PosterStack items={a.posters ?? []} total={a.itemCount} max={3} size="sm" />
 						</span>
 						<span class="flex min-w-0 flex-1 flex-col gap-0.5">
-							<label for="adopt-{key(a)}" class="truncate text-sm font-medium">{a.title}</label>
+							<label for="adopt-{key(a)}" class="flex items-center gap-2 text-sm font-medium">
+								<span class="truncate">{a.title}</span>
+								{#if adopting?.key === key(a)}
+									<span
+										aria-hidden="true"
+										class="size-3 shrink-0 animate-spin rounded-full border-2 border-primary border-t-transparent"
+									></span>
+								{/if}
+							</label>
 							<span class="text-xs text-muted-fg">{collectionMeta(a, false)}</span>
 							{#if failures[key(a)]}
 								<span class="text-xs text-danger">{failures[key(a)]}</span>
