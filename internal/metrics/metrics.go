@@ -70,7 +70,7 @@ func New(version string, g Gauges, log *slog.Logger) *Metrics {
 			Name: "mithrandir_ai_requests_total", Help: "Model calls by role, provider type and outcome.",
 		}, []string{"role", "provider_kind", "outcome"}),
 		aiTokens: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "mithrandir_ai_tokens_total", Help: "Model tokens by role, provider type and direction.",
+			Name: "mithrandir_ai_tokens_total", Help: "Model tokens by role, provider type and direction. cache_read and cache_write are the part of input read from and written to the prompt cache.",
 		}, []string{"role", "provider_kind", "direction"}),
 	}
 	buildInfo := prometheus.NewGaugeVec(prometheus.GaugeOpts{
@@ -136,8 +136,9 @@ func (m *Metrics) ObserveSync(added, updated, removed int64) {
 }
 
 // ObserveAI records one model call: its role, the provider's type, the
-// tokens it used and whether it succeeded.
-func (m *Metrics) ObserveAI(role, providerKind string, inputTokens, outputTokens int, ok bool) {
+// tokens it used and whether it succeeded. cacheRead and cacheWrite are the
+// part of inputTokens read from and written to the host's prompt cache.
+func (m *Metrics) ObserveAI(role, providerKind string, inputTokens, outputTokens, cacheRead, cacheWrite int, ok bool) {
 	if m == nil {
 		return
 	}
@@ -148,6 +149,8 @@ func (m *Metrics) ObserveAI(role, providerKind string, inputTokens, outputTokens
 	m.aiRequests.WithLabelValues(role, providerKind, outcome).Inc()
 	m.aiTokens.WithLabelValues(role, providerKind, "input").Add(float64(max(inputTokens, 0)))
 	m.aiTokens.WithLabelValues(role, providerKind, "output").Add(float64(max(outputTokens, 0)))
+	m.aiTokens.WithLabelValues(role, providerKind, "cache_read").Add(float64(max(cacheRead, 0)))
+	m.aiTokens.WithLabelValues(role, providerKind, "cache_write").Add(float64(max(cacheWrite, 0)))
 }
 
 // scrapeTimeout bounds a gauge's store read during a scrape.

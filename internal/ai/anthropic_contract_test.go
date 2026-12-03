@@ -113,13 +113,18 @@ func TestContractAnthropicChat(t *testing.T) {
 }
 
 // checkCacheMarked checks that a request asks Anthropic to cache its prompt:
-// the top-level cache_control, and a breakpoint on the last block of the
-// fixed prefix (the system prompt, or the tools when there is none).
+// a breakpoint on the last block of the fixed prefix (the system prompt, or
+// the tools when there is none), and the top-level cache_control only on a
+// request with tools, whose messages the next tool round resends.
 func checkCacheMarked(t *testing.T, body map[string]any) {
 	t.Helper()
 	want := map[string]any{"type": "ephemeral"}
-	if !reflect.DeepEqual(body["cache_control"], want) {
-		t.Errorf("cache_control = %v, want %v", body["cache_control"], want)
+	if tools, _ := body["tools"].([]any); len(tools) > 0 {
+		if !reflect.DeepEqual(body["cache_control"], want) {
+			t.Errorf("cache_control = %v, want %v on a request with tools", body["cache_control"], want)
+		}
+	} else if body["cache_control"] != nil {
+		t.Errorf("cache_control = %v, want none on a request without tools", body["cache_control"])
 	}
 	prefix, _ := body["system"].([]any)
 	if len(prefix) == 0 {

@@ -45,18 +45,23 @@ func anthropicCaching() option.RequestOption {
 	})
 }
 
-// markCacheBreakpoints adds two breakpoints to a Messages API request body.
-// The top-level cache_control asks Anthropic to cache up to the last
-// cacheable block, so the cached prefix follows a conversation as it grows.
-// A breakpoint on the last block of the fixed prefix, which Anthropic orders
-// tools, then system, gives that shared part a read point of its own even
-// when the messages after it change.
+// markCacheBreakpoints adds up to two breakpoints to a Messages API request
+// body. A breakpoint on the last block of the fixed prefix, which Anthropic
+// orders tools, then system, gives that shared part a read point of its own
+// even when the messages after it change.
+//
+// A request with tools also gets the top-level cache_control, which caches
+// up to the last cacheable block, so the cached prefix follows a tool loop
+// as it grows: the next round resends these messages. A request without
+// tools is a single call (categorize, new media, a structured draft) whose
+// messages are never sent again, so caching them would only pay the write
+// price, 1.25 times the input price, for nothing.
 func markCacheBreakpoints(body []byte) ([]byte, error) {
 	var req map[string]json.RawMessage
 	if err := json.Unmarshal(body, &req); err != nil {
 		return nil, err
 	}
-	if _, ok := req["cache_control"]; !ok {
+	if _, ok := req["cache_control"]; !ok && hasBlocks(req["tools"]) {
 		req["cache_control"] = ephemeral
 	}
 	for _, key := range []string{"system", "tools"} {
@@ -73,6 +78,12 @@ func markCacheBreakpoints(body []byte) ([]byte, error) {
 		break
 	}
 	return marshalJSON(req)
+}
+
+// hasBlocks reports whether raw is a non-empty JSON array.
+func hasBlocks(raw json.RawMessage) bool {
+	var blocks []json.RawMessage
+	return json.Unmarshal(raw, &blocks) == nil && len(blocks) > 0
 }
 
 // marshalJSON encodes v without escaping HTML characters, so prompt text

@@ -18,9 +18,9 @@ aliases on the item cards. Its request bodies were captured from the provider
 and its replies written by hand; recording it from the live API is the real
 measure of the prompt.
 
-Every Messages API request carries the prompt cache markers (ADR 0026): a
-top-level `cache_control` and one on the last system block, or on the last
-tool when there is no system prompt. `PromptCache.json` makes two
+Every Messages API request carries the prompt cache markers (ADR 0026): one on
+the last system block, or on the last tool when there is no system prompt, and
+the top-level `cache_control` only on a request with tools. `PromptCache.json` makes two
 categorize-style calls with the same system prompt of over 4,096 tokens; its
 request bodies were captured from the provider and its replies written by hand,
 with the first writing the prompt to the cache and the second reading it back.

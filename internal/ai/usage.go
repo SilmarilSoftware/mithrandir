@@ -105,7 +105,7 @@ func (s *Settings) meter(p store.AIProvider, role, model string) meter {
 
 type meter struct {
 	usage    UsageStore
-	observe  func(role, providerKind string, inputTokens, outputTokens int, ok bool)
+	observe  func(role, providerKind string, inputTokens, outputTokens, cacheRead, cacheWrite int, ok bool)
 	tracer   trace.Tracer
 	now      func() time.Time
 	log      *slog.Logger
@@ -142,13 +142,15 @@ func (m meter) span(ctx context.Context) (context.Context, trace.Span) {
 // reply.
 func (m meter) record(ctx context.Context, span trace.Span, start time.Time, u Usage, callErr error) {
 	span.SetAttributes(attribute.Int("gen_ai.usage.input_tokens", max(u.InputTokens, 0)),
-		attribute.Int("gen_ai.usage.output_tokens", max(u.OutputTokens, 0)))
+		attribute.Int("gen_ai.usage.output_tokens", max(u.OutputTokens, 0)),
+		attribute.Int("gen_ai.usage.cache_read.input_tokens", max(u.CacheReadTokens, 0)),
+		attribute.Int("gen_ai.usage.cache_creation.input_tokens", max(u.CacheWriteTokens, 0)))
 	if callErr != nil {
 		span.SetStatus(codes.Error, "")
 	}
 	span.End()
 	if m.observe != nil {
-		m.observe(m.role, m.provider.Type, u.InputTokens, u.OutputTokens, callErr == nil)
+		m.observe(m.role, m.provider.Type, u.InputTokens, u.OutputTokens, u.CacheReadTokens, u.CacheWriteTokens, callErr == nil)
 	}
 	err := m.usage.RecordAIUsage(context.WithoutCancel(ctx), store.AIUsage{
 		ProviderID: m.provider.ID, Role: m.role, Model: m.model,

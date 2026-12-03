@@ -20,8 +20,8 @@ func TestObservationsMoveTheirSeries(t *testing.T) {
 	m.ObserveHTTP("/api/v1/libraries/{id}", "GET", 200, time.Millisecond)
 	m.ObserveJob("plex.sync", "succeeded", time.Second)
 	m.ObserveSync(3, 5, 1)
-	m.ObserveAI("chat", "anthropic", 120, 30, true)
-	m.ObserveAI("chat", "anthropic", 0, 0, false)
+	m.ObserveAI("chat", "anthropic", 120, 30, 100, 20, true)
+	m.ObserveAI("chat", "anthropic", 0, 0, 0, 0, false)
 
 	fams := metricstest.Scrape(t, m.Handler())
 	tests := []struct {
@@ -41,6 +41,8 @@ func TestObservationsMoveTheirSeries(t *testing.T) {
 		{"mithrandir_ai_requests_total", map[string]string{"role": "chat", "provider_kind": "anthropic", "outcome": "error"}, 1},
 		{"mithrandir_ai_tokens_total", map[string]string{"role": "chat", "direction": "input"}, 120},
 		{"mithrandir_ai_tokens_total", map[string]string{"role": "chat", "direction": "output"}, 30},
+		{"mithrandir_ai_tokens_total", map[string]string{"role": "chat", "direction": "cache_read"}, 100},
+		{"mithrandir_ai_tokens_total", map[string]string{"role": "chat", "direction": "cache_write"}, 20},
 		{"mithrandir_index_items", map[string]string{"state": "ready"}, 40},
 		{"mithrandir_index_items", map[string]string{"state": "pending"}, 3},
 		{"mithrandir_build_info", map[string]string{"version": "v1.2.3"}, 1},
@@ -75,7 +77,7 @@ func TestNilMetricsRecordNothing(t *testing.T) {
 	m.ObserveHTTP("/", "GET", 200, 0)
 	m.ObserveJob("t", "succeeded", 0)
 	m.ObserveSync(1, 1, 1)
-	m.ObserveAI("chat", "ollama", 1, 1, true)
+	m.ObserveAI("chat", "ollama", 1, 1, 0, 0, true)
 	if m.Handler() != nil {
 		t.Error("nil metrics have a handler")
 	}

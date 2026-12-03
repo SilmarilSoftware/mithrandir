@@ -166,7 +166,7 @@ func TestMeteredCallsMoveTheAICounters(t *testing.T) {
 	m := metrics.New("dev", metrics.Gauges{}, nil)
 	s := &Settings{Usage: &fakeUsage{}, Clock: func() time.Time { return clock }, Observe: m.ObserveAI}
 	p := store.AIProvider{ID: "prov-1", Name: "Home Claude", Type: TypeAnthropic}
-	ok := s.Metered(&slowModel{now: &clock, usage: Usage{InputTokens: 120, OutputTokens: 30}}, p, ModelRoleChat, "claude-x")
+	ok := s.Metered(&slowModel{now: &clock, usage: Usage{InputTokens: 120, OutputTokens: 30, CacheReadTokens: 100, CacheWriteTokens: 15}}, p, ModelRoleChat, "claude-x")
 	bad := s.Metered(&slowModel{now: &clock, err: ErrHost}, p, ModelRoleChat, "claude-x")
 	if _, err := ok.Chat(ctx, Request{Messages: []Message{{Role: RoleUser, Text: "hi"}}}); err != nil {
 		t.Fatal(err)
@@ -185,6 +185,8 @@ func TestMeteredCallsMoveTheAICounters(t *testing.T) {
 		{"mithrandir_ai_requests_total", map[string]string{"role": "chat", "provider_kind": TypeAnthropic, "outcome": "error"}, 1},
 		{"mithrandir_ai_tokens_total", map[string]string{"role": "chat", "provider_kind": TypeAnthropic, "direction": "input"}, 120},
 		{"mithrandir_ai_tokens_total", map[string]string{"role": "chat", "provider_kind": TypeAnthropic, "direction": "output"}, 30},
+		{"mithrandir_ai_tokens_total", map[string]string{"role": "chat", "provider_kind": TypeAnthropic, "direction": "cache_read"}, 100},
+		{"mithrandir_ai_tokens_total", map[string]string{"role": "chat", "provider_kind": TypeAnthropic, "direction": "cache_write"}, 15},
 	}
 	for _, tt := range tests {
 		if got := metricstest.Value(fams, tt.name, tt.labels); got != tt.want {
@@ -208,7 +210,7 @@ func TestModelSpansCarryNoPromptReplyOrKey(t *testing.T) {
 		Tracer: sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(rec)).Tracer("test")}
 	const key, prompt, reply = "sk-ant-s3cret", "my secret prompt", "ok"
 	p := store.AIProvider{ID: "prov-1", Name: "Home Claude", Type: TypeAnthropic, APIKeySealed: []byte(key)}
-	m := s.Metered(&slowModel{now: &clock, usage: Usage{InputTokens: 120, OutputTokens: 30}}, p, ModelRoleChat, "claude-x")
+	m := s.Metered(&slowModel{now: &clock, usage: Usage{InputTokens: 120, OutputTokens: 30, CacheReadTokens: 90, CacheWriteTokens: 10}}, p, ModelRoleChat, "claude-x")
 	if _, err := m.Chat(ctx, Request{System: prompt, Messages: []Message{{Role: RoleUser, Text: prompt}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +227,8 @@ func TestModelSpansCarryNoPromptReplyOrKey(t *testing.T) {
 		got[string(kv.Key)] = kv.Value.String()
 	}
 	want := map[string]string{"mithrandir.ai.role": "chat", "gen_ai.provider.name": TypeAnthropic, "gen_ai.request.model": "claude-x",
-		"gen_ai.usage.input_tokens": "120", "gen_ai.usage.output_tokens": "30"}
+		"gen_ai.usage.input_tokens": "120", "gen_ai.usage.output_tokens": "30",
+		"gen_ai.usage.cache_read.input_tokens": "90", "gen_ai.usage.cache_creation.input_tokens": "10"}
 	if !maps.Equal(got, want) {
 		t.Errorf("chat span attributes = %v, want %v", got, want)
 	}
