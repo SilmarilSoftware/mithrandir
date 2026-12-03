@@ -22,6 +22,8 @@
 	import { libraryLine } from './conversations';
 	import type { ChatDraft } from './draft';
 	import IndexNotice from './IndexNotice.svelte';
+	import MentionInput from './MentionInput.svelte';
+	import { encodeMentions, type Mention } from './mentions';
 	import MessageView from './MessageView.svelte';
 	import { applyChat, newTurn, type Turn } from './turn';
 
@@ -72,6 +74,8 @@
 	let sendError = $state('');
 	// svelte-ignore state_referenced_locally
 	let text = $state(prompt);
+	// The collections and playlists picked with @ in the composer.
+	let mentions = $state<Mention[]>([]);
 	let composer: HTMLTextAreaElement | undefined = $state();
 	let sending = $state(false);
 	let deleting = $state<Conversation | null>(null);
@@ -200,7 +204,8 @@
 		}
 		const { data, error, response } = await api.POST('/api/v1/conversations/{id}/messages', {
 			params: { path: { id: current } },
-			body: { text: body }
+			// Mentions know their place in the untrimmed text.
+			body: { text: encodeMentions(text, mentions).trim() }
 		});
 		sending = false;
 		if (!data) {
@@ -213,7 +218,7 @@
 					: problemDetail(error, 'Could not send your message.');
 			return;
 		}
-		text = '';
+		[text, mentions] = ['', []];
 		if (!messages.some((m) => m.id === data.message.id)) messages = [...messages, data.message];
 		if (turn?.messageId !== data.message.id) turn = newTurn(data.message.id);
 	}
@@ -265,14 +270,6 @@
 			startNew();
 			void goto(resolve('/chat'));
 		}
-	}
-
-	// Enter sends and Shift+Enter breaks the line. Enter that confirms a
-	// character in an input method (Japanese, Chinese, Korean) does neither;
-	// keyCode 229 covers browsers that report the composition that way.
-	function onkeydown(e: KeyboardEvent) {
-		if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.keyCode === 229) return;
-		send(e);
 	}
 
 	$effect(() => subscribeChat(onchat, onready, onjob));
@@ -415,24 +412,24 @@
 			onsubmit={send}
 			class="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] mx-auto w-full max-w-3xl bg-bg pt-2 pb-3 md:bottom-0 md:pb-6"
 		>
-			<div class="flex items-end gap-2 rounded-2xl border bg-surface p-2">
+			<div class="relative flex items-end gap-2 rounded-2xl border bg-surface p-2">
 				<LibraryPicker
 					libraries={choices}
 					value={libraryId}
 					label="Chat about"
 					onpick={pickLibrary}
 				/>
-				<textarea
-					bind:this={composer}
+				<MentionInput
+					bind:element={composer}
 					bind:value={text}
-					{onkeydown}
-					aria-label="Message"
+					bind:mentions
+					{libraryId}
+					library={library?.title}
+					onsubmit={send}
 					placeholder={messages.length
 						? 'Reply, or ask for changes…'
 						: `Ask about ${library?.title ?? 'this library'}`}
-					rows="1"
-					class="field-sizing-content max-h-40 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 placeholder:text-muted-fg focus:outline-none"
-				></textarea>
+				/>
 				<Button
 					type="submit"
 					size="icon"
@@ -444,7 +441,8 @@
 				</Button>
 			</div>
 			<p class="mt-2 hidden px-1 text-xs text-muted-fg md:block">
-				Each chat talks to one library. Picking another library starts a new chat.
+				Each chat talks to one library. Picking another library starts a new chat. Type @ to name
+				one of its collections or playlists.
 			</p>
 		</form>
 	</section>

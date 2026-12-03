@@ -87,7 +87,7 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 		if m.Role == string(ai.RoleUser) {
 			last = m.ID
 			if first == "" {
-				first = m.Text
+				first = PlainMentions(m.Text)
 			}
 		}
 	}
@@ -139,6 +139,15 @@ func (s *Service) runTurn(ctx context.Context, tn *store.Tenant, conv store.Conv
 		return err
 	}
 	turn.Emit = emit
+	// The model reads each mention as @Title with a note on what it names.
+	for i, m := range history {
+		if m.Role != ai.RoleUser {
+			continue
+		}
+		if history[i].Text, err = turn.Session.RenderMentions(ctx, m.Text); err != nil {
+			return fmt.Errorf("chat mentions: %w", err)
+		}
+	}
 	runErr := turn.Run(ctx, history)
 	// The aliases handed out are kept even when the turn failed, since the
 	// saved tool results already show them. Aliases that cannot be saved do

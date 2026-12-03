@@ -229,7 +229,7 @@ func (s *Session) DraftAddition(ctx context.Context, in AdditionInput) (Draft, e
 }
 
 // collectionTitled finds the library's managed collection with a title,
-// ignoring case and outer spaces.
+// ignoring case and outer spaces, or with that ID.
 func (s *Session) collectionTitled(ctx context.Context, title string) (store.ManagedOutput, error) {
 	title = strings.TrimSpace(title)
 	if title == "" {
@@ -238,6 +238,10 @@ func (s *Session) collectionTitled(ctx context.Context, title string) (store.Man
 	cols, err := s.collections(ctx)
 	if err != nil {
 		return store.ManagedOutput{}, err
+	}
+	// A mention names a collection by ID when another shares its title.
+	if i := slices.IndexFunc(cols, func(o store.ManagedOutput) bool { return o.ID == title }); i >= 0 {
+		return cols[i], nil
 	}
 	var found []store.ManagedOutput
 	for _, o := range cols {

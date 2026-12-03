@@ -630,6 +630,42 @@ func TestOwnerDraftsAnAddition(t *testing.T) {
 	}
 }
 
+// A mention reaches the model as @Title with a note naming the collection,
+// and the conversation's title, from the first message, shows it plainly.
+func TestMentionReachesTheModel(t *testing.T) {
+	ctx := context.Background()
+	e := setupTurn(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{
+		{Reply: fakellm.Reply{Text: "Here are more."}},
+		{Reply: fakellm.Reply{Text: "."}}, // no usable title: the first words stand in
+	}}, store.AIProvider{})
+	col, err := e.tn.AdoptOutput(ctx, store.Adoption{LibraryID: e.conv.LibraryID, Kind: "collection", RatingKey: "70", Title: "Keaton"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	untitled, err := e.tn.CreateConversation(ctx, e.conv.LibraryID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.conv = untitled
+	if run := e.send(t, "More for @[Keaton](output:"+col.ID+") please"); run.Status != store.JobSucceeded {
+		t.Fatalf("turn = %s %q", run.Status, run.Error)
+	}
+	msgs := e.llm.Requests()[0].Messages
+	got := msgs[len(msgs)-1].Text
+	want := "More for @Keaton please\n\n" + `(@Keaton is the user's collection "Keaton" in this library, with 0 films. ` +
+		`To add films to it, call draft_addition with collection "Keaton".)`
+	if got != want {
+		t.Errorf("user message sent = %q\nwant %q", got, want)
+	}
+	if saved := e.messages(t)[0].Text; !strings.Contains(saved, "(output:"+col.ID+")") {
+		t.Errorf("saved message = %q, want the mention kept", saved)
+	}
+	conv, err := e.tn.Conversation(ctx, e.conv.ID)
+	if err != nil || conv.Title != "More for @Keaton please" {
+		t.Errorf("title = %q, %v, want the mention written plainly", conv.Title, err)
+	}
+}
+
 func TestALaterTurnRevisesTheChatsDraft(t *testing.T) {
 	ctx := context.Background()
 	e := setupTurn(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{
