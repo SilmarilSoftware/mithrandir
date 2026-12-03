@@ -8,6 +8,7 @@
 	import { liveSteps } from './steps';
 	import StepsLine from './StepsLine.svelte';
 	import type { Turn } from './turn';
+	import { splitMentions } from './mentions';
 	import { groupTurns, type ChatTurn } from './turns';
 
 	type Message = components['schemas']['ChatMessageJSON'];
@@ -52,7 +53,12 @@
 				aria-label="You"
 				class="max-w-[80%] self-end rounded-2xl rounded-br-sm bg-raised px-4 py-2.5 whitespace-pre-wrap"
 			>
-				{t.user.text}
+				{#each splitMentions(t.user.text) as part, j (j)}{#if 'mention' in part}<a
+							href={resolve(`/collections/${part.mention.id}`)}
+							class="rounded-sm font-medium text-accent underline-offset-2 hover:underline"
+						>
+							@{part.mention.title}
+						</a>{:else}{part.text}{/if}{/each}
 			</li>
 		{/if}
 		{#if answered(t) || debuggable(t)}

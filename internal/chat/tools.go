@@ -77,6 +77,8 @@ type Session struct {
 	// What the turn tools produced, for the agent loop to take.
 	drafts   []Draft
 	question string
+	// The outputs mentions may name, loaded on the first one.
+	mentionable []store.ManagedOutput
 }
 
 // NewSession sets up the tools of a conversation on libraryID for a model

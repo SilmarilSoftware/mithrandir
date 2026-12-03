@@ -459,4 +459,93 @@ describe('ChatWorkspace', () => {
 		await fireEvent.click(link);
 		await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 	});
+	it('autocompletes @ with the library’s collections and sends the pick by ID', async () => {
+		const output = (id: string, title: string, kind = 'collection', itemCount = 8) => ({
+			id,
+			libraryId: 'l1',
+			kind,
+			title,
+			itemCount,
+			posters: [],
+			lastSyncedAt: null,
+			createdAt: at,
+			plexUrl: 'https://app.plex.tv/',
+			autoApply: false
+		});
+		const seen = routes({
+			'GET /api/v1/conversations/c1': detail('c1', []),
+			'GET /api/v1/libraries/l1/outputs': {
+				status: 200,
+				body: {
+					outputs: [
+						output('o1', 'America First'),
+						output('o2', 'Late night', 'playlist', 1),
+						output('o3', 'Westerns')
+					]
+				}
+			},
+			'POST /api/v1/conversations/c1/messages': { status: 500, body: {} }
+		});
+		await start('c1');
+		await screen.findByRole('heading', { name: 'Heists' });
+		const box = screen.getByRole('textbox', { name: 'Message' }) as HTMLTextAreaElement;
+
+		await fireEvent.input(box, { target: { value: 'Add more to my @' } });
+		const menu = await screen.findByRole('listbox', { name: 'Mention' });
+		expect(within(menu).getAllByRole('option')).toHaveLength(3);
+		expect(screen.getByText('Collections and playlists in Movies')).toBeInTheDocument();
+		expect(within(menu).getByRole('option', { name: /Late night/ })).toHaveTextContent(
+			'Playlist · 1 film'
+		);
+
+		await fireEvent.input(box, { target: { value: 'Add more to my @am' } });
+		await waitFor(() => expect(within(menu).getAllByRole('option')).toHaveLength(1));
+		await fireEvent.keyDown(box, { key: 'Enter' });
+		expect(box.value).toBe('Add more to my @America First ');
+		expect(seen.filter((r) => r.method === 'POST')).toHaveLength(0);
+		expect(menu).not.toBeInTheDocument();
+
+		await fireEvent.input(box, { target: { value: box.value + 'collection' } });
+		await fireEvent.keyDown(box, { key: 'Enter' });
+		await waitFor(() => expect(seen.filter((r) => r.method === 'POST')).toHaveLength(1));
+		const post = seen.find((r) => r.method === 'POST')!;
+		expect(await post.json()).toEqual({
+			text: 'Add more to my @[America First](output:o1) collection'
+		});
+		// The list loads once per library.
+		expect(seen.filter((r) => r.url.endsWith('/outputs'))).toHaveLength(1);
+	});
+
+	it('closes the @ list on Escape and says when nothing matches', async () => {
+		routes({
+			'GET /api/v1/conversations/c1': detail('c1', []),
+			'GET /api/v1/libraries/l1/outputs': { status: 200, body: { outputs: [] } }
+		});
+		await start('c1');
+		await screen.findByRole('heading', { name: 'Heists' });
+		const box = screen.getByRole('textbox', { name: 'Message' });
+		await fireEvent.input(box, { target: { value: '@' } });
+		expect(
+			await screen.findByText('Movies has no collections or playlists from Mithrandir yet.')
+		).toBeVisible();
+		await fireEvent.keyDown(box, { key: 'Escape' });
+		expect(
+			screen.queryByText('Movies has no collections or playlists from Mithrandir yet.')
+		).not.toBeInTheDocument();
+	});
+
+	it('shows a sent mention as a link to the collection', async () => {
+		routes({
+			'GET /api/v1/conversations/c1': detail('c1', [
+				msg('m1', 'user', 'More for @[America First](output:o1) please')
+			])
+		});
+		await start('c1');
+		const you = await screen.findByRole('listitem', { name: 'You' });
+		expect(you).toHaveTextContent('More for @America First please');
+		expect(within(you).getByRole('link', { name: '@America First' })).toHaveAttribute(
+			'href',
+			'/collections/o1'
+		);
+	});
 });
