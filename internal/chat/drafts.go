@@ -86,9 +86,14 @@ func (s *Session) openDraft(name string) (SavedDraft, bool) {
 }
 
 // checkNew refuses a new draft that would duplicate an open draft of the
-// conversation, which the model should revise instead.
+// conversation, saved or made earlier in this round, which the model should
+// revise instead.
 func (s *Session) checkNew(d Draft) error {
-	for _, o := range s.Drafts {
+	open := slices.Clone(s.Drafts)
+	for _, p := range s.drafts {
+		open = append(open, SavedDraft{Draft: p})
+	}
+	for _, o := range open {
 		if o.Staged {
 			continue
 		}
@@ -193,6 +198,8 @@ func (s *Session) Revise(ctx context.Context, in ReviseInput) (Draft, error) {
 		return Draft{}, errors.New("give films to add or remove, a new title or a new explanation")
 	case o.Draft.OutputID != "" && strings.TrimSpace(in.Title) != "":
 		return Draft{}, errors.New("a draft that adds to an existing collection keeps the collection's title")
+	case slices.ContainsFunc(s.drafts, func(p Draft) bool { return p.Replaces == o.ID }):
+		return Draft{}, fmt.Errorf("%q was already changed in this step; make every change to a draft in one revise_draft call", o.Draft.name())
 	}
 	gone := map[string]bool{}
 	for _, alias := range in.Remove {

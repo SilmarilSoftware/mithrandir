@@ -658,16 +658,22 @@ func TestALaterTurnRevisesTheChatsDraft(t *testing.T) {
 	if system := reqs[2].Messages[0].Text; !strings.Contains(system, `- "Fourth of July", a new collection, 2 films: 1 `) {
 		t.Errorf("second turn's prompt = %q, want the draft listed", system)
 	}
+	// Both drafts are saved at the same clock time, so their order is not
+	// fixed: tell them apart by what they replace.
 	saved, err := e.tn.ChatDrafts(ctx, e.conv.ID)
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || len(saved) != 2 {
+		t.Fatalf("saved drafts = %+v, %v; want two", saved, err)
 	}
 	d := drafts(t, e)
-	if len(d) != 2 || d[1].Replaces != saved[0].ID || d[1].Title != "Fourth of July" || d[1].Explanation != "Fireworks." ||
-		!slices.Equal(d[1].Items, e.keaton) {
-		t.Errorf("drafts = %+v, want the second to replace the first with all three films", d)
+	first, rev := 0, 1
+	if d[0].Replaces != "" {
+		first, rev = 1, 0
 	}
-	if current := chat.CurrentDrafts(saved); len(current) != 1 || current[0].ID != saved[1].ID {
+	if d[rev].Replaces != saved[first].ID || d[rev].Title != "Fourth of July" || d[rev].Explanation != "Fireworks." ||
+		!slices.Equal(d[rev].Items, e.keaton) {
+		t.Errorf("drafts = %+v, want one to replace the other with all three films", d)
+	}
+	if current := chat.CurrentDrafts(saved); len(current) != 1 || current[0].ID != saved[rev].ID {
 		t.Errorf("current drafts = %+v, want only the revision", current)
 	}
 }

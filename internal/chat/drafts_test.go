@@ -40,6 +40,7 @@ func TestReviseDraft(t *testing.T) {
 		!slices.Equal(d.Items, []string{all[1].ID, all[2].ID, all[4].ID}) {
 		t.Errorf("revision = %+v", d)
 	}
+	s.drafts = nil // as after the round is saved
 
 	// An addition is named by its collection and keeps adding to it.
 	d, err := s.Revise(ctx, ReviseInput{Draft: "Westerns", Add: []int{alias(5)}, Explanation: "Two more."})
@@ -155,5 +156,26 @@ func TestCurrentDrafts(t *testing.T) {
 	// A revision that was deleted makes the draft before it current again.
 	if got := CurrentDrafts(append(saved[:1:1], saved[2])); len(got) != 2 || got[0].ID != "a" {
 		t.Errorf("CurrentDrafts without the revision = %+v, want a back", got)
+	}
+}
+
+func TestDraftsInOneRoundDoNotDuplicate(t *testing.T) {
+	s, _, alias := draftSession(t)
+	in := fmt.Sprintf(`{"title":"Summer","type":"genre","items":[%d,%d]}`, alias(4), alias(5))
+	if _, errText := call[map[string]any](t, DraftProposal(), s, in); errText != "" {
+		t.Fatalf("first Summer: %s", errText)
+	}
+	if _, errText := call[map[string]any](t, DraftProposal(), s, in); !strings.Contains(errText, `already has a draft titled "Summer"`) {
+		t.Errorf("a second Summer in the same round = %q, want refused", errText)
+	}
+	revise := fmt.Sprintf(`{"draft":"Fourth of July","add":[%d]}`, alias(4))
+	if _, errText := call[map[string]any](t, ReviseDraft(), s, revise); errText != "" {
+		t.Fatalf("first revision: %s", errText)
+	}
+	if _, errText := call[map[string]any](t, ReviseDraft(), s, revise); !strings.Contains(errText, "already changed in this step") {
+		t.Errorf("a second revision in the same round = %q, want refused", errText)
+	}
+	if len(s.drafts) != 2 {
+		t.Errorf("pending drafts = %+v, want one Summer and one revision", s.drafts)
 	}
 }

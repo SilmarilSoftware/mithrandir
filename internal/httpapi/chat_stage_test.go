@@ -220,8 +220,12 @@ func TestStageChatDraftRefusesARevisedDraft(t *testing.T) {
 
 	_, conv := e.review(t, r.s, "GET", "/api/v1/conversations/"+convID, nil)
 	drafts, _ := conv["drafts"].([]any)
-	if len(drafts) != 2 || drafts[0].(map[string]any)["replaced"] != true || drafts[1].(map[string]any)["replaced"] != nil {
-		t.Errorf("conversation drafts = %v, want the first one replaced", drafts)
+	replaced := map[any]any{}
+	for _, d := range drafts {
+		replaced[d.(map[string]any)["id"]] = d.(map[string]any)["replaced"]
+	}
+	if len(drafts) != 2 || replaced[old] != true || replaced[revised.ID] != nil {
+		t.Errorf("conversation drafts = %v, want only the first one replaced", drafts)
 	}
 	if status, body := e.review(t, r.s, "POST", stagePath(old), nil); status != http.StatusConflict {
 		t.Errorf("stage a replaced draft = %d %v, want 409", status, body)
