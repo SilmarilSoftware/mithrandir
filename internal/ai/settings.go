@@ -76,8 +76,9 @@ type Settings struct {
 	// Usage records every metered call and holds the token caps.
 	Usage UsageStore
 	// Observe, if set, is told about every metered call: its role, the
-	// provider's type, its tokens and whether it succeeded.
-	Observe func(role, providerKind string, inputTokens, outputTokens int, ok bool)
+	// provider's type, its tokens (with the part of the input read from and
+	// written to the prompt cache) and whether it succeeded.
+	Observe func(role, providerKind string, inputTokens, outputTokens, cacheRead, cacheWrite int, ok bool)
 	// Tracer, if set, records a span for every metered call, carrying the
 	// role, provider type, model name and token counts only: never a
 	// prompt, reply or key.
