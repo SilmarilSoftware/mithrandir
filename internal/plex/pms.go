@@ -339,3 +339,5 @@ func (c *PMSClient) CollectionItems(ctx context.Context, ratingKey string) ([]Mo
 	}
 	return movies, nil
 }
+
+// CI load test (2026-12-04): this comment exists only to fire plex-real. Do not merge.
