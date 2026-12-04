@@ -70,7 +70,7 @@ func NewOllama(ctx context.Context, cfg OllamaConfig) (*OllamaProvider, error) {
 		Headers:       http.Header{"Authorization": {auth}},
 		HTTPClient:    cfg.HTTPClient,
 	}
-	g := genkit.Init(ctx, genkit.WithPlugins(plugin))
+	g := initGenkit(ctx, plugin)
 	return &OllamaProvider{
 		g:         g,
 		plugin:    plugin,
