@@ -22,7 +22,7 @@ without cutting a release for each change.
 - **A newer push cancels an older edge build** still running, so the tag only
   moves forward.
 - **Old edge images are deleted.** Each push leaves the previous edge image
-  untagged; `dataaxiom/ghcr-cleanup-action` deletes untagged versions and
+  untagged; `dataaxiom/ghcr-cleanup-action`, pinned to a commit, deletes untagged versions and
   keeps the platform images that tagged multi-arch images point to, so
   storage does not grow with every merge.
 

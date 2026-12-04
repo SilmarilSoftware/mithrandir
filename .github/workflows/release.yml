@@ -94,7 +94,8 @@ jobs:
       # Each push leaves the previous edge image untagged. Delete those so
       # package storage does not grow with every merge. This action keeps the
       # platform images that a tagged multi-arch image still points to.
-      - uses: dataaxiom/ghcr-cleanup-action@v1
+      # Third-party, with packages: write, so pinned to a commit.
+      - uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
         with:
           package: mithrandir
           delete-untagged: true
