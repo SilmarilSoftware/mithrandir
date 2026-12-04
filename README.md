@@ -93,20 +93,19 @@ The image is built for `linux/amd64` and `linux/arm64`.
 
 ### 2. Become the admin
 
-On a fresh database Mithrandir logs a one-time setup path, such as
-`/setup#abc123…`:
+Open Mithrandir at its IP address, such as `http://192.168.1.10:8080`, and
+sign in with the Plex account that owns your Plex server. The first server
+owner to sign in becomes the admin; any other Plex account is turned away
+until the admin invites it. The address you set it up at becomes the one
+people sign in at, and Mithrandir refuses changes from any other address.
+Add more later under **Settings › Network**.
 
-```sh
-docker logs mithrandir 2>&1 | grep setup_link
-```
-
-Within 30 minutes, open it at the address you will use Mithrandir at, such as
-`http://192.168.1.10:8080/setup#abc123…` at home or
-`https://mithrandir.example.com/setup#abc123…` behind a proxy, and sign in with the Plex
-account that owns your server. You become the admin, and that address
-becomes the one people sign in at; Mithrandir refuses changes from any other
-address. If the link expires, restart the container to get a new one. Add
-more addresses later under **Settings › Network**.
+For safety, a fresh install is set up from its IP address or a home network
+name (such as `tower.local` or `unraid`), never a public name such as
+`mithrandir.example.com`: a web page you visit could otherwise point a
+public name at your server and set it up before you do. Set up at the IP
+address first, then add the public name, or set
+`MITHRANDIR_SERVER_PUBLIC_URL`.
 
 ### 3. Connect Plex and pick a model
 
@@ -163,7 +162,7 @@ included, so use HTTPS for anything reachable from outside your home.
 For access from outside your home, run Mithrandir behind the reverse proxy
 you already use (Caddy, Traefik, Nginx Proxy Manager, SWAG and so on), or a
 Cloudflare Tunnel, and add that HTTPS address under **Settings › Network**
-(or open the setup link there on a fresh install). Mithrandir refuses changes
+(set up a fresh install at its IP address first). Mithrandir refuses changes
 that come from any address not on that list.
 It takes HTTPS from the address, not from the connection, so a
 proxy that talks plain HTTP to Mithrandir is fine.
@@ -349,9 +348,9 @@ make dev-reset   # wipe the make dev database and start setup again
 make check       # everything CI checks: format, lint, generated code, tests
 ```
 
-Open http://localhost:5173. The terminal prints a setup link when the
-database has no users yet; open it to become the admin. Ctrl-C stops
-everything.
+Open http://localhost:5173. When the database has no users yet, sign in with
+the Plex account that owns your Plex server to become the admin. Ctrl-C
+stops everything.
 
 `make dev` needs no configuration. On the first run it writes `.env`
 (gitignored) with a new deployment key, the public URL
@@ -364,7 +363,8 @@ Both run commands start the Go server on 127.0.0.1:8080 and the Vite dev
 server on port 5173, which reloads the UI as you save and passes `/api`
 through to Go. Go changes need a restart of the command. Use port 5173, not
 8080: the server refuses writes from any other origin. `make dev-demo`
-starts with a fresh database every run, so each run prints a new setup link.
+starts with a fresh database every run, so each run starts at setup: sign in
+as Demo Owner to become the admin.
 
 Before contributing, read [AGENTS.md](AGENTS.md) for the commands and rules,
 and [docs/spec.md](docs/spec.md) for how the product works. Decisions live in

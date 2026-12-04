@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,11 +16,11 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
-// Sign-in kinds. A login needs an existing user; setup claims the setup
-// link and makes the first admin; member claims an admin's invitation.
+// Sign-in kinds. A login needs an existing user, or on an instance with no
+// users yet makes a Plex server owner the first admin; member claims an
+// admin's invitation.
 const (
 	KindLogin  = "login"
-	KindSetup  = "setup"
 	KindMember = "member"
 )
 
@@ -34,8 +35,8 @@ const PlexAuthURL = "https://app.plex.tv/auth"
 const maxReturnTo = 512
 
 var (
-	// ErrInvalidInvitation means the setup or invitation link is missing,
-	// unknown, used, revoked or expired.
+	// ErrInvalidInvitation means the invitation link is missing, unknown,
+	// used, revoked or expired.
 	ErrInvalidInvitation = errors.New("auth: invalid invitation link")
 	// ErrInvalidReturnTo means returnTo is not a path on this origin.
 	ErrInvalidReturnTo = errors.New("auth: returnTo must be a path on this site")
@@ -45,6 +46,14 @@ var (
 	// ErrNotAllowed means the Plex account has no Mithrandir user it may
 	// sign in as.
 	ErrNotAllowed = errors.New("auth: this Plex account cannot sign in here")
+	// ErrNotServerOwner means nobody has set up the instance yet and plex.tv
+	// does not report that the Plex account owns a Plex Media Server, so it
+	// cannot become the first admin.
+	ErrNotServerOwner = errors.New("auth: only a Plex server owner can set up Mithrandir")
+	// ErrSetupAddress means nobody has set up the instance yet and the
+	// sign-in came from an address the first admin may not claim from: a
+	// public name, which a DNS-rebinding page could also use.
+	ErrSetupAddress = errors.New("auth: set up Mithrandir from its IP address or home network name")
 )
 
 // PlexTokenAD binds a user's sealed plex.tv token to their credential row,
@@ -74,17 +83,17 @@ type PlexSignIn struct {
 	// AuthURL is where the person approves the PIN. Empty means
 	// PlexAuthURL; demo mode points it at the fake Plex sign-in page.
 	AuthURL string
-	// DemoOwnerUUID, set only in demo mode, is the demo Plex owner's account.
-	// A login as that account on an instance with no users yet makes them
-	// the first admin, so a hosted demo needs no setup link from its logs.
-	DemoOwnerUUID string
+	// ClaimFromAnyHost lets the first admin set up the instance from any
+	// address, not only one ClaimableHost accepts. Demo mode sets it, and so
+	// does a configured public URL, which the origin check already pins.
+	ClaimFromAnyHost bool
 	// Addresses, if set, is refreshed when claiming the instance stores its
 	// first address.
 	Addresses *Addresses
 }
 
-// SignInRequest starts a sign-in. Capability is the setup or invitation
-// link's capability, required for those kinds.
+// SignInRequest starts a sign-in. Capability is the invitation link's
+// capability, required for a member sign-in.
 type SignInRequest struct {
 	Kind, Capability, ReturnTo string
 }
@@ -112,8 +121,8 @@ func (p *PlexSignIn) Start(ctx context.Context, r SignInRequest) (PendingSignIn,
 	var invitationID string
 	switch r.Kind {
 	case KindLogin:
-	case KindSetup, KindMember:
-		inv, err := p.liveInvitation(ctx, r.Kind, r.Capability)
+	case KindMember:
+		inv, err := p.liveInvitation(ctx, r.Capability)
 		if err != nil {
 			return PendingSignIn{}, err
 		}
@@ -158,17 +167,11 @@ func (p *PlexSignIn) Start(ctx context.Context, r SignInRequest) (PendingSignIn,
 	return PendingSignIn{State: state, AuthURL: authURL + "#?" + q.Encode(), ExpiresAt: flow.ExpiresAt}, nil
 }
 
-func (p *PlexSignIn) liveInvitation(ctx context.Context, kind, capability string) (store.Invitation, error) {
+func (p *PlexSignIn) liveInvitation(ctx context.Context, capability string) (store.Invitation, error) {
 	if capability == "" {
 		return store.Invitation{}, ErrInvalidInvitation
 	}
-	var inv store.Invitation
-	var err error
-	if kind == KindSetup {
-		inv, err = p.Store.LiveSetupInvitation(ctx, HashCapability(capability))
-	} else {
-		inv, err = p.Store.LiveMemberInvitation(ctx, HashCapability(capability))
-	}
+	inv, err := p.Store.LiveMemberInvitation(ctx, HashCapability(capability))
 	if errors.Is(err, store.ErrNotFound) {
 		return store.Invitation{}, ErrInvalidInvitation
 	}
@@ -223,7 +226,7 @@ func (p *PlexSignIn) Poll(ctx context.Context, state, origin string) (*SignedIn,
 	if account.UUID == "" {
 		return nil, errors.New("auth: plex.tv returned an account without a UUID")
 	}
-	user, err := p.matchUser(ctx, flow, account, Origin(origin))
+	user, err := p.matchUser(ctx, flow, account, pin.AuthToken, Origin(origin))
 	if err != nil {
 		return nil, err
 	}
@@ -251,10 +254,11 @@ func (p *PlexSignIn) Poll(ctx context.Context, state, origin string) (*SignedIn,
 	return &SignedIn{Session: started, ReturnTo: flow.ReturnPath}, nil
 }
 
-// matchUser finds the account's user, or for setup and member flows claims
-// the invitation to create one. A person who already has a user signs in as
-// that user and leaves the invitation unused.
-func (p *PlexSignIn) matchUser(ctx context.Context, flow store.AuthFlow, a plex.User, origin string) (store.User, error) {
+// matchUser finds the account's user, or creates one: for a member flow by
+// claiming the invitation, and for a login on an instance with no users yet
+// as the first admin. A person who already has a user signs in as that user
+// and leaves the invitation unused.
+func (p *PlexSignIn) matchUser(ctx context.Context, flow store.AuthFlow, a plex.User, token, origin string) (store.User, error) {
 	user, err := p.Store.UserByPlexUUID(ctx, a.UUID)
 	switch {
 	case err == nil:
@@ -264,23 +268,14 @@ func (p *PlexSignIn) matchUser(ctx context.Context, flow store.AuthFlow, a plex.
 		return user, nil
 	case !errors.Is(err, store.ErrNotFound):
 		return store.User{}, err
-	case flow.Kind == KindLogin && p.DemoOwnerUUID != "" && a.UUID == p.DemoOwnerUUID:
-		return p.demoOwnerSetup(ctx, a, origin)
 	case flow.Kind == KindLogin:
-		return store.User{}, ErrNotAllowed
+		return p.firstAdmin(ctx, a, token, origin)
 	}
-	address := ""
-	if flow.Kind == KindSetup {
-		address = origin
-	}
-	user, err = p.Store.ClaimInvitation(ctx, flow.InvitationID, flow.Kind, newUser(a), address)
+	user, err = p.Store.ClaimInvitation(ctx, flow.InvitationID, flow.Kind, newUser(a), "")
 	if errors.Is(err, store.ErrNotFound) {
 		return store.User{}, ErrInvalidInvitation
 	}
-	if err != nil {
-		return store.User{}, err
-	}
-	return user, p.refreshAddresses(ctx, address)
+	return user, err
 }
 
 func (p *PlexSignIn) refreshAddresses(ctx context.Context, added string) error {
@@ -293,10 +288,21 @@ func (p *PlexSignIn) refreshAddresses(ctx context.Context, added string) error {
 	return nil
 }
 
-// demoOwnerSetup makes the demo owner the first admin, as if they had opened
-// the setup link, when the instance has no users yet. Once anyone else holds
-// it, the owner needs an account like everyone else.
-func (p *PlexSignIn) demoOwnerSetup(ctx context.Context, a plex.User, origin string) (store.User, error) {
+// SetupStatus reports whether anyone has set up the instance yet, and if
+// not, whether a page whose request has this Host may set it up.
+func (p *PlexSignIn) SetupStatus(ctx context.Context, host string) (claimed, claimableHere bool, err error) {
+	claimed, err = p.Store.HasUsers(ctx)
+	if err != nil {
+		return false, false, err
+	}
+	return claimed, !claimed && (p.ClaimFromAnyHost || ClaimableHost(host)), nil
+}
+
+// firstAdmin makes the account the first admin, and origin the instance's
+// first address, when nobody has set up the instance yet and plex.tv reports
+// that the account owns a Plex Media Server (ADR 0028). Once anyone holds
+// it, a person needs an invitation like everyone else.
+func (p *PlexSignIn) firstAdmin(ctx context.Context, a plex.User, token, origin string) (store.User, error) {
 	has, err := p.Store.HasUsers(ctx)
 	if err != nil {
 		return store.User{}, err
@@ -304,14 +310,17 @@ func (p *PlexSignIn) demoOwnerSetup(ctx context.Context, a plex.User, origin str
 	if has {
 		return store.User{}, ErrNotAllowed
 	}
-	capability, err := randomToken(p.Random)
+	if !p.ClaimFromAnyHost && !ClaimableOrigin(origin) {
+		return store.User{}, ErrSetupAddress
+	}
+	servers, err := p.TV.Resources(ctx, token)
 	if err != nil {
-		return store.User{}, err
+		return store.User{}, fmt.Errorf("list the account's servers: %w", err)
 	}
-	if _, err := p.Store.RotateSetupInvitation(ctx, HashCapability(capability), p.Clock().Add(SetupLinkTTL)); err != nil {
-		return store.User{}, err
+	if !slices.ContainsFunc(servers, func(s plex.Server) bool { return s.Owned }) {
+		return store.User{}, ErrNotServerOwner
 	}
-	user, err := p.Store.ClaimSetupInvitation(ctx, HashCapability(capability), newUser(a), origin)
+	user, err := p.Store.CreateFirstAdmin(ctx, newUser(a), origin)
 	if errors.Is(err, store.ErrNotFound) {
 		return store.User{}, ErrNotAllowed // another sign-in made the first admin
 	}

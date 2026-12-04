@@ -217,8 +217,8 @@ ones, since only it gets the test tokens.
 3. `plex-journey`, on schedule and on demand only (about ten minutes):
    `make e2e-plex-real` starts the built binary, not in demo mode, with
    fakellm, and Playwright (`web/e2e/plex-real.spec.ts`) signs in as the test
-   owner through the setup link, approving the plex.tv PIN with the owner's
-   token, connects the server, waits for the first sync, runs auto-categorize,
+   owner, who owns the test server and so becomes the admin, approving the
+   plex.tv PIN with the owner's token, connects the server, waits for the first sync, runs auto-categorize,
    adds the Keaton collection to Plex, checks the server holds it, then
    deletes it. It runs with `--trace off` and uploads only failure
    screenshots.

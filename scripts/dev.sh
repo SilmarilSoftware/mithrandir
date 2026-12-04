@@ -8,7 +8,7 @@
 #                         key; the database is data/dev.db and survives restarts
 #   scripts/dev.sh demo   bundled fake Plex and model, fresh database each run
 #   scripts/dev.sh reset  delete the real setup's database so the next run
-#                         starts at the setup link again
+#                         starts fresh again
 #
 # Use `make dev`, `make dev-demo` and `make dev-reset` rather than calling this
 # directly. Written for the bash 3.2 that ships with macOS.
@@ -62,7 +62,7 @@ case "$mode" in
     load_env
     db="$MITHRANDIR_DATABASE_PATH"
     rm -f "$db" "$db-shm" "$db-wal"
-    echo "make dev-reset: deleted $db. The next \`make dev\` starts at a new setup link."
+    echo "make dev-reset: deleted $db. The next \`make dev\` starts fresh: the first Plex server owner to sign in becomes the admin."
     exit 0
     ;;
   *)
@@ -83,7 +83,7 @@ need pnpm "Run \`corepack enable\` (it comes with Node) to get the pinned pnpm."
 need curl "Install curl."
 
 # The browser talks to Vite, so that is the origin the server must expect on
-# writes and use in the setup link.
+# writes.
 export MITHRANDIR_SERVER_PUBLIC_URL="${MITHRANDIR_SERVER_PUBLIC_URL:-$web_url}"
 export MITHRANDIR_SERVER_ADDRESS="$api_addr"
 
@@ -135,13 +135,11 @@ for _ in $(seq 1 60); do
   sleep 0.5
 done
 
-setup_link="$(sed -n 's/.*"setup_link":"\([^"]*\)".*/\1/p' "$log" | tail -n 1)"
 {
   echo
   echo "  Mithrandir ($mode) is running. Open $web_url"
-  if [ -n "$setup_link" ]; then
-    echo "  No users yet. Become the admin within 30 minutes at:"
-    echo "  $setup_link"
+  if grep -q 'become the admin' "$log"; then
+    echo "  No users yet. Sign in with the Plex account that owns your Plex server to become the admin."
   fi
   echo "  UI changes reload in the browser. Restart this command after Go changes."
   echo

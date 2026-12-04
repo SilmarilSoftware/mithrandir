@@ -2,51 +2,38 @@ package httpapi
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"slices"
-	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 )
 
-type checkSetupInput struct {
+type setupStatusOutput struct {
 	Body struct {
-		Capability string `json:"capability" maxLength:"128" doc:"The capability from the setup link's URL fragment"`
+		Claimed       bool `json:"claimed" doc:"Whether anyone has set up Mithrandir yet. Until someone has, the first Plex server owner to sign in becomes the admin"`
+		ClaimableHere bool `json:"claimableHere" doc:"Whether signing in at this address can set Mithrandir up: false once it is set up, and before then at a public name, where the first admin cannot set it up (open it at its IP address or home network name instead)"`
 	}
 }
 
-type checkSetupOutput struct {
-	Body struct {
-		ExpiresAt time.Time `json:"expiresAt" doc:"When the setup link stops working"`
-	}
-}
-
-// registerSetup adds the setup-link check. The capability goes in the body,
-// never the URL, so it stays out of access logs. Every invalid link, whatever
-// the reason, is a 404.
-func registerSetup(api huma.API, d Deps, limits *publicLimits) {
+// registerSetup adds the public check the sign-in page makes to say whether
+// signing in sets Mithrandir up.
+func registerSetup(api huma.API, d Deps) {
 	huma.Register(api, huma.Operation{
-		OperationID: "checkSetupLink",
-		Method:      http.MethodPost,
-		Path:        "/api/v1/setup/check",
-		Summary:     "Check that a setup link can still be claimed",
+		OperationID: "getSetupStatus",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/setup",
+		Summary:     "Whether Mithrandir is set up, and whether this address can set it up",
 		Tags:        []string{"setup"},
-		Errors:      []int{http.StatusNotFound, http.StatusTooManyRequests},
-		Middlewares: limits.middlewares(api, func(l *publicLimits) *limiter { return l.poll }),
-	}, func(ctx context.Context, in *checkSetupInput) (*checkSetupOutput, error) {
-		exp, err := d.Setup.Check(ctx, in.Body.Capability)
-		if errors.Is(err, auth.ErrInvalidSetupLink) {
-			return nil, huma.Error404NotFound("setup link is invalid or expired")
-		}
+	}, func(ctx context.Context, _ *struct{}) (*setupStatusOutput, error) {
+		claimed, here, err := d.PlexSignIn.SetupStatus(ctx, requestHost(ctx))
 		if err != nil {
-			d.Logger.ErrorContext(ctx, "check setup link", "err", err)
+			d.Logger.ErrorContext(ctx, "setup status", "err", err)
 			return nil, huma.Error500InternalServerError("internal error")
 		}
-		out := &checkSetupOutput{}
-		out.Body.ExpiresAt = exp.UTC()
+		out := &setupStatusOutput{}
+		out.Body.Claimed, out.Body.ClaimableHere = claimed, here
 		return out, nil
 	})
 }

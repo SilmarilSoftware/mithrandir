@@ -165,7 +165,7 @@ the output and saying its films stay, then follows the
 `output.delete` job and goes back to Collections once it succeeds. Labels and the
 drift wording are plain data and functions in `web/src/lib/outputs/drift.ts`.
 
-`AuthLayout` frames the signed-out pages (`/signin`, `/setup`, `/invite`): the
+`AuthLayout` frames the signed-out pages (`/signin`, which also sets Mithrandir up, and `/invite`): the
 name, one narrow column and a footer. The sign-in flow's own pieces live in
 `web/src/lib/components/signin`, with its wording in `copy.ts`.
 

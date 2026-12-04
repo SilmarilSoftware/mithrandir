@@ -10,7 +10,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
@@ -93,35 +92,30 @@ func (e *authEnv) addressKnown(t *testing.T, host string) any {
 	return c.body["addressKnown"]
 }
 
-func setupCapability(t *testing.T, e *authEnv) string {
-	t.Helper()
-	link, err := e.setup.IssueLink(context.Background(), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	path, capability, _ := strings.Cut(link, "#")
-	if path != "/setup" {
-		t.Fatalf("setup link without a public URL = %q, want the path /setup#…", link)
-	}
-	return capability
-}
-
 // A Cloudflare Tunnel talks plain HTTP to Mithrandir with the public Host,
-// the browser's HTTPS Origin and X-Forwarded-For. Claiming setup there
-// stores the HTTPS address, whose scheme gives __Host- Secure cookies.
-func TestSetupClaimLearnsTheAddress(t *testing.T) {
+// the browser's HTTPS Origin and X-Forwarded-For. Its stored HTTPS address
+// gives __Host- Secure cookies there.
+func TestTunnelAddressGetsSecureCookies(t *testing.T) {
 	t.Parallel()
-	e, _ := newAddressEnv(t, "")
+	e, addrs := newAddressEnv(t, "")
+	ctx := context.Background()
 	const host, origin = "mithrandir.example.com", "https://mithrandir.example.com"
 	if got := e.addressKnown(t, "anything.example"); got != true {
 		t.Errorf("before the claim addressKnown = %v, want true", got)
 	}
+	// The admin set Mithrandir up at its LAN address and added the tunnel's.
+	if _, err := e.st.CreateFirstAdmin(ctx, store.NewUser{PlexUUID: fakeAccountUUID}, origin); err != nil {
+		t.Fatal(err)
+	}
+	if err := addrs.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
 
 	start, _ := e.via(t, hostCall{method: http.MethodPost, path: "/api/v1/auth/plex/start", host: host, origin: origin,
-		body: map[string]string{"kind": auth.KindSetup, "capability": setupCapability(t, e)}})
-	state := start.cookies[auth.SignInCookieName]
-	if start.status != http.StatusCreated || state == nil {
-		t.Fatalf("start = %d %v %v, want 201 with the plain sign-in cookie", start.status, start.body, start.cookies)
+		body: map[string]string{"kind": auth.KindLogin}})
+	state := start.cookies[auth.HostPrefix+auth.SignInCookieName]
+	if start.status != http.StatusCreated || state == nil || !state.Secure {
+		t.Fatalf("start = %d %v %v, want 201 with the __Host- sign-in cookie", start.status, start.body, start.cookies)
 	}
 	e.approve(t)
 	poll, _ := e.via(t, hostCall{method: http.MethodPost, path: "/api/v1/auth/plex/poll", host: host, origin: origin,
@@ -129,9 +123,6 @@ func TestSetupClaimLearnsTheAddress(t *testing.T) {
 	session := poll.cookies[auth.HostPrefix+auth.CookieName]
 	if poll.status != http.StatusOK || session == nil || !session.Secure || session.Value == "" {
 		t.Fatalf("poll = %d %v %v, want 200 with a __Host- Secure session cookie", poll.status, poll.body, poll.cookies)
-	}
-	if got, err := e.st.InstanceAddresses(context.Background()); err != nil || !reflect.DeepEqual(got, []string{origin}) {
-		t.Errorf("addresses after the claim = %v, %v; want [%s]", got, err, origin)
 	}
 
 	got, header := e.via(t, hostCall{method: http.MethodGet, path: "/api/v1/auth/session", host: host,
@@ -158,12 +149,12 @@ func TestSetupClaimLearnsTheAddress(t *testing.T) {
 // A homelab opens Mithrandir at its LAN IP over plain HTTP, with no proxy.
 // Browsers drop Secure cookies there, so the whole journey uses plain
 // cookies without Secure, and no HSTS.
-func TestSetupClaimOverPlainHTTPOnTheLAN(t *testing.T) {
+func TestFirstAdminOverPlainHTTPOnTheLAN(t *testing.T) {
 	t.Parallel()
 	e, _ := newAddressEnv(t, "")
 	const host, origin = "192.168.1.10:8080", "http://192.168.1.10:8080"
 	start, _ := e.via(t, hostCall{method: http.MethodPost, path: "/api/v1/auth/plex/start", host: host, origin: origin,
-		body: map[string]string{"kind": auth.KindSetup, "capability": setupCapability(t, e)}})
+		body: map[string]string{"kind": auth.KindLogin}})
 	state := start.cookies[auth.SignInCookieName]
 	if start.status != http.StatusCreated || state == nil || state.Secure {
 		t.Fatalf("start = %d %v %+v, want 201 with a plain sign-in cookie without Secure", start.status, start.body, state)
@@ -216,17 +207,15 @@ func TestSetupClaimOverPlainHTTPOnTheLAN(t *testing.T) {
 }
 
 // Before the claim, a page whose Origin matches its Host passes the origin
-// check, as a DNS-rebinding page would. Without the setup capability it can
-// neither claim the instance nor store its address.
-func TestNoCapabilityNoAddress(t *testing.T) {
+// check, as a DNS-rebinding page would. At a public name it can neither
+// claim the instance nor store its address, even for a Plex server owner.
+func TestRebindingPageCannotClaim(t *testing.T) {
 	t.Parallel()
 	e, _ := newAddressEnv(t, "")
-	_ = setupCapability(t, e)
 	const host, origin = "evil.example:8080", "http://evil.example:8080"
-	bad, _ := e.via(t, hostCall{method: http.MethodPost, path: "/api/v1/auth/plex/start", host: host, origin: origin,
-		body: map[string]string{"kind": auth.KindSetup, "capability": "guessed"}})
-	if bad.status != http.StatusNotFound {
-		t.Errorf("setup start with a wrong capability = %d %v, want 404", bad.status, bad.body)
+	if c, _ := e.via(t, hostCall{method: http.MethodGet, path: "/api/v1/setup", host: host}); c.status != http.StatusOK ||
+		c.body["claimed"] != false || c.body["claimableHere"] != false {
+		t.Errorf("setup status at a public name = %d %v, want unclaimed and not claimable here", c.status, c.body)
 	}
 	start, _ := e.via(t, hostCall{method: http.MethodPost, path: "/api/v1/auth/plex/start", host: host, origin: origin,
 		body: map[string]string{"kind": auth.KindLogin}})
@@ -236,8 +225,8 @@ func TestNoCapabilityNoAddress(t *testing.T) {
 	e.approve(t)
 	poll, _ := e.via(t, hostCall{method: http.MethodPost, path: "/api/v1/auth/plex/poll", host: host, origin: origin,
 		cookies: []*http.Cookie{start.cookies[auth.SignInCookieName]}, body: map[string]string{}})
-	if poll.status != http.StatusForbidden {
-		t.Errorf("login with no users = %d %v, want 403", poll.status, poll.body)
+	if detail, _ := poll.body["detail"].(string); poll.status != http.StatusForbidden || !strings.HasPrefix(detail, "setup_address_required:") {
+		t.Errorf("first sign-in at a public name = %d %v, want 403 setup_address_required", poll.status, poll.body)
 	}
 	ctx := context.Background()
 	if got, err := e.st.InstanceAddresses(ctx); err != nil || len(got) != 0 {
@@ -246,6 +235,9 @@ func TestNoCapabilityNoAddress(t *testing.T) {
 	if has, err := e.st.HasUsers(ctx); err != nil || has {
 		t.Errorf("HasUsers = %v, %v; want no users", has, err)
 	}
+	if c, _ := e.via(t, hostCall{method: http.MethodGet, path: "/api/v1/setup", host: "192.168.1.10:8484"}); c.body["claimableHere"] != true {
+		t.Errorf("setup status at a LAN IP = %v, want claimable here", c.body)
+	}
 }
 
 // A configured public URL is the only address: the stored list is ignored.
@@ -253,11 +245,8 @@ func TestPublicURLIgnoresStoredAddresses(t *testing.T) {
 	t.Parallel()
 	e, addrs := newAddressEnv(t, testOrigin)
 	ctx := context.Background()
-	if _, err := e.st.RotateSetupInvitation(ctx, auth.HashCapability("cap"), t0.Add(time.Hour)); err != nil {
-		t.Fatal(err)
-	}
 	const stored = "https://stored.example"
-	if _, err := e.st.ClaimSetupInvitation(ctx, auth.HashCapability("cap"), store.NewUser{PlexUUID: "plex-a"}, stored); err != nil {
+	if _, err := e.st.CreateFirstAdmin(ctx, store.NewUser{PlexUUID: "plex-a"}, stored); err != nil {
 		t.Fatal(err)
 	}
 	if err := addrs.Refresh(ctx); err != nil {
@@ -405,11 +394,8 @@ func TestAddressKnownByPageOrigin(t *testing.T) {
 	t.Parallel()
 	e, addrs := newAddressEnv(t, "")
 	ctx := context.Background()
-	if _, err := e.st.RotateSetupInvitation(ctx, auth.HashCapability("cap"), t0.Add(time.Hour)); err != nil {
-		t.Fatal(err)
-	}
 	const origin = "https://mithrandir.example.com"
-	if _, err := e.st.ClaimSetupInvitation(ctx, auth.HashCapability("cap"), store.NewUser{PlexUUID: "plex-a"}, origin); err != nil {
+	if _, err := e.st.CreateFirstAdmin(ctx, store.NewUser{PlexUUID: "plex-a"}, origin); err != nil {
 		t.Fatal(err)
 	}
 	if err := addrs.Refresh(ctx); err != nil {

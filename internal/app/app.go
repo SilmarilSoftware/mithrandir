@@ -70,9 +70,9 @@ type Info struct {
 	// PlexURL and ModelURL are the in-process fakes in demo mode, else "".
 	PlexURL  string
 	ModelURL string
-	// SetupLink is the one-time link that makes the first admin, issued at
-	// startup when there are no users, else "".
-	SetupLink string
+	// Unclaimed reports that nobody had set up the instance at startup: the
+	// first Plex server owner to sign in becomes the admin (ADR 0028).
+	Unclaimed bool
 }
 
 func (o *Options) defaults() {
@@ -339,7 +339,6 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		}
 	}
 
-	setup := &auth.Setup{Store: st, Clock: opts.Clock, Random: opts.Random}
 	sessions := &auth.Sessions{Store: st, Sealer: sealer, Clock: opts.Clock, NewID: opts.NewID, Random: opts.Random}
 	tvURL := info.PlexURL
 	if u := cfg.TestPlexTVURL(); u != "" && demoFakes == nil {
@@ -366,9 +365,11 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		}
 	}
 	signIn.Addresses = addresses
+	// A configured public URL already pins the origin, and a demo has no
+	// address to protect, so either may be set up from any name.
+	signIn.ClaimFromAnyHost = cfg.Demo || cfg.Server.PublicURL != ""
 	if demoFakes != nil {
 		signIn.AuthURL = httpapi.DemoPlexAuthPath
-		signIn.DemoOwnerUUID = demoFakes.OwnerUUID
 	}
 	// Demo mode's fake Plex listens on loopback, which the guard otherwise
 	// refuses.
@@ -486,7 +487,6 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		Addresses:    addresses,
 		PublicOrigin: auth.Origin(cfg.Server.PublicURL),
 		Events:       broker,
-		Setup:        setup,
 		PlexSignIn:   signIn,
 		Connections:  conns,
 		Clock:        opts.Clock,
@@ -519,20 +519,19 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	}
 	info.Addr = ln.Addr().String()
 	if migrated.Load() {
-		// Without a public URL the link is a path: Mithrandir cannot know
-		// the address people reach it at until the admin claims it there.
-		if info.SetupLink, err = setup.IssueLink(startCtx, cfg.Server.PublicURL); err != nil {
+		has, err := st.HasUsers(startCtx)
+		if err != nil {
 			_ = ln.Close()
-			return fmt.Errorf("issue setup link: %w", err)
+			return err
 		}
+		info.Unclaimed = !has
 		switch {
-		case info.SetupLink == "":
+		case has:
 		case cfg.Server.PublicURL != "":
-			log.Warn("no users yet: open the setup link within 30 minutes to become the admin; restarting issues a new one",
-				"setup_link", info.SetupLink)
+			log.Warn("no users yet: to become the admin, open Mithrandir and sign in with the Plex account that owns your Plex server",
+				"url", cfg.Server.PublicURL)
 		default:
-			log.Warn("no users yet: within 30 minutes, open this setup path at the address you reach Mithrandir at, such as http://localhost:8080 or https://mithrandir.example.com, to become the admin; that address is then the one people sign in at; restarting issues a new one",
-				"setup_link", info.SetupLink)
+			log.Warn("no users yet: to become the admin, open Mithrandir at its IP address, such as http://192.168.1.10:8080, and sign in with the Plex account that owns your Plex server")
 		}
 	}
 	srv := serverFor(handler)

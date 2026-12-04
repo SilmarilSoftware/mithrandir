@@ -9,9 +9,9 @@ import { defineConfig, devices, type PlaywrightTestConfig } from '@playwright/te
 // or intercept network requests.
 //
 // Seven demo servers start: one for the desktop tests, which share it in
-// order, a fresh one for the phone journey, which needs its own unused setup
-// link and demo chat script, a fresh one where the demo owner signs in
-// without the setup link, a fresh one for each run of the shared-user
+// order, a fresh one for the phone journey, which needs to set up its own
+// demo and its own demo chat script, a fresh one where only the demo owner
+// can set the demo up, a fresh one for each run of the shared-user
 // journey, on the desktop and on the phone, a fresh one whose fake Plex
 // gains a second movie library, and a fresh one where setup offers what was
 // made in Plex. One more runs outside demo mode with no settings at all,
@@ -36,7 +36,8 @@ export const sharedServers: Record<string, { port: number; log: string }> = {
 	phone: { port: port + 4, log: 'e2e/.server-shared-phone.log' }
 };
 
-// The log goes to a file so the sign-in tests can read the setup link.
+// The log goes to a file so the tests can read what the server logged, such
+// as its fake Plex URL.
 const demoServer = (p: number, log: string) => ({
 	command: `exec ../bin/mithrandir --demo > ${log} 2>&1`,
 	url: `${url(p)}/readyz`,

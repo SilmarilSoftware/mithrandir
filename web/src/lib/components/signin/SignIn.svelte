@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { api } from '$lib/api/client';
 	import type { SignInKind } from '$lib/signin';
@@ -8,7 +8,7 @@
 	import Card from '../ui/Card.svelte';
 	import LinkProblem from './LinkProblem.svelte';
 	import PlexWaiting from './PlexWaiting.svelte';
-	import { deadLinkHelp, headings, intros } from './copy';
+	import { deadLinkHelp, headings, intros, setup } from './copy';
 
 	let {
 		kind,
@@ -18,8 +18,12 @@
 	}: { kind: SignInKind; capability?: string; returnTo?: string; pollMs?: number } = $props();
 
 	// ready: the sign-in button. waiting: a Plex PIN is out for approval.
-	// deadLink: the server no longer accepts this setup or invitation link.
+	// deadLink: the server no longer accepts this invitation link.
 	let phase = $state<'ready' | 'waiting' | 'deadLink'>('ready');
+	// Before anyone has set Mithrandir up, a login makes the Plex server's
+	// owner the admin, but only at its IP address or home network name.
+	let settingUp = $state(false);
+	let wrongAddress = $state(false);
 	let failure = $state('');
 	let authUrl = $state('');
 	let stopped = false;
@@ -27,12 +31,28 @@
 
 	const linkMissing = $derived(kind !== 'login' && !capability);
 
+	onMount(async () => {
+		if (kind !== 'login') return;
+		const { data } = await api.GET('/api/v1/setup');
+		settingUp = data?.claimed === false;
+		wrongAddress = settingUp && data?.claimableHere === false;
+	});
+
 	const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 	function fail(message: string, popup: Window | null) {
 		popup?.close();
 		failure = message;
 		phase = 'ready';
+	}
+
+	// What to tell the person when the poll refuses the sign-in.
+	function pollFailure(status: number, detail: string): string {
+		if (detail.startsWith('server_owner_required')) return setup.notOwner;
+		if (status === 403)
+			return 'This Plex account has no Mithrandir user yet; ask your admin for an invitation.';
+		if (status === 404) return 'The sign-in expired or was cancelled. Try again.';
+		return 'Plex did not answer. Try again in a moment.';
 	}
 
 	async function signIn() {
@@ -69,28 +89,33 @@
 			}
 			if (!polled.data) {
 				const status = polled.response.status;
-				return fail(
-					status === 403
-						? 'This Plex account has no Mithrandir user yet; ask your admin for an invitation.'
-						: status === 404
-							? 'The sign-in expired or was cancelled. Try again.'
-							: 'Plex did not answer. Try again in a moment.',
-					popup
-				);
+				const detail = polled.error?.detail ?? '';
+				if (detail.startsWith('setup_address_required')) {
+					popup?.close();
+					wrongAddress = true;
+					phase = 'ready';
+					return;
+				}
+				return fail(pollFailure(status, detail), popup);
 			}
 			await wait(pollMs);
 		}
 	}
 </script>
 
-<Card title={headings[kind]} description={linkMissing ? undefined : intros[kind]}>
-	{#if linkMissing}
+<Card
+	title={settingUp ? setup.heading : headings[kind]}
+	description={linkMissing || wrongAddress ? undefined : settingUp ? setup.intro : intros[kind]}
+>
+	{#if wrongAddress}
+		<LinkProblem title={setup.wrongAddress} help={setup.wrongAddressHelp} signInLink={false} />
+	{:else if linkMissing}
 		<LinkProblem
 			title="This link is incomplete."
 			help="Open the whole link you were given, including the part after #."
 		/>
 	{:else if phase === 'deadLink' && kind !== 'login'}
-		<LinkProblem title="This link has expired or was already used." help={deadLinkHelp[kind]} />
+		<LinkProblem title="This link has expired or was already used." help={deadLinkHelp} />
 	{:else if phase === 'waiting'}
 		<PlexWaiting {authUrl} />
 	{:else}

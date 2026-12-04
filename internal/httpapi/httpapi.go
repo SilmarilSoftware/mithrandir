@@ -58,8 +58,6 @@ type Deps struct {
 	// Events feeds each session's live event stream. Nil ends every stream
 	// at once.
 	Events *events.Broker
-	// Setup checks setup links.
-	Setup *auth.Setup
 	// PlexSignIn runs the Plex PIN sign-in.
 	PlexSignIn *auth.PlexSignIn
 	// Connections discovers and connects the user's Plex servers.
@@ -241,7 +239,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	registerEvents(g.signedIn, d)
 	registerJobs(g.signedIn, d)
 	limits := newPublicLimits(d)
-	registerSetup(g.public, d, limits)
+	registerSetup(g.public, d)
 	registerAddressStatus(g.public, d)
 	registerPlexSignIn(g.public, d, limits)
 	registerPlexWebhook(g.public, d, limits)

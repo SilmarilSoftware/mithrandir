@@ -1,84 +1,42 @@
 package auth
 
 import (
-	"context"
 	"crypto/sha256"
-	"encoding/base64"
-	"errors"
-	"fmt"
-	"io"
+	"net"
+	"net/url"
 	"strings"
-	"time"
 
-	"github.com/SilmarilSoftware/mithrandir/internal/store"
+	"github.com/SilmarilSoftware/mithrandir/internal/config"
 )
 
-// SetupLinkTTL is how long a setup link stays claimable after it is issued.
-const SetupLinkTTL = 30 * time.Minute
-
-// setupCapabilityBytes is the size of a setup capability before encoding.
-const setupCapabilityBytes = 32
-
-// ErrInvalidSetupLink means a setup capability is unknown, already claimed,
-// replaced by a newer link, expired, or the instance already has users.
-var ErrInvalidSetupLink = errors.New("auth: invalid setup link")
-
-// Setup issues and claims the one-time link that makes the first admin.
-// The capability travels in the link's URL fragment, so it never reaches
-// server logs, and only its SHA-256 hash is stored.
-type Setup struct {
-	Store *store.Store
-	Clock func() time.Time
-	// Random supplies capability bytes; crypto/rand.Reader outside tests.
-	Random io.Reader
+// ClaimableHost reports whether the first admin may set up the instance
+// from a page at host, a request's Host with or without its port: an IP
+// address, or a name that only resolves inside a home network (loopback, a
+// single-label name, or a name ending in .local, .lan, .home.arpa or
+// .internal). A DNS-rebinding page always has a public name, so it cannot
+// claim the instance while nobody has (ADR 0028).
+func ClaimableHost(host string) bool {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	if net.ParseIP(strings.Trim(host, "[]")) != nil {
+		return true
+	}
+	return config.PlainHTTPHost(host)
 }
 
-// IssueLink returns a new setup link under publicURL if the instance has no
-// users, revoking any earlier link, so each start rotates it. It returns ""
-// when users exist.
-func (s *Setup) IssueLink(ctx context.Context, publicURL string) (string, error) {
-	has, err := s.Store.HasUsers(ctx)
-	if err != nil {
-		return "", err
+// ClaimableOrigin is ClaimableHost for an origin such as
+// "http://192.168.1.10:8484".
+func ClaimableOrigin(origin string) bool {
+	u, err := url.Parse(origin)
+	if err != nil || u.Host == "" {
+		return false
 	}
-	if has {
-		return "", nil
-	}
-	b := make([]byte, setupCapabilityBytes)
-	if _, err := io.ReadFull(s.Random, b); err != nil {
-		return "", fmt.Errorf("read setup capability: %w", err)
-	}
-	capability := base64.RawURLEncoding.EncodeToString(b)
-	if _, err := s.Store.RotateSetupInvitation(ctx, HashCapability(capability), s.Clock().Add(SetupLinkTTL)); err != nil {
-		return "", err
-	}
-	return strings.TrimRight(publicURL, "/") + "/setup#" + capability, nil
+	return ClaimableHost(u.Host)
 }
 
-// Check returns when a setup capability expires if it can still be claimed,
-// else ErrInvalidSetupLink.
-func (s *Setup) Check(ctx context.Context, capability string) (time.Time, error) {
-	inv, err := s.Store.LiveSetupInvitation(ctx, HashCapability(capability))
-	if errors.Is(err, store.ErrNotFound) {
-		return time.Time{}, ErrInvalidSetupLink
-	}
-	if err != nil {
-		return time.Time{}, err
-	}
-	return inv.ExpiresAt, nil
-}
-
-// Claim consumes a setup capability and creates u as the first admin. It
-// succeeds at most once per link; afterwards it returns ErrInvalidSetupLink.
-func (s *Setup) Claim(ctx context.Context, capability string, u store.NewUser) (store.User, error) {
-	user, err := s.Store.ClaimSetupInvitation(ctx, HashCapability(capability), u, "")
-	if errors.Is(err, store.ErrNotFound) {
-		return store.User{}, ErrInvalidSetupLink
-	}
-	return user, err
-}
-
-// HashCapability returns the SHA-256 hash under which a capability is stored.
+// HashCapability returns the SHA-256 hash under which an invitation link's
+// capability is stored.
 func HashCapability(capability string) []byte {
 	h := sha256.Sum256([]byte(capability))
 	return h[:]

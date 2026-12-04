@@ -1,4 +1,4 @@
-export type SignInKind = 'login' | 'setup' | 'member';
+export type SignInKind = 'login' | 'member';
 
 // safeReturnTo keeps a returnTo only when it is a path on this site, the same
 // rule the server applies (ADR 0007), so a crafted link cannot send a person
@@ -16,7 +16,7 @@ export function signInPath(path: string): string {
 	return returnTo === '/' ? '/signin' : `/signin?returnTo=${encodeURIComponent(returnTo)}`;
 }
 
-// capabilityFrom reads a setup or invitation link's capability from its URL
+// capabilityFrom reads an invitation link's capability from its URL
 // fragment, which never reaches the server's logs.
 export function capabilityFrom(hash: string): string {
 	return decodeURIComponent(hash.replace(/^#/, '')).trim();

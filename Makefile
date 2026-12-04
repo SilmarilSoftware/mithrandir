@@ -19,7 +19,7 @@ dev:
 dev-demo:
 	scripts/dev.sh demo
 
-## dev-reset: delete the make dev database so the next run starts at the setup link
+## dev-reset: delete the make dev database so the next run starts fresh
 dev-reset:
 	scripts/dev.sh reset
 

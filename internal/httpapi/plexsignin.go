@@ -13,8 +13,8 @@ import (
 
 type startSignInInput struct {
 	Body struct {
-		Kind       string `json:"kind" enum:"login,setup,member" doc:"login for an existing user, setup to claim the setup link, member to claim an invitation"`
-		Capability string `json:"capability,omitempty" maxLength:"128" doc:"The setup or invitation link's capability, from its URL fragment; required for setup and member"`
+		Kind       string `json:"kind" enum:"login,member" doc:"login for an existing user, or for the first Plex server owner to sign in before Mithrandir is set up, who becomes the admin; member to claim an invitation"`
+		Capability string `json:"capability,omitempty" maxLength:"128" doc:"The invitation link's capability, from its URL fragment; required for member"`
 		ReturnTo   string `json:"returnTo,omitempty" maxLength:"512" doc:"Path on this site to open after sign-in; defaults to /"`
 	}
 }
@@ -85,7 +85,7 @@ func registerPlexSignIn(api huma.API, d Deps, limits *publicLimits) {
 		Method:      http.MethodPost,
 		Path:        "/api/v1/auth/plex/poll",
 		Summary:     "Check a Plex sign-in, and finish it once the PIN is approved",
-		Description: "Answers 202 while the person has not approved the PIN yet. On 200 the session cookie is set.",
+		Description: "Answers 202 while the person has not approved the PIN yet. On 200 the session cookie is set. Before Mithrandir is set up, a login by a Plex account that owns a Plex server makes it the admin; any other account gets 403 server_owner_required, and a page at a public name 403 setup_address_required.",
 		Tags:        []string{"auth"},
 		Errors:      []int{http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests, http.StatusBadGateway},
 		Middlewares: limits.middlewares(api, func(l *publicLimits) *limiter { return l.poll }),
@@ -96,6 +96,10 @@ func registerPlexSignIn(api huma.API, d Deps, limits *publicLimits) {
 			return nil, withClearedSignIn(ctx, d, huma.Error404NotFound("sign-in expired or was refused; start again"))
 		case errors.Is(err, auth.ErrNotAllowed):
 			return nil, withClearedSignIn(ctx, d, huma.Error403Forbidden("this Plex account has no access here; ask an admin for an invitation"))
+		case errors.Is(err, auth.ErrNotServerOwner):
+			return nil, withClearedSignIn(ctx, d, huma.Error403Forbidden("server_owner_required: to set up Mithrandir, sign in with the Plex account that owns your Plex server"))
+		case errors.Is(err, auth.ErrSetupAddress):
+			return nil, withClearedSignIn(ctx, d, huma.Error403Forbidden("setup_address_required: set up Mithrandir from its IP address or home network name, then add this address in Settings > Network"))
 		case err != nil:
 			d.Logger.ErrorContext(ctx, "poll plex sign-in", "err", err)
 			return nil, huma.Error502BadGateway("could not finish signing in with Plex")
