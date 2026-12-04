@@ -52,7 +52,7 @@ func NewAnthropic(ctx context.Context, cfg AnthropicConfig) (*Provider, error) {
 		// capabilities the caller states win over the plugin's catalog.
 		Models: map[string]gai.ModelOptions{},
 	}
-	p := newProvider(genkit.Init(ctx, genkit.WithPlugins(plugin)))
+	p := newProvider(initGenkit(ctx, plugin))
 	// Provider.Model holds p.mu around defineModel, which serialises writes
 	// to plugin.Models with the resolution that reads it.
 	p.defineModel = func(name string, caps Capabilities) *gai.ModelAction {

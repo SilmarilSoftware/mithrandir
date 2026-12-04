@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 
 	gai "github.com/firebase/genkit/go/ai"
 	"github.com/firebase/genkit/go/core"
+	"github.com/firebase/genkit/go/core/api"
 	"github.com/firebase/genkit/go/core/status"
 	"github.com/firebase/genkit/go/genkit"
 	"github.com/firebase/genkit/go/plugins/compat_oai"
@@ -53,6 +55,17 @@ type Provider struct {
 	embedders map[string]*gai.EmbedderAction
 }
 
+// noPrompts is an empty prompt filesystem. Mithrandir builds its prompts in
+// code, and without a prompt filesystem Genkit reads ./prompts from the
+// working directory, panicking when that directory cannot be read (as the
+// image's /home/nonroot cannot by a container run with another --user).
+var noPrompts embed.FS
+
+// initGenkit starts Genkit with plugin and no prompt files.
+func initGenkit(ctx context.Context, plugin api.Plugin) *genkit.Genkit {
+	return genkit.Init(ctx, genkit.WithPlugins(plugin), genkit.WithPromptFS(noPrompts), genkit.WithPromptDir("."))
+}
+
 func newProvider(g *genkit.Genkit) *Provider {
 	return &Provider{g: g, models: map[string]*gai.ModelAction{}, embedders: map[string]*gai.EmbedderAction{}}
 }
@@ -79,7 +92,7 @@ func NewOpenAICompatible(ctx context.Context, cfg OpenAICompatibleConfig) (*Prov
 	if cfg.HTTPClient != nil {
 		plugin.Opts = append(plugin.Opts, option.WithHTTPClient(cfg.HTTPClient))
 	}
-	p := newProvider(genkit.Init(ctx, genkit.WithPlugins(plugin)))
+	p := newProvider(initGenkit(ctx, plugin))
 	if cfg.NullEncodingFormat {
 		// A colliding extra field wins over the one Genkit sets.
 		p.embedConfig = &compat_oai.EmbeddingConfig{Extra: map[string]any{"encoding_format": nil}}
