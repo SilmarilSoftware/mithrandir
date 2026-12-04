@@ -33,7 +33,10 @@ describe('AppShell', () => {
 				'page'
 			);
 		}
-		expect(screen.getByRole('link', { name: 'Mithrandir' })).toHaveAttribute('href', '/');
+		const home = screen.getByRole('link', { name: 'Mithrandir' });
+		expect(home).toHaveAttribute('href', '/');
+		// The carved rune sits by the name, hidden from screen readers.
+		expect(within(home).getByTestId('brand-rune')).toHaveAttribute('aria-hidden', 'true');
 		// No library picker: each page that needs a library offers its own.
 		expect(within(screen.getByRole('banner')).queryByRole('combobox')).not.toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Account' })).toBeInTheDocument();
@@ -181,12 +184,13 @@ describe('BackLink', () => {
 });
 
 describe('AuthLayout', () => {
-	it('shows the name, the page and the footer', () => {
+	it('shows the wizard, the name, the page and the footer', () => {
 		render(AuthLayout, {
 			children: html('<p>sign-in card</p>'),
 			footer: html('<p>Server 1.0</p>')
 		});
 		expect(screen.getByRole('heading', { level: 1, name: 'Mithrandir' })).toBeInTheDocument();
+		expect(screen.getByTestId('brand-wizard')).toHaveAttribute('aria-hidden', 'true');
 		expect(screen.getByRole('main')).toHaveTextContent('sign-in card');
 		expect(screen.getByRole('contentinfo')).toHaveTextContent('Server 1.0');
 	});

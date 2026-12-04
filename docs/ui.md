@@ -44,6 +44,22 @@ Radius: `rounded-full` (pills: navigation, filters, chips, badges),
 dialogs, 18px, `--radius-card`), `rounded-sm` (8px, small inner pieces).
 Spacing and type sizes use Tailwind's default scale.
 
+## Brand
+
+The mark is a carved rune and the mascot is a one-colour wizard silhouette,
+both from the project's brand kit. `Rune` and `Wizard` in
+`web/src/lib/components/shell` draw them inline in `currentColor`, so a
+text class colours them in either theme. The rune sits by the name in the top
+bar (accent) and on the signed-out pages; the wizard heads the signed-out
+pages. The name is set in lowercase next to the rune. The wizard is for big
+places only; below about 48px it turns to mush, so small places use the rune.
+
+`web/static/brand` holds the browser and home-screen icons, a twilight rune on
+a linen tile in both themes: `favicon.svg`, `favicon.ico` (16, 32, 48),
+`apple-touch-icon.png` (180) and `app-192.png` and `app-512.png`, listed in
+`manifest.json`. `app.html` links them, and `src/brand.test.ts` checks that
+every linked file ships.
+
 ## Components
 
 Base components are source-owned in `web/src/lib/components/ui`, in the
