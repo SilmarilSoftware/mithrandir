@@ -145,3 +145,5 @@ e2e-plex-real: build
 
 clean:
 	rm -rf bin dist
+
+# CI load test 3 (2026-12-04): this comment exists only to fire every CI job. Do not merge.
