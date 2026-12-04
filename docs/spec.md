@@ -432,7 +432,7 @@ PR CI should stay under about 10 minutes. The nightly rows report drift in syste
 
 - Go `tool` directive pins sqlc, goose and linters; `pnpm install --frozen-lockfile` everywhere, including Docker.
 - `golangci-lint` for Go; ESLint and Prettier (or Biome) for `web/`.
-- GoReleaser builds amd64 and arm64 binaries for Linux and macOS with the web UI embedded, plus one archive of the builtin embedding model (ADR 0023); the release workflow builds the multi-arch image. CI builds and smoke-tests the amd64 image on every PR and builds both platforms on every push to main, and a GoReleaser snapshot with a smoke test runs on every push to main and on PRs that change the release build.
+- GoReleaser builds amd64 and arm64 binaries for Linux and macOS with the web UI embedded, plus one archive of the builtin embedding model (ADR 0023); the release workflow builds the multi-arch image, tagged with the version and `latest` on a `v*` tag and `edge` on every push to main (ADR 0027). CI builds and smoke-tests the amd64 image on every PR and builds both platforms on every push to main, and a GoReleaser snapshot with a smoke test runs on every push to main and on PRs that change the release build.
 - One real `AGENTS.md` with commands and non-negotiables, plus short ADRs for real decisions, instead of the POC's 10,000 lines of agent plans next to blank `AGENTS.md` templates.
 
 ### Deployment
