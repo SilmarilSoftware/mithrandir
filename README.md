@@ -32,9 +32,11 @@ docker run --rm -p 8080:8080 -e MITHRANDIR_DEMO=true ghcr.io/silmarilsoftware/mi
 
 Open http://localhost:8080 and sign in as the demo owner.
 
-The image is published to `ghcr.io/silmarilsoftware/mithrandir` with each
-release. Until the first release, build it yourself from a clone with
-`make image`, which tags it `mithrandir:dev`.
+The image is published to `ghcr.io/silmarilsoftware/mithrandir`: `latest`
+and a version tag with each release, and `edge` from every change merged to
+main. Edge gets new features first and may break; use `latest` for a steady
+install. You can also build it yourself from a clone with `make image`, which
+tags it `mithrandir:dev`.
 
 ## Install with Docker
 

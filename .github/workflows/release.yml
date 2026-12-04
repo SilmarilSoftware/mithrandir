@@ -1,8 +1,12 @@
 name: release
 
+# A v* tag publishes a release: the archives and the versioned and latest
+# images. Every push to main publishes the edge image, the newest main, for
+# people who want to run it before the next release (ADR 0027).
 on:
   push:
     tags: ["v*"]
+    branches: [main]
 
 permissions:
   contents: write
@@ -10,6 +14,7 @@ permissions:
 
 jobs:
   release:
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -29,6 +34,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   image:
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -50,3 +56,46 @@ jobs:
           tags: |
             ghcr.io/silmarilsoftware/mithrandir:${{ github.ref_name }}
             ghcr.io/silmarilsoftware/mithrandir:latest
+
+  # ghcr.io/silmarilsoftware/mithrandir:edge, rebuilt from every main push.
+  # It runs where ci.yml runs (ADR 0010): main is trusted code, and the image
+  # stage cross-compiles, so no emulation is needed. A newer push cancels an
+  # older one still building, so edge only ever moves forward.
+  edge:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: release-edge
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        run: echo "short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Reads the layer cache ci.yml's image job writes, and writes none.
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          cache-from: type=gha,scope=image
+          build-args: |
+            VERSION=edge-${{ steps.version.outputs.short }}
+            COMMIT=${{ github.sha }}
+          tags: ghcr.io/silmarilsoftware/mithrandir:edge
+      # Each push leaves the previous edge image untagged. Delete those so
+      # package storage does not grow with every merge. This action keeps the
+      # platform images that a tagged multi-arch image still points to.
+      # Third-party, with packages: write, so pinned to a commit.
+      - uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          package: mithrandir
+          delete-untagged: true
