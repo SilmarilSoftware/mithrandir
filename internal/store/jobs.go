@@ -324,6 +324,17 @@ func (s *Store) jobRun(ctx context.Context, id string) (JobRun, error) {
 	return jobRunFromRow(row), nil
 }
 
+// inReadTx runs fn in one read-only transaction, so its reads see one
+// snapshot. It takes no write lock, so it never waits on a writer.
+func (s *Store) inReadTx(ctx context.Context, fn func(q *db.Queries) error) error {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return fmt.Errorf("begin read: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	return fn(s.q.WithTx(tx))
+}
+
 // inTx runs fn in one transaction, committing when it returns nil.
 func (s *Store) inTx(ctx context.Context, fn func(tx *sql.Tx, q *db.Queries) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)

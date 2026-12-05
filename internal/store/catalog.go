@@ -315,20 +315,31 @@ func (t *Tenant) saveCollection(ctx context.Context, q *db.Queries, libraryID, s
 }
 
 // LibraryItems lists a library's items by title, soft-deleted ones included,
-// with their GUIDs and facets. A foreign library has no items.
+// with their GUIDs and facets. A foreign library has no items. Its three
+// reads share one snapshot, so a sync saving items meanwhile cannot give it
+// facets of an item it did not list.
 func (t *Tenant) LibraryItems(ctx context.Context, libraryID string) ([]LibraryItem, error) {
 	scope := db.ListLibraryItemsParams{LibraryID: libraryID, UserID: t.userID}
-	rows, err := t.s.q.ListLibraryItems(ctx, scope)
+	var (
+		rows   []db.LibraryItem
+		facets []db.ListLibraryFacetsRow
+		guids  []db.ListLibraryGUIDsRow
+	)
+	err := t.s.inReadTx(ctx, func(q *db.Queries) error {
+		var err error
+		if rows, err = q.ListLibraryItems(ctx, scope); err != nil {
+			return fmt.Errorf("list library items: %w", err)
+		}
+		if facets, err = q.ListLibraryFacets(ctx, db.ListLibraryFacetsParams(scope)); err != nil {
+			return fmt.Errorf("list library facets: %w", err)
+		}
+		if guids, err = q.ListLibraryGUIDs(ctx, db.ListLibraryGUIDsParams(scope)); err != nil {
+			return fmt.Errorf("list library guids: %w", err)
+		}
+		return nil
+	})
 	if err != nil {
-		return nil, fmt.Errorf("list library items: %w", err)
-	}
-	facets, err := t.s.q.ListLibraryFacets(ctx, db.ListLibraryFacetsParams(scope))
-	if err != nil {
-		return nil, fmt.Errorf("list library facets: %w", err)
-	}
-	guids, err := t.s.q.ListLibraryGUIDs(ctx, db.ListLibraryGUIDsParams(scope))
-	if err != nil {
-		return nil, fmt.Errorf("list library guids: %w", err)
+		return nil, err
 	}
 	out := make([]LibraryItem, 0, len(rows))
 	byID := make(map[string]*LibraryItem, len(rows))
