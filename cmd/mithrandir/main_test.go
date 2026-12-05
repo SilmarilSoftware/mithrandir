@@ -98,8 +98,8 @@ func TestRunStartsWithOnlyTheDatabasePath(t *testing.T) {
 	if code != 0 || !strings.Contains(stderr.String(), `"msg":"serving"`) {
 		t.Fatalf("run = %d, stderr %q", code, stderr.String())
 	}
-	if !strings.Contains(stderr.String(), `"setup_link":"/setup#`) {
-		t.Errorf("no setup link logged: %q", stderr.String())
+	if !strings.Contains(stderr.String(), "sign in with the Plex account that owns your Plex server") {
+		t.Errorf("startup did not say how to become the admin: %q", stderr.String())
 	}
 	if strings.Contains(stderr.String(), "no longer read") {
 		t.Errorf("startup warned about a removed variable with none set: %q", stderr.String())

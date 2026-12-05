@@ -85,22 +85,16 @@ func TestSignInStartIsRateLimitedPerAddress(t *testing.T) {
 	}
 }
 
-func TestPollAndSetupCheckShareARateLimit(t *testing.T) {
+func TestPollRateLimit(t *testing.T) {
 	t.Parallel()
 	e := newLimitedEnv(t, Limits{})
 	for i := range signInPollRate.burst {
-		path, body := "/api/v1/auth/plex/poll", `{}`
-		if i%2 == 1 {
-			path, body = "/api/v1/setup/check", `{"capability":"nope"}`
-		}
-		if resp := e.post(t, path, body, ""); resp.StatusCode != http.StatusNotFound {
-			t.Fatalf("%s %d = %d, want 404", path, i+1, resp.StatusCode)
+		if resp := e.post(t, "/api/v1/auth/plex/poll", `{}`, ""); resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("poll %d = %d, want 404", i+1, resp.StatusCode)
 		}
 	}
-	for _, path := range []string{"/api/v1/auth/plex/poll", "/api/v1/setup/check"} {
-		if resp := e.post(t, path, `{"capability":"nope"}`, ""); resp.StatusCode != http.StatusTooManyRequests || resp.retryAfter != "1" {
-			t.Errorf("%s past the burst = %d Retry-After %q, want 429 after 1 second", path, resp.StatusCode, resp.retryAfter)
-		}
+	if resp := e.post(t, "/api/v1/auth/plex/poll", `{}`, ""); resp.StatusCode != http.StatusTooManyRequests || resp.retryAfter != "1" {
+		t.Errorf("poll past the burst = %d Retry-After %q, want 429 after 1 second", resp.StatusCode, resp.retryAfter)
 	}
 }
 

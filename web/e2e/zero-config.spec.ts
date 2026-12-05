@@ -1,19 +1,16 @@
 import { expect, test } from '@playwright/test';
-import { zeroConfigServerLog } from '../playwright.config';
-import { setupLink } from './demo';
 
 // `docker run` with no settings: not demo mode, no public URL and no
-// deployment key. The server cannot know its address, so it logs the setup
-// link as a path; claiming it here makes this address the instance's, and
-// another address can then no longer sign in until an admin adds it.
+// deployment key. The server cannot know its address; the Plex server
+// owner's first sign-in here makes this address the instance's, and another
+// address can then no longer sign in until an admin adds it.
 
-test('with no settings, claiming setup teaches Mithrandir its address', async ({
+test('with no settings, the owner sets Mithrandir up and it learns its address', async ({
 	page,
 	baseURL
 }) => {
-	const link = setupLink(zeroConfigServerLog);
-	expect(link).toMatch(/^\/setup#./);
-	await page.goto(link);
+	await page.goto('/');
+	await expect(page.getByRole('heading', { name: 'Set up Mithrandir' })).toBeVisible();
 
 	// fakeplex approves the PIN on the first poll; its page in the popup is
 	// only a placeholder.

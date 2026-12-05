@@ -1,11 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
-import { fakellmURL, plexRealServerLog } from '../playwright.config';
-import { setupLink } from './demo';
+import { fakellmURL } from '../playwright.config';
 
 // The owner's journey against the real Plex test server on Railway
 // (docs/specs/real-plex-test-env.md, "Browser journey"): the built binary,
-// not in demo mode, with fakellm as its model. The owner signs in through the
-// setup link, connects the test server, which syncs, runs auto-categorize,
+// not in demo mode, with fakellm as its model. The owner, who owns the test
+// server, signs in first and so sets Mithrandir up, connects the test server, which syncs, runs auto-categorize,
 // adds the Keaton collection to Plex, and Plex holds it. Only plex-real.yml
 // runs it (`make e2e-plex-real`), nightly and on demand.
 //
@@ -137,8 +136,9 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 	// before the public one, and a real sync and scan take a while.
 	test.setTimeout(8 * 60_000);
 
-	// Setup link, then the PIN approved as the test owner.
-	await page.goto(setupLink(plexRealServerLog));
+	// The first sign-in, the PIN approved as the test owner, who owns the
+	// server, sets Mithrandir up.
+	await page.goto('/');
 	await expect(page.getByRole('heading', { name: 'Set up Mithrandir' })).toBeVisible();
 	await signInAsOwner(page);
 	await expect(page.getByRole('heading', { name: /^Welcome, / })).toBeVisible({ timeout: 60_000 });

@@ -500,7 +500,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Check a Plex sign-in, and finish it once the PIN is approved
-		 * @description Answers 202 while the person has not approved the PIN yet. On 200 the session cookie is set.
+		 * @description Answers 202 while the person has not approved the PIN yet. On 200 the session cookie is set. Before Mithrandir is set up, a login by a Plex account that owns a Plex server makes it the admin; any other account gets 403 server_owner_required, and a page at a public name 403 setup_address_required.
 		 */
 		post: operations['pollPlexSignIn'];
 		delete?: never;
@@ -1212,17 +1212,17 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
-	'/api/v1/setup/check': {
+	'/api/v1/setup': {
 		parameters: {
 			query?: never;
 			header?: never;
 			path?: never;
 			cookie?: never;
 		};
-		get?: never;
+		/** Whether Mithrandir is set up, and whether this address can set it up */
+		get: operations['getSetupStatus'];
 		put?: never;
-		/** Check that a setup link can still be claimed */
-		post: operations['checkSetupLink'];
+		post?: never;
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -1702,29 +1702,6 @@ export interface components {
 			request?: components['schemas']['ChatTurnMessage'][] | null;
 			/** @description The answers to the reply's tool calls, as the next round sent them */
 			results: components['schemas']['ToolResult'][] | null;
-		};
-		CheckSetupInputBody: {
-			/**
-			 * Format: uri
-			 * @description A URL to the JSON Schema for this object.
-			 * @example https://example.com/api/v1/schemas/CheckSetupInputBody.json
-			 */
-			readonly $schema?: string;
-			/** @description The capability from the setup link's URL fragment */
-			capability: string;
-		};
-		CheckSetupOutputBody: {
-			/**
-			 * Format: uri
-			 * @description A URL to the JSON Schema for this object.
-			 * @example https://example.com/api/v1/schemas/CheckSetupOutputBody.json
-			 */
-			readonly $schema?: string;
-			/**
-			 * Format: date-time
-			 * @description When the setup link stops working
-			 */
-			expiresAt: string;
 		};
 		Connection: {
 			/**
@@ -3085,6 +3062,18 @@ export interface components {
 			/** @description IP addresses and CIDRs of the reverse proxies to trust, replacing the list. An empty list trusts none */
 			proxies: string[] | null;
 		};
+		SetupStatusOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/SetupStatusOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description Whether signing in at this address can set Mithrandir up: false once it is set up, and before then at a public name, where the first admin cannot set it up (open it at its IP address or home network name instead) */
+			claimableHere: boolean;
+			/** @description Whether anyone has set up Mithrandir yet. Until someone has, the first Plex server owner to sign in becomes the admin */
+			claimed: boolean;
+		};
 		StartSignInInputBody: {
 			/**
 			 * Format: uri
@@ -3092,13 +3081,13 @@ export interface components {
 			 * @example https://example.com/api/v1/schemas/StartSignInInputBody.json
 			 */
 			readonly $schema?: string;
-			/** @description The setup or invitation link's capability, from its URL fragment; required for setup and member */
+			/** @description The invitation link's capability, from its URL fragment; required for member */
 			capability?: string;
 			/**
-			 * @description login for an existing user, setup to claim the setup link, member to claim an invitation
+			 * @description login for an existing user, or for the first Plex server owner to sign in before Mithrandir is set up, who becomes the admin; member to claim an invitation
 			 * @enum {string}
 			 */
-			kind: 'login' | 'setup' | 'member';
+			kind: 'login' | 'member';
 			/** @description Path on this site to open after sign-in; defaults to / */
 			returnTo?: string;
 		};
@@ -8722,18 +8711,14 @@ export interface operations {
 			};
 		};
 	};
-	checkSetupLink: {
+	getSetupStatus: {
 		parameters: {
 			query?: never;
 			header?: never;
 			path?: never;
 			cookie?: never;
 		};
-		requestBody: {
-			content: {
-				'application/json': components['schemas']['CheckSetupInputBody'];
-			};
-		};
+		requestBody?: never;
 		responses: {
 			/** @description OK */
 			200: {
@@ -8741,38 +8726,11 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					'application/json': components['schemas']['CheckSetupOutputBody'];
+					'application/json': components['schemas']['SetupStatusOutputBody'];
 				};
 			};
-			/** @description Not Found */
-			404: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					'application/problem+json': components['schemas']['ErrorModel'];
-				};
-			};
-			/** @description Unprocessable Entity */
-			422: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					'application/problem+json': components['schemas']['ErrorModel'];
-				};
-			};
-			/** @description Too Many Requests */
-			429: {
-				headers: {
-					[name: string]: unknown;
-				};
-				content: {
-					'application/problem+json': components['schemas']['ErrorModel'];
-				};
-			};
-			/** @description Internal Server Error */
-			500: {
+			/** @description Error */
+			default: {
 				headers: {
 					[name: string]: unknown;
 				};

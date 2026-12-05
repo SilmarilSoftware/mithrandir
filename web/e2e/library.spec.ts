@@ -5,27 +5,25 @@ import {
 	ownerServerToken,
 	plexCollections as collectionsIn,
 	plexPlaylists,
-	setupLink as setupLinkIn,
 	signInWithPlex
 } from './demo';
 
 // Sign-in, sync, categorization, review, apply and chat in a real browser: the
 // built binary in demo mode with its in-process fake Plex and fake model.
 // Nothing is mocked or intercepted. The tests share
-// one server, whose setup link works once, so they run in order.
+// one server, whose first sign-in sets it up, so they run in order.
 test.describe.configure({ mode: 'serial' });
 
-const setupLink = () => setupLinkIn(serverLog);
 const plexCollections = (request: Parameters<typeof collectionsIn>[0]) =>
 	collectionsIn(request, serverLog);
 
 /** The top bar's links to the main places. */
 const mainNav = (page: Page) => page.getByRole('navigation', { name: 'Main' });
 
-test('the owner claims setup, is guided through connecting, picking libraries and a first look, and finds a movie', async ({
+test('the owner sets Mithrandir up, is guided through connecting, picking libraries and a first look, and finds a movie', async ({
 	page
 }) => {
-	await page.goto(setupLink());
+	await page.goto('/');
 	await expect(page.getByRole('heading', { name: 'Set up Mithrandir' })).toBeVisible();
 	await signInWithPlex(page, 'Demo Owner');
 	await expect(page.getByTestId('signed-in-user')).toHaveText('Demo Owner');

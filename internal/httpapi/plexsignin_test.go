@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -120,17 +121,14 @@ func (e *authEnv) signedInAs(t *testing.T, state string, role store.Role, return
 	return u
 }
 
-func TestPlexSignInSetup(t *testing.T) {
+// On an instance nobody has set up, the Plex server owner's login makes
+// them the first admin.
+func TestPlexSignInFirstAdmin(t *testing.T) {
 	t.Parallel()
 	e := newAuthEnv(t, testOrigin)
 	ctx := context.Background()
-	link, err := e.setup.IssueLink(ctx, testOrigin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, capability, _ := strings.Cut(link, "#")
 
-	state := e.start(t, auth.KindSetup, capability, "/library?page=2")
+	state := e.start(t, auth.KindLogin, "", "/library?page=2")
 	if c := e.poll(t, state); c.status != http.StatusAccepted || c.body["status"] != "pending" {
 		t.Fatalf("poll before approval = %d %v, want 202 pending", c.status, c.body)
 	}
@@ -156,12 +154,20 @@ func TestPlexSignInSetup(t *testing.T) {
 		t.Errorf("open sealed plex token = %q, %v", got, err)
 	}
 
-	// The flow and the setup link are both used up.
+	// The flow is used up, and the setup kind is gone.
 	if c := e.poll(t, state); c.status != http.StatusNotFound {
 		t.Errorf("second poll = %d %v, want 404", c.status, c.body)
 	}
-	if c := e.call(t, "/api/v1/auth/plex/start", map[string]string{"kind": "setup", "capability": capability}, ""); c.status != http.StatusNotFound {
-		t.Errorf("start with a claimed setup link = %d %v, want 404", c.status, c.body)
+	if c := e.call(t, "/api/v1/auth/plex/start", map[string]string{"kind": "setup", "capability": "old-link"}, ""); c.status != http.StatusUnprocessableEntity {
+		t.Errorf("start a setup sign-in = %d %v, want 422", c.status, c.body)
+	}
+	// Signing in again finds the same user.
+	state = e.start(t, auth.KindLogin, "", "")
+	if err := e.plex.AuthorizePIN(2); err != nil {
+		t.Fatal(err)
+	}
+	if again := e.signedInAs(t, state, store.RoleAdmin, "/"); again.ID != u.ID {
+		t.Errorf("second sign-in = %s, want %s", again.ID, u.ID)
 	}
 }
 
@@ -175,12 +181,7 @@ func TestPlexSignInOverPlainHTTP(t *testing.T) {
 	if e.cookies.SessionName() != auth.CookieName {
 		t.Fatalf("session cookie name = %q, want %q", e.cookies.SessionName(), auth.CookieName)
 	}
-	link, err := e.setup.IssueLink(context.Background(), origin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, capability, _ := strings.Cut(link, "#")
-	state := e.start(t, auth.KindSetup, capability, "/")
+	state := e.start(t, auth.KindLogin, "", "/")
 	e.approve(t)
 	e.signedInAs(t, state, store.RoleAdmin, "/")
 }
@@ -225,57 +226,38 @@ func TestPlexSignInLogin(t *testing.T) {
 	})
 }
 
-// In demo mode the demo Plex owner's login makes them the first admin, so a
-// hosted demo needs no setup link from its logs. Nobody else gets that.
-func TestPlexSignInDemoOwner(t *testing.T) {
+// Only an account that plex.tv reports owns a Plex server can become the
+// first admin, and only while nobody holds the instance. Demo mode follows
+// the same rule: its demo owner owns the fake server, its friend does not.
+func TestPlexSignInFirstAdminOwnsAServer(t *testing.T) {
 	t.Parallel()
-	demoEnv := func(t *testing.T, owner string) *authEnv {
-		t.Helper()
+
+	t.Run("an account that owns no server", func(t *testing.T) {
+		t.Parallel()
 		fx, err := fakeplex.LoadFile("../../testdata/fakeplex/small.json")
 		if err != nil {
 			t.Fatal(err)
 		}
-		return newAuthEnvWith(t, testOrigin, fx, func(p *auth.PlexSignIn) { p.DemoOwnerUUID = owner })
-	}
-
-	t.Run("owner on a new instance becomes the admin", func(t *testing.T) {
-		t.Parallel()
-		e := demoEnv(t, fakeAccountUUID)
+		fx.Server.Owned = false
+		e := newAuthEnvWith(t, testOrigin, fx)
 		state := e.start(t, auth.KindLogin, "", "")
 		e.approve(t)
-		u := e.signedInAs(t, state, store.RoleAdmin, "/")
-		if u.DisplayName != "Demo Owner" {
-			t.Errorf("new admin = %q, want the Plex account's name", u.DisplayName)
+		c := e.poll(t, state)
+		if detail, _ := c.body["detail"].(string); c.status != http.StatusForbidden || !strings.HasPrefix(detail, "server_owner_required:") {
+			t.Errorf("poll = %d %v, want 403 server_owner_required", c.status, c.body)
 		}
-		// Signing in again finds the same user.
-		state = e.start(t, auth.KindLogin, "", "")
-		if err := e.plex.AuthorizePIN(2); err != nil {
-			t.Fatal(err)
-		}
-		if again := e.signedInAs(t, state, store.RoleAdmin, "/"); again.ID != u.ID {
-			t.Errorf("second sign-in = %s, want %s", again.ID, u.ID)
+		if has, _ := e.st.HasUsers(context.Background()); has {
+			t.Error("an account that owns no Plex server became a user")
 		}
 	})
-	t.Run("owner once someone else is admin", func(t *testing.T) {
+	t.Run("the owner once someone else is admin", func(t *testing.T) {
 		t.Parallel()
-		e := demoEnv(t, fakeAccountUUID)
+		e := newAuthEnv(t, testOrigin)
 		e.signIn(t, "someone-else", store.RoleAdmin)
 		state := e.start(t, auth.KindLogin, "", "")
 		e.approve(t)
-		if c := e.poll(t, state); c.status != http.StatusForbidden {
-			t.Errorf("poll = %d %v, want 403", c.status, c.body)
-		}
-	})
-	t.Run("another account on a new instance", func(t *testing.T) {
-		t.Parallel()
-		e := demoEnv(t, "fake-user-9999")
-		state := e.start(t, auth.KindLogin, "", "")
-		e.approve(t)
-		if c := e.poll(t, state); c.status != http.StatusForbidden {
-			t.Errorf("poll = %d %v, want 403", c.status, c.body)
-		}
-		if has, _ := e.st.HasUsers(context.Background()); has {
-			t.Error("a login by someone other than the demo owner created a user")
+		if c := e.poll(t, state); c.status != http.StatusForbidden || strings.HasPrefix(fmt.Sprint(c.body["detail"]), "server_owner_required") {
+			t.Errorf("poll = %d %v, want 403 asking for an invitation", c.status, c.body)
 		}
 	})
 }
@@ -353,11 +335,17 @@ func TestPlexSignInRefused(t *testing.T) {
 			t.Errorf("start = %d %v, want 502", c.status, c.body)
 		}
 	})
-	t.Run("setup without a live link", func(t *testing.T) {
+	t.Run("plex.tv cannot list the first admin's servers", func(t *testing.T) {
 		t.Parallel()
 		e := newAuthEnv(t, testOrigin)
-		if c := e.call(t, "/api/v1/auth/plex/start", map[string]string{"kind": "setup", "capability": "nope"}, ""); c.status != http.StatusNotFound {
-			t.Errorf("start = %d %v, want 404", c.status, c.body)
+		state := e.start(t, auth.KindLogin, "", "")
+		e.approve(t)
+		e.plex.Fail("GET /api/v2/resources", fakeplex.Unavailable)
+		if c := e.poll(t, state); c.status != http.StatusBadGateway {
+			t.Errorf("poll = %d %v, want 502", c.status, c.body)
+		}
+		if has, _ := e.st.HasUsers(context.Background()); has {
+			t.Error("a sign-in whose servers could not be checked became a user")
 		}
 	})
 }

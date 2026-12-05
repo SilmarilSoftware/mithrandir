@@ -52,29 +52,6 @@ func (q *Queries) ConsumeInvitation(ctx context.Context, arg ConsumeInvitationPa
 	return granted_role, err
 }
 
-const consumeSetupInvitation = `-- name: ConsumeSetupInvitation :one
-UPDATE invitations SET consumed_at = ?1
-WHERE capability_hash = ?2
-  AND kind = 'setup'
-  AND consumed_at IS NULL
-  AND revoked_at IS NULL
-  AND expires_at > ?1
-  AND NOT EXISTS (SELECT 1 FROM users)
-RETURNING id
-`
-
-type ConsumeSetupInvitationParams struct {
-	Now            sql.NullInt64
-	CapabilityHash []byte
-}
-
-func (q *Queries) ConsumeSetupInvitation(ctx context.Context, arg ConsumeSetupInvitationParams) (string, error) {
-	row := q.db.QueryRowContext(ctx, consumeSetupInvitation, arg.Now, arg.CapabilityHash)
-	var id string
-	err := row.Scan(&id)
-	return id, err
-}
-
 const countLiveAuthFlows = `-- name: CountLiveAuthFlows :one
 SELECT COUNT(*) FROM auth_flows
 WHERE consumed_at IS NULL AND expires_at > ?1
@@ -468,39 +445,6 @@ func (q *Queries) GetLiveSessionByTokenHash(ctx context.Context, arg GetLiveSess
 	return i, err
 }
 
-const getLiveSetupInvitation = `-- name: GetLiveSetupInvitation :one
-SELECT id, capability_hash, kind, granted_role, created_by_user_id, claimed_by_user_id, expires_at, consumed_at, revoked_at, created_at FROM invitations
-WHERE capability_hash = ?1
-  AND kind = 'setup'
-  AND consumed_at IS NULL
-  AND revoked_at IS NULL
-  AND expires_at > ?2
-  AND NOT EXISTS (SELECT 1 FROM users)
-`
-
-type GetLiveSetupInvitationParams struct {
-	CapabilityHash []byte
-	Now            int64
-}
-
-func (q *Queries) GetLiveSetupInvitation(ctx context.Context, arg GetLiveSetupInvitationParams) (Invitation, error) {
-	row := q.db.QueryRowContext(ctx, getLiveSetupInvitation, arg.CapabilityHash, arg.Now)
-	var i Invitation
-	err := row.Scan(
-		&i.ID,
-		&i.CapabilityHash,
-		&i.Kind,
-		&i.GrantedRole,
-		&i.CreatedByUserID,
-		&i.ClaimedByUserID,
-		&i.ExpiresAt,
-		&i.ConsumedAt,
-		&i.RevokedAt,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
 const getPlexCredential = `-- name: GetPlexCredential :one
 SELECT c.id, c.user_id, c.account_token_sealed, c.token_kind, c.verified_at, c.created_at, c.updated_at
 FROM plex_credentials c
@@ -648,16 +592,6 @@ func (q *Queries) RevokeInvitation(ctx context.Context, arg RevokeInvitationPara
 		return 0, err
 	}
 	return result.RowsAffected()
-}
-
-const revokeOpenSetupInvitations = `-- name: RevokeOpenSetupInvitations :exec
-UPDATE invitations SET revoked_at = ?1
-WHERE kind = 'setup' AND consumed_at IS NULL AND revoked_at IS NULL
-`
-
-func (q *Queries) RevokeOpenSetupInvitations(ctx context.Context, now sql.NullInt64) error {
-	_, err := q.db.ExecContext(ctx, revokeOpenSetupInvitations, now)
-	return err
 }
 
 const revokeSession = `-- name: RevokeSession :execrows

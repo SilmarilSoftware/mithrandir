@@ -48,7 +48,9 @@ the one-time setup.
    private database, and no public Mithrandir signed in to real Plex.
    *Accepted, to start with and revisit.* The alternative, a non-demo PR deploy pointed at the test
    server, means reading the setup link from Railway's logs and leaving a real
-   sign-in reachable on the internet while the PR is open.
+   sign-in reachable on the internet while the PR is open. (Since ADR 0028
+   there is no setup link: the test owner's first sign-in sets the job's
+   binary up, because that account owns the test server.)
 4. **The real-Plex workflow also runs on pull requests that touch the Plex
    code, but is not a required check.** Same-repository pull requests get the
    workflow's secrets, so code in such a PR could read the test tokens. With

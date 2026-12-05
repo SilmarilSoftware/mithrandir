@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { phoneServerLog } from '../playwright.config';
-import { fitsTheScreen, plexCollections, setupLink, signInWithPlex } from './demo';
+import { fitsTheScreen, plexCollections, signInWithPlex } from './demo';
 
 // The whole journey on a 390px-wide phone, against its own fresh demo server:
 // first-time setup with the library pick, Home, a chat that drafts a
@@ -15,7 +15,8 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 
 	// Setup: connect the server, then pick Movies in the library step. No
 	// step moves on by itself; each waits for Continue.
-	await page.goto(setupLink(phoneServerLog));
+	await page.goto('/');
+	await expect(page.getByRole('heading', { name: 'Set up Mithrandir' })).toBeVisible();
 	await fitsTheScreen(page);
 	await signInWithPlex(page, 'Demo Owner');
 	await expect(page.getByRole('heading', { name: 'Welcome, Demo Owner' })).toBeVisible();

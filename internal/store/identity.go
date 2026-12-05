@@ -131,7 +131,9 @@ func (s *Store) SessionByTokenHash(ctx context.Context, tokenHash []byte) (Sessi
 	return sessionFromRow(row), nil
 }
 
-// CreateSetupInvitation adds the invitation that makes the first admin.
+// CreateSetupInvitation adds a setup invitation, the kind the setup link
+// made before the first admin became the Plex server owner (ADR 0028).
+// Only tests use it, to stand for rows older databases still hold.
 func (s *Store) CreateSetupInvitation(ctx context.Context, capabilityHash []byte, expiresAt time.Time) (Invitation, error) {
 	return s.createInvitation(ctx, "setup", RoleAdmin, "", capabilityHash, expiresAt)
 }
@@ -195,7 +197,7 @@ func (s *Store) LiveMemberInvitation(ctx context.Context, capabilityHash []byte)
 // u.Role is ignored. It returns ErrNotFound if the invitation is unknown, of
 // another kind, consumed, revoked or expired, or, for a setup invitation, if
 // a user already exists. A non-empty address is stored as an instance
-// address in the same transaction; only a setup claim passes one.
+// address in the same transaction.
 func (s *Store) ClaimInvitation(ctx context.Context, invitationID, kind string, u NewUser, address string) (User, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

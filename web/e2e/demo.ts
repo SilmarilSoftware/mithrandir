@@ -14,9 +14,6 @@ function logged(log: string, key: string): string {
 	throw new Error(`no ${key} in ${log}`);
 }
 
-/** The setup link the server logged at startup. It works once. */
-export const setupLink = (log: string) => logged(log, 'setup_link');
-
 /** The demo's fake Plex URL, which serves plex.tv and the server. */
 export const plexURL = (log: string) => logged(log, 'plex_url');
 

@@ -258,61 +258,26 @@ func TestRunReturnsWhenServingFails(t *testing.T) {
 	}
 }
 
-func checkSetupLink(t *testing.T, base, link string) int {
-	t.Helper()
-	_, capability, ok := strings.Cut(link, "#")
-	if !ok || capability == "" {
-		t.Fatalf("setup link %q has no capability in its fragment", link)
-	}
-	body, _ := json.Marshal(map[string]string{"capability": capability})
-	r, err := http.NewRequest(http.MethodPost, base+"/api/v1/setup/check", bytes.NewReader(body))
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.Header.Set("Content-Type", "application/json")
-	r.Header.Set("Origin", "https://mithrandir.example.com")
-	resp, err := client.Do(r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = resp.Body.Close()
-	return resp.StatusCode
-}
-
-func TestStartupIssuesSetupLinkUntilAUserExists(t *testing.T) {
+// Until someone has set Mithrandir up, startup says once how to become the
+// admin: sign in with the Plex account that owns the server.
+func TestStartupSaysHowToBecomeAdminUntilAUserExists(t *testing.T) {
 	cfg := testConfig(t, true)
 	cfg.Server.PublicURL = "https://mithrandir.example.com"
 	var logs bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&logs, nil))
 
 	info, stop := startWith(t, cfg, log)
-	first := info.SetupLink
-	if !strings.HasPrefix(first, "https://mithrandir.example.com/setup#") {
-		t.Fatalf("SetupLink = %q, want one under the public URL", first)
+	if !info.Unclaimed {
+		t.Error("Unclaimed = false on a new instance")
 	}
-	if n := strings.Count(logs.String(), "setup_link="); n != 1 {
-		t.Errorf("setup link logged %d times, want once:\n%s", n, logs.String())
-	}
-	if got := checkSetupLink(t, "http://"+info.Addr, first); got != http.StatusOK {
-		t.Errorf("check fresh link = %d, want 200", got)
+	if n := strings.Count(logs.String(), "sign in with the Plex account that owns your Plex server"); n != 1 ||
+		!strings.Contains(logs.String(), "url=https://mithrandir.example.com") {
+		t.Errorf("how to become the admin logged %d times, want once with the public URL:\n%s", n, logs.String())
 	}
 	if err := stop(); err != nil {
 		t.Fatal(err)
 	}
 
-	// A restart rotates the link.
-	info, stop = startWith(t, cfg, log)
-	if info.SetupLink == "" || info.SetupLink == first {
-		t.Fatalf("SetupLink after restart = %q, want a new link", info.SetupLink)
-	}
-	if got := checkSetupLink(t, "http://"+info.Addr, first); got != http.StatusNotFound {
-		t.Errorf("check rotated-out link = %d, want 404", got)
-	}
-	if err := stop(); err != nil {
-		t.Fatal(err)
-	}
-
-	// Once a user exists, startup issues no link.
 	st, err := store.Open(context.Background(), cfg.Database.Path, store.Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -324,24 +289,20 @@ func TestStartupIssuesSetupLinkUntilAUserExists(t *testing.T) {
 	logs.Reset()
 	info, stop = startWith(t, cfg, log)
 	defer func() { _ = stop() }()
-	if info.SetupLink != "" || strings.Contains(logs.String(), "setup_link=") {
-		t.Errorf("SetupLink with a user = %q, logs:\n%s", info.SetupLink, logs.String())
+	if info.Unclaimed || strings.Contains(logs.String(), "become the admin") {
+		t.Errorf("Unclaimed = %v with a user, logs:\n%s", info.Unclaimed, logs.String())
 	}
 }
 
 // Without a public URL Mithrandir cannot know the address people reach it
-// at, so it logs the setup link as a path to open there.
-func TestStartupLogsSetupPathWithoutPublicURL(t *testing.T) {
+// at, so it says to open it at its IP address.
+func TestStartupSaysToOpenTheIPAddressWithoutPublicURL(t *testing.T) {
 	cfg := testConfig(t, true)
 	var logs bytes.Buffer
-	info, stop := startWith(t, cfg, slog.New(slog.NewTextHandler(&logs, nil)))
+	_, stop := startWith(t, cfg, slog.New(slog.NewTextHandler(&logs, nil)))
 	t.Cleanup(func() { _ = stop() })
-	if !strings.HasPrefix(info.SetupLink, "/setup#") {
-		t.Fatalf("SetupLink = %q, want the path /setup#…", info.SetupLink)
-	}
-	if !strings.Contains(logs.String(), "open this setup path at the address you reach Mithrandir at") ||
-		strings.Contains(logs.String(), "setup_link=http") {
-		t.Errorf("setup log does not say to open the path at Mithrandir's address:\n%s", logs.String())
+	if !strings.Contains(logs.String(), "open Mithrandir at its IP address") {
+		t.Errorf("startup does not say to open Mithrandir at its IP address:\n%s", logs.String())
 	}
 }
 
@@ -378,27 +339,15 @@ func post(t *testing.T, url, contentType string, body []byte, out any, cookies .
 	return resp.StatusCode, resp.Cookies()
 }
 
-func TestDemoSignInClaimsTheSetupLink(t *testing.T) {
-	base, setupLink := startDemo(t)
-	_, capability, _ := strings.Cut(setupLink, "#")
-	demoSignIn(t, base, map[string]string{"kind": "setup", "capability": capability})
-}
-
-// A hosted demo's logs are out of reach, so the demo owner's plain login
-// makes them the first admin without the setup link.
-func TestDemoOwnerSignsInWithoutTheSetupLink(t *testing.T) {
-	base, _ := startDemo(t)
-	demoSignIn(t, base, map[string]string{"kind": "login"})
-}
-
-// startDemo runs a fresh demo and returns its base URL and setup link.
-func startDemo(t *testing.T) (string, string) {
-	t.Helper()
+// A hosted demo's logs are out of reach, so nothing is needed from them:
+// the demo owner owns the fake Plex server, so their login makes them the
+// first admin, even at a public name.
+func TestDemoOwnerSignsInAsTheFirstAdmin(t *testing.T) {
 	cfg := testConfig(t, true)
 	cfg.Server.PublicURL = "https://mithrandir.example.com"
 	info, stop := startWith(t, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	t.Cleanup(func() { _ = stop() })
-	return "http://" + info.Addr, info.SetupLink
+	demoSignIn(t, "http://"+info.Addr, map[string]string{"kind": "login"})
 }
 
 // demoSignIn starts a sign-in with body, approves it on the demo's fake

@@ -59,7 +59,6 @@ type authEnv struct {
 	st         *store.Store
 	sessions   *auth.Sessions
 	events     *events.Broker
-	setup      *auth.Setup
 	plex       *fakeplex.Fake
 	plexURL    string
 	sealer     *seal.Sealer
@@ -98,16 +97,15 @@ func newAuthEnv(t *testing.T, publicOrigin string) *authEnv {
 	return newAuthEnvWith(t, publicOrigin, fx)
 }
 
-// newAuthEnvWith is newAuthEnv with the fake Plex serving fx. Each option
-// adjusts the Plex sign-in before the server starts.
-func newAuthEnvWith(t *testing.T, publicOrigin string, fx fakeplex.Fixture, opts ...func(*auth.PlexSignIn)) *authEnv {
+// newAuthEnvWith is newAuthEnv with the fake Plex serving fx.
+func newAuthEnvWith(t *testing.T, publicOrigin string, fx fakeplex.Fixture) *authEnv {
 	t.Helper()
-	return newAuthEnvDeps(t, publicOrigin, fx, nil, opts...)
+	return newAuthEnvDeps(t, publicOrigin, fx, nil)
 }
 
 // newAuthEnvDeps is newAuthEnvWith with deps, when set, adjusting the HTTP
 // layer's dependencies before the server starts.
-func newAuthEnvDeps(t *testing.T, publicOrigin string, fx fakeplex.Fixture, deps func(*Deps), opts ...func(*auth.PlexSignIn)) *authEnv {
+func newAuthEnvDeps(t *testing.T, publicOrigin string, fx fakeplex.Fixture, deps func(*Deps)) *authEnv {
 	t.Helper()
 	ctx := context.Background()
 	e := &authEnv{now: t0, origin: publicOrigin, cookies: auth.NewCookies(publicOrigin)}
@@ -133,7 +131,6 @@ func newAuthEnvDeps(t *testing.T, publicOrigin string, fx fakeplex.Fixture, deps
 	e.st, e.sealer = st, sealer
 	e.sessions = &auth.Sessions{Store: st, Sealer: sealer, Clock: e.clock, NewID: newID, Random: rnd}
 	e.events = events.NewBroker()
-	e.setup = &auth.Setup{Store: st, Clock: e.clock, Random: rnd}
 	e.plex = fakeplex.New(fx, fakeplex.Options{})
 	plexSrv := httptest.NewServer(e.plex)
 	t.Cleanup(plexSrv.Close)
@@ -170,9 +167,8 @@ func newAuthEnvDeps(t *testing.T, publicOrigin string, fx fakeplex.Fixture, deps
 	signIn := &auth.PlexSignIn{
 		Store: st, Sealer: sealer, Sessions: e.sessions, TV: tv, Identity: identity,
 		Clock: e.clock, NewID: newID, Random: rnd,
-	}
-	for _, opt := range opts {
-		opt(signIn)
+		// As in the app: a public URL already pins the origin.
+		ClaimFromAnyHost: publicOrigin != "",
 	}
 	e.aiSettings = &ai.Settings{Sealer: sealer, NewID: newID, Usage: st, Clock: e.clock}
 	d := Deps{
@@ -184,7 +180,6 @@ func newAuthEnvDeps(t *testing.T, publicOrigin string, fx fakeplex.Fixture, deps
 		PublicOrigin: publicOrigin,
 		Clock:        e.clock,
 		Random:       rnd,
-		Setup:        e.setup,
 		PlexSignIn:   signIn,
 		Connections:  conns,
 		Catalog:      e.catalog,
