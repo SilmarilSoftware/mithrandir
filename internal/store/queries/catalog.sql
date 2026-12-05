@@ -279,13 +279,16 @@ JOIN tenant_users t ON t.id = i.user_id
 WHERE i.id = @id AND i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NULL;
 
 -- name: ListItemFacets :many
+-- The unary + keeps SQLite off the user-wide value index, which would read
+-- every facet of the user to find one item's (migration 0042).
 SELECT kind, value FROM library_item_facets
-WHERE item_id = @item_id AND user_id = @user_id
+WHERE item_id = @item_id AND +user_id = @user_id
 ORDER BY kind, position;
 
 -- name: ListItemGUIDs :many
+-- The unary + keeps SQLite off the user-wide GUID index (migration 0042).
 SELECT guid FROM library_item_guids
-WHERE item_id = @item_id AND user_id = @user_id
+WHERE item_id = @item_id AND +user_id = @user_id
 ORDER BY guid;
 
 -- name: ListItemCollectionTitles :many

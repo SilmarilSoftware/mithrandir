@@ -1,0 +1,201 @@
+package store
+
+import (
+	"context"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// On a one-user instance user_id matches every row, so an index led by
+// user_id is no help in finding one item's rows. Without statistics SQLite
+// cannot know that and may pick one anyway: before migration 0042 each sync
+// page rescanned every facet, GUID and embedding row, and a 5,000-film sync
+// held the write lock past the busy timeout.
+
+// TestItemChildTablesIndexTheirForeignKey checks that every table that
+// references library_items has an index led by the referencing columns, so
+// per-item writes and cascading deletes find an item's rows directly.
+func TestItemChildTablesIndexTheirForeignKey(t *testing.T) {
+	t.Parallel()
+	s := openTest(t, nil)
+	fks := itemForeignKeys(t, s)
+	if len(fks) == 0 {
+		t.Fatal("found no foreign keys to library_items")
+	}
+	for key, cols := range fks {
+		table, _, _ := strings.Cut(key, "#")
+		if !hasIndexLedBy(t, s, table, cols) {
+			t.Errorf("%s references library_items by %v but has no index led by those columns", table, cols)
+		}
+	}
+}
+
+// itemForeignKeys returns the columns of each foreign key to library_items,
+// by "table#id".
+func itemForeignKeys(t *testing.T, s *Store) map[string][]string {
+	t.Helper()
+	rows, err := s.db.QueryContext(context.Background(), `
+		SELECT m.name, f.id, f."from"
+		FROM sqlite_schema m JOIN pragma_foreign_key_list(m.name) f
+		WHERE m.type = 'table' AND f."table" = 'library_items'
+		ORDER BY m.name, f.id, f.seq`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	fks := map[string][]string{}
+	for rows.Next() {
+		var table, col string
+		var id int
+		if err := rows.Scan(&table, &id, &col); err != nil {
+			t.Fatal(err)
+		}
+		key := table + "#" + strconv.Itoa(id)
+		fks[key] = append(fks[key], col)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return fks
+}
+
+func hasIndexLedBy(t *testing.T, s *Store, table string, cols []string) bool {
+	t.Helper()
+	rows, err := s.db.QueryContext(context.Background(), `
+		SELECT il.name, ii.name
+		FROM pragma_index_list(?1) il JOIN pragma_index_info(il.name) ii
+		ORDER BY il.name, ii.seqno`, table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	indexes := map[string][]string{}
+	for rows.Next() {
+		var idx, col string
+		if err := rows.Scan(&idx, &col); err != nil {
+			t.Fatal(err)
+		}
+		indexes[idx] = append(indexes[idx], col)
+	}
+	want := map[string]bool{}
+	for _, c := range cols {
+		want[c] = true
+	}
+	for _, have := range indexes {
+		if len(have) < len(cols) {
+			continue
+		}
+		led := true
+		for _, c := range have[:len(cols)] {
+			led = led && want[c]
+		}
+		if led {
+			return true
+		}
+	}
+	return false
+}
+
+// wholeLibraryItemReads are the queries that may read the facet, GUID and
+// embedding rows of a user's whole catalog, since they want a whole library's.
+var wholeLibraryItemReads = map[string]bool{
+	"ListLibraryFacets":                true,
+	"ListLibraryGUIDs":                 true,
+	"ListLibraryGenres":                true,
+	"ListEmbeddingHashes":              true,
+	"ListLibraryEmbeddings":            true,
+	"DeleteDeletedItemEmbeddings":      true,
+	"DeleteOtherFingerprintEmbeddings": true,
+}
+
+// userWideItemIndex matches a plan step that finds facet, GUID or embedding
+// rows through an index led by user_id.
+var userWideItemIndex = regexp.MustCompile(`USING (?:COVERING )?INDEX idx_library_item_(?:facets|guids|embeddings)_\w+ \(user_id=`)
+
+// TestItemQueriesUseItemIndexes plans every query on a fresh database, as a
+// new instance's first sync runs them, and checks that only whole-library
+// reads find item rows through a user-wide index.
+func TestItemQueriesUseItemIndexes(t *testing.T) {
+	t.Parallel()
+	s := openTest(t, nil)
+	queries := generatedQueries(t)
+	if len(queries) < 100 {
+		t.Fatalf("found %d generated queries, want them all", len(queries))
+	}
+	slice := regexp.MustCompile(`/\*SLICE:\w+\*/\?`)
+	param := regexp.MustCompile(`\?(\d+)`)
+	for name, sql := range queries {
+		sql = slice.ReplaceAllString(sql, "NULL")
+		n := 0
+		for _, m := range param.FindAllStringSubmatch(sql, -1) {
+			if v, _ := strconv.Atoi(m[1]); v > n {
+				n = v
+			}
+		}
+		for _, step := range planSteps(t, s, sql, make([]any, n)) {
+			if userWideItemIndex.MatchString(step) && !wholeLibraryItemReads[name] {
+				t.Errorf("%s: %s; find one item's rows by item_id (see migration 0042)", name, step)
+			}
+		}
+	}
+}
+
+// planSteps returns the steps of sql's query plan.
+func planSteps(t *testing.T, s *Store, sql string, args []any) []string {
+	t.Helper()
+	rows, err := s.db.QueryContext(context.Background(), "EXPLAIN QUERY PLAN "+sql, args...)
+	if err != nil {
+		t.Fatalf("plan %s: %v", sql, err)
+	}
+	defer func() { _ = rows.Close() }()
+	var steps []string
+	for rows.Next() {
+		var id, parent, unused int
+		var step string
+		if err := rows.Scan(&id, &parent, &unused, &step); err != nil {
+			t.Fatal(err)
+		}
+		steps = append(steps, step)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return steps
+}
+
+// generatedQueries returns the SQL of every sqlc query, by name.
+func generatedQueries(t *testing.T) map[string]string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join("internal", "db", "*.sql.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	fset := token.NewFileSet()
+	for _, f := range files {
+		file, err := parser.ParseFile(fset, f, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			lit, ok := n.(*ast.BasicLit)
+			if !ok || lit.Kind != token.STRING {
+				return true
+			}
+			sql, err := strconv.Unquote(lit.Value)
+			if err != nil || !strings.HasPrefix(sql, "-- name: ") {
+				return true
+			}
+			name := strings.Fields(strings.TrimPrefix(sql, "-- name: "))[0]
+			out[name] = sql
+			return true
+		})
+	}
+	return out
+}

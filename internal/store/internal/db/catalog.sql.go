@@ -656,7 +656,7 @@ func (q *Queries) ListItemCollectionTitles(ctx context.Context, arg ListItemColl
 
 const listItemFacets = `-- name: ListItemFacets :many
 SELECT kind, value FROM library_item_facets
-WHERE item_id = ?1 AND user_id = ?2
+WHERE item_id = ?1 AND +user_id = ?2
 ORDER BY kind, position
 `
 
@@ -670,6 +670,8 @@ type ListItemFacetsRow struct {
 	Value string
 }
 
+// The unary + keeps SQLite off the user-wide value index, which would read
+// every facet of the user to find one item's (migration 0042).
 func (q *Queries) ListItemFacets(ctx context.Context, arg ListItemFacetsParams) ([]ListItemFacetsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listItemFacets, arg.ItemID, arg.UserID)
 	if err != nil {
@@ -695,7 +697,7 @@ func (q *Queries) ListItemFacets(ctx context.Context, arg ListItemFacetsParams) 
 
 const listItemGUIDs = `-- name: ListItemGUIDs :many
 SELECT guid FROM library_item_guids
-WHERE item_id = ?1 AND user_id = ?2
+WHERE item_id = ?1 AND +user_id = ?2
 ORDER BY guid
 `
 
@@ -704,6 +706,7 @@ type ListItemGUIDsParams struct {
 	UserID string
 }
 
+// The unary + keeps SQLite off the user-wide GUID index (migration 0042).
 func (q *Queries) ListItemGUIDs(ctx context.Context, arg ListItemGUIDsParams) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, listItemGUIDs, arg.ItemID, arg.UserID)
 	if err != nil {
