@@ -792,7 +792,7 @@ func (q *Queries) ListItemIDsFirstSynced(ctx context.Context, arg ListItemIDsFir
 const listItemSyncStates = `-- name: ListItemSyncStates :many
 SELECT id, rating_key, details_hash, CAST(deleted_at IS NOT NULL AS INTEGER) AS deleted
 FROM library_items
-WHERE library_id = ?1 AND user_id = ?2 AND rating_key IN (/*SLICE:rating_keys*/?)
+WHERE library_id = ?1 AND +user_id = ?2 AND rating_key IN (/*SLICE:rating_keys*/?)
 `
 
 type ListItemSyncStatesParams struct {
@@ -1737,7 +1737,7 @@ func (q *Queries) SetItemSearchTitle(ctx context.Context, arg SetItemSearchTitle
 
 const softDeleteUnseenItems = `-- name: SoftDeleteUnseenItems :execrows
 UPDATE library_items SET deleted_at = ?1, updated_at = ?1
-WHERE library_id = ?2 AND user_id = ?3 AND last_sync_id <> ?4 AND deleted_at IS NULL
+WHERE library_id = ?2 AND +user_id = ?3 AND last_sync_id <> ?4 AND deleted_at IS NULL
 `
 
 type SoftDeleteUnseenItemsParams struct {

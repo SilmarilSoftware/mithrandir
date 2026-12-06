@@ -96,7 +96,7 @@ RETURNING id;
 -- the details last written for each.
 SELECT id, rating_key, details_hash, CAST(deleted_at IS NOT NULL AS INTEGER) AS deleted
 FROM library_items
-WHERE library_id = @library_id AND user_id = @user_id AND rating_key IN (sqlc.slice(rating_keys));
+WHERE library_id = @library_id AND +user_id = @user_id AND rating_key IN (sqlc.slice(rating_keys));
 
 -- name: MarkItemsSeen :exec
 -- Marks live items whose details did not change as seen by the sync.
@@ -143,7 +143,7 @@ ON CONFLICT DO NOTHING;
 
 -- name: SoftDeleteUnseenItems :execrows
 UPDATE library_items SET deleted_at = @now, updated_at = @now
-WHERE library_id = @library_id AND user_id = @user_id AND last_sync_id <> @sync_id AND deleted_at IS NULL;
+WHERE library_id = @library_id AND +user_id = @user_id AND last_sync_id <> @sync_id AND deleted_at IS NULL;
 
 -- name: ListLibraryItems :many
 SELECT i.*
