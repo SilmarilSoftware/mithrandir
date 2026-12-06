@@ -91,12 +91,16 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 	seed := flags.Uint64("seed", 1, "seed of the generated library")
 	noProbes := flags.Bool("no-probes", false, "run the phases without API probes, to time the work alone")
 	keep := flags.Bool("keep", false, "keep each run's database (its directory is printed)")
+	users := flags.Int("users", 1, "2 adds a second user of the same Plex server, who syncs and indexes after the first")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	szs, err := parseSizes(*sizes)
 	if err != nil {
 		return err
+	}
+	if *users != 1 && *users != 2 {
+		return errors.New("-users: want 1 or 2")
 	}
 	if *embed != loadtest.EmbedFake && *embed != loadtest.EmbedBuiltin {
 		return fmt.Errorf("-embed: want %s or %s", loadtest.EmbedFake, loadtest.EmbedBuiltin)
@@ -121,6 +125,7 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 		rep, err := loadtest.Run(ctx, loadtest.Options{
 			Binary: *binary, Movies: sz.movies, Shows: sz.shows, Seed: *seed, Embed: *embed,
 			ModelDir: *modelDir, EmbedSample: *sample, Idle: *idle, Dir: dir, Log: stdout, AppLog: appLog, NoProbes: *noProbes,
+			SecondUser: *users == 2,
 		})
 		_ = appLog.Close()
 		if *keep {

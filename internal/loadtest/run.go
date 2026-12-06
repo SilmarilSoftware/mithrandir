@@ -17,6 +17,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -59,6 +60,15 @@ type Options struct {
 	// NoProbes runs the phases with no API probes, to measure the work
 	// alone.
 	NoProbes bool
+	// SecondUser adds a second user of the same Plex server, who signs in
+	// once the first is done and runs their own first sync and index.
+	SecondUser bool
+}
+
+// secondUser is the account the server is shared with for SecondUser.
+var secondUser = fakeplex.User{
+	ID: 2002, UUID: "load-user-0002", Username: "load-friend", Title: "Load Friend",
+	AuthToken: "load-friend-token", ServerToken: "load-friend-server-token",
 }
 
 // Phase is one stretch of work the app did, with what it cost.
@@ -82,12 +92,15 @@ type Report struct {
 	Phases                  []Phase
 	Probes                  []ProbeStats
 	Tables                  []TableCount
-	Components              []Component
-	TV                      *TVProjection `json:",omitempty"`
-	Builtin                 *BuiltinSpeed `json:",omitempty"`
-	AppPeakRSSMB            float64
-	AppCPU                  time.Duration
-	Notes                   []string
+	// SecondUser is what the second user's sync and index added to each
+	// table, for a run with one.
+	SecondUser   []TableCount `json:",omitempty"`
+	Components   []Component
+	TV           *TVProjection `json:",omitempty"`
+	Builtin      *BuiltinSpeed `json:",omitempty"`
+	AppPeakRSSMB float64
+	AppCPU       time.Duration
+	Notes        []string
 }
 
 func (r *Report) note(format string, args ...any) {
@@ -117,6 +130,9 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 			}
 		}
 	}
+	if o.SecondUser {
+		fx.Members = append(fx.Members, secondUser)
+	}
 	plexURL, stopPlex, err := serve(fakeplex.New(fx, fakeplex.Options{AutoAuthorize: true}))
 	if err != nil {
 		return rep, err
@@ -142,7 +158,7 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 			a.stop()
 		}
 	}()
-	r := &runner{o: o, rep: rep, app: a, c: newClient(a.url), rec: newRecorder(), logf: logf, llmURL: llmURL}
+	r := &runner{o: o, rep: rep, app: a, c: newClient(a.url), rec: newRecorder(), logf: logf, llmURL: llmURL, plexURL: plexURL}
 	if err := r.setup(ctx); err != nil {
 		return rep, fmt.Errorf("setup: %w\napp log:\n%s", err, tail(a.log.String(), 4000))
 	}
@@ -158,6 +174,9 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 	}
 	if rep.Tables, err = countTables(ctx, a.dbPath); err != nil {
 		rep.note("count tables: %v", err)
+	}
+	if r.firstTables != nil {
+		rep.SecondUser = tablesAdded(r.firstTables, rep.Tables)
 	}
 	logf("timing the candidate engine and vector search in-process")
 	if err := r.components(ctx); err != nil {
@@ -187,6 +206,10 @@ type runner struct {
 	rec    *recorder
 	logf   func(string, ...any)
 	llmURL string
+	// plexURL is the fake plex.tv, where a second user approves their PIN.
+	plexURL string
+	// firstTables are the table counts before the second user signed in.
+	firstTables []TableCount
 
 	userID, connectionID, libraryID, conversationID string
 	chatTurn                                        int
@@ -296,7 +319,7 @@ func (r *runner) journey(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := r.phase(ctx, "index", func() (int64, error) { return r.waitIndex(ctx) }); err != nil {
+	if err := r.phase(ctx, "index", func() (int64, error) { return r.waitIndex(ctx, r.c, r.libraryID) }); err != nil {
 		return err
 	}
 	if err := r.phase(ctx, "idle", func() (int64, error) {
@@ -331,7 +354,86 @@ func (r *runner) journey(ctx context.Context) error {
 	}); err != nil {
 		return err
 	}
-	return r.phase(ctx, "reindex", func() (int64, error) { return r.waitIndex(ctx) })
+	if err := r.phase(ctx, "reindex", func() (int64, error) { return r.waitIndex(ctx, r.c, r.libraryID) }); err != nil {
+		return err
+	}
+	if r.o.SecondUser {
+		return r.second(ctx)
+	}
+	return nil
+}
+
+// second runs the first sync and index of a second user of the same
+// server, while the probes go on calling the API as the first. The admin
+// invites them, they sign in as their own Plex account and connect the
+// server, which starts their sync.
+func (r *runner) second(ctx context.Context) error {
+	var err error
+	if r.firstTables, err = countTables(ctx, r.app.dbPath); err != nil {
+		return fmt.Errorf("count tables: %w", err)
+	}
+	var invite struct{ Path string }
+	if err := r.c.do(ctx, http.MethodPost, "/api/v1/admin/invitations", nil, &invite); err != nil {
+		return err
+	}
+	_, capability, _ := strings.Cut(invite.Path, "#")
+	m := newClient(r.app.url)
+	if err := m.signInAs(ctx, r.plexURL, secondUser.UUID, capability); err != nil {
+		return fmt.Errorf("sign in the second user: %w", err)
+	}
+	var servers struct {
+		Servers []struct{ MachineIdentifier string }
+	}
+	if err := m.do(ctx, http.MethodGet, "/api/v1/servers", nil, &servers); err != nil {
+		return err
+	}
+	if len(servers.Servers) == 0 {
+		return errors.New("no servers listed for the second user")
+	}
+	err = r.phase(ctx, "sync (user 2)", func() (int64, error) {
+		var conn struct{ ID string }
+		if err := m.do(ctx, http.MethodPost, "/api/v1/servers/"+servers.Servers[0].MachineIdentifier+"/connect", nil, &conn); err != nil {
+			return 0, err
+		}
+		// Connecting queued the sync: this returns that job.
+		var out struct{ Job job }
+		if err := m.do(ctx, http.MethodPost, "/api/v1/connections/"+conn.ID+"/sync", nil, &out); err != nil {
+			return 0, err
+		}
+		return r.waitProgress(ctx, m, out.Job.ID, "sync")
+	})
+	if err != nil {
+		return err
+	}
+	var libs struct {
+		Libraries []struct{ ID, MediaType string }
+	}
+	if err := m.do(ctx, http.MethodGet, "/api/v1/libraries", nil, &libs); err != nil {
+		return err
+	}
+	library := ""
+	for _, l := range libs.Libraries {
+		if l.MediaType == "movie" {
+			library = l.ID
+		}
+	}
+	if library == "" {
+		return errors.New("the second user's sync recorded no movie library")
+	}
+	return r.phase(ctx, "index (user 2)", func() (int64, error) { return r.waitIndex(ctx, m, library) })
+}
+
+// waitProgress waits for a job of c's user, logging its progress every 30
+// seconds, and returns the items it handled.
+func (r *runner) waitProgress(ctx context.Context, c *client, jobID, name string) (int64, error) {
+	last := time.Now()
+	j, err := c.waitJob(ctx, jobID, 250*time.Millisecond, func(j job) {
+		if time.Since(last) > 30*time.Second {
+			r.logf("  %s %d/%d", name, j.ProgressDone, j.ProgressTotal)
+			last = time.Now()
+		}
+	})
+	return j.ProgressDone, err
 }
 
 // waitSync waits for the connection's running sync and returns the items it
@@ -361,20 +463,20 @@ func (r *runner) waitSync(ctx context.Context) (int64, error) {
 	return 0, errors.New("turning the library on started no sync")
 }
 
-// waitIndex waits for the library's index job, which a sync queues, and
-// returns how many items it embedded.
-func (r *runner) waitIndex(ctx context.Context) (int64, error) {
+// waitIndex waits for the index job of a library of c's user, which a sync
+// queues, and returns how many items it embedded.
+func (r *runner) waitIndex(ctx context.Context, c *client, libraryID string) (int64, error) {
 	for {
 		var st struct {
 			State string
 			Job   *job
 		}
-		if err := r.c.do(ctx, http.MethodGet, "/api/v1/libraries/"+r.libraryID+"/index", nil, &st); err != nil {
+		if err := c.do(ctx, http.MethodGet, "/api/v1/libraries/"+libraryID+"/index", nil, &st); err != nil {
 			return 0, err
 		}
 		if st.Job != nil && !st.Job.finished() {
 			last := time.Now()
-			j, err := r.c.waitJob(ctx, st.Job.ID, 250*time.Millisecond, func(j job) {
+			j, err := c.waitJob(ctx, st.Job.ID, 250*time.Millisecond, func(j job) {
 				if time.Since(last) > 30*time.Second {
 					r.logf("  index %d/%d", j.ProgressDone, j.ProgressTotal)
 					last = time.Now()

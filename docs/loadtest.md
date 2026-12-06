@@ -11,6 +11,7 @@ make loadtest                                  # 5,000 films, fake embedder
 make loadtest SIZES=5k,50k,200k                # several sizes, one report
 make loadtest SIZES=20k+3k                     # 20,000 films and 3,000 TV shows (about 180,000 episodes)
 make loadtest SIZES=50k EMBED=builtin          # index with the real builtin model
+make loadtest SIZES=200k USERS=2               # then a second user of the same server syncs and indexes
 ```
 
 The report goes to `bin/loadtest/<time>/report.md`, with the raw numbers in
@@ -36,7 +37,13 @@ The report goes to `bin/loadtest/<time>/report.md`, with the raw numbers in
 4. It runs the phases: **sync** (turning the library on), **index** (the
    index job the sync queues), **idle**, **categorize** (one batch),
    **resync** (a sync that finds nothing new, as the nightly schedule runs)
-   and **reindex** (which should embed nothing).
+   and **reindex** (which should embed nothing). With `USERS=2` the admin
+   then invites a second Plex account the server is shared with, who signs
+   in and connects it: **sync (user 2)** and **index (user 2)** are their
+   first sync and index, and the report lists the rows and megabytes they
+   added to each table. Users of one server share film details and vectors
+   (ADR 0037), so that is their own item rows and little else, and their
+   index embeds nothing.
 5. Throughout, probes call the API on a beat, as a person's browser would:
    the session check, Home, browsing (first page, search, a deep page, a genre
    filter), the categorize and index status, a small write, a new sign-in and
