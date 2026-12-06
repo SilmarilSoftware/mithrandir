@@ -11,6 +11,11 @@
 --
 -- Each stored row moves to its item's details row. Items that link to one
 -- row were written from the same details, so their rows are the same.
+--
+-- A details row no item links to (search still reads its vector for an
+-- item that has moved on) has no item to take facets from. It gives up its
+-- hash, so a sync that reads the same details again adds a new row with
+-- its facets instead of linking to one that has none.
 
 -- +goose Up
 CREATE TABLE item_facets (
@@ -40,6 +45,9 @@ FROM library_item_guids g
 JOIN library_items i ON i.id = g.item_id AND i.user_id = g.user_id
 WHERE true
 ON CONFLICT (details_id, guid) DO NOTHING;
+
+UPDATE item_details SET hash = CAST('unlinked:' || id AS BLOB)
+WHERE NOT EXISTS (SELECT 1 FROM library_items i WHERE i.details_id = item_details.id);
 
 DROP TABLE library_item_facets;
 DROP TABLE library_item_guids;
