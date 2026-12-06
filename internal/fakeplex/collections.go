@@ -36,6 +36,15 @@ func (f *Fake) initCollections() {
 		for _, m := range s.Movies {
 			note(m.RatingKey)
 		}
+		for _, sh := range s.Shows {
+			note(sh.RatingKey)
+			for _, se := range sh.Seasons {
+				note(se.RatingKey)
+				for _, ep := range se.Episodes {
+					note(ep.RatingKey)
+				}
+			}
+		}
 		for _, c := range s.Collections {
 			note(c.RatingKey)
 			f.cols[c.RatingKey] = &collection{ratingKey: c.RatingKey, section: s.Key, title: c.Title, items: slices.Clone(c.Items), addedAt: c.AddedAt, smart: c.Smart}

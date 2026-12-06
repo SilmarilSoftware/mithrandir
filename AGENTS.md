@@ -27,6 +27,7 @@ Run everything through `make`. CI runs the same targets.
 | `make migrate-check` | Run every migration from empty, down to zero, then up again |
 | `make build` | Build `bin/mithrandir` |
 | `make image` | Build the Docker image |
+| `make loadtest` | Time sync, indexing, search and the API against generated libraries of `SIZES` (such as `5k,50k,200k`); a manual step, never CI (`docs/loadtest.md`) |
 | `make e2e` | Browser tests against the built binary and the fakes (arrives with the web app) |
 
 ## Non-negotiables

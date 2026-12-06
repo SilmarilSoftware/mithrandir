@@ -58,6 +58,9 @@ type Section struct {
 	Location    string       `json:"location,omitempty"`
 	Movies      []Movie      `json:"movies"`
 	Collections []Collection `json:"collections,omitempty"`
+	// Shows are the series of a "show" section, with their seasons and
+	// episodes. Mithrandir does not sync TV yet; the load test reads them.
+	Shows []Show `json:"shows,omitempty"`
 }
 
 // Collection is an existing Plex collection in a section, or a playlist.
@@ -91,6 +94,42 @@ type Movie struct {
 	// Minutes is the runtime, served as Plex's duration in milliseconds.
 	// Zero leaves the duration out.
 	Minutes int `json:"minutes,omitempty"`
+}
+
+// Show is one series in a show section.
+type Show struct {
+	RatingKey string   `json:"ratingKey"`
+	GUID      string   `json:"guid"`
+	Title     string   `json:"title"`
+	Year      int      `json:"year"`
+	Genres    []string `json:"genres,omitempty"`
+	GUIDs     []string `json:"guids,omitempty"`
+	Cast      []string `json:"cast,omitempty"`
+	Studio    string   `json:"studio,omitempty"`
+	Summary   string   `json:"summary,omitempty"`
+	Thumb     string   `json:"thumb,omitempty"`
+	Seasons   []Season `json:"seasons,omitempty"`
+}
+
+// Season is one season of a show. Index is its number, from 1.
+type Season struct {
+	RatingKey string    `json:"ratingKey"`
+	Index     int       `json:"index"`
+	Episodes  []Episode `json:"episodes,omitempty"`
+}
+
+// Episode is one episode of a season. Index is its number in the season.
+type Episode struct {
+	RatingKey string   `json:"ratingKey"`
+	GUID      string   `json:"guid"`
+	Index     int      `json:"index"`
+	Title     string   `json:"title"`
+	Year      int      `json:"year,omitempty"`
+	Summary   string   `json:"summary,omitempty"`
+	Directors []string `json:"directors,omitempty"`
+	Writers   []string `json:"writers,omitempty"`
+	GUIDs     []string `json:"guids,omitempty"`
+	Minutes   int      `json:"minutes,omitempty"`
 }
 
 // LoadFile reads a fixture from a JSON file.

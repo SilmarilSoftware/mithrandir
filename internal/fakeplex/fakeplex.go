@@ -72,6 +72,11 @@ type Fake struct {
 	// secMu guards fx.Sections and scans. Take it after mu, never before.
 	secMu sync.RWMutex
 	scans map[string]int
+	// keys indexes movies by rating key: section and position in it. A
+	// lookup builds it and a change to fx.Sections clears it.
+	keys map[string][2]int
+	// tv indexes the shows, which never change.
+	tv tvIndex
 
 	mu       sync.Mutex
 	writes   []Request
@@ -115,6 +120,8 @@ func New(fx Fixture, opts Options) *Fake {
 		"GET /library/sections/{key}/all":         f.movies,
 		"GET /library/sections/{key}/collections": f.collections,
 		"GET /library/metadata/{id}":              f.item,
+		"GET /library/metadata/{id}/children":     f.tvChildren,
+		"GET /library/metadata/{id}/allLeaves":    f.tvLeaves,
 		"GET /library/collections/{id}/children":  f.collectionItems,
 		"GET /photo/:/transcode":                  f.transcodePhoto,
 
@@ -136,6 +143,7 @@ func New(fx Fixture, opts Options) *Fake {
 		"POST /auth": f.approve,
 	}
 	f.initCollections()
+	f.tv = buildTV(f.fx.Sections)
 	for pattern, h := range routes {
 		f.mux.Handle(pattern, f.wrap(pattern, h))
 	}

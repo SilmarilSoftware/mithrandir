@@ -182,13 +182,22 @@ func (f *Fake) nextStep(w http.ResponseWriter, req chatRequest) (int, Step, bool
 // matchStep takes the first unused step that req matches. The caller holds
 // f.mu.
 func (f *Fake) matchStep(req chatRequest) (Step, bool) {
+	// The last user message is read once: a long script would otherwise
+	// decode and quote it for every step it passes over.
+	last := lastUser(req.Messages)
 	for i, st := range f.script.Steps {
-		if !f.used[i] && st.Expect.check(req) == nil {
+		if !f.used[i] && st.Expect.matches(req.Model, last) {
 			f.used[i] = true
 			return st, true
 		}
 	}
 	return Step{}, false
+}
+
+// matches reports whether a request for model whose last user message is
+// last is what e expects.
+func (e Expect) matches(model, last string) bool {
+	return (e.Model == "" || e.Model == model) && strings.Contains(last, e.LastUserContains)
 }
 
 // check returns how req differs from what e expects, or nil.

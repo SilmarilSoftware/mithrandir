@@ -9,7 +9,7 @@ IMAGE ?= mithrandir:dev
 # Extra docker buildx flags, such as the layer cache CI passes.
 BUILDX_FLAGS ?=
 
-.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test model model-archive release-smoke contract-plex contract-providers eval-embeddings gen gen-check migrate-check web web-deps web-check web-audit build image image-smoke image-multiarch e2e e2e-plex-real clean
+.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test model model-archive release-smoke contract-plex contract-providers eval-embeddings loadtest gen gen-check migrate-check web web-deps web-check web-audit build image image-smoke image-multiarch e2e e2e-plex-real clean
 
 ## dev: run the real setup locally with a live-reloading UI at http://localhost:5173; settings in .env, made on first run
 dev:
@@ -74,6 +74,13 @@ OLLAMA_URL ?= http://localhost:11434
 EMBED_MODELS ?= builtin
 eval-embeddings: model
 	go run ./internal/index/cmd/embedeval -builtin-dir $(MODEL_DIR) -ollama $(OLLAMA_URL) -models $(EMBED_MODELS) -v
+
+## loadtest: time sync, indexing, search and the API against generated libraries (not in CI); SIZES=5k,50k,200k or 20k+3k (movies+shows), EMBED=fake|builtin
+SIZES ?= 5k
+EMBED ?= fake
+loadtest: model
+	CGO_ENABLED=0 GOEXPERIMENT=simd go build -trimpath -o bin/loadtest/mithrandir ./cmd/mithrandir
+	CGO_ENABLED=0 GOEXPERIMENT=simd go run ./internal/loadtest/cmd/loadtest -binary bin/loadtest/mithrandir -sizes $(SIZES) -embed $(EMBED) -model-dir $(MODEL_DIR)
 
 ## gen: regenerate generated code, tidy modules and refresh THIRD_PARTY_NOTICES (tools pinned in go.mod)
 gen:

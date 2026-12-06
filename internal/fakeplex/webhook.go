@@ -26,6 +26,7 @@ func (f *Fake) AddMovie(sectionKey string, m Movie) (string, error) {
 	f.nextKey++
 	s := &f.fx.Sections[i]
 	s.Movies = append(slices.Clip(s.Movies), m)
+	f.keys = nil
 	return m.RatingKey, nil
 }
 

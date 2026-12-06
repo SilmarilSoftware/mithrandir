@@ -38,6 +38,19 @@ type metadataJSON struct {
 	PlaylistItemID int `json:"playlistItemID,omitempty"`
 	// LibrarySectionID is set on a single item's answer, as Plex does.
 	LibrarySectionID int `json:"librarySectionID,omitempty"`
+
+	// TV fields: a season or episode names its parents, and Index is its
+	// number. A show counts its seasons (ChildCount) and episodes
+	// (LeafCount).
+	Index                int    `json:"index,omitempty"`
+	ParentIndex          int    `json:"parentIndex,omitempty"`
+	ParentRatingKey      string `json:"parentRatingKey,omitempty"`
+	ParentTitle          string `json:"parentTitle,omitempty"`
+	GrandparentRatingKey string `json:"grandparentRatingKey,omitempty"`
+	GrandparentTitle     string `json:"grandparentTitle,omitempty"`
+	ChildCount           int    `json:"childCount,omitempty"`
+	LeafCount            int    `json:"leafCount,omitempty"`
+	Writer               []tag  `json:"Writer,omitempty"`
 }
 
 func movieJSON(m Movie, withGUIDs bool) metadataJSON {
@@ -85,15 +98,33 @@ func (f *Fake) movie(ratingKey string) (Movie, bool) {
 // movieIn is movie with the key of the section that holds it.
 func (f *Fake) movieIn(ratingKey string) (Movie, string, bool) {
 	f.secMu.RLock()
-	defer f.secMu.RUnlock()
-	for _, s := range f.fx.Sections {
-		for _, m := range s.Movies {
-			if m.RatingKey == ratingKey {
-				return m, s.Key, true
+	if f.keys != nil {
+		defer f.secMu.RUnlock()
+		return f.lookupMovie(ratingKey)
+	}
+	f.secMu.RUnlock()
+	f.secMu.Lock()
+	defer f.secMu.Unlock()
+	if f.keys == nil {
+		f.keys = map[string][2]int{}
+		for si, s := range f.fx.Sections {
+			for mi, m := range s.Movies {
+				f.keys[m.RatingKey] = [2]int{si, mi}
 			}
 		}
 	}
-	return Movie{}, "", false
+	return f.lookupMovie(ratingKey)
+}
+
+// lookupMovie finds a movie in the rating key index. The caller holds
+// secMu and has built the index.
+func (f *Fake) lookupMovie(ratingKey string) (Movie, string, bool) {
+	at, ok := f.keys[ratingKey]
+	if !ok {
+		return Movie{}, "", false
+	}
+	s := f.fx.Sections[at[0]]
+	return s.Movies[at[1]], s.Key, true
 }
 
 // containerParam reads a paging value from the query or, as Plex also
@@ -115,6 +146,12 @@ func (f *Fake) movies(w http.ResponseWriter, r *http.Request) {
 	s, ok := f.section(r.PathValue("key"))
 	if !ok {
 		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	if s.Type == "show" && len(s.Shows) > 0 {
+		// A section filled by a scan (cmd/plexseed) has no shows: it lists
+		// what the scan found, as before.
+		f.showSectionItems(w, r, s)
 		return
 	}
 	total := len(s.Movies)
@@ -144,6 +181,14 @@ func (f *Fake) item(w http.ResponseWriter, r *http.Request) {
 	if m, section, ok := f.movieIn(r.PathValue("id")); ok {
 		md := movieJSON(m, true)
 		md.LibrarySectionID, _ = strconv.Atoi(section)
+		writeJSON(w, http.StatusOK, map[string]any{"MediaContainer": map[string]any{
+			"size": 1, "Metadata": []metadataJSON{md},
+		}})
+		return
+	}
+	if ref, ok := f.tv.byKey[r.PathValue("id")]; ok {
+		md := ref.metadata(true)
+		md.LibrarySectionID = mustAtoi(ref.section)
 		writeJSON(w, http.StatusOK, map[string]any{"MediaContainer": map[string]any{
 			"size": 1, "Metadata": []metadataJSON{md},
 		}})

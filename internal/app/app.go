@@ -371,9 +371,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	if demoFakes != nil {
 		signIn.AuthURL = httpapi.DemoPlexAuthPath
 	}
-	// Demo mode's fake Plex listens on loopback, which the guard otherwise
-	// refuses.
-	pmsHTTP := plex.NewGuardedHTTPClient(&plex.Guard{AllowLoopback: cfg.Demo})
+	pmsHTTP := plex.NewGuardedHTTPClient(plexGuard(cfg))
 	if tracer != nil {
 		pmsHTTP.Transport = telemetry.Transport(pmsHTTP.Transport, tracer, "plex")
 	}
@@ -604,4 +602,11 @@ func demoPlexAuth(f *demo.Fakes) http.Handler {
 		return nil
 	}
 	return f.PlexAuth
+}
+
+// plexGuard is the guard for every request to a Plex Media Server. Demo
+// mode's fake Plex listens on loopback, which the guard otherwise refuses;
+// test mode may allow it too, for a local fakeplex (make loadtest).
+func plexGuard(cfg config.Config) *plex.Guard {
+	return &plex.Guard{AllowLoopback: cfg.LoopbackPlexAllowed()}
 }
