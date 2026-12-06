@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeEventSource } from '$lib/testing/eventsource';
 import { stubApi, type Reply } from '$lib/testing/fetch';
 import ProposalView from './ProposalView.svelte';
-import { detail } from './fixtures';
+import { ReviewQueue } from '$lib/proposals/queue.svelte';
+import { detail, row } from './fixtures';
 
 const patch = 'PATCH /api/v1/proposals/p1';
 const bodyOf = async (r: Request) => JSON.parse(await r.text());
@@ -72,6 +73,21 @@ describe('ProposalView', () => {
 			expect(screen.queryByRole('listitem', { name: 'Aliens' })).not.toBeInTheDocument()
 		);
 		expect(onchange).toHaveBeenCalledExactlyOnceWith(changed);
+	});
+
+	it('tells a queue that holds the proposal once per change, not in a loop', async () => {
+		// The Review page's handler updates the queue's row for the proposal,
+		// which reads and writes the queue's state.
+		const changed = detail({ items: [{ id: 'i1', title: 'Alien', year: 1979 }], itemCount: 1 });
+		stubApi({ [patch]: { status: 200, body: changed } });
+		const queue = new ReviewQueue();
+		queue.proposals = [row()];
+		const onchange = vi.fn((p) => queue.update(p));
+		render(ProposalView, { proposal: detail(), onchange });
+		await fireEvent.click(screen.getByRole('button', { name: 'Remove Aliens' }));
+		await vi.waitFor(() => expect(queue.proposals[0].itemCount).toBe(1));
+		await new Promise((r) => setTimeout(r, 0));
+		expect(onchange).toHaveBeenCalledTimes(1);
 	});
 
 	it('takes one edit at a time, so a quick second remove cannot undo the first', async () => {

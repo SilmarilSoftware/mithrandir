@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { ApplyTracker } from '$lib/proposals/apply.svelte';
 	import { ProposalEditor } from '$lib/proposals/editor.svelte';
@@ -41,11 +41,14 @@
 	const addsTo = $derived(p.outputId ? p.outputTitle || 'a collection' : '');
 	let adding = $state(false);
 
+	// Only a new copy of the proposal runs this again: whatever state the
+	// handler reads (the queue's rows, which it then writes) stays out of it,
+	// or the write would call the handler again without end.
 	let first = true;
 	$effect(() => {
 		const current = editor.proposal;
 		if (first) first = false;
-		else onchange?.(current);
+		else untrack(() => onchange?.(current));
 	});
 </script>
 
