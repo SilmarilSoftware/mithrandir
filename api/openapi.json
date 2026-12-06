@@ -1758,6 +1758,11 @@
             "format": "date-time",
             "type": "string"
           },
+          "remainingSeconds": {
+            "description": "About how many seconds the running index job needs to finish, at the pace it has kept; absent until it can tell",
+            "format": "int64",
+            "type": "integer"
+          },
           "state": {
             "description": "building while an index job is queued or running, failed when the last one failed, ready once an index is published, none otherwise",
             "enum": [

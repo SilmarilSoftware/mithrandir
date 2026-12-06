@@ -1,5 +1,6 @@
 import { api, problemDetail } from '$lib/api/client';
 import type { components } from '$lib/api/schema';
+import { roughDuration } from '$lib/time';
 
 export type Provider = components['schemas']['ModelProvider'];
 export type ProviderBody = components['schemas']['ModelProviderBody'];
@@ -175,6 +176,17 @@ export const cloudEmbedModels: Record<string, string> = {
 const cloudEmbedDollarsPerMillion = 0.02;
 // Tokens in one film's document: its title, cast and summary (index.Document).
 const tokensPerFilm = 130;
+
+// The builtin model embeds about this many films a second on a 4-core
+// server (docs/loadtest.md); a library this big takes it long enough that
+// the Embed card points at a faster model.
+const builtinFilmsPerSecond = 30;
+export const builtinSlowFilms = 50_000;
+
+// About how long the builtin model takes to index films on a 4-core server.
+export function builtinIndexTime(films: number): string {
+	return roughDuration(films / builtinFilmsPerSecond);
+}
 
 // The one-time cost of embedding films with the cloud model, such as
 // "under $0.01" or "about $0.26".

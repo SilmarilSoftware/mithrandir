@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fullTime, relativeTime } from './time';
+import { fullTime, relativeTime, roughDuration, timeLeft } from './time';
 
 describe('relativeTime', () => {
 	const now = new Date('2026-11-26T12:00:00Z');
@@ -35,5 +35,22 @@ describe('relativeTime', () => {
 describe('fullTime', () => {
 	it('spells out the date and time', () => {
 		expect(fullTime('2026-11-26T11:58:00Z', 'UTC')).toBe('Nov 26, 2026, 11:58 AM');
+	});
+});
+
+describe('timeLeft', () => {
+	it('rounds to the largest unit that reads well', () => {
+		expect(timeLeft(30)).toBe('less than a minute left');
+		expect(timeLeft(60)).toBe('about 1 minute left');
+		expect(timeLeft(12 * 60 + 20)).toBe('about 12 minutes left');
+		expect(timeLeft(89 * 60)).toBe('about 89 minutes left');
+		expect(timeLeft(2 * 3600 + 600)).toBe('about 2 hours left');
+		expect(timeLeft(3 * 86400)).toBe('about 3 days left');
+	});
+
+	it('says nothing without an estimate', () => {
+		expect(timeLeft(undefined)).toBe('');
+		expect(timeLeft(0)).toBe('');
+		expect(roughDuration(-5)).toBe('');
 	});
 });

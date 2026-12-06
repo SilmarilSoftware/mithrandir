@@ -148,7 +148,7 @@ func newAuthEnvDeps(t *testing.T, publicOrigin string, fx fakeplex.Fixture, deps
 	e.categorize = &categorize.Service{Store: st, Model: func(context.Context) (ai.Model, error) {
 		return nil, errors.New("no model in API tests")
 	}}
-	e.index = &index.Service{Store: st}
+	e.index = &index.Service{Store: st, Clock: e.clock}
 	e.catalog = &catalog.Service{Store: st, Sealer: sealer, NewPMS: newPMS, AfterSync: e.categorize.AfterSync}
 	e.webhook = &catalog.Webhook{
 		Store: st, Sealer: sealer, Catalog: e.catalog, Clock: e.clock, Random: rnd,

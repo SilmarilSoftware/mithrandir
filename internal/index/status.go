@@ -41,6 +41,9 @@ type Status struct {
 	// ReadyAt is when the ready index was published; zero when there is
 	// none. A failed run leaves it in place.
 	ReadyAt time.Time
+	// Remaining is about how long the running job needs to finish, from
+	// how fast it has embedded so far (see Remaining); zero when unknown.
+	Remaining time.Duration
 }
 
 // Status reports the state of one of the user's libraries' semantic index.
@@ -74,7 +77,36 @@ func (s *Service) Status(ctx context.Context, tn *store.Tenant, libraryID string
 	progress := Progress(ready, building, latest)
 	st.State, st.ItemsEmbedded, st.ItemsTotal = progress.State, progress.ItemsEmbedded, progress.ItemsTotal
 	st.Active, st.Error, st.ReadyAt = progress.Active, progress.Error, progress.ReadyAt
+	st.Remaining = Remaining(st.Active, s.now())
 	return st, nil
+}
+
+// minEstimateElapsed is how long a job must have run before Remaining
+// guesses: the first batches include loading the model.
+const minEstimateElapsed = 10 * time.Second
+
+// Remaining estimates how long a running index job needs to embed the rest
+// of its items at the pace it has kept since it started. It is zero for a
+// job that is not running, has embedded nothing, or has run less than
+// minEstimateElapsed.
+func Remaining(run *store.JobRun, now time.Time) time.Duration {
+	if run == nil || run.Status != store.JobRunning || run.StartedAt.IsZero() ||
+		run.ProgressDone <= 0 || run.ProgressTotal <= run.ProgressDone {
+		return 0
+	}
+	elapsed := now.Sub(run.StartedAt)
+	if elapsed < minEstimateElapsed {
+		return 0
+	}
+	left := float64(run.ProgressTotal-run.ProgressDone) / float64(run.ProgressDone)
+	return (time.Duration(left * float64(elapsed))).Round(time.Second)
+}
+
+func (s *Service) now() time.Time {
+	if s.Clock != nil {
+		return s.Clock()
+	}
+	return time.Now()
 }
 
 // Progress works out an index's state from what the store holds: the

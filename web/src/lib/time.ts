@@ -41,3 +41,28 @@ export function fullTime(at: Date | string, timeZone?: string): string {
 		timeZone
 	}).format(d);
 }
+
+/**
+ * A rough length of time, from a number of seconds: "12 minutes", "2
+ * hours", "3 days". Empty when there is none.
+ */
+export function roughDuration(seconds: number | undefined): string {
+	if (!seconds || seconds <= 0) return '';
+	if (seconds < 60) return 'less than a minute';
+	const minutes = Math.round(seconds / 60);
+	if (minutes < 90) return plural(minutes, 'minute');
+	const hours = Math.round(seconds / 3600);
+	if (hours < 36) return plural(hours, 'hour');
+	return plural(Math.round(seconds / 86400), 'day');
+}
+
+/** A rough time left: "about 12 minutes left". Empty when there is no estimate. */
+export function timeLeft(seconds: number | undefined): string {
+	const d = roughDuration(seconds);
+	if (!d) return '';
+	return d.startsWith('less') ? `${d} left` : `about ${d} left`;
+}
+
+function plural(n: number, unit: string): string {
+	return `${n} ${unit}${n === 1 ? '' : 's'}`;
+}

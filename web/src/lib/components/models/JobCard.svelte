@@ -6,6 +6,8 @@
 	import {
 		canEmbed,
 		cloudEmbedCost,
+		builtinIndexTime,
+		builtinSlowFilms,
 		isBuiltin,
 		jobs,
 		servesRole,
@@ -55,6 +57,13 @@
 	let failure = $state('');
 	const job = $derived(jobs[role.role]);
 	const embed = $derived(role.role === 'embed');
+	// A huge library takes the builtin model hours, so point at a faster one.
+	const builtinHint = $derived(
+		'The default. It runs inside Mithrandir, so nothing leaves your server.' +
+			(films >= builtinSlowFilms
+				? ` Your ${films.toLocaleString('en-US')} films take it about ${builtinIndexTime(films)} to index on a 4-core server; an embedding model on Ollama or a cloud provider is much faster.`
+				: '')
+	);
 	const provider = $derived(settings.provider(providerId));
 	const cannotEmbed = $derived(embed && provider !== undefined && !canEmbed(provider.type));
 	// For Embed, the built-in default comes first in the provider list.
@@ -211,7 +220,7 @@
 			hint={!embed
 				? ''
 				: isBuiltin(provider)
-					? 'The default. It runs inside Mithrandir, so nothing leaves your server.'
+					? builtinHint
 					: cloud[providerId]
 						? `Suggested: ${cloud[providerId]}.`
 						: `Suggested: ${suggestedEmbedModel} (ollama pull ${suggestedEmbedModel}).`}
