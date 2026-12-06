@@ -41,12 +41,14 @@ ON CONFLICT (details_id, fingerprint) DO NOTHING;
 
 -- name: ListItemsMissingVector :many
 -- Those of these items of the library whose details have no vector for the
--- model.
+-- model. The list of IDs comes last: its placeholders are numbered after
+-- every other parameter.
 SELECT i.id
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
-WHERE +i.library_id = @library_id AND +i.user_id = @user_id AND i.id IN (sqlc.slice(ids))
-  AND NOT EXISTS (SELECT 1 FROM item_vectors v WHERE v.details_id = i.details_id AND v.fingerprint = @fingerprint);
+WHERE +i.library_id = @library_id AND +i.user_id = @user_id
+  AND NOT EXISTS (SELECT 1 FROM item_vectors v WHERE v.details_id = i.details_id AND v.fingerprint = @fingerprint)
+  AND i.id IN (sqlc.slice(ids));
 
 -- name: InsertItemVector :exec
 -- Saves the vector of the details the item links to, if it still links to
@@ -113,7 +115,7 @@ WHERE library_id = @library_id AND +user_id = @user_id AND deleted_at IS NOT NUL
 -- unless a live item still links to them or search still reads them.
 DELETE FROM item_vectors
 WHERE item_vectors.details_id IN (SELECT i.details_id FROM library_items i
-                                  WHERE i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NOT NULL)
+                                  WHERE i.library_id = @library_id AND +i.user_id = @user_id AND i.deleted_at IS NOT NULL)
   AND NOT EXISTS (SELECT 1 FROM library_items o
                   WHERE o.details_id = item_vectors.details_id AND o.deleted_at IS NULL)
   AND NOT EXISTS (SELECT 1 FROM library_items o WHERE o.indexed_details_id = item_vectors.details_id);

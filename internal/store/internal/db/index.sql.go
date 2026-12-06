@@ -128,7 +128,7 @@ func (q *Queries) CreateEmbeddingIndex(ctx context.Context, arg CreateEmbeddingI
 const deleteDeletedItemVectors = `-- name: DeleteDeletedItemVectors :exec
 DELETE FROM item_vectors
 WHERE item_vectors.details_id IN (SELECT i.details_id FROM library_items i
-                                  WHERE i.library_id = ?1 AND i.user_id = ?2 AND i.deleted_at IS NOT NULL)
+                                  WHERE i.library_id = ?1 AND +i.user_id = ?2 AND i.deleted_at IS NOT NULL)
   AND NOT EXISTS (SELECT 1 FROM library_items o
                   WHERE o.details_id = item_vectors.details_id AND o.deleted_at IS NULL)
   AND NOT EXISTS (SELECT 1 FROM library_items o WHERE o.indexed_details_id = item_vectors.details_id)
@@ -391,24 +391,27 @@ const listItemsMissingVector = `-- name: ListItemsMissingVector :many
 SELECT i.id
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
-WHERE +i.library_id = ?1 AND +i.user_id = ?2 AND i.id IN (/*SLICE:ids*/?)
-  AND NOT EXISTS (SELECT 1 FROM item_vectors v WHERE v.details_id = i.details_id AND v.fingerprint = ?4)
+WHERE +i.library_id = ?1 AND +i.user_id = ?2
+  AND NOT EXISTS (SELECT 1 FROM item_vectors v WHERE v.details_id = i.details_id AND v.fingerprint = ?3)
+  AND i.id IN (/*SLICE:ids*/?)
 `
 
 type ListItemsMissingVectorParams struct {
 	LibraryID   string
 	UserID      string
-	Ids         []string
 	Fingerprint string
+	Ids         []string
 }
 
 // Those of these items of the library whose details have no vector for the
-// model.
+// model. The list of IDs comes last: its placeholders are numbered after
+// every other parameter.
 func (q *Queries) ListItemsMissingVector(ctx context.Context, arg ListItemsMissingVectorParams) ([]string, error) {
 	query := listItemsMissingVector
 	var queryParams []interface{}
 	queryParams = append(queryParams, arg.LibraryID)
 	queryParams = append(queryParams, arg.UserID)
+	queryParams = append(queryParams, arg.Fingerprint)
 	if len(arg.Ids) > 0 {
 		for _, v := range arg.Ids {
 			queryParams = append(queryParams, v)
@@ -417,7 +420,6 @@ func (q *Queries) ListItemsMissingVector(ctx context.Context, arg ListItemsMissi
 	} else {
 		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
 	}
-	queryParams = append(queryParams, arg.Fingerprint)
 	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
