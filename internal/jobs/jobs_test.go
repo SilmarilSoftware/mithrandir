@@ -88,9 +88,12 @@ func (e env) drain(t *testing.T) int {
 func TestHandlerRunsAndRecordsProgress(t *testing.T) {
 	t.Parallel()
 	e := setup(t)
-	var seen Job
+	var (
+		seen    Job
+		ctxsRun string
+	)
 	e.runner.Register("plex.sync", func(ctx context.Context, j *Job) error {
-		seen = *j
+		seen, ctxsRun = *j, store.JobRunID(ctx)
 		for done := int64(1); done <= 3; done++ {
 			if err := j.Progress(ctx, done, 3); err != nil {
 				return err
@@ -109,6 +112,10 @@ func TestHandlerRunsAndRecordsProgress(t *testing.T) {
 	}
 	if seen.ID != queued.ID || seen.UserID != e.tenant.UserID() || string(seen.Payload) != "payload" || seen.Attempt != 1 || !seen.StartedAt.Equal(t0) {
 		t.Errorf("handler saw %+v", seen)
+	}
+	// The model calls a handler makes are recorded under its run.
+	if ctxsRun != queued.ID {
+		t.Errorf("the handler's context names run %q, want %q", ctxsRun, queued.ID)
 	}
 	got := e.run(t, queued.ID)
 	if got.Status != store.JobSucceeded || got.ProgressDone != 3 || got.ProgressTotal != 3 || got.Error != "" || got.FinishedAt.IsZero() {

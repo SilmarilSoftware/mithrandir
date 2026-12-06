@@ -42,6 +42,7 @@ type AiUsage struct {
 	CreatedAt        int64
 	CacheReadTokens  int64
 	CacheWriteTokens int64
+	JobRunID         sql.NullString
 }
 
 type AppSetting struct {

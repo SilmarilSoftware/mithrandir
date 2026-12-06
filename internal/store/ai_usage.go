@@ -46,14 +46,31 @@ type AIProviderUsage struct {
 	Latency          time.Duration
 }
 
-// RecordAIUsage stores one model call at the store's current time. Model
-// calls run in jobs with no signed-in user, so this is instance-level.
+type jobRunKey struct{}
+
+// WithJobRun returns a context for the work of the job run with this id.
+// The job runner calls every handler with one, so that a model call made
+// anywhere under a job is recorded as that run's. An empty id is no run.
+func WithJobRun(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, jobRunKey{}, id)
+}
+
+// JobRunID returns the id of the job run ctx works for, or "" outside a job.
+func JobRunID(ctx context.Context) string {
+	id, _ := ctx.Value(jobRunKey{}).(string)
+	return id
+}
+
+// RecordAIUsage stores one model call at the store's current time, as made
+// by the job run of ctx (WithJobRun) or, outside a job, by none. Model calls
+// run with no signed-in user, so this is instance-level.
 func (s *Store) RecordAIUsage(ctx context.Context, u AIUsage) error {
 	err := s.q.RecordAIUsage(ctx, db.RecordAIUsageParams{
 		ProviderID: u.ProviderID, Role: u.Role, Model: u.Model,
 		InputTokens: int64(u.InputTokens), OutputTokens: int64(u.OutputTokens),
 		CacheReadTokens: int64(u.CacheReadTokens), CacheWriteTokens: int64(u.CacheWriteTokens),
 		LatencyMs: u.Latency.Milliseconds(), Ok: boolInt(u.OK), CreatedAt: s.nowMillis(),
+		JobRunID: nullString(JobRunID(ctx)),
 	})
 	if err != nil {
 		return fmt.Errorf("record ai usage: %w", err)
@@ -116,10 +133,9 @@ type JobRunAIUsage struct {
 }
 
 // LastJobRunAIUsage returns this user's latest finished job of jobType with
-// payload, with the tokens of the role's calls ai_usage recorded while its
-// last attempt ran. One job of a queue runs at a time, so those are its
-// calls, plus those of a job on another queue that used the same role
-// meanwhile (#496). With no finished job it is ErrNotFound.
+// payload, with the tokens of the role's calls its last attempt made. Jobs
+// of other queues that ran meanwhile are not counted, whatever they called.
+// With no finished job it is ErrNotFound.
 func (t *Tenant) LastJobRunAIUsage(ctx context.Context, jobType string, payload []byte, role string) (JobRunAIUsage, error) {
 	r, err := t.s.q.TenantLastJobRunAIUsage(ctx, db.TenantLastJobRunAIUsageParams{
 		Role: role, UserID: nullString(t.userID), Type: jobType, Payload: nonNil(payload),

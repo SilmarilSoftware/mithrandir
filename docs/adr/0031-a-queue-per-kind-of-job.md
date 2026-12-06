@@ -60,8 +60,9 @@ Three things were only safe because jobs took turns, and are now explicit:
   That was true before; a queue per user is the next step if it matters.
 - Model calls of different jobs now overlap. The built-in embedder runs one
   batch at a time, so a chat search waits for at most the batch an index has
-  in flight. The cost shown for the last categorize run sums calls by time
-  window and can include a new-media job that ran alongside (#496).
+  in flight. Each call is recorded with its job run (`ai_usage.job_run_id`),
+  so the cost shown for the last categorize run leaves out a new-media job
+  that ran alongside.
 - More happens at once, so the after-sync steps can find another job at
   work. The cases are the three above; a new step that reads something a
   different queue writes needs the same care.

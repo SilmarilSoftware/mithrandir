@@ -3,8 +3,8 @@
 -- admins only.
 
 -- name: RecordAIUsage :exec
-INSERT INTO ai_usage (provider_id, role, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, latency_ms, ok, created_at)
-VALUES (@provider_id, @role, @model, @input_tokens, @output_tokens, @cache_read_tokens, @cache_write_tokens, @latency_ms, @ok, @created_at);
+INSERT INTO ai_usage (provider_id, role, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, latency_ms, ok, created_at, job_run_id)
+VALUES (@provider_id, @role, @model, @input_tokens, @output_tokens, @cache_read_tokens, @cache_write_tokens, @latency_ms, @ok, @created_at, @job_run_id);
 
 -- name: AIProviderTokenBudget :one
 -- The provider's cap and the tokens it used since @since.
@@ -38,9 +38,8 @@ ORDER BY p.name, p.id;
 
 -- name: TenantLastJobRunAIUsage :one
 -- The user's latest finished job of a type and payload, with the calls of
--- @role recorded while its last attempt ran. One job of a queue runs at a
--- time, so those are its calls, plus those of a job on another queue that
--- used the same role meanwhile (#496).
+-- @role its last attempt made. An earlier attempt's calls carry the run too,
+-- so they are left out by the time the last one started.
 SELECT j.id, j.status, j.finished_at,
        CAST(COUNT(u.id) AS INTEGER) AS calls,
        CAST(COALESCE(SUM(u.input_tokens), 0) AS INTEGER) AS input_tokens,
@@ -49,7 +48,7 @@ SELECT j.id, j.status, j.finished_at,
        CAST(COALESCE(SUM(u.cache_write_tokens), 0) AS INTEGER) AS cache_write_tokens
 FROM job_runs j
 JOIN tenant_users t ON t.id = j.user_id
-LEFT JOIN ai_usage u ON u.role = @role AND u.created_at >= j.started_at AND u.created_at <= j.finished_at
+LEFT JOIN ai_usage u ON u.job_run_id = j.id AND u.role = @role AND u.created_at >= j.started_at
 WHERE j.user_id = @user_id AND j.type = @type AND j.payload = @payload AND j.finished_at IS NOT NULL
 GROUP BY j.id
 ORDER BY j.finished_at DESC, j.id DESC
