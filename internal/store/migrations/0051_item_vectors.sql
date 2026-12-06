@@ -14,6 +14,10 @@
 --
 -- Each stored embedding moves to its item's details row. Where several
 -- items link to one row, the newest embedding is kept.
+--
+-- The index of items by details row gains the library, so loading a
+-- library's vectors can walk it in the order the vectors are stored and
+-- skip other libraries' items without reading their rows.
 
 -- +goose Up
 CREATE TABLE item_vectors (
@@ -35,6 +39,8 @@ ON CONFLICT (details_id, fingerprint) DO NOTHING;
 
 ALTER TABLE library_items ADD COLUMN indexed_details_id INTEGER REFERENCES item_details (id);
 
+DROP INDEX idx_library_items_details;
+CREATE INDEX idx_library_items_details ON library_items (details_id, library_id);
 CREATE INDEX idx_library_items_indexed_details ON library_items (indexed_details_id)
     WHERE indexed_details_id IS NOT NULL;
 CREATE INDEX idx_library_items_indexed_library ON library_items (library_id)
@@ -73,5 +79,7 @@ ON CONFLICT (item_id, fingerprint) DO NOTHING;
 
 DROP INDEX idx_library_items_indexed_library;
 DROP INDEX idx_library_items_indexed_details;
+DROP INDEX idx_library_items_details;
+CREATE INDEX idx_library_items_details ON library_items (details_id);
 ALTER TABLE library_items DROP COLUMN indexed_details_id;
 DROP TABLE item_vectors;
