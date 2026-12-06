@@ -56,12 +56,16 @@ heavy rows under them, by content.
   that user's own token, so a user's items are exactly what Plex shows
   them, as of their last sync, as now.
 - **What is shared.** A new `item_details` row stands for one exact set of
-  item details. Its key is the details hash that ADR 0032 already computes:
-  SHA-256 over every field a sync stores for the item (rating key, Plex
-  GUID, title, year, summary, poster path, runtime, cast, crew, genres,
-  studio, labels, external IDs). Facets, GUIDs and vectors hang off
-  `item_details` and are stored once. `library_items.details_id` points at
-  it.
+  an item's shared details. Its key is the shared hash: SHA-256 over every
+  field a sync reads for the item (Plex GUID, media type, title, year,
+  summary, cast, crew, genres, studio, labels, external IDs) except the
+  rating key, the poster path and the runtime. Those three belong to one
+  server, are not what facets, GUIDs or vectors are made from, and stay on
+  the user's own item row, so a refreshed poster in Plex moves nothing
+  shared. (The details hash of ADR 0032 still covers every field and still
+  decides whether a sync writes the item row.) Facets, GUIDs and vectors
+  hang off `item_details` and are stored once. `library_items.details_id`
+  points at it.
 - **How a user reaches a shared row.** Only through their own item row. A
   sync links an item to the `item_details` row whose hash equals the hash of
   what that user's own listing returned, and creates the row, with its
@@ -90,10 +94,14 @@ heavy rows under them, by content.
   query may read `item_details` and its child tables only by joining from
   `library_items` rows filtered by the tenant's `user_id`. A test over
   every sqlc query fails on one that does not (next to the plan test of
-  ADR 0029), with the clean-up deletes as its only allowlist.
-- **Existing data.** One migration per moved table (vectors first, then
-  facets and GUIDs) creates the shared rows from the per-user ones, keeping
-  one copy per details hash, and drops the per-user tables. No item or
+  ADR 0029). Its allowlist is the sync's lookup and insert of a details
+  row by hash, which returns only the row's ID, and the clean-up deletes.
+- **Existing data.** SQL cannot compute the hash, so the first migration
+  gives every stored item a details row of its own, and the migrations that
+  move vectors, then facets and GUIDs, hang each item's rows off its details
+  row and drop the per-user tables. The first sync after the upgrade writes
+  every item once (the details hash version changes), links it to the row
+  of its real hash, and the migration's rows are cleaned up. No item or
   library ID changes and no stored JSON is rewritten. Down copies the shared
   rows back to every item that links to them. Both directions are tested on
   a populated database with two users on one server.

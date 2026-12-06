@@ -315,6 +315,21 @@ func (q *Queries) DeletePlexPlaylist(ctx context.Context, arg DeletePlexPlaylist
 	return err
 }
 
+const deleteUnlinkedItemDetails = `-- name: DeleteUnlinkedItemDetails :execrows
+DELETE FROM item_details
+WHERE NOT EXISTS (SELECT 1 FROM library_items i WHERE i.details_id = item_details.id)
+`
+
+// Clean-up of shared rows: deletes the details rows no item of any user
+// links to. It reads nothing.
+func (q *Queries) DeleteUnlinkedItemDetails(ctx context.Context) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteUnlinkedItemDetails)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteUnseenCollections = `-- name: DeleteUnseenCollections :execrows
 DELETE FROM plex_collections
 WHERE library_id = ?1 AND user_id = ?2 AND last_sync_id <> ?3
@@ -540,7 +555,7 @@ func (q *Queries) GetLibraryBySection(ctx context.Context, arg GetLibraryBySecti
 }
 
 const getLiveLibraryItem = `-- name: GetLiveLibraryItem :one
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, i.genre_keys
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, i.genre_keys, i.details_id
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.id = ?1 AND i.library_id = ?2 AND i.user_id = ?3 AND i.deleted_at IS NULL
@@ -575,6 +590,7 @@ func (q *Queries) GetLiveLibraryItem(ctx context.Context, arg GetLiveLibraryItem
 		&i.FirstSyncID,
 		&i.DetailsHash,
 		&i.GenreKeys,
+		&i.DetailsID,
 	)
 	return i, err
 }
@@ -633,6 +649,25 @@ func (q *Queries) InsertCollectionItem(ctx context.Context, arg InsertCollection
 		arg.RatingKey,
 		arg.UserID,
 	)
+	return err
+}
+
+const insertItemDetails = `-- name: InsertItemDetails :exec
+INSERT INTO item_details (hash, created_at)
+SELECT j.value, ?1
+FROM json_each(CAST(?2 AS TEXT)) j
+WHERE true
+ON CONFLICT (hash) DO NOTHING
+`
+
+type InsertItemDetailsParams struct {
+	Now    int64
+	Hashes string
+}
+
+// Adds a shared details row for each hash, from a JSON array, that has none.
+func (q *Queries) InsertItemDetails(ctx context.Context, arg InsertItemDetailsParams) error {
+	_, err := q.db.ExecContext(ctx, insertItemDetails, arg.Now, arg.Hashes)
 	return err
 }
 
@@ -794,6 +829,50 @@ func (q *Queries) ListItemCollectionTitles(ctx context.Context, arg ListItemColl
 			return nil, err
 		}
 		items = append(items, title)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listItemDetailsByHash = `-- name: ListItemDetailsByHash :many
+SELECT id, hash FROM item_details WHERE hash IN (/*SLICE:hashes*/?)
+`
+
+type ListItemDetailsByHashRow struct {
+	ID   int64
+	Hash string
+}
+
+// The shared details rows (ADR 0037) with these hashes. The caller's own
+// sync computed the hashes from what Plex sent it, and gets back only IDs.
+func (q *Queries) ListItemDetailsByHash(ctx context.Context, hashes []string) ([]ListItemDetailsByHashRow, error) {
+	query := listItemDetailsByHash
+	var queryParams []interface{}
+	if len(hashes) > 0 {
+		for _, v := range hashes {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:hashes*/?", strings.Repeat(",?", len(hashes))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:hashes*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListItemDetailsByHashRow
+	for rows.Next() {
+		var i ListItemDetailsByHashRow
+		if err := rows.Scan(&i.ID, &i.Hash); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -1353,7 +1432,7 @@ func (q *Queries) ListLibraryFilters(ctx context.Context, arg ListLibraryFilters
 }
 
 const listLibraryItemsAfter = `-- name: ListLibraryItemsAfter :many
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, i.genre_keys
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, i.genre_keys, i.details_id
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE +i.library_id = ?1 AND +i.user_id = ?2 AND i.id > ?3
@@ -1405,6 +1484,7 @@ func (q *Queries) ListLibraryItemsAfter(ctx context.Context, arg ListLibraryItem
 			&i.FirstSyncID,
 			&i.DetailsHash,
 			&i.GenreKeys,
+			&i.DetailsID,
 		); err != nil {
 			return nil, err
 		}
@@ -1420,7 +1500,7 @@ func (q *Queries) ListLibraryItemsAfter(ctx context.Context, arg ListLibraryItem
 }
 
 const listLibraryItemsByID = `-- name: ListLibraryItemsByID :many
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, i.genre_keys
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, i.genre_keys, i.details_id
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE +i.library_id = ?1 AND +i.user_id = ?2 AND i.id IN (/*SLICE:ids*/?)
@@ -1476,6 +1556,7 @@ func (q *Queries) ListLibraryItemsByID(ctx context.Context, arg ListLibraryItems
 			&i.FirstSyncID,
 			&i.DetailsHash,
 			&i.GenreKeys,
+			&i.DetailsID,
 		); err != nil {
 			return nil, err
 		}
@@ -1612,7 +1693,7 @@ func (q *Queries) ListLiveItemSummaries(ctx context.Context, arg ListLiveItemSum
 }
 
 const listLiveLibraryItems = `-- name: ListLiveLibraryItems :many
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, i.genre_keys
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, i.genre_keys, i.details_id
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.user_id = ?1 AND i.library_id = ?2 AND i.deleted_at IS NULL
@@ -1677,6 +1758,7 @@ func (q *Queries) ListLiveLibraryItems(ctx context.Context, arg ListLiveLibraryI
 			&i.FirstSyncID,
 			&i.DetailsHash,
 			&i.GenreKeys,
+			&i.DetailsID,
 		); err != nil {
 			return nil, err
 		}
@@ -1916,7 +1998,7 @@ func (q *Queries) MarkLibrarySynced(ctx context.Context, arg MarkLibrarySyncedPa
 }
 
 const searchLiveLibraryItems = `-- name: SearchLiveLibraryItems :many
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, i.genre_keys, p.prefix
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, i.genre_keys, i.details_id, p.prefix
 FROM (
     SELECT j.id, j.user_id, j.title, CAST(instr(j.search_title, ?1) = 1 AS INTEGER) AS prefix
     FROM library_items j
@@ -1993,6 +2075,7 @@ func (q *Queries) SearchLiveLibraryItems(ctx context.Context, arg SearchLiveLibr
 			&i.LibraryItem.FirstSyncID,
 			&i.LibraryItem.DetailsHash,
 			&i.LibraryItem.GenreKeys,
+			&i.LibraryItem.DetailsID,
 			&i.Prefix,
 		); err != nil {
 			return nil, err
@@ -2123,11 +2206,11 @@ func (q *Queries) UpsertLibrary(ctx context.Context, arg UpsertLibraryParams) (i
 }
 
 const upsertLibraryItem = `-- name: UpsertLibraryItem :one
-INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, search_title, year, summary, thumb, duration_ms, details_hash, genre_keys, last_sync_id, first_sync_id, created_at, updated_at)
-SELECT ?1, l.user_id, l.id, ?2, ?3, ?4, ?5, CAST(?6 AS TEXT), ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13, ?14, ?14
+INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, search_title, year, summary, thumb, duration_ms, details_hash, details_id, genre_keys, last_sync_id, first_sync_id, created_at, updated_at)
+SELECT ?1, l.user_id, l.id, ?2, ?3, ?4, ?5, CAST(?6 AS TEXT), ?7, ?8, ?9, ?10, ?11, CAST(?12 AS INTEGER), ?13, ?14, ?14, ?15, ?15
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
-WHERE l.id = ?15 AND l.user_id = ?16
+WHERE l.id = ?16 AND l.user_id = ?17
 ON CONFLICT (library_id, rating_key) DO UPDATE SET
     media_type = excluded.media_type,
     plex_guid = excluded.plex_guid,
@@ -2138,6 +2221,7 @@ ON CONFLICT (library_id, rating_key) DO UPDATE SET
     thumb = excluded.thumb,
     duration_ms = excluded.duration_ms,
     details_hash = excluded.details_hash,
+    details_id = excluded.details_id,
     genre_keys = excluded.genre_keys,
     last_sync_id = excluded.last_sync_id,
     deleted_at = NULL,
@@ -2157,6 +2241,7 @@ type UpsertLibraryItemParams struct {
 	Thumb       string
 	DurationMs  int64
 	DetailsHash string
+	DetailsID   int64
 	GenreKeys   string
 	SyncID      string
 	Now         int64
@@ -2177,6 +2262,7 @@ func (q *Queries) UpsertLibraryItem(ctx context.Context, arg UpsertLibraryItemPa
 		arg.Thumb,
 		arg.DurationMs,
 		arg.DetailsHash,
+		arg.DetailsID,
 		arg.GenreKeys,
 		arg.SyncID,
 		arg.Now,

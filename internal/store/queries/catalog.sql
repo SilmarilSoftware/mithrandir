@@ -71,8 +71,8 @@ WHERE libraries.id = @library_id AND libraries.user_id = @user_id
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = libraries.user_id);
 
 -- name: UpsertLibraryItem :one
-INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, search_title, year, summary, thumb, duration_ms, details_hash, genre_keys, last_sync_id, first_sync_id, created_at, updated_at)
-SELECT @id, l.user_id, l.id, @rating_key, @media_type, @plex_guid, @title, CAST(@search_title AS TEXT), @year, @summary, @thumb, @duration_ms, @details_hash, @genre_keys, @sync_id, @sync_id, @now, @now
+INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, search_title, year, summary, thumb, duration_ms, details_hash, details_id, genre_keys, last_sync_id, first_sync_id, created_at, updated_at)
+SELECT @id, l.user_id, l.id, @rating_key, @media_type, @plex_guid, @title, CAST(@search_title AS TEXT), @year, @summary, @thumb, @duration_ms, @details_hash, CAST(@details_id AS INTEGER), @genre_keys, @sync_id, @sync_id, @now, @now
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
 WHERE l.id = @library_id AND l.user_id = @user_id
@@ -86,11 +86,31 @@ ON CONFLICT (library_id, rating_key) DO UPDATE SET
     thumb = excluded.thumb,
     duration_ms = excluded.duration_ms,
     details_hash = excluded.details_hash,
+    details_id = excluded.details_id,
     genre_keys = excluded.genre_keys,
     last_sync_id = excluded.last_sync_id,
     deleted_at = NULL,
     updated_at = excluded.updated_at
 RETURNING id;
+
+-- name: ListItemDetailsByHash :many
+-- The shared details rows (ADR 0037) with these hashes. The caller's own
+-- sync computed the hashes from what Plex sent it, and gets back only IDs.
+SELECT id, hash FROM item_details WHERE hash IN (sqlc.slice(hashes));
+
+-- name: InsertItemDetails :exec
+-- Adds a shared details row for each hash, from a JSON array, that has none.
+INSERT INTO item_details (hash, created_at)
+SELECT j.value, @now
+FROM json_each(CAST(@hashes AS TEXT)) j
+WHERE true
+ON CONFLICT (hash) DO NOTHING;
+
+-- name: DeleteUnlinkedItemDetails :execrows
+-- Clean-up of shared rows: deletes the details rows no item of any user
+-- links to. It reads nothing.
+DELETE FROM item_details
+WHERE NOT EXISTS (SELECT 1 FROM library_items i WHERE i.details_id = item_details.id);
 
 -- name: ListItemSyncStates :many
 -- The stored items of a page a sync read, by rating key, with the hash of
