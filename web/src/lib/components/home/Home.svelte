@@ -4,6 +4,7 @@
 	import type { components } from '$lib/api/schema';
 	import { subscribeJobs, type Job } from '$lib/events';
 	import { greeting, waitingLine, type HomeLibrary } from '$lib/home/home';
+	import { libraryNames } from '$lib/library/names';
 	import { refreshNav, offeredLibraries } from '$lib/shell/nav.svelte';
 	import EmptyState from '../shell/EmptyState.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
@@ -44,6 +45,7 @@
 	// organises (all of them when none is on) and the cards cover every
 	// library. The top bar's selection plays no part.
 	const choices = $derived(offeredLibraries(libs));
+	const names = $derived(libraryNames(libs));
 
 	let loads = 0;
 	async function reload() {
@@ -137,7 +139,7 @@
 					{#each proposals as p (p.id)}
 						<ProposalCard
 							proposal={p}
-							library={p.libraryTitle}
+							library={names.get(p.libraryId) ?? p.libraryTitle}
 							busy={approving === p.id}
 							onapprove={() => approve(p)}
 						/>

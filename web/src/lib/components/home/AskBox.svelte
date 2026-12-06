@@ -3,12 +3,13 @@
 	import { resolve } from '$app/paths';
 	import { api, problemDetail } from '$lib/api/client';
 	import { suggestions } from '$lib/home/home';
+	import { libraryNames } from '$lib/library/names';
 	import { defaultLibrary, rememberLibrary, storedLibrary } from '$lib/shell/nav.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import Button from '../ui/Button.svelte';
 	import LibraryPicker from '../ui/LibraryPicker.svelte';
 
-	type Choice = { id: string; title: string; enabled: boolean };
+	type Choice = { id: string; title: string; enabled: boolean; serverName?: string };
 
 	// Home's ask box: sending starts a new chat in the picked library and opens
 	// it, with the question already on its way. It opens on the library this
@@ -19,7 +20,7 @@
 	let picked = $state(defaultLibrary(libraries, storedLibrary()));
 	const library = $derived(libraries.find((l) => l.id === picked) ?? libraries[0]);
 	const libraryId = $derived(library?.id ?? '');
-	const libraryTitle = $derived(library?.title ?? '');
+	const libraryTitle = $derived(libraryNames(libraries).get(libraryId) ?? '');
 
 	function pick(id: string) {
 		picked = id;

@@ -3,6 +3,7 @@
 	import { untrack } from 'svelte';
 	import type { components } from '$lib/api/schema';
 	import type { SetupFlow } from '$lib/onboarding/flow.svelte';
+	import { libraryNames } from '$lib/library/names';
 	import { collectionMeta } from '$lib/outputs/collections';
 	import PosterStack from '../poster/PosterStack.svelte';
 	import Button from '../ui/Button.svelte';
@@ -31,11 +32,15 @@
 		rows.length === 0 &&
 			(flow.adoptableLoading || (flow.adoptable === null && !flow.adoptableFailure))
 	);
+	const names = $derived(libraryNames(flow.libraries));
 	const groups = $derived.by(() => {
 		const out: { id: string; title: string; rows: Adoptable[] }[] = [];
 		for (const a of rows) {
 			let group = out.find((g) => g.id === a.libraryId);
-			if (!group) out.push((group = { id: a.libraryId, title: a.libraryTitle, rows: [] }));
+			if (!group)
+				out.push(
+					(group = { id: a.libraryId, title: names.get(a.libraryId) ?? a.libraryTitle, rows: [] })
+				);
 			group.rows.push(a);
 		}
 		return out;

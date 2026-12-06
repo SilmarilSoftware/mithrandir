@@ -118,7 +118,16 @@ when none is on). The Collections tab's Browse films section is
 `LibraryList` in `web/src/lib/components/library`, one card per library. Where each
 place lives, the settings menu, and where a pre-redesign route now goes are
 plain data and functions in `web/src/lib/shell/routes.ts`; an old route's
-`+page.ts` only calls `legacyPath`. Settings pages share
+`+page.ts` only calls `legacyPath`.
+
+How a library is named lives in `web/src/lib/library/names.ts`:
+`libraryNames` gives each library its title, or "Movies · JVision" when the
+libraries come from two or more servers, and `byServer` groups them by
+server. Use them wherever a library is named, so two servers' "Movies" never
+look the same. `LibraryPicker` in `web/src/lib/components/ui` is every
+library dropdown (the ask box, the chat composer, and the Review filter with
+its `all` option): with several servers it groups its options under each
+server and draws the picked library's full name over the native select. Settings pages share
 `routes/(app)/settings/+layout.svelte` (the left menu) and its load, which
 sends a member away from admin pages. AI models is `ModelAdmin` in
 `web/src/lib/components/models`: a `JobList` (also used by setup's model

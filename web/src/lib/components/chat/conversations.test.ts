@@ -48,4 +48,10 @@ describe('libraryLine', () => {
 			'Music · 0 items'
 		);
 	});
+
+	it('takes the library’s name with its server when one is given', () => {
+		expect(
+			libraryLine({ title: 'Movies', itemCount: 21, mediaType: 'movie' }, 'Movies · JVision')
+		).toBe('Movies · JVision · 21 films');
+	});
 });

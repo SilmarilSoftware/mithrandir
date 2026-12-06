@@ -19,6 +19,7 @@
 	import LibraryPicker from '../ui/LibraryPicker.svelte';
 	import Sheet from '../ui/Sheet.svelte';
 	import ConversationList from './ConversationList.svelte';
+	import { libraryNames } from '$lib/library/names';
 	import { libraryLine } from './conversations';
 	import type { ChatDraft } from './draft';
 	import IndexNotice from './IndexNotice.svelte';
@@ -352,7 +353,9 @@
 				<p
 					class="truncate text-xs text-muted-fg md:rounded-full md:border md:bg-surface md:px-2.5 md:py-1"
 				>
-					{library ? libraryLine(library) : listed?.libraryTitle}
+					{library
+						? libraryLine(library, libraryNames(libraries).get(library.id))
+						: listed?.libraryTitle}
 				</p>
 			</div>
 			{#if current && opened.seed}
