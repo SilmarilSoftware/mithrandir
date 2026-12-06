@@ -58,18 +58,26 @@ func Document(it Item) string {
 	return b.String()
 }
 
-// ContentHash is the hex SHA-256 of a document. An item is embedded again
-// when its hash changes.
+// ContentHash is the hex SHA-256 of a document. An item whose details
+// changed is embedded again only when this changed too.
 func ContentHash(doc string) string {
 	h := sha256.Sum256([]byte(doc))
 	return hex.EncodeToString(h[:])
 }
 
+// documentFormat names what Document writes, and is part of every
+// fingerprint. A vector is kept for as long as its item's details and the
+// fingerprint stay the same (ADR 0037), so a change to Document must change
+// this, such as to " doc2": every library is then embedded again, and
+// stays searchable by its old vectors until the new index is published.
+const documentFormat = ""
+
 // Fingerprint names an embedding model by provider type, model name and
-// vector dimensions. Vectors are only comparable within one fingerprint, so a
-// new fingerprint means the library is embedded again.
+// vector dimensions, and the format of the documents it embeds. Vectors are
+// only comparable within one fingerprint, so a new fingerprint means the
+// library is embedded again.
 func Fingerprint(providerType, model string, dimensions int) string {
-	return ContentHash(strconv.Quote(providerType) + " " + strconv.Quote(model) + " " + strconv.Itoa(dimensions))
+	return ContentHash(strconv.Quote(providerType) + " " + strconv.Quote(model) + " " + strconv.Itoa(dimensions) + documentFormat)
 }
 
 func clean(s string) string { return strings.Join(strings.Fields(s), " ") }

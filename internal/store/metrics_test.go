@@ -48,8 +48,8 @@ func TestIndexItemsCountsEveryUsersIndexesByState(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := a.SaveEmbeddings(ctx, ready.ID, []ItemEmbedding{
-		{ItemID: itemsA[0], ContentHash: "h0", Vector: []float32{1}},
-		{ItemID: itemsA[1], ContentHash: "h1", Vector: []float32{2}},
+		embeddingOf(t, a, libA.ID, itemsA[0], "h0", 1),
+		embeddingOf(t, a, libA.ID, itemsA[1], "h1", 2),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestIndexItemsCountsEveryUsersIndexesByState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := b.SaveEmbeddings(ctx, building.ID, []ItemEmbedding{{ItemID: itemsB[0], ContentHash: "h0", Vector: []float32{1}}}); err != nil {
+	if err := b.SaveEmbeddings(ctx, building.ID, []ItemEmbedding{embeddingOf(t, b, libB.ID, itemsB[0], "h0", 1)}); err != nil {
 		t.Fatal(err)
 	}
 

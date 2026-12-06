@@ -102,15 +102,6 @@ func hasIndexLedBy(t *testing.T, s *Store, table string, cols []string) bool {
 	return false
 }
 
-// wholeLibraryItemReads are the queries that may read the facet, GUID and
-// embedding rows of a user's whole catalog, since they want a whole library's.
-var wholeLibraryItemReads = map[string]bool{
-	"ListEmbeddingHashes":              true,
-	"ListLibraryEmbeddings":            true,
-	"DeleteDeletedItemEmbeddings":      true,
-	"DeleteOtherFingerprintEmbeddings": true,
-}
-
 // userWideItemsToFix are queries whose plan still shows a user-wide item
 // index. UpsertLibrary's is the foreign key check of library_items, which
 // SQLite only runs when an update changes a library's key, and an upsert
@@ -119,13 +110,13 @@ var userWideItemsToFix = map[string]bool{
 	"UpsertLibrary": true,
 }
 
-// userWideItemIndex matches a plan step that finds items, or their facet,
-// GUID or embedding rows, through an index led by user_id.
-var userWideItemIndex = regexp.MustCompile(`USING (?:COVERING )?INDEX idx_library_item(?:s_user|_(?:facets|guids|embeddings)_\w+) \(user_id=`)
+// userWideItemIndex matches a plan step that finds items, or their facet
+// or GUID rows, through an index led by user_id.
+var userWideItemIndex = regexp.MustCompile(`USING (?:COVERING )?INDEX idx_library_item(?:s_user|_(?:facets|guids)_\w+) \(user_id=`)
 
 // TestItemQueriesUseItemIndexes plans every query on a fresh database, as a
-// new instance's first sync runs them, and checks that only whole-library
-// reads find item rows through a user-wide index.
+// new instance's first sync runs them, and checks that none finds item rows
+// through a user-wide index.
 func TestItemQueriesUseItemIndexes(t *testing.T) {
 	t.Parallel()
 	s := openTest(t, nil)
@@ -146,7 +137,7 @@ func TestItemQueriesUseItemIndexes(t *testing.T) {
 			}
 		}
 		for _, step := range planSteps(t, s, sql, make([]any, n)) {
-			if userWideItemIndex.MatchString(step) && !wholeLibraryItemReads[name] && !userWideItemsToFix[name] {
+			if userWideItemIndex.MatchString(step) && !userWideItemsToFix[name] {
 				t.Errorf("%s: %s; find one item's rows by item_id (see migration 0042)", name, step)
 			}
 		}
@@ -205,4 +196,17 @@ func generatedQueries(t *testing.T) map[string]string {
 		})
 	}
 	return out
+}
+
+// Loading a library's vectors walks its items by details row, the order
+// the vectors are stored in, and never sorts them: a sort copies every
+// vector, 300 MB for 200,000 films, through a temporary b-tree.
+func TestVectorsLoadInStoredOrder(t *testing.T) {
+	t.Parallel()
+	s := openTest(t, nil)
+	steps := planSteps(t, s, generatedQueries(t)["ListLibraryEmbeddings"], make([]any, 3))
+	plan := strings.Join(steps, "\n")
+	if !strings.Contains(plan, "SCAN i USING INDEX idx_library_items_details") || strings.Contains(plan, "TEMP B-TREE") {
+		t.Errorf("ListLibraryEmbeddings plan:\n%s\nwant a walk of idx_library_items_details and no sort", plan)
+	}
 }

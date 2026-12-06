@@ -36,6 +36,9 @@ type env struct {
 	runner   *jobs.Runner
 	broker   *events.Broker
 	settings *ai.Settings
+	// connect connects a user to the fakeplex server and picks its
+	// libraries.
+	connect func(tn *store.Tenant, id string) store.PlexConnection
 
 	mu sync.Mutex
 	// texts counts the documents sent to the embedder.
@@ -89,18 +92,23 @@ func setup(t *testing.T, roles map[string]string) *env {
 	}
 	plexSrv := httptest.NewServer(fakeplex.New(fx, fakeplex.Options{}))
 	t.Cleanup(plexSrv.Close)
-	token, err := sealer.Seal([]byte(fx.Server.AccessToken), connections.ServerTokenAD("conn-1"))
-	if err != nil {
-		t.Fatal(err)
+	e.connect = func(tn *store.Tenant, id string) store.PlexConnection {
+		t.Helper()
+		token, err := sealer.Seal([]byte(fx.Server.AccessToken), connections.ServerTokenAD(id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn, err := tn.SavePlexConnection(ctx, store.PlexConnection{
+			ID: id, MachineIdentifier: fx.Server.MachineIdentifier, Role: store.PlexRoleOwner,
+			BaseURL: plexSrv.URL, EndpointKind: store.EndpointLocal, ServerTokenSealed: token, VerifiedAt: t0,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		pickLibraries(t, tn, conn.ID, fx)
+		return conn
 	}
-	e.conn, err = e.tn.SavePlexConnection(ctx, store.PlexConnection{
-		ID: "conn-1", MachineIdentifier: fx.Server.MachineIdentifier, Role: store.PlexRoleOwner,
-		BaseURL: plexSrv.URL, EndpointKind: store.EndpointLocal, ServerTokenSealed: token, VerifiedAt: t0,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	pickLibraries(t, e.tn, e.conn.ID, fx)
+	e.conn = e.connect(e.tn, "conn-1")
 
 	llmSrv := httptest.NewServer(fakellm.New(fakellm.Script{Models: []string{"fake-embed", "other-embed"}, EmbeddingDimensions: 8}))
 	t.Cleanup(llmSrv.Close)
@@ -198,10 +206,10 @@ func (e *env) liveItems(t *testing.T, libraryID string) []store.LibraryItem {
 	return slices.DeleteFunc(items, func(it store.LibraryItem) bool { return !it.DeletedAt.IsZero() })
 }
 
-// stale is how many live items have no current embedding for fingerprint.
+// stale is how many live items have no vector for fingerprint.
 func (e *env) stale(t *testing.T, libraryID, fingerprint string) int {
 	t.Helper()
-	ids, err := e.tn.StaleEmbeddingItems(context.Background(), libraryID, fingerprint, Hashes(e.liveItems(t, libraryID)))
+	ids, _, err := e.tn.StaleEmbeddingItems(context.Background(), libraryID, fingerprint)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,6 +292,83 @@ func TestSyncIndexesTheLibraryAndPublishesIt(t *testing.T) {
 	}
 	if len(e.indexed) != 1 {
 		t.Errorf("AfterIndex libraries = %v, want only the first publish", e.indexed)
+	}
+}
+
+// A second user of the same server links to the details the first user's
+// index embedded, so their index publishes without embedding anything, and
+// a film whose details then change is embedded once for both.
+func TestASecondUserOfTheServerEmbedsNothing(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, map[string]string{ai.ModelRoleEmbed: "fake-embed"})
+	e.sync(t)
+	lib := e.library(t)
+	live := len(e.liveItems(t, lib.ID))
+	if e.texts != 1+live {
+		t.Fatalf("the first user's index embedded %d documents, want the probe and %d films", e.texts, live)
+	}
+
+	u, err := e.st.CreateUser(ctx, store.NewUser{PlexUUID: "plex-b", Role: store.RoleMember})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := e.st.Tenant(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn := e.connect(other, "conn-2")
+	e.texts = 0
+	if _, _, err := e.cat.StartSync(ctx, other, conn.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.drain(t)
+	if e.texts != 1 {
+		t.Errorf("the second user's index embedded %d documents, want only the dimension probe", e.texts)
+	}
+	libs, err := other.Libraries(ctx)
+	if err != nil || len(libs) != 1 {
+		t.Fatalf("Libraries = %v, %v", libs, err)
+	}
+	ready, err := other.ReadyEmbeddingIndex(ctx, libs[0].ID)
+	if err != nil || ready.ItemsEmbedded != live || ready.ItemsTotal != live {
+		t.Fatalf("the second user's ready index = %+v, %v; want all %d films", ready, err, live)
+	}
+	embs, err := other.Embeddings(ctx, libs[0].ID, ready.Fingerprint)
+	if err != nil || len(embs) != live {
+		t.Errorf("the second user searches %d vectors, %v; want %d", len(embs), err, live)
+	}
+
+	// A new poster moves nothing; a new summary is embedded once, by
+	// whoever indexes first.
+	items := e.liveItems(t, lib.ID)
+	resync := func(tn *store.Tenant, libraryID, syncID string) {
+		t.Helper()
+		seen := make([]store.CatalogItem, len(items))
+		for i, it := range items {
+			seen[i] = it.CatalogItem
+		}
+		seen[0].Thumb += "/new"
+		seen[1].Summary += " Restored."
+		if _, err := tn.SaveLibraryItems(ctx, libraryID, syncID, seen); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tn.FinishLibrarySync(ctx, libraryID, syncID, time.Time{}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := e.svc.Start(ctx, tn, libraryID); err != nil {
+			t.Fatal(err)
+		}
+		e.drain(t)
+	}
+	e.texts = 0
+	resync(e.tn, lib.ID, "sync-x")
+	if e.texts != 2 {
+		t.Errorf("the first user's index embedded %d documents, want the probe and the changed film", e.texts)
+	}
+	e.texts = 0
+	resync(other, libs[0].ID, "sync-y")
+	if e.texts != 1 {
+		t.Errorf("the second user's index embedded %d documents, want only the probe", e.texts)
 	}
 }
 
@@ -381,9 +466,19 @@ func TestSoftDeletedItemsLeaveTheIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gone := map[string]string{items[0].ID: Hashes(items[:1])[items[0].ID]}
-	if stale, err := e.tn.StaleEmbeddingItems(ctx, lib.ID, idx.Fingerprint, gone); err != nil || len(stale) != 1 {
-		t.Errorf("deleted item stale = %v, %v; want its embedding dropped", stale, err)
+	embs, err := e.tn.Embeddings(ctx, lib.ID, idx.Fingerprint)
+	if err != nil || len(embs) != len(items)-1 {
+		t.Fatalf("Embeddings = %d, %v; want every item but the deleted one", len(embs), err)
+	}
+	if slices.ContainsFunc(embs, func(em store.ItemEmbedding) bool { return em.ItemID == items[0].ID }) {
+		t.Error("the deleted item is still searched")
+	}
+	// Seen again, it has to be embedded again: its vector was dropped.
+	if _, err := e.tn.SaveLibraryItems(ctx, lib.ID, "sync-y", []store.CatalogItem{items[0].CatalogItem}); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.stale(t, lib.ID, idx.Fingerprint); n != 1 {
+		t.Errorf("%d items to embed once the deleted item is back, want it alone", n)
 	}
 }
 

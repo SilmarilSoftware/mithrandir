@@ -4,9 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"encoding/binary"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
@@ -27,35 +30,37 @@ type EmbeddingIndex struct {
 }
 
 // ItemEmbedding is one item's vector and the hash of the document it was
-// made from.
+// made from. DetailsID is the item's LibraryItem.DetailsID when its document
+// was read: a save is for those details, and is dropped if a sync has given
+// the item others since. Embeddings leaves it zero.
 type ItemEmbedding struct {
 	ItemID, ContentHash string
+	DetailsID           int64
 	Vector              []float32
 }
 
-// StaleEmbeddingItems returns, sorted, the items of hashes (item ID to
-// content hash) that have no embedding for fingerprint in the library or
-// whose stored hash differs. Items of a foreign library are all stale, since
-// nothing of it is visible.
-func (t *Tenant) StaleEmbeddingItems(ctx context.Context, libraryID, fingerprint string, hashes map[string]string) ([]string, error) {
-	rows, err := t.s.q.ListEmbeddingHashes(ctx, db.ListEmbeddingHashesParams{
-		LibraryID: libraryID, UserID: t.userID, Fingerprint: fingerprint,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("list embedding hashes: %w", err)
-	}
-	stored := make(map[string]string, len(rows))
-	for _, r := range rows {
-		stored[r.ItemID] = r.ContentHash
-	}
-	var out []string
-	for id, h := range hashes {
-		if stored[id] != h {
-			out = append(out, id)
+// StaleEmbeddingItems returns, sorted, the library's live items whose
+// details have no vector for the model of fingerprint, and how many live
+// items the library has. A vector belongs to an item's details, not to the
+// item (ADR 0037), so an item is not stale when another user's index, or
+// another of this user's items, has embedded the same details. A foreign
+// library has no items.
+func (t *Tenant) StaleEmbeddingItems(ctx context.Context, libraryID, fingerprint string) (stale []string, live int, err error) {
+	err = t.s.inReadTx(ctx, func(q *db.Queries) error {
+		n, err := q.CountLiveItems(ctx, db.CountLiveItemsParams{LibraryID: libraryID, UserID: t.userID})
+		if err != nil {
+			return fmt.Errorf("count live items: %w", err)
 		}
-	}
-	slices.Sort(out)
-	return out, nil
+		live = int(n)
+		stale, err = q.ListItemsWithoutVector(ctx, db.ListItemsWithoutVectorParams{
+			LibraryID: libraryID, UserID: t.userID, Fingerprint: fingerprint,
+		})
+		if err != nil {
+			return fmt.Errorf("list items without a vector: %w", err)
+		}
+		return nil
+	})
+	return stale, live, err
 }
 
 // StartEmbeddingIndex marks the library's index for fingerprint as building,
@@ -82,24 +87,93 @@ func (t *Tenant) StartEmbeddingIndex(ctx context.Context, libraryID, fingerprint
 	return t.embeddingIndex(ctx, t.s.q, id)
 }
 
-// SaveEmbeddings upserts a batch of embeddings for a building index and
-// counts them as embedded, in one transaction. A batch with an item outside
-// the index's library saves nothing and returns ErrNotFound, as does an
-// index that is not building.
+// ReuseEmbeddings is for items of a building index whose details changed
+// but whose document may not have: batch names each item, the details its
+// document was read from and the document's hash, without a vector. Where
+// the vector search still reads for the item was made from the same
+// document, the item's new details get a copy of it. It counts those items
+// as embedded and returns the indexes into batch of the items that still
+// have no vector and must be embedded. An index that is not building is
+// ErrNotFound.
+func (t *Tenant) ReuseEmbeddings(ctx context.Context, indexID string, batch []ItemEmbedding) (missing []int, err error) {
+	refs := make([][]any, len(batch))
+	ids := make([]string, len(batch))
+	for i, e := range batch {
+		refs[i], ids[i] = []any{e.ItemID, e.DetailsID, e.ContentHash}, e.ItemID
+	}
+	arg, err := json.Marshal(refs)
+	if err != nil {
+		return nil, fmt.Errorf("encode embeddings to reuse: %w", err)
+	}
+	err = t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		missing = nil
+		idx, err := t.buildingIndex(ctx, q, indexID)
+		if err != nil {
+			return err
+		}
+		now := t.s.nowMillis()
+		if err := q.CopyIndexedItemVectors(ctx, db.CopyIndexedItemVectorsParams{
+			Now: now, Refs: string(arg), Fingerprint: idx.Fingerprint, LibraryID: idx.LibraryID, UserID: t.userID,
+		}); err != nil {
+			return fmt.Errorf("copy vectors: %w", err)
+		}
+		without, err := q.ListItemsMissingVector(ctx, db.ListItemsMissingVectorParams{
+			LibraryID: idx.LibraryID, UserID: t.userID, Ids: ids, Fingerprint: idx.Fingerprint,
+		})
+		if err != nil {
+			return fmt.Errorf("list items missing a vector: %w", err)
+		}
+		for i, e := range batch {
+			if slices.Contains(without, e.ItemID) {
+				missing = append(missing, i)
+			}
+		}
+		if len(missing) == len(batch) {
+			return nil
+		}
+		n, err := q.AddEmbeddingIndexProgress(ctx, db.AddEmbeddingIndexProgressParams{
+			Embedded: int64(len(batch) - len(missing)), Now: now, ID: indexID, UserID: t.userID,
+		})
+		return rowsOrNotFound("count embeddings", n, err)
+	})
+	return missing, err
+}
+
+// SaveEmbeddings saves a batch of vectors for a building index and counts
+// them as embedded, in one transaction. A vector is saved to the details
+// its item links to and is then every user's vector for those details; one
+// they already have is kept. An item a sync has given other details since
+// its document was read (DetailsID) saves nothing: its next index run
+// embeds it. A batch with an item outside the index's library saves
+// nothing and returns ErrNotFound, as does an index that is not building.
 func (t *Tenant) SaveEmbeddings(ctx context.Context, indexID string, batch []ItemEmbedding) error {
 	return t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
 		idx, err := t.buildingIndex(ctx, q, indexID)
 		if err != nil {
 			return err
 		}
+		ids := make([]string, len(batch))
+		for i, e := range batch {
+			ids[i] = e.ItemID
+		}
+		if len(ids) > 0 {
+			links, err := q.ListItemDetailsLinks(ctx, db.ListItemDetailsLinksParams{LibraryID: idx.LibraryID, UserID: t.userID, Ids: ids})
+			if err != nil {
+				return fmt.Errorf("read item details: %w", err)
+			}
+			slices.Sort(ids)
+			if len(links) != len(slices.Compact(ids)) {
+				return fmt.Errorf("save embedding: %w", ErrNotFound)
+			}
+		}
 		now := t.s.nowMillis()
 		for _, e := range batch {
-			n, err := q.UpsertItemEmbedding(ctx, db.UpsertItemEmbeddingParams{
+			err := q.InsertItemVector(ctx, db.InsertItemVectorParams{
 				Fingerprint: idx.Fingerprint, ContentHash: e.ContentHash, Vector: encodeVector(e.Vector), Now: now,
-				ItemID: e.ItemID, LibraryID: idx.LibraryID, UserID: t.userID,
+				ItemID: e.ItemID, LibraryID: idx.LibraryID, UserID: t.userID, DetailsID: e.DetailsID,
 			})
-			if err := rowsOrNotFound("save embedding", n, err); err != nil {
-				return err
+			if err != nil {
+				return fmt.Errorf("save embedding: %w", err)
 			}
 		}
 		n, err := q.AddEmbeddingIndexProgress(ctx, db.AddEmbeddingIndexProgressParams{
@@ -110,15 +184,24 @@ func (t *Tenant) SaveEmbeddings(ctx context.Context, indexID string, batch []Ite
 }
 
 // PublishEmbeddingIndex makes a building index the library's ready index in
-// one transaction, dropping the old ready index, the library's embeddings
-// for any other fingerprint and those of its soft-deleted items. An index
-// that is not building is ErrNotFound.
+// one transaction, dropping the old ready index. From then on search reads,
+// for each live item, the vector of its current details where the model
+// has one; an item whose details changed during the run keeps the vector
+// it had. The vectors of soft-deleted items that nothing else uses go, and
+// then the shared rows the publish left unused. An index that is not
+// building is ErrNotFound.
 func (t *Tenant) PublishEmbeddingIndex(ctx context.Context, indexID string) (EmbeddingIndex, error) {
+	newModel := false
 	err := t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
 		idx, err := t.buildingIndex(ctx, q, indexID)
 		if err != nil {
 			return err
 		}
+		old, err := q.GetReadyEmbeddingIndex(ctx, db.GetReadyEmbeddingIndexParams{LibraryID: idx.LibraryID, UserID: t.userID})
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("read ready index: %w", err)
+		}
+		newModel = err == nil && old.Fingerprint != idx.Fingerprint
 		if err := q.DeleteEmbeddingIndexInState(ctx, db.DeleteEmbeddingIndexInStateParams{
 			LibraryID: idx.LibraryID, UserID: t.userID, State: EmbeddingIndexReady,
 		}); err != nil {
@@ -128,19 +211,25 @@ func (t *Tenant) PublishEmbeddingIndex(ctx context.Context, indexID string) (Emb
 		if err := rowsOrNotFound("publish embedding index", n, err); err != nil {
 			return err
 		}
-		if err := q.DeleteOtherFingerprintEmbeddings(ctx, db.DeleteOtherFingerprintEmbeddingsParams{
-			UserID: t.userID, Fingerprint: idx.Fingerprint, LibraryID: idx.LibraryID,
+		if err := q.ReleaseIndexedItems(ctx, db.ReleaseIndexedItemsParams{
+			LibraryID: idx.LibraryID, UserID: t.userID, Fingerprint: idx.Fingerprint,
 		}); err != nil {
-			return fmt.Errorf("drop old embeddings: %w", err)
+			return fmt.Errorf("release indexed items: %w", err)
 		}
-		if err := q.DeleteDeletedItemEmbeddings(ctx, db.DeleteDeletedItemEmbeddingsParams{
-			UserID: t.userID, LibraryID: idx.LibraryID,
-		}); err != nil {
-			return fmt.Errorf("drop deleted items' embeddings: %w", err)
+		if err := q.DeleteDeletedItemVectors(ctx, db.DeleteDeletedItemVectorsParams{LibraryID: idx.LibraryID, UserID: t.userID}); err != nil {
+			return fmt.Errorf("drop deleted items' vectors: %w", err)
 		}
 		return nil
 	})
 	if err != nil {
+		return EmbeddingIndex{}, err
+	}
+	if newModel {
+		if _, err := t.s.q.DeleteUnusedItemVectors(ctx); err != nil {
+			return EmbeddingIndex{}, fmt.Errorf("delete unused vectors: %w", err)
+		}
+	}
+	if err := t.s.dropUnlinkedItemDetails(ctx); err != nil {
 		return EmbeddingIndex{}, err
 	}
 	return t.embeddingIndex(ctx, t.s.q, indexID)
@@ -167,8 +256,11 @@ func (t *Tenant) BuildingEmbeddingIndex(ctx context.Context, libraryID string) (
 	return embeddingIndexFromRow(row), nil
 }
 
-// Embeddings returns the vectors of the library's live items for the model
-// of fingerprint, by item ID. A foreign library has none.
+// Embeddings returns the vectors search reads for the library's live items
+// for the model of fingerprint, by item ID: those of each item's details
+// or, for an item a sync has moved to other details since, of the details
+// it had before, until an index is published. A library with no ready
+// index for the model has none, and neither has a foreign library.
 func (t *Tenant) Embeddings(ctx context.Context, libraryID, fingerprint string) ([]ItemEmbedding, error) {
 	rows, err := t.s.q.ListLibraryEmbeddings(ctx, db.ListLibraryEmbeddingsParams{
 		LibraryID: libraryID, UserID: t.userID, Fingerprint: fingerprint,
@@ -180,6 +272,7 @@ func (t *Tenant) Embeddings(ctx context.Context, libraryID, fingerprint string) 
 	for i, r := range rows {
 		out[i] = ItemEmbedding{ItemID: r.ItemID, ContentHash: r.ContentHash, Vector: decodeVector(r.Vector)}
 	}
+	slices.SortFunc(out, func(a, b ItemEmbedding) int { return strings.Compare(a.ItemID, b.ItemID) })
 	return out, nil
 }
 

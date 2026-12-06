@@ -61,7 +61,7 @@ func buildIndex(tl tenantLibrary, publish bool) error {
 	}
 	batch := make([]store.ItemEmbedding, len(items))
 	for i, it := range items {
-		batch[i] = store.ItemEmbedding{ItemID: it.ID, ContentHash: index.ContentHash(docs[i]), Vector: vecs[i]}
+		batch[i] = store.ItemEmbedding{ItemID: it.ID, DetailsID: it.DetailsID, ContentHash: index.ContentHash(docs[i]), Vector: vecs[i]}
 	}
 	if err := tl.tn.SaveEmbeddings(ctx, idx.ID, batch); err != nil {
 		return err

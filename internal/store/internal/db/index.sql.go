@@ -7,6 +7,8 @@ package db
 
 import (
 	"context"
+	"database/sql"
+	"strings"
 )
 
 const addEmbeddingIndexProgress = `-- name: AddEmbeddingIndexProgress :execrows
@@ -33,6 +35,60 @@ func (q *Queries) AddEmbeddingIndexProgress(ctx context.Context, arg AddEmbeddin
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const copyIndexedItemVectors = `-- name: CopyIndexedItemVectors :exec
+INSERT INTO item_vectors (details_id, fingerprint, content_hash, vector, created_at)
+SELECT i.details_id, v.fingerprint, v.content_hash, v.vector, ?1
+FROM json_each(CAST(?2 AS TEXT)) j
+JOIN library_items i ON i.id = json_extract(j.value, '$[0]')
+JOIN tenant_users t ON t.id = i.user_id
+JOIN item_vectors v ON v.details_id = i.indexed_details_id AND v.fingerprint = ?3
+WHERE +i.library_id = ?4 AND +i.user_id = ?5
+  AND i.details_id = json_extract(j.value, '$[1]') AND v.content_hash = json_extract(j.value, '$[2]')
+ON CONFLICT (details_id, fingerprint) DO NOTHING
+`
+
+type CopyIndexedItemVectorsParams struct {
+	Now         int64
+	Refs        string
+	Fingerprint string
+	LibraryID   string
+	UserID      string
+}
+
+// For each [item_id, details_id, content_hash] of a JSON array: when the
+// item still links to those details and the vector search reads for it was
+// made from a document with that hash, the item's details get a copy of
+// that vector. The document did not change, so nothing is embedded.
+func (q *Queries) CopyIndexedItemVectors(ctx context.Context, arg CopyIndexedItemVectorsParams) error {
+	_, err := q.db.ExecContext(ctx, copyIndexedItemVectors,
+		arg.Now,
+		arg.Refs,
+		arg.Fingerprint,
+		arg.LibraryID,
+		arg.UserID,
+	)
+	return err
+}
+
+const countLiveItems = `-- name: CountLiveItems :one
+SELECT count(*)
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE i.library_id = ?1 AND i.user_id = ?2 AND i.deleted_at IS NULL
+`
+
+type CountLiveItemsParams struct {
+	LibraryID string
+	UserID    string
+}
+
+func (q *Queries) CountLiveItems(ctx context.Context, arg CountLiveItemsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countLiveItems, arg.LibraryID, arg.UserID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const createEmbeddingIndex = `-- name: CreateEmbeddingIndex :execrows
@@ -69,22 +125,24 @@ func (q *Queries) CreateEmbeddingIndex(ctx context.Context, arg CreateEmbeddingI
 	return result.RowsAffected()
 }
 
-const deleteDeletedItemEmbeddings = `-- name: DeleteDeletedItemEmbeddings :exec
-DELETE FROM library_item_embeddings
-WHERE library_item_embeddings.user_id = ?1
-    AND EXISTS (SELECT 1 FROM library_items i
-                WHERE i.id = library_item_embeddings.item_id AND i.user_id = library_item_embeddings.user_id
-                    AND i.library_id = ?2 AND i.deleted_at IS NOT NULL)
+const deleteDeletedItemVectors = `-- name: DeleteDeletedItemVectors :exec
+DELETE FROM item_vectors
+WHERE item_vectors.details_id IN (SELECT i.details_id FROM library_items i
+                                  WHERE i.library_id = ?1 AND +i.user_id = ?2 AND i.deleted_at IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM library_items o
+                  WHERE o.details_id = item_vectors.details_id AND o.deleted_at IS NULL)
+  AND NOT EXISTS (SELECT 1 FROM library_items o WHERE o.indexed_details_id = item_vectors.details_id)
 `
 
-type DeleteDeletedItemEmbeddingsParams struct {
-	UserID    string
+type DeleteDeletedItemVectorsParams struct {
 	LibraryID string
+	UserID    string
 }
 
-// Drops the embeddings of the library's soft-deleted items.
-func (q *Queries) DeleteDeletedItemEmbeddings(ctx context.Context, arg DeleteDeletedItemEmbeddingsParams) error {
-	_, err := q.db.ExecContext(ctx, deleteDeletedItemEmbeddings, arg.UserID, arg.LibraryID)
+// Drops the vectors of the details of the library's soft-deleted items,
+// unless a live item still links to them or search still reads them.
+func (q *Queries) DeleteDeletedItemVectors(ctx context.Context, arg DeleteDeletedItemVectorsParams) error {
+	_, err := q.db.ExecContext(ctx, deleteDeletedItemVectors, arg.LibraryID, arg.UserID)
 	return err
 }
 
@@ -104,24 +162,25 @@ func (q *Queries) DeleteEmbeddingIndexInState(ctx context.Context, arg DeleteEmb
 	return err
 }
 
-const deleteOtherFingerprintEmbeddings = `-- name: DeleteOtherFingerprintEmbeddings :exec
-DELETE FROM library_item_embeddings
-WHERE library_item_embeddings.user_id = ?1 AND library_item_embeddings.fingerprint <> ?2
-    AND EXISTS (SELECT 1 FROM library_items i
-                WHERE i.id = library_item_embeddings.item_id AND i.user_id = library_item_embeddings.user_id
-                    AND i.library_id = ?3)
+const deleteUnusedItemVectors = `-- name: DeleteUnusedItemVectors :execrows
+DELETE FROM item_vectors
+WHERE NOT EXISTS (SELECT 1 FROM library_items i
+                  JOIN library_embedding_indexes x ON x.library_id = i.library_id AND x.user_id = i.user_id
+                  WHERE i.details_id = item_vectors.details_id AND x.fingerprint = item_vectors.fingerprint)
+  AND NOT EXISTS (SELECT 1 FROM library_items i
+                  JOIN library_embedding_indexes x ON x.library_id = i.library_id AND x.user_id = i.user_id
+                  WHERE i.indexed_details_id = item_vectors.details_id AND x.fingerprint = item_vectors.fingerprint)
 `
 
-type DeleteOtherFingerprintEmbeddingsParams struct {
-	UserID      string
-	Fingerprint string
-	LibraryID   string
-}
-
-// Drops the library's embeddings for every model but the published one.
-func (q *Queries) DeleteOtherFingerprintEmbeddings(ctx context.Context, arg DeleteOtherFingerprintEmbeddingsParams) error {
-	_, err := q.db.ExecContext(ctx, deleteOtherFingerprintEmbeddings, arg.UserID, arg.Fingerprint, arg.LibraryID)
-	return err
+// Clean-up of shared rows after a library changed its embed model: deletes
+// the vectors of models that no index of a library holding an item of
+// those details is for. It reads nothing.
+func (q *Queries) DeleteUnusedItemVectors(ctx context.Context) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteUnusedItemVectors)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const getEmbeddingIndex = `-- name: GetEmbeddingIndex :one
@@ -215,38 +274,85 @@ func (q *Queries) GetReadyEmbeddingIndex(ctx context.Context, arg GetReadyEmbedd
 	return i, err
 }
 
-const listEmbeddingHashes = `-- name: ListEmbeddingHashes :many
-
-SELECT e.item_id, e.content_hash
-FROM library_item_embeddings e
-JOIN library_items i ON i.id = e.item_id AND i.user_id = e.user_id
-JOIN tenant_users t ON t.id = e.user_id
-WHERE i.library_id = ?1 AND e.user_id = ?2 AND e.fingerprint = ?3
+const insertItemVector = `-- name: InsertItemVector :exec
+INSERT INTO item_vectors (details_id, fingerprint, content_hash, vector, created_at)
+SELECT i.details_id, ?1, ?2, ?3, ?4
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE i.id = ?5 AND i.library_id = ?6 AND i.user_id = ?7
+  AND i.details_id = CAST(?8 AS INTEGER)
+ON CONFLICT (details_id, fingerprint) DO NOTHING
 `
 
-type ListEmbeddingHashesParams struct {
+type InsertItemVectorParams struct {
+	Fingerprint string
+	ContentHash string
+	Vector      []byte
+	Now         int64
+	ItemID      string
 	LibraryID   string
 	UserID      string
-	Fingerprint string
+	DetailsID   int64
 }
 
-type ListEmbeddingHashesRow struct {
-	ItemID      string
-	ContentHash string
+// Saves the vector of the details the item links to, if it still links to
+// @details_id and they have none. A vector is written once: the same
+// details and model always give the same one.
+func (q *Queries) InsertItemVector(ctx context.Context, arg InsertItemVectorParams) error {
+	_, err := q.db.ExecContext(ctx, insertItemVector,
+		arg.Fingerprint,
+		arg.ContentHash,
+		arg.Vector,
+		arg.Now,
+		arg.ItemID,
+		arg.LibraryID,
+		arg.UserID,
+		arg.DetailsID,
+	)
+	return err
 }
 
-// Semantic index queries. Every query is scoped to @user_id; reads join
-// tenant_users, and embeddings reach their library through library_items.
-func (q *Queries) ListEmbeddingHashes(ctx context.Context, arg ListEmbeddingHashesParams) ([]ListEmbeddingHashesRow, error) {
-	rows, err := q.db.QueryContext(ctx, listEmbeddingHashes, arg.LibraryID, arg.UserID, arg.Fingerprint)
+const listItemDetailsLinks = `-- name: ListItemDetailsLinks :many
+SELECT i.id, i.details_id
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE +i.library_id = ?1 AND +i.user_id = ?2 AND i.id IN (/*SLICE:ids*/?)
+`
+
+type ListItemDetailsLinksParams struct {
+	LibraryID string
+	UserID    string
+	Ids       []string
+}
+
+type ListItemDetailsLinksRow struct {
+	ID        string
+	DetailsID sql.NullInt64
+}
+
+// The details row each of these items of the library links to.
+func (q *Queries) ListItemDetailsLinks(ctx context.Context, arg ListItemDetailsLinksParams) ([]ListItemDetailsLinksRow, error) {
+	query := listItemDetailsLinks
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.LibraryID)
+	queryParams = append(queryParams, arg.UserID)
+	if len(arg.Ids) > 0 {
+		for _, v := range arg.Ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(arg.Ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListEmbeddingHashesRow
+	var items []ListItemDetailsLinksRow
 	for rows.Next() {
-		var i ListEmbeddingHashesRow
-		if err := rows.Scan(&i.ItemID, &i.ContentHash); err != nil {
+		var i ListItemDetailsLinksRow
+		if err := rows.Scan(&i.ID, &i.DetailsID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -260,20 +366,119 @@ func (q *Queries) ListEmbeddingHashes(ctx context.Context, arg ListEmbeddingHash
 	return items, nil
 }
 
-const listLibraryEmbeddings = `-- name: ListLibraryEmbeddings :many
-SELECT e.item_id, e.content_hash, e.vector
-FROM library_item_embeddings e
-JOIN library_items i ON i.id = e.item_id AND i.user_id = e.user_id
-JOIN tenant_users t ON t.id = e.user_id
-WHERE i.library_id = ?1 AND e.user_id = ?2 AND e.fingerprint = ?3
-  AND i.deleted_at IS NULL
-ORDER BY e.item_id
+const listItemsMissingVector = `-- name: ListItemsMissingVector :many
+SELECT i.id
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE +i.library_id = ?1 AND +i.user_id = ?2
+  AND NOT EXISTS (SELECT 1 FROM item_vectors v WHERE v.details_id = i.details_id AND v.fingerprint = ?3)
+  AND i.id IN (/*SLICE:ids*/?)
 `
 
-type ListLibraryEmbeddingsParams struct {
+type ListItemsMissingVectorParams struct {
 	LibraryID   string
 	UserID      string
 	Fingerprint string
+	Ids         []string
+}
+
+// Those of these items of the library whose details have no vector for the
+// model. The list of IDs comes last: its placeholders are numbered after
+// every other parameter.
+func (q *Queries) ListItemsMissingVector(ctx context.Context, arg ListItemsMissingVectorParams) ([]string, error) {
+	query := listItemsMissingVector
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.LibraryID)
+	queryParams = append(queryParams, arg.UserID)
+	queryParams = append(queryParams, arg.Fingerprint)
+	if len(arg.Ids) > 0 {
+		for _, v := range arg.Ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(arg.Ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listItemsWithoutVector = `-- name: ListItemsWithoutVector :many
+
+SELECT i.id
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE i.library_id = ?1 AND i.user_id = ?2 AND i.deleted_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM item_vectors v WHERE v.details_id = i.details_id AND v.fingerprint = ?3)
+ORDER BY i.id
+`
+
+type ListItemsWithoutVectorParams struct {
+	LibraryID   string
+	UserID      string
+	Fingerprint string
+}
+
+// Semantic index queries. Every query is scoped to @user_id; reads join
+// tenant_users. Vectors are shared rows (ADR 0037): a query reaches them
+// only through the user's own library_items.
+// The library's live items whose details have no vector for the model.
+func (q *Queries) ListItemsWithoutVector(ctx context.Context, arg ListItemsWithoutVectorParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listItemsWithoutVector, arg.LibraryID, arg.UserID, arg.Fingerprint)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLibraryEmbeddings = `-- name: ListLibraryEmbeddings :many
+SELECT i.id AS item_id, v.content_hash, v.vector
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+JOIN library_embedding_indexes x ON x.library_id = i.library_id AND x.user_id = i.user_id
+    AND x.state = 'ready' AND x.fingerprint = ?1
+JOIN item_vectors v ON v.details_id = COALESCE(i.indexed_details_id, i.details_id) AND v.fingerprint = x.fingerprint
+WHERE +i.library_id = ?2 AND +i.user_id = ?3 AND i.deleted_at IS NULL
+ORDER BY i.details_id
+`
+
+type ListLibraryEmbeddingsParams struct {
+	Fingerprint string
+	LibraryID   string
+	UserID      string
 }
 
 type ListLibraryEmbeddingsRow struct {
@@ -282,9 +487,16 @@ type ListLibraryEmbeddingsRow struct {
 	Vector      []byte
 }
 
-// The vectors of the library's live items for one model.
+// The vectors search reads for the library's live items, once the library
+// has a ready index for the model: those of each item's details, or of its
+// earlier details while it waits for an index run. It walks the items in
+// the order of their details rows, which is the order the vectors are
+// stored in, so they are read front to back: the unary + keeps SQLite on
+// the index by details, which also names the library, so other libraries'
+// items are passed over without reading them. Ordering by item here would
+// copy every vector through a temporary b-tree; the caller sorts.
 func (q *Queries) ListLibraryEmbeddings(ctx context.Context, arg ListLibraryEmbeddingsParams) ([]ListLibraryEmbeddingsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listLibraryEmbeddings, arg.LibraryID, arg.UserID, arg.Fingerprint)
+	rows, err := q.db.QueryContext(ctx, listLibraryEmbeddings, arg.Fingerprint, arg.LibraryID, arg.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -326,6 +538,28 @@ func (q *Queries) PublishEmbeddingIndex(ctx context.Context, arg PublishEmbeddin
 	return result.RowsAffected()
 }
 
+const releaseIndexedItems = `-- name: ReleaseIndexedItems :exec
+UPDATE library_items SET indexed_details_id = NULL
+WHERE library_id = ?1 AND +user_id = ?2 AND indexed_details_id IS NOT NULL
+  AND (deleted_at IS NOT NULL
+       OR EXISTS (SELECT 1 FROM item_vectors v
+                  WHERE v.details_id = library_items.details_id AND v.fingerprint = ?3))
+`
+
+type ReleaseIndexedItemsParams struct {
+	LibraryID   string
+	UserID      string
+	Fingerprint string
+}
+
+// Search goes back to reading the vector of the current details of each
+// item of the library that a sync moved to other details, where the model
+// now has one, and lets go of the earlier details of soft-deleted items.
+func (q *Queries) ReleaseIndexedItems(ctx context.Context, arg ReleaseIndexedItemsParams) error {
+	_, err := q.db.ExecContext(ctx, releaseIndexedItems, arg.LibraryID, arg.UserID, arg.Fingerprint)
+	return err
+}
+
 const sumEmbeddingIndexItemsByState = `-- name: SumEmbeddingIndexItemsByState :many
 SELECT state, CAST(SUM(items_total) AS INTEGER) AS items_total, CAST(SUM(items_embedded) AS INTEGER) AS items_embedded
 FROM library_embedding_indexes
@@ -360,43 +594,4 @@ func (q *Queries) SumEmbeddingIndexItemsByState(ctx context.Context) ([]SumEmbed
 		return nil, err
 	}
 	return items, nil
-}
-
-const upsertItemEmbedding = `-- name: UpsertItemEmbedding :execrows
-INSERT INTO library_item_embeddings (item_id, user_id, fingerprint, content_hash, vector, created_at, updated_at)
-SELECT i.id, i.user_id, ?1, ?2, ?3, ?4, ?4
-FROM library_items i
-JOIN tenant_users t ON t.id = i.user_id
-WHERE i.id = ?5 AND i.library_id = ?6 AND i.user_id = ?7
-ON CONFLICT (item_id, fingerprint) DO UPDATE SET
-    content_hash = excluded.content_hash,
-    vector = excluded.vector,
-    updated_at = excluded.updated_at
-`
-
-type UpsertItemEmbeddingParams struct {
-	Fingerprint string
-	ContentHash string
-	Vector      []byte
-	Now         int64
-	ItemID      string
-	LibraryID   string
-	UserID      string
-}
-
-// An item outside the library or the user's catalog inserts nothing.
-func (q *Queries) UpsertItemEmbedding(ctx context.Context, arg UpsertItemEmbeddingParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, upsertItemEmbedding,
-		arg.Fingerprint,
-		arg.ContentHash,
-		arg.Vector,
-		arg.Now,
-		arg.ItemID,
-		arg.LibraryID,
-		arg.UserID,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
 }

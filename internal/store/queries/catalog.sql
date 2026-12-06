@@ -87,6 +87,14 @@ ON CONFLICT (library_id, rating_key) DO UPDATE SET
     duration_ms = excluded.duration_ms,
     details_hash = excluded.details_hash,
     details_id = excluded.details_id,
+    -- An item that moves to other details keeps the earlier ones for
+    -- search, if they have a vector, until an index is published.
+    indexed_details_id = CASE
+        WHEN library_items.details_id IS excluded.details_id OR library_items.indexed_details_id IS NOT NULL
+            THEN library_items.indexed_details_id
+        WHEN EXISTS (SELECT 1 FROM item_vectors v WHERE v.details_id = library_items.details_id)
+            THEN library_items.details_id
+    END,
     genre_keys = excluded.genre_keys,
     last_sync_id = excluded.last_sync_id,
     deleted_at = NULL,
@@ -109,11 +117,19 @@ RETURNING id, hash;
 -- InsertItemDetails found stored already. It returns only their IDs.
 SELECT id, hash FROM item_details WHERE hash IN (sqlc.slice(hashes));
 
--- name: DeleteUnlinkedItemDetails :execrows
--- Clean-up of shared rows: deletes the details rows no item of any user
--- links to. It reads nothing.
+-- name: DeleteUnlinkedItemDetails :many
+-- Clean-up of shared rows: deletes the first @lim details rows after
+-- @after_id that no item of any user links to or is searched by, with
+-- their vectors, and returns their IDs. It reads nothing else.
 DELETE FROM item_details
-WHERE NOT EXISTS (SELECT 1 FROM library_items i WHERE i.details_id = item_details.id);
+WHERE id IN (
+    SELECT d.id FROM item_details d
+    WHERE d.id > @after_id
+      AND NOT EXISTS (SELECT 1 FROM library_items i WHERE i.details_id = d.id)
+      AND NOT EXISTS (SELECT 1 FROM library_items i WHERE i.indexed_details_id = d.id)
+    ORDER BY d.id
+    LIMIT @lim)
+RETURNING id;
 
 -- name: ListItemSyncStates :many
 -- The stored items of a page a sync read, by rating key, with the hash of
