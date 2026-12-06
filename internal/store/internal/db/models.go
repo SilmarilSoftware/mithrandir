@@ -97,6 +97,16 @@ type CategorizeSetting struct {
 	UpdatedAt int64
 }
 
+type CategorizeSummary struct {
+	LibraryID    string
+	UserID       string
+	Inputs       int64
+	Unjudged     int64
+	JudgedBefore int64
+	NextGroups   string
+	ComputedAt   int64
+}
+
 type CategorizeVerdict struct {
 	LibraryID string
 	UserID    string
@@ -216,18 +226,19 @@ type JobRun struct {
 }
 
 type Library struct {
-	ID            string
-	UserID        string
-	ConnectionID  string
-	SectionKey    string
-	Title         string
-	MediaType     string
-	SyncedAt      sql.NullInt64
-	CreatedAt     int64
-	UpdatedAt     int64
-	GoneAt        sql.NullInt64
-	Enabled       int64
-	SyncStartedAt sql.NullInt64
+	ID               string
+	UserID           string
+	ConnectionID     string
+	SectionKey       string
+	Title            string
+	MediaType        string
+	SyncedAt         sql.NullInt64
+	CreatedAt        int64
+	UpdatedAt        int64
+	GoneAt           sql.NullInt64
+	Enabled          int64
+	SyncStartedAt    sql.NullInt64
+	CategorizeInputs int64
 }
 
 type LibraryEmbeddingIndex struct {

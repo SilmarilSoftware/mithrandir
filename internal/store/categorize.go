@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
 )
@@ -272,4 +273,59 @@ func nonNilIDs(ids []string) []string {
 		return []string{}
 	}
 	return ids
+}
+
+// CategorizeSummary is what a background job last counted of a library's
+// categorization, from one value of its inputs count.
+type CategorizeSummary struct {
+	// Stale is true when what the candidate engine reads changed since the
+	// summary was counted, or there is none yet.
+	Stale bool
+	// Unjudged counts the groups found that no run has judged, or that
+	// gained an item since. JudgedBefore counts the verdicts remembered.
+	Unjudged, JudgedBefore int
+	// Next holds the first unjudged groups, encoded by the caller.
+	Next []byte
+	// ComputedAt is when it was counted; zero when there is none.
+	ComputedAt time.Time
+}
+
+// CategorizeInputs returns how many times what the candidate engine reads
+// of the library changed: its sync, its proposals and their items, its
+// remembered verdicts and its managed outputs. Triggers count it (migration
+// 0047). A foreign library is ErrNotFound.
+func (t *Tenant) CategorizeInputs(ctx context.Context, libraryID string) (int64, error) {
+	n, err := t.s.q.GetCategorizeInputs(ctx, db.GetCategorizeInputsParams{LibraryID: libraryID, UserID: t.userID})
+	if err != nil {
+		return 0, notFound("library", err)
+	}
+	return n, nil
+}
+
+// CategorizeSummary returns the library's saved summary, stale when its
+// inputs changed since. A library with none gives a stale zero summary. A
+// foreign library is ErrNotFound.
+func (t *Tenant) CategorizeSummary(ctx context.Context, libraryID string) (CategorizeSummary, error) {
+	r, err := t.s.q.GetCategorizeSummary(ctx, db.GetCategorizeSummaryParams{LibraryID: libraryID, UserID: t.userID})
+	if err != nil {
+		return CategorizeSummary{}, notFound("library", err)
+	}
+	if r.Found == 0 {
+		return CategorizeSummary{Stale: true}, nil
+	}
+	return CategorizeSummary{
+		Stale: r.Inputs != r.CurrentInputs, Unjudged: int(r.Unjudged), JudgedBefore: int(r.JudgedBefore),
+		Next: []byte(r.NextGroups), ComputedAt: fromMillis(r.ComputedAt),
+	}, nil
+}
+
+// SaveCategorizeSummary saves the library's summary as counted from inputs,
+// the CategorizeInputs value read before counting began. A foreign library
+// is ErrNotFound.
+func (t *Tenant) SaveCategorizeSummary(ctx context.Context, libraryID string, inputs int64, s CategorizeSummary) error {
+	n, err := t.s.q.SaveCategorizeSummary(ctx, db.SaveCategorizeSummaryParams{
+		Inputs: inputs, Unjudged: int64(s.Unjudged), JudgedBefore: int64(s.JudgedBefore), NextGroups: string(s.Next),
+		Now: t.s.nowMillis(), LibraryID: libraryID, UserID: t.userID,
+	})
+	return rowsOrNotFound("save categorize summary", n, err)
 }

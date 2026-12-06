@@ -16,6 +16,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/candidates"
 	"github.com/SilmarilSoftware/mithrandir/internal/categorize"
 	"github.com/SilmarilSoftware/mithrandir/internal/index"
+	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
@@ -41,7 +42,9 @@ func measure(name string, fn func() (string, error)) (Component, error) {
 
 // components times what categorize and chat do with the whole library:
 // read it, build the candidate engine's input, discover groups, and load
-// and rank every vector for one search.
+// and rank every vector for one search. It also times the categorize
+// summary job and the status a page polls, which reads that summary, with a
+// price so the status estimates the next run.
 func (r *runner) components(ctx context.Context) error {
 	st, err := store.Open(ctx, r.app.dbPath, store.Options{})
 	if err != nil {
@@ -52,6 +55,9 @@ func (r *runner) components(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	categorizer := &categorize.Service{Store: st, Quote: func(context.Context) (ai.RoleQuote, error) {
+		return ai.RoleQuote{Price: &ai.Price{Input: 1, Output: 5}}, nil
+	}}
 	var (
 		in   candidates.Library
 		embs []store.ItemEmbedding
@@ -71,6 +77,19 @@ func (r *runner) components(ctx context.Context) error {
 		{"discover groups (candidates.Discover)", func() (string, error) {
 			groups := candidates.Discover(in)
 			return fmt.Sprintf("%d groups", len(groups)), nil
+		}},
+		{"categorize summary job (Summarize)", func() (string, error) {
+			return "", categorizer.Summarize(ctx, &jobs.Job{Type: categorize.SummaryJobType, UserID: r.userID, Payload: []byte(r.libraryID)})
+		}},
+		{"categorize status (Status)", func() (string, error) {
+			s, err := categorizer.Status(ctx, tn, r.libraryID)
+			if err == nil && (s.Stale || s.Next == nil) {
+				err = errors.New("want a fresh status with an estimate")
+			}
+			if err != nil {
+				return "", err
+			}
+			return fmt.Sprintf("%d groups left, estimate of %d", s.Remaining, s.Next.Groups), nil
 		}},
 		{"load vectors (Tenant.Embeddings)", func() (string, error) {
 			ready, err := tn.ReadyEmbeddingIndex(ctx, r.libraryID)

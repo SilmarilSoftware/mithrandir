@@ -371,7 +371,7 @@ func (q *Queries) GetItemPosterSource(ctx context.Context, arg GetItemPosterSour
 }
 
 const getLibrary = `-- name: GetLibrary :one
-SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at, l.gone_at, l.enabled, l.sync_started_at
+SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at, l.gone_at, l.enabled, l.sync_started_at, l.categorize_inputs
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
 WHERE l.id = ?1 AND l.user_id = ?2 AND l.gone_at IS NULL
@@ -399,12 +399,13 @@ func (q *Queries) GetLibrary(ctx context.Context, arg GetLibraryParams) (Library
 		&i.GoneAt,
 		&i.Enabled,
 		&i.SyncStartedAt,
+		&i.CategorizeInputs,
 	)
 	return i, err
 }
 
 const getLibraryBySection = `-- name: GetLibraryBySection :one
-SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at, l.gone_at, l.enabled, l.sync_started_at
+SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at, l.gone_at, l.enabled, l.sync_started_at, l.categorize_inputs
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
 WHERE l.connection_id = ?1 AND l.section_key = ?2 AND l.user_id = ?3
@@ -432,6 +433,7 @@ func (q *Queries) GetLibraryBySection(ctx context.Context, arg GetLibraryBySecti
 		&i.GoneAt,
 		&i.Enabled,
 		&i.SyncStartedAt,
+		&i.CategorizeInputs,
 	)
 	return i, err
 }
@@ -1093,7 +1095,7 @@ func (q *Queries) ListItemsWithoutSearchTitle(ctx context.Context) ([]ListItemsW
 }
 
 const listLibraries = `-- name: ListLibraries :many
-SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at, l.gone_at, l.enabled, l.sync_started_at
+SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at, l.gone_at, l.enabled, l.sync_started_at, l.categorize_inputs
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
 WHERE l.user_id = ?1 AND l.gone_at IS NULL
@@ -1123,6 +1125,7 @@ func (q *Queries) ListLibraries(ctx context.Context, userID string) ([]Library, 
 			&i.GoneAt,
 			&i.Enabled,
 			&i.SyncStartedAt,
+			&i.CategorizeInputs,
 		); err != nil {
 			return nil, err
 		}
@@ -1391,7 +1394,7 @@ func (q *Queries) ListLibraryItemsByID(ctx context.Context, arg ListLibraryItems
 }
 
 const listLibrarySummaries = `-- name: ListLibrarySummaries :many
-SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at, l.gone_at, l.enabled, l.sync_started_at,
+SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at, l.gone_at, l.enabled, l.sync_started_at, l.categorize_inputs,
     (SELECT count(*) FROM library_items i
      WHERE i.library_id = l.id AND i.user_id = l.user_id AND i.deleted_at IS NULL) AS item_count
 FROM libraries l
@@ -1401,19 +1404,20 @@ ORDER BY l.title, l.id
 `
 
 type ListLibrarySummariesRow struct {
-	ID            string
-	UserID        string
-	ConnectionID  string
-	SectionKey    string
-	Title         string
-	MediaType     string
-	SyncedAt      sql.NullInt64
-	CreatedAt     int64
-	UpdatedAt     int64
-	GoneAt        sql.NullInt64
-	Enabled       int64
-	SyncStartedAt sql.NullInt64
-	ItemCount     int64
+	ID               string
+	UserID           string
+	ConnectionID     string
+	SectionKey       string
+	Title            string
+	MediaType        string
+	SyncedAt         sql.NullInt64
+	CreatedAt        int64
+	UpdatedAt        int64
+	GoneAt           sql.NullInt64
+	Enabled          int64
+	SyncStartedAt    sql.NullInt64
+	CategorizeInputs int64
+	ItemCount        int64
 }
 
 func (q *Queries) ListLibrarySummaries(ctx context.Context, userID string) ([]ListLibrarySummariesRow, error) {
@@ -1438,6 +1442,7 @@ func (q *Queries) ListLibrarySummaries(ctx context.Context, userID string) ([]Li
 			&i.GoneAt,
 			&i.Enabled,
 			&i.SyncStartedAt,
+			&i.CategorizeInputs,
 			&i.ItemCount,
 		); err != nil {
 			return nil, err

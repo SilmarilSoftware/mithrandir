@@ -29,6 +29,7 @@ type categorizeStatusOutput struct {
 		Remaining    int                 `json:"remaining" doc:"Groups no run has judged yet, or that gained an item since: what the next runs judge, one batch each"`
 		Estimate     *categorizeEstimate `json:"estimate,omitempty" doc:"A rough size of the next run, absent when none can run or nothing remains"`
 		LastRun      *categorizeLastRun  `json:"lastRun,omitempty" doc:"The latest finished run and the tokens ai_usage recorded for its calls"`
+		Stale        bool                `json:"stale" doc:"The library changed since its groups were last counted: judgedBefore, remaining and estimate are from before, and a recount (a summary.categorize job) is queued"`
 	}
 }
 
@@ -85,7 +86,7 @@ func registerCategorize(api huma.API, d Deps) {
 		}
 		out := &categorizeStatusOutput{}
 		out.Body.Available, out.Body.Judged, out.Body.Kept = st.Unavailable == nil, st.Judged, st.Kept
-		out.Body.JudgedBefore, out.Body.Remaining = st.JudgedBefore, st.Remaining
+		out.Body.JudgedBefore, out.Body.Remaining, out.Body.Stale = st.JudgedBefore, st.Remaining, st.Stale
 		if st.Unavailable != nil {
 			out.Body.Unavailable = reason(st.Unavailable)
 		}

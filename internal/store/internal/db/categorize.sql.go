@@ -92,6 +92,71 @@ func (q *Queries) DeleteCategorizeResults(ctx context.Context, arg DeleteCategor
 	return err
 }
 
+const getCategorizeInputs = `-- name: GetCategorizeInputs :one
+SELECT l.categorize_inputs
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+WHERE l.id = ?1 AND l.user_id = ?2
+`
+
+type GetCategorizeInputsParams struct {
+	LibraryID string
+	UserID    string
+}
+
+// How many times what the candidate engine reads of the library changed.
+func (q *Queries) GetCategorizeInputs(ctx context.Context, arg GetCategorizeInputsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getCategorizeInputs, arg.LibraryID, arg.UserID)
+	var categorize_inputs int64
+	err := row.Scan(&categorize_inputs)
+	return categorize_inputs, err
+}
+
+const getCategorizeSummary = `-- name: GetCategorizeSummary :one
+SELECT l.categorize_inputs AS current_inputs,
+       CAST(s.library_id IS NOT NULL AS INTEGER) AS found,
+       CAST(COALESCE(s.inputs, -1) AS INTEGER) AS inputs,
+       CAST(COALESCE(s.unjudged, 0) AS INTEGER) AS unjudged,
+       CAST(COALESCE(s.judged_before, 0) AS INTEGER) AS judged_before,
+       CAST(COALESCE(s.next_groups, '') AS TEXT) AS next_groups,
+       CAST(COALESCE(s.computed_at, 0) AS INTEGER) AS computed_at
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+LEFT JOIN categorize_summaries s ON s.library_id = l.id AND s.user_id = l.user_id
+WHERE l.id = ?1 AND l.user_id = ?2
+`
+
+type GetCategorizeSummaryParams struct {
+	LibraryID string
+	UserID    string
+}
+
+type GetCategorizeSummaryRow struct {
+	CurrentInputs int64
+	Found         int64
+	Inputs        int64
+	Unjudged      int64
+	JudgedBefore  int64
+	NextGroups    string
+	ComputedAt    int64
+}
+
+// The library's saved summary, if any, with the current inputs count.
+func (q *Queries) GetCategorizeSummary(ctx context.Context, arg GetCategorizeSummaryParams) (GetCategorizeSummaryRow, error) {
+	row := q.db.QueryRowContext(ctx, getCategorizeSummary, arg.LibraryID, arg.UserID)
+	var i GetCategorizeSummaryRow
+	err := row.Scan(
+		&i.CurrentInputs,
+		&i.Found,
+		&i.Inputs,
+		&i.Unjudged,
+		&i.JudgedBefore,
+		&i.NextGroups,
+		&i.ComputedAt,
+	)
+	return i, err
+}
+
 const listCategorizeResults = `-- name: ListCategorizeResults :many
 SELECT c.job_id, c.group_key, c.user_id, c.library_id, c.position, c.outcome, c.type, c.title, c.reason, c.item_ids, c.created_at
 FROM categorize_results c
@@ -217,6 +282,46 @@ func (q *Queries) SaveCategorizeResult(ctx context.Context, arg SaveCategorizeRe
 		arg.Title,
 		arg.Reason,
 		arg.ItemIds,
+		arg.Now,
+		arg.LibraryID,
+		arg.UserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const saveCategorizeSummary = `-- name: SaveCategorizeSummary :execrows
+INSERT INTO categorize_summaries (library_id, user_id, inputs, unjudged, judged_before, next_groups, computed_at)
+SELECT l.id, l.user_id, ?1, ?2, ?3, ?4, ?5
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+WHERE l.id = ?6 AND l.user_id = ?7
+ON CONFLICT (library_id, user_id) DO UPDATE SET
+    inputs = excluded.inputs,
+    unjudged = excluded.unjudged,
+    judged_before = excluded.judged_before,
+    next_groups = excluded.next_groups,
+    computed_at = excluded.computed_at
+`
+
+type SaveCategorizeSummaryParams struct {
+	Inputs       int64
+	Unjudged     int64
+	JudgedBefore int64
+	NextGroups   string
+	Now          int64
+	LibraryID    string
+	UserID       string
+}
+
+func (q *Queries) SaveCategorizeSummary(ctx context.Context, arg SaveCategorizeSummaryParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, saveCategorizeSummary,
+		arg.Inputs,
+		arg.Unjudged,
+		arg.JudgedBefore,
+		arg.NextGroups,
 		arg.Now,
 		arg.LibraryID,
 		arg.UserID,
