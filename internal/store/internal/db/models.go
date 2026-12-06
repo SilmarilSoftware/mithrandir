@@ -206,6 +206,12 @@ type Invitation struct {
 	CreatedAt       int64
 }
 
+type ItemDetail struct {
+	ID        int64
+	Hash      []byte
+	CreatedAt int64
+}
+
 type JobRun struct {
 	ID            string
 	UserID        sql.NullString
@@ -282,6 +288,7 @@ type LibraryItem struct {
 	FirstSyncID string
 	DetailsHash string
 	GenreKeys   string
+	DetailsID   sql.NullInt64
 }
 
 type LibraryItemEmbedding struct {

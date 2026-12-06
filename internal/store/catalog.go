@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -67,18 +68,36 @@ func (it CatalogItem) facets() map[string][]string {
 
 // detailsHashVersion starts every details hash. Change it when what an
 // item stores from its details changes, so every item is written again.
-const detailsHashVersion = "item-details-v1\n"
+// v2: items link to a shared details row (ADR 0037).
+const detailsHashVersion = "item-details-v2\n"
+
+// sharedHashVersion starts every shared hash. Change it when what the rows
+// under a shared details row hold changes, so every item links to a new one.
+const sharedHashVersion = "shared-details-v1\n"
 
 // detailsHash identifies everything a sync stores for the item: every field
-// of CatalogItem, so a field added later is covered too. Two items with the
-// same hash store the same rows.
-func (it CatalogItem) detailsHash() string {
+// of CatalogItem, so a field added later is covered too. An item whose
+// stored hash matches is left as it is.
+func (it CatalogItem) detailsHash() string { return hex.EncodeToString(it.hash(detailsHashVersion)) }
+
+// sharedHash identifies the details users share (ADR 0037): every field of
+// the item but its rating key, poster path and runtime, which belong to one
+// server and stay on the user's own item row. Items with the same hash link
+// to the same details row, so a new poster in Plex moves nothing shared.
+func (it CatalogItem) sharedHash() []byte {
+	it.RatingKey, it.Thumb, it.Duration = "", "", 0
+	return it.hash(sharedHashVersion)
+}
+
+// hash returns the SHA-256 of version and the item, or nil if the item
+// cannot be encoded.
+func (it CatalogItem) hash(version string) []byte {
 	b, err := json.Marshal(it)
 	if err != nil {
-		return "" // Matches no stored hash, so the item is written in full.
+		return nil // Matches no stored hash; a sync fails on it.
 	}
-	sum := sha256.Sum256(append([]byte(detailsHashVersion), b...))
-	return hex.EncodeToString(sum[:])
+	sum := sha256.Sum256(append([]byte(version), b...))
+	return sum[:]
 }
 
 // addFacet appends one stored facet value to the item.
@@ -231,7 +250,9 @@ type SavedItems struct {
 // transaction and marks its items seen by syncID. An item already stored
 // with the same details (detailsHash) and not deleted is only marked seen;
 // its rows are left as they are. Every other item is written in full, with
-// its facets and GUIDs written together for the page.
+// its facets and GUIDs written together for the page, and linked to the
+// shared details row of its sharedHash, which is added if no user's sync
+// has read the same details before.
 func (t *Tenant) SyncLibraryItems(ctx context.Context, libraryID, syncID string, items []CatalogItem) (saved SavedItems, err error) {
 	hashes := make([]string, len(items))
 	keys := make([]string, len(items))
@@ -275,14 +296,22 @@ func (t *Tenant) SyncLibraryItems(ctx context.Context, libraryID, syncID string,
 				return fmt.Errorf("clear item guids: %w", err)
 			}
 		}
+		shared := make([]string, len(write))
+		for n, i := range write {
+			shared[n] = string(items[i].sharedHash())
+		}
+		details, err := t.s.itemDetails(ctx, q, shared)
+		if err != nil {
+			return err
+		}
 		var facets, guids [][]any
-		for _, i := range write {
+		for n, i := range write {
 			it := items[i]
 			newID := t.s.newID()
 			id, err := q.UpsertLibraryItem(ctx, db.UpsertLibraryItemParams{
 				ID: newID, RatingKey: it.RatingKey, MediaType: it.MediaType, PlexGuid: it.PlexGUID,
 				Title: it.Title, SearchTitle: searchKey(it.Title), Year: int64(it.Year), Summary: it.Summary, Thumb: it.Thumb,
-				DurationMs: it.Duration.Milliseconds(), DetailsHash: hashes[i], GenreKeys: genreKeys(it.Genres), SyncID: syncID, Now: t.s.nowMillis(),
+				DurationMs: it.Duration.Milliseconds(), DetailsHash: hashes[i], DetailsID: details[shared[n]], GenreKeys: genreKeys(it.Genres), SyncID: syncID, Now: t.s.nowMillis(),
 				LibraryID: libraryID, UserID: t.userID,
 			})
 			if err != nil {
@@ -334,6 +363,61 @@ func (t *Tenant) insertItemDetails(ctx context.Context, q *db.Queries, facets, g
 	return nil
 }
 
+// itemDetails returns the ID of the shared details row of each hash (the
+// bytes of an item's sharedHash), adding a row for a hash that has none. It
+// is the one place a shared row is found by its hash instead of through an
+// item: the hashes are of details the caller's sync has just read from Plex.
+func (s *Store) itemDetails(ctx context.Context, q *db.Queries, hashes []string) (map[string]int64, error) {
+	ids := make(map[string]int64, len(hashes))
+	if len(hashes) == 0 {
+		return ids, nil
+	}
+	hexes := make([]string, len(hashes))
+	for i, h := range hashes {
+		if h == "" {
+			return nil, errors.New("hash item details: an item has no hash")
+		}
+		hexes[i] = hex.EncodeToString([]byte(h))
+	}
+	arg, err := json.Marshal(hexes)
+	if err != nil {
+		return nil, fmt.Errorf("encode item details: %w", err)
+	}
+	added, err := q.InsertItemDetails(ctx, db.InsertItemDetailsParams{Now: s.nowMillis(), Hashes: string(arg)})
+	if err != nil {
+		return nil, fmt.Errorf("add item details: %w", err)
+	}
+	for _, r := range added {
+		ids[string(r.Hash)] = r.ID
+	}
+	var stored [][]byte
+	for _, h := range hashes {
+		if _, ok := ids[h]; !ok {
+			stored = append(stored, []byte(h))
+		}
+	}
+	if len(stored) == 0 {
+		return ids, nil
+	}
+	rows, err := q.ListItemDetailsByHash(ctx, stored)
+	if err != nil {
+		return nil, fmt.Errorf("find item details: %w", err)
+	}
+	for _, r := range rows {
+		ids[string(r.Hash)] = r.ID
+	}
+	return ids, nil
+}
+
+// dropUnlinkedItemDetails deletes the shared details rows no item of any
+// user links to, with everything under them.
+func (s *Store) dropUnlinkedItemDetails(ctx context.Context) error {
+	if _, err := s.q.DeleteUnlinkedItemDetails(ctx); err != nil {
+		return fmt.Errorf("delete unlinked item details: %w", err)
+	}
+	return nil
+}
+
 // FirstSyncedItemIDs returns the IDs of the library's live items that the
 // sync syncID saved first, by title. Unlike SaveLibraryItems' added items,
 // they include those an earlier failed attempt of the same sync saved.
@@ -352,8 +436,9 @@ func (t *Tenant) FirstSyncedItemIDs(ctx context.Context, libraryID, syncID strin
 // soft-deletes items the sync did not see, replaces the library's Plex
 // collections with cols, records the sync time and clears a gone mark. It returns how many
 // items it soft-deleted. started is when the sync began, before it read
-// anything from Plex; zero means now. Then it recounts the library's saved
-// browse filters (RefreshLibraryFilters).
+// anything from Plex; zero means now. Then it deletes the shared details
+// rows the sync left unlinked and recounts the library's saved browse
+// filters (RefreshLibraryFilters).
 func (t *Tenant) FinishLibrarySync(ctx context.Context, libraryID, syncID string, started time.Time, cols []CatalogCollection) (removed int64, err error) {
 	err = t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
 		now := t.s.nowMillis()
@@ -386,6 +471,9 @@ func (t *Tenant) FinishLibrarySync(ctx context.Context, libraryID, syncID string
 		return nil
 	})
 	if err != nil {
+		return removed, err
+	}
+	if err := t.s.dropUnlinkedItemDetails(ctx); err != nil {
 		return removed, err
 	}
 	// Browse reads these counts; they wait for the sync to end, when the
