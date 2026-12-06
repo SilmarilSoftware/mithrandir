@@ -284,7 +284,9 @@ func (r *Runner) runJob(ctx context.Context, run store.JobRun) error {
 	r.publishRun(run)
 	job := &Job{ID: run.ID, Type: run.Type, UserID: run.UserID, Payload: run.Payload, Attempt: run.Attempts, StartedAt: run.StartedAt, r: r}
 	start := r.opts.Clock()
-	herr := call(ctx, h, job)
+	// The handler's context names the run, so the model calls it makes are
+	// recorded as this run's.
+	herr := call(store.WithJobRun(ctx, run.ID), h, job)
 	observe := func(outcome string) {
 		span.SetAttributes(attribute.String("job.outcome", outcome))
 		if outcome != "succeeded" {

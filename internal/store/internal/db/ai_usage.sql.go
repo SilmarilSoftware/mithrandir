@@ -141,8 +141,8 @@ func (q *Queries) AdminAIUsageByProvider(ctx context.Context, arg AdminAIUsageBy
 
 const recordAIUsage = `-- name: RecordAIUsage :exec
 
-INSERT INTO ai_usage (provider_id, role, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, latency_ms, ok, created_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+INSERT INTO ai_usage (provider_id, role, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, latency_ms, ok, created_at, job_run_id)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
 `
 
 type RecordAIUsageParams struct {
@@ -156,6 +156,7 @@ type RecordAIUsageParams struct {
 	LatencyMs        int64
 	Ok               int64
 	CreatedAt        int64
+	JobRunID         sql.NullString
 }
 
 // AI usage queries. Model calls run in jobs with no signed-in user, so
@@ -173,6 +174,7 @@ func (q *Queries) RecordAIUsage(ctx context.Context, arg RecordAIUsageParams) er
 		arg.LatencyMs,
 		arg.Ok,
 		arg.CreatedAt,
+		arg.JobRunID,
 	)
 	return err
 }
@@ -186,7 +188,7 @@ SELECT j.id, j.status, j.finished_at,
        CAST(COALESCE(SUM(u.cache_write_tokens), 0) AS INTEGER) AS cache_write_tokens
 FROM job_runs j
 JOIN tenant_users t ON t.id = j.user_id
-LEFT JOIN ai_usage u ON u.role = ?1 AND u.created_at >= j.started_at AND u.created_at <= j.finished_at
+LEFT JOIN ai_usage u ON u.job_run_id = j.id AND u.role = ?1 AND u.created_at >= j.started_at
 WHERE j.user_id = ?2 AND j.type = ?3 AND j.payload = ?4 AND j.finished_at IS NOT NULL
 GROUP BY j.id
 ORDER BY j.finished_at DESC, j.id DESC
@@ -212,9 +214,8 @@ type TenantLastJobRunAIUsageRow struct {
 }
 
 // The user's latest finished job of a type and payload, with the calls of
-// @role recorded while its last attempt ran. One job of a queue runs at a
-// time, so those are its calls, plus those of a job on another queue that
-// used the same role meanwhile (#496).
+// @role its last attempt made. An earlier attempt's calls carry the run too,
+// so they are left out by the time the last one started.
 func (q *Queries) TenantLastJobRunAIUsage(ctx context.Context, arg TenantLastJobRunAIUsageParams) (TenantLastJobRunAIUsageRow, error) {
 	row := q.db.QueryRowContext(ctx, tenantLastJobRunAIUsage,
 		arg.Role,

@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"errors"
+	"maps"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -129,16 +131,16 @@ func TestLastJobRunAIUsage(t *testing.T) {
 	if _, err := last(tn, "lib-1"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("no finished run: err = %v, want ErrNotFound", err)
 	}
-	record := func(at time.Time, role string, in, out int) {
+	record := func(runID string, at time.Time, role string, in, out int) {
 		t.Helper()
 		*now = at
 		// A tenth of the input is read from the cache.
 		u := AIUsage{ProviderID: "prov", Role: role, Model: "claude", InputTokens: in, OutputTokens: out, CacheReadTokens: in / 10, OK: true}
-		if err := s.RecordAIUsage(ctx, u); err != nil {
+		if err := s.RecordAIUsage(WithJobRun(ctx, runID), u); err != nil {
 			t.Fatal(err)
 		}
 	}
-	run := func(start time.Time, calls func()) string {
+	run := func(start time.Time, calls func(runID string)) string {
 		t.Helper()
 		q, err := tn.EnqueueJob(ctx, typ, []byte("lib-1"))
 		if err != nil {
@@ -148,7 +150,7 @@ func TestLastJobRunAIUsage(t *testing.T) {
 		if _, ok, err := s.ReceiveJob(ctx); err != nil || !ok {
 			t.Fatalf("ReceiveJob = %v, %v", ok, err)
 		}
-		calls()
+		calls(q.ID)
 		*now = now.Add(time.Minute)
 		if err := s.FinishJob(ctx, q.ID, ""); err != nil {
 			t.Fatal(err)
@@ -156,13 +158,14 @@ func TestLastJobRunAIUsage(t *testing.T) {
 		return q.ID
 	}
 
-	record(t0, "categorize", 1000, 1000) // before the run
-	first := run(t0.Add(time.Minute), func() {
-		record(t0.Add(2*time.Minute), "categorize", 300, 100)
-		record(t0.Add(3*time.Minute), "chat", 50, 50) // another role
-		record(t0.Add(4*time.Minute), "categorize", 200, 60)
+	record("", t0, "categorize", 1000, 1000) // before the run, in no job
+	first := run(t0.Add(time.Minute), func(id string) {
+		record(id, t0.Add(2*time.Minute), "categorize", 300, 100)
+		record(id, t0.Add(3*time.Minute), "chat", 50, 50)           // another role
+		record("", t0.Add(3*time.Minute), "categorize", 1000, 1000) // meanwhile, in no job
+		record(id, t0.Add(4*time.Minute), "categorize", 200, 60)
 	})
-	record(t0.Add(time.Hour), "categorize", 1000, 1000) // after it
+	record("", t0.Add(time.Hour), "categorize", 1000, 1000) // after it
 	got, err := last(tn, "lib-1")
 	want := JobRunAIUsage{JobID: first, Status: JobSucceeded, FinishedAt: t0.Add(5 * time.Minute), Calls: 2, InputTokens: 500, OutputTokens: 160, CacheReadTokens: 50}
 	if err != nil || got != want {
@@ -170,7 +173,7 @@ func TestLastJobRunAIUsage(t *testing.T) {
 	}
 
 	// A later run with no calls is the latest.
-	second := run(t0.Add(2*time.Hour), func() {})
+	second := run(t0.Add(2*time.Hour), func(string) {})
 	if got, err := last(tn, "lib-1"); err != nil || got.JobID != second || got.Calls != 0 || got.InputTokens != 0 {
 		t.Errorf("after a second run = %+v, %v", got, err)
 	}
@@ -180,5 +183,142 @@ func TestLastJobRunAIUsage(t *testing.T) {
 	}
 	if _, err := last(other, "lib-1"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("another user: err = %v, want ErrNotFound", err)
+	}
+}
+
+// A categorize run and a new-media job run side by side and call the same
+// model. Each is charged its own calls, and only those of its last attempt.
+func TestJobRunAIUsageCountsOnlyItsOwnCalls(t *testing.T) {
+	ctx := context.Background()
+	s, now := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	a, err := tn.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.CreateAIProvider(ctx, AIProvider{ID: "prov", Type: "anthropic", Name: "Claude"}); err != nil {
+		t.Fatal(err)
+	}
+	const categorize, newMedia = "proposals.categorize", "outputs.new_media"
+	enqueue := func(typ string) string {
+		t.Helper()
+		run, err := tn.EnqueueJob(ctx, typ, []byte("lib-1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return run.ID
+	}
+	start := func(at time.Time, id, typ string) {
+		t.Helper()
+		*now = at
+		if run, ok, err := s.ReceiveJobFrom(ctx, JobQueue(typ)); err != nil || !ok || run.ID != id {
+			t.Fatalf("ReceiveJobFrom(%s) = %+v, %v, %v; want %s", JobQueue(typ), run, ok, err, id)
+		}
+	}
+	call := func(at time.Time, runID string, in, out int) {
+		t.Helper()
+		*now = at
+		u := AIUsage{ProviderID: "prov", Role: "categorize", Model: "claude", InputTokens: in, OutputTokens: out, OK: true}
+		if err := s.RecordAIUsage(WithJobRun(ctx, runID), u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	finish := func(at time.Time, id string) {
+		t.Helper()
+		*now = at
+		if err := s.FinishJob(ctx, id, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	minute := func(n int) time.Time { return t0.Add(time.Duration(n) * time.Minute) }
+
+	cat, media := enqueue(categorize), enqueue(newMedia)
+	start(minute(0), cat, categorize)
+	call(minute(1), cat, 100, 10) // the attempt that fails
+	if err := s.RetryJob(ctx, cat, "boom", 0); err != nil {
+		t.Fatal(err)
+	}
+	start(minute(2), media, newMedia)
+	call(minute(3), media, 1000, 1000)
+	start(minute(4), cat, categorize)
+	call(minute(5), cat, 300, 100)
+	call(minute(6), media, 1000, 1000)
+	finish(minute(7), cat)
+	finish(minute(8), media)
+
+	for _, tc := range []struct {
+		typ, id          string
+		calls, in, out   int64
+		finishedAtMinute int
+	}{
+		{categorize, cat, 1, 300, 100, 7},
+		{newMedia, media, 2, 2000, 2000, 8},
+	} {
+		got, err := tn.LastJobRunAIUsage(ctx, tc.typ, []byte("lib-1"), "categorize")
+		want := JobRunAIUsage{JobID: tc.id, Status: JobSucceeded, FinishedAt: minute(tc.finishedAtMinute), Calls: tc.calls, InputTokens: tc.in, OutputTokens: tc.out}
+		if err != nil || got != want {
+			t.Errorf("%s: LastJobRunAIUsage = %+v, %v, want %+v", tc.typ, got, err, want)
+		}
+	}
+}
+
+// Before runs were recorded, jobs ran one at a time, so a call belongs to
+// the run whose last attempt was under way when it was made.
+func TestMigrationGivesEarlierCallsTheirRun(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, err := Open(ctx, filepath.Join(t.TempDir(), "mithrandir.db"), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	p, err := newProvider(s.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.UpTo(ctx, 44); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`INSERT INTO ai_providers (id, type, name, created_at, updated_at) VALUES ('prov', 'ollama', 'Ollama', 1, 1)`,
+		`INSERT INTO job_runs (id, type, queue, status, message_id, payload, created_at, updated_at, started_at) VALUES
+			('run-a', 'proposals.categorize', 'proposals', 'running', 'm_a', x'', 1, 1, 10),
+			('run-b', 'index.build', 'index', 'running', 'm_b', x'', 2, 2, 30),
+			('run-c', 'chat.turn', 'chat', 'running', 'm_c', x'', 3, 3, 50)`,
+		`UPDATE job_runs SET status = 'succeeded', finished_at = started_at + 10 WHERE id IN ('run-a', 'run-b')`,
+		`INSERT INTO ai_usage (id, provider_id, role, model, input_tokens, output_tokens, latency_ms, ok, created_at) VALUES
+			(1, 'prov', 'categorize', 'm', 1, 1, 1, 1, 5), (2, 'prov', 'categorize', 'm', 1, 1, 1, 1, 10),
+			(3, 'prov', 'categorize', 'm', 1, 1, 1, 1, 20), (4, 'prov', 'test', 'm', 1, 1, 1, 1, 25),
+			(5, 'prov', 'embed', 'm', 1, 1, 1, 1, 35), (6, 'prov', 'chat', 'm', 1, 1, 1, 1, 55)`,
+	} {
+		if _, err := s.db.ExecContext(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id, COALESCE(job_run_id, '') FROM ai_usage ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	got := map[int]string{}
+	for rows.Next() {
+		var id int
+		var run string
+		if err := rows.Scan(&id, &run); err != nil {
+			t.Fatal(err)
+		}
+		got[id] = run
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	// Call 6 was made under a run that never finished; its next attempt starts
+	// the count again, so it is left with no run.
+	want := map[int]string{1: "", 2: "run-a", 3: "run-a", 4: "", 5: "run-b", 6: ""}
+	if !maps.Equal(got, want) {
+		t.Errorf("runs of the earlier calls = %v, want %v", got, want)
 	}
 }
