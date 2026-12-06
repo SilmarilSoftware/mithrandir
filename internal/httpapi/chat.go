@@ -160,6 +160,7 @@ func registerChat(api huma.API, d Deps) {
 		if err != nil {
 			return nil, internalError(ctx, d, "create conversation", err)
 		}
+		d.Chat.WarmSearch(ctx, p.Tenant, in.LibraryID)
 		return &conversationOutput{Body: toConversationJSON(c)}, nil
 	})
 
@@ -171,6 +172,8 @@ func registerChat(api huma.API, d Deps) {
 		if err != nil {
 			return nil, err
 		}
+		// The library's chat page is opening: have its search ready.
+		d.Chat.WarmSearch(ctx, p.Tenant, in.LibraryID)
 		list, err := p.Tenant.Conversations(ctx, in.LibraryID, in.Offset, in.Limit)
 		if err != nil {
 			return nil, internalError(ctx, d, "list conversations", err)
@@ -221,6 +224,7 @@ func registerChat(api huma.API, d Deps) {
 		if err != nil {
 			return nil, err
 		}
+		d.Chat.WarmSearch(ctx, p.Tenant, c.LibraryID)
 		msgs, err := p.Tenant.ChatMessages(ctx, c.ID)
 		if err != nil {
 			return nil, internalError(ctx, d, "list chat messages", err)

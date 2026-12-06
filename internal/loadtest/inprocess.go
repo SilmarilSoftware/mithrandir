@@ -15,6 +15,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/ai"
 	"github.com/SilmarilSoftware/mithrandir/internal/candidates"
 	"github.com/SilmarilSoftware/mithrandir/internal/categorize"
+	"github.com/SilmarilSoftware/mithrandir/internal/chat"
 	"github.com/SilmarilSoftware/mithrandir/internal/index"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
@@ -55,6 +56,7 @@ func (r *runner) components(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	vectors := &chat.Vectors{}
 	categorizer := &categorize.Service{Store: st, Quote: func(context.Context) (ai.RoleQuote, error) {
 		return ai.RoleQuote{Price: &ai.Price{Input: 1, Output: 5}}, nil
 	}}
@@ -100,20 +102,26 @@ func (r *runner) components(ctx context.Context) error {
 			return fmt.Sprintf("%d vectors", len(embs)), err
 		}},
 		{"rank vectors (cosine, top 30)", func() (string, error) {
-			if len(embs) == 0 {
-				return "", errors.New("no vectors")
+			return rank(embs)
+		}},
+		{"load vectors into chat's cache (chat.Vectors)", func() (string, error) {
+			ready, err := tn.ReadyEmbeddingIndex(ctx, r.libraryID)
+			if err != nil {
+				return "", err
 			}
-			q := embs[len(embs)/2].Vector
-			type hit struct {
-				id    string
-				score float64
+			embs, err := vectors.Embeddings(ctx, tn, ready)
+			return fmt.Sprintf("%d vectors", len(embs)), err
+		}},
+		{"warm chat search (cached vectors, rank)", func() (string, error) {
+			ready, err := tn.ReadyEmbeddingIndex(ctx, r.libraryID)
+			if err != nil {
+				return "", err
 			}
-			hits := make([]hit, 0, len(embs))
-			for _, e := range embs {
-				hits = append(hits, hit{e.ItemID, index.Cosine(q, e.Vector)})
+			embs, err := vectors.Embeddings(ctx, tn, ready)
+			if err != nil {
+				return "", err
 			}
-			slices.SortFunc(hits, func(a, b hit) int { return cmp.Compare(b.score, a.score) })
-			return fmt.Sprintf("best %.3f", hits[0].score), nil
+			return rank(embs)
 		}},
 	}
 	for _, s := range steps {
@@ -124,6 +132,25 @@ func (r *runner) components(ctx context.Context) error {
 		r.rep.Components = append(r.rep.Components, c)
 	}
 	return nil
+}
+
+// rank orders embs by cosine similarity to the middle one, as a search
+// ranks them.
+func rank(embs []store.ItemEmbedding) (string, error) {
+	if len(embs) == 0 {
+		return "", errors.New("no vectors")
+	}
+	q := embs[len(embs)/2].Vector
+	type hit struct {
+		id    string
+		score float64
+	}
+	hits := make([]hit, 0, len(embs))
+	for _, e := range embs {
+		hits = append(hits, hit{e.ItemID, index.Cosine(q, e.Vector)})
+	}
+	slices.SortFunc(hits, func(a, b hit) int { return cmp.Compare(b.score, a.score) })
+	return fmt.Sprintf("best %.3f", hits[0].score), nil
 }
 
 // TVProjection is what syncing every episode as an item would cost: the

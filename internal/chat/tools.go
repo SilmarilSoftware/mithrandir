@@ -21,6 +21,8 @@ import (
 // Catalog is the scoped library data the tools read. A *store.Tenant is
 // one, so every read is the signed-in user's.
 type Catalog interface {
+	// UserID names whose catalog it is, to key what Vectors loads from it.
+	UserID() string
 	FilterItems(ctx context.Context, libraryID string, f store.ItemFilter, offset, limit int) (store.ItemPage, error)
 	Item(ctx context.Context, libraryID, id string) (store.ItemDetail, error)
 	ReadyEmbeddingIndex(ctx context.Context, libraryID string) (store.EmbeddingIndex, error)
@@ -62,7 +64,10 @@ type Session struct {
 	Catalog Catalog
 	// Embed returns the embed role's model, for search_library. It returns
 	// store.ErrNotFound, or is nil, when no embed model is picked.
-	Embed     func(ctx context.Context) (ai.EmbedModel, error)
+	Embed func(ctx context.Context) (ai.EmbedModel, error)
+	// Vectors, if set, keeps the library's vectors loaded between searches;
+	// without it each search reads them from the catalog.
+	Vectors   *Vectors
 	LibraryID string
 	// Tier is how much detail filter results carry.
 	Tier candidates.Tier

@@ -37,6 +37,24 @@ type Service struct {
 	// Logger reports writes that failed after a turn without failing it.
 	// Nil discards them.
 	Logger *slog.Logger
+	// Vectors, if set, keeps libraries' vectors loaded for search_library
+	// and similar_items between turns.
+	Vectors *Vectors
+}
+
+// WarmSearch starts loading the vectors of the library's ready index, as a
+// chat page opens, so its first search does not wait for them. It does
+// nothing without Vectors or a ready index, and returns at once. A nil
+// Service does nothing.
+func (s *Service) WarmSearch(ctx context.Context, tn *store.Tenant, libraryID string) {
+	if s == nil || s.Vectors == nil {
+		return
+	}
+	ready, err := tn.ReadyEmbeddingIndex(ctx, libraryID)
+	if err != nil {
+		return
+	}
+	s.Vectors.Warm(tn, ready)
 }
 
 // Send saves the user's message to one of their conversations and queues a
@@ -236,6 +254,7 @@ func (s *Service) turn(ctx context.Context, tn *store.Tenant, conv store.Convers
 	sess := NewSession(tn, conv.LibraryID, window, NewAliases(ids...))
 	sess.Owner = owner
 	sess.Embed = s.Embed
+	sess.Vectors = s.Vectors
 	saved, err := tn.ChatDrafts(ctx, conv.ID)
 	if err != nil {
 		return nil, err

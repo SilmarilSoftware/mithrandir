@@ -90,7 +90,7 @@ func searchLibrary(ctx context.Context, s *Session, in SearchInput) (any, error)
 	if index.Fingerprint(model.ProviderType, model.Model, len(q)) != ready.Fingerprint {
 		return SearchResult{Note: newModelNote}, nil
 	}
-	embs, err := s.Catalog.Embeddings(ctx, s.LibraryID, ready.Fingerprint)
+	embs, err := s.embeddings(ctx, ready)
 	if err != nil {
 		return nil, err
 	}
@@ -139,7 +139,7 @@ func similarItems(ctx context.Context, s *Session, in SimilarInput) (any, error)
 	if err != nil {
 		return nil, err
 	}
-	embs, err := s.Catalog.Embeddings(ctx, s.LibraryID, ready.Fingerprint)
+	embs, err := s.embeddings(ctx, ready)
 	if err != nil {
 		return nil, err
 	}
@@ -148,6 +148,15 @@ func similarItems(ctx context.Context, s *Session, in SimilarInput) (any, error)
 		return SearchResult{Note: noVectorNote}, nil
 	}
 	return rankCards(ctx, s, embs[at].Vector, embs, id, limit)
+}
+
+// embeddings returns the vectors of the library's ready index, kept in
+// memory when the session has Vectors. They are shared: never change them.
+func (s *Session) embeddings(ctx context.Context, ready store.EmbeddingIndex) ([]store.ItemEmbedding, error) {
+	if s.Vectors != nil {
+		return s.Vectors.Embeddings(ctx, s.Catalog, ready)
+	}
+	return s.Catalog.Embeddings(ctx, s.LibraryID, ready.Fingerprint)
 }
 
 // searchLimit checks a result size, defaulting and capping it.
@@ -176,11 +185,15 @@ func rankCards(ctx context.Context, s *Session, q []float32, embs []store.ItemEm
 		}
 	}
 	slices.SortFunc(hits, func(a, b hit) int { return cmp.Or(cmp.Compare(b.score, a.score), cmp.Compare(a.id, b.id)) })
-	hits = hits[:min(limit, len(hits))]
 
-	ids := make([]string, 0, len(hits))
-	items := make([]store.ItemDetail, 0, len(hits))
+	// Vectors kept in memory can still hold items a sync removed since the
+	// index was published: skip those and take the next.
+	ids := make([]string, 0, limit)
+	items := make([]store.ItemDetail, 0, limit)
 	for _, h := range hits {
+		if len(ids) == limit {
+			break
+		}
 		d, err := s.Catalog.Item(ctx, s.LibraryID, h.id)
 		if errors.Is(err, store.ErrNotFound) {
 			continue

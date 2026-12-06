@@ -62,6 +62,9 @@ type Options struct {
 	// SyncTicks, if set, replaces the once-a-minute ticker on which the sync
 	// schedule looks for connections due a sync.
 	SyncTicks <-chan time.Time
+	// VectorTicks, if set, replaces the once-a-minute ticker on which chat
+	// drops the library vectors no search has used for ten minutes.
+	VectorTicks <-chan time.Time
 }
 
 // Info describes the running app.
@@ -182,6 +185,30 @@ func startSyncSchedule(ctx context.Context, sched *catalog.Schedule, ticks <-cha
 				if _, err := sched.Tick(schedCtx); err != nil && schedCtx.Err() == nil {
 					sched.Logger.ErrorContext(schedCtx, "sync schedule", "err", err)
 				}
+			}
+		}
+	}()
+	return func() { cancel(); <-stopped; stop() }
+}
+
+// startVectorSweep drops idle chat vectors on each tick until ctx is done
+// or the returned function is called. A nil ticks sweeps once a minute.
+func startVectorSweep(ctx context.Context, vectors *chat.Vectors, ticks <-chan time.Time) func() {
+	stop := func() {}
+	if ticks == nil {
+		t := time.NewTicker(time.Minute)
+		ticks, stop = t.C, t.Stop
+	}
+	sweepCtx, cancel := context.WithCancel(ctx)
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		for {
+			select {
+			case <-sweepCtx.Done():
+				return
+			case <-ticks:
+				vectors.Sweep()
 			}
 		}
 	}()
@@ -401,7 +428,8 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	}}
 	runner.Register(categorize.JobType, categorizer.Run)
 	runner.Register(categorize.SummaryJobType, categorizer.Summarize)
-	chats := &chat.Service{Store: st, Wake: runner.Wake, Events: broker, Logger: log, Embed: aiSettings.RoleEmbedModel, Model: func(ctx context.Context) (ai.Model, error) {
+	vectors := &chat.Vectors{Clock: opts.Clock}
+	chats := &chat.Service{Store: st, Wake: runner.Wake, Events: broker, Logger: log, Embed: aiSettings.RoleEmbedModel, Vectors: vectors, Model: func(ctx context.Context) (ai.Model, error) {
 		return aiSettings.RoleModel(ctx, ai.ModelRoleChat)
 	}}
 	runner.Register(chat.JobType, chats.Run)
@@ -458,6 +486,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 			sched := &catalog.Schedule{Store: st, Catalog: cat, Clock: opts.Clock, Logger: log}
 			defer startSyncSchedule(ctx, sched, opts.SyncTicks)()
 		}
+		defer startVectorSweep(ctx, vectors, opts.VectorTicks)()
 	}
 	// MITHRANDIR_SERVER_TRUSTED_PROXIES, when set, overrides the list an
 	// admin keeps in Settings > Network.
