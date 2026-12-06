@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -8,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
@@ -407,43 +409,110 @@ func (t *Tenant) saveCollection(ctx context.Context, q *db.Queries, libraryID, s
 	return nil
 }
 
+// DefaultItemChunk is how many items a whole-library read takes in each of
+// its read transactions.
+const DefaultItemChunk = 2000
+
 // LibraryItems lists a library's items by title, soft-deleted ones included,
-// with their GUIDs and facets. A foreign library has no items. Its three
-// reads share one snapshot, so a sync saving items meanwhile cannot give it
-// facets of an item it did not list.
+// with their GUIDs and facets. A foreign library has no items. It reads the
+// library in chunks (EachLibraryItemChunk), so a sync can write meanwhile
+// and each item's rows still come from one snapshot.
 func (t *Tenant) LibraryItems(ctx context.Context, libraryID string) ([]LibraryItem, error) {
-	scope := db.ListLibraryItemsParams{LibraryID: libraryID, UserID: t.userID}
-	var (
-		rows   []db.LibraryItem
-		facets []db.ListLibraryFacetsRow
-		guids  []db.ListLibraryGUIDsRow
-	)
-	err := t.s.inReadTx(ctx, func(q *db.Queries) error {
-		var err error
-		if rows, err = q.ListLibraryItems(ctx, scope); err != nil {
-			return fmt.Errorf("list library items: %w", err)
-		}
-		if facets, err = q.ListLibraryFacets(ctx, db.ListLibraryFacetsParams(scope)); err != nil {
-			return fmt.Errorf("list library facets: %w", err)
-		}
-		if guids, err = q.ListLibraryGUIDs(ctx, db.ListLibraryGUIDsParams(scope)); err != nil {
-			return fmt.Errorf("list library guids: %w", err)
-		}
+	var out []LibraryItem
+	err := t.EachLibraryItemChunk(ctx, libraryID, func(chunk []LibraryItem) error {
+		out = append(out, chunk...)
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	out := make([]LibraryItem, 0, len(rows))
-	byID := make(map[string]*LibraryItem, len(rows))
-	for _, r := range rows {
-		out = append(out, itemFromRow(r))
+	slices.SortFunc(out, func(a, b LibraryItem) int {
+		return cmp.Or(strings.Compare(a.Title, b.Title), strings.Compare(a.ID, b.ID))
+	})
+	return out, nil
+}
+
+// EachLibraryItemChunk calls fn with the library's items, soft-deleted ones
+// included, with their GUIDs and facets, a chunk at a time in ID order.
+// Each chunk is read in its own short read transaction, so a long read never
+// holds the write-ahead log back, and fn may write between chunks. An item
+// added meanwhile with an ID before the chunk being read is not seen. A
+// foreign library has no items. An error from fn stops the read and is
+// returned.
+func (t *Tenant) EachLibraryItemChunk(ctx context.Context, libraryID string, fn func([]LibraryItem) error) error {
+	size := t.s.itemChunk
+	if size <= 0 {
+		size = DefaultItemChunk
 	}
-	for i := range out {
-		byID[out[i].ID] = &out[i]
+	after := ""
+	for {
+		var chunk []LibraryItem
+		err := t.s.inReadTx(ctx, func(q *db.Queries) error {
+			rows, err := q.ListLibraryItemsAfter(ctx, db.ListLibraryItemsAfterParams{
+				LibraryID: libraryID, UserID: t.userID, After: after, Chunk: int64(size),
+			})
+			if err != nil {
+				return fmt.Errorf("list library items: %w", err)
+			}
+			chunk, err = t.withDetails(ctx, q, rows)
+			return err
+		})
+		if err != nil {
+			return err
+		}
+		if len(chunk) == 0 {
+			return nil
+		}
+		after = chunk[len(chunk)-1].ID
+		if err := fn(chunk); err != nil {
+			return err
+		}
+		if len(chunk) < size {
+			return nil
+		}
+	}
+}
+
+// LibraryItemsByID returns the library's items with these IDs, by title,
+// soft-deleted ones included, with their GUIDs and facets. IDs of other
+// libraries or users are left out.
+func (t *Tenant) LibraryItemsByID(ctx context.Context, libraryID string, ids []string) ([]LibraryItem, error) {
+	var out []LibraryItem
+	err := t.s.inReadTx(ctx, func(q *db.Queries) error {
+		rows, err := q.ListLibraryItemsByID(ctx, db.ListLibraryItemsByIDParams{LibraryID: libraryID, UserID: t.userID, Ids: ids})
+		if err != nil {
+			return fmt.Errorf("list library items by id: %w", err)
+		}
+		out, err = t.withDetails(ctx, q, rows)
+		return err
+	})
+	return out, err
+}
+
+// withDetails returns rows as items with their facets and GUIDs, read with
+// q, in the order of rows.
+func (t *Tenant) withDetails(ctx context.Context, q *db.Queries, rows []db.LibraryItem) ([]LibraryItem, error) {
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	out := make([]LibraryItem, len(rows))
+	ids := make([]string, len(rows))
+	byID := make(map[string]*LibraryItem, len(rows))
+	for i, r := range rows {
+		out[i] = itemFromRow(r)
+		ids[i] = r.ID
+		byID[r.ID] = &out[i]
+	}
+	facets, err := q.ListItemsFacets(ctx, db.ListItemsFacetsParams{UserID: t.userID, ItemIds: ids})
+	if err != nil {
+		return nil, fmt.Errorf("list item facets: %w", err)
 	}
 	for _, f := range facets {
 		byID[f.ItemID].addFacet(f.Kind, f.Value)
+	}
+	guids, err := q.ListItemsGUIDs(ctx, db.ListItemsGUIDsParams{UserID: t.userID, ItemIds: ids})
+	if err != nil {
+		return nil, fmt.Errorf("list item guids: %w", err)
 	}
 	for _, g := range guids {
 		byID[g.ItemID].GUIDs = append(byID[g.ItemID].GUIDs, g.Guid)

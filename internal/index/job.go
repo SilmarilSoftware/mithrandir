@@ -125,18 +125,19 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 	}
 	fingerprint := Fingerprint(model.ProviderType, model.Model, len(probe[0]))
 
-	items, err := tn.LibraryItems(ctx, libraryID)
+	// The library is read a chunk at a time, keeping only each live item's
+	// hash; the items to embed are read again, a batch at a time, below.
+	hashes := map[string]string{}
+	err = tn.EachLibraryItemChunk(ctx, libraryID, func(chunk []store.LibraryItem) error {
+		for _, it := range chunk {
+			if it.DeletedAt.IsZero() {
+				hashes[it.ID] = ContentHash(Document(itemOf(it)))
+			}
+		}
+		return nil
+	})
 	if err != nil {
 		return err
-	}
-	items = slices.DeleteFunc(items, func(it store.LibraryItem) bool { return !it.DeletedAt.IsZero() })
-	docs := make(map[string]string, len(items))
-	for _, it := range items {
-		docs[it.ID] = Document(itemOf(it))
-	}
-	hashes := make(map[string]string, len(docs))
-	for id, d := range docs {
-		hashes[id] = ContentHash(d)
 	}
 	stale, err := tn.StaleEmbeddingItems(ctx, libraryID, fingerprint, hashes)
 	if err != nil {
@@ -148,7 +149,7 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 	}
 
 	total := int64(len(stale))
-	idx, err := tn.StartEmbeddingIndex(ctx, libraryID, fingerprint, len(items), len(items)-len(stale))
+	idx, err := tn.StartEmbeddingIndex(ctx, libraryID, fingerprint, len(hashes), len(hashes)-len(stale))
 	if err != nil {
 		return err
 	}
@@ -161,23 +162,32 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 	}
 	var done int64
 	for ids := range slices.Chunk(stale, size) {
-		texts := make([]string, len(ids))
-		for i, id := range ids {
-			texts[i] = docs[id]
-		}
-		vecs, err := model.Embedder.Embed(ctx, texts)
+		items, err := tn.LibraryItemsByID(ctx, libraryID, ids)
 		if err != nil {
-			return fmt.Errorf("embed: %w", err)
+			return err
 		}
-		if len(vecs) != len(ids) {
-			return fmt.Errorf("embed: got %d vectors for %d documents", len(vecs), len(ids))
+		// An item removed since the library was read is left out; publishing
+		// drops embeddings of removed items anyway.
+		items = slices.DeleteFunc(items, func(it store.LibraryItem) bool { return !it.DeletedAt.IsZero() })
+		texts := make([]string, len(items))
+		for i, it := range items {
+			texts[i] = Document(itemOf(it))
 		}
-		batch := make([]store.ItemEmbedding, len(ids))
-		for i, id := range ids {
+		var vecs [][]float32
+		if len(texts) > 0 {
+			if vecs, err = model.Embedder.Embed(ctx, texts); err != nil {
+				return fmt.Errorf("embed: %w", err)
+			}
+		}
+		if len(vecs) != len(texts) {
+			return fmt.Errorf("embed: got %d vectors for %d documents", len(vecs), len(texts))
+		}
+		batch := make([]store.ItemEmbedding, len(items))
+		for i, it := range items {
 			if len(vecs[i]) != len(probe[0]) {
 				return fmt.Errorf("embed: got a vector of size %d, want %d", len(vecs[i]), len(probe[0]))
 			}
-			batch[i] = store.ItemEmbedding{ItemID: id, ContentHash: hashes[id], Vector: vecs[i]}
+			batch[i] = store.ItemEmbedding{ItemID: it.ID, ContentHash: ContentHash(texts[i]), Vector: vecs[i]}
 		}
 		if err := tn.SaveEmbeddings(ctx, idx.ID, batch); err != nil {
 			return err

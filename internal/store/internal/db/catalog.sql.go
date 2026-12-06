@@ -907,6 +907,109 @@ func (q *Queries) ListItemsFacetValues(ctx context.Context, arg ListItemsFacetVa
 	return items, nil
 }
 
+const listItemsFacets = `-- name: ListItemsFacets :many
+SELECT item_id, kind, value
+FROM library_item_facets
+WHERE +user_id = ?1 AND item_id IN (/*SLICE:item_ids*/?)
+ORDER BY item_id, kind, position
+`
+
+type ListItemsFacetsParams struct {
+	UserID  string
+	ItemIds []string
+}
+
+type ListItemsFacetsRow struct {
+	ItemID string
+	Kind   string
+	Value  string
+}
+
+func (q *Queries) ListItemsFacets(ctx context.Context, arg ListItemsFacetsParams) ([]ListItemsFacetsRow, error) {
+	query := listItemsFacets
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.UserID)
+	if len(arg.ItemIds) > 0 {
+		for _, v := range arg.ItemIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:item_ids*/?", strings.Repeat(",?", len(arg.ItemIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:item_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListItemsFacetsRow
+	for rows.Next() {
+		var i ListItemsFacetsRow
+		if err := rows.Scan(&i.ItemID, &i.Kind, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listItemsGUIDs = `-- name: ListItemsGUIDs :many
+SELECT item_id, guid
+FROM library_item_guids
+WHERE +user_id = ?1 AND item_id IN (/*SLICE:item_ids*/?)
+ORDER BY item_id, guid
+`
+
+type ListItemsGUIDsParams struct {
+	UserID  string
+	ItemIds []string
+}
+
+type ListItemsGUIDsRow struct {
+	ItemID string
+	Guid   string
+}
+
+func (q *Queries) ListItemsGUIDs(ctx context.Context, arg ListItemsGUIDsParams) ([]ListItemsGUIDsRow, error) {
+	query := listItemsGUIDs
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.UserID)
+	if len(arg.ItemIds) > 0 {
+		for _, v := range arg.ItemIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:item_ids*/?", strings.Repeat(",?", len(arg.ItemIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:item_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListItemsGUIDsRow
+	for rows.Next() {
+		var i ListItemsGUIDsRow
+		if err := rows.Scan(&i.ItemID, &i.Guid); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listItemsInStagedProposals = `-- name: ListItemsInStagedProposals :many
 SELECT DISTINCT pi.item_id
 FROM proposal_items pi
@@ -1112,89 +1215,6 @@ func (q *Queries) ListLibraryDecades(ctx context.Context, arg ListLibraryDecades
 	return items, nil
 }
 
-const listLibraryFacets = `-- name: ListLibraryFacets :many
-SELECT f.item_id, f.kind, f.value
-FROM library_item_facets f
-JOIN library_items i ON i.id = f.item_id AND i.user_id = f.user_id
-WHERE i.library_id = ?1 AND f.user_id = ?2
-ORDER BY f.item_id, f.kind, f.position
-`
-
-type ListLibraryFacetsParams struct {
-	LibraryID string
-	UserID    string
-}
-
-type ListLibraryFacetsRow struct {
-	ItemID string
-	Kind   string
-	Value  string
-}
-
-func (q *Queries) ListLibraryFacets(ctx context.Context, arg ListLibraryFacetsParams) ([]ListLibraryFacetsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listLibraryFacets, arg.LibraryID, arg.UserID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListLibraryFacetsRow
-	for rows.Next() {
-		var i ListLibraryFacetsRow
-		if err := rows.Scan(&i.ItemID, &i.Kind, &i.Value); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listLibraryGUIDs = `-- name: ListLibraryGUIDs :many
-SELECT g.item_id, g.guid
-FROM library_item_guids g
-JOIN library_items i ON i.id = g.item_id AND i.user_id = g.user_id
-WHERE i.library_id = ?1 AND g.user_id = ?2
-ORDER BY g.item_id, g.guid
-`
-
-type ListLibraryGUIDsParams struct {
-	LibraryID string
-	UserID    string
-}
-
-type ListLibraryGUIDsRow struct {
-	ItemID string
-	Guid   string
-}
-
-func (q *Queries) ListLibraryGUIDs(ctx context.Context, arg ListLibraryGUIDsParams) ([]ListLibraryGUIDsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listLibraryGUIDs, arg.LibraryID, arg.UserID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListLibraryGUIDsRow
-	for rows.Next() {
-		var i ListLibraryGUIDsRow
-		if err := rows.Scan(&i.ItemID, &i.Guid); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listLibraryGenres = `-- name: ListLibraryGenres :many
 SELECT f.value
 FROM library_item_facets f
@@ -1234,21 +1254,102 @@ func (q *Queries) ListLibraryGenres(ctx context.Context, arg ListLibraryGenresPa
 	return items, nil
 }
 
-const listLibraryItems = `-- name: ListLibraryItems :many
+const listLibraryItemsAfter = `-- name: ListLibraryItemsAfter :many
 SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
-WHERE i.library_id = ?1 AND i.user_id = ?2
+WHERE +i.library_id = ?1 AND +i.user_id = ?2 AND i.id > ?3
+ORDER BY i.id
+LIMIT ?4
+`
+
+type ListLibraryItemsAfterParams struct {
+	LibraryID string
+	UserID    string
+	After     string
+	Chunk     int64
+}
+
+// One chunk of a library's items, soft-deleted ones included, by ID after
+// @after. The unary + keeps SQLite on the primary key, so each chunk
+// starts where the last ended instead of sorting the library again.
+func (q *Queries) ListLibraryItemsAfter(ctx context.Context, arg ListLibraryItemsAfterParams) ([]LibraryItem, error) {
+	rows, err := q.db.QueryContext(ctx, listLibraryItemsAfter,
+		arg.LibraryID,
+		arg.UserID,
+		arg.After,
+		arg.Chunk,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LibraryItem
+	for rows.Next() {
+		var i LibraryItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.LibraryID,
+			&i.RatingKey,
+			&i.MediaType,
+			&i.PlexGuid,
+			&i.Title,
+			&i.Year,
+			&i.LastSyncID,
+			&i.DeletedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Summary,
+			&i.Thumb,
+			&i.SearchTitle,
+			&i.DurationMs,
+			&i.FirstSyncID,
+			&i.DetailsHash,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLibraryItemsByID = `-- name: ListLibraryItemsByID :many
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE +i.library_id = ?1 AND +i.user_id = ?2 AND i.id IN (/*SLICE:ids*/?)
 ORDER BY i.title, i.id
 `
 
-type ListLibraryItemsParams struct {
+type ListLibraryItemsByIDParams struct {
 	LibraryID string
 	UserID    string
+	Ids       []string
 }
 
-func (q *Queries) ListLibraryItems(ctx context.Context, arg ListLibraryItemsParams) ([]LibraryItem, error) {
-	rows, err := q.db.QueryContext(ctx, listLibraryItems, arg.LibraryID, arg.UserID)
+// The unary + keeps SQLite on the primary key: with many IDs it would
+// otherwise scan the whole library by its title index.
+func (q *Queries) ListLibraryItemsByID(ctx context.Context, arg ListLibraryItemsByIDParams) ([]LibraryItem, error) {
+	query := listLibraryItemsByID
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.LibraryID)
+	queryParams = append(queryParams, arg.UserID)
+	if len(arg.Ids) > 0 {
+		for _, v := range arg.Ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(arg.Ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}

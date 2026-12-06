@@ -62,7 +62,8 @@ func setup(t *testing.T, roles map[string]string) *env {
 	var tick sync.Mutex
 	now := t0
 	clock := func() time.Time { tick.Lock(); defer tick.Unlock(); now = now.Add(time.Second); return now }
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "m.db"), store.Options{Clock: clock})
+	// Chunks of 40 items, so the 125-film fixture is read in four.
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "m.db"), store.Options{Clock: clock, ItemChunk: 40})
 	if err != nil {
 		t.Fatal(err)
 	}

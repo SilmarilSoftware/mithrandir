@@ -105,8 +105,6 @@ func hasIndexLedBy(t *testing.T, s *Store, table string, cols []string) bool {
 // wholeLibraryItemReads are the queries that may read the facet, GUID and
 // embedding rows of a user's whole catalog, since they want a whole library's.
 var wholeLibraryItemReads = map[string]bool{
-	"ListLibraryFacets":                true,
-	"ListLibraryGUIDs":                 true,
 	"ListLibraryGenres":                true,
 	"ListEmbeddingHashes":              true,
 	"ListLibraryEmbeddings":            true,

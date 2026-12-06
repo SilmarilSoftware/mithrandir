@@ -145,26 +145,37 @@ ON CONFLICT DO NOTHING;
 UPDATE library_items SET deleted_at = @now, updated_at = @now
 WHERE library_id = @library_id AND +user_id = @user_id AND last_sync_id <> @sync_id AND deleted_at IS NULL;
 
--- name: ListLibraryItems :many
+-- name: ListLibraryItemsAfter :many
+-- One chunk of a library's items, soft-deleted ones included, by ID after
+-- @after. The unary + keeps SQLite on the primary key, so each chunk
+-- starts where the last ended instead of sorting the library again.
 SELECT i.*
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
-WHERE i.library_id = @library_id AND i.user_id = @user_id
+WHERE +i.library_id = @library_id AND +i.user_id = @user_id AND i.id > @after
+ORDER BY i.id
+LIMIT @chunk;
+
+-- name: ListLibraryItemsByID :many
+-- The unary + keeps SQLite on the primary key: with many IDs it would
+-- otherwise scan the whole library by its title index.
+SELECT i.*
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE +i.library_id = @library_id AND +i.user_id = @user_id AND i.id IN (sqlc.slice(ids))
 ORDER BY i.title, i.id;
 
--- name: ListLibraryFacets :many
-SELECT f.item_id, f.kind, f.value
-FROM library_item_facets f
-JOIN library_items i ON i.id = f.item_id AND i.user_id = f.user_id
-WHERE i.library_id = @library_id AND f.user_id = @user_id
-ORDER BY f.item_id, f.kind, f.position;
+-- name: ListItemsFacets :many
+SELECT item_id, kind, value
+FROM library_item_facets
+WHERE +user_id = @user_id AND item_id IN (sqlc.slice(item_ids))
+ORDER BY item_id, kind, position;
 
--- name: ListLibraryGUIDs :many
-SELECT g.item_id, g.guid
-FROM library_item_guids g
-JOIN library_items i ON i.id = g.item_id AND i.user_id = g.user_id
-WHERE i.library_id = @library_id AND g.user_id = @user_id
-ORDER BY g.item_id, g.guid;
+-- name: ListItemsGUIDs :many
+SELECT item_id, guid
+FROM library_item_guids
+WHERE +user_id = @user_id AND item_id IN (sqlc.slice(item_ids))
+ORDER BY item_id, guid;
 
 -- name: UpsertPlexCollection :one
 INSERT INTO plex_collections (id, user_id, library_id, rating_key, title, subtype, smart, last_sync_id, created_at, updated_at)
