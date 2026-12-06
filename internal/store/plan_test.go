@@ -110,9 +110,9 @@ var userWideItemsToFix = map[string]bool{
 	"UpsertLibrary": true,
 }
 
-// userWideItemIndex matches a plan step that finds items, or their facet
-// or GUID rows, through an index led by user_id.
-var userWideItemIndex = regexp.MustCompile(`USING (?:COVERING )?INDEX idx_library_item(?:s_user|_(?:facets|guids)_\w+) \(user_id=`)
+// userWideItemIndex matches a plan step that finds items through an index
+// led by user_id.
+var userWideItemIndex = regexp.MustCompile(`USING (?:COVERING )?INDEX idx_library_items_user \(user_id=`)
 
 // TestItemQueriesUseItemIndexes plans every query on a fresh database, as a
 // new instance's first sync runs them, and checks that none finds item rows

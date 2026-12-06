@@ -405,8 +405,9 @@ func TestFinishLibrarySyncRecordsWhenTheSyncStarted(t *testing.T) {
 	}
 }
 
-// A resync leaves the rows of an item whose details did not change alone and
-// only marks it seen; a changed item's facets and GUIDs are rewritten.
+// A resync leaves an item whose details did not change alone and only marks
+// it seen; a changed item links to a new details row with its own facets
+// and GUIDs.
 func TestSyncLibraryItemsRewritesOnlyChangedItems(t *testing.T) {
 	ctx := context.Background()
 	s, _ := openIdentity(t)
@@ -431,38 +432,29 @@ func TestSyncLibraryItemsRewritesOnlyChangedItems(t *testing.T) {
 		}
 		return saved
 	}
-	// rows returns the rowids of an item's facet and GUID rows, which a
-	// rewrite replaces, and the sync that last saw it.
-	rows := func(rk string) (rowids []int64, lastSync string) {
+	// details returns the details row an item links to, which a rewrite of
+	// changed details replaces, how many facet and GUID rows hang under it,
+	// and the sync that last saw the item.
+	details := func(rk string) (id int64, rows int, lastSync string) {
 		t.Helper()
-		r, err := s.db.QueryContext(ctx, `
-			SELECT f.rowid FROM library_item_facets f JOIN library_items i ON i.id = f.item_id WHERE i.rating_key = ?1
-			UNION ALL SELECT -g.rowid FROM library_item_guids g JOIN library_items i ON i.id = g.item_id WHERE i.rating_key = ?1
-			ORDER BY 1`, rk)
-		if err != nil {
+		if err := s.db.QueryRowContext(ctx, `
+			SELECT i.details_id, i.last_sync_id,
+				(SELECT COUNT(*) FROM item_facets f WHERE f.details_id = i.details_id)
+				+ (SELECT COUNT(*) FROM item_guids g WHERE g.details_id = i.details_id)
+			FROM library_items i WHERE i.rating_key = ?`, rk).Scan(&id, &lastSync, &rows); err != nil {
 			t.Fatal(err)
 		}
-		defer func() { _ = r.Close() }()
-		for r.Next() {
-			var id int64
-			if err := r.Scan(&id); err != nil {
-				t.Fatal(err)
-			}
-			rowids = append(rowids, id)
-		}
-		if err := s.db.QueryRowContext(ctx, `SELECT last_sync_id FROM library_items WHERE rating_key = ?`, rk).Scan(&lastSync); err != nil {
-			t.Fatal(err)
-		}
-		return rowids, lastSync
+		return id, rows, lastSync
 	}
 
 	if saved := sync("sync-1", a, b, c); len(saved.Added) != 3 || saved.Changed != 0 {
 		t.Fatalf("first sync = %+v, want 3 added", saved)
 	}
-	aRows, _ := rows("10")
-	if len(aRows) != 9 { // 2 GUIDs, 1 director, 2 genres, 2 cast, 1 studio, 1 label
-		t.Fatalf("Alpha has %d facet and GUID rows, want 9", len(aRows))
+	aDetails, aRows, _ := details("10")
+	if aRows != 9 { // 2 GUIDs, 1 director, 2 genres, 2 cast, 1 studio, 1 label
+		t.Fatalf("Alpha has %d facet and GUID rows, want 9", aRows)
 	}
+	bDetails, _, _ := details("11")
 	before, err := tn.LibraryItems(ctx, lib.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -474,8 +466,11 @@ func TestSyncLibraryItemsRewritesOnlyChangedItems(t *testing.T) {
 	if saved := sync("sync-2", a, b2); len(saved.Added) != 0 || saved.Changed != 1 {
 		t.Fatalf("second sync = %+v, want only Beta changed", saved)
 	}
-	if got, last := rows("10"); !slices.Equal(got, aRows) || last != "sync-2" {
-		t.Errorf("Alpha rows = %v marked %q, want %v untouched and marked sync-2", got, last, aRows)
+	if got, rows, last := details("10"); got != aDetails || rows != aRows || last != "sync-2" {
+		t.Errorf("Alpha links to details %d with %d rows, marked %q, want %d with %d untouched and marked sync-2", got, rows, last, aDetails, aRows)
+	}
+	if got, rows, _ := details("11"); got == bDetails || rows != 2 {
+		t.Errorf("Beta links to details %d with %d rows, want new details (not %d) with its 2 genres", got, rows, bDetails)
 	}
 	after, err := tn.LibraryItems(ctx, lib.ID)
 	if err != nil {

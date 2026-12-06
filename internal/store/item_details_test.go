@@ -127,6 +127,144 @@ func TestSyncLinksItemsToSharedDetails(t *testing.T) {
 	}
 }
 
+// facetRows counts the facet and GUID rows stored for all users.
+func facetRows(t *testing.T, s *Store) (n int) {
+	t.Helper()
+	if err := s.db.QueryRowContext(context.Background(),
+		`SELECT (SELECT count(*) FROM item_facets) + (SELECT count(*) FROM item_guids)`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// itemsByTitle returns a library's items by title, without the fields that
+// differ between two users' rows of one film.
+func itemsByTitle(t *testing.T, tn *Tenant, libraryID string) map[string]LibraryItem {
+	t.Helper()
+	items, err := tn.LibraryItems(context.Background(), libraryID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := make(map[string]LibraryItem, len(items))
+	for _, it := range items {
+		it.ID, it.LibraryID, it.RatingKey, it.Thumb = "", "", "", ""
+		out[it.Title] = it
+	}
+	return out
+}
+
+// The cast, crew, genres, studio, labels and external IDs of a film are
+// stored once: the sync of a second user of the server writes none, and
+// both read the same ones through their own items.
+func TestFacetsAndGUIDsAreStoredOncePerDetails(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	a, b, libA, libB := twoUsersOneServer(t, s)
+	alpha := CatalogItem{RatingKey: "10", MediaType: "movie", Title: "Alpha", Year: 1950, Studio: "Harbor", Thumb: "/thumb/1",
+		GUIDs: []string{"imdb://tt1", "tmdb://1"}, Directors: []string{"Ada"}, Genres: []string{"Drama", "Crime"}, Cast: []string{"Fay", "Gil"}, Labels: []string{"Kids"}}
+	beta := CatalogItem{RatingKey: "11", MediaType: "movie", Title: "Beta", Genres: []string{"Comedy"}}
+	// The same film twice in one library, as Plex lists a duplicate.
+	twin := alpha
+	twin.RatingKey = "13"
+
+	syncAll(t, a, libA.ID, "sync-a1", alpha, beta, twin)
+	const rows = 9 + 1 // Alpha: 2 GUIDs, 1 director, 2 genres, 2 cast, 1 studio, 1 label; Beta: 1 genre
+	if n := facetRows(t, s); n != rows {
+		t.Fatalf("facet and GUID rows after a's sync = %d, want %d", n, rows)
+	}
+	// b's server lists the film under another key and poster path.
+	mine := alpha
+	mine.RatingKey, mine.Thumb = "910", "/thumb/9"
+	syncAll(t, b, libB.ID, "sync-b1", mine, beta)
+	if n := facetRows(t, s); n != rows {
+		t.Errorf("facet and GUID rows after b's sync = %d, want still %d", n, rows)
+	}
+	ia, ib := itemsByTitle(t, a, libA.ID), itemsByTitle(t, b, libB.ID)
+	if !reflect.DeepEqual(ia, ib) {
+		t.Errorf("b's items = %+v\nwant a's, %+v", ib, ia)
+	}
+	if got := ib["Alpha"]; !slices.Equal(got.Cast, alpha.Cast) || !slices.Equal(got.Genres, alpha.Genres) || !slices.Equal(got.GUIDs, alpha.GUIDs) || got.Studio != "Harbor" {
+		t.Errorf("b's Alpha = %+v, want the cast, genres, GUIDs and studio of %+v", got, alpha)
+	}
+	for _, f := range []ItemFilter{{Actor: "Gil"}, {Director: "Ada"}, {Genre: "Crime"}, {Label: "Kids"}, {Studio: "Harbor"}} {
+		page, err := b.FilterItems(ctx, libB.ID, f, 0, 10)
+		if err != nil || len(page.Items) != 1 || page.Items[0].Title != "Alpha" {
+			t.Errorf("b's items for %+v = %+v, %v; want Alpha", f, page.Items, err)
+		}
+	}
+
+	// a's Plex has a new genre for Beta. b still reads the old details.
+	beta2 := beta
+	beta2.Genres = []string{"Comedy", "Romance"}
+	syncAll(t, a, libA.ID, "sync-a2", alpha, beta2, twin)
+	if got := itemsByTitle(t, a, libA.ID)["Beta"].Genres; !slices.Equal(got, beta2.Genres) {
+		t.Errorf("a's Beta genres = %q, want %q", got, beta2.Genres)
+	}
+	if got := itemsByTitle(t, b, libB.ID)["Beta"].Genres; !slices.Equal(got, beta.Genres) {
+		t.Errorf("b's Beta genres = %q, want %q until b's own sync", got, beta.Genres)
+	}
+	if page, err := b.FilterItems(ctx, libB.ID, ItemFilter{Genre: "Romance"}, 0, 10); err != nil || len(page.Items) != 0 {
+		t.Errorf("b's Romance items = %+v, %v; want none", page.Items, err)
+	}
+	// Once b's sync reads it too, the old details go, with their rows.
+	syncAll(t, b, libB.ID, "sync-b2", mine, beta2)
+	if n := facetRows(t, s); n != rows+1 {
+		t.Errorf("facet and GUID rows = %d, want %d: the old Beta's deleted", n, rows+1)
+	}
+}
+
+// Migration 0052 moves every user's facets and GUIDs under the details
+// rows, once for items that share one, and back down to a copy for each.
+func TestMigrationMovesFacetsToDetails(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	a, b, libA, libB := twoUsersOneServer(t, s)
+	alpha := CatalogItem{RatingKey: "10", MediaType: "movie", Title: "Alpha", Studio: "Harbor",
+		GUIDs: []string{"imdb://tt1"}, Directors: []string{"Ada"}, Genres: []string{"Drama", "Crime"}, Cast: []string{"Fay", "Gil"}}
+	beta := CatalogItem{RatingKey: "11", MediaType: "movie", Title: "Beta", Genres: []string{"Comedy"}}
+	syncAll(t, a, libA.ID, "sync-a1", alpha, beta)
+	syncAll(t, b, libB.ID, "sync-b1", alpha)
+	// Beta is indexed and then changes, so search still reads the vector
+	// of its earlier details, which no item links to any more.
+	buildIndex(t, a, libA.ID, "fp", 1)
+	beta2 := beta
+	beta2.Genres = []string{"Comedy", "Romance"}
+	syncAll(t, a, libA.ID, "sync-a2", alpha, beta2)
+	wantA, wantB := itemsByTitle(t, a, libA.ID), itemsByTitle(t, b, libB.ID)
+	rows := facetRows(t, s) - 1 // without the earlier Beta's genre
+
+	p, err := newProvider(s.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.DownTo(ctx, 51); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT (SELECT count(*) FROM library_item_facets) + (SELECT count(*) FROM library_item_guids)`).Scan(&n); err != nil || n != 7+2+7 {
+		t.Fatalf("facet and GUID rows after migrating down = %d, %v; want a copy for each of the three items", n, err)
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := itemsByTitle(t, a, libA.ID); !reflect.DeepEqual(got, wantA) {
+		t.Errorf("a's items after migrating = %+v\nwant %+v", got, wantA)
+	}
+	if got := itemsByTitle(t, b, libB.ID); !reflect.DeepEqual(got, wantB) {
+		t.Errorf("b's items after migrating = %+v\nwant %+v", got, wantB)
+	}
+	if got := facetRows(t, s); got != rows {
+		t.Errorf("facet and GUID rows after migrating = %d, want %d", got, rows)
+	}
+	// Beta's earlier details kept no facets, as no item had them. When Plex
+	// has the film as it was again, it gets a details row with its genre.
+	syncAll(t, a, libA.ID, "sync-a3", alpha, beta)
+	if got := itemsByTitle(t, a, libA.ID)["Beta"].Genres; !slices.Equal(got, beta.Genres) {
+		t.Errorf("Beta's genres after it changed back = %q, want %q", got, beta.Genres)
+	}
+}
+
 // The clean-up deletes the unlinked details rows a batch at a time, and
 // all of them, leaving the rows between them that are still linked.
 func TestCleanUpDeletesUnlinkedDetailsInBatches(t *testing.T) {
@@ -237,13 +375,15 @@ func TestMigrationGivesEveryItemADetailsRow(t *testing.T) {
 }
 
 // sharedTables hold rows that belong to no user (ADR 0037).
-var sharedTables = regexp.MustCompile(`\b(?:item_details|item_vectors)\b`)
+var sharedTables = regexp.MustCompile(`\b(?:item_details|item_vectors|item_facets|item_guids)\b`)
 
 // sharedRowWrites are the only queries that may touch a shared table
 // without going through the user's own items.
 var sharedRowWrites = map[string]string{
 	"InsertItemDetails":         "adds rows for hashes of details the caller's own sync just read",
 	"ListItemDetailsByHash":     "finds the rows of such hashes that are stored already, and returns only their IDs",
+	"InsertItemFacets":          "writes the facets of rows the caller's own sync just added",
+	"InsertItemGUIDs":           "writes the GUIDs of rows the caller's own sync just added",
 	"DeleteUnlinkedItemDetails": "clean-up: deletes rows no item links to or is searched by",
 	"DeleteUnusedItemVectors":   "clean-up: deletes vectors of models no index of a library with those details is for",
 }

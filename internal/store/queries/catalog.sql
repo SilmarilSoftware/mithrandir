@@ -120,7 +120,8 @@ SELECT id, hash FROM item_details WHERE hash IN (sqlc.slice(hashes));
 -- name: DeleteUnlinkedItemDetails :many
 -- Clean-up of shared rows: deletes the first @lim details rows after
 -- @after_id that no item of any user links to or is searched by, with
--- their vectors, and returns their IDs. It reads nothing else.
+-- their facets, GUIDs and vectors, and returns their IDs. It reads nothing
+-- else.
 DELETE FROM item_details
 WHERE id IN (
     SELECT d.id FROM item_details d
@@ -157,26 +158,20 @@ SELECT id, title FROM library_items WHERE search_title IS NULL;
 -- name: SetItemSearchTitle :exec
 UPDATE library_items SET search_title = CAST(@search_title AS TEXT) WHERE id = @id;
 
--- name: DeleteItemsFacets :exec
--- Clears the facets of the items a sync is about to rewrite.
-DELETE FROM library_item_facets WHERE +user_id = @user_id AND item_id IN (sqlc.slice(item_ids));
-
--- name: DeleteItemsGUIDs :exec
-DELETE FROM library_item_guids WHERE +user_id = @user_id AND item_id IN (sqlc.slice(item_ids));
-
 -- name: InsertItemFacets :exec
--- Writes many facets at once from a JSON array of [item_id, kind, value,
--- position]. The foreign key keeps each on an item of the user.
-INSERT INTO library_item_facets (item_id, user_id, kind, value, position)
-SELECT json_extract(j.value, '$[0]'), @user_id, json_extract(j.value, '$[1]'), json_extract(j.value, '$[2]'), json_extract(j.value, '$[3]')
+-- Writes the facets of shared details rows a sync has just added (ADR
+-- 0037), from a JSON array of [details_id, kind, value, position].
+INSERT INTO item_facets (details_id, kind, value, position)
+SELECT json_extract(j.value, '$[0]'), json_extract(j.value, '$[1]'), json_extract(j.value, '$[2]'), json_extract(j.value, '$[3]')
 FROM json_each(CAST(@rows AS TEXT)) j
 WHERE true
 ON CONFLICT DO NOTHING;
 
 -- name: InsertItemGUIDs :exec
--- Writes many GUIDs at once from a JSON array of [item_id, guid].
-INSERT INTO library_item_guids (item_id, user_id, guid)
-SELECT json_extract(j.value, '$[0]'), @user_id, json_extract(j.value, '$[1]')
+-- Writes the GUIDs of shared details rows a sync has just added, from a
+-- JSON array of [details_id, guid].
+INSERT INTO item_guids (details_id, guid)
+SELECT json_extract(j.value, '$[0]'), json_extract(j.value, '$[1]')
 FROM json_each(CAST(@rows AS TEXT)) j
 WHERE true
 ON CONFLICT DO NOTHING;
@@ -206,16 +201,19 @@ WHERE +i.library_id = @library_id AND +i.user_id = @user_id AND i.id IN (sqlc.sl
 ORDER BY i.title, i.id;
 
 -- name: ListItemsFacets :many
-SELECT item_id, kind, value
-FROM library_item_facets
-WHERE +user_id = @user_id AND item_id IN (sqlc.slice(item_ids))
-ORDER BY item_id, kind, position;
+-- The facets of the user's items, read from the details each links to.
+SELECT i.id AS item_id, f.kind, f.value
+FROM library_items i
+JOIN item_facets f ON f.details_id = i.details_id
+WHERE +i.user_id = @user_id AND i.id IN (sqlc.slice(item_ids))
+ORDER BY i.id, f.kind, f.position;
 
 -- name: ListItemsGUIDs :many
-SELECT item_id, guid
-FROM library_item_guids
-WHERE +user_id = @user_id AND item_id IN (sqlc.slice(item_ids))
-ORDER BY item_id, guid;
+SELECT i.id AS item_id, g.guid
+FROM library_items i
+JOIN item_guids g ON g.details_id = i.details_id
+WHERE +i.user_id = @user_id AND i.id IN (sqlc.slice(item_ids))
+ORDER BY i.id, g.guid;
 
 -- name: UpsertPlexCollection :one
 INSERT INTO plex_collections (id, user_id, library_id, rating_key, title, subtype, smart, last_sync_id, created_at, updated_at)
@@ -335,14 +333,13 @@ JOIN library_items i ON i.id = p.id AND i.user_id = p.user_id
 ORDER BY p.prefix DESC, p.title, p.id;
 
 -- name: ListItemsFacetValues :many
--- One facet kind's values for each of @ids, in order. The unary + keeps
--- SQLite from finding them through the user-wide value index, which on a
--- one-user instance scans every facet of the kind (migration 0042).
-SELECT f.item_id, f.value
-FROM library_item_facets f
-JOIN tenant_users t ON t.id = f.user_id
-WHERE +f.user_id = @user_id AND f.kind = @kind AND f.item_id IN (sqlc.slice('ids'))
-ORDER BY f.item_id, f.position;
+-- One facet kind's values for each of @ids, in order.
+SELECT i.id AS item_id, f.value
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+JOIN item_facets f ON f.details_id = i.details_id AND f.kind = @kind
+WHERE +i.user_id = @user_id AND i.id IN (sqlc.slice('ids'))
+ORDER BY i.id, f.position;
 
 -- name: ListItemsInStagedProposals :many
 -- Those of @ids that are in a proposal waiting for review.
@@ -370,11 +367,10 @@ WHERE i.user_id = @user_id AND i.library_id = @library_id AND i.deleted_at IS NU
 GROUP BY i.year / 10;
 
 -- name: CountLibraryGenres :many
--- How many live items of a library each genre has. The unary + finds each
--- item's genres by its primary key.
+-- How many live items of a library each genre has.
 SELECT f.value, count(*) AS items
 FROM library_items i
-JOIN library_item_facets f ON f.item_id = i.id AND +f.user_id = i.user_id AND f.kind = 'genre'
+JOIN item_facets f ON f.details_id = i.details_id AND f.kind = 'genre'
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.user_id = @user_id AND i.library_id = @library_id AND i.deleted_at IS NULL
 GROUP BY f.value;
@@ -400,17 +396,18 @@ JOIN tenant_users t ON t.id = i.user_id
 WHERE i.id = @id AND i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NULL;
 
 -- name: ListItemFacets :many
--- The unary + keeps SQLite off the user-wide value index, which would read
--- every facet of the user to find one item's (migration 0042).
-SELECT kind, value FROM library_item_facets
-WHERE item_id = @item_id AND +user_id = @user_id
-ORDER BY kind, position;
+SELECT f.kind, f.value
+FROM library_items i
+JOIN item_facets f ON f.details_id = i.details_id
+WHERE i.id = @item_id AND i.user_id = @user_id
+ORDER BY f.kind, f.position;
 
 -- name: ListItemGUIDs :many
--- The unary + keeps SQLite off the user-wide GUID index (migration 0042).
-SELECT guid FROM library_item_guids
-WHERE item_id = @item_id AND +user_id = @user_id
-ORDER BY guid;
+SELECT g.guid
+FROM library_items i
+JOIN item_guids g ON g.details_id = i.details_id
+WHERE i.id = @item_id AND i.user_id = @user_id
+ORDER BY g.guid;
 
 -- name: ListItemCollectionTitles :many
 SELECT c.title
@@ -435,16 +432,16 @@ WHERE i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NU
     AND (CAST(@year_to AS INTEGER) = 0 OR i.year <= @year_to)
     AND (CAST(@min_minutes AS INTEGER) = 0 OR (i.duration_ms > 0 AND (i.duration_ms + 30000) / 60000 >= @min_minutes))
     AND (CAST(@max_minutes AS INTEGER) = 0 OR (i.duration_ms > 0 AND (i.duration_ms + 30000) / 60000 <= @max_minutes))
-    AND (CAST(@actor AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
-        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'actor' AND lower(f.value) = lower(@actor)))
-    AND (CAST(@director AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
-        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'director' AND lower(f.value) = lower(@director)))
-    AND (CAST(@genre AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
-        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'genre' AND lower(f.value) = lower(@genre)))
-    AND (CAST(@studio AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
-        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'studio' AND lower(f.value) = lower(@studio)))
-    AND (CAST(@label AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
-        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'label' AND lower(f.value) = lower(@label)))
+    AND (CAST(@actor AS TEXT) = '' OR EXISTS (SELECT 1 FROM item_facets f
+        WHERE f.details_id = i.details_id AND f.kind = 'actor' AND lower(f.value) = lower(@actor)))
+    AND (CAST(@director AS TEXT) = '' OR EXISTS (SELECT 1 FROM item_facets f
+        WHERE f.details_id = i.details_id AND f.kind = 'director' AND lower(f.value) = lower(@director)))
+    AND (CAST(@genre AS TEXT) = '' OR EXISTS (SELECT 1 FROM item_facets f
+        WHERE f.details_id = i.details_id AND f.kind = 'genre' AND lower(f.value) = lower(@genre)))
+    AND (CAST(@studio AS TEXT) = '' OR EXISTS (SELECT 1 FROM item_facets f
+        WHERE f.details_id = i.details_id AND f.kind = 'studio' AND lower(f.value) = lower(@studio)))
+    AND (CAST(@label AS TEXT) = '' OR EXISTS (SELECT 1 FROM item_facets f
+        WHERE f.details_id = i.details_id AND f.kind = 'label' AND lower(f.value) = lower(@label)))
     AND (CAST(@collection AS TEXT) = '' OR EXISTS (SELECT 1 FROM plex_collection_items m
         JOIN plex_collections c ON c.id = m.collection_id AND c.user_id = m.user_id
         WHERE m.item_id = i.id AND m.user_id = i.user_id AND lower(c.title) = lower(@collection)))
