@@ -89,10 +89,11 @@
 	{#if filtered}
 		<LibraryPicker
 			{libraries}
-			bind:value={queue.library}
+			value={queue.library}
 			label="Library"
 			all="All libraries"
 			class="h-10 w-full max-w-none"
+			onpick={(id) => (queue.library = id)}
 		/>
 	{/if}
 

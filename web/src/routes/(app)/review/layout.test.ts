@@ -61,7 +61,7 @@ describe('the Review layout', () => {
 
 		// The person widens the filter, then follows the same link again.
 		filter.value = '';
-		filter.dispatchEvent(new Event('change'));
+		filter.dispatchEvent(new Event('change', { bubbles: true }));
 		flushSync();
 		expect(filter.value).toBe('');
 		navigate('/review?library=l1');
