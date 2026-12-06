@@ -655,6 +655,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "stale": {
+            "description": "The library changed since its groups were last counted: judgedBefore, remaining and estimate are from before, and a recount (a summary.categorize job) is queued",
+            "type": "boolean"
+          },
           "unavailable": {
             "description": "Why not, when available is false",
             "type": "string"
@@ -665,7 +669,8 @@
           "judged",
           "kept",
           "judgedBefore",
-          "remaining"
+          "remaining",
+          "stale"
         ],
         "type": "object"
       },

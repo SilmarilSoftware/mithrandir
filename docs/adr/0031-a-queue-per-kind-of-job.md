@@ -16,7 +16,8 @@ for a queue for each kind of work instead of one for all of it.
 - **The queue is the job type up to its first dot** (`store.JobQueue`):
   `plex` (sync), `index`, `proposals` (categorize), `chat`, `output` (apply,
   update, delete, re-sync and reconcile of a collection or playlist) and
-  `outputs` (the new-media step). A new job type joins the queue of its
+  `outputs` (the new-media step); ADR 0033 added `summary` (the categorize
+  summary). A new job type joins the queue of its
   prefix; a new prefix is a new queue. Nothing has to be registered twice.
 - **One job of a queue runs at a time, in the order queued. Different queues
   run side by side.** Keeping the `output.` jobs on one queue keeps changes to

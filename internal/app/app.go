@@ -400,6 +400,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		return aiSettings.RoleQuote(ctx, ai.ModelRoleCategorize)
 	}}
 	runner.Register(categorize.JobType, categorizer.Run)
+	runner.Register(categorize.SummaryJobType, categorizer.Summarize)
 	chats := &chat.Service{Store: st, Wake: runner.Wake, Events: broker, Logger: log, Embed: aiSettings.RoleEmbedModel, Model: func(ctx context.Context) (ai.Model, error) {
 		return aiSettings.RoleModel(ctx, ai.ModelRoleChat)
 	}}

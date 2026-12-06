@@ -1588,6 +1588,8 @@ export interface components {
 			 * @description Groups no run has judged yet, or that gained an item since: what the next runs judge, one batch each
 			 */
 			remaining: number;
+			/** @description The library changed since its groups were last counted: judgedBefore, remaining and estimate are from before, and a recount (a summary.categorize job) is queued */
+			stale: boolean;
 			/** @description Why not, when available is false */
 			unavailable?: string;
 		};

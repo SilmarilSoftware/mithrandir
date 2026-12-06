@@ -55,6 +55,11 @@
 	// each event reloads the counts. The job this card follows reports how it
 	// ended.
 	function onjob(job: Job) {
+		// A recount of the library's groups changes the counts too.
+		if (job.type === 'summary.categorize') {
+			if (job.status === 'succeeded') void load();
+			return;
+		}
 		if (job.type !== 'proposals.categorize') return;
 		if (job.id === followed && (job.status === 'succeeded' || job.status === 'failed')) {
 			finished = job;

@@ -757,16 +757,17 @@ func (h onMessage) Handle(_ context.Context, r slog.Record) error {
 func TestEachKindOfJobHasItsQueue(t *testing.T) {
 	t.Parallel()
 	want := map[string]string{
-		catalog.SyncJobType:      "plex",
-		index.JobType:            "index",
-		categorize.JobType:       "proposals",
-		chat.JobType:             "chat",
-		outputs.ApplyJobType:     "output",
-		outputs.ReconcileJobType: "output",
-		outputs.UpdateJobType:    "output",
-		outputs.DeleteJobType:    "output",
-		outputs.ResyncJobType:    "output",
-		outputs.NewMediaJobType:  "outputs",
+		catalog.SyncJobType:       "plex",
+		index.JobType:             "index",
+		categorize.JobType:        "proposals",
+		categorize.SummaryJobType: "summary",
+		chat.JobType:              "chat",
+		outputs.ApplyJobType:      "output",
+		outputs.ReconcileJobType:  "output",
+		outputs.UpdateJobType:     "output",
+		outputs.DeleteJobType:     "output",
+		outputs.ResyncJobType:     "output",
+		outputs.NewMediaJobType:   "outputs",
 	}
 	queues := map[string]bool{}
 	for jobType, queue := range want {
@@ -775,7 +776,7 @@ func TestEachKindOfJobHasItsQueue(t *testing.T) {
 		}
 		queues[queue] = true
 	}
-	if len(queues) != 6 {
-		t.Errorf("%d queues, want 6", len(queues))
+	if len(queues) != 7 {
+		t.Errorf("%d queues, want 7", len(queues))
 	}
 }

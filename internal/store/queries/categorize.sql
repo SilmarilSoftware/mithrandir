@@ -62,3 +62,37 @@ JOIN tenant_users t ON t.id = p.user_id
 JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
 WHERE r.library_id = @library_id AND p.user_id = @user_id AND r.source = 'auto' AND p.state = 'staged'
     AND p.output_id IS NULL;
+
+-- name: GetCategorizeInputs :one
+-- How many times what the candidate engine reads of the library changed.
+SELECT l.categorize_inputs
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+WHERE l.id = @library_id AND l.user_id = @user_id;
+
+-- name: GetCategorizeSummary :one
+-- The library's saved summary, if any, with the current inputs count.
+SELECT l.categorize_inputs AS current_inputs,
+       CAST(s.library_id IS NOT NULL AS INTEGER) AS found,
+       CAST(COALESCE(s.inputs, -1) AS INTEGER) AS inputs,
+       CAST(COALESCE(s.unjudged, 0) AS INTEGER) AS unjudged,
+       CAST(COALESCE(s.judged_before, 0) AS INTEGER) AS judged_before,
+       CAST(COALESCE(s.next_groups, '') AS TEXT) AS next_groups,
+       CAST(COALESCE(s.computed_at, 0) AS INTEGER) AS computed_at
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+LEFT JOIN categorize_summaries s ON s.library_id = l.id AND s.user_id = l.user_id
+WHERE l.id = @library_id AND l.user_id = @user_id;
+
+-- name: SaveCategorizeSummary :execrows
+INSERT INTO categorize_summaries (library_id, user_id, inputs, unjudged, judged_before, next_groups, computed_at)
+SELECT l.id, l.user_id, @inputs, @unjudged, @judged_before, @next_groups, @now
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+WHERE l.id = @library_id AND l.user_id = @user_id
+ON CONFLICT (library_id, user_id) DO UPDATE SET
+    inputs = excluded.inputs,
+    unjudged = excluded.unjudged,
+    judged_before = excluded.judged_before,
+    next_groups = excluded.next_groups,
+    computed_at = excluded.computed_at;

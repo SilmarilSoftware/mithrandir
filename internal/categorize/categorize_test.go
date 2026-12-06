@@ -3,6 +3,7 @@ package categorize
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -43,6 +45,8 @@ type env struct {
 	mu sync.Mutex
 	// fail, when set, fails a model call before it reaches fakellm.
 	fail func(req ai.Request) error
+	// queries counts the statements the store runs outside a write.
+	queries atomic.Int64
 }
 
 type zeros struct{}
@@ -66,7 +70,11 @@ func setupRoles(t *testing.T, role store.PlexRole, roles map[string]string, step
 	var tick sync.Mutex
 	now := t0
 	clock := func() time.Time { tick.Lock(); defer tick.Unlock(); now = now.Add(time.Second); return now }
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "m.db"), store.Options{Clock: clock})
+	e := &env{}
+	// Chunks of 40 items, so whole-library reads take several.
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "m.db"), store.Options{
+		Clock: clock, ItemChunk: 40, OnQuery: func() { e.queries.Add(1) },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +86,7 @@ func setupRoles(t *testing.T, role store.PlexRole, roles map[string]string, step
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{st: st}
+	e.st = st
 	if e.tn, err = st.Tenant(ctx, u.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -139,6 +147,7 @@ func setupRoles(t *testing.T, role store.PlexRole, roles map[string]string, step
 	}
 	e.runner.Register(catalog.SyncJobType, e.cat.Sync)
 	e.runner.Register(JobType, e.svc.Run)
+	e.runner.Register(SummaryJobType, e.svc.Summarize)
 	return e
 }
 
@@ -175,6 +184,23 @@ func (e *env) drain(t *testing.T) {
 	if _, err := e.runner.Drain(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// status reads the library's categorize status once its groups are
+// counted: a stale first answer queues a count, which this runs.
+func (e *env) status(t *testing.T, libraryID string) (Status, error) {
+	t.Helper()
+	ctx := context.Background()
+	st, err := e.svc.Status(ctx, e.tn, libraryID)
+	if err != nil || !st.Stale {
+		return st, err
+	}
+	e.drain(t)
+	st, err = e.svc.Status(ctx, e.tn, libraryID)
+	if err == nil && st.Stale {
+		t.Fatalf("Status after the count = %+v, still stale", st)
+	}
+	return st, err
 }
 
 func (e *env) library(t *testing.T) store.Library {
@@ -392,7 +418,7 @@ func TestARunJudgesOneBatch(t *testing.T) {
 	if len(runs) != 1 || runs[0].Status != store.JobSucceeded || runs[0].ProgressDone != 4 || runs[0].ProgressTotal != 4 {
 		t.Fatalf("categorize runs = %+v, want one that judged 4 of 4 groups", runs)
 	}
-	if st, err := e.svc.Status(ctx, e.tn, lib.ID); err != nil || st.JudgedBefore != 4 || st.Remaining != 2 {
+	if st, err := e.status(t, lib.ID); err != nil || st.JudgedBefore != 4 || st.Remaining != 2 {
 		t.Errorf("Status = %+v, %v; want 4 groups judged and 2 remaining", st, err)
 	}
 	if got := e.staged(t); len(got) != 1 {
@@ -407,7 +433,7 @@ func TestARunJudgesOneBatch(t *testing.T) {
 	if runs = e.categorizeRuns(t); len(runs) != 2 || runs[1].ProgressDone != 2 || runs[1].ProgressTotal != 2 {
 		t.Fatalf("categorize runs = %+v, want a second that judged 2 of 2 groups", runs)
 	}
-	if st, err := e.svc.Status(ctx, e.tn, lib.ID); err != nil || st.Remaining != 0 {
+	if st, err := e.status(t, lib.ID); err != nil || st.Remaining != 0 {
 		t.Errorf("Status = %+v, %v; want nothing remaining", st, err)
 	}
 	if got := e.staged(t); len(got) != 2 {
@@ -855,5 +881,96 @@ func TestADeletedRejectedProposalDoesNotComeBack(t *testing.T) {
 	}
 	if err := e.llm.AssertDone(); err != nil {
 		t.Error(err)
+	}
+}
+
+// Status costs the same few queries whatever the library's size: it reads
+// the saved summary and the next groups' films, never the whole library.
+func TestStatusCostsAFixedNumberOfQueries(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, store.PlexRoleOwner)
+	e.svc.Quote = func(context.Context) (ai.RoleQuote, error) {
+		return ai.RoleQuote{Price: &ai.Price{Input: 1, Output: 1}}, nil
+	}
+	e.sync(t)
+	lib := e.library(t)
+	count := func() (int64, Status) {
+		t.Helper()
+		if _, err := e.status(t, lib.ID); err != nil {
+			t.Fatal(err)
+		}
+		e.queries.Store(0)
+		st, err := e.svc.Status(ctx, e.tn, lib.ID)
+		if err != nil || st.Stale || st.Next == nil {
+			t.Fatalf("Status = %+v, %v; want fresh counts with an estimate", st, err)
+		}
+		return e.queries.Load(), st
+	}
+	small, before := count()
+
+	// The library grows by 300 films in 30 new director groups.
+	old, err := e.tn.LibraryItems(ctx, lib.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var items []store.CatalogItem
+	for _, it := range old {
+		items = append(items, it.CatalogItem)
+	}
+	for i := range 300 {
+		items = append(items, store.CatalogItem{
+			RatingKey: fmt.Sprint("grow-", i), MediaType: "movie", Title: fmt.Sprintf("Grown %d Story", i), Year: 1950 + i%40,
+			Directors: []string{fmt.Sprintf("Director %c%c", 'A'+i%30/6, 'a'+i%30)},
+		})
+	}
+	if _, err := e.tn.SaveLibraryItems(ctx, lib.ID, "grow", items); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.tn.FinishLibrarySync(ctx, lib.ID, "grow", time.Time{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	big, after := count()
+	if after.Remaining <= before.Remaining {
+		t.Fatalf("remaining groups %d after growing, %d before; want more", after.Remaining, before.Remaining)
+	}
+	if big != small {
+		t.Errorf("Status ran %d queries on the grown library, %d before; want the same", big, small)
+	}
+}
+
+// A stale status answers at once and queues one recount however often it is
+// asked; once the recount runs, status matches what the library holds.
+func TestAStaleStatusQueuesOneRecount(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, store.PlexRoleOwner)
+	e.sync(t)
+	lib := e.library(t)
+	var first store.JobRun
+	for i := range 3 {
+		st, err := e.svc.Status(ctx, e.tn, lib.ID)
+		if err != nil || !st.Stale || st.Remaining != 0 {
+			t.Fatalf("Status before a count = %+v, %v; want stale with nothing counted", st, err)
+		}
+		run, err := e.tn.ActiveJobRun(ctx, SummaryJobType, []byte(lib.ID))
+		if err != nil {
+			t.Fatalf("no recount queued: %v", err)
+		}
+		if i == 0 {
+			first = run
+		} else if run.ID != first.ID {
+			t.Errorf("status %d queued another recount %s, want %s only", i+1, run.ID, first.ID)
+		}
+	}
+	e.drain(t)
+	st, err := e.svc.Status(ctx, e.tn, lib.ID)
+	if err != nil || st.Stale {
+		t.Fatalf("Status after the count = %+v, %v; want fresh", st, err)
+	}
+	in, err := LibraryInput(ctx, e.tn, lib.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := len(candidates.Discover(in)); st.Remaining != want || want == 0 {
+		t.Errorf("Remaining = %d, want the %d groups Discover finds", st.Remaining, want)
 	}
 }

@@ -44,7 +44,8 @@ The report goes to `bin/loadtest/<time>/report.md`, with the raw numbers in
    phase.
 6. After the app stops, it times in-process what categorize and chat do with
    the whole library (read it, build the candidate engine's input, discover
-   groups, load and rank every vector), projects a TV sync of every episode
+   groups, load and rank every vector), times the categorize summary job and
+   the categorize status that reads it, projects a TV sync of every episode
    with the movie sync's store calls, and embeds a sample with the builtin
    model to measure its speed.
 

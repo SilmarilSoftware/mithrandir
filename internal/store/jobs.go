@@ -395,6 +395,9 @@ func (s *Store) inReadTx(ctx context.Context, fn func(q *db.Queries) error) erro
 		return fmt.Errorf("begin read: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	if s.onQuery != nil {
+		return fn(db.New(countingDB{DBTX: tx, onQuery: s.onQuery}))
+	}
 	return fn(s.q.WithTx(tx))
 }
 

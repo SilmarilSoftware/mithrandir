@@ -23,7 +23,7 @@ func TestStatusEstimatesTheNextRunAndReportsTheLast(t *testing.T) {
 	e.sync(t)
 	lib := e.library(t)
 
-	st, err := e.svc.Status(ctx, e.tn, lib.ID)
+	st, err := e.status(t, lib.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestStatusEstimatesTheNextRunAndReportsTheLast(t *testing.T) {
 	if sent < next.InputLow*9/10 || sent > next.InputLow*11/10 {
 		t.Errorf("the run sent about %d tokens, estimated %d", sent, next.InputLow)
 	}
-	if st, err := e.svc.Status(ctx, e.tn, lib.ID); err != nil || st.Next != nil || st.Last == nil || st.Last.Calls != 2 {
+	if st, err := e.status(t, lib.ID); err != nil || st.Next != nil || st.Last == nil || st.Last.Calls != 2 {
 		t.Errorf("after the last batch: Next = %+v, Last = %+v, %v; want no estimate and the 2 calls", st.Next, st.Last, err)
 	}
 }

@@ -7,6 +7,7 @@ package categorize
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -87,6 +88,10 @@ type Status struct {
 	Next *Estimate
 	// Last is the latest finished run with the tokens its calls used.
 	Last *store.JobRunAIUsage
+	// Stale is true when the library changed since its groups were last
+	// counted: the counts and the estimate are from before, and a recount
+	// is queued.
+	Stale bool
 }
 
 // Status reports a library's categorization. A foreign library is
@@ -111,28 +116,36 @@ func (s *Service) Status(ctx context.Context, tn *store.Tenant, libraryID string
 	if st.Judged, st.Kept, err = tn.CategorizeProgress(ctx, libraryID); err != nil {
 		return st, err
 	}
-	in, err := LibraryInput(ctx, tn, libraryID)
+	// The groups come from the library's summary, which a background job
+	// counts; reading the whole library here took seconds on a large one.
+	sum, err := tn.CategorizeSummary(ctx, libraryID)
 	if err != nil {
 		return st, err
 	}
-	verdicts, err := tn.CategorizeVerdicts(ctx, libraryID)
-	if err != nil {
-		return st, err
+	if sum.Stale {
+		st.Stale = true
+		if _, _, err := s.enqueueSummary(ctx, tn, libraryID); err != nil {
+			return st, err
+		}
+	}
+	var next []candidates.Group
+	if len(sum.Next) > 0 {
+		if err := json.Unmarshal(sum.Next, &next); err != nil {
+			return st, fmt.Errorf("decode categorize summary: %w", err)
+		}
 	}
 	// A stopped run's groups are judged but not remembered until it stages.
-	groups := candidates.Discover(in)
-	unjudged := candidates.Unjudged(groups, verdicts)
-	left := len(unjudged) - int(st.Judged)
-	st.JudgedBefore, st.Remaining = len(verdicts), max(0, left)
-	if st.Unavailable == nil && s.Quote != nil && left > 0 {
+	left := sum.Unjudged - int(st.Judged)
+	st.JudgedBefore, st.Remaining = sum.JudgedBefore, max(0, left)
+	if st.Unavailable == nil && s.Quote != nil && left > 0 && int(st.Judged) < len(next) {
 		if q, err := s.Quote(ctx); err == nil {
 			// The stopped run's groups are most likely the first unjudged.
-			next := unjudged[st.Judged:][:max(0, min(s.batchSize()-int(st.Judged), left))]
-			batch := make([]candidates.Group, len(next))
-			for i, g := range next {
-				batch[i] = groups[g]
+			batch := next[st.Judged:][:min(s.batchSize()-int(st.Judged), left, len(next)-int(st.Judged))]
+			byID, err := s.groupItems(ctx, tn, libraryID, batch)
+			if err != nil {
+				return st, err
 			}
-			e := estimate(batch, itemsByID(in), q.ContextTokens)
+			e := estimate(batch, byID, q.ContextTokens)
 			e.Price = q.Price
 			st.Next = &e
 		}
@@ -145,6 +158,81 @@ func (s *Service) Status(ctx context.Context, tn *store.Tenant, libraryID string
 		return st, err
 	}
 	return st, nil
+}
+
+// SummaryJobType counts a library's groups in the background and saves them
+// as its categorize summary, which Status reads. Its payload is the library
+// ID.
+const SummaryJobType = "summary.categorize"
+
+// enqueueSummary queues a count of the library's groups, unless one is
+// already queued or running.
+func (s *Service) enqueueSummary(ctx context.Context, tn *store.Tenant, libraryID string) (store.JobRun, bool, error) {
+	run, started, err := tn.EnqueueJobOnce(ctx, SummaryJobType, []byte(libraryID))
+	if err != nil {
+		return store.JobRun{}, false, fmt.Errorf("queue categorize summary: %w", err)
+	}
+	if started && s.Wake != nil {
+		s.Wake()
+	}
+	return run, started, nil
+}
+
+// Summarize is the job handler for SummaryJobType. It reads the library as
+// a run would, finds its groups and saves how many no run has judged, with
+// the first of them for the estimate, against the inputs count it read
+// first: a change while it counts leaves the summary stale, and the next
+// Status queues another count.
+func (s *Service) Summarize(ctx context.Context, j *jobs.Job) error {
+	tn, err := s.Store.Tenant(ctx, j.UserID)
+	if err != nil {
+		return permanentIfNotFound("summary owner", err)
+	}
+	libraryID := string(j.Payload)
+	inputs, err := tn.CategorizeInputs(ctx, libraryID)
+	if err != nil {
+		return permanentIfNotFound("summary library", err)
+	}
+	in, err := LibraryInput(ctx, tn, libraryID)
+	if err != nil {
+		return err
+	}
+	verdicts, err := tn.CategorizeVerdicts(ctx, libraryID)
+	if err != nil {
+		return err
+	}
+	groups := candidates.Discover(in)
+	unjudged := candidates.Unjudged(groups, verdicts)
+	// A stopped run's judged groups come first, so keep two batches.
+	next := make([]candidates.Group, 0, min(len(unjudged), 2*s.batchSize()))
+	for _, g := range unjudged[:cap(next)] {
+		next = append(next, groups[g])
+	}
+	enc, err := json.Marshal(next)
+	if err != nil {
+		return fmt.Errorf("encode categorize summary: %w", err)
+	}
+	return tn.SaveCategorizeSummary(ctx, libraryID, inputs, store.CategorizeSummary{
+		Unjudged: len(unjudged), JudgedBefore: len(verdicts), Next: enc,
+	})
+}
+
+// groupItems reads the items of groups, by ID, as the candidate engine sees
+// them.
+func (s *Service) groupItems(ctx context.Context, tn *store.Tenant, libraryID string, groups []candidates.Group) (map[string]candidates.Item, error) {
+	var ids []string
+	for _, g := range groups {
+		ids = append(ids, g.Items...)
+	}
+	items, err := tn.LibraryItemsByID(ctx, libraryID, ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[string]candidates.Item, len(items))
+	for _, it := range items {
+		byID[it.ID] = candidateItem(it)
+	}
+	return byID, nil
 }
 
 func (s *Service) batchSize() int {
@@ -466,10 +554,7 @@ func LibraryInput(ctx context.Context, tn Source, libraryID string) (candidates.
 			continue
 		}
 		byKey[it.RatingKey] = it.ID
-		in.Items = append(in.Items, candidates.Item{
-			ID: it.ID, Title: it.Title, Year: it.Year, Genres: it.Genres, Directors: it.Directors,
-			Actors: it.Cast, Studio: it.Studio, Labels: it.Labels, Summary: it.Summary,
-		})
+		in.Items = append(in.Items, candidateItem(it))
 	}
 	outs, err := tn.ManagedOutputs(ctx)
 	if err != nil {
@@ -508,6 +593,14 @@ func LibraryInput(ctx context.Context, tn Source, libraryID string) (candidates.
 		})
 	}
 	return in, nil
+}
+
+// candidateItem is an item as the candidate engine sees it.
+func candidateItem(it store.LibraryItem) candidates.Item {
+	return candidates.Item{
+		ID: it.ID, Title: it.Title, Year: it.Year, Genres: it.Genres, Directors: it.Directors,
+		Actors: it.Cast, Studio: it.Studio, Labels: it.Labels, Summary: it.Summary,
+	}
 }
 
 // systemPrompt is the fixed part of every categorize call.
