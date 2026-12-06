@@ -236,3 +236,64 @@ func TestMigrationCountsFiltersOfSyncedLibraries(t *testing.T) {
 		t.Errorf("filters of a library mid-way through its first sync = %v, want none", got)
 	}
 }
+
+func TestGenreKeysFoldOnlyASCII(t *testing.T) {
+	t.Parallel()
+	if got, want := genreKeys([]string{"Sci-Fi", "", "ÉPOQUE Drama"}), "\x1fsci-fi\x1fÉpoque drama\x1f"; got != want {
+		t.Errorf("genreKeys = %q, want %q", got, want)
+	}
+	if got := genreKeys(nil); got != "" {
+		t.Errorf("genreKeys(nil) = %q, want empty", got)
+	}
+	if got, want := genreKey("WESTERN"), "\x1fwestern\x1f"; got != want || genreKey("") != "" {
+		t.Errorf("genreKey = %q, want %q and none for an empty genre", got, want)
+	}
+}
+
+// The migration fills genre_keys from the genre rows of items saved before
+// it, so a counted genre filter finds them.
+func TestMigrationFillsGenreKeys(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, a := mustUser(t, s, "plex-a", RoleAdmin)
+	conn := mustConnection(t, a, "conn-a")
+	lib, err := a.SaveLibrary(ctx, conn.ID, "1", "Movies", "movie", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	filterFixture(t, a, lib.ID, "sync-1", []CatalogItem{
+		{RatingKey: "a", MediaType: "movie", Title: "Alpha", Year: 1924, Genres: []string{"Comedy"}},
+		{RatingKey: "b", MediaType: "movie", Title: "Beta", Year: 1927, Genres: []string{"Drama", "Comedy"}},
+		{RatingKey: "c", MediaType: "movie", Title: "Gamma", Year: 1945},
+	})
+	p, err := newProvider(s.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.DownTo(ctx, 48); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT title, genre_keys FROM library_items ORDER BY title`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	got := map[string]string{}
+	for rows.Next() {
+		var title, keys string
+		if err := rows.Scan(&title, &keys); err != nil {
+			t.Fatal(err)
+		}
+		got[title] = keys
+	}
+	if got["Alpha"] != "\x1fcomedy\x1f" || (got["Beta"] != "\x1fdrama\x1fcomedy\x1f" && got["Beta"] != "\x1fcomedy\x1fdrama\x1f") || got["Gamma"] != "" {
+		t.Errorf("genre_keys after migrating = %q", got)
+	}
+	// The sync has not finished, so the genre filter is counted.
+	if titles := browseAll(t, a, lib.ID, ItemQuery{Genre: "COMEDY", Decade: 1920}); !slices.Equal(titles, []string{"Alpha/1924", "Beta/1927"}) {
+		t.Errorf("comedies of the 1920s = %v", titles)
+	}
+}

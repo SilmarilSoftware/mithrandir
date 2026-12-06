@@ -71,8 +71,8 @@ WHERE libraries.id = @library_id AND libraries.user_id = @user_id
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = libraries.user_id);
 
 -- name: UpsertLibraryItem :one
-INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, search_title, year, summary, thumb, duration_ms, details_hash, last_sync_id, first_sync_id, created_at, updated_at)
-SELECT @id, l.user_id, l.id, @rating_key, @media_type, @plex_guid, @title, CAST(@search_title AS TEXT), @year, @summary, @thumb, @duration_ms, @details_hash, @sync_id, @sync_id, @now, @now
+INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, search_title, year, summary, thumb, duration_ms, details_hash, genre_keys, last_sync_id, first_sync_id, created_at, updated_at)
+SELECT @id, l.user_id, l.id, @rating_key, @media_type, @plex_guid, @title, CAST(@search_title AS TEXT), @year, @summary, @thumb, @duration_ms, @details_hash, @genre_keys, @sync_id, @sync_id, @now, @now
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
 WHERE l.id = @library_id AND l.user_id = @user_id
@@ -86,6 +86,7 @@ ON CONFLICT (library_id, rating_key) DO UPDATE SET
     thumb = excluded.thumb,
     duration_ms = excluded.duration_ms,
     details_hash = excluded.details_hash,
+    genre_keys = excluded.genre_keys,
     last_sync_id = excluded.last_sync_id,
     deleted_at = NULL,
     updated_at = excluded.updated_at
@@ -248,24 +249,23 @@ JOIN tenant_users t ON t.id = i.user_id
 WHERE i.user_id = @user_id AND i.library_id = @library_id AND i.deleted_at IS NULL
     AND (CAST(@query AS TEXT) = '' OR instr(i.search_title, @query) > 0)
     AND (CAST(@decade AS INTEGER) = 0 OR (i.year >= @decade AND i.year < @decade + 10))
-    AND (CAST(@genre AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
-        WHERE f.item_id = i.id AND +f.user_id = i.user_id AND f.kind = 'genre' AND lower(f.value) = lower(@genre)))
+    AND (CAST(@genre_key AS TEXT) = '' OR instr(i.genre_keys, @genre_key) > 0)
     AND (CAST(@collection AS TEXT) = ''
         OR (@collection = 'in') = EXISTS (SELECT 1 FROM plex_collection_items m
             WHERE m.item_id = i.id AND m.user_id = i.user_id));
 
 -- name: ListLiveLibraryItems :many
 -- A page of a library's live items by title. A non-zero @decade keeps the
--- ten years from it, @genre a genre ignoring ASCII case, and @collection
--- 'in' or 'none' the items in a Plex collection or in none. It walks
+-- ten years from it, @genre_key a genre (store.genreKey: it ignores ASCII
+-- case), and @collection 'in' or 'none' the items in a Plex collection or in
+-- none. It walks
 -- idx_library_items_live in title order and stops at the page.
 SELECT i.*
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.user_id = @user_id AND i.library_id = @library_id AND i.deleted_at IS NULL
     AND (CAST(@decade AS INTEGER) = 0 OR (i.year >= @decade AND i.year < @decade + 10))
-    AND (CAST(@genre AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
-        WHERE f.item_id = i.id AND +f.user_id = i.user_id AND f.kind = 'genre' AND lower(f.value) = lower(@genre)))
+    AND (CAST(@genre_key AS TEXT) = '' OR instr(i.genre_keys, @genre_key) > 0)
     AND (CAST(@collection AS TEXT) = ''
         OR (@collection = 'in') = EXISTS (SELECT 1 FROM plex_collection_items m
             WHERE m.item_id = i.id AND m.user_id = i.user_id))
@@ -285,8 +285,7 @@ FROM (
     WHERE j.user_id = @user_id AND j.library_id = @library_id AND j.deleted_at IS NULL
         AND instr(j.search_title, @query) > 0
         AND (CAST(@decade AS INTEGER) = 0 OR (j.year >= @decade AND j.year < @decade + 10))
-        AND (CAST(@genre AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
-            WHERE f.item_id = j.id AND +f.user_id = j.user_id AND f.kind = 'genre' AND lower(f.value) = lower(@genre)))
+        AND (CAST(@genre_key AS TEXT) = '' OR instr(j.genre_keys, @genre_key) > 0)
         AND (CAST(@collection AS TEXT) = ''
             OR (@collection = 'in') = EXISTS (SELECT 1 FROM plex_collection_items m
                 WHERE m.item_id = j.id AND m.user_id = j.user_id))

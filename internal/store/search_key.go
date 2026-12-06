@@ -55,3 +55,43 @@ func (s *Store) fillSearchTitles(ctx context.Context) error {
 		return nil
 	})
 }
+
+// genreSep separates the genres in library_items.genre_keys (migration
+// 0049).
+const genreSep = "\x1f"
+
+// genreKey is how a genre is matched in genre_keys: in ASCII lower case, as
+// SQLite's lower() folds it, between separators. An empty genre has no key.
+func genreKey(genre string) string {
+	if genre == "" {
+		return ""
+	}
+	return genreSep + asciiLower(genre) + genreSep
+}
+
+// genreKeys is what genre_keys holds for an item's genres: each one's key,
+// sharing separators, or "" with none.
+func genreKeys(genres []string) string {
+	var b strings.Builder
+	for _, g := range genres {
+		if g == "" {
+			continue
+		}
+		if b.Len() == 0 {
+			b.WriteString(genreSep)
+		}
+		b.WriteString(asciiLower(g))
+		b.WriteString(genreSep)
+	}
+	return b.String()
+}
+
+func asciiLower(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if 'A' <= c && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
+}

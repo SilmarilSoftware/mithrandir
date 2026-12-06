@@ -282,7 +282,7 @@ func (t *Tenant) SyncLibraryItems(ctx context.Context, libraryID, syncID string,
 			id, err := q.UpsertLibraryItem(ctx, db.UpsertLibraryItemParams{
 				ID: newID, RatingKey: it.RatingKey, MediaType: it.MediaType, PlexGuid: it.PlexGUID,
 				Title: it.Title, SearchTitle: searchKey(it.Title), Year: int64(it.Year), Summary: it.Summary, Thumb: it.Thumb,
-				DurationMs: it.Duration.Milliseconds(), DetailsHash: hashes[i], SyncID: syncID, Now: t.s.nowMillis(),
+				DurationMs: it.Duration.Milliseconds(), DetailsHash: hashes[i], GenreKeys: genreKeys(it.Genres), SyncID: syncID, Now: t.s.nowMillis(),
 				LibraryID: libraryID, UserID: t.userID,
 			})
 			if err != nil {

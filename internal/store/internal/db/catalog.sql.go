@@ -176,8 +176,7 @@ JOIN tenant_users t ON t.id = i.user_id
 WHERE i.user_id = ?1 AND i.library_id = ?2 AND i.deleted_at IS NULL
     AND (CAST(?3 AS TEXT) = '' OR instr(i.search_title, ?3) > 0)
     AND (CAST(?4 AS INTEGER) = 0 OR (i.year >= ?4 AND i.year < ?4 + 10))
-    AND (CAST(?5 AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
-        WHERE f.item_id = i.id AND +f.user_id = i.user_id AND f.kind = 'genre' AND lower(f.value) = lower(?5)))
+    AND (CAST(?5 AS TEXT) = '' OR instr(i.genre_keys, ?5) > 0)
     AND (CAST(?6 AS TEXT) = ''
         OR (?6 = 'in') = EXISTS (SELECT 1 FROM plex_collection_items m
             WHERE m.item_id = i.id AND m.user_id = i.user_id))
@@ -188,7 +187,7 @@ type CountLiveLibraryItemsParams struct {
 	LibraryID  string
 	Query      string
 	Decade     int64
-	Genre      string
+	GenreKey   string
 	Collection string
 }
 
@@ -201,7 +200,7 @@ func (q *Queries) CountLiveLibraryItems(ctx context.Context, arg CountLiveLibrar
 		arg.LibraryID,
 		arg.Query,
 		arg.Decade,
-		arg.Genre,
+		arg.GenreKey,
 		arg.Collection,
 	)
 	var count int64
@@ -541,7 +540,7 @@ func (q *Queries) GetLibraryBySection(ctx context.Context, arg GetLibraryBySecti
 }
 
 const getLiveLibraryItem = `-- name: GetLiveLibraryItem :one
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, i.genre_keys
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.id = ?1 AND i.library_id = ?2 AND i.user_id = ?3 AND i.deleted_at IS NULL
@@ -575,6 +574,7 @@ func (q *Queries) GetLiveLibraryItem(ctx context.Context, arg GetLiveLibraryItem
 		&i.DurationMs,
 		&i.FirstSyncID,
 		&i.DetailsHash,
+		&i.GenreKeys,
 	)
 	return i, err
 }
@@ -1353,7 +1353,7 @@ func (q *Queries) ListLibraryFilters(ctx context.Context, arg ListLibraryFilters
 }
 
 const listLibraryItemsAfter = `-- name: ListLibraryItemsAfter :many
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, i.genre_keys
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE +i.library_id = ?1 AND +i.user_id = ?2 AND i.id > ?3
@@ -1404,6 +1404,7 @@ func (q *Queries) ListLibraryItemsAfter(ctx context.Context, arg ListLibraryItem
 			&i.DurationMs,
 			&i.FirstSyncID,
 			&i.DetailsHash,
+			&i.GenreKeys,
 		); err != nil {
 			return nil, err
 		}
@@ -1419,7 +1420,7 @@ func (q *Queries) ListLibraryItemsAfter(ctx context.Context, arg ListLibraryItem
 }
 
 const listLibraryItemsByID = `-- name: ListLibraryItemsByID :many
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, i.genre_keys
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE +i.library_id = ?1 AND +i.user_id = ?2 AND i.id IN (/*SLICE:ids*/?)
@@ -1474,6 +1475,7 @@ func (q *Queries) ListLibraryItemsByID(ctx context.Context, arg ListLibraryItems
 			&i.DurationMs,
 			&i.FirstSyncID,
 			&i.DetailsHash,
+			&i.GenreKeys,
 		); err != nil {
 			return nil, err
 		}
@@ -1610,13 +1612,12 @@ func (q *Queries) ListLiveItemSummaries(ctx context.Context, arg ListLiveItemSum
 }
 
 const listLiveLibraryItems = `-- name: ListLiveLibraryItems :many
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, i.genre_keys
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.user_id = ?1 AND i.library_id = ?2 AND i.deleted_at IS NULL
     AND (CAST(?3 AS INTEGER) = 0 OR (i.year >= ?3 AND i.year < ?3 + 10))
-    AND (CAST(?4 AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
-        WHERE f.item_id = i.id AND +f.user_id = i.user_id AND f.kind = 'genre' AND lower(f.value) = lower(?4)))
+    AND (CAST(?4 AS TEXT) = '' OR instr(i.genre_keys, ?4) > 0)
     AND (CAST(?5 AS TEXT) = ''
         OR (?5 = 'in') = EXISTS (SELECT 1 FROM plex_collection_items m
             WHERE m.item_id = i.id AND m.user_id = i.user_id))
@@ -1628,22 +1629,23 @@ type ListLiveLibraryItemsParams struct {
 	UserID     string
 	LibraryID  string
 	Decade     int64
-	Genre      string
+	GenreKey   string
 	Collection string
 	Off        int64
 	Lim        int64
 }
 
 // A page of a library's live items by title. A non-zero @decade keeps the
-// ten years from it, @genre a genre ignoring ASCII case, and @collection
-// 'in' or 'none' the items in a Plex collection or in none. It walks
+// ten years from it, @genre_key a genre (store.genreKey: it ignores ASCII
+// case), and @collection 'in' or 'none' the items in a Plex collection or in
+// none. It walks
 // idx_library_items_live in title order and stops at the page.
 func (q *Queries) ListLiveLibraryItems(ctx context.Context, arg ListLiveLibraryItemsParams) ([]LibraryItem, error) {
 	rows, err := q.db.QueryContext(ctx, listLiveLibraryItems,
 		arg.UserID,
 		arg.LibraryID,
 		arg.Decade,
-		arg.Genre,
+		arg.GenreKey,
 		arg.Collection,
 		arg.Off,
 		arg.Lim,
@@ -1674,6 +1676,7 @@ func (q *Queries) ListLiveLibraryItems(ctx context.Context, arg ListLiveLibraryI
 			&i.DurationMs,
 			&i.FirstSyncID,
 			&i.DetailsHash,
+			&i.GenreKeys,
 		); err != nil {
 			return nil, err
 		}
@@ -1913,7 +1916,7 @@ func (q *Queries) MarkLibrarySynced(ctx context.Context, arg MarkLibrarySyncedPa
 }
 
 const searchLiveLibraryItems = `-- name: SearchLiveLibraryItems :many
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, p.prefix
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, i.genre_keys, p.prefix
 FROM (
     SELECT j.id, j.user_id, j.title, CAST(instr(j.search_title, ?1) = 1 AS INTEGER) AS prefix
     FROM library_items j
@@ -1921,8 +1924,7 @@ FROM (
     WHERE j.user_id = ?2 AND j.library_id = ?3 AND j.deleted_at IS NULL
         AND instr(j.search_title, ?1) > 0
         AND (CAST(?4 AS INTEGER) = 0 OR (j.year >= ?4 AND j.year < ?4 + 10))
-        AND (CAST(?5 AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
-            WHERE f.item_id = j.id AND +f.user_id = j.user_id AND f.kind = 'genre' AND lower(f.value) = lower(?5)))
+        AND (CAST(?5 AS TEXT) = '' OR instr(j.genre_keys, ?5) > 0)
         AND (CAST(?6 AS TEXT) = ''
             OR (?6 = 'in') = EXISTS (SELECT 1 FROM plex_collection_items m
                 WHERE m.item_id = j.id AND m.user_id = j.user_id))
@@ -1938,7 +1940,7 @@ type SearchLiveLibraryItemsParams struct {
 	UserID     string
 	LibraryID  string
 	Decade     int64
-	Genre      string
+	GenreKey   string
 	Collection string
 	Off        int64
 	Lim        int64
@@ -1959,7 +1961,7 @@ func (q *Queries) SearchLiveLibraryItems(ctx context.Context, arg SearchLiveLibr
 		arg.UserID,
 		arg.LibraryID,
 		arg.Decade,
-		arg.Genre,
+		arg.GenreKey,
 		arg.Collection,
 		arg.Off,
 		arg.Lim,
@@ -1990,6 +1992,7 @@ func (q *Queries) SearchLiveLibraryItems(ctx context.Context, arg SearchLiveLibr
 			&i.LibraryItem.DurationMs,
 			&i.LibraryItem.FirstSyncID,
 			&i.LibraryItem.DetailsHash,
+			&i.LibraryItem.GenreKeys,
 			&i.Prefix,
 		); err != nil {
 			return nil, err
@@ -2120,11 +2123,11 @@ func (q *Queries) UpsertLibrary(ctx context.Context, arg UpsertLibraryParams) (i
 }
 
 const upsertLibraryItem = `-- name: UpsertLibraryItem :one
-INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, search_title, year, summary, thumb, duration_ms, details_hash, last_sync_id, first_sync_id, created_at, updated_at)
-SELECT ?1, l.user_id, l.id, ?2, ?3, ?4, ?5, CAST(?6 AS TEXT), ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13, ?13
+INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, search_title, year, summary, thumb, duration_ms, details_hash, genre_keys, last_sync_id, first_sync_id, created_at, updated_at)
+SELECT ?1, l.user_id, l.id, ?2, ?3, ?4, ?5, CAST(?6 AS TEXT), ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13, ?14, ?14
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
-WHERE l.id = ?14 AND l.user_id = ?15
+WHERE l.id = ?15 AND l.user_id = ?16
 ON CONFLICT (library_id, rating_key) DO UPDATE SET
     media_type = excluded.media_type,
     plex_guid = excluded.plex_guid,
@@ -2135,6 +2138,7 @@ ON CONFLICT (library_id, rating_key) DO UPDATE SET
     thumb = excluded.thumb,
     duration_ms = excluded.duration_ms,
     details_hash = excluded.details_hash,
+    genre_keys = excluded.genre_keys,
     last_sync_id = excluded.last_sync_id,
     deleted_at = NULL,
     updated_at = excluded.updated_at
@@ -2153,6 +2157,7 @@ type UpsertLibraryItemParams struct {
 	Thumb       string
 	DurationMs  int64
 	DetailsHash string
+	GenreKeys   string
 	SyncID      string
 	Now         int64
 	LibraryID   string
@@ -2172,6 +2177,7 @@ func (q *Queries) UpsertLibraryItem(ctx context.Context, arg UpsertLibraryItemPa
 		arg.Thumb,
 		arg.DurationMs,
 		arg.DetailsHash,
+		arg.GenreKeys,
 		arg.SyncID,
 		arg.Now,
 		arg.LibraryID,

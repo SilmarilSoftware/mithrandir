@@ -281,6 +281,7 @@ type LibraryItem struct {
 	DurationMs  int64
 	FirstSyncID string
 	DetailsHash string
+	GenreKeys   string
 }
 
 type LibraryItemEmbedding struct {

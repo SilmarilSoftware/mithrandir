@@ -899,6 +899,8 @@ func TestStatusCostsAFixedNumberOfQueries(t *testing.T) {
 		if _, err := e.status(t, lib.ID); err != nil {
 			t.Fatal(err)
 		}
+		// Measure a status that builds its estimate, not a cached one.
+		e.svc.estimates = estimateCache{}
 		e.queries.Store(0)
 		st, err := e.svc.Status(ctx, e.tn, lib.ID)
 		if err != nil || st.Stale || st.Next == nil {
@@ -907,6 +909,25 @@ func TestStatusCostsAFixedNumberOfQueries(t *testing.T) {
 		return e.queries.Load(), st
 	}
 	small, before := count()
+
+	// Asked again, it reuses its estimate and reads no items; a different
+	// window builds a new one.
+	e.queries.Store(0)
+	again, err := e.svc.Status(ctx, e.tn, lib.ID)
+	sameSize := func(a, b *Estimate) bool { x, y := *a, *b; x.Price, y.Price = nil, nil; return x == y }
+	if err != nil || again.Next == nil || !sameSize(again.Next, before.Next) || e.queries.Load() >= small {
+		t.Errorf("second Status = %+v after %d queries, %v; want the same estimate in fewer than %d", again.Next, e.queries.Load(), err, small)
+	}
+	e.svc.Quote = func(context.Context) (ai.RoleQuote, error) {
+		return ai.RoleQuote{ContextTokens: 2048, Price: &ai.Price{Input: 1, Output: 1}}, nil
+	}
+	e.queries.Store(0)
+	if st, err := e.svc.Status(ctx, e.tn, lib.ID); err != nil || st.Next == nil || e.queries.Load() != small {
+		t.Errorf("Status with a new window = %+v after %d queries, %v; want a new estimate in %d", st.Next, e.queries.Load(), err, small)
+	}
+	e.svc.Quote = func(context.Context) (ai.RoleQuote, error) {
+		return ai.RoleQuote{Price: &ai.Price{Input: 1, Output: 1}}, nil
+	}
 
 	// The library grows by 300 films in 30 new director groups.
 	old, err := e.tn.LibraryItems(ctx, lib.ID)

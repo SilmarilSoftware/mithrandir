@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/ai"
 	"github.com/SilmarilSoftware/mithrandir/internal/candidates"
@@ -54,6 +56,46 @@ type Service struct {
 	// BatchSize is how many groups a run judges, at most. Zero means
 	// DefaultBatchSize.
 	BatchSize int
+
+	estimates estimateCache
+}
+
+// estimateKey names an estimate of the next run: it changes when the
+// summary is counted again, a run judges more groups, or the model's window
+// changes.
+type estimateKey struct {
+	user, library string
+	computed      time.Time
+	judged        int64
+	groups        int
+	window        int
+}
+
+// estimateCache keeps the last estimates Status made, since a page polls
+// it and building one reads every item of the next batch.
+type estimateCache struct {
+	mu sync.Mutex
+	m  map[estimateKey]Estimate
+}
+
+// maxEstimates bounds estimateCache; a key per library is what it holds in
+// practice.
+const maxEstimates = 64
+
+func (c *estimateCache) get(k estimateKey) (Estimate, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e, ok := c.m[k]
+	return e, ok
+}
+
+func (c *estimateCache) put(k estimateKey, e Estimate) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.m == nil || len(c.m) >= maxEstimates {
+		c.m = map[estimateKey]Estimate{}
+	}
+	c.m[k] = e
 }
 
 // Start queues a categorization of one of the user's libraries. If one is
@@ -141,11 +183,16 @@ func (s *Service) Status(ctx context.Context, tn *store.Tenant, libraryID string
 		if q, err := s.Quote(ctx); err == nil {
 			// The stopped run's groups are most likely the first unjudged.
 			batch := next[st.Judged:][:min(s.batchSize()-int(st.Judged), left, len(next)-int(st.Judged))]
-			byID, err := s.groupItems(ctx, tn, libraryID, batch)
-			if err != nil {
-				return st, err
+			key := estimateKey{tn.UserID(), libraryID, sum.ComputedAt, st.Judged, len(batch), q.ContextTokens}
+			e, ok := s.estimates.get(key)
+			if !ok {
+				byID, err := s.groupItems(ctx, tn, libraryID, batch)
+				if err != nil {
+					return st, err
+				}
+				e = estimate(batch, byID, q.ContextTokens)
+				s.estimates.put(key, e)
 			}
-			e := estimate(batch, byID, q.ContextTokens)
 			e.Price = q.Price
 			st.Next = &e
 		}
