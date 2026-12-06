@@ -7,7 +7,6 @@ import (
 
 	"github.com/SilmarilSoftware/mithrandir/internal/chat"
 	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
-	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
 // Opening a library's chat page starts loading its search vectors, once
@@ -31,7 +30,7 @@ func TestChatPageWarmsLibrarySearch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.tn.SaveEmbeddings(ctx, idx.ID, []store.ItemEmbedding{{ItemID: r.items[0], ContentHash: "h", Vector: []float32{1, 0}}}); err != nil {
+	if err := r.tn.SaveEmbeddings(ctx, idx.ID, r.embeddings(t, r.items[:1], 1, 0)); err != nil {
 		t.Fatal(err)
 	}
 	ready, err := r.tn.PublishEmbeddingIndex(ctx, idx.ID)

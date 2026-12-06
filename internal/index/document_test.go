@@ -65,6 +65,8 @@ func TestDocumentFields(t *testing.T) {
 		"Studio: Stubworks\n" +
 		"Labels: Restored\n" +
 		"Summary: A fixture summary.\n"
+	// Stored vectors were made from this format. If it changes on purpose,
+	// change documentFormat too, so every library is embedded again.
 	if got := Document(it); got != want {
 		t.Errorf("Document =\n%s\nwant\n%s", got, want)
 	}

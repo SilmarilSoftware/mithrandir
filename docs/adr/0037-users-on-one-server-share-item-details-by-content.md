@@ -81,15 +81,27 @@ heavy rows under them, by content.
   users move at their own next sync. No user's sync can change what another
   user reads.
 - **Vectors.** A vector belongs to a details row and an embed model
-  fingerprint. An index job stays a user's job over that user's live items:
-  it embeds only items whose details row has no current vector, so the
-  second user's index of the same library embeds nothing. Each library
-  keeps its own index row (ready or building, counts). Chat loads the
-  vectors of the user's own items through the join, as now.
+  fingerprint, and is written once. An index job stays a user's job over
+  that user's live items: it embeds only items whose details row has no
+  vector for the fingerprint, so the second user's index of the same
+  library embeds nothing. Each library keeps its own index row (ready or
+  building, counts). The format of the search document is part of the
+  fingerprint, since a vector is no longer checked against its document's
+  hash on every run.
+- **What search reads.** `library_items.indexed_details_id` names the
+  details row whose vectors search reads for the item. Publishing an index
+  moves it to the item's current details row once that has a vector. So an
+  item whose details changed stays searchable by its old vector until it is
+  embedded again, as before this change, and chat's loaded vectors still
+  change only when an index is published. When the details changed but the
+  search document did not (the vector keeps the hash of the document it was
+  made from), the index run copies the item's old vector to its new details
+  row instead of embedding. The copy is read through the user's own item.
 - **Clean-up.** The only statements that touch shared rows without a user
-  are deletes of rows nothing points at: details rows no item references
-  (after a sync ends and when a library is deleted), and vectors of
-  fingerprints no library index uses.
+  are deletes of rows nothing uses: details rows no item links to or is
+  searched by (after a sync ends and after an index is published), and,
+  after a library changed its embed model, vectors of fingerprints that no
+  index of a library holding an item of those details is for.
 - **The rule, tested.** Non-negotiable 2 stays as written. Added to it: a
   query may read `item_details` and its child tables only by joining from
   `library_items` rows filtered by the tenant's `user_id`. A test over

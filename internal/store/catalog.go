@@ -122,6 +122,11 @@ type LibraryItem struct {
 	ID, LibraryID string
 	CatalogItem
 	DeletedAt time.Time
+	// DetailsID names the shared details row the item linked to when it was
+	// read (ADR 0037). It means something only next to this item: saving
+	// an embedding passes it back, so a vector made from these details is
+	// not saved to others a sync gave the item meanwhile.
+	DetailsID int64
 }
 
 // CatalogCollection is an existing Plex collection as a sync reads it.

@@ -383,7 +383,7 @@ func (t *Tenant) liveItem(ctx context.Context, libraryID, id string) (LibraryIte
 }
 
 func itemFromRow(r db.LibraryItem) LibraryItem {
-	it := LibraryItem{ID: r.ID, LibraryID: r.LibraryID, CatalogItem: CatalogItem{
+	it := LibraryItem{ID: r.ID, LibraryID: r.LibraryID, DetailsID: r.DetailsID.Int64, CatalogItem: CatalogItem{
 		RatingKey: r.RatingKey, MediaType: r.MediaType, PlexGUID: r.PlexGuid, Title: r.Title, Year: int(r.Year),
 		Summary: r.Summary, Thumb: r.Thumb, Duration: time.Duration(r.DurationMs) * time.Millisecond,
 	}}

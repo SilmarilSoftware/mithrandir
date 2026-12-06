@@ -201,14 +201,15 @@ func TestMigrationGivesEveryItemADetailsRow(t *testing.T) {
 }
 
 // sharedTables hold rows that belong to no user (ADR 0037).
-var sharedTables = regexp.MustCompile(`\b(?:item_details)\b`)
+var sharedTables = regexp.MustCompile(`\b(?:item_details|item_vectors)\b`)
 
 // sharedRowWrites are the only queries that may touch a shared table
 // without going through the user's own items.
 var sharedRowWrites = map[string]string{
 	"InsertItemDetails":         "adds rows for hashes of details the caller's own sync just read",
 	"ListItemDetailsByHash":     "finds the rows of such hashes that are stored already, and returns only their IDs",
-	"DeleteUnlinkedItemDetails": "clean-up: deletes rows no item links to",
+	"DeleteUnlinkedItemDetails": "clean-up: deletes rows no item links to or is searched by",
+	"DeleteUnusedItemVectors":   "clean-up: deletes vectors of models no index of a library with those details is for",
 }
 
 // tenantItems matches a query that starts from library_items rows of one

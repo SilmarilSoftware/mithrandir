@@ -111,9 +111,10 @@ SELECT id, hash FROM item_details WHERE hash IN (sqlc.slice(hashes));
 
 -- name: DeleteUnlinkedItemDetails :execrows
 -- Clean-up of shared rows: deletes the details rows no item of any user
--- links to. It reads nothing.
+-- links to or is searched by, with their vectors. It reads nothing.
 DELETE FROM item_details
-WHERE NOT EXISTS (SELECT 1 FROM library_items i WHERE i.details_id = item_details.id);
+WHERE NOT EXISTS (SELECT 1 FROM library_items i WHERE i.details_id = item_details.id)
+  AND NOT EXISTS (SELECT 1 FROM library_items i WHERE i.indexed_details_id = item_details.id);
 
 -- name: ListItemSyncStates :many
 -- The stored items of a page a sync read, by rating key, with the hash of

@@ -318,10 +318,11 @@ func (q *Queries) DeletePlexPlaylist(ctx context.Context, arg DeletePlexPlaylist
 const deleteUnlinkedItemDetails = `-- name: DeleteUnlinkedItemDetails :execrows
 DELETE FROM item_details
 WHERE NOT EXISTS (SELECT 1 FROM library_items i WHERE i.details_id = item_details.id)
+  AND NOT EXISTS (SELECT 1 FROM library_items i WHERE i.indexed_details_id = item_details.id)
 `
 
 // Clean-up of shared rows: deletes the details rows no item of any user
-// links to. It reads nothing.
+// links to or is searched by, with their vectors. It reads nothing.
 func (q *Queries) DeleteUnlinkedItemDetails(ctx context.Context) (int64, error) {
 	result, err := q.db.ExecContext(ctx, deleteUnlinkedItemDetails)
 	if err != nil {
@@ -555,7 +556,7 @@ func (q *Queries) GetLibraryBySection(ctx context.Context, arg GetLibraryBySecti
 }
 
 const getLiveLibraryItem = `-- name: GetLiveLibraryItem :one
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, i.genre_keys, i.details_id
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, i.genre_keys, i.details_id, i.indexed_details_id
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.id = ?1 AND i.library_id = ?2 AND i.user_id = ?3 AND i.deleted_at IS NULL
@@ -591,6 +592,7 @@ func (q *Queries) GetLiveLibraryItem(ctx context.Context, arg GetLiveLibraryItem
 		&i.DetailsHash,
 		&i.GenreKeys,
 		&i.DetailsID,
+		&i.IndexedDetailsID,
 	)
 	return i, err
 }
@@ -1458,7 +1460,7 @@ func (q *Queries) ListLibraryFilters(ctx context.Context, arg ListLibraryFilters
 }
 
 const listLibraryItemsAfter = `-- name: ListLibraryItemsAfter :many
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, i.genre_keys, i.details_id
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, i.genre_keys, i.details_id, i.indexed_details_id
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE +i.library_id = ?1 AND +i.user_id = ?2 AND i.id > ?3
@@ -1511,6 +1513,7 @@ func (q *Queries) ListLibraryItemsAfter(ctx context.Context, arg ListLibraryItem
 			&i.DetailsHash,
 			&i.GenreKeys,
 			&i.DetailsID,
+			&i.IndexedDetailsID,
 		); err != nil {
 			return nil, err
 		}
@@ -1526,7 +1529,7 @@ func (q *Queries) ListLibraryItemsAfter(ctx context.Context, arg ListLibraryItem
 }
 
 const listLibraryItemsByID = `-- name: ListLibraryItemsByID :many
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, i.genre_keys, i.details_id
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, i.genre_keys, i.details_id, i.indexed_details_id
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE +i.library_id = ?1 AND +i.user_id = ?2 AND i.id IN (/*SLICE:ids*/?)
@@ -1583,6 +1586,7 @@ func (q *Queries) ListLibraryItemsByID(ctx context.Context, arg ListLibraryItems
 			&i.DetailsHash,
 			&i.GenreKeys,
 			&i.DetailsID,
+			&i.IndexedDetailsID,
 		); err != nil {
 			return nil, err
 		}
@@ -1719,7 +1723,7 @@ func (q *Queries) ListLiveItemSummaries(ctx context.Context, arg ListLiveItemSum
 }
 
 const listLiveLibraryItems = `-- name: ListLiveLibraryItems :many
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, i.genre_keys, i.details_id
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, i.genre_keys, i.details_id, i.indexed_details_id
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.user_id = ?1 AND i.library_id = ?2 AND i.deleted_at IS NULL
@@ -1785,6 +1789,7 @@ func (q *Queries) ListLiveLibraryItems(ctx context.Context, arg ListLiveLibraryI
 			&i.DetailsHash,
 			&i.GenreKeys,
 			&i.DetailsID,
+			&i.IndexedDetailsID,
 		); err != nil {
 			return nil, err
 		}
@@ -2024,7 +2029,7 @@ func (q *Queries) MarkLibrarySynced(ctx context.Context, arg MarkLibrarySyncedPa
 }
 
 const searchLiveLibraryItems = `-- name: SearchLiveLibraryItems :many
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, i.genre_keys, i.details_id, p.prefix
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, i.genre_keys, i.details_id, i.indexed_details_id, p.prefix
 FROM (
     SELECT j.id, j.user_id, j.title, CAST(instr(j.search_title, ?1) = 1 AS INTEGER) AS prefix
     FROM library_items j
@@ -2102,6 +2107,7 @@ func (q *Queries) SearchLiveLibraryItems(ctx context.Context, arg SearchLiveLibr
 			&i.LibraryItem.DetailsHash,
 			&i.LibraryItem.GenreKeys,
 			&i.LibraryItem.DetailsID,
+			&i.LibraryItem.IndexedDetailsID,
 			&i.Prefix,
 		); err != nil {
 			return nil, err

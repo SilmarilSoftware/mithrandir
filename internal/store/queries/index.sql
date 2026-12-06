@@ -1,24 +1,64 @@
 -- Semantic index queries. Every query is scoped to @user_id; reads join
--- tenant_users, and embeddings reach their library through library_items.
+-- tenant_users. Vectors are shared rows (ADR 0037): a query reaches them
+-- only through the user's own library_items.
 
--- name: ListEmbeddingHashes :many
-SELECT e.item_id, e.content_hash
-FROM library_item_embeddings e
-JOIN library_items i ON i.id = e.item_id AND i.user_id = e.user_id
-JOIN tenant_users t ON t.id = e.user_id
-WHERE i.library_id = @library_id AND e.user_id = @user_id AND e.fingerprint = @fingerprint;
+-- name: ListItemsWithoutVector :many
+-- The library's live items whose details have no vector for the model.
+SELECT i.id
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM item_vectors v WHERE v.details_id = i.details_id AND v.fingerprint = @fingerprint)
+ORDER BY i.id;
 
--- name: UpsertItemEmbedding :execrows
--- An item outside the library or the user's catalog inserts nothing.
-INSERT INTO library_item_embeddings (item_id, user_id, fingerprint, content_hash, vector, created_at, updated_at)
-SELECT i.id, i.user_id, @fingerprint, @content_hash, @vector, @now, @now
+-- name: CountLiveItems :one
+SELECT count(*)
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NULL;
+
+-- name: ListItemDetailsLinks :many
+-- The details row each of these items of the library links to.
+SELECT i.id, i.details_id
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE +i.library_id = @library_id AND +i.user_id = @user_id AND i.id IN (sqlc.slice(ids));
+
+-- name: CopyIndexedItemVectors :exec
+-- For each [item_id, details_id, content_hash] of a JSON array: when the
+-- item still links to those details and the vector search reads for it was
+-- made from a document with that hash, the item's details get a copy of
+-- that vector. The document did not change, so nothing is embedded.
+INSERT INTO item_vectors (details_id, fingerprint, content_hash, vector, created_at)
+SELECT i.details_id, v.fingerprint, v.content_hash, v.vector, @now
+FROM json_each(CAST(@refs AS TEXT)) j
+JOIN library_items i ON i.id = json_extract(j.value, '$[0]')
+JOIN tenant_users t ON t.id = i.user_id
+JOIN item_vectors v ON v.details_id = i.indexed_details_id AND v.fingerprint = @fingerprint
+WHERE +i.library_id = @library_id AND +i.user_id = @user_id
+  AND i.details_id = json_extract(j.value, '$[1]') AND v.content_hash = json_extract(j.value, '$[2]')
+ON CONFLICT (details_id, fingerprint) DO NOTHING;
+
+-- name: ListItemsMissingVector :many
+-- Those of these items of the library whose details have no vector for the
+-- model.
+SELECT i.id
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE +i.library_id = @library_id AND +i.user_id = @user_id AND i.id IN (sqlc.slice(ids))
+  AND NOT EXISTS (SELECT 1 FROM item_vectors v WHERE v.details_id = i.details_id AND v.fingerprint = @fingerprint);
+
+-- name: InsertItemVector :exec
+-- Saves the vector of the details the item links to, if it still links to
+-- @details_id and they have none. A vector is written once: the same
+-- details and model always give the same one.
+INSERT INTO item_vectors (details_id, fingerprint, content_hash, vector, created_at)
+SELECT i.details_id, @fingerprint, @content_hash, @vector, @now
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.id = @item_id AND i.library_id = @library_id AND i.user_id = @user_id
-ON CONFLICT (item_id, fingerprint) DO UPDATE SET
-    content_hash = excluded.content_hash,
-    vector = excluded.vector,
-    updated_at = excluded.updated_at;
+  AND i.details_id = CAST(@details_id AS INTEGER)
+ON CONFLICT (details_id, fingerprint) DO NOTHING;
 
 -- name: DeleteEmbeddingIndexInState :exec
 DELETE FROM library_embedding_indexes
@@ -53,21 +93,42 @@ UPDATE library_embedding_indexes
 SET state = 'ready', updated_at = @now, ready_at = @now
 WHERE id = @id AND user_id = @user_id AND state = 'building';
 
--- name: DeleteOtherFingerprintEmbeddings :exec
--- Drops the library's embeddings for every model but the published one.
-DELETE FROM library_item_embeddings
-WHERE library_item_embeddings.user_id = @user_id AND library_item_embeddings.fingerprint <> @fingerprint
-    AND EXISTS (SELECT 1 FROM library_items i
-                WHERE i.id = library_item_embeddings.item_id AND i.user_id = library_item_embeddings.user_id
-                    AND i.library_id = @library_id);
+-- name: LinkIndexedItems :exec
+-- Search now reads, for each live item of the library, the vector of its
+-- current details, where the model has one.
+UPDATE library_items SET indexed_details_id = details_id
+WHERE library_id = @library_id AND +user_id = @user_id AND deleted_at IS NULL
+  AND indexed_details_id IS NOT details_id
+  AND EXISTS (SELECT 1 FROM item_vectors v
+              WHERE v.details_id = library_items.details_id AND v.fingerprint = @fingerprint);
 
--- name: DeleteDeletedItemEmbeddings :exec
--- Drops the embeddings of the library's soft-deleted items.
-DELETE FROM library_item_embeddings
-WHERE library_item_embeddings.user_id = @user_id
-    AND EXISTS (SELECT 1 FROM library_items i
-                WHERE i.id = library_item_embeddings.item_id AND i.user_id = library_item_embeddings.user_id
-                    AND i.library_id = @library_id AND i.deleted_at IS NOT NULL);
+-- name: UnlinkDeletedIndexedItems :exec
+-- Search reads nothing for the library's soft-deleted items.
+UPDATE library_items SET indexed_details_id = NULL
+WHERE library_id = @library_id AND +user_id = @user_id AND deleted_at IS NOT NULL
+  AND indexed_details_id IS NOT NULL;
+
+-- name: DeleteDeletedItemVectors :exec
+-- Drops the vectors of the details of the library's soft-deleted items,
+-- unless a live item still links to them or search still reads them.
+DELETE FROM item_vectors
+WHERE item_vectors.details_id IN (SELECT i.details_id FROM library_items i
+                                  WHERE i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM library_items o
+                  WHERE o.details_id = item_vectors.details_id AND o.deleted_at IS NULL)
+  AND NOT EXISTS (SELECT 1 FROM library_items o WHERE o.indexed_details_id = item_vectors.details_id);
+
+-- name: DeleteUnusedItemVectors :execrows
+-- Clean-up of shared rows after a library changed its embed model: deletes
+-- the vectors of models that no index of a library holding an item of
+-- those details is for. It reads nothing.
+DELETE FROM item_vectors
+WHERE NOT EXISTS (SELECT 1 FROM library_items i
+                  JOIN library_embedding_indexes x ON x.library_id = i.library_id AND x.user_id = i.user_id
+                  WHERE i.details_id = item_vectors.details_id AND x.fingerprint = item_vectors.fingerprint)
+  AND NOT EXISTS (SELECT 1 FROM library_items i
+                  JOIN library_embedding_indexes x ON x.library_id = i.library_id AND x.user_id = i.user_id
+                  WHERE i.indexed_details_id = item_vectors.details_id AND x.fingerprint = item_vectors.fingerprint);
 
 -- name: GetEmbeddingIndexInState :one
 SELECT x.*
@@ -76,14 +137,13 @@ JOIN tenant_users t ON t.id = x.user_id
 WHERE x.library_id = @library_id AND x.user_id = @user_id AND x.state = @state;
 
 -- name: ListLibraryEmbeddings :many
--- The vectors of the library's live items for one model.
-SELECT e.item_id, e.content_hash, e.vector
-FROM library_item_embeddings e
-JOIN library_items i ON i.id = e.item_id AND i.user_id = e.user_id
-JOIN tenant_users t ON t.id = e.user_id
-WHERE i.library_id = @library_id AND e.user_id = @user_id AND e.fingerprint = @fingerprint
-  AND i.deleted_at IS NULL
-ORDER BY e.item_id;
+-- The vectors search reads for the library's live items for one model.
+SELECT i.id AS item_id, v.content_hash, v.vector
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+JOIN item_vectors v ON v.details_id = i.indexed_details_id AND v.fingerprint = @fingerprint
+WHERE i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NULL
+ORDER BY i.id;
 
 -- name: SumEmbeddingIndexItemsByState :many
 -- Instance-wide, for the metrics endpoint: no user's data, only counts.

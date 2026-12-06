@@ -58,7 +58,7 @@ func TestLibraryIndexRoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.tn.SaveEmbeddings(ctx, idx.ID, []store.ItemEmbedding{{ItemID: r.items[0], ContentHash: "h", Vector: []float32{1}}}); err != nil {
+	if err := r.tn.SaveEmbeddings(ctx, idx.ID, r.embeddings(t, r.items[:1], 1)); err != nil {
 		t.Fatal(err)
 	}
 	body = get("building")
@@ -98,11 +98,7 @@ func TestLibraryIndexRoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var rest []store.ItemEmbedding
-	for _, id := range r.items[1:] {
-		rest = append(rest, store.ItemEmbedding{ItemID: id, ContentHash: "h", Vector: []float32{1}})
-	}
-	if err := r.tn.SaveEmbeddings(ctx, idx.ID, rest); err != nil {
+	if err := r.tn.SaveEmbeddings(ctx, idx.ID, r.embeddings(t, r.items[1:], 1)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.tn.PublishEmbeddingIndex(ctx, idx.ID); err != nil {
@@ -122,4 +118,19 @@ func TestLibraryIndexRoute(t *testing.T) {
 	if status, _ := e.review(t, other, "GET", path, nil); status != http.StatusNotFound {
 		t.Errorf("another user GET = %d, want 404", status)
 	}
+}
+
+// embeddings returns an embedding to save for each of the reviewer's items
+// of ids, with the vector.
+func (r reviewer) embeddings(t *testing.T, ids []string, vector ...float32) []store.ItemEmbedding {
+	t.Helper()
+	items, err := r.tn.LibraryItemsByID(context.Background(), r.libraryID, ids)
+	if err != nil || len(items) != len(ids) {
+		t.Fatalf("LibraryItemsByID = %d items, %v; want %d", len(items), err, len(ids))
+	}
+	out := make([]store.ItemEmbedding, len(items))
+	for i, it := range items {
+		out[i] = store.ItemEmbedding{ItemID: it.ID, DetailsID: it.DetailsID, ContentHash: "h", Vector: vector}
+	}
+	return out
 }
