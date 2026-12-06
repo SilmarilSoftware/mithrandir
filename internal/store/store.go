@@ -38,6 +38,9 @@ type Options struct {
 	// a transaction. Tests use it to check that a read costs a fixed number
 	// of queries.
 	OnQuery func()
+	// ItemChunk is how many items a whole-library read takes per read
+	// transaction. Zero means DefaultItemChunk.
+	ItemChunk int
 }
 
 // Store is the database handle. It holds two pools on one file (ADR 0030):
@@ -59,6 +62,7 @@ type Store struct {
 	logLimit       int64
 	logRetryStep   int64
 	jobLogLimit    int64
+	itemChunk      int
 	logRetryAt     atomic.Int64
 	logBackoff     int64 // guarded by checkpointing
 	checkpointing  sync.Mutex
@@ -119,6 +123,7 @@ func Open(ctx context.Context, path string, opts Options) (*Store, error) {
 	return &Store{
 		db: writer, rdb: readers, q: db.New(dbtx), now: now, newID: newID, path: path,
 		checkpointWait: checkpointWait, logLimit: maxLogSize, logRetryStep: logRetryStep, jobLogLimit: 4 << 20,
+		itemChunk: opts.ItemChunk,
 	}, nil
 }
 
