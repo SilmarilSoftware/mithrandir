@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/ai"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
@@ -38,6 +39,8 @@ type Service struct {
 	// BatchSize is the documents sent per embed call. Zero means
 	// DefaultBatchSize.
 	BatchSize int
+	// Clock returns now, for the time left in Status. Nil means time.Now.
+	Clock func() time.Time
 }
 
 // Enabled reports whether an embed model is picked, which is when the

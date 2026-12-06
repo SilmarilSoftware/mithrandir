@@ -433,7 +433,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		return aiSettings.RoleModel(ctx, ai.ModelRoleChat)
 	}}
 	runner.Register(chat.JobType, chats.Run)
-	indexer := &index.Service{Store: st, Wake: runner.Wake, Embedder: aiSettings.RoleEmbedModel, AfterIndex: categorizer.AfterIndex}
+	indexer := &index.Service{Store: st, Wake: runner.Wake, Embedder: aiSettings.RoleEmbedModel, AfterIndex: categorizer.AfterIndex, Clock: opts.Clock}
 	runner.Register(index.JobType, indexer.Run)
 	outs := &outputs.Service{
 		Store: st, Sealer: sealer, Connections: conns, NewPMS: newPMS, Wake: runner.Wake,

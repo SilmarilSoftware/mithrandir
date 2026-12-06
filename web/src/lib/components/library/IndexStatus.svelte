@@ -4,6 +4,7 @@
 	import type { components } from '$lib/api/schema';
 	import { subscribeJobs, type Job } from '$lib/events';
 	import { session } from '$lib/session.svelte';
+	import { timeLeft } from '$lib/time';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import Card from '../ui/Card.svelte';
 	import Progress from '../ui/Progress.svelte';
@@ -43,6 +44,7 @@
 	});
 
 	const job = $derived(status?.job);
+	const left = $derived(timeLeft(status?.remainingSeconds));
 	const admin = $derived(session.user?.role === 'admin');
 </script>
 
@@ -70,7 +72,9 @@
 			{#if job.status === 'queued'}
 				<span>Waiting to start.</span>
 			{:else if job.progressTotal > 0}
-				<span>{job.progressDone} of {job.progressTotal} changed films embedded</span>
+				<span>
+					{job.progressDone} of {job.progressTotal} changed films embedded{left ? `, ${left}` : ''}
+				</span>
 				<Progress label="Indexing progress" value={job.progressDone} max={job.progressTotal} />
 			{:else}
 				<span>Getting the embedding model ready…</span>
