@@ -12,6 +12,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/pressly/goose/v3"
@@ -39,14 +41,39 @@ type Options struct {
 	OnQuery func()
 }
 
-// Store is the database handle.
+// Store is the database handle. It holds two pools on one file (ADR 0030):
+// db has a single connection and does every write, so writes wait their turn
+// in Go rather than in SQLite's busy handler, which gives up after
+// busy_timeout. rdb is a pool of connections that can only read; in WAL mode
+// they never wait for the writer.
 type Store struct {
 	db    *sql.DB
+	rdb   *sql.DB
 	q     *db.Queries
 	queue *goqite.Queue
 	now   func() time.Time
 	newID func() string
+	path  string
+
+	// Checkpoint settings; see checkpointPast. Fields so tests can shrink
+	// them.
+	checkpointWait time.Duration
+	logLimit       int64
+	logRetryStep   int64
+	jobLogLimit    int64
+	logRetryAt     atomic.Int64
+	checkpointing  sync.Mutex
 }
+
+const (
+	busyTimeout = 5 * time.Second
+	// maxLogSize is how large the write-ahead log may grow before a commit
+	// stops to checkpoint it, and what SQLite trims the file to when the log
+	// restarts.
+	maxLogSize = 64 << 20
+	// idleReaders is how many read connections stay open between requests.
+	idleReaders = 8
+)
 
 // Open opens or creates the SQLite file at path with WAL journaling, foreign
 // keys and a busy timeout. It does not migrate; call Migrate.
@@ -54,21 +81,21 @@ func Open(ctx context.Context, path string, opts Options) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return nil, fmt.Errorf("create database directory: %w", err)
 	}
-	q := url.Values{}
-	for _, p := range []string{"journal_mode(WAL)", "foreign_keys(1)", "busy_timeout(5000)", "synchronous(NORMAL)"} {
-		q.Add("_pragma", p)
-	}
-	q.Set("_txlock", "immediate")
-	dsn := "file:" + (&url.URL{Path: path}).EscapedPath() + "?" + q.Encode()
-
-	sqlDB, err := sql.Open("sqlite", dsn)
+	busy := fmt.Sprintf("busy_timeout(%d)", busyTimeout.Milliseconds())
+	writer, err := openPool(ctx, path, "immediate",
+		"journal_mode(WAL)", "foreign_keys(1)", busy, "synchronous(NORMAL)", fmt.Sprintf("journal_size_limit(%d)", maxLogSize))
 	if err != nil {
-		return nil, fmt.Errorf("open database: %w", err)
+		return nil, err
 	}
-	if err := sqlDB.PingContext(ctx); err != nil {
-		_ = sqlDB.Close()
-		return nil, fmt.Errorf("open database %s: %w", path, err)
+	writer.SetMaxOpenConns(1)
+	// The writer opened first, so the file is already in WAL mode here.
+	readers, err := openPool(ctx, path, "", busy, "query_only(1)")
+	if err != nil {
+		_ = writer.Close()
+		return nil, err
 	}
+	readers.SetMaxIdleConns(idleReaders)
+
 	now := opts.Clock
 	if now == nil {
 		now = time.Now
@@ -77,11 +104,34 @@ func Open(ctx context.Context, path string, opts Options) (*Store, error) {
 	if newID == nil {
 		newID = newUUID
 	}
-	var dbtx db.DBTX = sqlDB
+	var dbtx db.DBTX = routed{w: writer, r: readers}
 	if opts.OnQuery != nil {
-		dbtx = countingDB{DBTX: sqlDB, onQuery: opts.OnQuery}
+		dbtx = countingDB{DBTX: dbtx, onQuery: opts.OnQuery}
 	}
-	return &Store{db: sqlDB, q: db.New(dbtx), queue: newJobQueue(sqlDB), now: now, newID: newID}, nil
+	return &Store{
+		db: writer, rdb: readers, q: db.New(dbtx), queue: newJobQueue(writer), now: now, newID: newID, path: path,
+		checkpointWait: time.Second, logLimit: maxLogSize, logRetryStep: maxLogSize / 4, jobLogLimit: 4 << 20,
+	}, nil
+}
+
+// openPool opens a pool on the file whose connections each run the pragmas.
+func openPool(ctx context.Context, path, txlock string, pragmas ...string) (*sql.DB, error) {
+	q := url.Values{}
+	for _, p := range pragmas {
+		q.Add("_pragma", p)
+	}
+	if txlock != "" {
+		q.Set("_txlock", txlock)
+	}
+	pool, err := sql.Open("sqlite", "file:"+(&url.URL{Path: path}).EscapedPath()+"?"+q.Encode())
+	if err != nil {
+		return nil, fmt.Errorf("open database: %w", err)
+	}
+	if err := pool.PingContext(ctx); err != nil {
+		_ = pool.Close()
+		return nil, fmt.Errorf("open database %s: %w", path, err)
+	}
+	return pool, nil
 }
 
 // countingDB calls onQuery before each statement it runs.
@@ -110,8 +160,9 @@ func (c countingDB) QueryRowContext(ctx context.Context, query string, args ...a
 	return c.DBTX.QueryRowContext(ctx, query, args...)
 }
 
-// Close closes the database.
-func (s *Store) Close() error { return s.db.Close() }
+// Close closes the database. The writer closes last, so it is the one that
+// folds the write-ahead log into the database file.
+func (s *Store) Close() error { return errors.Join(s.rdb.Close(), s.db.Close()) }
 
 // Migrate applies every pending embedded migration, then fills the search
 // titles SQL cannot compute (migration 0024). Running it again is a no-op.
@@ -127,7 +178,9 @@ func (s *Store) Migrate(ctx context.Context) error {
 }
 
 // Ping checks that the database answers.
-func (s *Store) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
+func (s *Store) Ping(ctx context.Context) error {
+	return errors.Join(s.db.PingContext(ctx), s.rdb.PingContext(ctx))
+}
 
 // HasPendingMigrations reports whether any embedded migration is not applied.
 func (s *Store) HasPendingMigrations(ctx context.Context) (bool, error) {

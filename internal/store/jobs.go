@@ -258,7 +258,7 @@ func (s *Store) FinishJob(ctx context.Context, id, failure string) error {
 	if failure != "" {
 		status = JobFailed
 	}
-	return s.inTx(ctx, func(tx *sql.Tx, q *db.Queries) error {
+	err := s.inTx(ctx, func(tx *sql.Tx, q *db.Queries) error {
 		msgID, err := q.FinishJobRun(ctx, db.FinishJobRunParams{
 			Status: string(status), Error: failure, FinishedAt: sql.NullInt64{Int64: s.nowMillis(), Valid: true}, ID: id,
 		})
@@ -270,6 +270,12 @@ func (s *Store) FinishJob(ctx context.Context, id, failure string) error {
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	// A sync or an index leaves most of its writes in the log.
+	s.checkpointPast(ctx, s.jobLogLimit)
+	return nil
 }
 
 // RetryJob puts a running job back in the queue after delay, keeping the
@@ -324,10 +330,10 @@ func (s *Store) jobRun(ctx context.Context, id string) (JobRun, error) {
 	return jobRunFromRow(row), nil
 }
 
-// inReadTx runs fn in one read-only transaction, so its reads see one
-// snapshot. It takes no write lock, so it never waits on a writer.
+// inReadTx runs fn in one read-only transaction on a read connection, so its
+// reads see one snapshot. It never waits on a writer.
 func (s *Store) inReadTx(ctx context.Context, fn func(q *db.Queries) error) error {
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	tx, err := s.rdb.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return fmt.Errorf("begin read: %w", err)
 	}
@@ -335,7 +341,10 @@ func (s *Store) inReadTx(ctx context.Context, fn func(q *db.Queries) error) erro
 	return fn(s.q.WithTx(tx))
 }
 
-// inTx runs fn in one transaction, committing when it returns nil.
+// inTx runs fn in one write transaction, committing when it returns nil. It
+// waits for the write connection first, behind any write already running.
+// fn must use q for its statements: another write started inside fn would
+// wait for this one forever.
 func (s *Store) inTx(ctx context.Context, fn func(tx *sql.Tx, q *db.Queries) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -348,6 +357,7 @@ func (s *Store) inTx(ctx context.Context, fn func(tx *sql.Tx, q *db.Queries) err
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit: %w", err)
 	}
+	s.checkpointPast(ctx, s.logLimit)
 	return nil
 }
 
