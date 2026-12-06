@@ -770,7 +770,7 @@ const listItemsFacetValues = `-- name: ListItemsFacetValues :many
 SELECT f.item_id, f.value
 FROM library_item_facets f
 JOIN tenant_users t ON t.id = f.user_id
-WHERE f.user_id = ?1 AND f.kind = ?2 AND f.item_id IN (/*SLICE:ids*/?)
+WHERE +f.user_id = ?1 AND f.kind = ?2 AND f.item_id IN (/*SLICE:ids*/?)
 ORDER BY f.item_id, f.position
 `
 
@@ -785,7 +785,9 @@ type ListItemsFacetValuesRow struct {
 	Value  string
 }
 
-// One facet kind's values for each of @ids, in order.
+// One facet kind's values for each of @ids, in order. The unary + keeps
+// SQLite from finding them through the user-wide value index, which on a
+// one-user instance scans every facet of the kind (migration 0042).
 func (q *Queries) ListItemsFacetValues(ctx context.Context, arg ListItemsFacetValuesParams) ([]ListItemsFacetValuesRow, error) {
 	query := listItemsFacetValues
 	var queryParams []interface{}

@@ -131,7 +131,9 @@ func TestItemQueriesUseItemIndexes(t *testing.T) {
 	slice := regexp.MustCompile(`/\*SLICE:\w+\*/\?`)
 	param := regexp.MustCompile(`\?(\d+)`)
 	for name, sql := range queries {
-		sql = slice.ReplaceAllString(sql, "NULL")
+		// A list of several values, as a page of item IDs is: with one,
+		// SQLite plans an IN like an equality and hides a user-wide scan.
+		sql = slice.ReplaceAllString(sql, "NULL, NULL, NULL")
 		n := 0
 		for _, m := range param.FindAllStringSubmatch(sql, -1) {
 			if v, _ := strconv.Atoi(m[1]); v > n {
