@@ -44,7 +44,8 @@ libraries at a faster model.
   films a second with a 489 MB live heap and 1.4 GB peak RSS; runs of 8,
   26 to 29 films a second with 177 MB and 0.9 GB. In a 200k builtin index,
   runs of 32 grew the app from 1.55 GB to a 2.05 GB plateau over the first
-  13,000 films.
+  13,000 films; with runs of 8 it held at 1.05 to 1.09 GB from 1,300 to
+  17,000 films, at about 28 films a second.
 - Mithrandir does not cap the builtin model's threads. hugot's Go session
   starts its backend with the fixed config `go`, so the backend's
   `parallelism` option (and `GOMLX_BACKEND`) cannot be set without a fork,
