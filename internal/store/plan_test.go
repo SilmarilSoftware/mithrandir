@@ -197,3 +197,16 @@ func generatedQueries(t *testing.T) map[string]string {
 	}
 	return out
 }
+
+// Loading a library's vectors walks its items by details row, the order
+// the vectors are stored in, and never sorts them: a sort copies every
+// vector, 300 MB for 200,000 films, through a temporary b-tree.
+func TestVectorsLoadInStoredOrder(t *testing.T) {
+	t.Parallel()
+	s := openTest(t, nil)
+	steps := planSteps(t, s, generatedQueries(t)["ListLibraryEmbeddings"], make([]any, 3))
+	plan := strings.Join(steps, "\n")
+	if !strings.Contains(plan, "SCAN i USING INDEX idx_library_items_details") || strings.Contains(plan, "TEMP B-TREE") {
+		t.Errorf("ListLibraryEmbeddings plan:\n%s\nwant a walk of idx_library_items_details and no sort", plan)
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -223,8 +224,14 @@ func TestMigrationMovesFacetsToDetails(t *testing.T) {
 	beta := CatalogItem{RatingKey: "11", MediaType: "movie", Title: "Beta", Genres: []string{"Comedy"}}
 	syncAll(t, a, libA.ID, "sync-a1", alpha, beta)
 	syncAll(t, b, libB.ID, "sync-b1", alpha)
+	// Beta is indexed and then changes, so search still reads the vector
+	// of its earlier details, which no item links to any more.
+	buildIndex(t, a, libA.ID, "fp", 1)
+	beta2 := beta
+	beta2.Genres = []string{"Comedy", "Romance"}
+	syncAll(t, a, libA.ID, "sync-a2", alpha, beta2)
 	wantA, wantB := itemsByTitle(t, a, libA.ID), itemsByTitle(t, b, libB.ID)
-	rows := facetRows(t, s)
+	rows := facetRows(t, s) - 1 // without the earlier Beta's genre
 
 	p, err := newProvider(s.db)
 	if err != nil {
@@ -235,7 +242,7 @@ func TestMigrationMovesFacetsToDetails(t *testing.T) {
 	}
 	var n int
 	if err := s.db.QueryRowContext(ctx,
-		`SELECT (SELECT count(*) FROM library_item_facets) + (SELECT count(*) FROM library_item_guids)`).Scan(&n); err != nil || n != 7+1+7 {
+		`SELECT (SELECT count(*) FROM library_item_facets) + (SELECT count(*) FROM library_item_guids)`).Scan(&n); err != nil || n != 7+2+7 {
 		t.Fatalf("facet and GUID rows after migrating down = %d, %v; want a copy for each of the three items", n, err)
 	}
 	if err := s.Migrate(ctx); err != nil {
@@ -249,6 +256,47 @@ func TestMigrationMovesFacetsToDetails(t *testing.T) {
 	}
 	if got := facetRows(t, s); got != rows {
 		t.Errorf("facet and GUID rows after migrating = %d, want %d", got, rows)
+	}
+	// Beta's earlier details kept no facets, as no item had them. When Plex
+	// has the film as it was again, it gets a details row with its genre.
+	syncAll(t, a, libA.ID, "sync-a3", alpha, beta)
+	if got := itemsByTitle(t, a, libA.ID)["Beta"].Genres; !slices.Equal(got, beta.Genres) {
+		t.Errorf("Beta's genres after it changed back = %q, want %q", got, beta.Genres)
+	}
+}
+
+// The clean-up deletes the unlinked details rows a batch at a time, and
+// all of them, leaving the rows between them that are still linked.
+func TestCleanUpDeletesUnlinkedDetailsInBatches(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	lib, err := tn.SaveLibrary(ctx, mustConnection(t, tn, "conn-a").ID, "1", "Movies", "movie", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 2*unlinkedDetailsBatch + 10
+	items := make([]CatalogItem, n)
+	for i := range items {
+		items[i] = CatalogItem{RatingKey: strconv.Itoa(i), MediaType: "movie", Title: "Film " + strconv.Itoa(i)}
+	}
+	syncAll(t, tn, lib.ID, "sync-1", items...)
+	before := detailsOf(t, s, lib.ID)
+	// Every film changes but one in ten.
+	for i := range items {
+		if i%10 != 0 {
+			items[i].Summary = "Changed."
+		}
+	}
+	syncAll(t, tn, lib.ID, "sync-2", items...)
+	after := detailsOf(t, s, lib.ID)
+	if rows := detailsRows(t, s); rows != n || len(after) != n {
+		t.Fatalf("%d details rows for %d items, want one each: the earlier rows deleted", rows, len(after))
+	}
+	for i, it := range items {
+		if same := after[it.Title] == before[it.Title]; same != (i%10 == 0) {
+			t.Fatalf("%s: details %d, were %d; want new details only for a changed film", it.Title, after[it.Title], before[it.Title])
+		}
 	}
 }
 

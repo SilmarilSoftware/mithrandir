@@ -117,12 +117,20 @@ RETURNING id, hash;
 -- InsertItemDetails found stored already. It returns only their IDs.
 SELECT id, hash FROM item_details WHERE hash IN (sqlc.slice(hashes));
 
--- name: DeleteUnlinkedItemDetails :execrows
--- Clean-up of shared rows: deletes the details rows no item of any user
--- links to or is searched by, with their vectors. It reads nothing.
+-- name: DeleteUnlinkedItemDetails :many
+-- Clean-up of shared rows: deletes the first @lim details rows after
+-- @after_id that no item of any user links to or is searched by, with
+-- their facets, GUIDs and vectors, and returns their IDs. It reads nothing
+-- else.
 DELETE FROM item_details
-WHERE NOT EXISTS (SELECT 1 FROM library_items i WHERE i.details_id = item_details.id)
-  AND NOT EXISTS (SELECT 1 FROM library_items i WHERE i.indexed_details_id = item_details.id);
+WHERE id IN (
+    SELECT d.id FROM item_details d
+    WHERE d.id > @after_id
+      AND NOT EXISTS (SELECT 1 FROM library_items i WHERE i.details_id = d.id)
+      AND NOT EXISTS (SELECT 1 FROM library_items i WHERE i.indexed_details_id = d.id)
+    ORDER BY d.id
+    LIMIT @lim)
+RETURNING id;
 
 -- name: ListItemSyncStates :many
 -- The stored items of a page a sync read, by rating key, with the hash of
