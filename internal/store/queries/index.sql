@@ -136,15 +136,16 @@ WHERE x.library_id = @library_id AND x.user_id = @user_id AND x.state = @state;
 -- name: ListLibraryEmbeddings :many
 -- The vectors search reads for the library's live items, once the library
 -- has a ready index for the model: those of each item's details, or of its
--- earlier details while it waits for an index run.
+-- earlier details while it waits for an index run. In no order: sorting
+-- here would copy every vector through a temporary b-tree, so the caller
+-- sorts.
 SELECT i.id AS item_id, v.content_hash, v.vector
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 JOIN library_embedding_indexes x ON x.library_id = i.library_id AND x.user_id = i.user_id
     AND x.state = 'ready' AND x.fingerprint = @fingerprint
 JOIN item_vectors v ON v.details_id = COALESCE(i.indexed_details_id, i.details_id) AND v.fingerprint = x.fingerprint
-WHERE i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NULL
-ORDER BY i.id;
+WHERE i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NULL;
 
 -- name: SumEmbeddingIndexItemsByState :many
 -- Instance-wide, for the metrics endpoint: no user's data, only counts.

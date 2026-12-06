@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
@@ -271,6 +272,7 @@ func (t *Tenant) Embeddings(ctx context.Context, libraryID, fingerprint string) 
 	for i, r := range rows {
 		out[i] = ItemEmbedding{ItemID: r.ItemID, ContentHash: r.ContentHash, Vector: decodeVector(r.Vector)}
 	}
+	slices.SortFunc(out, func(a, b ItemEmbedding) int { return strings.Compare(a.ItemID, b.ItemID) })
 	return out, nil
 }
 

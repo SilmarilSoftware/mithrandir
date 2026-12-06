@@ -472,7 +472,6 @@ JOIN library_embedding_indexes x ON x.library_id = i.library_id AND x.user_id = 
     AND x.state = 'ready' AND x.fingerprint = ?1
 JOIN item_vectors v ON v.details_id = COALESCE(i.indexed_details_id, i.details_id) AND v.fingerprint = x.fingerprint
 WHERE i.library_id = ?2 AND i.user_id = ?3 AND i.deleted_at IS NULL
-ORDER BY i.id
 `
 
 type ListLibraryEmbeddingsParams struct {
@@ -489,7 +488,9 @@ type ListLibraryEmbeddingsRow struct {
 
 // The vectors search reads for the library's live items, once the library
 // has a ready index for the model: those of each item's details, or of its
-// earlier details while it waits for an index run.
+// earlier details while it waits for an index run. In no order: sorting
+// here would copy every vector through a temporary b-tree, so the caller
+// sorts.
 func (q *Queries) ListLibraryEmbeddings(ctx context.Context, arg ListLibraryEmbeddingsParams) ([]ListLibraryEmbeddingsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listLibraryEmbeddings, arg.Fingerprint, arg.LibraryID, arg.UserID)
 	if err != nil {
