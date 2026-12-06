@@ -55,6 +55,11 @@ func (s *Service) idle(ctx context.Context, tn *store.Tenant, outputID string) e
 // to change it writes nothing. A collection needs Plex to report the user as
 // the server owner; a playlist is changed with the user's own token.
 func (s *Service) Resync(ctx context.Context, j *jobs.Job) error {
+	release, err := s.writes.take(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
 	tn, err := s.Store.Tenant(ctx, j.UserID)
 	if err != nil {
 		return permanentIfNotFound("re-sync owner", err)
@@ -144,7 +149,7 @@ func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID 
 			if o.Kind == string(proposals.TargetCollection) && conn.Role != store.PlexRoleOwner {
 				return nil
 			}
-			return s.afterSyncOutput(ctx, tn, lib, o)
+			return s.afterSyncOutput(ctx, tn, lib, o.ID)
 		})
 	}
 	return nil
@@ -164,8 +169,22 @@ func (s *Service) eachOutput(ctx context.Context, outs []store.ManagedOutput, st
 
 // afterSyncOutput compares one output with what the sync saw, turns its
 // auto-apply rule off if it drifted or went missing, and queues a re-sync
-// if it changed.
-func (s *Service) afterSyncOutput(ctx context.Context, tn *store.Tenant, lib store.Library, o store.ManagedOutput) error {
+// if it changed. It waits for its turn and reads the output only then, so a
+// write that was under way has finished and stamped the output: drift then
+// knows the sync may not have seen it. An output deleted meanwhile is left.
+func (s *Service) afterSyncOutput(ctx context.Context, tn *store.Tenant, lib store.Library, outputID string) error {
+	release, err := s.writes.take(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	o, err := tn.ManagedOutput(ctx, outputID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
 	status, err := driftAfterSync(ctx, tn, lib, o)
 	if err != nil {
 		return err

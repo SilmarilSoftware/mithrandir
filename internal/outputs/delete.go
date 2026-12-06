@@ -48,6 +48,11 @@ func (s *Service) StartDelete(ctx context.Context, tn *store.Tenant, outputID st
 // token. Once Plex no longer has the output, it is marked deleted; an output
 // Plex had already lost is marked deleted without a write.
 func (s *Service) Delete(ctx context.Context, j *jobs.Job) error {
+	release, err := s.writes.take(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
 	tn, err := s.Store.Tenant(ctx, j.UserID)
 	if err != nil {
 		return permanentIfNotFound("delete owner", err)
