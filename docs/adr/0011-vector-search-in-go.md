@@ -30,3 +30,24 @@ loads every vector of the library into memory; at 10,000 items of 1,024
 dimensions that is about 40 MB for the length of one call, which is acceptable
 for a self-hosted home server. If libraries grow past that, revisit
 `sqlite-vec` through a driver that can load it, or keep a per-library cache.
+
+## Amendment, 2026-12-06: vectors stay in memory while chat is used (#490)
+
+At 200,000 films one search read 200,000 vectors from the database: about
+2 s and 1 GB allocated per call, with the ranking itself about 200 ms. Mike
+chose exact float32 vectors, with no lossy (int8) step, since chat is the
+main feature.
+
+- `chat.Vectors` keeps a library's ready index in memory, exact float32,
+  keyed by user and library and loaded through that user's tenant scope, so
+  one user's search never sees vectors another loaded.
+- It loads on the first `search_library` or `similar_items`, or in the
+  background when the library's chat page opens (listing, opening or
+  starting a conversation). Searches during a load wait for that load.
+- It is reloaded when another index is published (a different ready index
+  ID), and dropped once ten minutes pass with no search; a once-a-minute
+  sweep frees it. The next search loads it again.
+- Vectors held in memory can include items a sync removed since the index
+  was published; ranking skips those and takes the next live item.
+- Memory: about 1.5 KB per item at 384 dimensions, some 300 MB for
+  200,000 films while chat is in use.
