@@ -2,8 +2,12 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
@@ -106,18 +110,40 @@ type LibraryFilters struct {
 // BrowseItems returns a page of a library's live items that match q,
 // titles that start with q.Text first and then by title, with their
 // directors and whether each is in a staged proposal. A foreign library has no items.
+//
+// The total comes from the library's saved filter counts when q sets at
+// most one of decade, genre and collection and no text, and the library has
+// finished a sync; otherwise it is counted.
 func (t *Tenant) BrowseItems(ctx context.Context, libraryID string, q ItemQuery, offset, limit int) (BrowsePage, error) {
 	key := searchKey(q.Text)
-	total, err := t.s.q.CountLiveLibraryItems(ctx, db.CountLiveLibraryItemsParams{
-		LibraryID: libraryID, UserID: t.userID, Query: key, Decade: int64(q.Decade), Genre: q.Genre, Collection: q.Collection,
-	})
+	total, ok, err := t.savedTotal(ctx, libraryID, q, key)
 	if err != nil {
-		return BrowsePage{}, fmt.Errorf("count library items: %w", err)
+		return BrowsePage{}, err
 	}
-	rows, err := t.s.q.SearchLiveLibraryItems(ctx, db.SearchLiveLibraryItemsParams{
-		LibraryID: libraryID, UserID: t.userID, Query: key, Decade: int64(q.Decade), Genre: q.Genre, Collection: q.Collection,
-		Off: int64(offset), Lim: int64(limit),
-	})
+	if !ok {
+		total, err = t.s.q.CountLiveLibraryItems(ctx, db.CountLiveLibraryItemsParams{
+			LibraryID: libraryID, UserID: t.userID, Query: key, Decade: int64(q.Decade), Genre: q.Genre, Collection: q.Collection,
+		})
+		if err != nil {
+			return BrowsePage{}, fmt.Errorf("count library items: %w", err)
+		}
+	}
+	var rows []db.LibraryItem
+	if key == "" {
+		rows, err = t.s.q.ListLiveLibraryItems(ctx, db.ListLiveLibraryItemsParams{
+			LibraryID: libraryID, UserID: t.userID, Decade: int64(q.Decade), Genre: q.Genre, Collection: q.Collection,
+			Off: int64(offset), Lim: int64(limit),
+		})
+	} else {
+		var found []db.SearchLiveLibraryItemsRow
+		found, err = t.s.q.SearchLiveLibraryItems(ctx, db.SearchLiveLibraryItemsParams{
+			LibraryID: libraryID, UserID: t.userID, Query: key, Decade: int64(q.Decade), Genre: q.Genre, Collection: q.Collection,
+			Off: int64(offset), Lim: int64(limit),
+		})
+		for _, r := range found {
+			rows = append(rows, r.LibraryItem)
+		}
+	}
 	if err != nil {
 		return BrowsePage{}, fmt.Errorf("search library items: %w", err)
 	}
@@ -127,7 +153,7 @@ func (t *Tenant) BrowseItems(ctx context.Context, libraryID string, q ItemQuery,
 	}
 	ids := make([]string, 0, len(rows))
 	for _, r := range rows {
-		ids = append(ids, r.LibraryItem.ID)
+		ids = append(ids, r.ID)
 	}
 	directors, err := t.s.q.ListItemsFacetValues(ctx, db.ListItemsFacetValuesParams{UserID: t.userID, Kind: facetDirector, Ids: ids})
 	if err != nil {
@@ -141,8 +167,7 @@ func (t *Tenant) BrowseItems(ctx context.Context, libraryID string, q ItemQuery,
 	if err != nil {
 		return BrowsePage{}, fmt.Errorf("list items in proposals: %w", err)
 	}
-	for _, row := range rows {
-		r := row.LibraryItem
+	for _, r := range rows {
 		it := BrowseItem{LibraryItem: itemFromRow(r), InProposal: slices.Contains(staged, r.ID)}
 		it.Directors = byItem[r.ID]
 		page.Items = append(page.Items, it)
@@ -150,25 +175,124 @@ func (t *Tenant) BrowseItems(ctx context.Context, libraryID string, q ItemQuery,
 	return page, nil
 }
 
-// LibraryFilters returns the decades and genres of a library's live items.
-// A foreign library has none.
+// Kinds of saved filter counts (migration 0048).
+const (
+	filterAll        = "all"
+	filterDecade     = "decade"
+	filterGenre      = "genre"
+	filterCollection = "collection"
+)
+
+// savedTotal returns how many items q matches from the library's saved
+// filter counts, when q is one they hold. ok is false when it is not, or
+// the library has not finished a sync since it was added.
+func (t *Tenant) savedTotal(ctx context.Context, libraryID string, q ItemQuery, key string) (total int64, ok bool, err error) {
+	if key != "" {
+		return 0, false, nil
+	}
+	kind, value, set := filterAll, "", 0
+	if q.Decade != 0 {
+		kind, value, set = filterDecade, strconv.Itoa(q.Decade), set+1
+	}
+	if q.Genre != "" {
+		kind, value, set = filterGenre, q.Genre, set+1
+	}
+	if q.Collection != "" {
+		kind, value, set = filterCollection, q.Collection, set+1
+	}
+	if set > 1 {
+		return 0, false, nil
+	}
+	rows, err := t.s.q.ListLibraryFilters(ctx, db.ListLibraryFiltersParams{LibraryID: libraryID, UserID: t.userID})
+	if err != nil {
+		return 0, false, fmt.Errorf("list library filters: %w", err)
+	}
+	for _, r := range rows {
+		if r.Kind == filterAll {
+			ok = true
+		}
+		if r.Kind == kind && (r.Value == value || kind == filterGenre && strings.EqualFold(r.Value, value)) {
+			total += r.Items
+		}
+	}
+	return total, ok, nil
+}
+
+// LibraryFilters returns the decades and genres of a library's live items,
+// as its last finished sync counted them. A foreign library, or one that
+// has not finished a sync, has none.
 func (t *Tenant) LibraryFilters(ctx context.Context, libraryID string) (LibraryFilters, error) {
-	decades, err := t.s.q.ListLibraryDecades(ctx, db.ListLibraryDecadesParams{LibraryID: libraryID, UserID: t.userID})
+	rows, err := t.s.q.ListLibraryFilters(ctx, db.ListLibraryFiltersParams{LibraryID: libraryID, UserID: t.userID})
 	if err != nil {
-		return LibraryFilters{}, fmt.Errorf("list library decades: %w", err)
+		return LibraryFilters{}, fmt.Errorf("list library filters: %w", err)
 	}
-	genres, err := t.s.q.ListLibraryGenres(ctx, db.ListLibraryGenresParams{LibraryID: libraryID, UserID: t.userID})
-	if err != nil {
-		return LibraryFilters{}, fmt.Errorf("list library genres: %w", err)
+	f := LibraryFilters{Decades: []int{}, Genres: []string{}}
+	for _, r := range rows {
+		switch r.Kind {
+		case filterDecade:
+			if d, err := strconv.Atoi(r.Value); err == nil {
+				f.Decades = append(f.Decades, d)
+			}
+		case filterGenre:
+			f.Genres = append(f.Genres, r.Value)
+		}
 	}
-	f := LibraryFilters{Decades: make([]int, 0, len(decades)), Genres: genres}
-	for _, d := range decades {
-		f.Decades = append(f.Decades, int(d))
-	}
-	if f.Genres == nil {
-		f.Genres = []string{}
-	}
+	slices.Sort(f.Decades)
 	return f, nil
+}
+
+// RefreshLibraryFilters recounts a library's saved filter counts. It counts
+// in a read transaction and then replaces them in a short write, so writers
+// do not wait while it counts.
+func (t *Tenant) RefreshLibraryFilters(ctx context.Context, libraryID string) error {
+	var rows [][]any
+	err := t.s.inReadTx(ctx, func(q *db.Queries) error {
+		p := db.CountLiveLibraryItemsParams{LibraryID: libraryID, UserID: t.userID}
+		all, err := q.CountLiveLibraryItems(ctx, p)
+		if err != nil {
+			return fmt.Errorf("count library items: %w", err)
+		}
+		rows = append(rows, []any{filterAll, "", all})
+		for _, c := range []string{InCollection, NotInCollection} {
+			p.Collection = c
+			n, err := q.CountLiveLibraryItems(ctx, p)
+			if err != nil {
+				return fmt.Errorf("count library items: %w", err)
+			}
+			rows = append(rows, []any{filterCollection, c, n})
+		}
+		decades, err := q.CountLibraryDecades(ctx, db.CountLibraryDecadesParams{LibraryID: libraryID, UserID: t.userID})
+		if err != nil {
+			return fmt.Errorf("count library decades: %w", err)
+		}
+		for _, d := range decades {
+			rows = append(rows, []any{filterDecade, strconv.FormatInt(d.Decade, 10), d.Items})
+		}
+		genres, err := q.CountLibraryGenres(ctx, db.CountLibraryGenresParams{LibraryID: libraryID, UserID: t.userID})
+		if err != nil {
+			return fmt.Errorf("count library genres: %w", err)
+		}
+		for _, g := range genres {
+			rows = append(rows, []any{filterGenre, g.Value, g.Items})
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	enc, err := json.Marshal(rows)
+	if err != nil {
+		return fmt.Errorf("encode library filters: %w", err)
+	}
+	return t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		if err := q.DeleteLibraryFilters(ctx, db.DeleteLibraryFiltersParams{LibraryID: libraryID, UserID: t.userID}); err != nil {
+			return fmt.Errorf("clear library filters: %w", err)
+		}
+		if err := q.InsertLibraryFilters(ctx, db.InsertLibraryFiltersParams{Rows: string(enc), LibraryID: libraryID, UserID: t.userID}); err != nil {
+			return fmt.Errorf("save library filters: %w", err)
+		}
+		return nil
+	})
 }
 
 // Item returns one live item of a library with its GUIDs, facets and Plex
