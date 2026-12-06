@@ -414,13 +414,31 @@ func (s *Store) itemDetails(ctx context.Context, q *db.Queries, hashes []string)
 	return ids, nil
 }
 
+// unlinkedDetailsBatch is how many shared details rows one transaction of
+// the clean-up deletes. After an upgrade or a change to every film the
+// clean-up has a whole library's rows to delete, each with a vector: in one
+// transaction that would hold up every other write for many seconds.
+const unlinkedDetailsBatch = 2000
+
 // dropUnlinkedItemDetails deletes the shared details rows no item of any
-// user links to, with everything under them.
+// user links to or is searched by, with everything under them, a batch per
+// transaction, walking the rows once.
 func (s *Store) dropUnlinkedItemDetails(ctx context.Context) error {
-	if _, err := s.q.DeleteUnlinkedItemDetails(ctx); err != nil {
-		return fmt.Errorf("delete unlinked item details: %w", err)
+	after := int64(0)
+	for {
+		var deleted []int64
+		err := s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) (err error) {
+			deleted, err = q.DeleteUnlinkedItemDetails(ctx, db.DeleteUnlinkedItemDetailsParams{AfterID: after, Lim: unlinkedDetailsBatch})
+			return err
+		})
+		if err != nil {
+			return fmt.Errorf("delete unlinked item details: %w", err)
+		}
+		if len(deleted) < unlinkedDetailsBatch {
+			return nil
+		}
+		after = slices.Max(deleted)
 	}
-	return nil
 }
 
 // FirstSyncedItemIDs returns the IDs of the library's live items that the

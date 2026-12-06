@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -123,6 +124,41 @@ func TestSyncLinksItemsToSharedDetails(t *testing.T) {
 	}
 	if n := detailsRows(t, s); n != 3 {
 		t.Errorf("details rows = %d, want the unlinked row deleted", n)
+	}
+}
+
+// The clean-up deletes the unlinked details rows a batch at a time, and
+// all of them, leaving the rows between them that are still linked.
+func TestCleanUpDeletesUnlinkedDetailsInBatches(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	lib, err := tn.SaveLibrary(ctx, mustConnection(t, tn, "conn-a").ID, "1", "Movies", "movie", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 2*unlinkedDetailsBatch + 10
+	items := make([]CatalogItem, n)
+	for i := range items {
+		items[i] = CatalogItem{RatingKey: strconv.Itoa(i), MediaType: "movie", Title: "Film " + strconv.Itoa(i)}
+	}
+	syncAll(t, tn, lib.ID, "sync-1", items...)
+	before := detailsOf(t, s, lib.ID)
+	// Every film changes but one in ten.
+	for i := range items {
+		if i%10 != 0 {
+			items[i].Summary = "Changed."
+		}
+	}
+	syncAll(t, tn, lib.ID, "sync-2", items...)
+	after := detailsOf(t, s, lib.ID)
+	if rows := detailsRows(t, s); rows != n || len(after) != n {
+		t.Fatalf("%d details rows for %d items, want one each: the earlier rows deleted", rows, len(after))
+	}
+	for i, it := range items {
+		if same := after[it.Title] == before[it.Title]; same != (i%10 == 0) {
+			t.Fatalf("%s: details %d, were %d; want new details only for a changed film", it.Title, after[it.Title], before[it.Title])
+		}
 	}
 }
 

@@ -315,20 +315,47 @@ func (q *Queries) DeletePlexPlaylist(ctx context.Context, arg DeletePlexPlaylist
 	return err
 }
 
-const deleteUnlinkedItemDetails = `-- name: DeleteUnlinkedItemDetails :execrows
+const deleteUnlinkedItemDetails = `-- name: DeleteUnlinkedItemDetails :many
 DELETE FROM item_details
-WHERE NOT EXISTS (SELECT 1 FROM library_items i WHERE i.details_id = item_details.id)
-  AND NOT EXISTS (SELECT 1 FROM library_items i WHERE i.indexed_details_id = item_details.id)
+WHERE id IN (
+    SELECT d.id FROM item_details d
+    WHERE d.id > ?1
+      AND NOT EXISTS (SELECT 1 FROM library_items i WHERE i.details_id = d.id)
+      AND NOT EXISTS (SELECT 1 FROM library_items i WHERE i.indexed_details_id = d.id)
+    ORDER BY d.id
+    LIMIT ?2)
+RETURNING id
 `
 
-// Clean-up of shared rows: deletes the details rows no item of any user
-// links to or is searched by, with their vectors. It reads nothing.
-func (q *Queries) DeleteUnlinkedItemDetails(ctx context.Context) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteUnlinkedItemDetails)
+type DeleteUnlinkedItemDetailsParams struct {
+	AfterID int64
+	Lim     int64
+}
+
+// Clean-up of shared rows: deletes the first @lim details rows after
+// @after_id that no item of any user links to or is searched by, with
+// their vectors, and returns their IDs. It reads nothing else.
+func (q *Queries) DeleteUnlinkedItemDetails(ctx context.Context, arg DeleteUnlinkedItemDetailsParams) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, deleteUnlinkedItemDetails, arg.AfterID, arg.Lim)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected()
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const deleteUnseenCollections = `-- name: DeleteUnseenCollections :execrows

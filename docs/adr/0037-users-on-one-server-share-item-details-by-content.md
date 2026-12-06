@@ -103,9 +103,10 @@ heavy rows under them, by content.
   Chat's loaded vectors still change only when an index is published.
 - **Clean-up.** The only statements that touch shared rows without a user
   are deletes of rows nothing uses: details rows no item links to or is
-  searched by (after a sync ends and after an index is published), and,
-  after a library changed its embed model, vectors of fingerprints that no
-  index of a library holding an item of those details is for.
+  searched by (after a sync ends and after an index is published, a few
+  thousand rows per transaction so other writes get a turn), and, after a
+  library changed its embed model, vectors of fingerprints that no index
+  of a library holding an item of those details is for.
 - **The rule, tested.** Non-negotiable 2 stays as written. Added to it: a
   query may read `item_details` and its child tables only by joining from
   `library_items` rows filtered by the tenant's `user_id`. A test over
