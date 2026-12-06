@@ -652,12 +652,13 @@ func (q *Queries) InsertCollectionItem(ctx context.Context, arg InsertCollection
 	return err
 }
 
-const insertItemDetails = `-- name: InsertItemDetails :exec
+const insertItemDetails = `-- name: InsertItemDetails :many
 INSERT INTO item_details (hash, created_at)
-SELECT j.value, ?1
+SELECT unhex(j.value), ?1
 FROM json_each(CAST(?2 AS TEXT)) j
 WHERE true
 ON CONFLICT (hash) DO NOTHING
+RETURNING id, hash
 `
 
 type InsertItemDetailsParams struct {
@@ -665,10 +666,35 @@ type InsertItemDetailsParams struct {
 	Hashes string
 }
 
-// Adds a shared details row for each hash, from a JSON array, that has none.
-func (q *Queries) InsertItemDetails(ctx context.Context, arg InsertItemDetailsParams) error {
-	_, err := q.db.ExecContext(ctx, insertItemDetails, arg.Now, arg.Hashes)
-	return err
+type InsertItemDetailsRow struct {
+	ID   int64
+	Hash []byte
+}
+
+// Adds a shared details row (ADR 0037) for each hash, from a JSON array of
+// hex strings, that has none, and returns the rows it added. The caller's
+// own sync computed the hashes from what Plex sent it.
+func (q *Queries) InsertItemDetails(ctx context.Context, arg InsertItemDetailsParams) ([]InsertItemDetailsRow, error) {
+	rows, err := q.db.QueryContext(ctx, insertItemDetails, arg.Now, arg.Hashes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InsertItemDetailsRow
+	for rows.Next() {
+		var i InsertItemDetailsRow
+		if err := rows.Scan(&i.ID, &i.Hash); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const insertItemFacets = `-- name: InsertItemFacets :exec
@@ -845,12 +871,12 @@ SELECT id, hash FROM item_details WHERE hash IN (/*SLICE:hashes*/?)
 
 type ListItemDetailsByHashRow struct {
 	ID   int64
-	Hash string
+	Hash []byte
 }
 
-// The shared details rows (ADR 0037) with these hashes. The caller's own
-// sync computed the hashes from what Plex sent it, and gets back only IDs.
-func (q *Queries) ListItemDetailsByHash(ctx context.Context, hashes []string) ([]ListItemDetailsByHashRow, error) {
+// The shared details rows with these hashes, for the hashes of a sync that
+// InsertItemDetails found stored already. It returns only their IDs.
+func (q *Queries) ListItemDetailsByHash(ctx context.Context, hashes [][]byte) ([]ListItemDetailsByHashRow, error) {
 	query := listItemDetailsByHash
 	var queryParams []interface{}
 	if len(hashes) > 0 {

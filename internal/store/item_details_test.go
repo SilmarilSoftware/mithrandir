@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"reflect"
 	"regexp"
@@ -149,7 +150,7 @@ func TestSharedHashCoversEveryFieldButTheUsersOwn(t *testing.T) {
 		if it.detailsHash() == base.detailsHash() {
 			t.Errorf("changing %s does not change the details hash", f.Name)
 		}
-		if changes := it.sharedHash() != base.sharedHash(); changes == own[f.Name] {
+		if changes := !bytes.Equal(it.sharedHash(), base.sharedHash()); changes == own[f.Name] {
 			t.Errorf("changing %s changes the shared hash: %v, want %v", f.Name, changes, !own[f.Name])
 		}
 	}
@@ -205,8 +206,8 @@ var sharedTables = regexp.MustCompile(`\b(?:item_details)\b`)
 // sharedRowWrites are the only queries that may touch a shared table
 // without going through the user's own items.
 var sharedRowWrites = map[string]string{
-	"ListItemDetailsByHash":     "finds rows by the hash of details the caller's own sync just read, and returns only their IDs",
-	"InsertItemDetails":         "adds rows for hashes the caller's own sync just read",
+	"InsertItemDetails":         "adds rows for hashes of details the caller's own sync just read",
+	"ListItemDetailsByHash":     "finds the rows of such hashes that are stored already, and returns only their IDs",
 	"DeleteUnlinkedItemDetails": "clean-up: deletes rows no item links to",
 }
 

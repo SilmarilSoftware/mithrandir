@@ -208,7 +208,7 @@ type Invitation struct {
 
 type ItemDetail struct {
 	ID        int64
-	Hash      string
+	Hash      []byte
 	CreatedAt int64
 }
 

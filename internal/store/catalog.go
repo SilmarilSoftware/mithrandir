@@ -78,24 +78,26 @@ const sharedHashVersion = "shared-details-v1\n"
 // detailsHash identifies everything a sync stores for the item: every field
 // of CatalogItem, so a field added later is covered too. An item whose
 // stored hash matches is left as it is.
-func (it CatalogItem) detailsHash() string { return it.hash(detailsHashVersion) }
+func (it CatalogItem) detailsHash() string { return hex.EncodeToString(it.hash(detailsHashVersion)) }
 
 // sharedHash identifies the details users share (ADR 0037): every field of
 // the item but its rating key, poster path and runtime, which belong to one
 // server and stay on the user's own item row. Items with the same hash link
 // to the same details row, so a new poster in Plex moves nothing shared.
-func (it CatalogItem) sharedHash() string {
+func (it CatalogItem) sharedHash() []byte {
 	it.RatingKey, it.Thumb, it.Duration = "", "", 0
 	return it.hash(sharedHashVersion)
 }
 
-func (it CatalogItem) hash(version string) string {
+// hash returns the SHA-256 of version and the item, or nil if the item
+// cannot be encoded.
+func (it CatalogItem) hash(version string) []byte {
 	b, err := json.Marshal(it)
 	if err != nil {
-		return "" // Matches no stored hash; a sync fails on it.
+		return nil // Matches no stored hash; a sync fails on it.
 	}
 	sum := sha256.Sum256(append([]byte(version), b...))
-	return hex.EncodeToString(sum[:])
+	return sum[:]
 }
 
 // addFacet appends one stored facet value to the item.
@@ -296,7 +298,7 @@ func (t *Tenant) SyncLibraryItems(ctx context.Context, libraryID, syncID string,
 		}
 		shared := make([]string, len(write))
 		for n, i := range write {
-			shared[n] = items[i].sharedHash()
+			shared[n] = string(items[i].sharedHash())
 		}
 		details, err := t.s.itemDetails(ctx, q, shared)
 		if err != nil {
@@ -361,48 +363,50 @@ func (t *Tenant) insertItemDetails(ctx context.Context, q *db.Queries, facets, g
 	return nil
 }
 
-// itemDetails returns the ID of the shared details row of each hash, adding
-// a row for a hash that has none. It is the one place a shared row is found
-// by its hash instead of through an item: the hashes are of details the
-// caller's sync has just read from Plex.
+// itemDetails returns the ID of the shared details row of each hash (the
+// bytes of an item's sharedHash), adding a row for a hash that has none. It
+// is the one place a shared row is found by its hash instead of through an
+// item: the hashes are of details the caller's sync has just read from Plex.
 func (s *Store) itemDetails(ctx context.Context, q *db.Queries, hashes []string) (map[string]int64, error) {
 	ids := make(map[string]int64, len(hashes))
 	if len(hashes) == 0 {
 		return ids, nil
 	}
-	if slices.Contains(hashes, "") {
-		return nil, errors.New("hash item details: an item has no hash")
-	}
-	read := func(hashes []string) error {
-		rows, err := q.ListItemDetailsByHash(ctx, hashes)
-		if err != nil {
-			return fmt.Errorf("find item details: %w", err)
+	hexes := make([]string, len(hashes))
+	for i, h := range hashes {
+		if h == "" {
+			return nil, errors.New("hash item details: an item has no hash")
 		}
-		for _, r := range rows {
-			ids[r.Hash] = r.ID
-		}
-		return nil
+		hexes[i] = hex.EncodeToString([]byte(h))
 	}
-	if err := read(hashes); err != nil {
-		return nil, err
-	}
-	var missing []string
-	for _, h := range hashes {
-		if _, ok := ids[h]; !ok {
-			missing = append(missing, h)
-		}
-	}
-	if len(missing) == 0 {
-		return ids, nil
-	}
-	rows, err := json.Marshal(missing)
+	arg, err := json.Marshal(hexes)
 	if err != nil {
 		return nil, fmt.Errorf("encode item details: %w", err)
 	}
-	if err := q.InsertItemDetails(ctx, db.InsertItemDetailsParams{Now: s.nowMillis(), Hashes: string(rows)}); err != nil {
+	added, err := q.InsertItemDetails(ctx, db.InsertItemDetailsParams{Now: s.nowMillis(), Hashes: string(arg)})
+	if err != nil {
 		return nil, fmt.Errorf("add item details: %w", err)
 	}
-	return ids, read(missing)
+	for _, r := range added {
+		ids[string(r.Hash)] = r.ID
+	}
+	var stored [][]byte
+	for _, h := range hashes {
+		if _, ok := ids[h]; !ok {
+			stored = append(stored, []byte(h))
+		}
+	}
+	if len(stored) == 0 {
+		return ids, nil
+	}
+	rows, err := q.ListItemDetailsByHash(ctx, stored)
+	if err != nil {
+		return nil, fmt.Errorf("find item details: %w", err)
+	}
+	for _, r := range rows {
+		ids[string(r.Hash)] = r.ID
+	}
+	return ids, nil
 }
 
 // dropUnlinkedItemDetails deletes the shared details rows no item of any

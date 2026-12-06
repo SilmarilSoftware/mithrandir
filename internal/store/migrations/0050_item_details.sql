@@ -9,24 +9,24 @@
 -- Nothing hangs off a details row yet. Vectors, facets and GUIDs move
 -- under it in the migrations that follow.
 --
--- SQL cannot compute the hash, so every item saved before this gets a row
--- of its own, named after the item. The next sync links the item to the
+-- hash is the 32 bytes of a SHA-256. SQL cannot compute it, so every item
+-- saved before this gets a row of its own, named after the item. The next sync links the item to the
 -- row of its real hash and the row made here goes.
 
 -- +goose Up
 CREATE TABLE item_details (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    hash TEXT NOT NULL UNIQUE CHECK (hash <> ''),
+    hash BLOB NOT NULL UNIQUE CHECK (length(hash) > 0),
     created_at INTEGER NOT NULL
 ) STRICT;
 
 INSERT INTO item_details (hash, created_at)
-SELECT 'item:' || id, created_at FROM library_items;
+SELECT CAST('item:' || id AS BLOB), created_at FROM library_items;
 
 ALTER TABLE library_items ADD COLUMN details_id INTEGER REFERENCES item_details (id);
 
 UPDATE library_items
-SET details_id = (SELECT d.id FROM item_details d WHERE d.hash = 'item:' || library_items.id);
+SET details_id = (SELECT d.id FROM item_details d WHERE d.hash = CAST('item:' || library_items.id AS BLOB));
 
 CREATE INDEX idx_library_items_details ON library_items (details_id);
 
