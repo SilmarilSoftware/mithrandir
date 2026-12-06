@@ -15,8 +15,8 @@ vi.mock('$app/navigation', () => ({
 vi.mock('$app/state', () => ({ page: { params: {}, data: {} } }));
 
 const libraries = [
-	{ id: 'l1', title: 'Movies' },
-	{ id: 'l2', title: 'Anime' }
+	{ id: 'l1', title: 'Movies', serverName: 'Basement' },
+	{ id: 'l2', title: 'Anime', serverName: 'Basement' }
 ];
 const children = createRawSnippet(() => ({ render: () => '<p>pane</p>' }));
 const navigate = (path: string) =>
