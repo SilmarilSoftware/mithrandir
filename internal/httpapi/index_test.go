@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/ai"
 	"github.com/SilmarilSoftware/mithrandir/internal/index"
@@ -62,8 +63,18 @@ func TestLibraryIndexRoute(t *testing.T) {
 	}
 	body = get("building")
 	if job, _ := body["job"].(map[string]any); job["status"] != "running" ||
-		body["itemsEmbedded"] != float64(1) || body["itemsTotal"] != float64(len(r.items)) {
+		body["itemsEmbedded"] != float64(1) || body["itemsTotal"] != float64(len(r.items)) ||
+		body["remainingSeconds"] != nil {
 		t.Errorf("GET while running = %v", body)
+	}
+	// Once the job has run a while, the time left follows its pace: one
+	// film in 100 seconds leaves 100 seconds for each film still to do.
+	if err := e.st.ReportJobProgress(ctx, queued.ID, 1, int64(len(r.items))); err != nil {
+		t.Fatal(err)
+	}
+	e.advance(100 * time.Second)
+	if body = get("building"); body["remainingSeconds"] != float64(100*(len(r.items)-1)) {
+		t.Errorf("GET after 100 s: remainingSeconds = %v, want %d", body["remainingSeconds"], 100*(len(r.items)-1))
 	}
 
 	// A failed run says why and keeps its partial count.

@@ -2038,6 +2038,11 @@ export interface components {
 			 */
 			readyAt?: string;
 			/**
+			 * Format: int64
+			 * @description About how many seconds the running index job needs to finish, at the pace it has kept; absent until it can tell
+			 */
+			remainingSeconds?: number;
+			/**
 			 * @description building while an index job is queued or running, failed when the last one failed, ready once an index is published, none otherwise
 			 * @enum {string}
 			 */

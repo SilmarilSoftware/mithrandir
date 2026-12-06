@@ -707,6 +707,39 @@ describe('ModelAdmin', () => {
 		expect(item.getByText('Built-in')).toBeInTheDocument();
 		expect(item.queryByRole('button')).toBeNull();
 	});
+
+	it('points a huge library at a faster embedding model than the built-in one', async () => {
+		const builtin: Provider = {
+			...ollama,
+			id: 'p4',
+			type: 'builtin',
+			name: 'Built-in (Granite small r2)',
+			baseUrl: '',
+			roles: ['embed']
+		};
+		stubApi({
+			...listing,
+			'GET /api/v1/admin/model-providers/p4/models': {
+				status: 200,
+				body: { listable: true, models: ['granite-embedding-small-english-r2'] }
+			}
+		});
+		render(ModelAdmin, {
+			providers: [ollama, claude, builtin],
+			roles: [
+				...roles.slice(0, 2),
+				{ role: 'embed', providerId: 'p4', model: 'granite-embedding-small-english-r2' }
+			],
+			films: 200_000
+		});
+
+		const embed = within(screen.getByRole('form', { name: 'Search index job' }));
+		expect(
+			await embed.findByText(
+				/Your 200,000 films take it about 2 hours to index on a 4-core server; an embedding model on Ollama or a cloud provider is much faster\./
+			)
+		).toBeInTheDocument();
+	});
 });
 
 describe('cloud embedding suggestion', () => {

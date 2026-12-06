@@ -22,6 +22,7 @@ type indexStatusOutput struct {
 		Job           *events.Job `json:"job,omitempty" doc:"The queued or running index job, absent when there is none"`
 		Error         string      `json:"error,omitempty" doc:"Why the last index job failed, when state is failed"`
 		ReadyAt       *time.Time  `json:"readyAt,omitempty" doc:"When the ready index was published; a failed run leaves it in place"`
+		Remaining     int         `json:"remainingSeconds,omitempty" doc:"About how many seconds the running index job needs to finish, at the pace it has kept; absent until it can tell"`
 	}
 }
 
@@ -50,6 +51,7 @@ func registerIndex(api huma.API, d Deps) {
 		out := &indexStatusOutput{}
 		b := &out.Body
 		b.State, b.ItemsEmbedded, b.ItemsTotal, b.Model, b.Error = st.State, st.ItemsEmbedded, st.ItemsTotal, st.Model, st.Error
+		b.Remaining = int(st.Remaining / time.Second)
 		if st.Unavailable != nil {
 			b.Unavailable = st.Unavailable.Error()
 		}
