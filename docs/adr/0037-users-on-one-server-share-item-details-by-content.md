@@ -90,15 +90,19 @@ heavy rows under them, by content.
   building, counts). The format of the search document is part of the
   fingerprint, since a vector is no longer checked against its document's
   hash on every run.
-- **What search reads.** `library_items.indexed_details_id` names the
-  details row whose vectors search reads for the item. Publishing an index
-  moves it to the item's current details row once that has a vector. So an
-  item whose details changed stays searchable by its old vector until it is
-  embedded again, as before this change, and chat's loaded vectors still
-  change only when an index is published. When the details changed but the
+- **What search reads.** Once a library has a ready index for the model,
+  search reads the vector of each live item's details row. When a sync
+  links an item to new details and the earlier ones have a vector,
+  `library_items.indexed_details_id` keeps the earlier row and search reads
+  that one instead, until an index with a vector for the new details is
+  published, which clears it. So an item whose details changed stays
+  searchable by its old vector until it is embedded again, as before this
+  change, and a first index writes no item rows: the column is empty except
+  for items waiting for an index run. When the details changed but the
   search document did not (the vector keeps the hash of the document it was
   made from), the index run copies the item's old vector to its new details
   row instead of embedding. The copy is read through the user's own item.
+  Chat's loaded vectors still change only when an index is published.
 - **Clean-up.** The only statements that touch shared rows without a user
   are deletes of rows nothing uses: details rows no item links to or is
   searched by (after a sync ends and after an index is published), and,

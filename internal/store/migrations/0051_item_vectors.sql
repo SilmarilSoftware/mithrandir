@@ -3,12 +3,14 @@
 -- a second user with the same films embeds nothing. content_hash is the
 -- hash of the search document the vector was made from.
 --
--- library_items.indexed_details_id names the details row whose vectors
--- search reads for the item. Publishing an index moves it to the item's
--- current details row once that has a vector, so an item whose details
--- changed stays searchable by its old vector until it is embedded again,
--- and an index run copies the old vector instead of embedding when the
--- document did not change.
+-- Search reads the vectors of an item's details row. When a sync links an
+-- item to new details, library_items.indexed_details_id keeps the earlier
+-- row, and search reads that one's vectors until an index with a vector
+-- for the new details is published, which clears it. So an item whose
+-- details changed stays searchable by its old vector until it is embedded
+-- again, and an index run copies the old vector instead of embedding when
+-- the document did not change. It is NULL for every other item, so its
+-- index holds only the items waiting for an index run.
 --
 -- Each stored embedding moves to its item's details row. Where several
 -- items link to one row, the newest embedding is kept.
@@ -33,11 +35,10 @@ ON CONFLICT (details_id, fingerprint) DO NOTHING;
 
 ALTER TABLE library_items ADD COLUMN indexed_details_id INTEGER REFERENCES item_details (id);
 
-UPDATE library_items SET indexed_details_id = details_id
-WHERE EXISTS (SELECT 1 FROM library_item_embeddings e
-              WHERE e.item_id = library_items.id AND e.user_id = library_items.user_id);
-
-CREATE INDEX idx_library_items_indexed_details ON library_items (indexed_details_id);
+CREATE INDEX idx_library_items_indexed_details ON library_items (indexed_details_id)
+    WHERE indexed_details_id IS NOT NULL;
+CREATE INDEX idx_library_items_indexed_library ON library_items (library_id)
+    WHERE indexed_details_id IS NOT NULL;
 
 DROP TABLE library_item_embeddings;
 
@@ -70,6 +71,7 @@ JOIN item_vectors v ON v.details_id = i.indexed_details_id
 WHERE true
 ON CONFLICT (item_id, fingerprint) DO NOTHING;
 
+DROP INDEX idx_library_items_indexed_library;
 DROP INDEX idx_library_items_indexed_details;
 ALTER TABLE library_items DROP COLUMN indexed_details_id;
 DROP TABLE item_vectors;

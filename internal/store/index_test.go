@@ -259,6 +259,17 @@ func TestEmbeddingIndexIsScopedToItsOwner(t *testing.T) {
 
 // buildIndex embeds the library's items that have no vector for the model
 // with vec, and publishes the index.
+// waitingItems counts the items that keep earlier details for search until
+// an index is published.
+func waitingItems(t *testing.T, s *Store) (n int) {
+	t.Helper()
+	if err := s.db.QueryRowContext(context.Background(),
+		`SELECT count(*) FROM library_items WHERE indexed_details_id IS NOT NULL`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
 func buildIndex(t *testing.T, tn *Tenant, libraryID, fingerprint string, vec float32) (embedded int) {
 	t.Helper()
 	ctx := context.Background()
@@ -346,6 +357,9 @@ func TestChangedItemKeepsItsVectorUntilTheNextIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	buildIndex(t, tn, lib.ID, "fp", 1)
+	if n := waitingItems(t, s); n != 0 {
+		t.Fatalf("%d items keep earlier details after a first index, want none", n)
+	}
 
 	// Alpha gets an external ID, which is no part of its document, and Beta
 	// a summary, which is.
@@ -357,6 +371,9 @@ func TestChangedItemKeepsItsVectorUntilTheNextIndex(t *testing.T) {
 	}
 	if got, want := searched(t, tn, lib.ID, "fp"), map[string]float32{"Alpha": 1, "Beta": 1}; !maps.Equal(got, want) {
 		t.Errorf("searched before the next index = %v, want the old vectors %v", got, want)
+	}
+	if n := waitingItems(t, s); n != 2 {
+		t.Errorf("%d items keep their earlier details for search, want both", n)
 	}
 
 	idx, err := tn.StartEmbeddingIndex(ctx, lib.ID, "fp", 2, 0)
@@ -387,6 +404,21 @@ func TestChangedItemKeepsItsVectorUntilTheNextIndex(t *testing.T) {
 	}
 	if d, v := detailsRows(t, s), vectorRows(t, s, "fp"); d != 2 || v != 2 {
 		t.Errorf("%d details rows and %d vectors left, want the two in use", d, v)
+	}
+	if n := waitingItems(t, s); n != 0 {
+		t.Errorf("%d items keep earlier details after publishing, want none", n)
+	}
+}
+
+// An item that changes before it was ever embedded has no vector to keep,
+// so its earlier details go at the end of the sync, index or no index.
+func TestChangedItemWithoutAVectorKeepsNoEarlierDetails(t *testing.T) {
+	s, _ := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	lib, _ := mustLibraryItems(t, tn, "conn-a", "Alpha")
+	syncAll(t, tn, lib.ID, "sync-2", CatalogItem{RatingKey: "a", MediaType: "movie", Title: "Alpha", Summary: "Changed."})
+	if n, d := waitingItems(t, s), detailsRows(t, s); n != 0 || d != 1 {
+		t.Errorf("%d items keep earlier details and %d details rows are stored, want none kept and one row", n, d)
 	}
 }
 
