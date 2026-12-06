@@ -87,6 +87,22 @@ func Markdown(w io.Writer, reps []*Report) {
 				p("| %s | %s | %.1f |", t.Name, count(int(t.Rows)), t.SizeMB)
 			}
 		}
+		if len(r.SecondUser) > 0 {
+			p("")
+			p("### Second user of the same server")
+			p("")
+			p("What the second user's first sync and index, the phases marked (user 2), added to the database.")
+			p("")
+			p("| Table | Rows added | MB added |")
+			p("| --- | --: | --: |")
+			var rows int64
+			var mb float64
+			for _, t := range r.SecondUser {
+				p("| %s | %s | %.1f |", t.Name, count(int(t.Rows)), t.SizeMB)
+				rows, mb = rows+t.Rows, mb+t.SizeMB
+			}
+			p("| all tables | %s | %.1f |", count(int(rows)), mb)
+		}
 		if len(r.Notes) > 0 {
 			p("")
 			for _, n := range r.Notes {
@@ -112,6 +128,9 @@ func dur(d time.Duration) string {
 
 // count writes n with thousands separators.
 func count(n int) string {
+	if n < 0 {
+		return "-" + count(-n)
+	}
 	s := fmt.Sprint(n)
 	var b strings.Builder
 	for i, c := range s {

@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/cookiejar"
+	"net/url"
+	"strings"
 	"time"
 )
 
@@ -83,6 +85,11 @@ func (c *client) signIn(ctx context.Context) error {
 	if err := c.do(ctx, http.MethodPost, "/api/v1/auth/plex/start", map[string]string{"kind": "login"}, nil); err != nil {
 		return err
 	}
+	return c.pollSignIn(ctx)
+}
+
+// pollSignIn polls a started sign-in until its PIN is approved.
+func (c *client) pollSignIn(ctx context.Context) error {
 	for range 50 {
 		var poll struct{ Status string }
 		if err := c.do(ctx, http.MethodPost, "/api/v1/auth/plex/poll", nil, &poll); err != nil {
@@ -99,6 +106,37 @@ func (c *client) signIn(ctx context.Context) error {
 		time.Sleep(100 * time.Millisecond)
 	}
 	return errors.New("sign-in stayed pending")
+}
+
+// signInAs claims an invitation as the Plex account accountUUID: it starts
+// the sign-in, approves its PIN as that account on the fake plex.tv at
+// plexURL, as the person would in their browser, and polls.
+func (c *client) signInAs(ctx context.Context, plexURL, accountUUID, capability string) error {
+	var start struct{ AuthURL string }
+	body := map[string]string{"kind": "member", "capability": capability}
+	if err := c.do(ctx, http.MethodPost, "/api/v1/auth/plex/start", body, &start); err != nil {
+		return err
+	}
+	_, fragment, _ := strings.Cut(start.AuthURL, "#?")
+	q, err := url.ParseQuery(fragment)
+	if err != nil || q.Get("code") == "" {
+		return fmt.Errorf("no PIN code in the sign-in link %q", start.AuthURL)
+	}
+	form := url.Values{"code": {q.Get("code")}, "account": {accountUUID}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, plexURL+"/auth", strings.NewReader(form.Encode()))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return err
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("approve the PIN: status %d", resp.StatusCode)
+	}
+	return c.pollSignIn(ctx)
 }
 
 // job is the API's job shape.

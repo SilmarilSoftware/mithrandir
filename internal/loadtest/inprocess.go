@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"runtime"
 	"slices"
@@ -354,6 +355,24 @@ func countTables(ctx context.Context, dbPath string) ([]TableCount, error) {
 	}
 	slices.SortFunc(out, func(a, b TableCount) int { return cmp.Or(cmp.Compare(b.SizeMB, a.SizeMB), cmp.Compare(b.Rows, a.Rows)) })
 	return out, nil
+}
+
+// tablesAdded is what each table gained between two counts: rows and
+// megabytes, largest first, leaving out the tables that did not change.
+func tablesAdded(before, after []TableCount) []TableCount {
+	was := map[string]TableCount{}
+	for _, t := range before {
+		was[t.Name] = t
+	}
+	var out []TableCount
+	for _, t := range after {
+		d := TableCount{Name: t.Name, Rows: t.Rows - was[t.Name].Rows, SizeMB: t.SizeMB - was[t.Name].SizeMB}
+		if d.Rows != 0 || math.Abs(d.SizeMB) >= 0.05 {
+			out = append(out, d)
+		}
+	}
+	slices.SortFunc(out, func(a, b TableCount) int { return cmp.Or(cmp.Compare(b.SizeMB, a.SizeMB), cmp.Compare(b.Rows, a.Rows)) })
+	return out
 }
 
 func tableNames(ctx context.Context, db *sql.DB) ([]string, error) {

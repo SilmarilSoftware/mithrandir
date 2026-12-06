@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 )
 
 // Fixture is the data a Fake serves: one plex.tv account that owns one
@@ -39,6 +40,20 @@ type User struct {
 	ServerToken string `json:"serverToken,omitempty"`
 	// Playlists are the account's own video playlists on Server.
 	Playlists []Collection `json:"playlists,omitempty"`
+	// HiddenLabels restricts a member's share, as the owner's restrictions
+	// on a share do in Plex: the server never shows the member a film with
+	// one of these labels, in a listing, by its key or in a collection.
+	HiddenLabels []string `json:"hiddenLabels,omitempty"`
+}
+
+// hides reports whether the server keeps m from the account.
+func (u User) hides(m Movie) bool {
+	for _, l := range u.HiddenLabels {
+		if slices.Contains(m.Labels, l) {
+			return true
+		}
+	}
+	return false
 }
 
 // Server is the Plex Media Server the account can reach.

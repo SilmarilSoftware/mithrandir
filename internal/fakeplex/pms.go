@@ -139,7 +139,8 @@ func containerParam(r *http.Request, name string) (int, bool) {
 }
 
 func (f *Fake) movies(w http.ResponseWriter, r *http.Request) {
-	if _, ok := f.reader(w, r); !ok {
+	u, ok := f.reader(w, r)
+	if !ok {
 		return
 	}
 	f.tickScan(r.PathValue("key"))
@@ -154,7 +155,13 @@ func (f *Fake) movies(w http.ResponseWriter, r *http.Request) {
 		f.showSectionItems(w, r, s)
 		return
 	}
-	total := len(s.Movies)
+	movies := s.Movies
+	if len(u.HiddenLabels) > 0 {
+		// A restricted share: the listing and its total leave out what the
+		// account may not see.
+		movies = slices.DeleteFunc(slices.Clone(movies), u.hides)
+	}
+	total := len(movies)
 	start, _ := containerParam(r, "X-Plex-Container-Start")
 	start = min(start, total)
 	end := total
@@ -166,7 +173,7 @@ func (f *Fake) movies(w http.ResponseWriter, r *http.Request) {
 	}
 	withGUIDs := r.URL.Query().Get("includeGuids") == "1"
 	items := make([]metadataJSON, 0, end-start)
-	for _, m := range s.Movies[start:end] {
+	for _, m := range movies[start:end] {
 		items = append(items, movieJSON(m, withGUIDs))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"MediaContainer": map[string]any{
@@ -175,10 +182,15 @@ func (f *Fake) movies(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *Fake) item(w http.ResponseWriter, r *http.Request) {
-	if _, ok := f.reader(w, r); !ok {
+	u, ok := f.reader(w, r)
+	if !ok {
 		return
 	}
 	if m, section, ok := f.movieIn(r.PathValue("id")); ok {
+		if u.hides(m) {
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
 		md := movieJSON(m, true)
 		md.LibrarySectionID, _ = strconv.Atoi(section)
 		writeJSON(w, http.StatusOK, map[string]any{"MediaContainer": map[string]any{
@@ -229,7 +241,8 @@ func (f *Fake) collections(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *Fake) collectionItems(w http.ResponseWriter, r *http.Request) {
-	if _, ok := f.reader(w, r); !ok {
+	u, ok := f.reader(w, r)
+	if !ok {
 		return
 	}
 	f.mu.Lock()
@@ -245,7 +258,7 @@ func (f *Fake) collectionItems(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]metadataJSON, 0, len(keys))
 	for _, key := range keys {
-		if m, ok := f.movie(key); ok {
+		if m, ok := f.movie(key); ok && !u.hides(m) {
 			items = append(items, movieJSON(m, true))
 		}
 	}

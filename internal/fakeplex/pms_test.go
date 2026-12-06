@@ -3,6 +3,7 @@ package fakeplex
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 )
 
@@ -95,5 +96,61 @@ func TestEndPagingEarly(t *testing.T) {
 		if mc := p.MediaContainer; mc.Size != tt.wantSize || mc.TotalSize != total {
 			t.Errorf("%s: size %d total %d, want size %d total %d", tt.query, mc.Size, mc.TotalSize, tt.wantSize, total)
 		}
+	}
+}
+
+// A member whose share is restricted by label never gets a labelled film
+// from the server: not in a listing or its total, by its key, or as a
+// collection's child. The owner still gets them all.
+func TestRestrictedMemberSeesNoHiddenFilms(t *testing.T) {
+	fx, err := LoadFile(fixturePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sec := &fx.Sections[0]
+	hidden, shown := sec.Movies[1], sec.Movies[0]
+	sec.Movies[1].Labels = []string{"Grown-ups"}
+	sec.Collections = []Collection{{RatingKey: "900", Title: "Silents", Items: []string{shown.RatingKey, hidden.RatingKey}}}
+	fx.Members[0].HiddenLabels = []string{"Grown-ups"}
+	srv := httptest.NewServer(New(fx, Options{}))
+	t.Cleanup(srv.Close)
+	owner, member := fx.Server.AccessToken, fx.Members[0].ServerToken
+
+	type listJSON struct {
+		MediaContainer struct {
+			TotalSize int
+			Metadata  []struct{ RatingKey string }
+		}
+	}
+	keys := func(token, path string) (total int, keys []string) {
+		t.Helper()
+		var got listJSON
+		getJSON(t, http.MethodGet, srv.URL+path, token, http.StatusOK, &got)
+		for _, m := range got.MediaContainer.Metadata {
+			keys = append(keys, m.RatingKey)
+		}
+		return got.MediaContainer.TotalSize, keys
+	}
+	all := "/library/sections/" + sec.Key + "/all"
+	if total, got := keys(owner, all); total != len(sec.Movies) || !slices.Contains(got, hidden.RatingKey) {
+		t.Errorf("the owner's listing has %d films %v, want all %d with %s", total, got, len(sec.Movies), hidden.RatingKey)
+	}
+	total, got := keys(member, all)
+	if total != len(sec.Movies)-1 || len(got) != total || slices.Contains(got, hidden.RatingKey) || !slices.Contains(got, shown.RatingKey) {
+		t.Errorf("the member's listing has %d films %v, want all but %s", total, got, hidden.RatingKey)
+	}
+	// Paging counts only what the member sees.
+	if _, got := keys(member, all+"?X-Plex-Container-Start=1&X-Plex-Container-Size=1"); len(got) != 1 || got[0] != sec.Movies[2].RatingKey {
+		t.Errorf("the member's second film = %v, want %s", got, sec.Movies[2].RatingKey)
+	}
+	getJSON(t, http.MethodGet, srv.URL+"/library/metadata/"+hidden.RatingKey, owner, http.StatusOK, nil)
+	getJSON(t, http.MethodGet, srv.URL+"/library/metadata/"+hidden.RatingKey, member, http.StatusNotFound, nil)
+	getJSON(t, http.MethodGet, srv.URL+"/library/metadata/"+shown.RatingKey, member, http.StatusOK, nil)
+	children := "/library/collections/900/children"
+	if _, got := keys(owner, children); len(got) != 2 {
+		t.Errorf("the owner's collection has %v, want both films", got)
+	}
+	if _, got := keys(member, children); !slices.Equal(got, []string{shown.RatingKey}) {
+		t.Errorf("the member's collection has %v, want only %s", got, shown.RatingKey)
 	}
 }
