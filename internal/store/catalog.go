@@ -19,6 +19,10 @@ type Library struct {
 	ID, ConnectionID, SectionKey, Title, MediaType string
 	Enabled                                        bool
 	SyncedAt, CreatedAt, UpdatedAt                 time.Time
+	// SyncStartedAt is when the sync that finished at SyncedAt started.
+	// What it read from Plex is at least that recent, and may be no more
+	// recent. LibrarySummaries leaves it zero.
+	SyncStartedAt time.Time
 }
 
 // CatalogItem is an item as a sync reads it from Plex.
@@ -262,12 +266,18 @@ func (t *Tenant) replaceItemDetails(ctx context.Context, q *db.Queries, itemID s
 // FinishLibrarySync ends the sync syncID of a library in one transaction: it
 // soft-deletes items the sync did not see, replaces the library's Plex
 // collections with cols, records the sync time and clears a gone mark. It returns how many
-// items it soft-deleted.
-func (t *Tenant) FinishLibrarySync(ctx context.Context, libraryID, syncID string, cols []CatalogCollection) (removed int64, err error) {
+// items it soft-deleted. started is when the sync began, before it read
+// anything from Plex; zero means now.
+func (t *Tenant) FinishLibrarySync(ctx context.Context, libraryID, syncID string, started time.Time, cols []CatalogCollection) (removed int64, err error) {
 	err = t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
 		now := t.s.nowMillis()
+		startedAt := now
+		if !started.IsZero() {
+			startedAt = started.UnixMilli()
+		}
 		n, err := q.MarkLibrarySynced(ctx, db.MarkLibrarySyncedParams{
-			Now: sql.NullInt64{Int64: now, Valid: true}, LibraryID: libraryID, UserID: t.userID,
+			Now: sql.NullInt64{Int64: now, Valid: true}, Started: sql.NullInt64{Int64: startedAt, Valid: true},
+			LibraryID: libraryID, UserID: t.userID,
 		})
 		if err := rowsOrNotFound("finish library sync", n, err); err != nil {
 			return err
@@ -389,6 +399,9 @@ func libraryFromRow(r db.Library) Library {
 	}
 	if r.SyncedAt.Valid {
 		l.SyncedAt = fromMillis(r.SyncedAt.Int64)
+	}
+	if r.SyncStartedAt.Valid {
+		l.SyncStartedAt = fromMillis(r.SyncStartedAt.Int64)
 	}
 	return l
 }

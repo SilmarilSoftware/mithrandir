@@ -197,7 +197,7 @@ func driftAfterSync(ctx context.Context, tn *store.Tenant, lib store.Library, o 
 	if err != nil {
 		return "", err
 	}
-	m := Mirror{SyncedAt: lib.SyncedAt}
+	m := Mirror{SyncStarted: lib.SyncStartedAt}
 	keys := make([]string, 0, len(recorded))
 	if o.Kind == string(proposals.TargetCollection) {
 		items, found, err := tn.MirroredCollectionItems(ctx, lib.ID, o.RatingKey)

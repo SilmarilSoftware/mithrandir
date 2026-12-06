@@ -153,7 +153,7 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 			if !lib.Enabled || read[lib.ID] {
 				continue // An off library keeps what an earlier sync read, and its synced time.
 			}
-			if err := s.syncLibrary(ctx, tn, pms, lib, pls, j.ID, p); err != nil {
+			if err := s.syncLibrary(ctx, tn, pms, lib, pls, j, p); err != nil {
 				return fmt.Errorf("sync section %s: %w", lib.SectionKey, err)
 			}
 			read[lib.ID] = true
@@ -229,8 +229,10 @@ type progress struct {
 }
 
 // syncLibrary reads one library's movies and collections, and records the
-// user's playlists pls under it.
-func (s *Service) syncLibrary(ctx context.Context, tn *store.Tenant, pms plex.PMS, lib store.Library, pls []store.CatalogPlaylist, syncID string, p *progress) error {
+// user's playlists pls under it. The library's sync is recorded as started
+// when the job did: pls was read then, before any library.
+func (s *Service) syncLibrary(ctx context.Context, tn *store.Tenant, pms plex.PMS, lib store.Library, pls []store.CatalogPlaylist, j *jobs.Job, p *progress) error {
+	syncID := j.ID
 	size := s.PageSize
 	if size <= 0 {
 		size = DefaultPageSize
@@ -272,7 +274,7 @@ func (s *Service) syncLibrary(ctx context.Context, tn *store.Tenant, pms plex.PM
 	if err != nil {
 		return err
 	}
-	removed, err := tn.FinishLibrarySync(ctx, lib.ID, syncID, cols)
+	removed, err := tn.FinishLibrarySync(ctx, lib.ID, syncID, j.StartedAt, cols)
 	if err != nil {
 		return err
 	}

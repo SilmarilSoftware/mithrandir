@@ -106,7 +106,7 @@ func TestHandlerRunsAndRecordsProgress(t *testing.T) {
 	if n := e.drain(t); n != 1 {
 		t.Errorf("Drain ran %d attempts, want 1", n)
 	}
-	if seen.ID != queued.ID || seen.UserID != e.tenant.UserID() || string(seen.Payload) != "payload" || seen.Attempt != 1 {
+	if seen.ID != queued.ID || seen.UserID != e.tenant.UserID() || string(seen.Payload) != "payload" || seen.Attempt != 1 || !seen.StartedAt.Equal(t0) {
 		t.Errorf("handler saw %+v", seen)
 	}
 	got := e.run(t, queued.ID)

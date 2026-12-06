@@ -348,7 +348,7 @@ func (q *Queries) GetItemPosterSource(ctx context.Context, arg GetItemPosterSour
 }
 
 const getLibrary = `-- name: GetLibrary :one
-SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at, l.gone_at, l.enabled
+SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at, l.gone_at, l.enabled, l.sync_started_at
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
 WHERE l.id = ?1 AND l.user_id = ?2 AND l.gone_at IS NULL
@@ -375,12 +375,13 @@ func (q *Queries) GetLibrary(ctx context.Context, arg GetLibraryParams) (Library
 		&i.UpdatedAt,
 		&i.GoneAt,
 		&i.Enabled,
+		&i.SyncStartedAt,
 	)
 	return i, err
 }
 
 const getLibraryBySection = `-- name: GetLibraryBySection :one
-SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at, l.gone_at, l.enabled
+SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at, l.gone_at, l.enabled, l.sync_started_at
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
 WHERE l.connection_id = ?1 AND l.section_key = ?2 AND l.user_id = ?3
@@ -407,6 +408,7 @@ func (q *Queries) GetLibraryBySection(ctx context.Context, arg GetLibraryBySecti
 		&i.UpdatedAt,
 		&i.GoneAt,
 		&i.Enabled,
+		&i.SyncStartedAt,
 	)
 	return i, err
 }
@@ -906,7 +908,7 @@ func (q *Queries) ListItemsWithoutSearchTitle(ctx context.Context) ([]ListItemsW
 }
 
 const listLibraries = `-- name: ListLibraries :many
-SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at, l.gone_at, l.enabled
+SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at, l.gone_at, l.enabled, l.sync_started_at
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
 WHERE l.user_id = ?1 AND l.gone_at IS NULL
@@ -935,6 +937,7 @@ func (q *Queries) ListLibraries(ctx context.Context, userID string) ([]Library, 
 			&i.UpdatedAt,
 			&i.GoneAt,
 			&i.Enabled,
+			&i.SyncStartedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1204,7 +1207,7 @@ func (q *Queries) ListLibraryItems(ctx context.Context, arg ListLibraryItemsPara
 }
 
 const listLibrarySummaries = `-- name: ListLibrarySummaries :many
-SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at, l.gone_at, l.enabled,
+SELECT l.id, l.user_id, l.connection_id, l.section_key, l.title, l.media_type, l.synced_at, l.created_at, l.updated_at, l.gone_at, l.enabled, l.sync_started_at,
     (SELECT count(*) FROM library_items i
      WHERE i.library_id = l.id AND i.user_id = l.user_id AND i.deleted_at IS NULL) AS item_count
 FROM libraries l
@@ -1214,18 +1217,19 @@ ORDER BY l.title, l.id
 `
 
 type ListLibrarySummariesRow struct {
-	ID           string
-	UserID       string
-	ConnectionID string
-	SectionKey   string
-	Title        string
-	MediaType    string
-	SyncedAt     sql.NullInt64
-	CreatedAt    int64
-	UpdatedAt    int64
-	GoneAt       sql.NullInt64
-	Enabled      int64
-	ItemCount    int64
+	ID            string
+	UserID        string
+	ConnectionID  string
+	SectionKey    string
+	Title         string
+	MediaType     string
+	SyncedAt      sql.NullInt64
+	CreatedAt     int64
+	UpdatedAt     int64
+	GoneAt        sql.NullInt64
+	Enabled       int64
+	SyncStartedAt sql.NullInt64
+	ItemCount     int64
 }
 
 func (q *Queries) ListLibrarySummaries(ctx context.Context, userID string) ([]ListLibrarySummariesRow, error) {
@@ -1249,6 +1253,7 @@ func (q *Queries) ListLibrarySummaries(ctx context.Context, userID string) ([]Li
 			&i.UpdatedAt,
 			&i.GoneAt,
 			&i.Enabled,
+			&i.SyncStartedAt,
 			&i.ItemCount,
 		); err != nil {
 			return nil, err
@@ -1489,20 +1494,26 @@ func (q *Queries) MarkLibraryGone(ctx context.Context, arg MarkLibraryGoneParams
 }
 
 const markLibrarySynced = `-- name: MarkLibrarySynced :execrows
-UPDATE libraries SET synced_at = ?1, gone_at = NULL, updated_at = ?1
-WHERE libraries.id = ?2 AND libraries.user_id = ?3
+UPDATE libraries SET synced_at = ?1, sync_started_at = ?2, gone_at = NULL, updated_at = ?1
+WHERE libraries.id = ?3 AND libraries.user_id = ?4
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = libraries.user_id)
 `
 
 type MarkLibrarySyncedParams struct {
 	Now       sql.NullInt64
+	Started   sql.NullInt64
 	LibraryID string
 	UserID    string
 }
 
 // A finished sync also clears the gone mark of a section that came back.
 func (q *Queries) MarkLibrarySynced(ctx context.Context, arg MarkLibrarySyncedParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, markLibrarySynced, arg.Now, arg.LibraryID, arg.UserID)
+	result, err := q.db.ExecContext(ctx, markLibrarySynced,
+		arg.Now,
+		arg.Started,
+		arg.LibraryID,
+		arg.UserID,
+	)
 	if err != nil {
 		return 0, err
 	}

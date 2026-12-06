@@ -163,7 +163,7 @@ func (r *runner) projectTV(ctx context.Context, plexURL string) (*TVProjection, 
 			break
 		}
 	}
-	if _, err := tn.FinishLibrarySync(ctx, lib.ID, syncID, nil); err != nil {
+	if _, err := tn.FinishLibrarySync(ctx, lib.ID, syncID, time.Time{}, nil); err != nil {
 		return nil, err
 	}
 	out.Took = time.Since(start)

@@ -32,6 +32,8 @@ type Job struct {
 	Payload []byte
 	// Attempt counts from 1.
 	Attempt int
+	// StartedAt is when this attempt started, by the store's clock.
+	StartedAt time.Time
 
 	r *Runner
 }
@@ -218,7 +220,7 @@ func (r *Runner) RunNext(ctx context.Context) (bool, error) {
 	}
 
 	r.publishRun(run)
-	job := &Job{ID: run.ID, Type: run.Type, UserID: run.UserID, Payload: run.Payload, Attempt: run.Attempts, r: r}
+	job := &Job{ID: run.ID, Type: run.Type, UserID: run.UserID, Payload: run.Payload, Attempt: run.Attempts, StartedAt: run.StartedAt, r: r}
 	start := r.opts.Clock()
 	herr := call(ctx, h, job)
 	observe := func(outcome string) {

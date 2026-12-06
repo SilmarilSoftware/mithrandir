@@ -8,8 +8,8 @@ type DriftStatus string
 
 // The drift statuses.
 const (
-	// DriftUnknown means no sync has read the output from Plex since
-	// Mithrandir last wrote it, or there is no mirror of its kind yet.
+	// DriftUnknown means no sync has started since Mithrandir last wrote
+	// the output, or there is no mirror of its kind yet.
 	DriftUnknown DriftStatus = "unknown"
 	// DriftNone means Plex holds exactly the recorded items.
 	DriftNone DriftStatus = "in_sync"
@@ -22,9 +22,9 @@ const (
 
 // Mirror is what the last sync saw of one output in Plex.
 type Mirror struct {
-	// SyncedAt is when the output's library last finished a sync; zero if
-	// it never did, or if there is no mirror of the output's kind.
-	SyncedAt time.Time
+	// SyncStarted is when the library's last finished sync started; zero
+	// if none has finished, or if there is no mirror of the output's kind.
+	SyncStarted time.Time
 	// Found is whether that sync saw the output.
 	Found bool
 	// ItemIDs are the items the sync saw in it.
@@ -42,11 +42,12 @@ type Drift struct {
 }
 
 // ComputeDrift compares the items Mithrandir recorded for an output, last
-// written at writtenAt, with what the last sync saw. A sync that finished
-// before the write says nothing about it.
+// written at writtenAt, with what the last sync saw. A sync that started
+// before the write says nothing about it, even if it finished afterwards:
+// it may have read the output before the write.
 func ComputeDrift(recorded []string, writtenAt time.Time, m Mirror) Drift {
 	d := Drift{Status: DriftUnknown, InPlexOnly: []string{}, RecordedOnly: []string{}}
-	if m.SyncedAt.IsZero() || m.SyncedAt.Before(writtenAt) {
+	if m.SyncStarted.IsZero() || m.SyncStarted.Before(writtenAt) {
 		return d
 	}
 	if !m.Found {
