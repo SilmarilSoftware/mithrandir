@@ -118,7 +118,16 @@ when none is on). The Collections tab's Browse films section is
 `LibraryList` in `web/src/lib/components/library`, one card per library. Where each
 place lives, the settings menu, and where a pre-redesign route now goes are
 plain data and functions in `web/src/lib/shell/routes.ts`; an old route's
-`+page.ts` only calls `legacyPath`. Settings pages share
+`+page.ts` only calls `legacyPath`.
+
+How a library is named lives in `web/src/lib/library/names.ts`:
+`libraryNames` gives each library its title, or "Movies · JVision" when the
+libraries come from two or more servers, and `byServer` groups them by
+server. Use them wherever a library is named, so two servers' "Movies" never
+look the same. `LibraryPicker` in `web/src/lib/components/ui` is every
+library dropdown (the ask box, the chat composer, and the Review filter with
+its `all` option): with several servers it groups its options under each
+server and draws the picked library's full name over the native select. Settings pages share
 `routes/(app)/settings/+layout.svelte` (the left menu) and its load, which
 sends a member away from admin pages. AI models is `ModelAdmin` in
 `web/src/lib/components/models`: a `JobList` (also used by setup's model
@@ -178,19 +187,28 @@ model settings, and each library's status from `GET /api/v1/home`) is the
 it a content component. The steps are: connect a server; pick the libraries
 to organise (admins, `LibraryStep`, the same `LibrarySwitches` as Settings ›
 Libraries); choose an AI model (admins); and First look (`FirstLookStep`),
-which follows each library's sync and search index and, for an admin, asks
-whether to auto-categorize a ready library (Auto-categorize, Not now, and
-Auto-categorize all for several), worded by `firstLookLines` and
-`readyToAsk` in `firstlook.ts`.
+which follows each library's sync and search index in one row per library,
+grouped under a server heading ("Your server" or "Shared with you", owned
+servers first) only when more than one server is connected. An admin ticks
+the libraries to get collection suggestions for (all start unticked; a
+shared server's library shows a lock, since only its owner can add
+collections), and the step's own button reads "Continue" or, with any
+ticked, "Suggest collections and continue", with the total cost beside it.
+The rows, groups and footer are worded by `lookGroups`, `lookRow`,
+`costText` and `lookFooter` in `firstlook.ts`.
 
 Home (`/`) lives in `web/src/lib/components/home`: `Home` holds the page's
 state (the home summary from `GET /api/v1/home`, kept current by the job
 stream, plus the staged proposals of every library and a row of their
 posters), `AskBox` starts a new chat with the question already sent,
 `ProposalCard` is a staged proposal with Approve and Look closer, and
-`LibraryCard` is one library with its state, running jobs and quick actions
-(a dashed card with Turn on when it is off). The words on the page (greeting,
-badges, job lines) are plain functions in `web/src/lib/home/home.ts`.
+`LibraryTable` is "Your libraries": a `ServerRows` group per server (its
+header with Sync now, one bar for the server's sync, then a `LibraryRow` per
+library that is on, the columns shared through the `libraries-grid` class)
+and `OffLibraries`, the folded list of libraries that are off with their
+switches. The words on the page (greeting, server and job lines) and which
+job belongs to the server and which to a library (`serverGroups`,
+`libraryJobs`) are plain functions in `web/src/lib/home/home.ts`.
 
 The library and film pages live in `web/src/lib/components/library`:
 `ItemList` (search, `FilterChips` and the poster grid, a page at a time),

@@ -22,15 +22,61 @@ export const suggestions = [
 	'What is missing a collection?'
 ];
 
-export type Badge = { label: string; tone: 'good' | 'working' | 'problem' | 'idle' };
+const syncJob = 'plex.sync';
 
-/** A library card's overall state. */
-export function libraryBadge(lib: HomeLibrary): Badge {
-	if ((lib.jobs ?? []).length) return { label: 'Working', tone: 'working' };
-	if (lib.lastCategorize?.status === 'failed' || lib.index.state === 'failed')
-		return { label: 'Problem', tone: 'problem' };
-	if (lib.syncState === 'never') return { label: 'Not synced yet', tone: 'idle' };
-	return { label: 'All good', tone: 'good' };
+/** The libraries that are on from one Plex server, and its running sync. */
+export type ServerGroup = {
+	connectionId: string;
+	name: string;
+	libraries: HomeLibrary[];
+	/** The server's sync while it is queued or running: one for all its libraries. */
+	sync?: Job;
+};
+
+/**
+ * The libraries that are on, grouped by server in the order servers first
+ * appear. A sync covers every library of a server, so the home summary
+ * repeats it on each; here it belongs to the server.
+ */
+export function serverGroups(libs: HomeLibrary[]): ServerGroup[] {
+	const groups: ServerGroup[] = [];
+	for (const l of libs.filter((l) => l.enabled)) {
+		let g = groups.find((g) => g.connectionId === l.connectionId);
+		if (!g) groups.push((g = { connectionId: l.connectionId, name: l.serverName, libraries: [] }));
+		g.libraries.push(l);
+		g.sync ??= l.jobs?.find((j) => j.type === syncJob);
+	}
+	return groups;
+}
+
+/** A library's own queued or running jobs, leaving out its server's sync. */
+export const libraryJobs = (lib: HomeLibrary): Job[] =>
+	(lib.jobs ?? []).filter((j) => j.type !== syncJob);
+
+/** A server's line: "Synced 2 minutes ago · next sync in 4 hours". */
+export function serverLine(group: ServerGroup, now: Date): string {
+	const last = group.libraries
+		.map((l) => l.syncedAt)
+		.filter((at): at is string => !!at)
+		.sort()
+		.at(-1);
+	const auto = group.libraries.some((l) => l.syncedAutomatically);
+	const synced = last
+		? `${auto ? 'Synced automatically' : 'Synced'} ${relativeTime(new Date(last), now)}`
+		: 'Not synced yet';
+	const next = group.sync ? '' : nextSyncLine(group.libraries[0], now);
+	return next ? `${synced} · ${next.charAt(0).toLowerCase()}${next.slice(1)}` : synced;
+}
+
+/** "3 libraries organised on 2 servers · 10 not organised yet". */
+export function librariesLine(libs: HomeLibrary[]): string {
+	const on = libs.filter((l) => l.enabled);
+	const off = libs.length - on.length;
+	const servers = new Set(on.map((l) => l.connectionId)).size;
+	const organised = on.length
+		? `${on.length} ${on.length === 1 ? 'library' : 'libraries'} organised${servers > 1 ? ` on ${servers} servers` : ''}`
+		: '';
+	return [organised, off ? `${off} not organised yet` : ''].filter(Boolean).join(' · ');
 }
 
 /** How much of the library chat can search: "21 of 21". */

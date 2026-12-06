@@ -70,18 +70,16 @@ test('the owner sets Mithrandir up, is guided through connecting, picking librar
 		.getByRole('region', { name: 'Choose an AI model' })
 		.getByRole('button', { name: 'Continue', exact: true })
 		.click();
-	await expect(look.getByRole('status', { name: 'Movies Sync' })).toHaveText('21 movies');
-	await expect(look.getByRole('status', { name: 'Movies Search index' })).toHaveText(
-		'21 of 21 films ready for chat'
+	await expect(look.getByRole('status', { name: 'Movies status' })).toHaveText(
+		'21 films · ready for chat'
 	);
-	await expect(look.getByRole('status', { name: 'Movies Auto-categorize' })).toHaveText(
-		'Ready to look for collections'
-	);
-	await expect(look.getByRole('button', { name: 'Auto-categorize' })).toBeVisible();
-	await look.getByRole('button', { name: 'Not now' }).click();
-	await expect(look.getByRole('status', { name: 'Movies Auto-categorize' })).toHaveText(
-		'Skipped for now'
-	);
+	// Suggestions are the owner's to ask for: the box starts unticked, and
+	// there is no Not now.
+	await expect(
+		look.getByRole('checkbox', { name: 'Suggest collections for Movies' })
+	).not.toBeChecked();
+	await expect(look.getByRole('button', { name: 'Not now' })).toHaveCount(0);
+	await expect(look.getByText('No suggestions for now.')).toBeVisible();
 	await pick.getByRole('button', { name: /Pick the libraries/ }).click();
 	await expect(pick.getByRole('switch', { name: 'Organise Movies' })).toHaveAttribute(
 		'aria-checked',
@@ -94,9 +92,11 @@ test('the owner sets Mithrandir up, is guided through connecting, picking librar
 	);
 
 	await page.getByRole('link', { name: /Browse your movies/ }).click();
-	const library = page.getByRole('article', { name: 'Movies' });
-	await expect(library).toContainText('Demo Plex Server · 21 films');
-	await expect(library).toContainText('Not auto-categorized yet');
+	const library = page
+		.getByRole('region', { name: 'Demo Plex Server' })
+		.getByRole('article', { name: 'Movies' });
+	await expect(library).toContainText('21 films');
+	await expect(library).toContainText('not auto-categorized yet');
 
 	// The library is a poster grid with filter chips from what it holds.
 	await library.getByRole('link', { name: 'Browse' }).click();
@@ -166,10 +166,9 @@ test('categorization stages proposals; the owner edits one and adds it to Plex',
 
 	// The owner runs auto-categorize from the library's card on Home, and the
 	// demo model keeps two groups. The queue reloads when the run finishes.
-	await page
-		.getByRole('article', { name: 'Movies' })
-		.getByRole('button', { name: 'Auto-categorize' })
-		.click();
+	const moviesRow = page.getByRole('article', { name: 'Movies' });
+	await moviesRow.getByRole('button', { name: 'More for Movies' }).click();
+	await moviesRow.getByRole('button', { name: 'Auto-categorize' }).click();
 	await mainNav(page)
 		.getByRole('link', { name: /^Review/ })
 		.click();

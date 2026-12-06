@@ -150,6 +150,25 @@ describe('ProposalQueue', () => {
 		);
 	});
 
+	it('groups the filter by server and names each row’s server with two servers', async () => {
+		stubApi({ [route]: mixed() });
+		const two = [
+			{ id: 'l1', title: 'Movies', serverName: 'choicetv' },
+			{ id: 'l2', title: 'Anime', serverName: 'JVision' }
+		];
+		render(ProposalQueue, { queue: new ReviewQueue(), libraries: two });
+		const rows = within(await screen.findByRole('list', { name: 'Proposals' }));
+		const filter = screen.getByRole('combobox', { name: 'Library' });
+		expect(
+			within(filter)
+				.getAllByRole('group')
+				.map((g) => g.getAttribute('label'))
+		).toEqual(['choicetv', 'JVision']);
+		expect(rows.getByRole('link', { name: 'Akira' })).toHaveAccessibleDescription(
+			'Anime · JVision · Auto-categorize · 2 films'
+		);
+	});
+
 	it('narrows the list and the counts to the library picked', async () => {
 		const seen = stubApi({ [route]: mixed() });
 		render(ProposalQueue, { queue: new ReviewQueue(), libraries });

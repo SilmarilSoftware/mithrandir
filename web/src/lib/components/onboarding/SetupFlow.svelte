@@ -91,15 +91,22 @@
 				{:else if step.id === 'models' && flow.models}
 					<ModelStep settings={flow.models} />
 				{:else if step.id === 'first-look'}
-					<FirstLookStep {flow} />
+					<FirstLookStep
+						{flow}
+						blocker={step.blocker}
+						oncontinue={hasNext(flow.steps, step.id)
+							? () => press({ continue: 'first-look' })
+							: undefined}
+					/>
 				{:else if step.id === 'adopt'}
 					<AdoptStep {flow} oncontinue={() => press({ continue: 'adopt' })} />
 				{:else if step.id === 'webhook'}
 					<WebhookStep {flow} />
 				{/if}
 				<!-- The library step confirms its picks with its own Continue until one is on;
-				     the adopt step moves on with its own Adopt and Skip. -->
-				{#if hasNext(flow.steps, step.id) && (step.id !== 'libraries' || step.done) && step.id !== 'adopt'}
+				     First look's own button can start suggestions as it moves on; the adopt
+				     step moves on with its own Adopt and Skip. -->
+				{#if hasNext(flow.steps, step.id) && (step.id !== 'libraries' || step.done) && step.id !== 'first-look' && step.id !== 'adopt'}
 					<div class="flex flex-wrap items-center gap-3">
 						<Button disabled={!step.done} onclick={() => press({ continue: step.id })}>
 							Continue

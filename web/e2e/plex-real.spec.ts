@@ -190,9 +190,10 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 	await page.goto('/');
 	await expect(page).toHaveURL(/\/$/);
 	const filmsCard = page.getByRole('article', { name: 'Films' });
-	await expect(filmsCard.getByText('Not auto-categorized yet')).toBeVisible({ timeout: 60_000 });
+	await expect(filmsCard).toBeVisible({ timeout: 60_000 });
 	await expect(filmsCard).not.toContainText('Never', { timeout: 3 * 60_000 });
 	await expect(filmsCard.getByRole('status')).toHaveCount(0, { timeout: 3 * 60_000 });
+	await filmsCard.getByRole('button', { name: 'More for Films' }).click();
 	await filmsCard.getByRole('button', { name: 'Auto-categorize' }).click();
 	await page.goto('/review');
 	const queue = page.getByRole('list', { name: 'Proposals' }).getByRole('listitem');

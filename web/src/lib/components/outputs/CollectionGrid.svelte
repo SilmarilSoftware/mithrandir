@@ -8,6 +8,7 @@
 		type CollectionRow,
 		type KindFilter
 	} from '$lib/outputs/collections';
+	import { libraryNames } from '$lib/library/names';
 	import { cn } from '$lib/utils';
 	import FilterChips from '../library/FilterChips.svelte';
 	import EmptyState from '../shell/EmptyState.svelte';
@@ -24,7 +25,7 @@
 	}: {
 		outputs: CollectionRow[];
 		/** The libraries the chips offer; with one or none the chips are hidden. */
-		libraries: { id: string; title: string }[];
+		libraries: { id: string; title: string; serverName?: string }[];
 		/** The library the page shows, or '' for every library. */
 		library?: string;
 	} = $props();
@@ -33,15 +34,22 @@
 	let q = $state('');
 
 	const base = resolve('/collections');
+	// With libraries on two or more servers a name says the server too.
+	const names = $derived(libraryNames(libraries));
 	const chips = $derived([
 		{ label: 'All libraries', href: base, current: library === '' },
 		...libraries.map((l) => ({
-			label: l.title,
+			label: names.get(l.id) ?? l.title,
 			href: collectionsHref(base, l.id),
 			current: l.id === library
 		}))
 	]);
-	const shown = $derived(filterCollections(outputs, { library, kind, q }));
+	const shown = $derived(
+		filterCollections(outputs, { library, kind, q }).map((o) => ({
+			...o,
+			libraryTitle: names.get(o.libraryId) ?? o.libraryTitle
+		}))
+	);
 	const showLibrary = $derived(library === '' && libraries.length > 1);
 </script>
 

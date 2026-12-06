@@ -3,13 +3,14 @@
 	import { api, problemDetail } from '$lib/api/client';
 	import type { components } from '$lib/api/schema';
 	import { subscribeJobs, type Job } from '$lib/events';
-	import { greeting, waitingLine, type HomeLibrary } from '$lib/home/home';
+	import { greeting, librariesLine, waitingLine, type HomeLibrary } from '$lib/home/home';
+	import { libraryNames } from '$lib/library/names';
 	import { refreshNav, offeredLibraries } from '$lib/shell/nav.svelte';
 	import EmptyState from '../shell/EmptyState.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import AskBox from './AskBox.svelte';
 	import AutoAdded from './AutoAdded.svelte';
-	import LibraryCard from './LibraryCard.svelte';
+	import LibraryTable from './LibraryTable.svelte';
 	import ProposalCard from './ProposalCard.svelte';
 
 	type Proposal = components['schemas']['ProposalDetail'] & { libraryTitle: string };
@@ -44,6 +45,7 @@
 	// organises (all of them when none is on) and the cards cover every
 	// library. The top bar's selection plays no part.
 	const choices = $derived(offeredLibraries(libs));
+	const names = $derived(libraryNames(libs));
 
 	let loads = 0;
 	async function reload() {
@@ -86,12 +88,14 @@
 		void refreshNav();
 	}
 
-	// Progress of a job a card shows updates in place; anything else, such as
+	// Progress of a job the table shows updates in place; anything else, such as
 	// a job starting or ending, reloads the summary.
 	function onjob(job: Job) {
 		const active = job.status === 'queued' || job.status === 'running';
-		const card = libs.find((l) => l.jobs?.some((j) => j.id === job.id));
-		if (card && active) card.jobs = (card.jobs ?? []).map((j) => (j.id === job.id ? job : j));
+		// A server's sync is repeated on each of its libraries, so every copy moves.
+		const holding = libs.filter((l) => l.jobs?.some((j) => j.id === job.id));
+		if (holding.length && active)
+			for (const l of holding) l.jobs = (l.jobs ?? []).map((j) => (j.id === job.id ? job : j));
 		else void reload();
 		// Categorization and the new-media step may have staged proposals.
 		if ((job.type === 'proposals.categorize' || job.type === 'outputs.new_media') && !active) {
@@ -137,7 +141,7 @@
 					{#each proposals as p (p.id)}
 						<ProposalCard
 							proposal={p}
-							library={p.libraryTitle}
+							library={names.get(p.libraryId) ?? p.libraryTitle}
 							busy={approving === p.id}
 							onapprove={() => approve(p)}
 						/>
@@ -148,13 +152,19 @@
 	{/if}
 
 	<section aria-labelledby="home-libraries" class="flex flex-col gap-4">
-		<h2 id="home-libraries" class="text-2xl font-semibold">Your libraries</h2>
-		{#if libs.length}
-			<div class="grid gap-5 md:grid-cols-2">
-				{#each libs as l (l.id)}
-					<LibraryCard lib={l} {admin} {now} onchanged={() => void reload()} />
-				{/each}
+		<div class="flex flex-wrap items-end justify-between gap-3">
+			<div class="flex flex-col gap-1">
+				<h2 id="home-libraries" class="text-2xl font-semibold">Your libraries</h2>
+				{#if libs.length}<p class="text-sm text-muted-fg">{librariesLine(libs)}</p>{/if}
 			</div>
+			{#if admin}
+				<a href={resolve('/settings/libraries')} class="text-sm text-muted-fg hover:text-fg">
+					Manage in Settings
+				</a>
+			{/if}
+		</div>
+		{#if libs.length}
+			<LibraryTable {libs} {admin} {now} onchanged={() => void reload()} />
 		{:else}
 			<EmptyState title="No libraries yet">
 				<a href={resolve('/settings/servers')} class="underline">Connect a Plex server</a> to sync its

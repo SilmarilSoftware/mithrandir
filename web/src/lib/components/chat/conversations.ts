@@ -1,4 +1,5 @@
 import type { components } from '$lib/api/schema';
+import { libraryNames } from '$lib/library/names';
 
 type Conversation = components['schemas']['ConversationInLibrary'];
 type Library = components['schemas']['Library'];
@@ -23,13 +24,14 @@ export function groupConversations(list: Conversation[], now: Date): Conversatio
 /**
  * The library name each conversation's row shows, by conversation id. With
  * one library to chat in and every chat in it, rows get no name; a library
- * the user no longer has gets none rather than its id.
+ * the user no longer has gets none rather than its id. With libraries on
+ * two or more servers a name says the server too: "Movies · JVision".
  */
 export function libraryLabels(
 	list: Conversation[],
-	libraries: Pick<Library, 'id' | 'title' | 'enabled'>[]
+	libraries: Pick<Library, 'id' | 'title' | 'enabled' | 'serverName'>[]
 ): Map<string, string> {
-	const titles = new Map(libraries.map((l) => [l.id, l.title]));
+	const titles = libraryNames(libraries);
 	const used = new Set(libraries.filter((l) => l.enabled).map((l) => l.id));
 	for (const c of list) if (titles.has(c.libraryId)) used.add(c.libraryId);
 	const labels = new Map<string, string>();
@@ -52,7 +54,13 @@ export function librarySize(library: Pick<Library, 'itemCount' | 'mediaType'>): 
 	return `${library.itemCount} ${library.itemCount === 1 ? one : many}`;
 }
 
-/** A library and its size for a chat header: "Movies · 21 films". */
-export function libraryLine(library: Pick<Library, 'title' | 'itemCount' | 'mediaType'>): string {
-	return `${library.title} · ${librarySize(library)}`;
+/**
+ * A library and its size for a chat header: "Movies · 21 films", or with
+ * the name from libraryNames, "Movies · JVision · 21 films".
+ */
+export function libraryLine(
+	library: Pick<Library, 'title' | 'itemCount' | 'mediaType'>,
+	name = library.title
+): string {
+	return `${name} · ${librarySize(library)}`;
 }

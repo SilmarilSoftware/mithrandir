@@ -15,8 +15,8 @@ vi.mock('$app/navigation', () => ({
 vi.mock('$app/state', () => ({ page: { params: {}, data: {} } }));
 
 const libraries = [
-	{ id: 'l1', title: 'Movies' },
-	{ id: 'l2', title: 'Anime' }
+	{ id: 'l1', title: 'Movies', serverName: 'Basement' },
+	{ id: 'l2', title: 'Anime', serverName: 'Basement' }
 ];
 const children = createRawSnippet(() => ({ render: () => '<p>pane</p>' }));
 const navigate = (path: string) =>
@@ -61,7 +61,7 @@ describe('the Review layout', () => {
 
 		// The person widens the filter, then follows the same link again.
 		filter.value = '';
-		filter.dispatchEvent(new Event('change'));
+		filter.dispatchEvent(new Event('change', { bubbles: true }));
 		flushSync();
 		expect(filter.value).toBe('');
 		navigate('/review?library=l1');

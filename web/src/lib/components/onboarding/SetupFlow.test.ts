@@ -381,7 +381,7 @@ describe('SetupFlow', () => {
 		expect(screen.getByText('3 of 4 steps done')).toBeInTheDocument();
 	});
 
-	it('follows indexing, then asks to auto-categorize and is done either way', async () => {
+	it('follows indexing; a ticked library gets suggestions as First look moves on', async () => {
 		const seen = stubApi({
 			...presets,
 			'GET /api/v1/libraries/l1/categorize': {
@@ -403,7 +403,8 @@ describe('SetupFlow', () => {
 			'GET /api/v1/home': [
 				home(status({ jobs: [{ ...job('running'), id: 'c9', type: 'proposals.categorize' }] })),
 				home(status())
-			]
+			],
+			'GET /api/v1/outputs/adoptable': adoptable()
 		});
 		renderFlow({
 			servers: [{ ...server, connectionId: 'c1' }],
@@ -415,48 +416,56 @@ describe('SetupFlow', () => {
 		expect(isOpen('First look')).toBe(false);
 		await fireEvent.click(header('First look'));
 		const look = within(step('First look'));
-		expect(look.getByRole('status', { name: 'Movies Sync' })).toHaveTextContent('20 movies');
-		expect(look.getByRole('status', { name: 'Movies Search index' })).toHaveTextContent(
-			'20 of 20 films ready for chat'
+		// One server: no server names.
+		expect(look.queryByRole('heading', { name: /Basement/ })).toBeNull();
+		expect(look.getByRole('status', { name: 'Movies status' })).toHaveTextContent(
+			'20 films · ready for chat'
 		);
-		// Nothing ran on its own: setup asks, and is done without it.
-		const run = look.getByRole('status', { name: 'Movies Auto-categorize' });
-		expect(run).toHaveTextContent('Ready to look for collections');
-		expect(
-			look.getByText("You can do this any time from the library's card on Home.")
-		).toBeVisible();
-		expect(
-			await look.findByText(
-				'Your categorize model is a paid cloud model: a run costs up to about $0.20.'
-			)
-		).toBeVisible();
-		expect(look.queryByRole('button', { name: 'Auto-categorize all' })).toBeNull();
+		expect(look.queryByRole('button', { name: 'Not now' })).toBeNull();
+		// Nothing ran on its own: the box starts unticked and the step is done without it.
+		const box = look.getByRole('checkbox', { name: 'Suggest collections for Movies' });
+		expect(box).not.toBeChecked();
+		expect(await look.findByText('up to about $0.20')).toBeVisible();
+		expect(look.getByText('No suggestions for now.')).toBeVisible();
+		expect(look.getByRole('button', { name: 'Continue' })).toBeEnabled();
 		expect(screen.getByText('4 of 4 steps done')).toBeInTheDocument();
 
-		await fireEvent.click(look.getByRole('button', { name: 'Auto-categorize' }));
+		await fireEvent.click(box);
+		expect(look.getByText('Suggestions for 1 library will wait for you in Review.')).toBeVisible();
+		expect(
+			look.getByText(
+				'Your categorize model is a paid cloud model: up to about $0.20 in all. Nothing changes in Plex until you approve.'
+			)
+		).toBeVisible();
+		await fireEvent.click(look.getByRole('button', { name: 'Suggest collections and continue' }));
 
-		await waitFor(() => expect(run).toHaveTextContent('Looking for groups…'));
+		// The run starts and First look moves on to the next step.
+		await waitFor(() => expect(isOpen(adoptStep)).toBe(true));
 		expect(seen.map((r) => `${r.method} ${new URL(r.url, 'http://localhost').pathname}`)).toContain(
 			'POST /api/v1/libraries/l1/categorize'
 		);
-		expect(look.queryByRole('button', { name: 'Auto-categorize' })).toBeNull();
+		await fireEvent.click(header('First look'));
+		const row = within(step('First look')).getByRole('status', { name: 'Movies status' });
+		expect(row).toHaveTextContent('Looking for collections…');
+		expect(within(step('First look')).queryByRole('checkbox')).toBeNull();
 
 		FakeEventSource.last!.send('job', {
 			...job('succeeded'),
 			id: 'c9',
 			type: 'proposals.categorize'
 		});
-
-		await waitFor(() => expect(run).toHaveTextContent('2 proposals waiting for review'));
-		expect(screen.getByRole('heading', { name: "You're all set" })).toBeInTheDocument();
-		// First look stays open once it is done; its Continue leads on to the
-		// admin's optional webhook step.
-		expect(isOpen('First look')).toBe(true);
-		expect(look.getByRole('button', { name: 'Continue' })).toBeEnabled();
+		await waitFor(() => expect(row).toHaveTextContent('20 films · 2 proposals waiting in Review'));
 	});
 
-	it('lets the admin say Not now, or auto-categorize every library at once', async () => {
-		const shorts = { ...library, id: 'l2', title: 'Shorts' };
+	it('groups libraries by server when there are several, and only the owner can tick', async () => {
+		const anime = { ...library, id: 'l2', title: 'Anime Movies' };
+		const shared = {
+			...library,
+			id: 'l3',
+			connectionId: 'c2',
+			serverName: 'JVision',
+			itemCount: 4397
+		};
 		const idle = {
 			status: 200,
 			body: { available: true, judged: 0, kept: 0, judgedBefore: 0, remaining: 3 }
@@ -470,58 +479,61 @@ describe('SetupFlow', () => {
 				body: { job: job('queued'), started: true }
 			},
 			'POST /api/v1/libraries/l2/categorize': {
-				status: 202,
-				body: { job: job('queued'), started: true }
+				status: 409,
+				body: { title: 'Conflict', status: 409, detail: 'No categorize model is picked.' }
 			},
-			'GET /api/v1/libraries': libraries({ libraries: [library, shorts], syncs: [] }),
-			'GET /api/v1/home': home(
-				status({ lastCategorize: undefined }),
-				status({ ...shorts, lastCategorize: undefined })
-			)
+			'GET /api/v1/libraries': libraries({ libraries: [library, anime, shared], syncs: [] }),
+			'GET /api/v1/home': home(status({ lastCategorize: undefined }))
 		});
 		const fresh = { lastCategorize: undefined, stagedProposals: 0 };
 		renderFlow({
-			servers: [{ ...server, connectionId: 'c1' }],
-			libraries: [library, shorts],
-			home: [status(fresh), status({ ...shorts, ...fresh })],
+			servers: [
+				{
+					...server,
+					name: 'JVision',
+					machineIdentifier: 'pms-2',
+					role: 'shared',
+					connectionId: 'c2'
+				},
+				{ ...server, connectionId: 'c1' }
+			],
+			libraries: [shared, library, anime],
+			home: [status({ ...shared, ...fresh }), status(fresh), status({ ...anime, ...fresh })],
 			models: new ModelSettings([ollama], picked)
 		});
 		await fireEvent.click(header('First look'));
 		const look = within(step('First look'));
-		const movies = within(look.getByRole('region', { name: 'Movies' }));
-
-		await fireEvent.click(movies.getByRole('button', { name: 'Not now' }));
-
-		expect(movies.getByRole('status', { name: 'Movies Auto-categorize' })).toHaveTextContent(
-			'Skipped for now'
+		// The server the user owns comes first, then the shared one.
+		const groups = look.getAllByRole('region').map((r) => r.getAttribute('aria-label'));
+		expect(groups).toEqual(['Basement', 'JVision']);
+		expect(look.getByRole('heading', { name: 'Basement Your server' })).toBeVisible();
+		expect(look.getByRole('heading', { name: 'JVision Shared with you' })).toBeVisible();
+		const jvision = within(look.getByRole('region', { name: 'JVision' }));
+		expect(jvision.queryByRole('checkbox')).toBeNull();
+		expect(jvision.getByText("Only JVision's owner can add collections")).toBeVisible();
+		expect(jvision.getByRole('status', { name: 'Movies status' })).toHaveTextContent(
+			'4,397 films · ready for chat'
 		);
-		expect(movies.queryByRole('button', { name: 'Auto-categorize' })).toBeNull();
-		expect(
-			movies.getByText("You can do this any time from the library's card on Home.")
-		).toBeVisible();
-		// One library left to ask about: no all button.
-		expect(look.queryByRole('button', { name: 'Auto-categorize all' })).toBeNull();
-		expect(seen.filter((r) => r.method === 'POST')).toHaveLength(0);
 
-		// A fresh visit asks about both again, with one button for all.
-		document.body.innerHTML = '';
-		renderFlow({
-			servers: [{ ...server, connectionId: 'c1' }],
-			libraries: [library, shorts],
-			home: [status(fresh), status({ ...shorts, ...fresh })],
-			models: new ModelSettings([ollama], picked)
-		});
-		await fireEvent.click(header('First look'));
 		await fireEvent.click(
-			within(step('First look')).getByRole('button', { name: 'Auto-categorize all' })
+			look.getByRole('checkbox', { name: 'Suggest collections for Movies on Basement' })
 		);
-		await waitFor(() =>
-			expect(
-				seen
-					.filter((r) => r.method === 'POST')
-					.map((r) => new URL(r.url, 'http://localhost').pathname)
-			).toEqual(['/api/v1/libraries/l1/categorize', '/api/v1/libraries/l2/categorize'])
+		await fireEvent.click(
+			look.getByRole('checkbox', { name: 'Suggest collections for Anime Movies on Basement' })
 		);
+		expect(
+			look.getByText('Suggestions for 2 libraries will wait for you in Review.')
+		).toBeVisible();
+		await fireEvent.click(look.getByRole('button', { name: 'Suggest collections and continue' }));
+
+		// A run that will not start says why and keeps the step open.
+		expect(await look.findByText('No categorize model is picked.')).toBeVisible();
+		expect(isOpen('First look')).toBe(true);
+		expect(
+			seen
+				.filter((r) => r.method === 'POST')
+				.map((r) => new URL(r.url, 'http://localhost').pathname)
+		).toEqual(['/api/v1/libraries/l1/categorize', '/api/v1/libraries/l2/categorize']);
 	});
 
 	it('gives a member no library or model step and no invitations', async () => {

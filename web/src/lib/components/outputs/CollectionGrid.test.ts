@@ -84,6 +84,23 @@ describe('CollectionGrid', () => {
 		expect(screen.getByText('1 collection and 0 playlists')).toBeInTheDocument();
 	});
 
+	it('names the server of each library when they come from two servers', () => {
+		const two = [
+			{ id: 'movies', title: 'Movies', serverName: 'choicetv' },
+			{ id: 'anime', title: 'Movies', serverName: 'JVision' }
+		];
+		render(CollectionGrid, { outputs, libraries: two });
+		const chips = within(screen.getByRole('navigation', { name: 'Libraries' }));
+		expect(chips.getAllByRole('link').map((a) => a.textContent?.trim())).toEqual([
+			'All libraries',
+			'Movies · choicetv',
+			'Movies · JVision'
+		]);
+		expect(grid().getByRole('link', { name: 'Studio Ghibli' })).toHaveAccessibleDescription(
+			'Collection · 22 films · Movies · JVision'
+		);
+	});
+
 	it('switches between collections, playlists and both', async () => {
 		render(CollectionGrid, { outputs, libraries });
 		const kinds = within(screen.getByRole('group', { name: 'Kind' }));

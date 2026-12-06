@@ -7,7 +7,11 @@ import type { LayoutLoad } from './$types';
 // names. A ?state= link (from before the redesign) opens that state's tab.
 export const load: LayoutLoad = async ({ url }) => {
 	const { data, error } = await api.GET('/api/v1/libraries');
-	const libraries = (data?.libraries ?? []).map(({ id, title }) => ({ id, title }));
+	const libraries = (data?.libraries ?? []).map(({ id, title, serverName }) => ({
+		id,
+		title,
+		serverName
+	}));
 	const state = url.searchParams.get('state') as ProposalState | null;
 	return {
 		libraries,
