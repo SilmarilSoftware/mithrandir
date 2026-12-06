@@ -3,8 +3,10 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -81,6 +83,66 @@ func TestCatalogSyncSoftDeletesAndRestores(t *testing.T) {
 	got, err := tn.PlexCollections(ctx, lib.ID)
 	if err != nil || len(got) != 1 || !slices.Equal(got[0].ItemRatingKeys, []string{"11", "10"}) {
 		t.Errorf("PlexCollections = %+v, %v, want Both with live members in order", got, err)
+	}
+}
+
+// The end of a sync works through a big library in steps: more collections
+// than one transaction saves and more unseen items than one statement
+// soft-deletes. A collection member the sync did not see is left out,
+// though it is still a live item while the collections are saved.
+func TestFinishLibrarySyncWorksInSteps(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	conn := mustConnection(t, tn, "conn-a")
+	lib, err := tn.SaveLibrary(ctx, conn.ID, "1", "Movies", "movie", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const films = unseenItemsPerStatement + 250
+	items := make([]CatalogItem, films)
+	for i := range items {
+		items[i] = CatalogItem{RatingKey: strconv.Itoa(1000 + i), MediaType: "movie", Title: fmt.Sprintf("Film %04d", i)}
+	}
+	if _, err := tn.SaveLibraryItems(ctx, lib.ID, "sync-1", items); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := tn.FinishLibrarySync(ctx, lib.ID, "sync-1", time.Time{}, nil); err != nil || n != 0 {
+		t.Fatalf("FinishLibrarySync = %d, %v, want 0 removed", n, err)
+	}
+
+	// The second sync sees the first two films only.
+	if _, err := tn.SaveLibraryItems(ctx, lib.ID, "sync-2", items[:2]); err != nil {
+		t.Fatal(err)
+	}
+	cols := make([]CatalogCollection, 2*collectionsPerTx+1)
+	for i := range cols {
+		cols[i] = CatalogCollection{RatingKey: strconv.Itoa(5000 + i), Title: fmt.Sprintf("Collection %03d", i), ItemRatingKeys: []string{"1001", "1002", "1000"}}
+	}
+	if n, err := tn.FinishLibrarySync(ctx, lib.ID, "sync-2", time.Time{}, cols); err != nil || n != films-2 {
+		t.Fatalf("FinishLibrarySync = %d, %v, want %d removed", n, err, films-2)
+	}
+	got, err := tn.LibraryItems(ctx, lib.ID)
+	if err != nil || len(got) != films {
+		t.Fatalf("LibraryItems = %d items, %v, want %d", len(got), err, films)
+	}
+	live := 0
+	for _, it := range got {
+		if it.DeletedAt.IsZero() {
+			live++
+		}
+	}
+	if live != 2 {
+		t.Errorf("live items = %d, want the 2 the second sync saw", live)
+	}
+	saved, err := tn.PlexCollections(ctx, lib.ID)
+	if err != nil || len(saved) != len(cols) {
+		t.Fatalf("PlexCollections = %d, %v, want %d", len(saved), err, len(cols))
+	}
+	for _, c := range saved {
+		if !slices.Equal(c.ItemRatingKeys, []string{"1001", "1000"}) {
+			t.Fatalf("collection %s members = %q, want the two seen films in Plex's order", c.Title, c.ItemRatingKeys)
+		}
 	}
 }
 

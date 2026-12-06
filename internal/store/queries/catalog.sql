@@ -176,9 +176,21 @@ FROM json_each(CAST(@rows AS TEXT)) j
 WHERE true
 ON CONFLICT DO NOTHING;
 
+-- name: ListUnseenItemIDs :many
+-- The live items of a library that the sync @sync_id did not see. It reads
+-- every item of the library, so the end of a sync runs it on a read
+-- connection, outside its write transaction.
+SELECT i.id
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE i.library_id = @library_id AND +i.user_id = @user_id AND i.last_sync_id <> @sync_id AND i.deleted_at IS NULL;
+
 -- name: SoftDeleteUnseenItems :execrows
+-- Soft-deletes those of the given items the sync @sync_id still has not
+-- seen. The unary + keeps SQLite on the primary key.
 UPDATE library_items SET deleted_at = @now, updated_at = @now
-WHERE library_id = @library_id AND +user_id = @user_id AND last_sync_id <> @sync_id AND deleted_at IS NULL;
+WHERE +library_id = @library_id AND +user_id = @user_id AND last_sync_id <> @sync_id AND deleted_at IS NULL
+    AND id IN (sqlc.slice(ids));
 
 -- name: ListLibraryItemsAfter :many
 -- One chunk of a library's items, soft-deleted ones included, by ID after
@@ -232,12 +244,17 @@ RETURNING id;
 -- name: DeleteCollectionItems :exec
 DELETE FROM plex_collection_items WHERE collection_id = @collection_id AND user_id = @user_id;
 
--- name: InsertCollectionItem :exec
--- Members the catalog does not hold as a live item are skipped.
+-- name: InsertCollectionItems :exec
+-- Saves a collection's members from a JSON array of rating keys, in their
+-- order. A member is skipped unless the sync @sync_id saw it as an item of
+-- the library: the collections are saved before the items the sync did not
+-- see are soft-deleted.
 INSERT INTO plex_collection_items (collection_id, item_id, user_id, position)
-SELECT @collection_id, i.id, i.user_id, @position
-FROM library_items i
-WHERE i.library_id = @library_id AND i.rating_key = @rating_key AND i.user_id = @user_id AND i.deleted_at IS NULL
+SELECT @collection_id, i.id, i.user_id, j.key
+FROM json_each(CAST(@rating_keys AS TEXT)) j
+CROSS JOIN library_items i
+WHERE i.library_id = @library_id AND i.rating_key = j.value AND i.user_id = @user_id
+    AND i.last_sync_id = @sync_id AND i.deleted_at IS NULL
 ON CONFLICT DO NOTHING;
 
 -- name: DeleteUnseenCollections :execrows

@@ -456,15 +456,42 @@ func (t *Tenant) FirstSyncedItemIDs(ctx context.Context, libraryID, syncID strin
 	return ids, nil
 }
 
-// FinishLibrarySync ends the sync syncID of a library in one transaction: it
-// soft-deletes items the sync did not see, replaces the library's Plex
-// collections with cols, records the sync time and clears a gone mark. It returns how many
-// items it soft-deleted. started is when the sync began, before it read
-// anything from Plex; zero means now. Then it deletes the shared details
-// rows the sync left unlinked and recounts the library's saved browse
-// filters (RefreshLibraryFilters).
+// FinishLibrarySync ends the sync syncID of a library. It replaces the
+// library's Plex collections with cols, a few to a transaction, and then in
+// one short transaction soft-deletes the items the sync did not see, drops
+// the collections it did not see, records the sync time and clears a gone
+// mark. It returns how many items it soft-deleted. started is when the sync
+// began, before it read anything from Plex; zero means now. Then it deletes
+// the shared details rows the sync left unlinked and recounts the library's
+// saved browse filters (RefreshLibraryFilters). No step holds the writer
+// for long: other writes wait behind each one.
 func (t *Tenant) FinishLibrarySync(ctx context.Context, libraryID, syncID string, started time.Time, cols []CatalogCollection) (removed int64, err error) {
+	// Finding the items the sync did not see reads the whole library, so it
+	// happens before the write transaction, on a read connection. No other
+	// sync of the library runs meanwhile, and the update checks again.
+	var unseen []string
+	err = t.s.inReadTx(ctx, func(q *db.Queries) (err error) {
+		unseen, err = q.ListUnseenItemIDs(ctx, db.ListUnseenItemIDsParams{LibraryID: libraryID, UserID: t.userID, SyncID: syncID})
+		return err
+	})
+	if err != nil {
+		return 0, fmt.Errorf("list unseen items: %w", err)
+	}
+	for chunk := range slices.Chunk(cols, collectionsPerTx) {
+		err := t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+			for _, c := range chunk {
+				if err := t.saveCollection(ctx, q, libraryID, syncID, c); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return 0, err
+		}
+	}
 	err = t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		removed = 0
 		now := t.s.nowMillis()
 		startedAt := now
 		if !started.IsZero() {
@@ -477,16 +504,14 @@ func (t *Tenant) FinishLibrarySync(ctx context.Context, libraryID, syncID string
 		if err := rowsOrNotFound("finish library sync", n, err); err != nil {
 			return err
 		}
-		removed, err = q.SoftDeleteUnseenItems(ctx, db.SoftDeleteUnseenItemsParams{
-			Now: sql.NullInt64{Int64: now, Valid: true}, LibraryID: libraryID, UserID: t.userID, SyncID: syncID,
-		})
-		if err != nil {
-			return fmt.Errorf("soft-delete unseen items: %w", err)
-		}
-		for _, c := range cols {
-			if err := t.saveCollection(ctx, q, libraryID, syncID, c); err != nil {
-				return err
+		for ids := range slices.Chunk(unseen, unseenItemsPerStatement) {
+			n, err := q.SoftDeleteUnseenItems(ctx, db.SoftDeleteUnseenItemsParams{
+				Now: sql.NullInt64{Int64: now, Valid: true}, LibraryID: libraryID, UserID: t.userID, SyncID: syncID, Ids: ids,
+			})
+			if err != nil {
+				return fmt.Errorf("soft-delete unseen items: %w", err)
 			}
+			removed += n
 		}
 		_, err = q.DeleteUnseenCollections(ctx, db.DeleteUnseenCollectionsParams{LibraryID: libraryID, UserID: t.userID, SyncID: syncID})
 		if err != nil {
@@ -505,6 +530,14 @@ func (t *Tenant) FinishLibrarySync(ctx context.Context, libraryID, syncID string
 	return removed, t.RefreshLibraryFilters(ctx, libraryID)
 }
 
+// The end of a sync saves the library's Plex collections collectionsPerTx
+// to a write transaction, so other writes get a turn in between, and
+// soft-deletes unseen items unseenItemsPerStatement at a time.
+const (
+	collectionsPerTx        = 100
+	unseenItemsPerStatement = 500
+)
+
 func (t *Tenant) saveCollection(ctx context.Context, q *db.Queries, libraryID, syncID string, c CatalogCollection) error {
 	id, err := q.UpsertPlexCollection(ctx, db.UpsertPlexCollectionParams{
 		ID: t.s.newID(), RatingKey: c.RatingKey, Title: c.Title, Subtype: c.Subtype, Smart: boolInt(c.Smart), SyncID: syncID,
@@ -516,13 +549,15 @@ func (t *Tenant) saveCollection(ctx context.Context, q *db.Queries, libraryID, s
 	if err := q.DeleteCollectionItems(ctx, db.DeleteCollectionItemsParams{CollectionID: id, UserID: t.userID}); err != nil {
 		return fmt.Errorf("clear collection items: %w", err)
 	}
-	for i, rk := range c.ItemRatingKeys {
-		err := q.InsertCollectionItem(ctx, db.InsertCollectionItemParams{
-			CollectionID: id, Position: int64(i), LibraryID: libraryID, RatingKey: rk, UserID: t.userID,
-		})
-		if err != nil {
-			return fmt.Errorf("save collection item: %w", err)
-		}
+	keys, err := json.Marshal(c.ItemRatingKeys)
+	if err != nil {
+		return fmt.Errorf("encode collection items: %w", err)
+	}
+	err = q.InsertCollectionItems(ctx, db.InsertCollectionItemsParams{
+		CollectionID: id, RatingKeys: string(keys), LibraryID: libraryID, UserID: t.userID, SyncID: syncID,
+	})
+	if err != nil {
+		return fmt.Errorf("save collection items: %w", err)
 	}
 	return nil
 }
