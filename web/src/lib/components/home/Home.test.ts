@@ -123,21 +123,30 @@ describe('Home', () => {
 		expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
 			'Good evening, Mike. What are we watching?'
 		);
-		const card = within(screen.getByRole('article', { name: 'Movies' }));
-		expect(card.getByText('Basement · 21 films')).toBeInTheDocument();
-		expect(card.getByText('All good')).toBeInTheDocument();
-		expect(card.getByText('21 of 21')).toBeInTheDocument();
-		expect(card.getByText('2 minutes ago')).toBeInTheDocument();
-		expect(card.getByText('5 minutes ago')).toBeInTheDocument();
-		expect(card.getByRole('link', { name: 'Ask about it' })).toHaveAttribute(
+		expect(screen.getByText('1 library organised · 1 not organised yet')).toBeInTheDocument();
+		const server = within(screen.getByRole('region', { name: 'Basement' }));
+		expect(server.getByText('Synced 2 minutes ago')).toBeInTheDocument();
+		expect(server.getByRole('button', { name: 'Sync now' })).toBeEnabled();
+		const row = within(server.getByRole('article', { name: 'Movies' }));
+		expect(row.getByText('21 of 21')).toBeInTheDocument();
+		expect(row.getByText('2 minutes ago')).toBeInTheDocument();
+		expect(row.getByText('5 minutes ago')).toBeInTheDocument();
+		expect(row.getByRole('link', { name: '1 to review' })).toHaveAttribute(
 			'href',
-			'/chat?library=l1'
+			'/review?library=l1'
 		);
-		expect(card.getByRole('link', { name: 'Browse' })).toHaveAttribute('href', '/libraries/l1');
+		expect(row.getByRole('link', { name: 'Chat' })).toHaveAttribute('href', '/chat?library=l1');
+		expect(row.getByRole('link', { name: 'Browse Movies' })).toHaveAttribute(
+			'href',
+			'/libraries/l1'
+		);
 
-		const off = within(screen.getByRole('article', { name: 'Anime' }));
-		expect(off.getByText('Not organised yet')).toBeInTheDocument();
-		expect(off.queryByRole('button', { name: 'Sync now' })).not.toBeInTheDocument();
+		// The library that is off is folded away below the table.
+		expect(screen.queryByRole('article', { name: 'Anime' })).not.toBeInTheDocument();
+		const fold = screen.getByRole('button', { name: /Not organised · 1/ });
+		expect(fold).toHaveAttribute('aria-expanded', 'false');
+		await fireEvent.click(fold);
+		expect(screen.getByRole('switch', { name: 'Organise Anime' })).not.toBeChecked();
 	});
 
 	it('shows no posters from the library and asks for no films', async () => {
@@ -184,7 +193,7 @@ describe('Home', () => {
 		expect(await post.json()).toEqual({ state: 'approved' });
 	});
 
-	it('starts auto-categorize from a library card, not from the Waiting header', async () => {
+	it('starts auto-categorize from a library’s menu, not from the Waiting header', async () => {
 		const seen = stub({
 			'POST /api/v1/libraries/l1/categorize': {
 				status: 202,
@@ -193,8 +202,9 @@ describe('Home', () => {
 		});
 		await show();
 		expect(screen.queryByRole('button', { name: 'Look for more groups' })).not.toBeInTheDocument();
-		const card = within(screen.getByRole('article', { name: 'Movies' }));
-		await fireEvent.click(card.getByRole('button', { name: 'Auto-categorize' }));
+		const row = within(screen.getByRole('article', { name: 'Movies' }));
+		await fireEvent.click(row.getByRole('button', { name: 'More for Movies' }));
+		await fireEvent.click(row.getByRole('button', { name: 'Auto-categorize' }));
 		await waitFor(() =>
 			expect(
 				seen.some((r) => r.method === 'POST' && r.url.endsWith('/libraries/l1/categorize'))
@@ -202,7 +212,7 @@ describe('Home', () => {
 		);
 	});
 
-	it('shows a categorization of one library on its own card only', async () => {
+	it('shows a categorization of one library on its own row only', async () => {
 		const running: HomeLibrary = {
 			...movies,
 			jobs: [{ ...job('j1', 'running', 1, 8), status: 'running' }]
@@ -211,13 +221,14 @@ describe('Home', () => {
 			'GET /api/v1/home': { status: 200, body: { libraries: [running, westerns] } }
 		});
 		render(Home, { libraries: [running, westerns], name: 'Mike', admin: true, now });
-		const card = within(screen.getByRole('article', { name: 'Movies' }));
-		expect(await card.findByText('Auto-categorizing · 1 of 8')).toBeInTheDocument();
-		expect(card.getByRole('button', { name: 'Auto-categorize' })).toBeDisabled();
+		const row = within(screen.getByRole('article', { name: 'Movies' }));
+		expect(await row.findByText('Auto-categorizing · 1 of 8')).toBeInTheDocument();
+		await fireEvent.click(row.getByRole('button', { name: 'More for Movies' }));
+		expect(row.getByRole('button', { name: 'Auto-categorize' })).toBeDisabled();
 
 		const other = within(screen.getByRole('article', { name: 'Westerns' }));
-		expect(other.getByText('All good')).toBeInTheDocument();
 		expect(other.queryByRole('status')).not.toBeInTheDocument();
+		await fireEvent.click(other.getByRole('button', { name: 'More for Westerns' }));
 		expect(other.getByRole('button', { name: 'Auto-categorize' })).toBeEnabled();
 	});
 
@@ -235,22 +246,22 @@ describe('Home', () => {
 		});
 		render(Home, { libraries: [byHand, afterSync], name: 'Mike', admin: true, now });
 		const synced = within(screen.getByRole('article', { name: 'Westerns' }));
-		expect(await synced.findByText('Auto-categorized after sync')).toBeInTheDocument();
+		expect(await synced.findByText('after sync')).toBeInTheDocument();
 		const clicked = within(screen.getByRole('article', { name: 'Movies' }));
-		expect(clicked.getByText('Auto-categorized')).toBeInTheDocument();
-		expect(clicked.queryByText('Auto-categorized after sync')).not.toBeInTheDocument();
+		expect(clicked.queryByText('after sync')).not.toBeInTheDocument();
 	});
 
 	it('hides admin actions from a member', async () => {
 		stub();
 		await show(false);
 		expect(screen.queryByRole('button', { name: 'Look for more groups' })).not.toBeInTheDocument();
-		expect(screen.queryByRole('button', { name: 'Auto-categorize' })).not.toBeInTheDocument();
-		expect(screen.queryByRole('button', { name: 'Turn on' })).not.toBeInTheDocument();
-		expect(screen.getByText('An admin can turn it on in Settings.')).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'More for Movies' })).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: /Not organised · 1/ }));
+		expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+		expect(screen.getByText('an admin can turn these on in Settings')).toBeInTheDocument();
 	});
 
-	it('syncs a library and turns one on', async () => {
+	it('syncs a server and turns a library on', async () => {
 		const seen = stub({
 			'POST /api/v1/connections/c1/sync': {
 				status: 202,
@@ -259,10 +270,9 @@ describe('Home', () => {
 			'PUT /api/v1/admin/libraries/l2': { status: 200, body: { ...anime, enabled: true } }
 		});
 		await show();
-		const card = within(screen.getByRole('article', { name: 'Movies' }));
-		await fireEvent.click(card.getByRole('button', { name: 'Sync now' }));
-		const off = within(screen.getByRole('article', { name: 'Anime' }));
-		await fireEvent.click(off.getByRole('button', { name: 'Turn on' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Sync now' }));
+		await fireEvent.click(screen.getByRole('button', { name: /Not organised · 1/ }));
+		await fireEvent.click(screen.getByRole('switch', { name: 'Organise Anime' }));
 		await waitFor(() => {
 			expect(seen.some((r) => r.url.endsWith('/connections/c1/sync'))).toBe(true);
 			expect(seen.some((r) => r.method === 'PUT' && r.url.endsWith('/admin/libraries/l2'))).toBe(
@@ -287,7 +297,6 @@ describe('Home', () => {
 		stream.send('job', job('j1', 'running', 1, 8));
 		const card = within(screen.getByRole('article', { name: 'Movies' }));
 		expect(await card.findByText('Auto-categorizing · 1 of 8')).toBeInTheDocument();
-		expect(card.getByText('Working')).toBeInTheDocument();
 
 		stream.send('job', job('j1', 'running', 3, 8));
 		expect(await card.findByText('Auto-categorizing · 3 of 8')).toBeInTheDocument();
@@ -295,8 +304,42 @@ describe('Home', () => {
 		expect(homes).toBe(1);
 
 		stream.send('job', job('j1', 'succeeded', 8, 8));
-		expect(await card.findByText('All good')).toBeInTheDocument();
+		await waitFor(() => expect(card.queryByRole('status')).not.toBeInTheDocument());
 		expect(homes).toBe(2);
+	});
+
+	it('shows one bar for a server’s sync and moves it for every library', async () => {
+		const sync = { ...job('j9', 'running', 3, 30), status: 'running' as const, type: 'plex.sync' };
+		const both = [
+			{ ...movies, jobs: [sync] },
+			{ ...westerns, jobs: [sync] }
+		];
+		stub({ 'GET /api/v1/home': { status: 200, body: { libraries: both } } });
+		render(Home, { libraries: both, name: 'Mike', admin: true, now });
+		const bar = await screen.findByRole('status', { name: 'Sync of Basement' });
+		expect(bar).toHaveTextContent('Syncing · 3 of 30');
+		expect(screen.getAllByRole('status')).toHaveLength(1);
+		expect(screen.getByRole('button', { name: 'Sync now' })).toBeDisabled();
+
+		FakeEventSource.last!.send('job', { ...sync, progressDone: 12 });
+		await waitFor(() => expect(bar).toHaveTextContent('Syncing · 12 of 30'));
+	});
+
+	it('groups libraries under each server and names their server', async () => {
+		const cabin = {
+			...westerns,
+			id: 'l4',
+			title: 'Movies',
+			connectionId: 'c2',
+			serverName: 'Cabin'
+		};
+		stub({ 'GET /api/v1/home': { status: 200, body: { libraries: [movies, cabin] } } });
+		render(Home, { libraries: [movies, cabin], name: 'Mike', admin: true, now });
+		const basement = within(await screen.findByRole('region', { name: 'Basement' }));
+		expect(basement.getByRole('article', { name: 'Movies · Basement' })).toBeInTheDocument();
+		const other = within(screen.getByRole('region', { name: 'Cabin' }));
+		expect(other.getByRole('article', { name: 'Movies · Cabin' })).toBeInTheDocument();
+		expect(screen.getByText('2 libraries organised on 2 servers')).toBeInTheDocument();
 	});
 
 	it('asks a question in a new chat in its only library', async () => {

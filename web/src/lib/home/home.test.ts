@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
 	greeting,
 	jobLine,
-	libraryBadge,
+	librariesLine,
+	libraryJobs,
 	nextSyncLine,
 	proposalKind,
 	readyForChat,
+	serverGroups,
+	serverLine,
 	waitingLine,
 	type HomeLibrary,
 	type Job
@@ -45,15 +48,39 @@ describe('greeting', () => {
 	});
 });
 
-describe('libraryBadge', () => {
-	it.each([
-		[lib(), 'All good'],
-		[lib({ jobs: [job('plex.sync')] }), 'Working'],
-		[lib({ index: { state: 'failed', itemsEmbedded: 0, itemsTotal: 21 } }), 'Problem'],
-		[lib({ lastCategorize: { jobId: 'j', status: 'failed', finishedAt: '' } }), 'Problem'],
-		[lib({ syncState: 'never', syncedAt: null }), 'Not synced yet']
-	])('words a library card', (l, want) => {
-		expect(libraryBadge(l).label).toBe(want);
+describe('serverGroups', () => {
+	const sync = job('plex.sync');
+	const libs = [
+		lib({ id: 'a', jobs: [sync] }),
+		lib({ id: 'b', connectionId: 'c2', serverName: 'Cabin' }),
+		lib({ id: 'c', title: 'Anime', jobs: [sync, job('index.library')] }),
+		lib({ id: 'd', enabled: false })
+	];
+
+	it('groups the libraries that are on by server, with one sync per server', () => {
+		const groups = serverGroups(libs);
+		expect(groups.map((g) => [g.name, g.libraries.map((l) => l.id), g.sync?.id])).toEqual([
+			['Basement', ['a', 'c'], 'j1'],
+			['Cabin', ['b'], undefined]
+		]);
+	});
+
+	it('leaves the server’s sync out of a library’s own jobs', () => {
+		expect(libraryJobs(libs[2]).map((j) => j.type)).toEqual(['index.library']);
+	});
+
+	it('says when a server synced and syncs next', () => {
+		const now = new Date('2026-11-26T18:02:00Z');
+		const [group] = serverGroups([lib({ nextSyncAt: '2026-11-26T22:02:00Z' })]);
+		expect(serverLine(group, now)).toBe('Synced 2 minutes ago · next sync in 4 hours');
+		const [never] = serverGroups([lib({ syncedAt: null, syncedAutomatically: true })]);
+		expect(serverLine(never, now)).toBe('Not synced yet');
+	});
+
+	it('counts what is organised, on how many servers, and what is not', () => {
+		expect(librariesLine(libs)).toBe('3 libraries organised on 2 servers · 1 not organised yet');
+		expect(librariesLine([lib()])).toBe('1 library organised');
+		expect(librariesLine([lib({ enabled: false })])).toBe('1 not organised yet');
 	});
 });
 

@@ -5,7 +5,7 @@ import { signInWithPlex } from './demo';
 // library's card runs that library only (#396). On its own fresh demo
 // server, where the owner organises both of the demo's movie libraries.
 
-test('Auto-categorize on one library card leaves the other library alone', async ({ page }) => {
+test('Auto-categorize on one library leaves the other library alone', async ({ page }) => {
 	await page.goto('/');
 	await signInWithPlex(page, 'Demo Owner');
 	await expect(page.getByRole('heading', { name: 'Welcome, Demo Owner' })).toBeVisible();
@@ -32,14 +32,14 @@ test('Auto-categorize on one library card leaves the other library alone', async
 	for (const card of [movies, shorts]) {
 		await expect(card).not.toContainText('Never', { timeout: 20_000 });
 		await expect(card.getByRole('status')).toHaveCount(0, { timeout: 20_000 });
-		await expect(card.getByText('Not auto-categorized yet')).toBeVisible();
+		await expect(card).toContainText('not auto-categorized yet');
 	}
 
+	await movies.getByRole('button', { name: 'More for Movies' }).click();
 	await movies.getByRole('button', { name: 'Auto-categorize' }).click();
-	await expect(movies.getByText('Auto-categorized', { exact: true })).toBeVisible();
-	await expect(movies.getByText('Not auto-categorized yet')).toBeHidden();
+	await expect(movies).not.toContainText('not auto-categorized yet');
 
 	// Shorts ran nothing.
-	await expect(shorts.getByText('Not auto-categorized yet')).toBeVisible();
+	await expect(shorts).toContainText('not auto-categorized yet');
 	await expect(shorts.getByRole('status')).toHaveCount(0);
 });

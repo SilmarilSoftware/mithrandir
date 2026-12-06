@@ -202,9 +202,13 @@ state (the home summary from `GET /api/v1/home`, kept current by the job
 stream, plus the staged proposals of every library and a row of their
 posters), `AskBox` starts a new chat with the question already sent,
 `ProposalCard` is a staged proposal with Approve and Look closer, and
-`LibraryCard` is one library with its state, running jobs and quick actions
-(a dashed card with Turn on when it is off). The words on the page (greeting,
-badges, job lines) are plain functions in `web/src/lib/home/home.ts`.
+`LibraryTable` is "Your libraries": a `ServerRows` group per server (its
+header with Sync now, one bar for the server's sync, then a `LibraryRow` per
+library that is on, the columns shared through the `libraries-grid` class)
+and `OffLibraries`, the folded list of libraries that are off with their
+switches. The words on the page (greeting, server and job lines) and which
+job belongs to the server and which to a library (`serverGroups`,
+`libraryJobs`) are plain functions in `web/src/lib/home/home.ts`.
 
 The library and film pages live in `web/src/lib/components/library`:
 `ItemList` (search, `FilterChips` and the poster grid, a page at a time),
