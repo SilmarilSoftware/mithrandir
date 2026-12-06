@@ -40,11 +40,15 @@ also slows every read and write.
 - **Checkpoints.** After a write transaction commits, if the log file is
   past 64 MB, and after any job finishes, if it is past 4 MB, the store runs
   `PRAGMA wal_checkpoint(TRUNCATE)` on the write connection. It waits for
-  readers at most 1 s (the busy timeout is lowered for the checkpoint and
-  restored). If a reader still blocks it, the next try waits until the log
-  has grown another 16 MB, so a long read costs writers one wait. The writer
-  also sets `journal_size_limit` to 64 MB. `Store.Checkpoint` is exported
-  for callers that want one at a known point.
+  readers at most 250 ms (the busy timeout is lowered for the checkpoint and
+  restored), which covers reads that take milliseconds. A read that runs for
+  seconds blocks the checkpoint however long it waits, so after a blocked
+  try the next one waits until the log has grown 16 MB, and that step
+  doubles (to at most 1 GB) each time a try is blocked again. The first
+  version waited 1 s and retried every 16 MB; under the load test's long
+  reads that stalled the sync for 1 s every 300 films. The writer also sets
+  `journal_size_limit` to 64 MB. `Store.Checkpoint` is exported for callers
+  that want one at a known point.
 
 ## Consequences
 
@@ -54,8 +58,11 @@ also slows every read and write.
 - While a checkpoint runs, writes wait (reads do not). Copying 64 MB takes a
   fraction of a second.
 - A read that runs for many seconds still blocks the checkpoint, and the log
-  grows while it runs. Change B (#488) removes those reads from request
-  paths.
+  grows while it runs: SQLite cannot restart a log that a reader is in. The
+  whole-library reads behind categorize status and the index job are such
+  reads, so the log stays bounded under load only once change B (#488)
+  removes them. Until then this change ends the `SQLITE_BUSY` failures but
+  not the log growth.
 - Reads still see every committed write: a WAL reader starts from the latest
   commit.
 - `database/sql` picks among waiting writes at random, not strictly first

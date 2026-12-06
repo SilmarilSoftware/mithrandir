@@ -62,6 +62,7 @@ type Store struct {
 	logRetryStep   int64
 	jobLogLimit    int64
 	logRetryAt     atomic.Int64
+	logBackoff     int64 // guarded by checkpointing
 	checkpointing  sync.Mutex
 }
 
@@ -71,6 +72,15 @@ const (
 	// stops to checkpoint it, and what SQLite trims the file to when the log
 	// restarts.
 	maxLogSize = 64 << 20
+	// checkpointWait is how long a checkpoint waits for readers that began
+	// before it. Requests read for milliseconds, so this covers them; a read
+	// that runs longer blocks the checkpoint however long it waits.
+	checkpointWait = 250 * time.Millisecond
+	// logRetryStep is how much the log must grow after a blocked checkpoint
+	// before the next try. It doubles with each try in a row that is
+	// blocked, up to maxLogRetryStep.
+	logRetryStep    = 16 << 20
+	maxLogRetryStep = 1 << 30
 	// idleReaders is how many read connections stay open between requests.
 	idleReaders = 8
 )
@@ -110,7 +120,7 @@ func Open(ctx context.Context, path string, opts Options) (*Store, error) {
 	}
 	return &Store{
 		db: writer, rdb: readers, q: db.New(dbtx), queue: newJobQueue(writer), now: now, newID: newID, path: path,
-		checkpointWait: time.Second, logLimit: maxLogSize, logRetryStep: maxLogSize / 4, jobLogLimit: 4 << 20,
+		checkpointWait: checkpointWait, logLimit: maxLogSize, logRetryStep: logRetryStep, jobLogLimit: 4 << 20,
 	}, nil
 }
 

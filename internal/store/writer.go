@@ -102,10 +102,14 @@ func (s *Store) Checkpoint(ctx context.Context) (done bool, err error) {
 
 // checkpointPast checkpoints when the log file is at least limit bytes. With
 // readers always arriving, SQLite's own checkpoints never get to restart the
-// log, and it grows without bound: 6.5 GB during one 50,000-film sync. After
-// a checkpoint a reader blocked, the next try waits until the log has grown
-// by logRetryStep, so a long read costs writers one wait, not one a commit.
-// Errors are dropped: the log is still valid, and a later commit tries again.
+// log, and it grows without bound: 6.5 GB during one 50,000-film sync.
+//
+// A checkpoint that a long read blocks holds writes up for checkpointWait and
+// gains little. So after one, the next try waits until the log has grown by
+// logRetryStep, and that step doubles each time a try is blocked again: a
+// read that runs for a minute costs writers a few short waits, not one a
+// commit. Errors are dropped: the log is still valid, and a later commit
+// tries again.
 func (s *Store) checkpointPast(ctx context.Context, limit int64) {
 	size := s.logSize()
 	if size < limit || size < s.logRetryAt.Load() || !s.checkpointing.TryLock() {
@@ -113,9 +117,11 @@ func (s *Store) checkpointPast(ctx context.Context, limit int64) {
 	}
 	defer s.checkpointing.Unlock()
 	if done, err := s.Checkpoint(ctx); err != nil || !done {
-		s.logRetryAt.Store(size + s.logRetryStep)
+		s.logBackoff = min(max(2*s.logBackoff, s.logRetryStep), maxLogRetryStep)
+		s.logRetryAt.Store(size + s.logBackoff)
 		return
 	}
+	s.logBackoff = 0
 	s.logRetryAt.Store(0)
 }
 

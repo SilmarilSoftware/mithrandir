@@ -368,6 +368,13 @@ func TestLogIsCheckpointedOnceItPassesTheLimit(t *testing.T) {
 	if blockedAt <= s.logLimit {
 		t.Fatalf("after a blocked checkpoint the next try is at %d bytes, want past the limit %d", blockedAt, s.logLimit)
 	}
+	// Blocked again, it backs off twice as far.
+	fillLog(t, s, blockedAt)
+	write()
+	if got := s.logRetryAt.Load(); got < blockedAt+2*s.logRetryStep {
+		t.Fatalf("after a second blocked checkpoint the next try is at %d bytes, want at least %d", got, blockedAt+2*s.logRetryStep)
+	}
+	blockedAt = s.logRetryAt.Load()
 	close(finish)
 	if err := <-read; err != nil {
 		t.Fatal(err)
@@ -380,6 +387,9 @@ func TestLogIsCheckpointedOnceItPassesTheLimit(t *testing.T) {
 	write()
 	if got := s.logSize(); got != 0 {
 		t.Fatalf("log is %d bytes after growing past the retry mark, want 0", got)
+	}
+	if got := s.logRetryAt.Load(); got != 0 {
+		t.Fatalf("retry mark is %d after a checkpoint that finished, want 0", got)
 	}
 }
 
