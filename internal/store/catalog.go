@@ -48,7 +48,7 @@ type CatalogItem struct {
 	Duration time.Duration
 }
 
-// Facet kinds stored in library_item_facets.
+// Facet kinds stored in item_facets.
 const (
 	facetDirector = "director"
 	facetGenre    = "genre"
@@ -254,10 +254,10 @@ type SavedItems struct {
 // SyncLibraryItems saves one page of a sync of a library in one
 // transaction and marks its items seen by syncID. An item already stored
 // with the same details (detailsHash) and not deleted is only marked seen;
-// its rows are left as they are. Every other item is written in full, with
-// its facets and GUIDs written together for the page, and linked to the
-// shared details row of its sharedHash, which is added if no user's sync
-// has read the same details before.
+// its row is left as it is. Every other item is written in full and linked
+// to the shared details row of its sharedHash. If no user's sync has read
+// the same details before, that row is added, with its facets and GUIDs
+// written together for the page; if one has, nothing shared is written.
 func (t *Tenant) SyncLibraryItems(ctx context.Context, libraryID, syncID string, items []CatalogItem) (saved SavedItems, err error) {
 	hashes := make([]string, len(items))
 	keys := make([]string, len(items))
@@ -293,19 +293,11 @@ func (t *Tenant) SyncLibraryItems(ctx context.Context, libraryID, syncID string,
 				return fmt.Errorf("mark items seen: %w", err)
 			}
 		}
-		if len(rewrite) > 0 {
-			if err := q.DeleteItemsFacets(ctx, db.DeleteItemsFacetsParams{UserID: t.userID, ItemIds: rewrite}); err != nil {
-				return fmt.Errorf("clear item facets: %w", err)
-			}
-			if err := q.DeleteItemsGUIDs(ctx, db.DeleteItemsGUIDsParams{UserID: t.userID, ItemIds: rewrite}); err != nil {
-				return fmt.Errorf("clear item guids: %w", err)
-			}
-		}
 		shared := make([]string, len(write))
 		for n, i := range write {
 			shared[n] = string(items[i].sharedHash())
 		}
-		details, err := t.s.itemDetails(ctx, q, shared)
+		details, added, err := t.s.itemDetails(ctx, q, shared)
 		if err != nil {
 			return err
 		}
@@ -325,34 +317,40 @@ func (t *Tenant) SyncLibraryItems(ctx context.Context, libraryID, syncID string,
 			if id == newID {
 				saved.Added = append(saved.Added, id)
 			}
+			detailsID := details[shared[n]]
+			if !added[detailsID] {
+				continue // the facets and GUIDs of these details are stored
+			}
+			delete(added, detailsID)
 			for kind, values := range it.facets() {
 				for pos, v := range values {
 					if v != "" {
-						facets = append(facets, []any{id, kind, v, pos})
+						facets = append(facets, []any{detailsID, kind, v, pos})
 					}
 				}
 			}
 			for _, g := range it.GUIDs {
 				if g != "" {
-					guids = append(guids, []any{id, g})
+					guids = append(guids, []any{detailsID, g})
 				}
 			}
 		}
 		saved.Changed = len(rewrite)
-		return t.insertItemDetails(ctx, q, facets, guids)
+		return insertSharedDetails(ctx, q, facets, guids)
 	})
 	return saved, err
 }
 
-// insertItemDetails writes facet rows ([item_id, kind, value, position])
-// and GUID rows ([item_id, guid]) in one statement each.
-func (t *Tenant) insertItemDetails(ctx context.Context, q *db.Queries, facets, guids [][]any) error {
+// insertSharedDetails writes the facet rows ([details_id, kind, value,
+// position]) and GUID rows ([details_id, guid]) of shared details rows the
+// caller's sync has just added, in one statement each.
+func insertSharedDetails(ctx context.Context, q *db.Queries, facets, guids [][]any) error {
 	if len(facets) > 0 {
 		rows, err := json.Marshal(facets)
 		if err != nil {
 			return fmt.Errorf("encode item facets: %w", err)
 		}
-		if err := q.InsertItemFacets(ctx, db.InsertItemFacetsParams{UserID: t.userID, Rows: string(rows)}); err != nil {
+		if err := q.InsertItemFacets(ctx, string(rows)); err != nil {
 			return fmt.Errorf("save item facets: %w", err)
 		}
 	}
@@ -361,7 +359,7 @@ func (t *Tenant) insertItemDetails(ctx context.Context, q *db.Queries, facets, g
 		if err != nil {
 			return fmt.Errorf("encode item guids: %w", err)
 		}
-		if err := q.InsertItemGUIDs(ctx, db.InsertItemGUIDsParams{UserID: t.userID, Rows: string(rows)}); err != nil {
+		if err := q.InsertItemGUIDs(ctx, string(rows)); err != nil {
 			return fmt.Errorf("save item guids: %w", err)
 		}
 	}
@@ -369,31 +367,34 @@ func (t *Tenant) insertItemDetails(ctx context.Context, q *db.Queries, facets, g
 }
 
 // itemDetails returns the ID of the shared details row of each hash (the
-// bytes of an item's sharedHash), adding a row for a hash that has none. It
-// is the one place a shared row is found by its hash instead of through an
-// item: the hashes are of details the caller's sync has just read from Plex.
-func (s *Store) itemDetails(ctx context.Context, q *db.Queries, hashes []string) (map[string]int64, error) {
-	ids := make(map[string]int64, len(hashes))
+// bytes of an item's sharedHash), adding a row for a hash that has none,
+// and which of those rows it added: the caller writes what hangs under
+// them. It is the one place a shared row is found by its hash instead of
+// through an item: the hashes are of details the caller's sync has just
+// read from Plex.
+func (s *Store) itemDetails(ctx context.Context, q *db.Queries, hashes []string) (ids map[string]int64, added map[int64]bool, err error) {
+	ids, added = make(map[string]int64, len(hashes)), map[int64]bool{}
 	if len(hashes) == 0 {
-		return ids, nil
+		return ids, added, nil
 	}
 	hexes := make([]string, len(hashes))
 	for i, h := range hashes {
 		if h == "" {
-			return nil, errors.New("hash item details: an item has no hash")
+			return nil, nil, errors.New("hash item details: an item has no hash")
 		}
 		hexes[i] = hex.EncodeToString([]byte(h))
 	}
 	arg, err := json.Marshal(hexes)
 	if err != nil {
-		return nil, fmt.Errorf("encode item details: %w", err)
+		return nil, nil, fmt.Errorf("encode item details: %w", err)
 	}
-	added, err := q.InsertItemDetails(ctx, db.InsertItemDetailsParams{Now: s.nowMillis(), Hashes: string(arg)})
+	rows, err := q.InsertItemDetails(ctx, db.InsertItemDetailsParams{Now: s.nowMillis(), Hashes: string(arg)})
 	if err != nil {
-		return nil, fmt.Errorf("add item details: %w", err)
+		return nil, nil, fmt.Errorf("add item details: %w", err)
 	}
-	for _, r := range added {
+	for _, r := range rows {
 		ids[string(r.Hash)] = r.ID
+		added[r.ID] = true
 	}
 	var stored [][]byte
 	for _, h := range hashes {
@@ -402,16 +403,16 @@ func (s *Store) itemDetails(ctx context.Context, q *db.Queries, hashes []string)
 		}
 	}
 	if len(stored) == 0 {
-		return ids, nil
+		return ids, added, nil
 	}
-	rows, err := q.ListItemDetailsByHash(ctx, stored)
+	found, err := q.ListItemDetailsByHash(ctx, stored)
 	if err != nil {
-		return nil, fmt.Errorf("find item details: %w", err)
+		return nil, nil, fmt.Errorf("find item details: %w", err)
 	}
-	for _, r := range rows {
+	for _, r := range found {
 		ids[string(r.Hash)] = r.ID
 	}
-	return ids, nil
+	return ids, added, nil
 }
 
 // dropUnlinkedItemDetails deletes the shared details rows no item of any

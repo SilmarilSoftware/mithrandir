@@ -212,6 +212,18 @@ type ItemDetail struct {
 	CreatedAt int64
 }
 
+type ItemFacet struct {
+	DetailsID int64
+	Kind      string
+	Value     string
+	Position  int64
+}
+
+type ItemGuid struct {
+	DetailsID int64
+	Guid      string
+}
+
 type ItemVector struct {
 	DetailsID   int64
 	Fingerprint string
@@ -298,20 +310,6 @@ type LibraryItem struct {
 	GenreKeys        string
 	DetailsID        sql.NullInt64
 	IndexedDetailsID sql.NullInt64
-}
-
-type LibraryItemFacet struct {
-	ItemID   string
-	UserID   string
-	Kind     string
-	Value    string
-	Position int64
-}
-
-type LibraryItemGuid struct {
-	ItemID string
-	UserID string
-	Guid   string
 }
 
 type ManagedOutput struct {

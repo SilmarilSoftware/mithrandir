@@ -65,7 +65,9 @@ heavy rows under them, by content.
   shared. (The details hash of ADR 0032 still covers every field and still
   decides whether a sync writes the item row.) Facets, GUIDs and vectors
   hang off `item_details` and are stored once. `library_items.details_id`
-  points at it.
+  points at it. Facets and GUIDs are keyed by the details row and kept
+  without an index by value: every query that filters or counts by a facet
+  starts from the user's items, so no such index would be used.
 - **How a user reaches a shared row.** Only through their own item row. A
   sync links an item to the `item_details` row whose hash equals the hash of
   what that user's own listing returned, and creates the row, with its
@@ -107,7 +109,8 @@ heavy rows under them, by content.
   `library_items` rows filtered by the tenant's `user_id`. A test over
   every sqlc query fails on one that does not (next to the plan test of
   ADR 0029). Its allowlist is the sync's lookup and insert of a details
-  row by hash, which returns only the row's ID, and the clean-up deletes.
+  row by hash, which returns only the row's ID, its insert of the facets
+  and GUIDs of the rows it just added, and the clean-up deletes.
 - **Existing data.** SQL cannot compute the hash, so the first migration
   gives every stored item a details row of its own, and the migrations that
   move vectors, then facets and GUIDs, hang each item's rows off its details

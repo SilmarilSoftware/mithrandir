@@ -128,7 +128,7 @@ func (q *Queries) CountLibraryDecades(ctx context.Context, arg CountLibraryDecad
 const countLibraryGenres = `-- name: CountLibraryGenres :many
 SELECT f.value, count(*) AS items
 FROM library_items i
-JOIN library_item_facets f ON f.item_id = i.id AND +f.user_id = i.user_id AND f.kind = 'genre'
+JOIN item_facets f ON f.details_id = i.details_id AND f.kind = 'genre'
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.user_id = ?1 AND i.library_id = ?2 AND i.deleted_at IS NULL
 GROUP BY f.value
@@ -144,8 +144,7 @@ type CountLibraryGenresRow struct {
 	Items int64
 }
 
-// How many live items of a library each genre has. The unary + finds each
-// item's genres by its primary key.
+// How many live items of a library each genre has.
 func (q *Queries) CountLibraryGenres(ctx context.Context, arg CountLibraryGenresParams) ([]CountLibraryGenresRow, error) {
 	rows, err := q.db.QueryContext(ctx, countLibraryGenres, arg.UserID, arg.LibraryID)
 	if err != nil {
@@ -219,57 +218,6 @@ type DeleteCollectionItemsParams struct {
 
 func (q *Queries) DeleteCollectionItems(ctx context.Context, arg DeleteCollectionItemsParams) error {
 	_, err := q.db.ExecContext(ctx, deleteCollectionItems, arg.CollectionID, arg.UserID)
-	return err
-}
-
-const deleteItemsFacets = `-- name: DeleteItemsFacets :exec
-DELETE FROM library_item_facets WHERE +user_id = ?1 AND item_id IN (/*SLICE:item_ids*/?)
-`
-
-type DeleteItemsFacetsParams struct {
-	UserID  string
-	ItemIds []string
-}
-
-// Clears the facets of the items a sync is about to rewrite.
-func (q *Queries) DeleteItemsFacets(ctx context.Context, arg DeleteItemsFacetsParams) error {
-	query := deleteItemsFacets
-	var queryParams []interface{}
-	queryParams = append(queryParams, arg.UserID)
-	if len(arg.ItemIds) > 0 {
-		for _, v := range arg.ItemIds {
-			queryParams = append(queryParams, v)
-		}
-		query = strings.Replace(query, "/*SLICE:item_ids*/?", strings.Repeat(",?", len(arg.ItemIds))[1:], 1)
-	} else {
-		query = strings.Replace(query, "/*SLICE:item_ids*/?", "NULL", 1)
-	}
-	_, err := q.db.ExecContext(ctx, query, queryParams...)
-	return err
-}
-
-const deleteItemsGUIDs = `-- name: DeleteItemsGUIDs :exec
-DELETE FROM library_item_guids WHERE +user_id = ?1 AND item_id IN (/*SLICE:item_ids*/?)
-`
-
-type DeleteItemsGUIDsParams struct {
-	UserID  string
-	ItemIds []string
-}
-
-func (q *Queries) DeleteItemsGUIDs(ctx context.Context, arg DeleteItemsGUIDsParams) error {
-	query := deleteItemsGUIDs
-	var queryParams []interface{}
-	queryParams = append(queryParams, arg.UserID)
-	if len(arg.ItemIds) > 0 {
-		for _, v := range arg.ItemIds {
-			queryParams = append(queryParams, v)
-		}
-		query = strings.Replace(query, "/*SLICE:item_ids*/?", strings.Repeat(",?", len(arg.ItemIds))[1:], 1)
-	} else {
-		query = strings.Replace(query, "/*SLICE:item_ids*/?", "NULL", 1)
-	}
-	_, err := q.db.ExecContext(ctx, query, queryParams...)
 	return err
 }
 
@@ -379,16 +327,16 @@ WHERE i.library_id = ?1 AND i.user_id = ?2 AND i.deleted_at IS NULL
     AND (CAST(?5 AS INTEGER) = 0 OR i.year <= ?5)
     AND (CAST(?6 AS INTEGER) = 0 OR (i.duration_ms > 0 AND (i.duration_ms + 30000) / 60000 >= ?6))
     AND (CAST(?7 AS INTEGER) = 0 OR (i.duration_ms > 0 AND (i.duration_ms + 30000) / 60000 <= ?7))
-    AND (CAST(?8 AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
-        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'actor' AND lower(f.value) = lower(?8)))
-    AND (CAST(?9 AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
-        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'director' AND lower(f.value) = lower(?9)))
-    AND (CAST(?10 AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
-        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'genre' AND lower(f.value) = lower(?10)))
-    AND (CAST(?11 AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
-        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'studio' AND lower(f.value) = lower(?11)))
-    AND (CAST(?12 AS TEXT) = '' OR EXISTS (SELECT 1 FROM library_item_facets f
-        WHERE f.item_id = i.id AND f.user_id = i.user_id AND f.kind = 'label' AND lower(f.value) = lower(?12)))
+    AND (CAST(?8 AS TEXT) = '' OR EXISTS (SELECT 1 FROM item_facets f
+        WHERE f.details_id = i.details_id AND f.kind = 'actor' AND lower(f.value) = lower(?8)))
+    AND (CAST(?9 AS TEXT) = '' OR EXISTS (SELECT 1 FROM item_facets f
+        WHERE f.details_id = i.details_id AND f.kind = 'director' AND lower(f.value) = lower(?9)))
+    AND (CAST(?10 AS TEXT) = '' OR EXISTS (SELECT 1 FROM item_facets f
+        WHERE f.details_id = i.details_id AND f.kind = 'genre' AND lower(f.value) = lower(?10)))
+    AND (CAST(?11 AS TEXT) = '' OR EXISTS (SELECT 1 FROM item_facets f
+        WHERE f.details_id = i.details_id AND f.kind = 'studio' AND lower(f.value) = lower(?11)))
+    AND (CAST(?12 AS TEXT) = '' OR EXISTS (SELECT 1 FROM item_facets f
+        WHERE f.details_id = i.details_id AND f.kind = 'label' AND lower(f.value) = lower(?12)))
     AND (CAST(?13 AS TEXT) = '' OR EXISTS (SELECT 1 FROM plex_collection_items m
         JOIN plex_collections c ON c.id = m.collection_id AND c.user_id = m.user_id
         WHERE m.item_id = i.id AND m.user_id = i.user_id AND lower(c.title) = lower(?13)))
@@ -700,41 +648,32 @@ func (q *Queries) InsertItemDetails(ctx context.Context, arg InsertItemDetailsPa
 }
 
 const insertItemFacets = `-- name: InsertItemFacets :exec
-INSERT INTO library_item_facets (item_id, user_id, kind, value, position)
-SELECT json_extract(j.value, '$[0]'), ?1, json_extract(j.value, '$[1]'), json_extract(j.value, '$[2]'), json_extract(j.value, '$[3]')
-FROM json_each(CAST(?2 AS TEXT)) j
+INSERT INTO item_facets (details_id, kind, value, position)
+SELECT json_extract(j.value, '$[0]'), json_extract(j.value, '$[1]'), json_extract(j.value, '$[2]'), json_extract(j.value, '$[3]')
+FROM json_each(CAST(?1 AS TEXT)) j
 WHERE true
 ON CONFLICT DO NOTHING
 `
 
-type InsertItemFacetsParams struct {
-	UserID string
-	Rows   string
-}
-
-// Writes many facets at once from a JSON array of [item_id, kind, value,
-// position]. The foreign key keeps each on an item of the user.
-func (q *Queries) InsertItemFacets(ctx context.Context, arg InsertItemFacetsParams) error {
-	_, err := q.db.ExecContext(ctx, insertItemFacets, arg.UserID, arg.Rows)
+// Writes the facets of shared details rows a sync has just added (ADR
+// 0037), from a JSON array of [details_id, kind, value, position].
+func (q *Queries) InsertItemFacets(ctx context.Context, rows string) error {
+	_, err := q.db.ExecContext(ctx, insertItemFacets, rows)
 	return err
 }
 
 const insertItemGUIDs = `-- name: InsertItemGUIDs :exec
-INSERT INTO library_item_guids (item_id, user_id, guid)
-SELECT json_extract(j.value, '$[0]'), ?1, json_extract(j.value, '$[1]')
-FROM json_each(CAST(?2 AS TEXT)) j
+INSERT INTO item_guids (details_id, guid)
+SELECT json_extract(j.value, '$[0]'), json_extract(j.value, '$[1]')
+FROM json_each(CAST(?1 AS TEXT)) j
 WHERE true
 ON CONFLICT DO NOTHING
 `
 
-type InsertItemGUIDsParams struct {
-	UserID string
-	Rows   string
-}
-
-// Writes many GUIDs at once from a JSON array of [item_id, guid].
-func (q *Queries) InsertItemGUIDs(ctx context.Context, arg InsertItemGUIDsParams) error {
-	_, err := q.db.ExecContext(ctx, insertItemGUIDs, arg.UserID, arg.Rows)
+// Writes the GUIDs of shared details rows a sync has just added, from a
+// JSON array of [details_id, guid].
+func (q *Queries) InsertItemGUIDs(ctx context.Context, rows string) error {
+	_, err := q.db.ExecContext(ctx, insertItemGUIDs, rows)
 	return err
 }
 
@@ -912,9 +851,11 @@ func (q *Queries) ListItemDetailsByHash(ctx context.Context, hashes [][]byte) ([
 }
 
 const listItemFacets = `-- name: ListItemFacets :many
-SELECT kind, value FROM library_item_facets
-WHERE item_id = ?1 AND +user_id = ?2
-ORDER BY kind, position
+SELECT f.kind, f.value
+FROM library_items i
+JOIN item_facets f ON f.details_id = i.details_id
+WHERE i.id = ?1 AND i.user_id = ?2
+ORDER BY f.kind, f.position
 `
 
 type ListItemFacetsParams struct {
@@ -927,8 +868,6 @@ type ListItemFacetsRow struct {
 	Value string
 }
 
-// The unary + keeps SQLite off the user-wide value index, which would read
-// every facet of the user to find one item's (migration 0042).
 func (q *Queries) ListItemFacets(ctx context.Context, arg ListItemFacetsParams) ([]ListItemFacetsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listItemFacets, arg.ItemID, arg.UserID)
 	if err != nil {
@@ -953,9 +892,11 @@ func (q *Queries) ListItemFacets(ctx context.Context, arg ListItemFacetsParams) 
 }
 
 const listItemGUIDs = `-- name: ListItemGUIDs :many
-SELECT guid FROM library_item_guids
-WHERE item_id = ?1 AND +user_id = ?2
-ORDER BY guid
+SELECT g.guid
+FROM library_items i
+JOIN item_guids g ON g.details_id = i.details_id
+WHERE i.id = ?1 AND i.user_id = ?2
+ORDER BY g.guid
 `
 
 type ListItemGUIDsParams struct {
@@ -963,7 +904,6 @@ type ListItemGUIDsParams struct {
 	UserID string
 }
 
-// The unary + keeps SQLite off the user-wide GUID index (migration 0042).
 func (q *Queries) ListItemGUIDs(ctx context.Context, arg ListItemGUIDsParams) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, listItemGUIDs, arg.ItemID, arg.UserID)
 	if err != nil {
@@ -1085,16 +1025,17 @@ func (q *Queries) ListItemSyncStates(ctx context.Context, arg ListItemSyncStates
 }
 
 const listItemsFacetValues = `-- name: ListItemsFacetValues :many
-SELECT f.item_id, f.value
-FROM library_item_facets f
-JOIN tenant_users t ON t.id = f.user_id
-WHERE +f.user_id = ?1 AND f.kind = ?2 AND f.item_id IN (/*SLICE:ids*/?)
-ORDER BY f.item_id, f.position
+SELECT i.id AS item_id, f.value
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+JOIN item_facets f ON f.details_id = i.details_id AND f.kind = ?1
+WHERE +i.user_id = ?2 AND i.id IN (/*SLICE:ids*/?)
+ORDER BY i.id, f.position
 `
 
 type ListItemsFacetValuesParams struct {
-	UserID string
 	Kind   string
+	UserID string
 	Ids    []string
 }
 
@@ -1103,14 +1044,12 @@ type ListItemsFacetValuesRow struct {
 	Value  string
 }
 
-// One facet kind's values for each of @ids, in order. The unary + keeps
-// SQLite from finding them through the user-wide value index, which on a
-// one-user instance scans every facet of the kind (migration 0042).
+// One facet kind's values for each of @ids, in order.
 func (q *Queries) ListItemsFacetValues(ctx context.Context, arg ListItemsFacetValuesParams) ([]ListItemsFacetValuesRow, error) {
 	query := listItemsFacetValues
 	var queryParams []interface{}
-	queryParams = append(queryParams, arg.UserID)
 	queryParams = append(queryParams, arg.Kind)
+	queryParams = append(queryParams, arg.UserID)
 	if len(arg.Ids) > 0 {
 		for _, v := range arg.Ids {
 			queryParams = append(queryParams, v)
@@ -1142,10 +1081,11 @@ func (q *Queries) ListItemsFacetValues(ctx context.Context, arg ListItemsFacetVa
 }
 
 const listItemsFacets = `-- name: ListItemsFacets :many
-SELECT item_id, kind, value
-FROM library_item_facets
-WHERE +user_id = ?1 AND item_id IN (/*SLICE:item_ids*/?)
-ORDER BY item_id, kind, position
+SELECT i.id AS item_id, f.kind, f.value
+FROM library_items i
+JOIN item_facets f ON f.details_id = i.details_id
+WHERE +i.user_id = ?1 AND i.id IN (/*SLICE:item_ids*/?)
+ORDER BY i.id, f.kind, f.position
 `
 
 type ListItemsFacetsParams struct {
@@ -1159,6 +1099,7 @@ type ListItemsFacetsRow struct {
 	Value  string
 }
 
+// The facets of the user's items, read from the details each links to.
 func (q *Queries) ListItemsFacets(ctx context.Context, arg ListItemsFacetsParams) ([]ListItemsFacetsRow, error) {
 	query := listItemsFacets
 	var queryParams []interface{}
@@ -1194,10 +1135,11 @@ func (q *Queries) ListItemsFacets(ctx context.Context, arg ListItemsFacetsParams
 }
 
 const listItemsGUIDs = `-- name: ListItemsGUIDs :many
-SELECT item_id, guid
-FROM library_item_guids
-WHERE +user_id = ?1 AND item_id IN (/*SLICE:item_ids*/?)
-ORDER BY item_id, guid
+SELECT i.id AS item_id, g.guid
+FROM library_items i
+JOIN item_guids g ON g.details_id = i.details_id
+WHERE +i.user_id = ?1 AND i.id IN (/*SLICE:item_ids*/?)
+ORDER BY i.id, g.guid
 `
 
 type ListItemsGUIDsParams struct {
