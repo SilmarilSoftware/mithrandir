@@ -1,12 +1,14 @@
 package ai
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"unicode"
@@ -32,6 +34,12 @@ const BuiltinDimensions = 384
 // is about 130 and attention costs grow with the square of the length, so
 // longer texts are cut here.
 const builtinMaxTokens = 512
+
+// builtinRunSize is the most texts one run of the network takes. The Go
+// backend keeps the buffers of every tensor size it has run, so a batch of
+// 32 long texts holds about twice the memory of runs of 8, for the same
+// speed (ADR 0036).
+const builtinRunSize = 8
 
 // ErrBuiltinNotInstalled is returned when the builtin model's files are not
 // where Settings.BuiltinModelDir points, or do not match their pins. The
@@ -114,26 +122,38 @@ func (e *BuiltinEmbedder) Embed(ctx context.Context, texts []string) ([][]float3
 	for i, t := range texts {
 		in[i] = e.truncate(t)
 	}
+	// Texts of about the same length run together, so a run pads little.
+	order := make([]int, len(in))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(len(in[a]), len(in[b])) })
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	// hugot only mean-pools, so take the raw hidden states and pool them as
-	// the model does: the vector of the first token, [CLS].
-	out, err := e.pipeline.RunRaw(ctx, in)
-	if err != nil {
-		return nil, fmt.Errorf("builtin embed: %w", err)
-	}
-	if len(out.HiddenStates) != len(texts) {
-		return nil, fmt.Errorf("builtin embed: got %d outputs for %d texts", len(out.HiddenStates), len(texts))
-	}
 	vecs := make([][]float32, len(texts))
-	for i, tokens := range out.HiddenStates {
-		if len(tokens) == 0 || len(tokens[0]) != BuiltinDimensions {
-			return nil, fmt.Errorf("builtin embed: output %d has no %d-dimension first token", i, BuiltinDimensions)
+	for run := range slices.Chunk(order, builtinRunSize) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
-		vecs[i] = normalize(tokens[0])
+		batch := make([]string, len(run))
+		for i, at := range run {
+			batch[i] = in[at]
+		}
+		// hugot only mean-pools, so take the raw hidden states and pool them
+		// as the model does: the vector of the first token, [CLS].
+		out, err := e.pipeline.RunRaw(ctx, batch)
+		if err != nil {
+			return nil, fmt.Errorf("builtin embed: %w", err)
+		}
+		if len(out.HiddenStates) != len(batch) {
+			return nil, fmt.Errorf("builtin embed: got %d outputs for %d texts", len(out.HiddenStates), len(batch))
+		}
+		for i, tokens := range out.HiddenStates {
+			if len(tokens) == 0 || len(tokens[0]) != BuiltinDimensions {
+				return nil, fmt.Errorf("builtin embed: output %d has no %d-dimension first token", run[i], BuiltinDimensions)
+			}
+			vecs[run[i]] = normalize(tokens[0])
+		}
 	}
 	return vecs, nil
 }

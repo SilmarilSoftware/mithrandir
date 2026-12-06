@@ -89,6 +89,23 @@ func TestBuiltinEmbedderMatchesReference(t *testing.T) {
 		t.Fatal(err)
 	}
 	got = append(got, long...)
+
+	// More texts than one run of the network takes, in an order that is not
+	// by length, come back in the order given.
+	var mixed []string
+	for i := range 3 * last {
+		mixed = append(mixed, texts[(i*3)%last])
+	}
+	many, err := e.Embed(context.Background(), mixed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, v := range many {
+		if cos := cosine(v, refs[(i*3)%last].Vector); cos < 0.999 {
+			t.Errorf("text %d of %d in one call: cosine to its reference = %.4f, want >= 0.999", i, len(mixed), cos)
+		}
+	}
+
 	if len(got) != len(refs) {
 		t.Fatalf("got %d vectors, want %d", len(got), len(refs))
 	}
