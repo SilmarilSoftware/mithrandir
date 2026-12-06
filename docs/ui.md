@@ -187,10 +187,15 @@ model settings, and each library's status from `GET /api/v1/home`) is the
 it a content component. The steps are: connect a server; pick the libraries
 to organise (admins, `LibraryStep`, the same `LibrarySwitches` as Settings ›
 Libraries); choose an AI model (admins); and First look (`FirstLookStep`),
-which follows each library's sync and search index and, for an admin, asks
-whether to auto-categorize a ready library (Auto-categorize, Not now, and
-Auto-categorize all for several), worded by `firstLookLines` and
-`readyToAsk` in `firstlook.ts`.
+which follows each library's sync and search index in one row per library,
+grouped under a server heading ("Your server" or "Shared with you", owned
+servers first) only when more than one server is connected. An admin ticks
+the libraries to get collection suggestions for (all start unticked; a
+shared server's library shows a lock, since only its owner can add
+collections), and the step's own button reads "Continue" or, with any
+ticked, "Suggest collections and continue", with the total cost beside it.
+The rows, groups and footer are worded by `lookGroups`, `lookRow`,
+`costText` and `lookFooter` in `firstlook.ts`.
 
 Home (`/`) lives in `web/src/lib/components/home`: `Home` holds the page's
 state (the home summary from `GET /api/v1/home`, kept current by the job
