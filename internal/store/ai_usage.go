@@ -117,8 +117,9 @@ type JobRunAIUsage struct {
 
 // LastJobRunAIUsage returns this user's latest finished job of jobType with
 // payload, with the tokens of the role's calls ai_usage recorded while its
-// last attempt ran. Jobs run one at a time, so those are its calls. With no
-// finished job it is ErrNotFound.
+// last attempt ran. One job of a queue runs at a time, so those are its
+// calls, plus those of a job on another queue that used the same role
+// meanwhile (#496). With no finished job it is ErrNotFound.
 func (t *Tenant) LastJobRunAIUsage(ctx context.Context, jobType string, payload []byte, role string) (JobRunAIUsage, error) {
 	r, err := t.s.q.TenantLastJobRunAIUsage(ctx, db.TenantLastJobRunAIUsageParams{
 		Role: role, UserID: nullString(t.userID), Type: jobType, Payload: nonNil(payload),

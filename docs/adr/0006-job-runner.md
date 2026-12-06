@@ -1,6 +1,8 @@
 # 0006. Job runner on goqite, with job_runs as the record
 
-Date: 2026-11-23. Status: accepted.
+Date: 2026-11-23. Status: accepted. Amended by
+[0031](0031-a-queue-per-kind-of-job.md): a queue and a runner goroutine per
+kind of job replace the single queue and goroutine described here.
 
 ## Context
 

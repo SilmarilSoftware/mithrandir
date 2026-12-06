@@ -351,9 +351,10 @@ harder; it can be added later behind the same budget function.
   spends on top are not counted. With the model's price, the range is also
   given in dollars.
 - After a run, the same endpoint reports the categorize calls `ai_usage`
-  recorded between the run's last start and its end. Jobs run one at a time,
-  so those are its calls; an earlier failed attempt of the same run is not
-  counted.
+  recorded between the run's last start and its end. One categorize run is
+  at work at a time, so those are its calls; an earlier failed attempt of
+  the same run is not counted. A new-media job that ran alongside uses the
+  same model and is counted too, until usage is recorded by run (#496).
 - Later runs only judge new or changed groups: groups matching existing
   proposals or outputs are skipped in step 1, and the rest have a remembered
   verdict.

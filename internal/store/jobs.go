@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"maragu.dev/goqite"
@@ -24,7 +25,6 @@ const (
 )
 
 const (
-	jobQueueName = "jobs"
 	// JobVisibility is how long a received job stays hidden from other
 	// receivers. Progress reports extend it, so a job that reports progress
 	// more often than this is never delivered twice.
@@ -35,9 +35,10 @@ const (
 )
 
 // JobRun is one background job and its recorded history. UserID is empty for
-// an instance job no user owns.
+// an instance job no user owns. Queue is the queue it waits its turn on.
 type JobRun struct {
 	ID, UserID, Type string
+	Queue            string
 	Status           JobStatus
 	Payload          []byte
 	Attempts         int
@@ -52,10 +53,19 @@ type JobRun struct {
 	StartedAt, FinishedAt time.Time // zero until set
 }
 
-func newJobQueue(sqlDB *sql.DB) *goqite.Queue {
-	return goqite.New(goqite.NewOpts{
-		DB: sqlDB, Name: jobQueueName, MaxReceive: jobMaxReceive, Timeout: JobVisibility,
-	})
+// JobQueue returns the queue jobs of a type wait on: the type up to its first
+// dot, so "plex.sync" is on "plex" and every "output." type shares "output".
+// One job of a queue runs at a time, in the order queued; different queues
+// run side by side (docs/adr/0031).
+func JobQueue(jobType string) string {
+	queue, _, _ := strings.Cut(jobType, ".")
+	return queue
+}
+
+// jobQueue returns goqite's handle on one queue. It holds no state of its
+// own, so making one per call costs nothing.
+func (s *Store) jobQueue(name string) *goqite.Queue {
+	return goqite.New(goqite.NewOpts{DB: s.db, Name: name, MaxReceive: jobMaxReceive, Timeout: JobVisibility})
 }
 
 // EnqueueJob records a queued job owned by this user and puts it on the queue,
@@ -86,6 +96,26 @@ func (t *Tenant) EnqueueScheduledJobOnce(ctx context.Context, jobType string, pa
 // cannot slip in between them.
 func (t *Tenant) EnqueueJobOnceUnless(ctx context.Context, jobType string, payload []byte, blocking ...string) (run JobRun, created bool, err error) {
 	return t.s.enqueueJob(ctx, jobType, t.activeJobRun(ctx, jobType, payload, blocking), t.insertJobRun(ctx, jobType, payload, false))
+}
+
+// EnqueueJobUnlessQueued queues a job like EnqueueJobOnce, except that only
+// a job still waiting to start stands in for it. One that is already running
+// does not: it may have read its data before the change the caller wants
+// picked up, so a new one is queued behind it.
+func (t *Tenant) EnqueueJobUnlessQueued(ctx context.Context, jobType string, payload []byte) (run JobRun, created bool, err error) {
+	waiting := func(q *db.Queries) (string, error) {
+		row, err := q.GetQueuedTenantJobRun(ctx, db.GetQueuedTenantJobRunParams{
+			UserID: nullString(t.userID), Type: jobType, Payload: nonNil(payload),
+		})
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", nil
+		}
+		if err != nil {
+			return "", fmt.Errorf("find queued job run: %w", err)
+		}
+		return row.ID, nil
+	}
+	return t.s.enqueueJob(ctx, jobType, waiting, t.insertJobRun(ctx, jobType, payload, false))
 }
 
 func (t *Tenant) enqueueJobOnce(ctx context.Context, jobType string, payload []byte, scheduled bool) (JobRun, bool, error) {
@@ -126,8 +156,8 @@ func (t *Tenant) activeJobRun(ctx context.Context, jobType string, payload []byt
 func (t *Tenant) insertJobRun(ctx context.Context, jobType string, payload []byte, scheduled bool) func(q *db.Queries, id, messageID string) error {
 	return func(q *db.Queries, id, messageID string) error {
 		n, err := q.CreateTenantJobRun(ctx, db.CreateTenantJobRunParams{
-			ID: id, Type: jobType, MessageID: messageID, Payload: nonNil(payload), Now: t.s.nowMillis(), UserID: t.userID,
-			Scheduled: boolInt(scheduled),
+			ID: id, Type: jobType, Queue: JobQueue(jobType), MessageID: messageID, Payload: nonNil(payload),
+			Now: t.s.nowMillis(), UserID: t.userID, Scheduled: boolInt(scheduled),
 		})
 		return rowsOrNotFound("create job run", n, err)
 	}
@@ -138,7 +168,7 @@ func (t *Tenant) insertJobRun(ctx context.Context, jobType string, payload []byt
 func (s *Store) EnqueueInstanceJob(ctx context.Context, jobType string, payload []byte) (JobRun, error) {
 	run, _, err := s.enqueueJob(ctx, jobType, nil, func(q *db.Queries, id, messageID string) error {
 		err := q.CreateInstanceJobRun(ctx, db.CreateInstanceJobRunParams{
-			ID: id, Type: jobType, MessageID: messageID, Payload: nonNil(payload), Now: s.nowMillis(),
+			ID: id, Type: jobType, Queue: JobQueue(jobType), MessageID: messageID, Payload: nonNil(payload), Now: s.nowMillis(),
 		})
 		if err != nil {
 			return fmt.Errorf("create job run: %w", err)
@@ -167,7 +197,7 @@ func (s *Store) enqueueJob(ctx context.Context, jobType string, active func(q *d
 				return nil
 			}
 		}
-		msgID, err := s.queue.SendAndGetIDTx(ctx, tx, goqite.Message{Body: []byte(id)})
+		msgID, err := s.jobQueue(JobQueue(jobType)).SendAndGetIDTx(ctx, tx, goqite.Message{Body: []byte(id)})
 		if err != nil {
 			return fmt.Errorf("enqueue job: %w", err)
 		}
@@ -205,11 +235,38 @@ func (t *Tenant) JobRuns(ctx context.Context, limit int) ([]JobRun, error) {
 // The methods below are for the job runner in internal/jobs, which works on
 // runs of every owner by ID. Nothing on a request path calls them.
 
-// ReceiveJob takes the next job off the queue, marks its run running and
-// counts the attempt. ok is false when no job is ready.
+// ReadyJobQueues returns the queues that have a job ready to run, the one
+// whose ready job has waited longest first.
+func (s *Store) ReadyJobQueues(ctx context.Context) ([]string, error) {
+	queues, err := s.q.ListReadyJobQueues(ctx, jobMaxReceive)
+	if err != nil {
+		return nil, fmt.Errorf("list ready job queues: %w", err)
+	}
+	return queues, nil
+}
+
+// ReceiveJob takes the ready job that has waited longest, whatever its
+// queue, as ReceiveJobFrom does. It is for a caller that runs every queue in
+// turn, such as the runner's Drain.
 func (s *Store) ReceiveJob(ctx context.Context) (run JobRun, ok bool, err error) {
+	queues, err := s.ReadyJobQueues(ctx)
+	if err != nil {
+		return JobRun{}, false, err
+	}
+	for _, queue := range queues {
+		if run, ok, err = s.ReceiveJobFrom(ctx, queue); err != nil || ok {
+			return run, ok, err
+		}
+	}
+	return JobRun{}, false, nil
+}
+
+// ReceiveJobFrom takes the next job off one queue, marks its run running and
+// counts the attempt. ok is false when the queue has no job ready.
+func (s *Store) ReceiveJobFrom(ctx context.Context, queue string) (run JobRun, ok bool, err error) {
+	jobs := s.jobQueue(queue)
 	for {
-		msg, err := s.queue.Receive(ctx)
+		msg, err := jobs.Receive(ctx)
 		if err != nil {
 			return JobRun{}, false, fmt.Errorf("receive job: %w", err)
 		}
@@ -221,7 +278,7 @@ func (s *Store) ReceiveJob(ctx context.Context) (run JobRun, ok bool, err error)
 		})
 		if errors.Is(err, sql.ErrNoRows) {
 			// The run is gone or already final: drop the stray message.
-			if err := s.queue.Delete(ctx, msg.ID); err != nil {
+			if err := jobs.Delete(ctx, msg.ID); err != nil {
 				return JobRun{}, false, fmt.Errorf("drop job message: %w", err)
 			}
 			continue
@@ -240,11 +297,11 @@ func (s *Store) ReportJobProgress(ctx context.Context, id string, done, total in
 		return fmt.Errorf("report job progress: negative progress %d/%d", done, total)
 	}
 	return s.inTx(ctx, func(tx *sql.Tx, q *db.Queries) error {
-		msgID, err := q.UpdateJobRunProgress(ctx, db.UpdateJobRunProgressParams{Done: done, Total: total, Now: s.nowMillis(), ID: id})
+		msg, err := q.UpdateJobRunProgress(ctx, db.UpdateJobRunProgressParams{Done: done, Total: total, Now: s.nowMillis(), ID: id})
 		if err != nil {
 			return notFound("report job progress", err)
 		}
-		if err := s.queue.ExtendTx(ctx, tx, goqite.ID(msgID), JobVisibility); err != nil {
+		if err := s.jobQueue(msg.Queue).ExtendTx(ctx, tx, goqite.ID(msg.MessageID), JobVisibility); err != nil {
 			return fmt.Errorf("extend job: %w", err)
 		}
 		return nil
@@ -259,13 +316,13 @@ func (s *Store) FinishJob(ctx context.Context, id, failure string) error {
 		status = JobFailed
 	}
 	err := s.inTx(ctx, func(tx *sql.Tx, q *db.Queries) error {
-		msgID, err := q.FinishJobRun(ctx, db.FinishJobRunParams{
+		msg, err := q.FinishJobRun(ctx, db.FinishJobRunParams{
 			Status: string(status), Error: failure, FinishedAt: sql.NullInt64{Int64: s.nowMillis(), Valid: true}, ID: id,
 		})
 		if err != nil {
 			return notFound("finish job run", err)
 		}
-		if err := s.queue.DeleteTx(ctx, tx, goqite.ID(msgID)); err != nil {
+		if err := s.jobQueue(msg.Queue).DeleteTx(ctx, tx, goqite.ID(msg.MessageID)); err != nil {
 			return fmt.Errorf("delete job message: %w", err)
 		}
 		return nil
@@ -308,11 +365,11 @@ func (s *Store) RecoverJobs(ctx context.Context) (int, error) {
 }
 
 func (s *Store) requeue(ctx context.Context, tx *sql.Tx, q *db.Queries, id, failure string, delay time.Duration) error {
-	msgID, err := q.RequeueJobRun(ctx, db.RequeueJobRunParams{Error: failure, Now: s.nowMillis(), ID: id})
+	msg, err := q.RequeueJobRun(ctx, db.RequeueJobRunParams{Error: failure, Now: s.nowMillis(), ID: id})
 	if err != nil {
 		return notFound("requeue job run", err)
 	}
-	if err := s.queue.ExtendTx(ctx, tx, goqite.ID(msgID), delay); err != nil {
+	if err := s.jobQueue(msg.Queue).ExtendTx(ctx, tx, goqite.ID(msg.MessageID), delay); err != nil {
 		return fmt.Errorf("requeue job message: %w", err)
 	}
 	return nil
@@ -363,7 +420,7 @@ func (s *Store) inTx(ctx context.Context, fn func(tx *sql.Tx, q *db.Queries) err
 
 func jobRunFromRow(r db.JobRun) JobRun {
 	run := JobRun{
-		ID: r.ID, UserID: r.UserID.String, Type: r.Type, Status: JobStatus(r.Status), Payload: r.Payload,
+		ID: r.ID, UserID: r.UserID.String, Type: r.Type, Queue: r.Queue, Status: JobStatus(r.Status), Payload: r.Payload,
 		Attempts: int(r.Attempts), ProgressDone: r.ProgressDone, ProgressTotal: r.ProgressTotal, Error: r.Error,
 		Scheduled: r.Scheduled == 1, CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
 	}

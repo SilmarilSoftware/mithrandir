@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/pressly/goose/v3"
-	"maragu.dev/goqite"
 	_ "modernc.org/sqlite" // pure-Go SQLite driver, registered as "sqlite"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
@@ -50,7 +49,6 @@ type Store struct {
 	db    *sql.DB
 	rdb   *sql.DB
 	q     *db.Queries
-	queue *goqite.Queue
 	now   func() time.Time
 	newID func() string
 	path  string
@@ -119,7 +117,7 @@ func Open(ctx context.Context, path string, opts Options) (*Store, error) {
 		dbtx = countingDB{DBTX: dbtx, onQuery: opts.OnQuery}
 	}
 	return &Store{
-		db: writer, rdb: readers, q: db.New(dbtx), queue: newJobQueue(writer), now: now, newID: newID, path: path,
+		db: writer, rdb: readers, q: db.New(dbtx), now: now, newID: newID, path: path,
 		checkpointWait: checkpointWait, logLimit: maxLogSize, logRetryStep: logRetryStep, jobLogLimit: 4 << 20,
 	}, nil
 }

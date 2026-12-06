@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -283,6 +284,137 @@ func TestRunProcessesJobsUntilCancelled(t *testing.T) {
 	<-stopped
 	if got := e.run(t, queued.ID); got.Status != store.JobSucceeded {
 		t.Errorf("run = %+v, want succeeded", got)
+	}
+}
+
+// arrive fails the test if what does not happen: ch is not signalled.
+func arrive(t *testing.T, ch <-chan string, what string) string {
+	t.Helper()
+	select {
+	case v := <-ch:
+		return v
+	case <-time.After(10 * time.Second):
+		t.Fatalf("%s did not happen", what)
+		return ""
+	}
+}
+
+func (e env) enqueueOf(t *testing.T, jobType, payload string) store.JobRun {
+	t.Helper()
+	run, err := e.tenant.EnqueueJob(context.Background(), jobType, []byte(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.runner.Wake()
+	return run
+}
+
+func TestAJobDoesNotWaitBehindAnotherQueue(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	syncing, release, chatted := make(chan string, 1), make(chan struct{}), make(chan string, 1)
+	e.runner.Register("plex.sync", func(_ context.Context, j *Job) error {
+		syncing <- j.ID
+		<-release
+		return nil
+	})
+	e.runner.Register("chat.turn", func(_ context.Context, j *Job) error { chatted <- j.ID; return nil })
+	ctx, cancel := context.WithCancel(context.Background())
+	stopped := make(chan struct{})
+	go func() { e.runner.Run(ctx); close(stopped) }()
+
+	sync := e.enqueueOf(t, "plex.sync", "server")
+	arrive(t, syncing, "the sync starting")
+	chat := e.enqueueOf(t, "chat.turn", "hello")
+	if id := arrive(t, chatted, "the chat turn running while the sync is still at work"); id != chat.ID {
+		t.Errorf("ran %s, want the chat turn %s", id, chat.ID)
+	}
+	if got := e.run(t, sync.ID); got.Status != store.JobRunning {
+		t.Errorf("sync = %+v, want still running", got)
+	}
+
+	close(release)
+	cancel()
+	<-stopped // Run returns once the jobs it started have.
+	for _, id := range []string{sync.ID, chat.ID} {
+		if got := e.run(t, id); got.Status != store.JobSucceeded {
+			t.Errorf("run = %+v, want succeeded", got)
+		}
+	}
+}
+
+func TestAQueueRunsOneJobAtATimeInOrder(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	var (
+		mu      sync.Mutex
+		order   = map[string][]string{}
+		active  = map[string]int{}
+		overlap bool
+	)
+	release, finished := make(chan struct{}), make(chan string, 16)
+	handler := func(wait bool) Handler {
+		return func(_ context.Context, j *Job) error {
+			mu.Lock()
+			active[j.Type]++
+			overlap = overlap || active[j.Type] > 1
+			order[j.Type] = append(order[j.Type], string(j.Payload))
+			mu.Unlock()
+			if wait {
+				<-release
+			}
+			mu.Lock()
+			active[j.Type]--
+			mu.Unlock()
+			finished <- j.Type
+			return nil
+		}
+	}
+	e.runner.Register("output.apply", handler(true))
+	e.runner.Register("output.update", handler(true))
+	e.runner.Register("chat.turn", handler(false))
+	// Two types share the output queue, so they take turns too.
+	for _, payload := range []string{"1", "2", "3"} {
+		e.enqueueOf(t, "output.apply", payload)
+		e.enqueueOf(t, "output.update", payload)
+		e.enqueueOf(t, "chat.turn", payload)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	stopped := make(chan struct{})
+	go func() { e.runner.Run(ctx); close(stopped) }()
+
+	// The first output job holds its queue while the chat queue empties,
+	// and a chat turn queued after that still runs.
+	seen := map[string]int{}
+	for seen["chat.turn"] < 3 {
+		seen[arrive(t, finished, "a chat turn finishing")]++
+	}
+	e.enqueueOf(t, "chat.turn", "4")
+	for seen["chat.turn"] < 4 {
+		seen[arrive(t, finished, "the late chat turn finishing")]++
+	}
+	mu.Lock()
+	outputs := len(order["output.apply"]) + len(order["output.update"])
+	mu.Unlock()
+	if outputs != 1 {
+		t.Errorf("%d output jobs started while the first was still at work, want 1", outputs)
+	}
+
+	close(release)
+	for seen["output.apply"]+seen["output.update"] < 6 {
+		seen[arrive(t, finished, "an output job finishing")]++
+	}
+	cancel()
+	<-stopped
+	mu.Lock()
+	defer mu.Unlock()
+	if overlap {
+		t.Error("two jobs of one type ran at once")
+	}
+	for _, typ := range []string{"output.apply", "output.update", "chat.turn"} {
+		if got, want := strings.Join(order[typ], ""), map[bool]string{true: "1234", false: "123"}[typ == "chat.turn"]; got != want {
+			t.Errorf("%s ran in order %q, want %q", typ, got, want)
+		}
 	}
 }
 

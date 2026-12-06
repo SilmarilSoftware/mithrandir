@@ -65,8 +65,14 @@ func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID 
 		if l.ConnectionID != connectionID || l.SyncedAt.IsZero() || !l.Enabled {
 			continue
 		}
-		if _, _, err := s.Start(ctx, tn, l.ID); err != nil {
-			return err
+		// An index already running may have read the library before this
+		// sync finished, so only one still waiting stands in for this one.
+		_, started, err := tn.EnqueueJobUnlessQueued(ctx, JobType, []byte(l.ID))
+		if err != nil {
+			return fmt.Errorf("queue index: %w", err)
+		}
+		if started && s.Wake != nil {
+			s.Wake()
 		}
 	}
 	return nil

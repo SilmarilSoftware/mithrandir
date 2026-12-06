@@ -1,10 +1,14 @@
 // Package jobs runs background work. Job types register a handler; the
-// runner takes queued jobs from the store's goqite queue, runs them, records
+// runner takes queued jobs from the store's goqite queues, runs them, records
 // progress and the outcome in job_runs, and retries failures with backoff.
 //
+// Each kind of job waits on its own queue (store.JobQueue). One job of a
+// queue runs at a time, in the order queued, and different queues run side by
+// side, so a chat reply does not wait behind a sync (docs/adr/0031).
+//
 // Production calls Run in a goroutine. Tests call Drain, which runs every
-// ready job on the calling goroutine and returns when the queue is empty, so
-// no test waits on a clock.
+// ready job on the calling goroutine, one at a time whatever its queue, and
+// returns when none is ready, so no test waits on a clock.
 package jobs
 
 import (
@@ -155,26 +159,79 @@ func (r *Runner) Recover(ctx context.Context) (int, error) {
 	return n, nil
 }
 
-// Run runs jobs until ctx is done. A job cut off by shutdown stays running
-// in job_runs, and the next start's Recover queues it again.
+// Run runs jobs until ctx is done, and returns once the jobs it started have
+// returned. Each queue with a ready job gets a goroutine that runs that
+// queue's jobs in turn until none is ready. A job cut off by shutdown stays
+// running in job_runs, and the next start's Recover queues it again.
 func (r *Runner) Run(ctx context.Context) {
 	ticker := time.NewTicker(r.opts.PollInterval)
 	defer ticker.Stop()
+	var (
+		running sync.WaitGroup
+		busy    = map[string]bool{} // queues with a goroutine at work
+		idle    = make(chan string) // a queue whose goroutine found nothing more
+	)
+	defer func() {
+		go func() { running.Wait(); close(idle) }()
+		for queue := range idle {
+			delete(busy, queue)
+		}
+	}()
 	for {
-		if _, err := r.Drain(ctx); err != nil && ctx.Err() == nil {
+		queues, err := r.st.ReadyJobQueues(ctx)
+		if err != nil && ctx.Err() == nil {
 			r.opts.Logger.Error("job runner", "err", err)
 		}
+		for _, queue := range queues {
+			if busy[queue] {
+				continue
+			}
+			busy[queue] = true
+			running.Go(func() {
+				r.drainQueue(ctx, queue)
+				idle <- queue
+			})
+		}
+		// A job queued just as its queue went idle is found by the look
+		// that follows, since every idle queue causes one.
 		select {
 		case <-ctx.Done():
 			return
+		case queue := <-idle:
+			delete(busy, queue)
 		case <-ticker.C:
 		case <-r.wake:
 		}
 	}
 }
 
+// drainQueue runs one queue's ready jobs in turn until none is ready.
+func (r *Runner) drainQueue(ctx context.Context, queue string) {
+	for ctx.Err() == nil {
+		run, ok, err := r.st.ReceiveJobFrom(ctx, queue)
+		if err == nil && ok {
+			err = r.runJob(ctx, run)
+		}
+		if err != nil && ctx.Err() == nil {
+			r.opts.Logger.Error("job runner", "queue", queue, "err", err)
+			// Whatever failed may fail again at once, and going idle
+			// makes Run look again at once: wait as an idle runner does.
+			pause := time.NewTimer(r.opts.PollInterval)
+			select {
+			case <-ctx.Done():
+			case <-pause.C:
+			}
+			pause.Stop()
+		}
+		if err != nil || !ok {
+			return
+		}
+	}
+}
+
 // Drain runs ready jobs one at a time on the calling goroutine until none is
-// ready, and returns how many attempts it ran. Retries with no backoff run in
+// ready, and returns how many attempts it ran. It takes the job that has
+// waited longest first, whatever its queue. Retries with no backoff run in
 // the same call. Jobs waiting out a backoff are left for later.
 func (r *Runner) Drain(ctx context.Context) (int, error) {
 	n := 0
@@ -199,6 +256,11 @@ func (r *Runner) RunNext(ctx context.Context) (bool, error) {
 	if err != nil || !ok {
 		return false, err
 	}
+	return true, r.runJob(ctx, run)
+}
+
+// runJob runs one attempt of a received job and records how it ended.
+func (r *Runner) runJob(ctx context.Context, run store.JobRun) error {
 	log := r.opts.Logger.With("job_id", run.ID, "job_type", run.Type, "attempt", run.Attempts)
 	ctx, span := r.opts.Tracer.Start(ctx, "job "+run.Type, trace.WithAttributes(
 		attribute.String("job.type", run.Type), attribute.Int("job.attempt", run.Attempts)))
@@ -213,10 +275,10 @@ func (r *Runner) RunNext(ctx context.Context) (bool, error) {
 	switch {
 	case h == nil:
 		log.Error("no handler for job type")
-		return true, r.finish(wctx, run, "no handler registered for job type "+run.Type)
+		return r.finish(wctx, run, "no handler registered for job type "+run.Type)
 	case run.Attempts > r.opts.MaxAttempts:
 		// Only reachable when a job keeps being cut off by restarts.
-		return true, r.finish(wctx, run, fmt.Sprintf("gave up after %d attempts: %s", run.Attempts-1, run.Error))
+		return r.finish(wctx, run, fmt.Sprintf("gave up after %d attempts: %s", run.Attempts-1, run.Error))
 	}
 
 	r.publishRun(run)
@@ -237,24 +299,24 @@ func (r *Runner) RunNext(ctx context.Context) (bool, error) {
 	case herr == nil:
 		log.Info("job succeeded")
 		observe("succeeded")
-		return true, r.finish(wctx, run, "")
+		return r.finish(wctx, run, "")
 	case ctx.Err() != nil:
 		log.Info("job interrupted by shutdown; it will be recovered on next start")
 		observe("interrupted")
-		return true, ctx.Err()
+		return ctx.Err()
 	case errors.As(herr, &perm) || run.Attempts >= r.opts.MaxAttempts:
 		log.Error("job failed", "err", herr)
 		observe("failed")
-		return true, r.finish(wctx, run, herr.Error())
+		return r.finish(wctx, run, herr.Error())
 	default:
 		observe("retried")
 		delay := r.opts.Backoff(run.Attempts)
 		log.Warn("job attempt failed; retrying", "err", herr, "delay", delay)
 		if err := r.st.RetryJob(wctx, run.ID, herr.Error(), delay); err != nil {
-			return true, fmt.Errorf("retry job %s: %w", run.ID, err)
+			return fmt.Errorf("retry job %s: %w", run.ID, err)
 		}
 		r.publish(wctx, run.ID)
-		return true, nil
+		return nil
 	}
 }
 

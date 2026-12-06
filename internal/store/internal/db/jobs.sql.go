@@ -44,13 +44,14 @@ func (q *Queries) CountQueuedJobRunsByType(ctx context.Context) ([]CountQueuedJo
 }
 
 const createInstanceJobRun = `-- name: CreateInstanceJobRun :exec
-INSERT INTO job_runs (id, user_id, type, status, message_id, payload, created_at, updated_at)
-VALUES (?1, NULL, ?2, 'queued', ?3, ?4, ?5, ?5)
+INSERT INTO job_runs (id, user_id, type, queue, status, message_id, payload, created_at, updated_at)
+VALUES (?1, NULL, ?2, ?3, 'queued', ?4, ?5, ?6, ?6)
 `
 
 type CreateInstanceJobRunParams struct {
 	ID        string
 	Type      string
+	Queue     string
 	MessageID string
 	Payload   []byte
 	Now       int64
@@ -60,6 +61,7 @@ func (q *Queries) CreateInstanceJobRun(ctx context.Context, arg CreateInstanceJo
 	_, err := q.db.ExecContext(ctx, createInstanceJobRun,
 		arg.ID,
 		arg.Type,
+		arg.Queue,
 		arg.MessageID,
 		arg.Payload,
 		arg.Now,
@@ -69,15 +71,16 @@ func (q *Queries) CreateInstanceJobRun(ctx context.Context, arg CreateInstanceJo
 
 const createTenantJobRun = `-- name: CreateTenantJobRun :execrows
 
-INSERT INTO job_runs (id, user_id, type, status, message_id, payload, scheduled, created_at, updated_at)
-SELECT ?1, t.id, ?2, 'queued', ?3, ?4, ?5, ?6, ?6
+INSERT INTO job_runs (id, user_id, type, queue, status, message_id, payload, scheduled, created_at, updated_at)
+SELECT ?1, t.id, ?2, ?3, 'queued', ?4, ?5, ?6, ?7, ?7
 FROM tenant_users t
-WHERE t.id = ?7
+WHERE t.id = ?8
 `
 
 type CreateTenantJobRunParams struct {
 	ID        string
 	Type      string
+	Queue     string
 	MessageID string
 	Payload   []byte
 	Scheduled int64
@@ -91,6 +94,7 @@ func (q *Queries) CreateTenantJobRun(ctx context.Context, arg CreateTenantJobRun
 	result, err := q.db.ExecContext(ctx, createTenantJobRun,
 		arg.ID,
 		arg.Type,
+		arg.Queue,
 		arg.MessageID,
 		arg.Payload,
 		arg.Scheduled,
@@ -107,7 +111,7 @@ const finishJobRun = `-- name: FinishJobRun :one
 UPDATE job_runs
 SET status = ?1, error = ?2, finished_at = ?3, updated_at = ?3
 WHERE id = ?4 AND status IN ('queued', 'running')
-RETURNING message_id
+RETURNING message_id, queue
 `
 
 type FinishJobRunParams struct {
@@ -117,20 +121,25 @@ type FinishJobRunParams struct {
 	ID         string
 }
 
-func (q *Queries) FinishJobRun(ctx context.Context, arg FinishJobRunParams) (string, error) {
+type FinishJobRunRow struct {
+	MessageID string
+	Queue     string
+}
+
+func (q *Queries) FinishJobRun(ctx context.Context, arg FinishJobRunParams) (FinishJobRunRow, error) {
 	row := q.db.QueryRowContext(ctx, finishJobRun,
 		arg.Status,
 		arg.Error,
 		arg.FinishedAt,
 		arg.ID,
 	)
-	var message_id string
-	err := row.Scan(&message_id)
-	return message_id, err
+	var i FinishJobRunRow
+	err := row.Scan(&i.MessageID, &i.Queue)
+	return i, err
 }
 
 const getActiveTenantJobRun = `-- name: GetActiveTenantJobRun :one
-SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at, j.scheduled
+SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at, j.scheduled, j.queue
 FROM job_runs j
 JOIN tenant_users t ON t.id = j.user_id
 WHERE j.user_id = ?1 AND j.type = ?2 AND j.payload = ?3 AND j.status IN ('queued', 'running')
@@ -163,12 +172,13 @@ func (q *Queries) GetActiveTenantJobRun(ctx context.Context, arg GetActiveTenant
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.Scheduled,
+		&i.Queue,
 	)
 	return i, err
 }
 
 const getActiveTenantJobRunOfType = `-- name: GetActiveTenantJobRunOfType :one
-SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at, j.scheduled
+SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at, j.scheduled, j.queue
 FROM job_runs j
 JOIN tenant_users t ON t.id = j.user_id
 WHERE j.user_id = ?1 AND j.type = ?2 AND j.status IN ('queued', 'running')
@@ -201,12 +211,13 @@ func (q *Queries) GetActiveTenantJobRunOfType(ctx context.Context, arg GetActive
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.Scheduled,
+		&i.Queue,
 	)
 	return i, err
 }
 
 const getJobRun = `-- name: GetJobRun :one
-SELECT id, user_id, type, status, message_id, payload, attempts, progress_done, progress_total, error, created_at, updated_at, started_at, finished_at, scheduled FROM job_runs WHERE id = ?1
+SELECT id, user_id, type, status, message_id, payload, attempts, progress_done, progress_total, error, created_at, updated_at, started_at, finished_at, scheduled, queue FROM job_runs WHERE id = ?1
 `
 
 func (q *Queries) GetJobRun(ctx context.Context, id string) (JobRun, error) {
@@ -228,12 +239,13 @@ func (q *Queries) GetJobRun(ctx context.Context, id string) (JobRun, error) {
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.Scheduled,
+		&i.Queue,
 	)
 	return i, err
 }
 
 const getLatestTenantJobRun = `-- name: GetLatestTenantJobRun :one
-SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at, j.scheduled
+SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at, j.scheduled, j.queue
 FROM job_runs j
 JOIN tenant_users t ON t.id = j.user_id
 WHERE j.user_id = ?1 AND j.type = ?2 AND j.payload = ?3
@@ -266,12 +278,53 @@ func (q *Queries) GetLatestTenantJobRun(ctx context.Context, arg GetLatestTenant
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.Scheduled,
+		&i.Queue,
+	)
+	return i, err
+}
+
+const getQueuedTenantJobRun = `-- name: GetQueuedTenantJobRun :one
+SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at, j.scheduled, j.queue
+FROM job_runs j
+JOIN tenant_users t ON t.id = j.user_id
+WHERE j.user_id = ?1 AND j.type = ?2 AND j.payload = ?3 AND j.status = 'queued'
+ORDER BY j.created_at, j.id
+LIMIT 1
+`
+
+type GetQueuedTenantJobRunParams struct {
+	UserID  sql.NullString
+	Type    string
+	Payload []byte
+}
+
+// A job that has not started, or waits for its next attempt.
+func (q *Queries) GetQueuedTenantJobRun(ctx context.Context, arg GetQueuedTenantJobRunParams) (JobRun, error) {
+	row := q.db.QueryRowContext(ctx, getQueuedTenantJobRun, arg.UserID, arg.Type, arg.Payload)
+	var i JobRun
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Type,
+		&i.Status,
+		&i.MessageID,
+		&i.Payload,
+		&i.Attempts,
+		&i.ProgressDone,
+		&i.ProgressTotal,
+		&i.Error,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.StartedAt,
+		&i.FinishedAt,
+		&i.Scheduled,
+		&i.Queue,
 	)
 	return i, err
 }
 
 const getTenantJobRun = `-- name: GetTenantJobRun :one
-SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at, j.scheduled
+SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at, j.scheduled, j.queue
 FROM job_runs j
 JOIN tenant_users t ON t.id = j.user_id
 WHERE j.id = ?1 AND j.user_id = ?2
@@ -301,6 +354,7 @@ func (q *Queries) GetTenantJobRun(ctx context.Context, arg GetTenantJobRunParams
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.Scheduled,
+		&i.Queue,
 	)
 	return i, err
 }
@@ -357,6 +411,39 @@ func (q *Queries) ListConnectionSyncs(ctx context.Context, type_ string) ([]List
 	return items, nil
 }
 
+const listReadyJobQueues = `-- name: ListReadyJobQueues :many
+SELECT queue FROM goqite
+WHERE timeout <= strftime('%Y-%m-%dT%H:%M:%fZ') AND received < ?1
+GROUP BY queue
+ORDER BY min(created), queue
+`
+
+// The queues with a message ready to be received, the one whose ready
+// message has waited longest first. It reads goqite's table the way goqite's
+// own receive does: timeouts are RFC 3339 text by the wall clock.
+func (q *Queries) ListReadyJobQueues(ctx context.Context, maxReceive int64) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listReadyJobQueues, maxReceive)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var queue string
+		if err := rows.Scan(&queue); err != nil {
+			return nil, err
+		}
+		items = append(items, queue)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRunningJobRuns = `-- name: ListRunningJobRuns :many
 SELECT id, message_id FROM job_runs WHERE status = 'running' ORDER BY created_at, id
 `
@@ -390,7 +477,7 @@ func (q *Queries) ListRunningJobRuns(ctx context.Context) ([]ListRunningJobRunsR
 }
 
 const listTenantJobRuns = `-- name: ListTenantJobRuns :many
-SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at, j.scheduled
+SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at, j.scheduled, j.queue
 FROM job_runs j
 JOIN tenant_users t ON t.id = j.user_id
 WHERE j.user_id = ?1
@@ -428,6 +515,7 @@ func (q *Queries) ListTenantJobRuns(ctx context.Context, arg ListTenantJobRunsPa
 			&i.StartedAt,
 			&i.FinishedAt,
 			&i.Scheduled,
+			&i.Queue,
 		); err != nil {
 			return nil, err
 		}
@@ -446,7 +534,7 @@ const requeueJobRun = `-- name: RequeueJobRun :one
 UPDATE job_runs
 SET status = 'queued', error = ?1, updated_at = ?2
 WHERE id = ?3 AND status = 'running'
-RETURNING message_id
+RETURNING message_id, queue
 `
 
 type RequeueJobRunParams struct {
@@ -455,18 +543,23 @@ type RequeueJobRunParams struct {
 	ID    string
 }
 
-func (q *Queries) RequeueJobRun(ctx context.Context, arg RequeueJobRunParams) (string, error) {
+type RequeueJobRunRow struct {
+	MessageID string
+	Queue     string
+}
+
+func (q *Queries) RequeueJobRun(ctx context.Context, arg RequeueJobRunParams) (RequeueJobRunRow, error) {
 	row := q.db.QueryRowContext(ctx, requeueJobRun, arg.Error, arg.Now, arg.ID)
-	var message_id string
-	err := row.Scan(&message_id)
-	return message_id, err
+	var i RequeueJobRunRow
+	err := row.Scan(&i.MessageID, &i.Queue)
+	return i, err
 }
 
 const startJobRun = `-- name: StartJobRun :one
 UPDATE job_runs
 SET status = 'running', attempts = attempts + 1, started_at = ?1, updated_at = ?1
 WHERE id = ?2 AND status IN ('queued', 'running')
-RETURNING id, user_id, type, status, message_id, payload, attempts, progress_done, progress_total, error, created_at, updated_at, started_at, finished_at, scheduled
+RETURNING id, user_id, type, status, message_id, payload, attempts, progress_done, progress_total, error, created_at, updated_at, started_at, finished_at, scheduled, queue
 `
 
 type StartJobRunParams struct {
@@ -493,6 +586,7 @@ func (q *Queries) StartJobRun(ctx context.Context, arg StartJobRunParams) (JobRu
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.Scheduled,
+		&i.Queue,
 	)
 	return i, err
 }
@@ -501,7 +595,7 @@ const updateJobRunProgress = `-- name: UpdateJobRunProgress :one
 UPDATE job_runs
 SET progress_done = ?1, progress_total = ?2, updated_at = ?3
 WHERE id = ?4 AND status = 'running'
-RETURNING message_id
+RETURNING message_id, queue
 `
 
 type UpdateJobRunProgressParams struct {
@@ -511,14 +605,19 @@ type UpdateJobRunProgressParams struct {
 	ID    string
 }
 
-func (q *Queries) UpdateJobRunProgress(ctx context.Context, arg UpdateJobRunProgressParams) (string, error) {
+type UpdateJobRunProgressRow struct {
+	MessageID string
+	Queue     string
+}
+
+func (q *Queries) UpdateJobRunProgress(ctx context.Context, arg UpdateJobRunProgressParams) (UpdateJobRunProgressRow, error) {
 	row := q.db.QueryRowContext(ctx, updateJobRunProgress,
 		arg.Done,
 		arg.Total,
 		arg.Now,
 		arg.ID,
 	)
-	var message_id string
-	err := row.Scan(&message_id)
-	return message_id, err
+	var i UpdateJobRunProgressRow
+	err := row.Scan(&i.MessageID, &i.Queue)
+	return i, err
 }
