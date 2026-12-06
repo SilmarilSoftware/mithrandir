@@ -211,6 +211,7 @@ type JobRun struct {
 	StartedAt     sql.NullInt64
 	FinishedAt    sql.NullInt64
 	Scheduled     int64
+	Queue         string
 }
 
 type Library struct {

@@ -459,3 +459,49 @@ func pickLibraries(t *testing.T, tn *store.Tenant, connectionID string, fx fakep
 		}
 	}
 }
+
+// An index that is already running may have read the library before the
+// sync finished, so the sync queues another behind it; one still waiting
+// will read what the sync wrote, so it stands in.
+func TestASyncQueuesAnIndexBehindARunningOne(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := setup(t, map[string]string{ai.ModelRoleEmbed: "fake-embed"})
+	e.sync(t)
+	lib := e.library(t)
+	if runs := e.indexRuns(t); len(runs) != 1 || runs[0].Status != store.JobSucceeded {
+		t.Fatalf("index runs after the first sync = %+v, want one finished", runs)
+	}
+
+	// An index asked for by hand starts; a sync finishes while it runs.
+	first, started, err := e.svc.Start(ctx, e.tn, lib.ID)
+	if err != nil || !started {
+		t.Fatalf("Start = %+v, %v, %v", first, started, err)
+	}
+	if run, ok, err := e.st.ReceiveJobFrom(ctx, store.JobQueue(JobType)); err != nil || !ok || run.ID != first.ID {
+		t.Fatalf("ReceiveJobFrom = %+v, %v, %v; want the index running", run, ok, err)
+	}
+	if err := e.svc.AfterSync(ctx, e.tn, e.conn.ID); err != nil {
+		t.Fatal(err)
+	}
+	queued := 0
+	for _, run := range e.indexRuns(t) {
+		if run.Status == store.JobQueued {
+			queued++
+		}
+	}
+	if queued != 1 {
+		t.Fatalf("%d indexes wait behind the running one after a sync, want 1", queued)
+	}
+	// A second sync finds that one still waiting and queues no third.
+	if err := e.svc.AfterSync(ctx, e.tn, e.conn.ID); err != nil {
+		t.Fatal(err)
+	}
+	if runs := e.indexRuns(t); len(runs) != 3 {
+		t.Errorf("index runs after a second sync = %d, want 3 (one finished, one running, one waiting)", len(runs))
+	}
+	// Asking by hand still answers with the one at work.
+	if again, started, err := e.svc.Start(ctx, e.tn, lib.ID); err != nil || started || again.ID != first.ID {
+		t.Errorf("Start while one runs = %+v, %v, %v; want the running one", again, started, err)
+	}
+}

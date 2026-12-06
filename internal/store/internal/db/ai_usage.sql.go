@@ -212,8 +212,9 @@ type TenantLastJobRunAIUsageRow struct {
 }
 
 // The user's latest finished job of a type and payload, with the calls of
-// @role recorded while its last attempt ran. Jobs run one at a time, so
-// those are its calls.
+// @role recorded while its last attempt ran. One job of a queue runs at a
+// time, so those are its calls, plus those of a job on another queue that
+// used the same role meanwhile (#496).
 func (q *Queries) TenantLastJobRunAIUsage(ctx context.Context, arg TenantLastJobRunAIUsageParams) (TenantLastJobRunAIUsageRow, error) {
 	row := q.db.QueryRowContext(ctx, tenantLastJobRunAIUsage,
 		arg.Role,

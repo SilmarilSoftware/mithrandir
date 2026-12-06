@@ -19,8 +19,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SilmarilSoftware/mithrandir/internal/catalog"
+	"github.com/SilmarilSoftware/mithrandir/internal/categorize"
+	"github.com/SilmarilSoftware/mithrandir/internal/chat"
 	"github.com/SilmarilSoftware/mithrandir/internal/config"
 	"github.com/SilmarilSoftware/mithrandir/internal/index"
+	"github.com/SilmarilSoftware/mithrandir/internal/outputs"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 	"github.com/SilmarilSoftware/mithrandir/internal/telemetry/telemetrytest"
 )
@@ -745,4 +749,33 @@ func (h onMessage) Handle(_ context.Context, r slog.Record) error {
 		}
 	}
 	return nil
+}
+
+// Each kind of work has its own queue, so none waits behind another, and
+// every change to a collection or playlist shares one, so they keep their
+// order (ADR 0031). A job type renamed onto another queue fails here.
+func TestEachKindOfJobHasItsQueue(t *testing.T) {
+	t.Parallel()
+	want := map[string]string{
+		catalog.SyncJobType:      "plex",
+		index.JobType:            "index",
+		categorize.JobType:       "proposals",
+		chat.JobType:             "chat",
+		outputs.ApplyJobType:     "output",
+		outputs.ReconcileJobType: "output",
+		outputs.UpdateJobType:    "output",
+		outputs.DeleteJobType:    "output",
+		outputs.ResyncJobType:    "output",
+		outputs.NewMediaJobType:  "outputs",
+	}
+	queues := map[string]bool{}
+	for jobType, queue := range want {
+		if got := store.JobQueue(jobType); got != queue {
+			t.Errorf("%s waits on %q, want %q", jobType, got, queue)
+		}
+		queues[queue] = true
+	}
+	if len(queues) != 6 {
+		t.Errorf("%d queues, want 6", len(queues))
+	}
 }

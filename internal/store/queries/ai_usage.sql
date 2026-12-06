@@ -38,8 +38,9 @@ ORDER BY p.name, p.id;
 
 -- name: TenantLastJobRunAIUsage :one
 -- The user's latest finished job of a type and payload, with the calls of
--- @role recorded while its last attempt ran. Jobs run one at a time, so
--- those are its calls.
+-- @role recorded while its last attempt ran. One job of a queue runs at a
+-- time, so those are its calls, plus those of a job on another queue that
+-- used the same role meanwhile (#496).
 SELECT j.id, j.status, j.finished_at,
        CAST(COUNT(u.id) AS INTEGER) AS calls,
        CAST(COALESCE(SUM(u.input_tokens), 0) AS INTEGER) AS input_tokens,

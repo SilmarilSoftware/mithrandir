@@ -2,14 +2,14 @@
 -- person go through the tenant_users view and @user_id like every tenant query.
 
 -- name: CreateTenantJobRun :execrows
-INSERT INTO job_runs (id, user_id, type, status, message_id, payload, scheduled, created_at, updated_at)
-SELECT @id, t.id, @type, 'queued', @message_id, @payload, @scheduled, @now, @now
+INSERT INTO job_runs (id, user_id, type, queue, status, message_id, payload, scheduled, created_at, updated_at)
+SELECT @id, t.id, @type, @queue, 'queued', @message_id, @payload, @scheduled, @now, @now
 FROM tenant_users t
 WHERE t.id = @user_id;
 
 -- name: CreateInstanceJobRun :exec
-INSERT INTO job_runs (id, user_id, type, status, message_id, payload, created_at, updated_at)
-VALUES (@id, NULL, @type, 'queued', @message_id, @payload, @now, @now);
+INSERT INTO job_runs (id, user_id, type, queue, status, message_id, payload, created_at, updated_at)
+VALUES (@id, NULL, @type, @queue, 'queued', @message_id, @payload, @now, @now);
 
 -- name: GetJobRun :one
 SELECT * FROM job_runs WHERE id = @id;
@@ -38,19 +38,19 @@ RETURNING *;
 UPDATE job_runs
 SET progress_done = @done, progress_total = @total, updated_at = @now
 WHERE id = @id AND status = 'running'
-RETURNING message_id;
+RETURNING message_id, queue;
 
 -- name: FinishJobRun :one
 UPDATE job_runs
 SET status = @status, error = @error, finished_at = @finished_at, updated_at = @finished_at
 WHERE id = @id AND status IN ('queued', 'running')
-RETURNING message_id;
+RETURNING message_id, queue;
 
 -- name: RequeueJobRun :one
 UPDATE job_runs
 SET status = 'queued', error = @error, updated_at = @now
 WHERE id = @id AND status = 'running'
-RETURNING message_id;
+RETURNING message_id, queue;
 
 -- name: ListRunningJobRuns :many
 SELECT id, message_id FROM job_runs WHERE status = 'running' ORDER BY created_at, id;
@@ -60,6 +60,15 @@ SELECT j.*
 FROM job_runs j
 JOIN tenant_users t ON t.id = j.user_id
 WHERE j.user_id = @user_id AND j.type = @type AND j.payload = @payload AND j.status IN ('queued', 'running')
+ORDER BY j.created_at, j.id
+LIMIT 1;
+
+-- name: GetQueuedTenantJobRun :one
+-- A job that has not started, or waits for its next attempt.
+SELECT j.*
+FROM job_runs j
+JOIN tenant_users t ON t.id = j.user_id
+WHERE j.user_id = @user_id AND j.type = @type AND j.payload = @payload AND j.status = 'queued'
 ORDER BY j.created_at, j.id
 LIMIT 1;
 
@@ -79,6 +88,15 @@ JOIN tenant_users t ON t.id = j.user_id
 WHERE j.user_id = @user_id AND j.type = @type AND j.status IN ('queued', 'running')
 ORDER BY j.created_at, j.id
 LIMIT 1;
+
+-- name: ListReadyJobQueues :many
+-- The queues with a message ready to be received, the one whose ready
+-- message has waited longest first. It reads goqite's table the way goqite's
+-- own receive does: timeouts are RFC 3339 text by the wall clock.
+SELECT queue FROM goqite
+WHERE timeout <= strftime('%Y-%m-%dT%H:%M:%fZ') AND received < @max_receive
+GROUP BY queue
+ORDER BY min(created), queue;
 
 -- name: CountQueuedJobRunsByType :many
 -- Instance-wide, for the metrics endpoint: no user's data, only counts.
