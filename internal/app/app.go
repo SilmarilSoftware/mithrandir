@@ -372,8 +372,8 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		signIn.AuthURL = httpapi.DemoPlexAuthPath
 	}
 	// Demo mode's fake Plex listens on loopback, which the guard otherwise
-	// refuses.
-	pmsHTTP := plex.NewGuardedHTTPClient(&plex.Guard{AllowLoopback: cfg.Demo})
+	// refuses; test mode may allow it too, for a local fakeplex.
+	pmsHTTP := plex.NewGuardedHTTPClient(&plex.Guard{AllowLoopback: cfg.LoopbackPlexAllowed()})
 	if tracer != nil {
 		pmsHTTP.Transport = telemetry.Transport(pmsHTTP.Transport, tracer, "plex")
 	}

@@ -239,11 +239,13 @@ ORDER BY prefix DESC, i.title, i.id
 LIMIT @lim OFFSET @off;
 
 -- name: ListItemsFacetValues :many
--- One facet kind's values for each of @ids, in order.
+-- One facet kind's values for each of @ids, in order. The unary + keeps
+-- SQLite from finding them through the user-wide value index, which on a
+-- one-user instance scans every facet of the kind (migration 0042).
 SELECT f.item_id, f.value
 FROM library_item_facets f
 JOIN tenant_users t ON t.id = f.user_id
-WHERE f.user_id = @user_id AND f.kind = @kind AND f.item_id IN (sqlc.slice('ids'))
+WHERE +f.user_id = @user_id AND f.kind = @kind AND f.item_id IN (sqlc.slice('ids'))
 ORDER BY f.item_id, f.position;
 
 -- name: ListItemsInStagedProposals :many

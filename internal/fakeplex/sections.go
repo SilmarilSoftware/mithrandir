@@ -42,6 +42,7 @@ func (f *Fake) createSection(w http.ResponseWriter, r *http.Request) {
 	}
 	s := Section{Key: strconv.Itoa(highest + 1), Title: name, Type: q.Get("type"), Location: q.Get("location")}
 	f.fx.Sections = append(f.fx.Sections, s)
+	f.keys = nil
 	writeJSON(w, http.StatusOK, map[string]any{"MediaContainer": map[string]any{
 		"size": 1, "Directory": []map[string]any{{"key": s.Key, "title": s.Title, "type": s.Type}},
 	}})
@@ -108,4 +109,5 @@ func (f *Fake) scan(key string) {
 		movies = append(movies, m)
 	}
 	s.Movies = movies
+	f.keys = nil
 }
