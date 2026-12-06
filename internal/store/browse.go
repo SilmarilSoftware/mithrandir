@@ -113,31 +113,24 @@ type LibraryFilters struct {
 //
 // The total comes from the library's saved filter counts when q sets at
 // most one of decade, genre and collection and no text, and the library has
-// finished a sync; otherwise it is counted.
+// finished a sync; from the page itself when it is the last one; otherwise
+// it is counted.
 func (t *Tenant) BrowseItems(ctx context.Context, libraryID string, q ItemQuery, offset, limit int) (BrowsePage, error) {
 	key := searchKey(q.Text)
 	total, ok, err := t.savedTotal(ctx, libraryID, q, key)
 	if err != nil {
 		return BrowsePage{}, err
 	}
-	if !ok {
-		total, err = t.s.q.CountLiveLibraryItems(ctx, db.CountLiveLibraryItemsParams{
-			LibraryID: libraryID, UserID: t.userID, Query: key, Decade: int64(q.Decade), Genre: q.Genre, Collection: q.Collection,
-		})
-		if err != nil {
-			return BrowsePage{}, fmt.Errorf("count library items: %w", err)
-		}
-	}
 	var rows []db.LibraryItem
 	if key == "" {
 		rows, err = t.s.q.ListLiveLibraryItems(ctx, db.ListLiveLibraryItemsParams{
-			LibraryID: libraryID, UserID: t.userID, Decade: int64(q.Decade), Genre: q.Genre, Collection: q.Collection,
+			LibraryID: libraryID, UserID: t.userID, Decade: int64(q.Decade), GenreKey: genreKey(q.Genre), Collection: q.Collection,
 			Off: int64(offset), Lim: int64(limit),
 		})
 	} else {
 		var found []db.SearchLiveLibraryItemsRow
 		found, err = t.s.q.SearchLiveLibraryItems(ctx, db.SearchLiveLibraryItemsParams{
-			LibraryID: libraryID, UserID: t.userID, Query: key, Decade: int64(q.Decade), Genre: q.Genre, Collection: q.Collection,
+			LibraryID: libraryID, UserID: t.userID, Query: key, Decade: int64(q.Decade), GenreKey: genreKey(q.Genre), Collection: q.Collection,
 			Off: int64(offset), Lim: int64(limit),
 		})
 		for _, r := range found {
@@ -146,6 +139,19 @@ func (t *Tenant) BrowseItems(ctx context.Context, libraryID string, q ItemQuery,
 	}
 	if err != nil {
 		return BrowsePage{}, fmt.Errorf("search library items: %w", err)
+	}
+	switch {
+	case ok:
+	case len(rows) < limit && (len(rows) > 0 || offset == 0):
+		// The last page: it says how many match without counting them.
+		total = int64(offset + len(rows))
+	default:
+		total, err = t.s.q.CountLiveLibraryItems(ctx, db.CountLiveLibraryItemsParams{
+			LibraryID: libraryID, UserID: t.userID, Query: key, Decade: int64(q.Decade), GenreKey: genreKey(q.Genre), Collection: q.Collection,
+		})
+		if err != nil {
+			return BrowsePage{}, fmt.Errorf("count library items: %w", err)
+		}
 	}
 	page := BrowsePage{Total: total, Items: make([]BrowseItem, 0, len(rows))}
 	if len(rows) == 0 {
