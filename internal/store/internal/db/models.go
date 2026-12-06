@@ -260,6 +260,7 @@ type LibraryItem struct {
 	SearchTitle sql.NullString
 	DurationMs  int64
 	FirstSyncID string
+	DetailsHash string
 }
 
 type LibraryItemEmbedding struct {

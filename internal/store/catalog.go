@@ -2,7 +2,10 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"time"
@@ -58,6 +61,22 @@ func (it CatalogItem) facets() map[string][]string {
 		facetDirector: it.Directors, facetGenre: it.Genres, facetActor: it.Cast,
 		facetStudio: {it.Studio}, facetLabel: it.Labels,
 	}
+}
+
+// detailsHashVersion starts every details hash. Change it when what an
+// item stores from its details changes, so every item is written again.
+const detailsHashVersion = "item-details-v1\n"
+
+// detailsHash identifies everything a sync stores for the item: every field
+// of CatalogItem, so a field added later is covered too. Two items with the
+// same hash store the same rows.
+func (it CatalogItem) detailsHash() string {
+	b, err := json.Marshal(it)
+	if err != nil {
+		return "" // Matches no stored hash, so the item is written in full.
+	}
+	sum := sha256.Sum256(append([]byte(detailsHashVersion), b...))
+	return hex.EncodeToString(sum[:])
 }
 
 // addFacet appends one stored facet value to the item.
@@ -190,34 +209,127 @@ func (t *Tenant) MarkGoneLibraries(ctx context.Context, connectionID string, see
 	return marked, err
 }
 
-// SaveLibraryItems upserts items seen by the sync syncID, with their GUIDs
-// and facets, in one transaction, and returns the IDs of those new to the
-// library. An item seen again is no longer deleted; it is not new, even if
-// it was deleted.
+// SaveLibraryItems is SyncLibraryItems for callers that only want the IDs
+// of the items it added.
 func (t *Tenant) SaveLibraryItems(ctx context.Context, libraryID, syncID string, items []CatalogItem) (added []string, err error) {
+	saved, err := t.SyncLibraryItems(ctx, libraryID, syncID, items)
+	return saved.Added, err
+}
+
+// SavedItems is what SyncLibraryItems did with a page of items.
+type SavedItems struct {
+	// Added are the IDs of the items it saved for the first time.
+	Added []string
+	// Changed counts the stored items it rewrote: those whose details
+	// changed, and those that come back after a sync marked them deleted.
+	Changed int
+}
+
+// SyncLibraryItems saves one page of a sync of a library in one
+// transaction and marks its items seen by syncID. An item already stored
+// with the same details (detailsHash) and not deleted is only marked seen;
+// its rows are left as they are. Every other item is written in full, with
+// its facets and GUIDs written together for the page.
+func (t *Tenant) SyncLibraryItems(ctx context.Context, libraryID, syncID string, items []CatalogItem) (saved SavedItems, err error) {
+	hashes := make([]string, len(items))
+	keys := make([]string, len(items))
+	for i, it := range items {
+		hashes[i], keys[i] = it.detailsHash(), it.RatingKey
+	}
 	err = t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
-		added = nil
-		for _, it := range items {
+		saved = SavedItems{}
+		stored, err := q.ListItemSyncStates(ctx, db.ListItemSyncStatesParams{LibraryID: libraryID, UserID: t.userID, RatingKeys: keys})
+		if err != nil {
+			return fmt.Errorf("read stored items: %w", err)
+		}
+		byKey := make(map[string]db.ListItemSyncStatesRow, len(stored))
+		for _, r := range stored {
+			byKey[r.RatingKey] = r
+		}
+		var seen, rewrite []string
+		var write []int // indexes into items of the items to write
+		for i, it := range items {
+			r, ok := byKey[it.RatingKey]
+			switch {
+			case ok && r.DetailsHash == hashes[i] && r.Deleted == 0:
+				seen = append(seen, r.ID)
+			case ok:
+				rewrite = append(rewrite, r.ID)
+				write = append(write, i)
+			default:
+				write = append(write, i)
+			}
+		}
+		if len(seen) > 0 {
+			if err := q.MarkItemsSeen(ctx, db.MarkItemsSeenParams{SyncID: syncID, UserID: t.userID, Ids: seen}); err != nil {
+				return fmt.Errorf("mark items seen: %w", err)
+			}
+		}
+		if len(rewrite) > 0 {
+			if err := q.DeleteItemsFacets(ctx, db.DeleteItemsFacetsParams{UserID: t.userID, ItemIds: rewrite}); err != nil {
+				return fmt.Errorf("clear item facets: %w", err)
+			}
+			if err := q.DeleteItemsGUIDs(ctx, db.DeleteItemsGUIDsParams{UserID: t.userID, ItemIds: rewrite}); err != nil {
+				return fmt.Errorf("clear item guids: %w", err)
+			}
+		}
+		var facets, guids [][]any
+		for _, i := range write {
+			it := items[i]
 			newID := t.s.newID()
 			id, err := q.UpsertLibraryItem(ctx, db.UpsertLibraryItemParams{
 				ID: newID, RatingKey: it.RatingKey, MediaType: it.MediaType, PlexGuid: it.PlexGUID,
 				Title: it.Title, SearchTitle: searchKey(it.Title), Year: int64(it.Year), Summary: it.Summary, Thumb: it.Thumb,
-				DurationMs: it.Duration.Milliseconds(), SyncID: syncID, Now: t.s.nowMillis(),
+				DurationMs: it.Duration.Milliseconds(), DetailsHash: hashes[i], SyncID: syncID, Now: t.s.nowMillis(),
 				LibraryID: libraryID, UserID: t.userID,
 			})
 			if err != nil {
 				return notFound("save library item", err)
 			}
 			if id == newID {
-				added = append(added, id)
+				saved.Added = append(saved.Added, id)
 			}
-			if err := t.replaceItemDetails(ctx, q, id, it); err != nil {
-				return err
+			for kind, values := range it.facets() {
+				for pos, v := range values {
+					if v != "" {
+						facets = append(facets, []any{id, kind, v, pos})
+					}
+				}
+			}
+			for _, g := range it.GUIDs {
+				if g != "" {
+					guids = append(guids, []any{id, g})
+				}
 			}
 		}
-		return nil
+		saved.Changed = len(rewrite)
+		return t.insertItemDetails(ctx, q, facets, guids)
 	})
-	return added, err
+	return saved, err
+}
+
+// insertItemDetails writes facet rows ([item_id, kind, value, position])
+// and GUID rows ([item_id, guid]) in one statement each.
+func (t *Tenant) insertItemDetails(ctx context.Context, q *db.Queries, facets, guids [][]any) error {
+	if len(facets) > 0 {
+		rows, err := json.Marshal(facets)
+		if err != nil {
+			return fmt.Errorf("encode item facets: %w", err)
+		}
+		if err := q.InsertItemFacets(ctx, db.InsertItemFacetsParams{UserID: t.userID, Rows: string(rows)}); err != nil {
+			return fmt.Errorf("save item facets: %w", err)
+		}
+	}
+	if len(guids) > 0 {
+		rows, err := json.Marshal(guids)
+		if err != nil {
+			return fmt.Errorf("encode item guids: %w", err)
+		}
+		if err := q.InsertItemGUIDs(ctx, db.InsertItemGUIDsParams{UserID: t.userID, Rows: string(rows)}); err != nil {
+			return fmt.Errorf("save item guids: %w", err)
+		}
+	}
+	return nil
 }
 
 // FirstSyncedItemIDs returns the IDs of the library's live items that the
@@ -232,35 +344,6 @@ func (t *Tenant) FirstSyncedItemIDs(ctx context.Context, libraryID, syncID strin
 		return nil, fmt.Errorf("list first synced items: %w", err)
 	}
 	return ids, nil
-}
-
-func (t *Tenant) replaceItemDetails(ctx context.Context, q *db.Queries, itemID string, it CatalogItem) error {
-	if err := q.DeleteItemFacets(ctx, db.DeleteItemFacetsParams{ItemID: itemID, UserID: t.userID}); err != nil {
-		return fmt.Errorf("clear item facets: %w", err)
-	}
-	for kind, values := range it.facets() {
-		for i, v := range values {
-			if v == "" {
-				continue
-			}
-			err := q.InsertItemFacet(ctx, db.InsertItemFacetParams{ItemID: itemID, UserID: t.userID, Kind: kind, Value: v, Position: int64(i)})
-			if err != nil {
-				return fmt.Errorf("save item facet: %w", err)
-			}
-		}
-	}
-	if err := q.DeleteItemGUIDs(ctx, db.DeleteItemGUIDsParams{ItemID: itemID, UserID: t.userID}); err != nil {
-		return fmt.Errorf("clear item guids: %w", err)
-	}
-	for _, g := range it.GUIDs {
-		if g == "" {
-			continue
-		}
-		if err := q.InsertItemGUID(ctx, db.InsertItemGUIDParams{ItemID: itemID, UserID: t.userID, Guid: g}); err != nil {
-			return fmt.Errorf("save item guid: %w", err)
-		}
-	}
-	return nil
 }
 
 // FinishLibrarySync ends the sync syncID of a library in one transaction: it

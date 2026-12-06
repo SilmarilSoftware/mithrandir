@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -700,6 +701,66 @@ func TestSyncSkipsAPlaylistDeletedWhileItIsRead(t *testing.T) {
 	}
 }
 
+// A resync rewrites only the films whose details changed in Plex. The
+// others keep their rows and are marked seen, so they stay live.
+func TestResyncRewritesOnlyChangedItems(t *testing.T) {
+	e := setup(t)
+	type counts struct{ added, updated, removed int64 }
+	var got []counts
+	e.svc.Observe = func(added, updated, removed int64) { got = append(got, counts{added, updated, removed}) }
+	e.sync(t)
+	_, before := e.library(t)
+
+	// In Plex, 2000 changes genre, 2009 gains an IMDb ID and 2001 is gone.
+	fx := e.fx
+	sec := fx.Sections[0]
+	sec.Movies = slices.DeleteFunc(slices.Clone(sec.Movies), func(m fakeplex.Movie) bool { return m.RatingKey == "2001" })
+	for i, m := range sec.Movies {
+		switch m.RatingKey {
+		case "2000":
+			m.Genres = []string{"Mystery"}
+		case "2009":
+			m.GUIDs = append(slices.Clone(m.GUIDs), "imdb://tt9999999")
+		}
+		sec.Movies[i] = m
+	}
+	fx.Sections = append([]fakeplex.Section{sec}, fx.Sections[1:]...)
+	e.serve(t, fx)
+	e.sync(t)
+	// A third sync finds nothing new and must still keep every film live.
+	e.sync(t)
+
+	want := []counts{{added: 125}, {updated: 2, removed: 1}, {}}
+	if !slices.Equal(got, want) {
+		t.Errorf("observed syncs = %+v, want %+v", got, want)
+	}
+	_, after := e.library(t)
+	if len(after) != len(before) {
+		t.Fatalf("items after = %d, want %d", len(after), len(before))
+	}
+	for i, it := range after {
+		old := before[i]
+		switch it.RatingKey {
+		case "2000":
+			if !slices.Equal(it.Genres, []string{"Mystery"}) || !it.DeletedAt.IsZero() {
+				t.Errorf("item 2000 after resync = %+v, want genre Mystery", it)
+			}
+		case "2009":
+			if !slices.Contains(it.GUIDs, "imdb://tt9999999") || len(it.GUIDs) != len(old.GUIDs)+1 {
+				t.Errorf("item 2009 GUIDs after resync = %q, want the old ones and the new IMDb ID", it.GUIDs)
+			}
+		case "2001":
+			if it.DeletedAt.IsZero() {
+				t.Errorf("item 2001 after resync = %+v, want soft-deleted", it)
+			}
+		default:
+			if !it.DeletedAt.IsZero() || !reflect.DeepEqual(it, old) {
+				t.Errorf("unchanged item %s after resync = %+v, want %+v", it.RatingKey, it, old)
+			}
+		}
+	}
+}
+
 func TestSyncsCountTheItemsTheyChange(t *testing.T) {
 	e := setup(t)
 	type counts struct{ added, updated, removed int64 }
@@ -714,7 +775,8 @@ func TestSyncsCountTheItemsTheyChange(t *testing.T) {
 	e.serve(t, fx)
 	e.sync(t)
 
-	want := []counts{{added: 125}, {updated: 124, removed: 1}}
+	// Nothing about the other 124 changed, so the resync updated none.
+	want := []counts{{added: 125}, {removed: 1}}
 	if !slices.Equal(got, want) {
 		t.Errorf("observed syncs = %+v, want %+v", got, want)
 	}

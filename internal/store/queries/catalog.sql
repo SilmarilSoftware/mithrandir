@@ -71,8 +71,8 @@ WHERE libraries.id = @library_id AND libraries.user_id = @user_id
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = libraries.user_id);
 
 -- name: UpsertLibraryItem :one
-INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, search_title, year, summary, thumb, duration_ms, last_sync_id, first_sync_id, created_at, updated_at)
-SELECT @id, l.user_id, l.id, @rating_key, @media_type, @plex_guid, @title, CAST(@search_title AS TEXT), @year, @summary, @thumb, @duration_ms, @sync_id, @sync_id, @now, @now
+INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, search_title, year, summary, thumb, duration_ms, details_hash, last_sync_id, first_sync_id, created_at, updated_at)
+SELECT @id, l.user_id, l.id, @rating_key, @media_type, @plex_guid, @title, CAST(@search_title AS TEXT), @year, @summary, @thumb, @duration_ms, @details_hash, @sync_id, @sync_id, @now, @now
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
 WHERE l.id = @library_id AND l.user_id = @user_id
@@ -85,10 +85,23 @@ ON CONFLICT (library_id, rating_key) DO UPDATE SET
     summary = excluded.summary,
     thumb = excluded.thumb,
     duration_ms = excluded.duration_ms,
+    details_hash = excluded.details_hash,
     last_sync_id = excluded.last_sync_id,
     deleted_at = NULL,
     updated_at = excluded.updated_at
 RETURNING id;
+
+-- name: ListItemSyncStates :many
+-- The stored items of a page a sync read, by rating key, with the hash of
+-- the details last written for each.
+SELECT id, rating_key, details_hash, CAST(deleted_at IS NOT NULL AS INTEGER) AS deleted
+FROM library_items
+WHERE library_id = @library_id AND user_id = @user_id AND rating_key IN (sqlc.slice(rating_keys));
+
+-- name: MarkItemsSeen :exec
+-- Marks live items whose details did not change as seen by the sync.
+UPDATE library_items SET last_sync_id = @sync_id
+WHERE +user_id = @user_id AND id IN (sqlc.slice(ids));
 
 -- name: ListItemIDsFirstSynced :many
 -- The library's live items that the sync first saved, by title.
@@ -104,20 +117,28 @@ SELECT id, title FROM library_items WHERE search_title IS NULL;
 -- name: SetItemSearchTitle :exec
 UPDATE library_items SET search_title = CAST(@search_title AS TEXT) WHERE id = @id;
 
--- name: DeleteItemFacets :exec
-DELETE FROM library_item_facets WHERE item_id = @item_id AND user_id = @user_id;
+-- name: DeleteItemsFacets :exec
+-- Clears the facets of the items a sync is about to rewrite.
+DELETE FROM library_item_facets WHERE +user_id = @user_id AND item_id IN (sqlc.slice(item_ids));
 
--- name: InsertItemFacet :exec
+-- name: DeleteItemsGUIDs :exec
+DELETE FROM library_item_guids WHERE +user_id = @user_id AND item_id IN (sqlc.slice(item_ids));
+
+-- name: InsertItemFacets :exec
+-- Writes many facets at once from a JSON array of [item_id, kind, value,
+-- position]. The foreign key keeps each on an item of the user.
 INSERT INTO library_item_facets (item_id, user_id, kind, value, position)
-VALUES (@item_id, @user_id, @kind, @value, @position)
+SELECT json_extract(j.value, '$[0]'), @user_id, json_extract(j.value, '$[1]'), json_extract(j.value, '$[2]'), json_extract(j.value, '$[3]')
+FROM json_each(CAST(@rows AS TEXT)) j
+WHERE true
 ON CONFLICT DO NOTHING;
 
--- name: DeleteItemGUIDs :exec
-DELETE FROM library_item_guids WHERE item_id = @item_id AND user_id = @user_id;
-
--- name: InsertItemGUID :exec
+-- name: InsertItemGUIDs :exec
+-- Writes many GUIDs at once from a JSON array of [item_id, guid].
 INSERT INTO library_item_guids (item_id, user_id, guid)
-VALUES (@item_id, @user_id, @guid)
+SELECT json_extract(j.value, '$[0]'), @user_id, json_extract(j.value, '$[1]')
+FROM json_each(CAST(@rows AS TEXT)) j
+WHERE true
 ON CONFLICT DO NOTHING;
 
 -- name: SoftDeleteUnseenItems :execrows
