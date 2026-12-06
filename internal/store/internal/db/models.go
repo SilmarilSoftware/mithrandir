@@ -212,7 +212,6 @@ type ItemDetail struct {
 	CreatedAt int64
 }
 
-<<<<<<< HEAD
 type ItemVector struct {
 	DetailsID   int64
 	Fingerprint string
@@ -221,8 +220,6 @@ type ItemVector struct {
 	CreatedAt   int64
 }
 
-=======
->>>>>>> origin/main
 type JobRun struct {
 	ID            string
 	UserID        sql.NullString
@@ -280,7 +277,6 @@ type LibraryFilter struct {
 }
 
 type LibraryItem struct {
-<<<<<<< HEAD
 	ID               string
 	UserID           string
 	LibraryID        string
@@ -302,38 +298,6 @@ type LibraryItem struct {
 	GenreKeys        string
 	DetailsID        sql.NullInt64
 	IndexedDetailsID sql.NullInt64
-=======
-	ID          string
-	UserID      string
-	LibraryID   string
-	RatingKey   string
-	MediaType   string
-	PlexGuid    string
-	Title       string
-	Year        int64
-	LastSyncID  string
-	DeletedAt   sql.NullInt64
-	CreatedAt   int64
-	UpdatedAt   int64
-	Summary     string
-	Thumb       string
-	SearchTitle sql.NullString
-	DurationMs  int64
-	FirstSyncID string
-	DetailsHash string
-	GenreKeys   string
-	DetailsID   sql.NullInt64
-}
-
-type LibraryItemEmbedding struct {
-	ItemID      string
-	UserID      string
-	Fingerprint string
-	ContentHash string
-	Vector      []byte
-	CreatedAt   int64
-	UpdatedAt   int64
->>>>>>> origin/main
 }
 
 type LibraryItemFacet struct {
