@@ -210,3 +210,26 @@ func TestVectorsLoadInStoredOrder(t *testing.T) {
 		t.Errorf("ListLibraryEmbeddings plan:\n%s\nwant a walk of idx_library_items_details and no sort", plan)
 	}
 }
+
+// The write transactions that end a sync reach items by key. A scan of the
+// library there held the writer for seconds at 200,000 films, so the scan
+// for unseen items runs on a read connection instead (FinishLibrarySync).
+func TestEndOfSyncWritesNeverScanTheLibrary(t *testing.T) {
+	t.Parallel()
+	s := openTest(t, nil)
+	queries := generatedQueries(t)
+	for name, want := range map[string]string{
+		"SoftDeleteUnseenItems": "(id=?)",
+		"InsertCollectionItems": "(library_id=? AND rating_key=?)",
+	} {
+		sql := queries[name]
+		if sql == "" {
+			t.Errorf("no generated query named %s", name)
+			continue
+		}
+		plan := strings.Join(planSteps(t, s, sql, make([]any, strings.Count(sql, "?"))), "\n")
+		if !strings.Contains(plan, want) || strings.Contains(plan, "SCAN library_items") || strings.Contains(plan, "SCAN i") {
+			t.Errorf("%s plan:\n%s\nwant %q and no scan of the items", name, plan, want)
+		}
+	}
+}

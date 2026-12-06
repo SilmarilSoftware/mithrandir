@@ -602,30 +602,35 @@ func (q *Queries) GetPlexPlaylist(ctx context.Context, arg GetPlexPlaylistParams
 	return i, err
 }
 
-const insertCollectionItem = `-- name: InsertCollectionItem :exec
+const insertCollectionItems = `-- name: InsertCollectionItems :exec
 INSERT INTO plex_collection_items (collection_id, item_id, user_id, position)
-SELECT ?1, i.id, i.user_id, ?2
-FROM library_items i
-WHERE i.library_id = ?3 AND i.rating_key = ?4 AND i.user_id = ?5 AND i.deleted_at IS NULL
+SELECT ?1, i.id, i.user_id, j.key
+FROM json_each(CAST(?2 AS TEXT)) j
+CROSS JOIN library_items i
+WHERE i.library_id = ?3 AND i.rating_key = j.value AND i.user_id = ?4
+    AND i.last_sync_id = ?5 AND i.deleted_at IS NULL
 ON CONFLICT DO NOTHING
 `
 
-type InsertCollectionItemParams struct {
+type InsertCollectionItemsParams struct {
 	CollectionID string
-	Position     int64
+	RatingKeys   string
 	LibraryID    string
-	RatingKey    string
 	UserID       string
+	SyncID       string
 }
 
-// Members the catalog does not hold as a live item are skipped.
-func (q *Queries) InsertCollectionItem(ctx context.Context, arg InsertCollectionItemParams) error {
-	_, err := q.db.ExecContext(ctx, insertCollectionItem,
+// Saves a collection's members from a JSON array of rating keys, in their
+// order. A member is skipped unless the sync @sync_id saw it as an item of
+// the library: the collections are saved before the items the sync did not
+// see are soft-deleted.
+func (q *Queries) InsertCollectionItems(ctx context.Context, arg InsertCollectionItemsParams) error {
+	_, err := q.db.ExecContext(ctx, insertCollectionItems,
 		arg.CollectionID,
-		arg.Position,
+		arg.RatingKeys,
 		arg.LibraryID,
-		arg.RatingKey,
 		arg.UserID,
+		arg.SyncID,
 	)
 	return err
 }
@@ -1915,6 +1920,45 @@ func (q *Queries) ListPlexPlaylists(ctx context.Context, arg ListPlexPlaylistsPa
 	return items, nil
 }
 
+const listUnseenItemIDs = `-- name: ListUnseenItemIDs :many
+SELECT i.id
+FROM library_items i
+JOIN tenant_users t ON t.id = i.user_id
+WHERE i.library_id = ?1 AND +i.user_id = ?2 AND i.last_sync_id <> ?3 AND i.deleted_at IS NULL
+`
+
+type ListUnseenItemIDsParams struct {
+	LibraryID string
+	UserID    string
+	SyncID    string
+}
+
+// The live items of a library that the sync @sync_id did not see. It reads
+// every item of the library, so the end of a sync runs it on a read
+// connection, outside its write transaction.
+func (q *Queries) ListUnseenItemIDs(ctx context.Context, arg ListUnseenItemIDsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listUnseenItemIDs, arg.LibraryID, arg.UserID, arg.SyncID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markItemsSeen = `-- name: MarkItemsSeen :exec
 UPDATE library_items SET last_sync_id = ?1
 WHERE +user_id = ?2 AND id IN (/*SLICE:ids*/?)
@@ -2109,7 +2153,8 @@ func (q *Queries) SetItemSearchTitle(ctx context.Context, arg SetItemSearchTitle
 
 const softDeleteUnseenItems = `-- name: SoftDeleteUnseenItems :execrows
 UPDATE library_items SET deleted_at = ?1, updated_at = ?1
-WHERE library_id = ?2 AND +user_id = ?3 AND last_sync_id <> ?4 AND deleted_at IS NULL
+WHERE +library_id = ?2 AND +user_id = ?3 AND last_sync_id <> ?4 AND deleted_at IS NULL
+    AND id IN (/*SLICE:ids*/?)
 `
 
 type SoftDeleteUnseenItemsParams struct {
@@ -2117,15 +2162,27 @@ type SoftDeleteUnseenItemsParams struct {
 	LibraryID string
 	UserID    string
 	SyncID    string
+	Ids       []string
 }
 
+// Soft-deletes those of the given items the sync @sync_id still has not
+// seen. The unary + keeps SQLite on the primary key.
 func (q *Queries) SoftDeleteUnseenItems(ctx context.Context, arg SoftDeleteUnseenItemsParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, softDeleteUnseenItems,
-		arg.Now,
-		arg.LibraryID,
-		arg.UserID,
-		arg.SyncID,
-	)
+	query := softDeleteUnseenItems
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.Now)
+	queryParams = append(queryParams, arg.LibraryID)
+	queryParams = append(queryParams, arg.UserID)
+	queryParams = append(queryParams, arg.SyncID)
+	if len(arg.Ids) > 0 {
+		for _, v := range arg.Ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(arg.Ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	result, err := q.db.ExecContext(ctx, query, queryParams...)
 	if err != nil {
 		return 0, err
 	}
