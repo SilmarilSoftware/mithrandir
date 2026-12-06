@@ -67,6 +67,9 @@ type Service struct {
 	Publish func(userID string, ev any)
 	// Logger, if set, reports steps the new-media step skipped.
 	Logger *slog.Logger
+
+	// writes is held by whatever works on an output; see turn.
+	writes turn
 }
 
 // Applicable reports whether a proposal with this target can be applied.
@@ -105,6 +108,11 @@ func (s *Service) StartApply(ctx context.Context, tn *store.Tenant, proposalID s
 
 // Apply is the job handler for ApplyJobType.
 func (s *Service) Apply(ctx context.Context, j *jobs.Job) error {
+	release, err := s.writes.take(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
 	tn, err := s.Store.Tenant(ctx, j.UserID)
 	if err != nil {
 		return permanentIfNotFound("apply owner", err)

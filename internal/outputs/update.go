@@ -60,6 +60,11 @@ type itemWriter struct {
 // partial write picks up where it stopped. If the job fails, the recorded
 // items stay as they were.
 func (s *Service) Update(ctx context.Context, j *jobs.Job) error {
+	release, err := s.writes.take(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
 	tn, err := s.Store.Tenant(ctx, j.UserID)
 	if err != nil {
 		return permanentIfNotFound("update owner", err)

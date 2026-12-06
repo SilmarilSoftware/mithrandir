@@ -55,6 +55,11 @@ func (s *Service) queueReconcile(ctx context.Context, tn *store.Tenant, proposal
 // be applied again. It never writes to Plex. If Plex cannot be read, the job
 // retries and the proposal stays apply_uncertain.
 func (s *Service) Reconcile(ctx context.Context, j *jobs.Job) error {
+	release, err := s.writes.take(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
 	tn, err := s.Store.Tenant(ctx, j.UserID)
 	if err != nil {
 		return permanentIfNotFound("reconcile owner", err)

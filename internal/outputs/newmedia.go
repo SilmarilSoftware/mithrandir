@@ -230,6 +230,10 @@ type placer struct {
 // otherwise stages a proposal to add it. The output is read again first, so
 // a rule turned off or a collection deleted since the job started counts.
 func (pl *placer) place(ctx context.Context, outputID string, it newItem) error {
+	done, err := pl.autoAdd(ctx, outputID, it)
+	if err != nil || done {
+		return err
+	}
 	o, err := pl.tn.ManagedOutput(ctx, outputID)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil
@@ -237,22 +241,30 @@ func (pl *placer) place(ctx context.Context, outputID string, it newItem) error 
 	if err != nil {
 		return err
 	}
-	if o.AutoApply {
-		done, err := pl.autoAdd(ctx, o, it)
-		if err != nil || done {
-			return err
-		}
-	}
 	return pl.stage(ctx, o, it)
 }
 
-// autoAdd adds the film to the collection in Plex and records the addition.
-// The connection's access was checked when the job started, and writer
-// refuses a user Plex does not report as the server owner. done is false,
-// so a proposal is staged instead, while an update or delete of the
-// collection is queued or running. A collection Plex no longer has is
-// skipped.
-func (pl *placer) autoAdd(ctx context.Context, o store.ManagedOutput, it newItem) (done bool, err error) {
+// autoAdd adds the film to the collection in Plex and records the addition,
+// if the collection's auto-apply rule is on. It waits for its turn and reads
+// the collection only then, so an update or delete that was running has
+// finished. The connection's access was checked when the job started, and
+// writer refuses a user Plex does not report as the server owner. done is
+// false, so a proposal is staged instead, when the rule is off and while an
+// update or delete of the collection is queued. A collection that is gone,
+// here or in Plex, is skipped.
+func (pl *placer) autoAdd(ctx context.Context, outputID string, it newItem) (done bool, err error) {
+	release, err := pl.s.writes.take(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer release()
+	o, err := pl.tn.ManagedOutput(ctx, outputID)
+	if errors.Is(err, store.ErrNotFound) {
+		return true, nil
+	}
+	if err != nil || !o.AutoApply {
+		return false, err
+	}
 	if err := pl.s.idle(ctx, pl.tn, o.ID); errors.Is(err, ErrUpdateRunning) || errors.Is(err, ErrDeleteRunning) {
 		return false, nil
 	} else if err != nil {
