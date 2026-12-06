@@ -11,19 +11,18 @@
 	// invisible one that still does the picking.
 	let {
 		libraries,
-		value = $bindable(),
+		value,
 		label,
 		onpick,
 		all = '',
 		class: className = ''
 	}: {
 		libraries: L[];
-		/** The picked library's id, or '' for the all option; bindable. */
+		/** The picked library's id, or '' for the all option. */
 		value: string;
 		/** The dropdown's accessible name. */
 		label: string;
-		/** Runs after the person picks a library. */
-		onpick?: (id: string) => void;
+		onpick: (id: string) => void;
 		/** An option for every library, with the value ''; none when empty. */
 		all?: string;
 		/** Classes for the visible box, merged over the pill's. */
@@ -60,8 +59,8 @@
 		<select
 			aria-label={label}
 			class="absolute inset-0 size-full cursor-pointer opacity-0"
-			bind:value
-			onchange={(e) => onpick?.(e.currentTarget.value)}
+			{value}
+			onchange={(e) => onpick(e.currentTarget.value)}
 		>
 			{#if all}<option value="">{all}</option>{/if}
 			{#if groups.length}
