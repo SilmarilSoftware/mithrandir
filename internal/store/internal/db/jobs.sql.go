@@ -415,12 +415,14 @@ const listReadyJobQueues = `-- name: ListReadyJobQueues :many
 SELECT queue FROM goqite
 WHERE timeout <= strftime('%Y-%m-%dT%H:%M:%fZ') AND received < ?1
 GROUP BY queue
-ORDER BY min(created), queue
+ORDER BY min(created), min(rowid), queue
 `
 
 // The queues with a message ready to be received, the one whose ready
 // message has waited longest first. It reads goqite's table the way goqite's
-// own receive does: timeouts are RFC 3339 text by the wall clock.
+// own receive does: timeouts are RFC 3339 text by the wall clock, and
+// creation times are whole milliseconds, so messages sent in the same one
+// are ordered by when they were inserted.
 func (q *Queries) ListReadyJobQueues(ctx context.Context, maxReceive int64) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, listReadyJobQueues, maxReceive)
 	if err != nil {
