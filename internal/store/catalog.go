@@ -352,7 +352,8 @@ func (t *Tenant) FirstSyncedItemIDs(ctx context.Context, libraryID, syncID strin
 // soft-deletes items the sync did not see, replaces the library's Plex
 // collections with cols, records the sync time and clears a gone mark. It returns how many
 // items it soft-deleted. started is when the sync began, before it read
-// anything from Plex; zero means now.
+// anything from Plex; zero means now. Then it recounts the library's saved
+// browse filters (RefreshLibraryFilters).
 func (t *Tenant) FinishLibrarySync(ctx context.Context, libraryID, syncID string, started time.Time, cols []CatalogCollection) (removed int64, err error) {
 	err = t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
 		now := t.s.nowMillis()
@@ -384,7 +385,12 @@ func (t *Tenant) FinishLibrarySync(ctx context.Context, libraryID, syncID string
 		}
 		return nil
 	})
-	return removed, err
+	if err != nil {
+		return removed, err
+	}
+	// Browse reads these counts; they wait for the sync to end, when the
+	// library is whole again.
+	return removed, t.RefreshLibraryFilters(ctx, libraryID)
 }
 
 func (t *Tenant) saveCollection(ctx context.Context, q *db.Queries, libraryID, syncID string, c CatalogCollection) error {

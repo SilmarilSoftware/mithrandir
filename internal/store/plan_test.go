@@ -105,26 +105,18 @@ func hasIndexLedBy(t *testing.T, s *Store, table string, cols []string) bool {
 // wholeLibraryItemReads are the queries that may read the facet, GUID and
 // embedding rows of a user's whole catalog, since they want a whole library's.
 var wholeLibraryItemReads = map[string]bool{
-	"ListLibraryGenres":                true,
 	"ListEmbeddingHashes":              true,
 	"ListLibraryEmbeddings":            true,
 	"DeleteDeletedItemEmbeddings":      true,
 	"DeleteOtherFingerprintEmbeddings": true,
 }
 
-// userWideItemsToFix are library-scoped reads that still find items through
-// the user-wide index: browse, search, Home and the playlist and collection
-// mirrors. Change E (#489) moves them onto per-library indexes; until then a
-// new query may not join them.
+// userWideItemsToFix are queries whose plan still shows a user-wide item
+// index. UpsertLibrary's is the foreign key check of library_items, which
+// SQLite only runs when an update changes a library's key, and an upsert
+// never does.
 var userWideItemsToFix = map[string]bool{
-	"ListLibraryDecades":           true,
-	"FilterLiveLibraryItemIDs":     true,
-	"ListLibraryCollectionMembers": true,
-	"ListPlaylistEntries":          true,
-	"ListLibrarySummaries":         true,
-	"UpsertLibrary":                true,
-	"CountLiveLibraryItems":        true,
-	"SearchLiveLibraryItems":       true,
+	"UpsertLibrary": true,
 }
 
 // userWideItemIndex matches a plan step that finds items, or their facet,

@@ -254,6 +254,14 @@ type LibraryEmbeddingIndex struct {
 	UpdatedAt     int64
 }
 
+type LibraryFilter struct {
+	LibraryID string
+	UserID    string
+	Kind      string
+	Value     string
+	Items     int64
+}
+
 type LibraryItem struct {
 	ID          string
 	UserID      string
