@@ -183,11 +183,39 @@ func opensWriteTransaction(t *testing.T, s *Store, query string, args []any) boo
 	return writes
 }
 
+// TestManyWritersAndReadersNeverSeeBusy counts in the settings row: every write
+// adds one, so the total proves that each one landed. A reader holds one read
+// transaction open across all of them.
 func TestManyWritersAndReadersNeverSeeBusy(t *testing.T) {
 	t.Parallel()
 	s := openTest(t, nil)
 	ctx := context.Background()
 	const writers, readers, rounds = 16, 8, 40
+	if err := s.SaveAppSettings(ctx, AppSettings{PlexClientIdentifier: "0"}); err != nil {
+		t.Fatal(err)
+	}
+
+	reading, written, longRead := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	go func() {
+		longRead <- s.inReadTx(ctx, func(q *db.Queries) error {
+			before, err := q.GetAppSettings(ctx)
+			if err != nil {
+				return err
+			}
+			close(reading)
+			<-written
+			after, err := q.GetAppSettings(ctx)
+			if err != nil {
+				return err
+			}
+			if before.PlexClientIdentifier != "0" || after.PlexClientIdentifier != "0" {
+				return fmt.Errorf("the long read saw %q then %q, want its own snapshot (0) both times", before.PlexClientIdentifier, after.PlexClientIdentifier)
+			}
+			return nil
+		})
+	}()
+	<-reading
+
 	var wg sync.WaitGroup
 	errs := make(chan error, writers+readers)
 	for w := range writers {
@@ -197,13 +225,18 @@ func TestManyWritersAndReadersNeverSeeBusy(t *testing.T) {
 			for i := range rounds {
 				var err error
 				if i%2 == 0 {
-					err = s.SaveAppSettings(ctx, AppSettings{PlexClientIdentifier: fmt.Sprintf("w%d-%d", w, i)})
+					_, err = s.db.ExecContext(ctx, "UPDATE app_settings SET plex_client_identifier = plex_client_identifier + 1 WHERE id = 1")
 				} else {
 					err = s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
-						if _, err := q.GetAppSettings(ctx); err != nil {
+						row, err := q.GetAppSettings(ctx)
+						if err != nil {
 							return err
 						}
-						return q.UpsertAppSettings(ctx, db.UpsertAppSettingsParams{PlexClientIdentifier: fmt.Sprintf("t%d-%d", w, i), Now: int64(i)})
+						n, err := strconv.Atoi(row.PlexClientIdentifier)
+						if err != nil {
+							return err
+						}
+						return q.UpsertAppSettings(ctx, db.UpsertAppSettingsParams{PlexClientIdentifier: strconv.Itoa(n + 1), Now: int64(i)})
 					})
 				}
 				if err != nil {
@@ -212,9 +245,6 @@ func TestManyWritersAndReadersNeverSeeBusy(t *testing.T) {
 				}
 			}
 		}()
-	}
-	if err := s.SaveAppSettings(ctx, AppSettings{PlexClientIdentifier: "seed"}); err != nil {
-		t.Fatal(err)
 	}
 	for r := range readers {
 		wg.Add(1)
@@ -232,6 +262,17 @@ func TestManyWritersAndReadersNeverSeeBusy(t *testing.T) {
 	close(errs)
 	for err := range errs {
 		t.Error(err)
+	}
+	close(written)
+	if err := <-longRead; err != nil {
+		t.Errorf("long read: %v", err)
+	}
+	got, err := s.AppSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := strconv.Itoa(writers * rounds); got.PlexClientIdentifier != want {
+		t.Errorf("the count is %s after %s writes, so some were lost", got.PlexClientIdentifier, want)
 	}
 }
 
