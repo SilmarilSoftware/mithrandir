@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 )
 
 func adoptableTitles(as []Adoptable) []string {
@@ -39,7 +40,7 @@ func TestAdoptRecordsAnExistingCollectionOrPlaylist(t *testing.T) {
 		{RatingKey: "70", Title: "Westerns", ItemRatingKeys: []string{"11", "10"}},
 		{RatingKey: "71", Title: "Recently Added", Smart: true, ItemRatingKeys: []string{"10"}},
 	}
-	if _, err := tn.FinishLibrarySync(ctx, movies.ID, "sync-1", cols); err != nil {
+	if _, err := tn.FinishLibrarySync(ctx, movies.ID, "sync-1", time.Time{}, cols); err != nil {
 		t.Fatal(err)
 	}
 	// The mirror keeps a smart collection, but it cannot be adopted.

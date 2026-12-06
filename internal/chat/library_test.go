@@ -116,7 +116,7 @@ func saveFixture(dir string) (*store.Store, error) {
 		if _, err := tn.SaveLibraryItems(ctx, lib.ID, "sync-1", items); err != nil {
 			return tenantLibrary{}, err
 		}
-		if _, err := tn.FinishLibrarySync(ctx, lib.ID, "sync-1", cols); err != nil {
+		if _, err := tn.FinishLibrarySync(ctx, lib.ID, "sync-1", time.Time{}, cols); err != nil {
 			return tenantLibrary{}, err
 		}
 		return tenantLibrary{tn: tn, lib: lib}, nil

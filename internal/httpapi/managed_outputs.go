@@ -337,7 +337,7 @@ func outputDetailOf(ctx context.Context, tn *store.Tenant, o store.ManagedOutput
 	if err != nil {
 		return outputDetail{}, err
 	}
-	mirror.SyncedAt, mirror.ItemIDs = lib.SyncedAt, itemIDs(mirrored)
+	mirror.SyncStarted, mirror.ItemIDs = lib.SyncStartedAt, itemIDs(mirrored)
 	drift := outputs.ComputeDrift(itemIDs(items), o.LastSyncedAt, mirror)
 
 	d := outputDetail{

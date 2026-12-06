@@ -27,7 +27,7 @@ func TestLiveItemsKeepsOrderAndLeavesOutGoneItems(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.FinishLibrarySync(ctx, lib.ID, "sync-2", nil); err != nil {
+	if _, err := a.FinishLibrarySync(ctx, lib.ID, "sync-2", time.Time{}, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -62,7 +62,7 @@ func TestBrowseItemsFiltersAndMarksProposals(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.FinishLibrarySync(ctx, lib.ID, "sync-1", []CatalogCollection{
+	if _, err := a.FinishLibrarySync(ctx, lib.ID, "sync-1", time.Time{}, []CatalogCollection{
 		{RatingKey: "col-1", Title: "Keaton", ItemRatingKeys: []string{"a"}},
 	}); err != nil {
 		t.Fatal(err)

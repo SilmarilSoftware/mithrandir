@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 )
 
 func mustConnection(t *testing.T, tn *Tenant, id string) PlexConnection {
@@ -39,7 +40,7 @@ func TestCatalogSyncSoftDeletesAndRestores(t *testing.T) {
 		t.Fatalf("SaveLibraryItems = %v, %v, want 2 added", n, err)
 	}
 	cols := []CatalogCollection{{RatingKey: "90", Title: "Both", ItemRatingKeys: []string{"11", "10", "404"}}}
-	if n, err := tn.FinishLibrarySync(ctx, lib.ID, "sync-1", cols); err != nil || n != 0 {
+	if n, err := tn.FinishLibrarySync(ctx, lib.ID, "sync-1", time.Time{}, cols); err != nil || n != 0 {
 		t.Fatalf("FinishLibrarySync = %d, %v, want 0 removed", n, err)
 	}
 
@@ -47,7 +48,7 @@ func TestCatalogSyncSoftDeletesAndRestores(t *testing.T) {
 	if _, err := tn.SaveLibraryItems(ctx, lib.ID, "sync-2", []CatalogItem{a}); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := tn.FinishLibrarySync(ctx, lib.ID, "sync-2", nil); err != nil || n != 1 {
+	if n, err := tn.FinishLibrarySync(ctx, lib.ID, "sync-2", time.Time{}, nil); err != nil || n != 1 {
 		t.Fatalf("FinishLibrarySync = %d, %v, want 1 removed", n, err)
 	}
 	items, err := tn.LibraryItems(ctx, lib.ID)
@@ -69,7 +70,7 @@ func TestCatalogSyncSoftDeletesAndRestores(t *testing.T) {
 	if n, err := tn.SaveLibraryItems(ctx, lib.ID, "sync-3", []CatalogItem{a, b}); err != nil || len(n) != 0 {
 		t.Fatalf("SaveLibraryItems = %v, %v, want none added", n, err)
 	}
-	if _, err := tn.FinishLibrarySync(ctx, lib.ID, "sync-3", cols); err != nil {
+	if _, err := tn.FinishLibrarySync(ctx, lib.ID, "sync-3", time.Time{}, cols); err != nil {
 		t.Fatal(err)
 	}
 	items, _ = tn.LibraryItems(ctx, lib.ID)
@@ -102,7 +103,7 @@ func TestCatalogIsScopedToItsOwner(t *testing.T) {
 	if _, err := b.SaveLibraryItems(ctx, lib.ID, "sync-x", []CatalogItem{{RatingKey: "12", MediaType: "movie"}}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("SaveLibraryItems into a foreign library = %v, want ErrNotFound", err)
 	}
-	if _, err := b.FinishLibrarySync(ctx, lib.ID, "sync-x", nil); !errors.Is(err, ErrNotFound) {
+	if _, err := b.FinishLibrarySync(ctx, lib.ID, "sync-x", time.Time{}, nil); !errors.Is(err, ErrNotFound) {
 		t.Errorf("FinishLibrarySync of a foreign library = %v, want ErrNotFound", err)
 	}
 	if libs, _ := b.Libraries(ctx); len(libs) != 0 {
@@ -222,7 +223,7 @@ func TestCatalogGoneLibrariesAreHiddenUntilSeenAgain(t *testing.T) {
 		if _, err := tn.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{{RatingKey: "10" + lib.SectionKey, MediaType: "movie", Title: "Alpha"}}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := tn.FinishLibrarySync(ctx, lib.ID, "sync-1", nil); err != nil {
+		if _, err := tn.FinishLibrarySync(ctx, lib.ID, "sync-1", time.Time{}, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -259,7 +260,7 @@ func TestCatalogGoneLibrariesAreHiddenUntilSeenAgain(t *testing.T) {
 	if _, err := tn.Library(ctx, silents.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Library before the returning section finished syncing = %v, want ErrNotFound", err)
 	}
-	if _, err := tn.FinishLibrarySync(ctx, silents.ID, "sync-2", nil); err != nil {
+	if _, err := tn.FinishLibrarySync(ctx, silents.ID, "sync-2", time.Time{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tn.Library(ctx, silents.ID); err != nil {
@@ -364,5 +365,41 @@ func TestLibraryEnabledMigrationKeepsLibrariesWithFilms(t *testing.T) {
 		if got, err := tn.Library(ctx, id); err != nil || got.Enabled != want {
 			t.Errorf("%s after migrating = %+v, %v, want enabled %v", id, got, err, want)
 		}
+	}
+}
+
+func TestFinishLibrarySyncRecordsWhenTheSyncStarted(t *testing.T) {
+	ctx := context.Background()
+	s, now := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	lib, err := tn.SaveLibrary(ctx, mustConnection(t, tn, "conn-a").ID, "1", "Movies", "movie", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !lib.SyncStartedAt.IsZero() {
+		t.Errorf("SyncStartedAt before any sync = %v, want zero", lib.SyncStartedAt)
+	}
+
+	started := *now
+	*now = now.Add(5 * time.Minute)
+	if _, err := tn.FinishLibrarySync(ctx, lib.ID, "sync-1", started, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err := tn.Library(ctx, lib.ID)
+	if err != nil || !got.SyncStartedAt.Equal(started) || !got.SyncedAt.Equal(*now) {
+		t.Errorf("after a sync from %v to %v: started %v, synced %v (%v)", started, *now, got.SyncStartedAt, got.SyncedAt, err)
+	}
+	all, err := tn.Libraries(ctx)
+	if err != nil || len(all) != 1 || !all[0].SyncStartedAt.Equal(started) {
+		t.Errorf("Libraries = %+v, %v, want the same start time", all, err)
+	}
+
+	// A caller with no start time gets the time the sync finished.
+	*now = now.Add(time.Hour)
+	if _, err := tn.FinishLibrarySync(ctx, lib.ID, "sync-2", time.Time{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := tn.Library(ctx, lib.ID); err != nil || !got.SyncStartedAt.Equal(*now) || !got.SyncedAt.Equal(*now) {
+		t.Errorf("with no start time: started %v, synced %v (%v), want both %v", got.SyncStartedAt, got.SyncedAt, err, *now)
 	}
 }

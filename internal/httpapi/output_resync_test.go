@@ -279,7 +279,7 @@ func TestResyncDropsFilmsThatLeftTheLibrary(t *testing.T) {
 	if _, err := r.tn.SaveLibraryItems(ctx, r.libraryID, "sync-gone", seen); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.tn.FinishLibrarySync(ctx, r.libraryID, "sync-gone", nil); err != nil {
+	if _, err := r.tn.FinishLibrarySync(ctx, r.libraryID, "sync-gone", time.Time{}, nil); err != nil {
 		t.Fatal(err)
 	}
 

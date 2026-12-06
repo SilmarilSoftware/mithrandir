@@ -214,17 +214,18 @@ type JobRun struct {
 }
 
 type Library struct {
-	ID           string
-	UserID       string
-	ConnectionID string
-	SectionKey   string
-	Title        string
-	MediaType    string
-	SyncedAt     sql.NullInt64
-	CreatedAt    int64
-	UpdatedAt    int64
-	GoneAt       sql.NullInt64
-	Enabled      int64
+	ID            string
+	UserID        string
+	ConnectionID  string
+	SectionKey    string
+	Title         string
+	MediaType     string
+	SyncedAt      sql.NullInt64
+	CreatedAt     int64
+	UpdatedAt     int64
+	GoneAt        sql.NullInt64
+	Enabled       int64
+	SyncStartedAt sql.NullInt64
 }
 
 type LibraryEmbeddingIndex struct {

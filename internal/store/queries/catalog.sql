@@ -66,7 +66,7 @@ WHERE libraries.id = @library_id AND libraries.user_id = @user_id AND libraries.
 
 -- name: MarkLibrarySynced :execrows
 -- A finished sync also clears the gone mark of a section that came back.
-UPDATE libraries SET synced_at = @now, gone_at = NULL, updated_at = @now
+UPDATE libraries SET synced_at = @now, sync_started_at = @started, gone_at = NULL, updated_at = @now
 WHERE libraries.id = @library_id AND libraries.user_id = @user_id
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = libraries.user_id);
 

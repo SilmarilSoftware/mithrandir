@@ -368,7 +368,7 @@ func TestSoftDeletedItemsLeaveTheIndex(t *testing.T) {
 	if _, err := e.tn.SaveLibraryItems(ctx, lib.ID, "sync-x", seen); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.tn.FinishLibrarySync(ctx, lib.ID, "sync-x", nil); err != nil {
+	if _, err := e.tn.FinishLibrarySync(ctx, lib.ID, "sync-x", time.Time{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := e.svc.Start(ctx, e.tn, lib.ID); err != nil {
