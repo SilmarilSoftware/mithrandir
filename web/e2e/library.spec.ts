@@ -92,9 +92,11 @@ test('the owner sets Mithrandir up, is guided through connecting, picking librar
 	);
 
 	await page.getByRole('link', { name: /Browse your movies/ }).click();
-	const library = page.getByRole('article', { name: 'Movies' });
-	await expect(library).toContainText('Demo Plex Server · 21 films');
-	await expect(library).toContainText('Not auto-categorized yet');
+	const library = page
+		.getByRole('region', { name: 'Demo Plex Server' })
+		.getByRole('article', { name: 'Movies' });
+	await expect(library).toContainText('21 films');
+	await expect(library).toContainText('not auto-categorized yet');
 
 	// The library is a poster grid with filter chips from what it holds.
 	await library.getByRole('link', { name: 'Browse' }).click();
@@ -164,10 +166,9 @@ test('categorization stages proposals; the owner edits one and adds it to Plex',
 
 	// The owner runs auto-categorize from the library's card on Home, and the
 	// demo model keeps two groups. The queue reloads when the run finishes.
-	await page
-		.getByRole('article', { name: 'Movies' })
-		.getByRole('button', { name: 'Auto-categorize' })
-		.click();
+	const moviesRow = page.getByRole('article', { name: 'Movies' });
+	await moviesRow.getByRole('button', { name: 'More for Movies' }).click();
+	await moviesRow.getByRole('button', { name: 'Auto-categorize' }).click();
 	await mainNav(page)
 		.getByRole('link', { name: /^Review/ })
 		.click();
