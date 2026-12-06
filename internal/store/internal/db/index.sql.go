@@ -312,27 +312,6 @@ func (q *Queries) InsertItemVector(ctx context.Context, arg InsertItemVectorPara
 	return err
 }
 
-const linkIndexedItems = `-- name: LinkIndexedItems :exec
-UPDATE library_items SET indexed_details_id = details_id
-WHERE library_id = ?1 AND +user_id = ?2 AND deleted_at IS NULL
-  AND indexed_details_id IS NOT details_id
-  AND EXISTS (SELECT 1 FROM item_vectors v
-              WHERE v.details_id = library_items.details_id AND v.fingerprint = ?3)
-`
-
-type LinkIndexedItemsParams struct {
-	LibraryID   string
-	UserID      string
-	Fingerprint string
-}
-
-// Search now reads, for each live item of the library, the vector of its
-// current details, where the model has one.
-func (q *Queries) LinkIndexedItems(ctx context.Context, arg LinkIndexedItemsParams) error {
-	_, err := q.db.ExecContext(ctx, linkIndexedItems, arg.LibraryID, arg.UserID, arg.Fingerprint)
-	return err
-}
-
 const listItemDetailsLinks = `-- name: ListItemDetailsLinks :many
 SELECT i.id, i.details_id
 FROM library_items i
@@ -489,7 +468,9 @@ const listLibraryEmbeddings = `-- name: ListLibraryEmbeddings :many
 SELECT i.id AS item_id, v.content_hash, v.vector
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
-JOIN item_vectors v ON v.details_id = i.indexed_details_id AND v.fingerprint = ?1
+JOIN library_embedding_indexes x ON x.library_id = i.library_id AND x.user_id = i.user_id
+    AND x.state = 'ready' AND x.fingerprint = ?1
+JOIN item_vectors v ON v.details_id = COALESCE(i.indexed_details_id, i.details_id) AND v.fingerprint = x.fingerprint
 WHERE i.library_id = ?2 AND i.user_id = ?3 AND i.deleted_at IS NULL
 ORDER BY i.id
 `
@@ -506,7 +487,9 @@ type ListLibraryEmbeddingsRow struct {
 	Vector      []byte
 }
 
-// The vectors search reads for the library's live items for one model.
+// The vectors search reads for the library's live items, once the library
+// has a ready index for the model: those of each item's details, or of its
+// earlier details while it waits for an index run.
 func (q *Queries) ListLibraryEmbeddings(ctx context.Context, arg ListLibraryEmbeddingsParams) ([]ListLibraryEmbeddingsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listLibraryEmbeddings, arg.Fingerprint, arg.LibraryID, arg.UserID)
 	if err != nil {
@@ -550,6 +533,28 @@ func (q *Queries) PublishEmbeddingIndex(ctx context.Context, arg PublishEmbeddin
 	return result.RowsAffected()
 }
 
+const releaseIndexedItems = `-- name: ReleaseIndexedItems :exec
+UPDATE library_items SET indexed_details_id = NULL
+WHERE library_id = ?1 AND +user_id = ?2 AND indexed_details_id IS NOT NULL
+  AND (deleted_at IS NOT NULL
+       OR EXISTS (SELECT 1 FROM item_vectors v
+                  WHERE v.details_id = library_items.details_id AND v.fingerprint = ?3))
+`
+
+type ReleaseIndexedItemsParams struct {
+	LibraryID   string
+	UserID      string
+	Fingerprint string
+}
+
+// Search goes back to reading the vector of the current details of each
+// item of the library that a sync moved to other details, where the model
+// now has one, and lets go of the earlier details of soft-deleted items.
+func (q *Queries) ReleaseIndexedItems(ctx context.Context, arg ReleaseIndexedItemsParams) error {
+	_, err := q.db.ExecContext(ctx, releaseIndexedItems, arg.LibraryID, arg.UserID, arg.Fingerprint)
+	return err
+}
+
 const sumEmbeddingIndexItemsByState = `-- name: SumEmbeddingIndexItemsByState :many
 SELECT state, CAST(SUM(items_total) AS INTEGER) AS items_total, CAST(SUM(items_embedded) AS INTEGER) AS items_embedded
 FROM library_embedding_indexes
@@ -584,21 +589,4 @@ func (q *Queries) SumEmbeddingIndexItemsByState(ctx context.Context) ([]SumEmbed
 		return nil, err
 	}
 	return items, nil
-}
-
-const unlinkDeletedIndexedItems = `-- name: UnlinkDeletedIndexedItems :exec
-UPDATE library_items SET indexed_details_id = NULL
-WHERE library_id = ?1 AND +user_id = ?2 AND deleted_at IS NOT NULL
-  AND indexed_details_id IS NOT NULL
-`
-
-type UnlinkDeletedIndexedItemsParams struct {
-	LibraryID string
-	UserID    string
-}
-
-// Search reads nothing for the library's soft-deleted items.
-func (q *Queries) UnlinkDeletedIndexedItems(ctx context.Context, arg UnlinkDeletedIndexedItemsParams) error {
-	_, err := q.db.ExecContext(ctx, unlinkDeletedIndexedItems, arg.LibraryID, arg.UserID)
-	return err
 }

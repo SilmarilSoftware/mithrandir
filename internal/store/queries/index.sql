@@ -95,20 +95,15 @@ UPDATE library_embedding_indexes
 SET state = 'ready', updated_at = @now, ready_at = @now
 WHERE id = @id AND user_id = @user_id AND state = 'building';
 
--- name: LinkIndexedItems :exec
--- Search now reads, for each live item of the library, the vector of its
--- current details, where the model has one.
-UPDATE library_items SET indexed_details_id = details_id
-WHERE library_id = @library_id AND +user_id = @user_id AND deleted_at IS NULL
-  AND indexed_details_id IS NOT details_id
-  AND EXISTS (SELECT 1 FROM item_vectors v
-              WHERE v.details_id = library_items.details_id AND v.fingerprint = @fingerprint);
-
--- name: UnlinkDeletedIndexedItems :exec
--- Search reads nothing for the library's soft-deleted items.
+-- name: ReleaseIndexedItems :exec
+-- Search goes back to reading the vector of the current details of each
+-- item of the library that a sync moved to other details, where the model
+-- now has one, and lets go of the earlier details of soft-deleted items.
 UPDATE library_items SET indexed_details_id = NULL
-WHERE library_id = @library_id AND +user_id = @user_id AND deleted_at IS NOT NULL
-  AND indexed_details_id IS NOT NULL;
+WHERE library_id = @library_id AND +user_id = @user_id AND indexed_details_id IS NOT NULL
+  AND (deleted_at IS NOT NULL
+       OR EXISTS (SELECT 1 FROM item_vectors v
+                  WHERE v.details_id = library_items.details_id AND v.fingerprint = @fingerprint));
 
 -- name: DeleteDeletedItemVectors :exec
 -- Drops the vectors of the details of the library's soft-deleted items,
@@ -139,11 +134,15 @@ JOIN tenant_users t ON t.id = x.user_id
 WHERE x.library_id = @library_id AND x.user_id = @user_id AND x.state = @state;
 
 -- name: ListLibraryEmbeddings :many
--- The vectors search reads for the library's live items for one model.
+-- The vectors search reads for the library's live items, once the library
+-- has a ready index for the model: those of each item's details, or of its
+-- earlier details while it waits for an index run.
 SELECT i.id AS item_id, v.content_hash, v.vector
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
-JOIN item_vectors v ON v.details_id = i.indexed_details_id AND v.fingerprint = @fingerprint
+JOIN library_embedding_indexes x ON x.library_id = i.library_id AND x.user_id = i.user_id
+    AND x.state = 'ready' AND x.fingerprint = @fingerprint
+JOIN item_vectors v ON v.details_id = COALESCE(i.indexed_details_id, i.details_id) AND v.fingerprint = x.fingerprint
 WHERE i.library_id = @library_id AND i.user_id = @user_id AND i.deleted_at IS NULL
 ORDER BY i.id;
 

@@ -2254,6 +2254,14 @@ ON CONFLICT (library_id, rating_key) DO UPDATE SET
     duration_ms = excluded.duration_ms,
     details_hash = excluded.details_hash,
     details_id = excluded.details_id,
+    -- An item that moves to other details keeps the earlier ones for
+    -- search, if they have a vector, until an index is published.
+    indexed_details_id = CASE
+        WHEN library_items.details_id IS excluded.details_id OR library_items.indexed_details_id IS NOT NULL
+            THEN library_items.indexed_details_id
+        WHEN EXISTS (SELECT 1 FROM item_vectors v WHERE v.details_id = library_items.details_id)
+            THEN library_items.details_id
+    END,
     genre_keys = excluded.genre_keys,
     last_sync_id = excluded.last_sync_id,
     deleted_at = NULL,

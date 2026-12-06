@@ -210,13 +210,10 @@ func (t *Tenant) PublishEmbeddingIndex(ctx context.Context, indexID string) (Emb
 		if err := rowsOrNotFound("publish embedding index", n, err); err != nil {
 			return err
 		}
-		if err := q.LinkIndexedItems(ctx, db.LinkIndexedItemsParams{
+		if err := q.ReleaseIndexedItems(ctx, db.ReleaseIndexedItemsParams{
 			LibraryID: idx.LibraryID, UserID: t.userID, Fingerprint: idx.Fingerprint,
 		}); err != nil {
-			return fmt.Errorf("link indexed items: %w", err)
-		}
-		if err := q.UnlinkDeletedIndexedItems(ctx, db.UnlinkDeletedIndexedItemsParams{LibraryID: idx.LibraryID, UserID: t.userID}); err != nil {
-			return fmt.Errorf("unlink deleted items: %w", err)
+			return fmt.Errorf("release indexed items: %w", err)
 		}
 		if err := q.DeleteDeletedItemVectors(ctx, db.DeleteDeletedItemVectorsParams{LibraryID: idx.LibraryID, UserID: t.userID}); err != nil {
 			return fmt.Errorf("drop deleted items' vectors: %w", err)
@@ -259,8 +256,10 @@ func (t *Tenant) BuildingEmbeddingIndex(ctx context.Context, libraryID string) (
 }
 
 // Embeddings returns the vectors search reads for the library's live items
-// for the model of fingerprint, by item ID: those of the details each item
-// had when an index was last published. A foreign library has none.
+// for the model of fingerprint, by item ID: those of each item's details
+// or, for an item a sync has moved to other details since, of the details
+// it had before, until an index is published. A library with no ready
+// index for the model has none, and neither has a foreign library.
 func (t *Tenant) Embeddings(ctx context.Context, libraryID, fingerprint string) ([]ItemEmbedding, error) {
 	rows, err := t.s.q.ListLibraryEmbeddings(ctx, db.ListLibraryEmbeddingsParams{
 		LibraryID: libraryID, UserID: t.userID, Fingerprint: fingerprint,
