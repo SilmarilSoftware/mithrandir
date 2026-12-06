@@ -1,6 +1,6 @@
 # 0037: Users on one server share item details by content, not a catalog by access
 
-- Status: proposed (Mike reviews before any code)
+- Status: accepted (Mike, 2026-12-06)
 - Date: 2026-12-06
 - Issue: #492 (change H of the 200k scaling design)
 
