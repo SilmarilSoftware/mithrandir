@@ -22,8 +22,9 @@ import (
 // SyncJobType is the job type of a sync. Its payload is the connection ID.
 const SyncJobType = "plex.sync"
 
-// DefaultPageSize is how many movies a sync asks Plex for at a time.
-const DefaultPageSize = 100
+// DefaultPageSize is how many movies a sync asks Plex for at a time. Each
+// page is saved in one transaction.
+const DefaultPageSize = 500
 
 // ErrShortRead fails a sync whose section listing ended before the number of
 // movies Plex reported, so the section's catalog is left as it was.
@@ -54,7 +55,8 @@ type Service struct {
 	// attempt.
 	AfterNewItems func(ctx context.Context, tn *store.Tenant, libraryID string, itemIDs []string) error
 	// Observe, if set, is told how many items a sync that read every
-	// section added, updated and removed.
+	// section added, updated and removed. Updated items are those whose
+	// details changed in Plex, or that came back after being removed.
 	Observe func(added, updated, removed int64)
 }
 
@@ -180,7 +182,7 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 		return err
 	}
 	if s.Observe != nil {
-		s.Observe(p.added, p.done-p.added, p.removed)
+		s.Observe(p.added, p.changed, p.removed)
 	}
 	if s.AfterSync != nil {
 		if err := s.AfterSync(ctx, tn, conn.ID); err != nil {
@@ -221,11 +223,11 @@ func (s *Service) turnedOn(ctx context.Context, tn *store.Tenant, connectionID s
 }
 
 // progress counts the movies a sync read out of the total, and those it
-// added and removed.
+// added, changed and removed.
 type progress struct {
-	j              *jobs.Job
-	done, total    int64
-	added, removed int64
+	j                       *jobs.Job
+	done, total             int64
+	added, changed, removed int64
 }
 
 // syncLibrary reads one library's movies and collections, and records the
@@ -250,11 +252,12 @@ func (s *Service) syncLibrary(ctx context.Context, tn *store.Tenant, pms plex.PM
 		for _, m := range page.Movies {
 			items = append(items, catalogItem(m))
 		}
-		added, err := tn.SaveLibraryItems(ctx, lib.ID, syncID, items)
+		saved, err := tn.SyncLibraryItems(ctx, lib.ID, syncID, items)
 		if err != nil {
 			return err
 		}
-		p.added += int64(len(added))
+		p.added += int64(len(saved.Added))
+		p.changed += int64(saved.Changed)
 		start += len(page.Movies)
 		total = page.Total
 		p.done += int64(len(page.Movies))

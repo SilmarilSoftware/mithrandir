@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -401,5 +402,101 @@ func TestFinishLibrarySyncRecordsWhenTheSyncStarted(t *testing.T) {
 	}
 	if got, err := tn.Library(ctx, lib.ID); err != nil || !got.SyncStartedAt.Equal(*now) || !got.SyncedAt.Equal(*now) {
 		t.Errorf("with no start time: started %v, synced %v (%v), want both %v", got.SyncStartedAt, got.SyncedAt, err, *now)
+	}
+}
+
+// A resync leaves the rows of an item whose details did not change alone and
+// only marks it seen; a changed item's facets and GUIDs are rewritten.
+func TestSyncLibraryItemsRewritesOnlyChangedItems(t *testing.T) {
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	conn := mustConnection(t, tn, "conn-a")
+	lib, err := tn.SaveLibrary(ctx, conn.ID, "1", "Movies", "movie", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := CatalogItem{RatingKey: "10", MediaType: "movie", Title: "Alpha", Year: 1950, Studio: "Harbor",
+		GUIDs: []string{"imdb://tt1", "tmdb://1"}, Directors: []string{"Ada"}, Genres: []string{"Drama", "Crime"}, Cast: []string{"Fay", "Gil"}, Labels: []string{"Kids"}}
+	b := CatalogItem{RatingKey: "11", MediaType: "movie", Title: "Beta", Genres: []string{"Comedy"}}
+	c := CatalogItem{RatingKey: "12", MediaType: "movie", Title: "Gamma", GUIDs: []string{"imdb://tt3"}}
+	sync := func(syncID string, items ...CatalogItem) SavedItems {
+		t.Helper()
+		saved, err := tn.SyncLibraryItems(ctx, lib.ID, syncID, items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tn.FinishLibrarySync(ctx, lib.ID, syncID, time.Time{}, nil); err != nil {
+			t.Fatal(err)
+		}
+		return saved
+	}
+	// rows returns the rowids of an item's facet and GUID rows, which a
+	// rewrite replaces, and the sync that last saw it.
+	rows := func(rk string) (rowids []int64, lastSync string) {
+		t.Helper()
+		r, err := s.db.QueryContext(ctx, `
+			SELECT f.rowid FROM library_item_facets f JOIN library_items i ON i.id = f.item_id WHERE i.rating_key = ?1
+			UNION ALL SELECT -g.rowid FROM library_item_guids g JOIN library_items i ON i.id = g.item_id WHERE i.rating_key = ?1
+			ORDER BY 1`, rk)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = r.Close() }()
+		for r.Next() {
+			var id int64
+			if err := r.Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			rowids = append(rowids, id)
+		}
+		if err := s.db.QueryRowContext(ctx, `SELECT last_sync_id FROM library_items WHERE rating_key = ?`, rk).Scan(&lastSync); err != nil {
+			t.Fatal(err)
+		}
+		return rowids, lastSync
+	}
+
+	if saved := sync("sync-1", a, b, c); len(saved.Added) != 3 || saved.Changed != 0 {
+		t.Fatalf("first sync = %+v, want 3 added", saved)
+	}
+	aRows, _ := rows("10")
+	if len(aRows) != 9 { // 2 GUIDs, 1 director, 2 genres, 2 cast, 1 studio, 1 label
+		t.Fatalf("Alpha has %d facet and GUID rows, want 9", len(aRows))
+	}
+	before, err := tn.LibraryItems(ctx, lib.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Beta changes genre and Gamma is not seen.
+	b2 := b
+	b2.Genres = []string{"Comedy", "Romance"}
+	if saved := sync("sync-2", a, b2); len(saved.Added) != 0 || saved.Changed != 1 {
+		t.Fatalf("second sync = %+v, want only Beta changed", saved)
+	}
+	if got, last := rows("10"); !slices.Equal(got, aRows) || last != "sync-2" {
+		t.Errorf("Alpha rows = %v marked %q, want %v untouched and marked sync-2", got, last, aRows)
+	}
+	after, err := tn.LibraryItems(ctx, lib.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(after[0], before[0]) {
+		t.Errorf("Alpha = %+v, want %+v", after[0], before[0])
+	}
+	if !slices.Equal(after[1].Genres, b2.Genres) {
+		t.Errorf("Beta genres = %q, want %q", after[1].Genres, b2.Genres)
+	}
+	if after[2].DeletedAt.IsZero() {
+		t.Errorf("Gamma = %+v, want soft-deleted", after[2])
+	}
+
+	// Gamma comes back unchanged: it is live again, as an update.
+	if saved := sync("sync-3", a, b2, c); len(saved.Added) != 0 || saved.Changed != 1 {
+		t.Fatalf("third sync = %+v, want Gamma back as a change", saved)
+	}
+	after, _ = tn.LibraryItems(ctx, lib.ID)
+	if !after[2].DeletedAt.IsZero() || !slices.Equal(after[2].GUIDs, c.GUIDs) {
+		t.Errorf("Gamma after it came back = %+v", after[2])
 	}
 }

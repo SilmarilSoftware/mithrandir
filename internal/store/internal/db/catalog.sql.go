@@ -135,31 +135,54 @@ func (q *Queries) DeleteCollectionItems(ctx context.Context, arg DeleteCollectio
 	return err
 }
 
-const deleteItemFacets = `-- name: DeleteItemFacets :exec
-DELETE FROM library_item_facets WHERE item_id = ?1 AND user_id = ?2
+const deleteItemsFacets = `-- name: DeleteItemsFacets :exec
+DELETE FROM library_item_facets WHERE +user_id = ?1 AND item_id IN (/*SLICE:item_ids*/?)
 `
 
-type DeleteItemFacetsParams struct {
-	ItemID string
-	UserID string
+type DeleteItemsFacetsParams struct {
+	UserID  string
+	ItemIds []string
 }
 
-func (q *Queries) DeleteItemFacets(ctx context.Context, arg DeleteItemFacetsParams) error {
-	_, err := q.db.ExecContext(ctx, deleteItemFacets, arg.ItemID, arg.UserID)
+// Clears the facets of the items a sync is about to rewrite.
+func (q *Queries) DeleteItemsFacets(ctx context.Context, arg DeleteItemsFacetsParams) error {
+	query := deleteItemsFacets
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.UserID)
+	if len(arg.ItemIds) > 0 {
+		for _, v := range arg.ItemIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:item_ids*/?", strings.Repeat(",?", len(arg.ItemIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:item_ids*/?", "NULL", 1)
+	}
+	_, err := q.db.ExecContext(ctx, query, queryParams...)
 	return err
 }
 
-const deleteItemGUIDs = `-- name: DeleteItemGUIDs :exec
-DELETE FROM library_item_guids WHERE item_id = ?1 AND user_id = ?2
+const deleteItemsGUIDs = `-- name: DeleteItemsGUIDs :exec
+DELETE FROM library_item_guids WHERE +user_id = ?1 AND item_id IN (/*SLICE:item_ids*/?)
 `
 
-type DeleteItemGUIDsParams struct {
-	ItemID string
-	UserID string
+type DeleteItemsGUIDsParams struct {
+	UserID  string
+	ItemIds []string
 }
 
-func (q *Queries) DeleteItemGUIDs(ctx context.Context, arg DeleteItemGUIDsParams) error {
-	_, err := q.db.ExecContext(ctx, deleteItemGUIDs, arg.ItemID, arg.UserID)
+func (q *Queries) DeleteItemsGUIDs(ctx context.Context, arg DeleteItemsGUIDsParams) error {
+	query := deleteItemsGUIDs
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.UserID)
+	if len(arg.ItemIds) > 0 {
+		for _, v := range arg.ItemIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:item_ids*/?", strings.Repeat(",?", len(arg.ItemIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:item_ids*/?", "NULL", 1)
+	}
+	_, err := q.db.ExecContext(ctx, query, queryParams...)
 	return err
 }
 
@@ -414,7 +437,7 @@ func (q *Queries) GetLibraryBySection(ctx context.Context, arg GetLibraryBySecti
 }
 
 const getLiveLibraryItem = `-- name: GetLiveLibraryItem :one
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.id = ?1 AND i.library_id = ?2 AND i.user_id = ?3 AND i.deleted_at IS NULL
@@ -447,6 +470,7 @@ func (q *Queries) GetLiveLibraryItem(ctx context.Context, arg GetLiveLibraryItem
 		&i.SearchTitle,
 		&i.DurationMs,
 		&i.FirstSyncID,
+		&i.DetailsHash,
 	)
 	return i, err
 }
@@ -508,45 +532,42 @@ func (q *Queries) InsertCollectionItem(ctx context.Context, arg InsertCollection
 	return err
 }
 
-const insertItemFacet = `-- name: InsertItemFacet :exec
+const insertItemFacets = `-- name: InsertItemFacets :exec
 INSERT INTO library_item_facets (item_id, user_id, kind, value, position)
-VALUES (?1, ?2, ?3, ?4, ?5)
+SELECT json_extract(j.value, '$[0]'), ?1, json_extract(j.value, '$[1]'), json_extract(j.value, '$[2]'), json_extract(j.value, '$[3]')
+FROM json_each(CAST(?2 AS TEXT)) j
+WHERE true
 ON CONFLICT DO NOTHING
 `
 
-type InsertItemFacetParams struct {
-	ItemID   string
-	UserID   string
-	Kind     string
-	Value    string
-	Position int64
+type InsertItemFacetsParams struct {
+	UserID string
+	Rows   string
 }
 
-func (q *Queries) InsertItemFacet(ctx context.Context, arg InsertItemFacetParams) error {
-	_, err := q.db.ExecContext(ctx, insertItemFacet,
-		arg.ItemID,
-		arg.UserID,
-		arg.Kind,
-		arg.Value,
-		arg.Position,
-	)
+// Writes many facets at once from a JSON array of [item_id, kind, value,
+// position]. The foreign key keeps each on an item of the user.
+func (q *Queries) InsertItemFacets(ctx context.Context, arg InsertItemFacetsParams) error {
+	_, err := q.db.ExecContext(ctx, insertItemFacets, arg.UserID, arg.Rows)
 	return err
 }
 
-const insertItemGUID = `-- name: InsertItemGUID :exec
+const insertItemGUIDs = `-- name: InsertItemGUIDs :exec
 INSERT INTO library_item_guids (item_id, user_id, guid)
-VALUES (?1, ?2, ?3)
+SELECT json_extract(j.value, '$[0]'), ?1, json_extract(j.value, '$[1]')
+FROM json_each(CAST(?2 AS TEXT)) j
+WHERE true
 ON CONFLICT DO NOTHING
 `
 
-type InsertItemGUIDParams struct {
-	ItemID string
+type InsertItemGUIDsParams struct {
 	UserID string
-	Guid   string
+	Rows   string
 }
 
-func (q *Queries) InsertItemGUID(ctx context.Context, arg InsertItemGUIDParams) error {
-	_, err := q.db.ExecContext(ctx, insertItemGUID, arg.ItemID, arg.UserID, arg.Guid)
+// Writes many GUIDs at once from a JSON array of [item_id, guid].
+func (q *Queries) InsertItemGUIDs(ctx context.Context, arg InsertItemGUIDsParams) error {
+	_, err := q.db.ExecContext(ctx, insertItemGUIDs, arg.UserID, arg.Rows)
 	return err
 }
 
@@ -758,6 +779,67 @@ func (q *Queries) ListItemIDsFirstSynced(ctx context.Context, arg ListItemIDsFir
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listItemSyncStates = `-- name: ListItemSyncStates :many
+SELECT id, rating_key, details_hash, CAST(deleted_at IS NOT NULL AS INTEGER) AS deleted
+FROM library_items
+WHERE library_id = ?1 AND +user_id = ?2 AND rating_key IN (/*SLICE:rating_keys*/?)
+`
+
+type ListItemSyncStatesParams struct {
+	LibraryID  string
+	UserID     string
+	RatingKeys []string
+}
+
+type ListItemSyncStatesRow struct {
+	ID          string
+	RatingKey   string
+	DetailsHash string
+	Deleted     int64
+}
+
+// The stored items of a page a sync read, by rating key, with the hash of
+// the details last written for each.
+func (q *Queries) ListItemSyncStates(ctx context.Context, arg ListItemSyncStatesParams) ([]ListItemSyncStatesRow, error) {
+	query := listItemSyncStates
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.LibraryID)
+	queryParams = append(queryParams, arg.UserID)
+	if len(arg.RatingKeys) > 0 {
+		for _, v := range arg.RatingKeys {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:rating_keys*/?", strings.Repeat(",?", len(arg.RatingKeys))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:rating_keys*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListItemSyncStatesRow
+	for rows.Next() {
+		var i ListItemSyncStatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RatingKey,
+			&i.DetailsHash,
+			&i.Deleted,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
@@ -1153,7 +1235,7 @@ func (q *Queries) ListLibraryGenres(ctx context.Context, arg ListLibraryGenresPa
 }
 
 const listLibraryItems = `-- name: ListLibraryItems :many
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.library_id = ?1 AND i.user_id = ?2
@@ -1192,6 +1274,7 @@ func (q *Queries) ListLibraryItems(ctx context.Context, arg ListLibraryItemsPara
 			&i.SearchTitle,
 			&i.DurationMs,
 			&i.FirstSyncID,
+			&i.DetailsHash,
 		); err != nil {
 			return nil, err
 		}
@@ -1466,6 +1549,35 @@ func (q *Queries) ListPlexPlaylists(ctx context.Context, arg ListPlexPlaylistsPa
 	return items, nil
 }
 
+const markItemsSeen = `-- name: MarkItemsSeen :exec
+UPDATE library_items SET last_sync_id = ?1
+WHERE +user_id = ?2 AND id IN (/*SLICE:ids*/?)
+`
+
+type MarkItemsSeenParams struct {
+	SyncID string
+	UserID string
+	Ids    []string
+}
+
+// Marks live items whose details did not change as seen by the sync.
+func (q *Queries) MarkItemsSeen(ctx context.Context, arg MarkItemsSeenParams) error {
+	query := markItemsSeen
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.SyncID)
+	queryParams = append(queryParams, arg.UserID)
+	if len(arg.Ids) > 0 {
+		for _, v := range arg.Ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(arg.Ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	_, err := q.db.ExecContext(ctx, query, queryParams...)
+	return err
+}
+
 const markLibraryGone = `-- name: MarkLibraryGone :execrows
 UPDATE libraries SET gone_at = ?1, updated_at = ?1
 WHERE libraries.connection_id = ?2 AND libraries.section_key = ?3
@@ -1521,7 +1633,7 @@ func (q *Queries) MarkLibrarySynced(ctx context.Context, arg MarkLibrarySyncedPa
 }
 
 const searchLiveLibraryItems = `-- name: SearchLiveLibraryItems :many
-SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, CAST(coalesce(instr(i.search_title, ?1) = 1, 0) AS INTEGER) AS prefix
+SELECT i.id, i.user_id, i.library_id, i.rating_key, i.media_type, i.plex_guid, i.title, i.year, i.last_sync_id, i.deleted_at, i.created_at, i.updated_at, i.summary, i.thumb, i.search_title, i.duration_ms, i.first_sync_id, i.details_hash, CAST(coalesce(instr(i.search_title, ?1) = 1, 0) AS INTEGER) AS prefix
 FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.library_id = ?2 AND i.user_id = ?3 AND i.deleted_at IS NULL
@@ -1593,6 +1705,7 @@ func (q *Queries) SearchLiveLibraryItems(ctx context.Context, arg SearchLiveLibr
 			&i.LibraryItem.SearchTitle,
 			&i.LibraryItem.DurationMs,
 			&i.LibraryItem.FirstSyncID,
+			&i.LibraryItem.DetailsHash,
 			&i.Prefix,
 		); err != nil {
 			return nil, err
@@ -1624,7 +1737,7 @@ func (q *Queries) SetItemSearchTitle(ctx context.Context, arg SetItemSearchTitle
 
 const softDeleteUnseenItems = `-- name: SoftDeleteUnseenItems :execrows
 UPDATE library_items SET deleted_at = ?1, updated_at = ?1
-WHERE library_id = ?2 AND user_id = ?3 AND last_sync_id <> ?4 AND deleted_at IS NULL
+WHERE library_id = ?2 AND +user_id = ?3 AND last_sync_id <> ?4 AND deleted_at IS NULL
 `
 
 type SoftDeleteUnseenItemsParams struct {
@@ -1723,11 +1836,11 @@ func (q *Queries) UpsertLibrary(ctx context.Context, arg UpsertLibraryParams) (i
 }
 
 const upsertLibraryItem = `-- name: UpsertLibraryItem :one
-INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, search_title, year, summary, thumb, duration_ms, last_sync_id, first_sync_id, created_at, updated_at)
-SELECT ?1, l.user_id, l.id, ?2, ?3, ?4, ?5, CAST(?6 AS TEXT), ?7, ?8, ?9, ?10, ?11, ?11, ?12, ?12
+INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, search_title, year, summary, thumb, duration_ms, details_hash, last_sync_id, first_sync_id, created_at, updated_at)
+SELECT ?1, l.user_id, l.id, ?2, ?3, ?4, ?5, CAST(?6 AS TEXT), ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13, ?13
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
-WHERE l.id = ?13 AND l.user_id = ?14
+WHERE l.id = ?14 AND l.user_id = ?15
 ON CONFLICT (library_id, rating_key) DO UPDATE SET
     media_type = excluded.media_type,
     plex_guid = excluded.plex_guid,
@@ -1737,6 +1850,7 @@ ON CONFLICT (library_id, rating_key) DO UPDATE SET
     summary = excluded.summary,
     thumb = excluded.thumb,
     duration_ms = excluded.duration_ms,
+    details_hash = excluded.details_hash,
     last_sync_id = excluded.last_sync_id,
     deleted_at = NULL,
     updated_at = excluded.updated_at
@@ -1754,6 +1868,7 @@ type UpsertLibraryItemParams struct {
 	Summary     string
 	Thumb       string
 	DurationMs  int64
+	DetailsHash string
 	SyncID      string
 	Now         int64
 	LibraryID   string
@@ -1772,6 +1887,7 @@ func (q *Queries) UpsertLibraryItem(ctx context.Context, arg UpsertLibraryItemPa
 		arg.Summary,
 		arg.Thumb,
 		arg.DurationMs,
+		arg.DetailsHash,
 		arg.SyncID,
 		arg.Now,
 		arg.LibraryID,

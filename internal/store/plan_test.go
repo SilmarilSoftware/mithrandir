@@ -114,9 +114,24 @@ var wholeLibraryItemReads = map[string]bool{
 	"DeleteOtherFingerprintEmbeddings": true,
 }
 
-// userWideItemIndex matches a plan step that finds facet, GUID or embedding
-// rows through an index led by user_id.
-var userWideItemIndex = regexp.MustCompile(`USING (?:COVERING )?INDEX idx_library_item_(?:facets|guids|embeddings)_\w+ \(user_id=`)
+// userWideItemsToFix are library-scoped reads that still find items through
+// the user-wide index: browse, search, Home and the playlist and collection
+// mirrors. Change E (#489) moves them onto per-library indexes; until then a
+// new query may not join them.
+var userWideItemsToFix = map[string]bool{
+	"ListLibraryDecades":           true,
+	"FilterLiveLibraryItemIDs":     true,
+	"ListLibraryCollectionMembers": true,
+	"ListPlaylistEntries":          true,
+	"ListLibrarySummaries":         true,
+	"UpsertLibrary":                true,
+	"CountLiveLibraryItems":        true,
+	"SearchLiveLibraryItems":       true,
+}
+
+// userWideItemIndex matches a plan step that finds items, or their facet,
+// GUID or embedding rows, through an index led by user_id.
+var userWideItemIndex = regexp.MustCompile(`USING (?:COVERING )?INDEX idx_library_item(?:s_user|_(?:facets|guids|embeddings)_\w+) \(user_id=`)
 
 // TestItemQueriesUseItemIndexes plans every query on a fresh database, as a
 // new instance's first sync runs them, and checks that only whole-library
@@ -141,7 +156,7 @@ func TestItemQueriesUseItemIndexes(t *testing.T) {
 			}
 		}
 		for _, step := range planSteps(t, s, sql, make([]any, n)) {
-			if userWideItemIndex.MatchString(step) && !wholeLibraryItemReads[name] {
+			if userWideItemIndex.MatchString(step) && !wholeLibraryItemReads[name] && !userWideItemsToFix[name] {
 				t.Errorf("%s: %s; find one item's rows by item_id (see migration 0042)", name, step)
 			}
 		}
