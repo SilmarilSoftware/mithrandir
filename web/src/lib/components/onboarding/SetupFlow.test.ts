@@ -585,7 +585,7 @@ describe('SetupFlow', () => {
 		await fireEvent.click(within(step('First look')).getByRole('button', { name: 'Continue' }));
 		expect(isOpen(adoptStep)).toBe(true);
 		const adopt = within(step(adoptStep));
-		expect(adopt.getByRole('checkbox', { name: 'Westerns' })).toBeChecked();
+		expect(adopt.getByRole('checkbox', { name: 'Select everything in Movies' })).toBeChecked();
 		// It moves on with its own buttons, not setup's Continue.
 		expect(adopt.queryByRole('button', { name: 'Continue' })).toBeNull();
 		await fireEvent.click(adopt.getByRole('button', { name: 'Skip' }));
