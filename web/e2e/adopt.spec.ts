@@ -65,14 +65,14 @@ test('setup offers what was made in Plex: the owner adopts two collections, a fr
 	await expect(page.getByRole('heading', { name: 'Welcome, Demo Owner' })).toBeVisible();
 	await connectAndLook(page, true);
 	const adopt = page.getByRole('region', { name: adoptStep });
+	// Each library's drawer starts closed; open Movies to pick through it.
+	await adopt.getByRole('button', { name: /^Movies / }).click();
 	const movies = adopt.getByRole('list', { name: 'Movies' });
 	await expect(movies.getByRole('listitem')).toHaveCount(3);
 	for (const name of ['Keaton Features', 'Chaplin Features', 'Silent Horror']) {
 		await expect(movies.getByRole('checkbox', { name })).toBeChecked();
 	}
-	await expect(movies.getByRole('listitem', { name: 'Keaton Features' })).toContainText(
-		'Collection · 3 films'
-	);
+	await expect(movies.getByRole('listitem', { name: 'Keaton Features' })).toContainText('3 films');
 	await movies.getByRole('checkbox', { name: 'Silent Horror' }).uncheck();
 	await adopt.getByRole('button', { name: 'Adopt 2 collections' }).click();
 
@@ -115,6 +115,7 @@ test('setup offers what was made in Plex: the owner adopts two collections, a fr
 	await friend.goto('/welcome');
 	await connectAndLook(friend, false);
 	const theirs = friend.getByRole('region', { name: adoptStep });
+	await theirs.getByRole('button', { name: /^Movies / }).click();
 	await expect(theirs.getByRole('listitem')).toHaveCount(1);
 	await expect(
 		theirs.getByRole('list', { name: 'Movies' }).getByRole('checkbox', { name: 'Friday Night' })

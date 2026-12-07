@@ -66,27 +66,40 @@ function renderStep(adoptable: Adoptable[] | null, synced = true) {
 }
 
 const box = (name: string) => screen.getByRole('checkbox', { name });
+// A library's drawer: the button that opens it, named by its title first.
+const drawer = (title: string) =>
+	screen.getByRole('button', { name: (name) => name.startsWith(`${title} `) });
+const openDrawer = (title: string) => fireEvent.click(drawer(title));
 const adopted = (seen: Request[]) =>
 	seen.filter((r) => r.method === 'POST').map((r) => new URL(r.url, 'http://localhost').pathname);
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe('AdoptStep', () => {
-	it('lists what was made in Plex in the libraries that are on, grouped by library, all selected', async () => {
+	it('lists what was made in Plex in the libraries that are on, in a closed drawer per library, all selected', async () => {
 		stubApi({ 'GET /api/v1/outputs/adoptable': listed(westerns, keaton, friday, hidden) });
 		renderStep([westerns, keaton, friday, hidden]);
 
+		// Closed to start: each drawer says what it holds and how much is picked.
+		expect(drawer('Movies')).toHaveAttribute('aria-expanded', 'false');
+		expect(drawer('Movies')).toHaveAccessibleName('Movies 2 collections All selected');
+		expect(drawer('Anime')).toHaveAccessibleName('Anime 1 playlist All selected');
+		expect(screen.queryByRole('list', { name: 'Movies' })).toBeNull();
+		expect(screen.getByText('3 of 3 selected')).toBeInTheDocument();
+
+		await openDrawer('Movies');
+		await openDrawer('Anime');
+		expect(drawer('Movies')).toHaveAttribute('aria-expanded', 'true');
 		const inMovies = within(screen.getByRole('list', { name: 'Movies' }));
 		expect(inMovies.getAllByRole('listitem').map((li) => li.getAttribute('aria-label'))).toEqual([
 			'Westerns',
 			'Keaton'
 		]);
-		expect(inMovies.getByRole('listitem', { name: 'Westerns' })).toHaveTextContent(
-			'Collection · 3 films'
-		);
+		expect(inMovies.getByRole('listitem', { name: 'Westerns' })).toHaveTextContent('3 films');
+		expect(inMovies.getByRole('listitem', { name: 'Westerns' })).not.toHaveTextContent('Playlist');
 		expect(
 			within(screen.getByRole('list', { name: 'Anime' })).getByRole('listitem', { name: 'Friday' })
-		).toHaveTextContent('Playlist · 3 films');
+		).toHaveTextContent(/Playlist\s*3 films/);
 		expect(screen.queryByText('In a library that is off')).toBeNull();
 		for (const name of ['Westerns', 'Keaton', 'Friday']) expect(box(name)).toBeChecked();
 		expect(
@@ -101,6 +114,8 @@ describe('AdoptStep', () => {
 	it('selects none and all', async () => {
 		stubApi({ 'GET /api/v1/outputs/adoptable': listed(westerns, keaton, friday) });
 		renderStep([westerns, keaton, friday]);
+		await openDrawer('Movies');
+		await openDrawer('Anime');
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Select none' }));
 		for (const name of ['Westerns', 'Keaton', 'Friday']) expect(box(name)).not.toBeChecked();
@@ -122,6 +137,7 @@ describe('AdoptStep', () => {
 		const { flow, oncontinue } = renderStep([westerns, keaton, friday]);
 		await waitFor(() => expect(seen).toHaveLength(1));
 
+		await openDrawer('Movies');
 		await fireEvent.click(box('Keaton'));
 		await fireEvent.click(
 			screen.getByRole('button', { name: 'Adopt 1 collection and 1 playlist' })
@@ -152,7 +168,10 @@ describe('AdoptStep', () => {
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Adopt 2 collections' }));
 
+		// The drawer opens by itself so the reason shows.
 		const failed = await screen.findByRole('listitem', { name: 'Keaton' });
+		expect(drawer('Movies')).toHaveAttribute('aria-expanded', 'true');
+		expect(drawer('Movies')).toHaveTextContent('1 failed');
 		await waitFor(() =>
 			expect(failed).toHaveTextContent('Keaton holds something that is not a film.')
 		);
@@ -202,7 +221,7 @@ describe('AdoptStep', () => {
 		expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
 
 		answer!(listed(westerns));
-		expect(await screen.findByRole('listitem', { name: 'Westerns' })).toBeInTheDocument();
+		await waitFor(() => expect(drawer('Movies')).toBeInTheDocument());
 		expect(screen.queryByRole('status')).toBeNull();
 	});
 
@@ -219,7 +238,7 @@ describe('AdoptStep', () => {
 		expect(screen.queryByText(/no collections or playlists/)).toBeNull();
 
 		answer!(listed(friday));
-		expect(await screen.findByRole('listitem', { name: 'Friday' })).toBeInTheDocument();
+		await waitFor(() => expect(drawer('Anime')).toBeInTheDocument());
 	});
 
 	it('looks again after Try again', async () => {
@@ -239,7 +258,7 @@ describe('AdoptStep', () => {
 		expect(screen.queryByRole('alert')).toBeNull();
 
 		answer!(listed(keaton));
-		expect(await screen.findByRole('listitem', { name: 'Keaton' })).toBeInTheDocument();
+		await waitFor(() => expect(drawer('Movies')).toBeInTheDocument());
 		expect(flow.adoptableFailure).toBe('');
 	});
 
@@ -272,6 +291,63 @@ describe('AdoptStep', () => {
 		answers[1]({ status: 201, body: { id: 'o2' } });
 		await waitFor(() => expect(oncontinue).toHaveBeenCalledOnce());
 		expect(screen.queryByRole('progressbar')).toBeNull();
+	});
+
+	it("ticks or unticks a whole library from its drawer's box", async () => {
+		stubApi({ 'GET /api/v1/outputs/adoptable': listed(westerns, keaton, friday) });
+		renderStep([westerns, keaton, friday]);
+		const all = box('Select everything in Movies');
+
+		await fireEvent.click(all);
+		expect(all).not.toBeChecked();
+		expect(drawer('Movies')).toHaveTextContent('None selected');
+		expect(screen.getByRole('button', { name: 'Adopt 1 playlist' })).toBeEnabled();
+
+		await openDrawer('Movies');
+		await fireEvent.click(box('Keaton'));
+		expect(drawer('Movies')).toHaveTextContent('1 of 2');
+		expect((all as HTMLInputElement).indeterminate).toBe(true);
+
+		await fireEvent.click(all);
+		expect(all).toBeChecked();
+		for (const name of ['Westerns', 'Keaton']) expect(box(name)).toBeChecked();
+		expect(
+			screen.getByRole('button', { name: 'Adopt 2 collections and 1 playlist' })
+		).toBeEnabled();
+	});
+
+	it('puts the drawers under a heading per server when there are several', async () => {
+		const shared = { ...row('l9', 'Movies', 'playlist', '95', 'Watch later') };
+		stubApi({ 'GET /api/v1/outputs/adoptable': listed(shared, westerns) });
+		const libs = [
+			movies,
+			{ ...library('l9', 'Movies'), connectionId: 'c2', serverName: 'JVision' }
+		];
+		const flow = new SetupFlow({
+			servers: [
+				{ machineIdentifier: 'pms-2', name: 'JVision', role: 'shared', connectionId: 'c2' },
+				{ machineIdentifier: 'pms-1', name: 'Basement', role: 'owner', connectionId: 'c1' }
+			],
+			serverFailure: '',
+			libraries: libs,
+			syncs: [],
+			home: libs.map(status),
+			models: null,
+			adoptable: [shared, westerns]
+		});
+		render(AdoptStep, { flow, oncontinue: vi.fn() });
+
+		const text = document.body.textContent ?? '';
+		expect(text.indexOf('Basement')).toBeLessThan(text.indexOf('JVision'));
+		expect(screen.getByText('Your server')).toBeInTheDocument();
+		expect(screen.getByText('Shared with you · only your own playlists')).toBeInTheDocument();
+		expect(box('Select everything in Movies · JVision')).toBeChecked();
+		await fireEvent.click(screen.getAllByRole('button', { name: /^Movies 1 playlist/ })[0]);
+		expect(
+			within(screen.getByRole('list', { name: 'Movies · JVision' })).getByRole('listitem', {
+				name: 'Watch later'
+			})
+		).toBeInTheDocument();
 	});
 
 	it('waits for the libraries to sync', async () => {
