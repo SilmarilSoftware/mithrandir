@@ -995,3 +995,34 @@ func TestAStaleStatusQueuesOneRecount(t *testing.T) {
 		t.Errorf("Remaining = %d, want the %d groups Discover finds", st.Remaining, want)
 	}
 }
+
+// A Plex collection the user adopted is still one the library has: the
+// engine reads it as a collection, so its films are never proposed again.
+// Mithrandir manages it now, but no proposal of it exists to cover them.
+func TestAnAdoptedCollectionIsNotProposedAgain(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, store.PlexRoleOwner)
+	setAfterSync(t, e.tn, false)
+	e.sync(t)
+	lib := e.library(t)
+	if _, err := e.tn.AdoptOutput(ctx, store.Adoption{
+		LibraryID: lib.ID, Kind: "collection", RatingKey: "9101", Title: "Moon Lantern Saga",
+		ItemRatingKeys: []string{"3010", "3011", "3012"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	in, err := LibraryInput(ctx, e.tn, lib.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(in.Collections, func(c candidates.Collection) bool {
+		return c.Title == "Moon Lantern Saga" && len(c.Items) == 3
+	}) {
+		t.Errorf("collections = %+v, want the adopted Moon Lantern Saga with its 3 films", in.Collections)
+	}
+	for _, g := range candidates.Discover(in) {
+		if strings.Contains(g.Key, "moon lantern") {
+			t.Errorf("Discover proposes %s again: %s", g.Key, g.Evidence)
+		}
+	}
+}
