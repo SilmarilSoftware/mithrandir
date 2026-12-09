@@ -39,3 +39,48 @@ func (a *Admin) SetCategorizeAfterSync(ctx context.Context, on bool) error {
 func (a *Admin) CategorizeAfterSync(ctx context.Context) (bool, error) {
 	return a.t.s.CategorizeAfterSync(ctx)
 }
+
+// The bounds and default of how many groups one auto-categorize run judges,
+// at most. Each group is its own call, so the bound keeps a run, and the
+// review it leaves, a size a person gets through; it does not change what
+// one call sends.
+const (
+	MinCategorizeBatchSize     = 1
+	MaxCategorizeBatchSize     = 100
+	DefaultCategorizeBatchSize = 25
+)
+
+// ErrBatchSizeOutOfRange means a batch size outside
+// MinCategorizeBatchSize..MaxCategorizeBatchSize.
+var ErrBatchSizeOutOfRange = fmt.Errorf("batch size must be from %d to %d", MinCategorizeBatchSize, MaxCategorizeBatchSize)
+
+// CategorizeBatchSize reports how many groups one auto-categorize run
+// judges, at most, and so the most collections it proposes. It is
+// DefaultCategorizeBatchSize until an admin picks another.
+func (s *Store) CategorizeBatchSize(ctx context.Context) (int, error) {
+	n, err := s.q.GetCategorizeBatchSize(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return DefaultCategorizeBatchSize, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("get categorize batch size: %w", err)
+	}
+	return int(n), nil
+}
+
+// SetCategorizeBatchSize sets how many groups one auto-categorize run
+// judges, at most, for the whole instance.
+func (a *Admin) SetCategorizeBatchSize(ctx context.Context, n int) error {
+	if n < MinCategorizeBatchSize || n > MaxCategorizeBatchSize {
+		return ErrBatchSizeOutOfRange
+	}
+	rows, err := a.t.s.q.AdminSetCategorizeBatchSize(ctx, db.AdminSetCategorizeBatchSizeParams{
+		BatchSize: int64(n), Now: a.t.s.nowMillis(), AdminID: a.t.userID,
+	})
+	return rowsOrNotFound("set categorize batch size", rows, err)
+}
+
+// CategorizeBatchSize reports the instance's batch size to an admin.
+func (a *Admin) CategorizeBatchSize(ctx context.Context) (int, error) {
+	return a.t.s.CategorizeBatchSize(ctx)
+}

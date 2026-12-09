@@ -32,6 +32,29 @@ func (q *Queries) AdminSetCategorizeAfterSync(ctx context.Context, arg AdminSetC
 	return result.RowsAffected()
 }
 
+const adminSetCategorizeBatchSize = `-- name: AdminSetCategorizeBatchSize :execrows
+INSERT INTO categorize_settings (id, after_sync, batch_size, updated_at)
+SELECT 1, 0, ?1, ?2
+WHERE EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = ?3 AND a.role = 'admin')
+ON CONFLICT (id) DO UPDATE SET
+    batch_size = excluded.batch_size,
+    updated_at = excluded.updated_at
+`
+
+type AdminSetCategorizeBatchSizeParams struct {
+	BatchSize int64
+	Now       int64
+	AdminID   string
+}
+
+func (q *Queries) AdminSetCategorizeBatchSize(ctx context.Context, arg AdminSetCategorizeBatchSizeParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, adminSetCategorizeBatchSize, arg.BatchSize, arg.Now, arg.AdminID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getCategorizeAfterSync = `-- name: GetCategorizeAfterSync :one
 SELECT after_sync FROM categorize_settings WHERE id = 1
 `
@@ -41,4 +64,15 @@ func (q *Queries) GetCategorizeAfterSync(ctx context.Context) (int64, error) {
 	var after_sync int64
 	err := row.Scan(&after_sync)
 	return after_sync, err
+}
+
+const getCategorizeBatchSize = `-- name: GetCategorizeBatchSize :one
+SELECT batch_size FROM categorize_settings WHERE id = 1
+`
+
+func (q *Queries) GetCategorizeBatchSize(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getCategorizeBatchSize)
+	var batch_size int64
+	err := row.Scan(&batch_size)
+	return batch_size, err
 }
