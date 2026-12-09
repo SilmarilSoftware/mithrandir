@@ -66,6 +66,23 @@ describe('ProposalQueue', () => {
 		expect(screen.queryByRole('link', { name: 'Alien' })).not.toBeInTheDocument();
 	});
 
+	it('scrolls the open proposal into view in the list, which scrolls on its own', async () => {
+		const scrolled: string[] = [];
+		vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function (
+			this: HTMLElement
+		) {
+			scrolled.push(this.getAttribute('aria-label') ?? '');
+		});
+		stubApi({ [route]: list(row(), row({ id: 'p2', title: 'Bond' })) });
+		const { rerender } = render(ProposalQueue, { queue: new ReviewQueue(), currentId: 'p2' });
+		await screen.findByRole('list', { name: 'Proposals' });
+		expect(scrolled).toEqual(['Bond']);
+
+		// Opening another proposal brings its row into view too.
+		await rerender({ currentId: 'p1' });
+		expect(scrolled).toEqual(['Bond', 'Alien']);
+	});
+
 	it('draws a poster stack that counts every film in its label, and the count only in the text', async () => {
 		stubApi({ [route]: list(row({ itemCount: 9 })) });
 		render(ProposalQueue, { queue: new ReviewQueue() });
