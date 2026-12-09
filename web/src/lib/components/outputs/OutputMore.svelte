@@ -1,14 +1,50 @@
 <script lang="ts">
-	// The "More" button on a collection page: a small menu of the actions
-	// that are not used often. Choosing one closes the menu; Escape and a
-	// click outside close it too.
+	// A "More" button: a small menu of the actions that are not used often,
+	// on a collection page and on each row of Home's library table. Choosing
+	// one closes the menu; Escape and a click outside close it too.
+	//
+	// The menu is fixed to the viewport, under the button and lined up with
+	// its right edge, so a rounded card that clips its overflow cannot cut it
+	// off. It opens upward when there is no room below, and stays on screen.
 	type Action = { label: string; onselect: () => void; disabled?: boolean; danger?: boolean };
 
 	let { actions, label = 'More actions' }: { actions: Action[]; label?: string } = $props();
 
 	let open = $state(false);
+	let at = $state({ top: 0, left: 0 });
 	let root: HTMLDivElement;
+	let button: HTMLButtonElement;
+	let menu = $state<HTMLDivElement>();
 	const id = $props.id();
+
+	/** The gap between the button and the menu, and the menu and the screen's edge. */
+	const gap = 8;
+
+	function place() {
+		if (!menu) return;
+		const b = button.getBoundingClientRect();
+		const { offsetWidth: w, offsetHeight: h } = menu;
+		const below = b.bottom + gap;
+		const above = b.top - gap - h;
+		const top = below + h <= window.innerHeight - gap || above < gap ? below : above;
+		const left = b.right - w >= gap ? b.right - w : b.left;
+		at = {
+			top: Math.max(gap, top),
+			left: Math.max(gap, Math.min(left, window.innerWidth - w - gap))
+		};
+	}
+
+	$effect(() => {
+		if (!open || !menu) return;
+		place();
+		// Scrolling anywhere, or a resize, moves the button: follow it.
+		window.addEventListener('scroll', place, true);
+		window.addEventListener('resize', place);
+		return () => {
+			window.removeEventListener('scroll', place, true);
+			window.removeEventListener('resize', place);
+		};
+	});
 
 	function outside(event: MouseEvent) {
 		if (open && !root.contains(event.target as Node)) open = false;
@@ -22,6 +58,7 @@
 
 <div class="relative" bind:this={root}>
 	<button
+		bind:this={button}
 		type="button"
 		aria-label={label}
 		aria-expanded={open}
@@ -37,10 +74,13 @@
 	</button>
 	{#if open}
 		<div
+			bind:this={menu}
 			{id}
 			role="group"
 			aria-label={label}
-			class="absolute left-0 z-40 mt-2 flex w-48 flex-col gap-1 rounded-lg border bg-surface p-2 shadow-lg sm:right-0 sm:left-auto"
+			style:top={`${at.top}px`}
+			style:left={`${at.left}px`}
+			class="fixed z-40 flex w-48 flex-col gap-1 rounded-lg border bg-surface p-2 shadow-lg"
 		>
 			{#each actions as action (action.label)}
 				<button
