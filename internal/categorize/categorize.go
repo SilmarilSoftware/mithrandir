@@ -25,10 +25,11 @@ import (
 // JobType is the job type of a categorization. Its payload is the library ID.
 const JobType = "proposals.categorize"
 
-// DefaultBatchSize is how many groups a run judges, at most. A large
-// library is judged a batch at a time, strongest groups first, so a run
-// stays short on a local model and the review queue stays small.
-const DefaultBatchSize = 25
+// DefaultBatchSize is how many groups a run judges, at most, until an admin
+// picks another number in Settings › Libraries. A large library is judged a
+// batch at a time, strongest groups first, so a run stays short on a local
+// model and the review queue stays small.
+const DefaultBatchSize = store.DefaultCategorizeBatchSize
 
 var (
 	// ErrServerOwnerRequired means Plex does not report the user as the
@@ -53,8 +54,8 @@ type Service struct {
 	Quote func(ctx context.Context) (ai.RoleQuote, error)
 	// Wake, if set, tells the job runner a job was queued.
 	Wake func()
-	// BatchSize is how many groups a run judges, at most. Zero means
-	// DefaultBatchSize.
+	// BatchSize, if above zero, is how many groups a run judges, at most,
+	// in place of the instance setting (store.CategorizeBatchSize).
 	BatchSize int
 
 	estimates estimateCache
@@ -164,16 +165,22 @@ func (s *Service) Status(ctx context.Context, tn *store.Tenant, libraryID string
 	if err != nil {
 		return st, err
 	}
-	if sum.Stale {
-		st.Stale = true
-		if _, _, err := s.enqueueSummary(ctx, tn, libraryID); err != nil {
-			return st, err
-		}
-	}
 	var next []candidates.Group
 	if len(sum.Next) > 0 {
 		if err := json.Unmarshal(sum.Next, &next); err != nil {
 			return st, fmt.Errorf("decode categorize summary: %w", err)
+		}
+	}
+	size, err := s.batchSize(ctx)
+	if err != nil {
+		return st, err
+	}
+	// A summary counted before an admin raised the batch size keeps too
+	// few groups to estimate the next run: count again.
+	if sum.Stale || len(next) < min(sum.Unjudged, 2*size) {
+		st.Stale = true
+		if _, _, err := s.enqueueSummary(ctx, tn, libraryID); err != nil {
+			return st, err
 		}
 	}
 	// A stopped run's groups are judged but not remembered until it stages.
@@ -182,7 +189,7 @@ func (s *Service) Status(ctx context.Context, tn *store.Tenant, libraryID string
 	if st.Unavailable == nil && s.Quote != nil && left > 0 && int(st.Judged) < len(next) {
 		if q, err := s.Quote(ctx); err == nil {
 			// The stopped run's groups are most likely the first unjudged.
-			batch := next[st.Judged:][:min(s.batchSize()-int(st.Judged), left, len(next)-int(st.Judged))]
+			batch := next[st.Judged:][:min(size-int(st.Judged), left, len(next)-int(st.Judged))]
 			key := estimateKey{tn.UserID(), libraryID, sum.ComputedAt, st.Judged, len(batch), q.ContextTokens}
 			e, ok := s.estimates.get(key)
 			if !ok {
@@ -250,8 +257,12 @@ func (s *Service) Summarize(ctx context.Context, j *jobs.Job) error {
 	}
 	groups := candidates.Discover(in)
 	unjudged := candidates.Unjudged(groups, verdicts)
+	size, err := s.batchSize(ctx)
+	if err != nil {
+		return err
+	}
 	// A stopped run's judged groups come first, so keep two batches.
-	next := make([]candidates.Group, 0, min(len(unjudged), 2*s.batchSize()))
+	next := make([]candidates.Group, 0, min(len(unjudged), 2*size))
 	for _, g := range unjudged[:cap(next)] {
 		next = append(next, groups[g])
 	}
@@ -282,11 +293,13 @@ func (s *Service) groupItems(ctx context.Context, tn *store.Tenant, libraryID st
 	return byID, nil
 }
 
-func (s *Service) batchSize() int {
-	if s.BatchSize <= 0 {
-		return DefaultBatchSize
+// batchSize is how many groups a run judges, at most: BatchSize when set,
+// otherwise the instance setting.
+func (s *Service) batchSize(ctx context.Context) (int, error) {
+	if s.BatchSize > 0 {
+		return s.BatchSize, nil
 	}
-	return s.BatchSize
+	return s.Store.CategorizeBatchSize(ctx)
 }
 
 func itemsByID(in candidates.Library) map[string]candidates.Item {
@@ -473,7 +486,10 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 			judged++
 		}
 	}
-	size := s.batchSize()
+	size, err := s.batchSize(ctx)
+	if err != nil {
+		return err
+	}
 	batch := map[int]bool{}
 	for _, i := range candidates.Unjudged(groups, verdicts) {
 		if !done[groups[i].Key] && judged+len(batch) < size {

@@ -95,6 +95,7 @@ type CategorizeSetting struct {
 	ID        int64
 	AfterSync int64
 	UpdatedAt int64
+	BatchSize int64
 }
 
 type CategorizeSummary struct {

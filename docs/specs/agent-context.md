@@ -264,7 +264,10 @@ review queue at once and is a long run on a local model.
 
 - **A run judges one batch.** Of the groups that need a verdict, a run judges
   the 25 strongest. Running again judges the next 25. The library page says
-  how many groups are left and offers the next batch.
+  how many groups are left and offers the next batch. An admin can change the
+  batch in Settings › Libraries ("Collections per run", 1 to 100, added
+  2026-12-09); a batch is always one call per group, so its size never
+  changes what one prompt holds.
 - **Verdicts are remembered.** When a run stages, the key, the outcome and
   the items of each group it judged are saved in `categorize_verdicts`. A group needs a verdict when it has none, or when it has an
   item that was not in it when it was judged. So a dropped or skipped group
@@ -337,7 +340,8 @@ harder; it can be added later behind the same budget function.
 
 ## Cost and run size
 
-- A run makes one call per group in its batch of 25, plus at most one retry
+- A run makes one call per group in its batch (25 unless an admin picks
+  another size), plus at most one retry
   each. A library of 1,025 films has 136 groups, so six runs judge it all.
 - Calls run one at a time for local providers and up to 4 at a time for cloud
   providers. The first version of the job (#94) runs every call one at a time;

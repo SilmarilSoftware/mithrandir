@@ -1552,6 +1552,26 @@ export interface components {
 			readonly $schema?: string;
 			/** @description Whether each sync looks for new collections in every library that is on, on its own. Off by default: nothing categorizes until a person asks */
 			afterSync: boolean;
+			/**
+			 * Format: int64
+			 * @description How many possible collections one run checks, strongest first, and so the most it suggests. The next run picks up where this one stopped. Each is its own call to the model. 25 until an admin picks another
+			 */
+			batchSize: number;
+		};
+		CategorizeSettingsChange: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/CategorizeSettingsChange.json
+			 */
+			readonly $schema?: string;
+			/** @description Turns looking for new collections after each sync on or off */
+			afterSync?: boolean;
+			/**
+			 * Format: int64
+			 * @description How many possible collections one run checks and suggests, at most: from 1 to 100
+			 */
+			batchSize?: number;
 		};
 		CategorizeStatusOutputBody: {
 			/**
@@ -3544,7 +3564,7 @@ export interface operations {
 		};
 		requestBody: {
 			content: {
-				'application/json': components['schemas']['CategorizeSettings'];
+				'application/json': components['schemas']['CategorizeSettingsChange'];
 			};
 		};
 		responses: {
