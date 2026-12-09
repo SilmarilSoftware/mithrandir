@@ -579,14 +579,14 @@ func (s *Service) model(ctx context.Context) (ai.Model, error) {
 // one.
 type Source interface {
 	LibraryItems(ctx context.Context, libraryID string) ([]store.LibraryItem, error)
-	ManagedOutputs(ctx context.Context) ([]store.ManagedOutput, error)
 	PlexCollections(ctx context.Context, libraryID string) ([]store.PlexCollection, error)
 	LibraryProposalItems(ctx context.Context, libraryID string) ([]store.ProposalItems, error)
 }
 
 // LibraryInput reads what the candidate engine needs: the library's live
-// items, its Plex collections other than Mithrandir's own outputs, and every
-// proposal of the library with its items. A collection proposal that is
+// items, all of its Plex collections, and every proposal of the library with
+// its items. A collection Mithrandir manages is one of them: an adopted one
+// has no proposal, and one Mithrandir made may have gained films since. A collection proposal that is
 // still staged is open: it can take more items. Auto-categorization and the
 // chat's suggest_candidates tool both read the library through it.
 func LibraryInput(ctx context.Context, tn Source, libraryID string) (candidates.Library, error) {
@@ -603,24 +603,11 @@ func LibraryInput(ctx context.Context, tn Source, libraryID string) (candidates.
 		byKey[it.RatingKey] = it.ID
 		in.Items = append(in.Items, candidateItem(it))
 	}
-	outs, err := tn.ManagedOutputs(ctx)
-	if err != nil {
-		return in, err
-	}
-	managed := map[string]bool{}
-	for _, o := range outs {
-		if o.LibraryID == libraryID && o.Kind == string(proposals.TargetCollection) {
-			managed[o.RatingKey] = true
-		}
-	}
 	cols, err := tn.PlexCollections(ctx, libraryID)
 	if err != nil {
 		return in, err
 	}
 	for _, c := range cols {
-		if managed[c.RatingKey] {
-			continue
-		}
 		col := candidates.Collection{ID: c.RatingKey, Title: c.Title}
 		for _, k := range c.ItemRatingKeys {
 			if id, ok := byKey[k]; ok {

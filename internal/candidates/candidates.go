@@ -42,10 +42,9 @@ type Item struct {
 	Minutes int
 }
 
-// Collection is a collection Plex already has. Items are item IDs. The caller
-// leaves out collections that are Mithrandir's own managed outputs. A Plex
-// collection is never proposed again: it marks its items as already
-// organized (see coverage).
+// Collection is a collection Plex already has, including one Mithrandir
+// manages. Items are item IDs. A Plex collection is never proposed again: it
+// marks its items as already organized (see coverage).
 type Collection struct {
 	ID    string
 	Title string
