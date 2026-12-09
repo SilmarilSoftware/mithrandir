@@ -226,7 +226,9 @@ the page on the right, which for `/review/{id}` is `ProposalView` (header with
 `ApplyTracker`). Which tab a state belongs to, and how a type or source reads,
 are plain data in `states.ts`. `ProposalView`'s `onchange` reaches the queue
 through the layout's `review:changed` context, so a row follows every edit
-without a reload.
+without a reload. On a wide screen the queue pane is sticky and one viewport
+tall, and only `ProposalQueue`'s list scrolls; it scrolls the open row into
+view.
 
 The chat workspace (`/chat` for a new chat, `/chat/{id}` for an open one)
 lives in `web/src/lib/components/chat`: `ChatWorkspace` holds the page's state
