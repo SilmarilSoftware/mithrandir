@@ -65,9 +65,8 @@
 	const unlisted = $derived(Boolean(listed && value && !listed.includes(value)));
 	const reported = $derived(list?.capabilities?.[value]);
 	const embedModel = $derived(suggestion || suggestedEmbedModel);
-	// The host's own suggestion (voyage-4-lite for Voyage AI), else the
-	// embedding model to suggest for Embed.
-	const suggested = $derived(list?.suggested || (embed ? embedModel : ''));
+	// The embedding model to suggest for Embed.
+	const suggested = $derived(embed ? embedModel : '');
 	const status = $derived(
 		!providerId
 			? 'Pick a provider first.'
@@ -76,7 +75,7 @@
 				: list.error
 					? `${list.error} Type a model name.`
 					: !listed
-						? `This provider does not list its models. Type a model name${list.suggested ? `, such as ${list.suggested}` : ''}.`
+						? `This provider does not list its models. Type a model name${suggested ? `, such as ${suggested}` : ''}.`
 						: reported
 							? `Reports ${capabilitySummary(reported)}.`
 							: hint

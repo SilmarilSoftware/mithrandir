@@ -1,5 +1,5 @@
 -- Semantic index queries. Every query is scoped to @user_id; reads join
--- tenant_users. Vectors are shared rows (ADR 0037): a query reaches them
+-- tenant_users. Vectors are shared rows: a query reaches them
 -- only through the user's own library_items.
 
 -- name: ListItemsWithoutVector :many

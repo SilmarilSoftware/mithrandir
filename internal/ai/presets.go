@@ -4,7 +4,6 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
@@ -43,16 +42,6 @@ type Preset struct {
 	// reports it.
 	Prices map[string]Price `json:"prices,omitempty"`
 	Note   string           `json:"note,omitempty"`
-	// Roles are the only roles the host can serve, such as just Embed for
-	// Voyage AI. Empty means every role its type can serve.
-	Roles []string `json:"roles,omitempty"`
-	// SuggestedModel is the model to suggest for the host, for one that
-	// cannot list its models.
-	SuggestedModel string `json:"suggestedModel,omitempty"`
-	// NullEncodingFormat sends encoding_format null on embedding requests
-	// instead of the "float" Genkit sends: Voyage AI lists only null and
-	// base64.
-	NullEncodingFormat bool `json:"nullEncodingFormat,omitempty"`
 }
 
 // PresetCapabilities are a preset's default capability flags.
@@ -92,17 +81,10 @@ func PresetFor(p store.AIProvider) (Preset, bool) {
 }
 
 // ServesRole reports whether p can be picked for role: Anthropic has no
-// embedding models, the builtin provider has only one, and a preset can
-// limit its host to some roles.
+// embedding models and the builtin provider has only one.
 func ServesRole(p store.AIProvider, role string) bool {
-	if role == ModelRoleEmbed && !CanEmbed(p.Type) {
-		return false
+	if role == ModelRoleEmbed {
+		return CanEmbed(p.Type)
 	}
-	if role != ModelRoleEmbed && !CanChat(p.Type) {
-		return false
-	}
-	if x, ok := PresetFor(p); ok && len(x.Roles) > 0 {
-		return slices.Contains(x.Roles, role)
-	}
-	return true
+	return CanChat(p.Type)
 }

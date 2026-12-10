@@ -1,7 +1,7 @@
 export type SignInKind = 'login' | 'member';
 
 // safeReturnTo keeps a returnTo only when it is a path on this site, the same
-// rule the server applies (ADR 0007), so a crafted link cannot send a person
+// rule the server applies, so a crafted link cannot send a person
 // elsewhere after sign-in. Anything else becomes '/'.
 export function safeReturnTo(value: string | null | undefined): string {
 	if (!value || !value.startsWith('/') || value.startsWith('//')) return '/';

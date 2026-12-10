@@ -12,7 +12,7 @@ import (
 var errNoTurn = errors.New("gave up waiting to work on Plex outputs")
 
 // turn lets one holder at a time work on managed outputs. The kinds of job
-// run side by side (docs/adr/0031), and three of them touch outputs: the output
+// run side by side, and three of them touch outputs: the output
 // jobs themselves, the new-media job when an auto-apply rule adds a film,
 // and a sync when it judges drift. Each reads an output's record, then
 // writes to Plex or acts on what it read; an addition landing inside an

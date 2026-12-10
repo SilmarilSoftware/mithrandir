@@ -74,7 +74,7 @@ type Info struct {
 	PlexURL  string
 	ModelURL string
 	// Unclaimed reports that nobody had set up the instance at startup: the
-	// first Plex server owner to sign in becomes the admin (ADR 0028).
+	// first Plex server owner to sign in becomes the admin.
 	Unclaimed bool
 }
 

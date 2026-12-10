@@ -2,7 +2,7 @@ name: release
 
 # A v* tag publishes a release: the archives and the versioned and latest
 # images. Every push to main publishes the edge image, the newest main, for
-# people who want to run it before the next release (ADR 0027).
+# people who want to run it before the next release.
 on:
   push:
     tags: ["v*"]
@@ -58,7 +58,7 @@ jobs:
             ghcr.io/silmarilsoftware/mithrandir:latest
 
   # ghcr.io/silmarilsoftware/mithrandir:edge, rebuilt from every main push.
-  # It runs where ci.yml runs (ADR 0010): main is trusted code, and the image
+  # It runs where ci.yml runs: main is trusted code, and the image
   # stage cross-compiles, so no emulation is needed. A newer push cancels an
   # older one still building, so edge only ever moves forward.
   edge:

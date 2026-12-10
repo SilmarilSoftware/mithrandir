@@ -14,7 +14,7 @@ concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || 'pr' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Where the jobs run (ADR 0010). The repository variable CI_RUNNER picks the
+# Where the jobs run. The repository variable CI_RUNNER picks the
 # machine for every job below: `homelab` sends them to the self-hosted runners
 # labelled `homelab` on Mike's server; anything else, or no variable, uses
 # GitHub's runners. GitHub never falls back on its own: a job for an offline

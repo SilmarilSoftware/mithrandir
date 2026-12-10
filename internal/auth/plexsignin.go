@@ -300,7 +300,7 @@ func (p *PlexSignIn) SetupStatus(ctx context.Context, host string) (claimed, cla
 
 // firstAdmin makes the account the first admin, and origin the instance's
 // first address, when nobody has set up the instance yet and plex.tv reports
-// that the account owns a Plex Media Server (ADR 0028). Once anyone holds
+// that the account owns a Plex Media Server. Once anyone holds
 // it, a person needs an invitation like everyone else.
 func (p *PlexSignIn) firstAdmin(ctx context.Context, a plex.User, token, origin string) (store.User, error) {
 	has, err := p.Store.HasUsers(ctx)

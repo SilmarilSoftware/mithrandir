@@ -1,7 +1,7 @@
 name: plex-real
 
 # The Plex checks against the real Plex test server on Railway
-# (docs/specs/real-plex-test-env.md, "The workflow"). Nightly runs catch Plex
+# (docs/testing.md, "Real Plex"). Nightly runs catch Plex
 # changing its API; runs on pull requests that touch the Plex code catch us
 # breaking our own client. It is never a required check: an outside server
 # going down must not block a merge. Setup is in docs/factory.md under
@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
   # Never pull_request_target: fork pull requests must not get the secrets.
   # Same-repository pull requests do, which is acceptable because the test
-  # accounts own nothing but the test server (decisions 2 and 4).
+  # accounts own nothing but the test server.
   pull_request:
     paths:
       - internal/plex/**
@@ -75,9 +75,8 @@ jobs:
       # The read contract suite and the disposable write suites.
       - run: make contract-plex
 
-  # The owner's browser journey (docs/specs/real-plex-test-env.md, "Browser
-  # journey"): the built binary with fakellm, signed in as the test owner. It
-  # takes about ten minutes, so pull requests skip it. No traces and no HTML
+  # The owner's browser journey (docs/testing.md, "Real Plex"): the built
+  # binary with fakellm, signed in as the test owner. It takes about ten minutes, so pull requests skip it. No traces and no HTML
   # report: only failure screenshots leave the job, and the page never shows
   # the token.
   plex-journey:

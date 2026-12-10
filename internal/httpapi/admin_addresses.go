@@ -41,7 +41,7 @@ const lockedByEnvironment = "addresses are set by MITHRANDIR_SERVER_PUBLIC_URL; 
 
 // registerAdminAddresses adds Settings > Network's addresses: the origins
 // an unsafe request may come from, which an admin lists, adds and removes
-// with no restart (ADR 0022).
+// with no restart.
 func registerAdminAddresses(api huma.API, d Deps) {
 	tags := []string{"admin"}
 	errs := []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound}

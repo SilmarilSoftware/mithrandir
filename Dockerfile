@@ -14,7 +14,7 @@ COPY web/ ./
 COPY api/openapi.json /src/api/openapi.json
 RUN pnpm run build
 
-# The builtin embedding model (docs/adr/0015-builtin-embedder.md). Its files
+# The builtin embedding model. Its files
 # are not in the repository: fetchmodel downloads them from their pinned
 # source and checks each sha256 against internal/ai/builtinmodel/pins.sha256.
 # This stage only reruns when the pins or the fetcher change.
@@ -42,7 +42,7 @@ ARG TARGETARCH
 # Actions cache. A cache mount would also work, but Railway requires its own
 # id prefix on cache mounts.
 # GOEXPERIMENT=simd makes the builtin embedder several times faster on amd64;
-# other architectures build with it and run the plain Go code (ADR 0015).
+# other architectures build with it and run the plain Go code.
 RUN CGO_ENABLED=0 GOEXPERIMENT=simd GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
     -ldflags "-s -w \
       -X github.com/SilmarilSoftware/mithrandir/internal/version.Version=${VERSION} \

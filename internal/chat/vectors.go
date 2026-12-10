@@ -14,7 +14,7 @@ const DefaultVectorIdle = 10 * time.Minute
 
 // Vectors keeps the vectors of libraries' ready indexes in memory, exact
 // float32, so chat does not read every one from the database for each
-// search (ADR 0011). An entry is loaded on the first search, or early when
+// search. An entry is loaded on the first search, or early when
 // a chat page opens; it is reloaded when another index is published, and
 // dropped by Sweep once no search has used it for Idle.
 //
