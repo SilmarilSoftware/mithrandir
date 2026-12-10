@@ -12,6 +12,7 @@ import (
 
 	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/openai/openai-go"
+	"google.golang.org/genai"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
@@ -55,6 +56,7 @@ func statusOf(err error) int {
 	var se *StatusError
 	var ae *anthropic.Error
 	var oe *openai.Error
+	var ge genai.APIError
 	switch {
 	case errors.As(err, &se):
 		return se.Code
@@ -62,12 +64,26 @@ func statusOf(err error) int {
 		return ae.StatusCode
 	case errors.As(err, &oe):
 		return oe.StatusCode
+	case errors.As(err, &ge):
+		return geminiStatus(ge)
 	}
 	if m := ollamaStatus.FindStringSubmatch(err.Error()); m != nil {
 		code, _ := strconv.Atoi(m[1])
 		return code
 	}
 	return 0
+}
+
+// geminiStatus is the status of a Gemini API error. Gemini answers a key it
+// does not know with 400 and the reason API_KEY_INVALID, which is a
+// rejected key like any other host's 401.
+func geminiStatus(e genai.APIError) int {
+	for _, d := range e.Details {
+		if d["reason"] == "API_KEY_INVALID" {
+			return http.StatusUnauthorized
+		}
+	}
+	return e.Code
 }
 
 // Classify sorts a failed call to a model host.
@@ -147,11 +163,8 @@ func unreachable(err error, p store.AIProvider) string {
 
 // hostOf names the host p's requests go to.
 func hostOf(p store.AIProvider) string {
-	if u, err := url.Parse(p.BaseURL); err == nil && u.Host != "" {
+	if u, err := url.Parse(defaultBaseURL(p)); err == nil && u.Host != "" {
 		return u.Host
-	}
-	if p.Type == TypeAnthropic {
-		return "api.anthropic.com"
 	}
 	return p.Name
 }

@@ -1,0 +1,192 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "Use the lookup_movie tool to find who directed The General, then answer with the director's name."
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "candidateCount": 1
+          },
+          "tools": [
+            {
+              "functionDeclarations": [
+                {
+                  "description": "Look up a movie in the library by title.",
+                  "name": "lookup_movie",
+                  "parameters": {
+                    "properties": {
+                      "title": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "title"
+                    ],
+                    "type": "OBJECT"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  {
+                    "functionCall": {
+                      "name": "lookup_movie",
+                      "args": {
+                        "title": "The General"
+                      },
+                      "id": "call_7626716774053751198"
+                    },
+                    "thoughtSignature": "EqIBCp8BAVjVB3s5KHjVdnxj61QDTG+BzYvpHC6smZk4IVqNp0+2hx4PuwftV+FIBVHHd4u9ExpGtsn+4onTaT0PdXVmd5x4PzrCETuQ99qfmztA7v0bFV4a8tfahYEG1tZDp2NQEjoH+9p0DtBskIpMpW6LjTvcDMx6JJnxBADd7wvtW8gBVmY1N+eEodyC/7tw5HE+P6Py/o2ZZra/efnebXCZ"
+                  }
+                ],
+                "role": "model"
+              },
+              "finishReason": "STOP",
+              "index": 0,
+              "finishMessage": "Model generated function call(s)."
+            }
+          ],
+          "usageMetadata": {
+            "promptTokenCount": 70,
+            "candidatesTokenCount": 17,
+            "totalTokenCount": 87,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 70
+              }
+            ],
+            "serviceTier": "standard"
+          },
+          "modelVersion": "gemini-3.5-flash-lite",
+          "responseId": "DBcaa_bNPMq3sOIP0uOUoA0"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "Use the lookup_movie tool to find who directed The General, then answer with the director's name."
+                }
+              ],
+              "role": "user"
+            },
+            {
+              "parts": [
+                {
+                  "functionCall": {
+                    "args": {
+                      "title": "The General"
+                    },
+                    "name": "lookup_movie"
+                  },
+                  "thoughtSignature": "EqIBCp8BAVjVB3s5KHjVdnxj61QDTG+BzYvpHC6smZk4IVqNp0+2hx4PuwftV+FIBVHHd4u9ExpGtsn+4onTaT0PdXVmd5x4PzrCETuQ99qfmztA7v0bFV4a8tfahYEG1tZDp2NQEjoH+9p0DtBskIpMpW6LjTvcDMx6JJnxBADd7wvtW8gBVmY1N+eEodyC/7tw5HE+P6Py/o2ZZra/efnebXCZ"
+                }
+              ],
+              "role": "model"
+            },
+            {
+              "parts": [
+                {
+                  "functionResponse": {
+                    "name": "lookup_movie",
+                    "response": {
+                      "director": "Buster Keaton",
+                      "title": "The General",
+                      "year": 1926
+                    }
+                  }
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "candidateCount": 1
+          },
+          "tools": [
+            {
+              "functionDeclarations": [
+                {
+                  "description": "Look up a movie in the library by title.",
+                  "name": "lookup_movie",
+                  "parameters": {
+                    "properties": {
+                      "title": {
+                        "type": "STRING"
+                      }
+                    },
+                    "required": [
+                      "title"
+                    ],
+                    "type": "OBJECT"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  {
+                    "text": "The General was directed by Buster Keaton.",
+                    "thoughtSignature": "EqIBCp8BAVjVB3tQ0vFASXwM31IWCE0MCmyr4unEsCJghqiIa1T8uR/BU8bs6u0V4390yNWTMl94iYT/lSkmfBre0Jdhx2SxM7cZ93lrsSA5vfQ6Tx35SvrXegvZb4VdyUV1A+c+LqiFCSw7cLYMaGdhyBH14qtyoDE2fo9LsDGYh4kMRgDXelhw3MCBk2h1+/gWd8ynJ0zhL3D1ke+4kCK8maCP"
+                  }
+                ],
+                "role": "model"
+              },
+              "finishReason": "STOP",
+              "index": 0
+            }
+          ],
+          "usageMetadata": {
+            "promptTokenCount": 117,
+            "candidatesTokenCount": 8,
+            "totalTokenCount": 125,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 117
+              }
+            ],
+            "serviceTier": "standard"
+          },
+          "modelVersion": "gemini-3.5-flash-lite",
+          "responseId": "DRcaa9brGMPO-8YPh_XouAY"
+        }
+      }
+    }
+  ]
+}

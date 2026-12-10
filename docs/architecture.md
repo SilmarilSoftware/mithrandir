@@ -210,8 +210,11 @@ title and exactly its items.
 - **One provider interface** in `internal/ai`: chat with tools, streaming and
   optional structured output; embed; capability flags. Genkit Go implements
   it, pinned and upgraded on purpose. Provider types: OpenAI-compatible
-  (covers OpenAI, OpenRouter and most hosts), Ollama, Anthropic, Google (not
-  wired yet) and `builtin`.
+  (covers OpenAI, OpenRouter and most hosts), Ollama, Anthropic, Google (Gemini API, with
+  a key) and `builtin`. A tool call carries an opaque `signature`, because
+  Gemini refuses a function call sent back without the thought signature it
+  came with. Thinking tokens count as output. Gemini embeddings are asked
+  for at 768 dimensions.
 - **Three roles**, each a provider and a model: `chat`, `categorize` and
   `embed`. No model is hard-coded. Presets (`internal/ai/presets.json`) and
   suggested models per hardware tier (`internal/ai/defaults.go`) are data;

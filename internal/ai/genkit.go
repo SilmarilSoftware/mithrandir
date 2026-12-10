@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"embed"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -43,6 +44,8 @@ type Provider struct {
 	// is nil for a host without embeddings.
 	defineModel    func(name string, caps Capabilities) *gai.ModelAction
 	defineEmbedder func(name string) *gai.EmbedderAction
+	// embedConfig, when set, is the config of every embedding request.
+	embedConfig any
 
 	mu        sync.Mutex
 	models    map[string]*gai.ModelAction
@@ -146,7 +149,7 @@ func (p *Provider) Embedder(name string) Embedder {
 		e = p.defineEmbedder(name)
 		p.embedders[name] = e
 	}
-	return &genkitEmbedder{g: p.g, embedder: e}
+	return &genkitEmbedder{g: p.g, embedder: e, config: p.embedConfig}
 }
 
 type genkitModel struct {
@@ -255,7 +258,9 @@ func totalUsage(resp *gai.ModelResponse) Usage {
 	if u == nil {
 		return Usage{}
 	}
-	return Usage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
+	// Gemini and OpenAI report thinking apart from the reply, and bill it
+	// as output.
+	return Usage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens + u.ThoughtsTokens,
 		CacheReadTokens: u.CachedContentTokens, CacheWriteTokens: u.CacheWriteTokens}
 }
 
@@ -298,13 +303,18 @@ func (unsupportedEmbedder) Embed(context.Context, []string) ([][]float32, error)
 type genkitEmbedder struct {
 	g        *genkit.Genkit
 	embedder gai.Embedder
+	config   any
 }
 
 func (e *genkitEmbedder) Embed(ctx context.Context, texts []string) ([][]float32, error) {
 	if len(texts) == 0 {
 		return nil, nil
 	}
-	resp, err := genkit.Embed(ctx, e.g, gai.WithEmbedder(e.embedder), gai.WithTextDocs(texts...))
+	opts := []gai.EmbedderOption{gai.WithEmbedder(e.embedder), gai.WithTextDocs(texts...)}
+	if e.config != nil {
+		opts = append(opts, gai.WithConfig(e.config))
+	}
+	resp, err := genkit.Embed(ctx, e.g, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("ai: embed: %w", err)
 	}
@@ -330,7 +340,11 @@ func toGenkit(msgs []Message) ([]*gai.Message, error) {
 			if err := json.Unmarshal(c.Input, &in); err != nil {
 				return nil, fmt.Errorf("ai: tool call %s input: %w", c.Name, err)
 			}
-			parts = append(parts, gai.NewToolRequestPart(&gai.ToolRequest{Ref: c.ID, Name: c.Name, Input: in}))
+			part := gai.NewToolRequestPart(&gai.ToolRequest{Ref: c.ID, Name: c.Name, Input: in})
+			if len(c.Signature) > 0 {
+				part.Metadata = map[string]any{"signature": c.Signature}
+			}
+			parts = append(parts, part)
 		}
 		for _, r := range m.ToolResults {
 			var res any
@@ -371,7 +385,7 @@ func fromGenkit(msgs []*gai.Message) ([]Message, error) {
 				if err != nil {
 					return nil, err
 				}
-				m.ToolCalls = append(m.ToolCalls, ToolCall{ID: p.ToolRequest.Ref, Name: p.ToolRequest.Name, Input: in})
+				m.ToolCalls = append(m.ToolCalls, ToolCall{ID: p.ToolRequest.Ref, Name: p.ToolRequest.Name, Input: in, Signature: partSignature(p)})
 			case p.IsToolResponse():
 				res, err := json.Marshal(p.ToolResponse.Output)
 				if err != nil {
@@ -385,4 +399,20 @@ func fromGenkit(msgs []*gai.Message) ([]Message, error) {
 		out = append(out, m)
 	}
 	return out, nil
+}
+
+// partSignature returns the opaque signature a host attached to a part, such
+// as Gemini's thought signature on a function call, which the host needs
+// back with the call on the next request. A JSON round trip leaves it
+// base64 text.
+func partSignature(p *gai.Part) []byte {
+	switch sig := p.Metadata["signature"].(type) {
+	case []byte:
+		return sig
+	case string:
+		if b, err := base64.StdEncoding.DecodeString(sig); err == nil {
+			return b
+		}
+	}
+	return nil
 }

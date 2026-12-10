@@ -87,7 +87,7 @@ You need:
   through a reverse proxy or a Cloudflare Tunnel (see
   [HTTPS and reverse proxies](#https-and-reverse-proxies)).
 - A model for chat and categorizing: Ollama on your network, or an API key
-  for Anthropic, OpenAI or OpenRouter. You add it in the web interface after
+  for Anthropic, Google Gemini, OpenAI or OpenRouter. You add it in the web interface after
   setup.
 
 ### 1. Start the container
@@ -294,6 +294,8 @@ Providers:
   LocalAI, works through "Other OpenAI-compatible server".
 - **Anthropic.** Paste an API key from the Anthropic Console. Anthropic has no
   embedding models, so keep the built-in model for Embed.
+- **Google Gemini.** Paste an API key from Google AI Studio. Gemini
+  embedding models can serve Embed too.
 - **OpenAI.** Paste an API key.
 - **OpenRouter.** Paste an API key. The model list shows which models support
   tools and structured output.

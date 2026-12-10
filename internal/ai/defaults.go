@@ -41,8 +41,7 @@ type Suggestion struct {
 }
 
 // suggestions is the table. Every model is one whose licence allows
-// commercial use (AGENTS.md). Google is left out until
-// Mithrandir can call it.
+// commercial use (AGENTS.md).
 var suggestions = []Suggestion{
 	// Qwen3 (Apache 2.0) calls tools and answers in JSON on Ollama.
 	{"ollama", TierBasic, ModelRoleChat, "qwen3:1.7b"},
@@ -63,6 +62,9 @@ var suggestions = []Suggestion{
 	{"openrouter", "", ModelRoleChat, "openai/gpt-6.2-sol"},
 	{"openrouter", "", ModelRoleCategorize, "openai/gpt-6-luna"},
 	{"openrouter", "", ModelRoleEmbed, "openai/text-embedding-3-small"},
+	{"google", "", ModelRoleChat, "gemini-3.8-flash"},
+	{"google", "", ModelRoleCategorize, "gemini-3.5-flash-lite"},
+	{"google", "", ModelRoleEmbed, "gemini-embedding-001"},
 }
 
 // Suggested is the model to suggest for each role, empty where there is none.

@@ -1,0 +1,75 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "Give the title and release year of the 1999 film The Matrix."
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "candidateCount": 1,
+            "responseMimeType": "application/json",
+            "responseSchema": {
+              "properties": {
+                "title": {
+                  "type": "STRING"
+                },
+                "year": {
+                  "type": "INTEGER"
+                }
+              },
+              "required": [
+                "title",
+                "year"
+              ],
+              "type": "OBJECT"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  {
+                    "text": "{\n  \"title\": \"The Matrix\",\n  \"year\": 1999\n}",
+                    "thoughtSignature": "EqQBCqEBAVjVB3svBCUlfkJZtxKDHoiBMUARm9uLqiQj56o+6CXkVY3U49YpO0mOn2wmqHXnBuT6WYPw10QkR2plnr3BKX8Wc1y8MQ5HOo1IsgrFR45+RR/tijKlxv8LYvtomECamO4qIgNbGdG9xBCE7mPOvNma//4EwBNOZayaA8tF4NO4xvrqSj1douddjMRZ0WhErbqh+LZZ2ucgiiX2+o1z/5U="
+                  }
+                ],
+                "role": "model"
+              },
+              "finishReason": "STOP",
+              "index": 0
+            }
+          ],
+          "usageMetadata": {
+            "promptTokenCount": 18,
+            "candidatesTokenCount": 22,
+            "totalTokenCount": 40,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 18
+              }
+            ],
+            "serviceTier": "standard"
+          },
+          "modelVersion": "gemini-3.5-flash-lite",
+          "responseId": "Dhcaa5TBNtiYjrEPw7j_iA0"
+        }
+      }
+    }
+  ]
+}

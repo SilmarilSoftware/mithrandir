@@ -1,0 +1,67 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "Reply with exactly the word pong and nothing else."
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "candidateCount": 1
+          },
+          "systemInstruction": {
+            "parts": [
+              {
+                "text": "You are terse."
+              }
+            ],
+            "role": "system"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  {
+                    "text": "pong",
+                    "thoughtSignature": "EqQBCqEBAVjVB3sqpDoy/BdkJ4b9//Lx5Tzsn4iwr363jmesq8dDpruawgrdliaV6vs0hL7Pnquf0K3yARm+LMy+4Q/dudQWOkoSOCeucIRLK0mkYFRlmap71NKk5pmVzRxv/E6mflSf1JoWqN8ROzPUUy0whDGr+5yD/3FQUlsiCuWE4o2AsSOI+Xu+cZNQEberNzvOpMI6QN5QLpIAQFd+gbKMgoo="
+                  }
+                ],
+                "role": "model"
+              },
+              "finishReason": "STOP",
+              "index": 0
+            }
+          ],
+          "usageMetadata": {
+            "promptTokenCount": 16,
+            "candidatesTokenCount": 1,
+            "totalTokenCount": 17,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 16
+              }
+            ],
+            "serviceTier": "standard"
+          },
+          "modelVersion": "gemini-3.5-flash-lite",
+          "responseId": "Cxcaa529GMCU_uMPiZOnqAQ"
+        }
+      }
+    }
+  ]
+}

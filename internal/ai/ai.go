@@ -35,6 +35,9 @@ type ToolCall struct {
 	ID    string          `json:"id"`
 	Name  string          `json:"name"`
 	Input json.RawMessage `json:"input"`
+	// Signature is opaque state the host attached to the call, such as
+	// Gemini's thought signature, which must go back with it.
+	Signature []byte `json:"signature,omitempty"`
 }
 
 // ToolResult answers a ToolCall. A failed tool answers with
