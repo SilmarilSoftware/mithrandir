@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { signInWithPlex } from './demo';
 
 // A hosted demo, such as the one on Railway, has no reachable logs, and needs
