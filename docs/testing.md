@@ -83,6 +83,12 @@ project and again in the `phone` project at 390px. Find elements by role and
 accessible name, never by class. A new page joins the journey, or at least its
 Settings loop.
 
+Specs import `test` and `expect` from `web/e2e/fixtures.ts`, which prints every
+open page's URL and accessibility tree to the log when a test fails, since CI's
+trace artifacts can't always be downloaded. Before leaving a page or toggling
+something an action changes, wait for what the action shows when it is done
+(a Connected badge, a closed step): CI runners are shared and slow down.
+
 In a cloud container, run them with
 `PLAYWRIGHT_CHROMIUM_PATH=/opt/pw-browsers/chromium make e2e`.
 

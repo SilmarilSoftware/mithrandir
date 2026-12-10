@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { phoneServerLog } from '../playwright.config';
 import { fitsTheScreen, plexCollections, signInWithPlex } from './demo';
 
@@ -52,7 +52,11 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 	await fitsTheScreen(page);
 	await look.getByRole('checkbox', { name: 'Suggest collections for Movies' }).check();
 	await look.getByRole('button', { name: 'Suggest collections and continue' }).click();
-	await look.getByRole('button', { name: /First look/ }).click();
+	// The button closes the step once the run has started; open it again only
+	// then, or the click closes it first.
+	const lookHeader = look.getByRole('button', { name: /First look/ });
+	await expect(lookHeader).toHaveAttribute('aria-expanded', 'false');
+	await lookHeader.click();
 	await expect(look.getByRole('status', { name: 'Movies status' })).toHaveText(
 		'21 films · 2 proposals waiting in Review'
 	);

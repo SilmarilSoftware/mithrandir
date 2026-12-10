@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { serverLog } from '../playwright.config';
 import {
 	friendServerToken,
@@ -328,6 +329,8 @@ test('a shared user joins through an invitation, sees no collection proposals an
 	const server = friend.getByRole('listitem', { name: 'Demo Plex Server' });
 	await expect(server).toContainText('Shared with you');
 	await server.getByRole('button', { name: 'Connect' }).click();
+	// Home sends a user with no server to setup, so wait for the connection.
+	await expect(server).toContainText('Connected');
 	await mainNav(friend).getByRole('link', { name: 'Home' }).click();
 	await expect(friend.getByRole('article', { name: 'Movies' })).toContainText('21 films');
 
