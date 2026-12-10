@@ -12,7 +12,8 @@ export type Step = {
 	done: boolean;
 	/**
 	 * An optional step never holds setup up: it is left out of the "N of M
-	 * steps done" count and never opens by itself. Like every step it is done
+	 * steps done" count and opens by itself only before a needed step that is
+	 * not done (see firstUndone). Like every step it is done
 	 * by its data alone; skipping it is not remembered, because nothing needs
 	 * to know.
 	 */
@@ -49,30 +50,37 @@ export type SetupFacts = {
 export const modelsReady = (roles: Role[]): boolean =>
 	roles.length > 0 && roles.every((r) => r.providerId && r.model);
 
+// librariesSynced reports whether every library that is on has synced, so
+// the collections and playlists made in Plex are listed.
+export function librariesSynced(f: SetupFacts): boolean {
+	const on = f.home.filter((l) => l.enabled);
+	return !f.syncing && on.length > 0 && on.every((l) => l.syncedAt !== null);
+}
+
 // firstLookDone reports whether every library that is on has synced and
 // indexed: nothing but an auto-categorize run is queued or running.
 // Auto-categorizing is the admin's choice, so it is not required.
 export function firstLookDone(f: SetupFacts): boolean {
-	const on = f.home.filter((l) => l.enabled);
 	const busy = (l: HomeLibrary) => (l.jobs ?? []).some((j) => j.type !== 'proposals.categorize');
-	return !f.syncing && on.length > 0 && on.every((l) => l.syncedAt !== null && !busy(l));
+	return librariesSynced(f) && f.home.filter((l) => l.enabled).every((l) => !busy(l));
 }
 
-// adoptDone reports whether the adopt step is done: once First look is,
-// when nothing made in Plex is left to adopt, or once the user adopted or
-// skipped during this visit. Nothing is stored, so a reload forgets a skip;
-// the step is optional, so that never holds setup up.
+// adoptDone reports whether the adopt step is done: once the libraries have
+// synced, when nothing made in Plex is left to adopt, or once the user
+// adopted or skipped during this visit. Nothing is stored, so a reload
+// forgets a skip; the step is optional, so that never holds setup up.
 export const adoptDone = (f: SetupFacts): boolean =>
-	firstLookDone(f) && (!!f.adoptSeen || f.adoptable === 0);
+	librariesSynced(f) && (!!f.adoptSeen || f.adoptable === 0);
 
 // setupSteps lists first-time setup in order, each with whether it is done.
 // Admins also pick the libraries and the AI model, which are instance-wide.
 // An admin's libraries start off and only the admin turns them on, by
 // confirming the library step or in Settings, so the step is done once one
-// is on. After First look, everyone gets the optional step that offers to
-// adopt the collections and playlists they already made in Plex. An admin's
-// last step, the Plex webhook, is optional and done once Plex has sent it an
-// event.
+// is on. Before First look, everyone gets the optional step that offers to
+// adopt the collections and playlists they already made in Plex, so they
+// are managed before a first auto-categorize run. An
+// admin's last step, the Plex webhook, is optional and done once Plex has
+// sent it an event.
 export function setupSteps(f: SetupFacts): Step[] {
 	const admin = f.roles !== null;
 	const step = (
@@ -108,13 +116,13 @@ export function setupSteps(f: SetupFacts): Step[] {
 		);
 	}
 	steps.push(
+		step('adopt', 'Your collections and playlists in Plex', adoptDone(f), '', true),
 		step(
 			'first-look',
 			'First look',
 			firstLookDone(f),
 			'Continue once your libraries have synced and indexed.'
-		),
-		step('adopt', 'Your collections and playlists in Plex', adoptDone(f), '', true)
+		)
 	);
 	if (admin) {
 		steps.push(step('webhook', 'Get new films right away', !!f.webhookEventAt, '', true));
@@ -156,10 +164,16 @@ function modelsBlocker(roles: Role[], checks: ModelSettings['checks']): string {
 	return `${names(failed.map((f) => jobs[f.role].label))} ${verb} working${why}`;
 }
 
-// The step to show open when the page loads: the first needed one not done,
-// or null when all are. An optional step only opens when the user opens it.
-export const firstUndone = (steps: Step[]): StepId | null =>
-	steps.find((s) => !s.done && !s.optional)?.id ?? null;
+// The step to show open when the page loads: the first one not done, or null
+// once every needed step is. An optional step opens by itself only when it
+// comes before a needed step not done yet, so adopting is offered before
+// First look, and the optional steps after the last needed one never open
+// by themselves.
+export function firstUndone(steps: Step[]): StepId | null {
+	const needed = steps.findIndex((s) => !s.done && !s.optional);
+	if (needed < 0) return null;
+	return steps.slice(0, needed + 1).find((s) => !s.done)?.id ?? null;
+}
 
 // What the user pressed on the setup page: a step's Continue, or its header.
 export type SetupPress = { continue: StepId } | { toggle: StepId };

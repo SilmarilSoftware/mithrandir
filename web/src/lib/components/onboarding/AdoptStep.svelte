@@ -15,15 +15,15 @@
 	let { flow, oncontinue }: { flow: SetupFlow; oncontinue: () => void } = $props();
 
 	// The libraries' syncs fill the list, so it is read again when the step
-	// opens and when First look finishes.
-	const synced = $derived(flow.done('first-look'));
+	// opens and when they finish.
+	const synced = $derived(flow.synced);
 	$effect(() => {
 		void synced;
 		untrack(() => void flow.loadAdoptable());
 	});
 
 	const rows = $derived(flow.adoptable ?? []);
-	// Reading the list with nothing in it yet: First look finishing reads it
+	// Reading the list with nothing in it yet: the syncs finishing read it
 	// again, and until that answers an empty list would wrongly say there is
 	// nothing to adopt.
 	const listing = $derived(

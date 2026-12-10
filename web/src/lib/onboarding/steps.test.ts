@@ -76,13 +76,13 @@ const synced = library('2026-11-25T10:00:00Z');
 
 describe('setupSteps', () => {
 	it('gives a member three steps and an admin the libraries, the model and the webhook too', () => {
-		expect(setupSteps(facts({})).map((s) => s.id)).toEqual(['server', 'first-look', 'adopt']);
+		expect(setupSteps(facts({})).map((s) => s.id)).toEqual(['server', 'adopt', 'first-look']);
 		expect(setupSteps(facts({ roles: roles() })).map((s) => s.title)).toEqual([
 			'Connect your Plex server',
 			'Pick the libraries to organise',
 			'Choose an AI model',
-			'First look',
 			'Your collections and playlists in Plex',
+			'First look',
 			'Get new films right away'
 		]);
 	});
@@ -107,7 +107,7 @@ describe('setupSteps', () => {
 		]);
 	});
 
-	it('finishes the adopt step after First look, once nothing is left to adopt or the user adopted or skipped', () => {
+	it('finishes the adopt step once the libraries have synced and nothing is left to adopt or the user adopted or skipped', () => {
 		const adopt = (f: Partial<SetupFacts>) =>
 			setupSteps(facts({ connected: 1, libraries: [synced], home: [home()], ...f })).find(
 				(s) => s.id === 'adopt'
@@ -120,6 +120,8 @@ describe('setupSteps', () => {
 		// Before the libraries have synced there is nothing to decide yet.
 		expect(adopt({ adoptable: 0, home: [home({ synced: false })] }).done).toBe(false);
 		expect(adopt({ adoptSeen: true, syncing: true }).done).toBe(false);
+		// It comes before First look, so it does not wait for the index.
+		expect(adopt({ adoptable: 0, home: [home({ jobs: 1 })] }).done).toBe(true);
 	});
 
 	it.each([
@@ -248,11 +250,27 @@ describe('setupSteps', () => {
 		).toBeNull();
 	});
 
-	it('never opens an optional step by itself', () => {
+	it('never opens an optional step by itself once every needed step is done', () => {
 		const admin = facts({ connected: 1, libraries: [synced], roles: roles(), home: [home()] });
 		expect(setupSteps(admin).find((s) => s.id === 'webhook')?.done).toBe(false);
 		expect(setupSteps(admin).find((s) => s.id === 'adopt')?.done).toBe(false);
 		expect(firstUndone(setupSteps(admin))).toBeNull();
+	});
+
+	it('opens the adopt step before First look while there is something to adopt', () => {
+		const indexing = facts({
+			connected: 1,
+			libraries: [synced],
+			roles: roles(),
+			home: [home({ jobs: 1 })]
+		});
+		expect(firstUndone(setupSteps({ ...indexing, adoptable: 2 }))).toBe('adopt');
+		expect(firstUndone(setupSteps({ ...indexing, adoptable: 2, adoptSeen: true }))).toBe(
+			'first-look'
+		);
+		expect(firstUndone(setupSteps({ ...indexing, adoptable: 0 }))).toBe('first-look');
+		// A needed step before it comes first.
+		expect(firstUndone(setupSteps({ ...indexing, connected: 0, adoptable: 2 }))).toBe('server');
 	});
 });
 
@@ -291,20 +309,21 @@ describe('openAfter', () => {
 		// The data changed but nothing was pressed, so the open step is the
 		// same; only a press moves it, as on the page.
 		expect(firstUndone(after)).toBeNull();
-		expect(openAfter(after, open, { continue: 'models' })).toBe('first-look');
+		expect(openAfter(after, open, { continue: 'models' })).toBe('adopt');
 	});
 
 	it('opens the next step on Continue, and nothing after the last', () => {
 		const steps = setupSteps(admin);
 		expect(openAfter(steps, 'server', { continue: 'server' })).toBe('libraries');
 		expect(openAfter(steps, 'libraries', { continue: 'libraries' })).toBe('models');
-		expect(openAfter(steps, 'first-look', { continue: 'first-look' })).toBe('adopt');
-		expect(openAfter(steps, 'adopt', { continue: 'adopt' })).toBe('webhook');
+		expect(openAfter(steps, 'models', { continue: 'models' })).toBe('adopt');
+		expect(openAfter(steps, 'adopt', { continue: 'adopt' })).toBe('first-look');
+		expect(openAfter(steps, 'first-look', { continue: 'first-look' })).toBe('webhook');
 		expect(openAfter(steps, 'webhook', { continue: 'webhook' })).toBeNull();
 		const member = setupSteps(facts({ connected: 1 }));
-		expect(openAfter(member, 'server', { continue: 'server' })).toBe('first-look');
-		expect(openAfter(member, 'first-look', { continue: 'first-look' })).toBe('adopt');
-		expect(openAfter(member, 'adopt', { continue: 'adopt' })).toBeNull();
+		expect(openAfter(member, 'server', { continue: 'server' })).toBe('adopt');
+		expect(openAfter(member, 'adopt', { continue: 'adopt' })).toBe('first-look');
+		expect(openAfter(member, 'first-look', { continue: 'first-look' })).toBeNull();
 	});
 
 	it('opens a step by its header, and closes the open one', () => {

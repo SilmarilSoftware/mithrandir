@@ -34,6 +34,13 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 	// Demo mode comes with its models set; the step still waits for Continue.
 	const models = page.getByRole('region', { name: 'Choose an AI model' });
 	await models.getByRole('button', { name: 'Continue', exact: true }).click();
+	// What was made in Plex comes before First look; the owner skips it.
+	const adopt = page.getByRole('region', { name: 'Your collections and playlists in Plex' });
+	await expect(adopt.getByRole('button', { name: /Your collections/ })).toHaveAttribute(
+		'aria-expanded',
+		'true'
+	);
+	await adopt.getByRole('button', { name: 'Skip', exact: true }).click();
 	await expect(
 		page.getByRole('region', { name: 'First look' }).getByRole('button', { name: /First look/ })
 	).toHaveAttribute('aria-expanded', 'true');

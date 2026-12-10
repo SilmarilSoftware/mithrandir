@@ -70,6 +70,11 @@ test('the owner sets Mithrandir up, is guided through connecting, picking librar
 		.getByRole('region', { name: 'Choose an AI model' })
 		.getByRole('button', { name: 'Continue', exact: true })
 		.click();
+	// What was made in Plex comes before First look; skip it.
+	await page
+		.getByRole('region', { name: 'Your collections and playlists in Plex' })
+		.getByRole('button', { name: 'Skip', exact: true })
+		.click();
 	await expect(look.getByRole('status', { name: 'Movies status' })).toHaveText(
 		'21 films · ready for chat'
 	);
