@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test('the sign-in page shows the server version from the API', async ({ page, request }) => {
 	const res = await request.get('/api/v1/version');
@@ -6,6 +6,8 @@ test('the sign-in page shows the server version from the API', async ({ page, re
 	const { version } = (await res.json()) as { version: string };
 	expect(version).not.toBe('');
 
+	// The page asks the server whether it is set up yet; until another test's
+	// owner signs in, it also shows a "Set up Mithrandir" heading.
 	await page.goto('/');
 	await expect(page.getByRole('heading', { name: 'Mithrandir', exact: true })).toBeVisible();
 	await expect(page.getByTestId('server-version')).toContainText(version);
