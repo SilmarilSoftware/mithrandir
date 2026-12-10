@@ -43,7 +43,7 @@ func estimate(groups []candidates.Group, byID map[string]candidates.Item, window
 		for _, id := range g.Items {
 			items = append(items, byID[id])
 		}
-		budget := candidates.NewBudget(window, candidates.EstimateTokens(systemPrompt+"\n"+ask(g))+answerTokens)
+		budget := candidates.NewBudget(window, candidates.EstimateTokens(system(g)+"\n"+ask(g))+answerTokens)
 		fit, ok := candidates.Fit(items, candidates.TierFor(budget.Window), budget.Items)
 		if !ok {
 			continue

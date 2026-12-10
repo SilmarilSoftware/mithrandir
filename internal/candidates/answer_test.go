@@ -54,3 +54,34 @@ func TestValidate(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateAddition(t *testing.T) {
+	items := []Item{{ID: "a"}, {ID: "b"}}
+	tests := []struct {
+		name    string
+		answer  AdditionAnswer
+		want    Verdict
+		wantErr string
+	}{
+		{name: "one film is enough", answer: AdditionAnswer{Keep: true, Members: []int{2}, Reason: " The next part. "},
+			want: Verdict{Keep: true, Items: []string{"b"}, Type: proposals.TypeSeries, Reason: "The next part."}},
+		{name: "none belongs", answer: AdditionAnswer{Reason: "A spin-off."}, want: Verdict{Reason: "A spin-off."}},
+		{name: "kept with no films", answer: AdditionAnswer{Keep: true}, wantErr: "at least one member"},
+		{name: "unknown alias", answer: AdditionAnswer{Keep: true, Members: []int{3}}, wantErr: "member 3 is not a number from the list"},
+		{name: "repeat", answer: AdditionAnswer{Keep: true, Members: []int{1, 1}}, wantErr: "member 1 is listed twice"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ValidateAddition(tt.answer, proposals.TypeSeries, items)
+			if tt.wantErr != "" {
+				if !errors.Is(err, ErrInvalidAnswer) || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want ErrInvalidAnswer with %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("ValidateAddition = %+v, %v; want %+v", got, err, tt.want)
+			}
+		})
+	}
+}

@@ -230,7 +230,10 @@ title and exactly its items.
   names one group per call with structured output and no tools, may only
   remove films, and is validated, retried once, then dropped. A run judges at
   most "Collections per run" groups, strongest first, and remembers verdicts
-  so no group is judged twice unless it gained a film. Nothing categorizes on
+  so no group is judged twice unless it gained a film. A series whose films
+  are mostly in a collection Mithrandir manages is never a new collection:
+  the model is asked whether the films that collection lacks belong in it,
+  and a yes stages a proposal to add them. Nothing categorizes on
   its own unless an admin turns on "Look for new collections after each
   sync" (off by default).
 - **Chat.** The agent loop is Mithrandir's own: each model call gets tools,

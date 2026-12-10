@@ -115,7 +115,8 @@ type Fitted struct {
 
 // Fit renders items as cards within budget tokens. It starts at tier and
 // degrades until they fit: lower tiers, then no actors, then no genres, then
-// only the first items that fit. ok is false when fewer than MinItems fit.
+// only the first items that fit. ok is false when fewer than MinItems fit,
+// or none of a single item (an addition of one film).
 func Fit(items []Item, tier Tier, budget int) (f Fitted, ok bool) {
 	var styles []cardStyle
 	for t := tier; t >= TierBasic; t-- {
@@ -132,20 +133,20 @@ func Fit(items []Item, tier Tier, budget int) (f Fitted, ok bool) {
 				if i < len(styles)-1 {
 					break // try a smaller style before shortening
 				}
-				return fitted(items[:n], lines, total)
+				return fitted(items[:n], lines, total, len(items))
 			}
 			lines = append(lines, line)
 			total += cost
 		}
 		if len(lines) == len(items) {
-			return fitted(items, lines, total)
+			return fitted(items, lines, total, len(items))
 		}
 	}
 	return Fitted{}, false
 }
 
-func fitted(items []Item, lines []string, tokens int) (Fitted, bool) {
-	if len(lines) < MinItems {
+func fitted(items []Item, lines []string, tokens, of int) (Fitted, bool) {
+	if len(lines) == 0 || len(lines) < min(MinItems, of) {
 		return Fitted{}, false
 	}
 	return Fitted{Cards: strings.Join(lines, "\n"), Items: items, Tokens: tokens}, true
