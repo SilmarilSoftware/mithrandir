@@ -22,7 +22,7 @@ runs:
 
     # Cache paths are stored relative to the workspace, which is
     # /home/runner/work/... on GitHub's runners and /_work/... on the homelab
-    # runners (ADR 0010). A cache saved on one cannot be restored on the other,
+    # runners. A cache saved on one cannot be restored on the other,
     # so homelab caches get their own keys.
     - id: key
       shell: bash

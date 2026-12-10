@@ -1,6 +1,5 @@
-// Where the app's places live, and where the routes from before the redesign
-// (docs/specs/ui-redesign.md, Information architecture) and before the
-// Collections tab send a bookmark now.
+// Where the app's places live, and where the routes from before the UI
+// redesign and before the Collections tab send a bookmark now.
 // Plain functions so the route files stay one line each.
 
 import { resolve } from '$app/paths';

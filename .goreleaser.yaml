@@ -5,7 +5,7 @@ project_name: mithrandir
 # Both hooks run once, before any build. The web UI must be in
 # internal/web/dist before go build embeds it, so the release needs Node and
 # pnpm as well as Go. The builtin embedding model is too big to put in every
-# binary archive, so it ships once, as its own archive (docs/adr/0023).
+# binary archive, so it ships once, as its own archive.
 before:
   hooks:
     - make web
@@ -17,7 +17,7 @@ builds:
     binary: mithrandir
     env:
       - CGO_ENABLED=0
-      # The builtin embedder's SIMD kernels (amd64 only; see ADR 0015).
+      # The builtin embedder's SIMD kernels (amd64 only).
       - GOEXPERIMENT=simd
     goos: [linux, darwin]
     goarch: [amd64, arm64]

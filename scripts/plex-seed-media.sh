@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Generates the placeholder clips for the Railway Plex test server
-# (docs/specs/real-plex-test-env.md, "Seed library").
+# (docs/testing.md, "Real Plex").
 #
 # Reads testdata/plex-seed/manifest.json and writes one two-second black clip
 # per film and per episode under testdata/plex-seed/media/<section path>/,

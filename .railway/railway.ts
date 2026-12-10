@@ -18,7 +18,7 @@ export default defineRailway(() => {
 	});
 
 	// A real Plex Media Server for the real-Plex checks
-	// (docs/specs/real-plex-test-env.md). Its claim, identity and database live
+	// (docs/testing.md, "Real Plex"). Its claim, identity and database live
 	// on this volume: losing it means claiming the server again.
 	const plexConfig = volume('plex-test-config', { sizeMB: 1024 });
 

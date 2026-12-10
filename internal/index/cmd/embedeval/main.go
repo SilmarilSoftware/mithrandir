@@ -1,8 +1,8 @@
 // Command embedeval runs the embedding eval set against embedding models and
 // prints recall@10, indexing speed and query time for each. A candidate is
-// either `builtin`, the in-process model (docs/adr/0015), or the name of a
+// either `builtin`, the in-process model, or the name of a
 // model already pulled on a local Ollama. `make eval-embeddings` runs it; it
-// is a manual step, never part of CI (docs/adr/0012).
+// is a manual step, never part of CI.
 package main
 
 import (

@@ -14,7 +14,7 @@ import (
 // address, or a name that only resolves inside a home network (loopback, a
 // single-label name, or a name ending in .local, .lan, .home.arpa or
 // .internal). A DNS-rebinding page always has a public name, so it cannot
-// claim the instance while nobody has (ADR 0028).
+// claim the instance while nobody has.
 func ClaimableHost(host string) bool {
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h

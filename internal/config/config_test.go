@@ -150,8 +150,8 @@ func TestLoad(t *testing.T) {
 			},
 		},
 		{
-			// Mithrandir learns its address when the first admin claims it
-			// (ADR 0022), and generates the deployment key on first start.
+			// Mithrandir learns its address when the first admin claims it,
+			// and generates the deployment key on first start.
 			name: "no public URL and no demo mode pass validation",
 			env:  map[string]string{},
 			want: Config{

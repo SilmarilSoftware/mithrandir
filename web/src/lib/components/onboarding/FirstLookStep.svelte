@@ -25,7 +25,7 @@
 	let retryFailure = $state('');
 	let categorizeFailure = $state('');
 	let starting = $state(false);
-	// The libraries ticked for suggestions; all start unticked (ADR 0021).
+	// The libraries ticked for suggestions; all start unticked.
 	let ticked = $state<string[]>([]);
 	// Each tickable library's run estimate, by ID; null while it loads.
 	let estimates = $state<Record<string, Estimate | null | undefined>>({});

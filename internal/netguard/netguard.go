@@ -8,7 +8,7 @@ import (
 )
 
 // metadataAddrs are cloud instance metadata endpoints outside the link-local
-// ranges, which are blocked anyway. See docs/adr/0013-plex-direct-trust.md.
+// ranges, which are blocked anyway. See docs/architecture.md.
 var metadataAddrs = []netip.Addr{
 	netip.MustParseAddr("fd00:ec2::254"),   // AWS IMDS over IPv6
 	netip.MustParseAddr("100.100.100.200"), // Alibaba Cloud

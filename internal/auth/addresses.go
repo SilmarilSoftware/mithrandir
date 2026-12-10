@@ -10,7 +10,7 @@ import (
 	"sync"
 )
 
-// Addresses are the origins Mithrandir is reached at (ADR 0022). Before
+// Addresses are the origins Mithrandir is reached at. Before
 // anyone claims the instance there are none, and an unsafe request passes
 // the origin check when its Origin matches its Host. Claiming stores the
 // claimant's origin; after that an unsafe request's Origin must be one of
