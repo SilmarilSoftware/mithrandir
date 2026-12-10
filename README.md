@@ -231,12 +231,10 @@ Providers:
   Any other OpenAI-compatible server, such as llama.cpp, LM Studio, vLLM or
   LocalAI, works through "Other OpenAI-compatible server".
 - **Anthropic.** Paste an API key from the Anthropic Console. Anthropic has no
-  embedding models, so keep the built-in model (or Voyage AI) for Embed.
+  embedding models, so keep the built-in model for Embed.
 - **OpenAI.** Paste an API key.
 - **OpenRouter.** Paste an API key. The model list shows which models support
   tools and structured output.
-- **Voyage AI.** Embeddings only, if you would rather not use the built-in
-  model.
 
 Press **Test** on a provider before using it: it checks that the model can
 call tools and answer in the shape Mithrandir needs. You can set a monthly

@@ -15,7 +15,6 @@ describe('sortPresets', () => {
 			preset('OpenRouter'),
 			preset('anthropic'),
 			preset('Ollama'),
-			preset('Voyage AI'),
 			preset('Google Gemini', false)
 		];
 		const names = sortPresets([customPreset, ...shipped]).map((p) => p.name);
@@ -25,7 +24,6 @@ describe('sortPresets', () => {
 			'Ollama',
 			'OpenAI',
 			'OpenRouter',
-			'Voyage AI',
 			'Other OpenAI-compatible server'
 		]);
 	});

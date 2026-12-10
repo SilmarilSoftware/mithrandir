@@ -29,10 +29,6 @@ type OpenAICompatibleConfig struct {
 	BaseURL string
 	// APIKey may be empty for local hosts that need none.
 	APIKey string
-	// NullEncodingFormat sends encoding_format null on embedding requests
-	// instead of "float", for hosts such as Voyage AI that list only null
-	// and base64.
-	NullEncodingFormat bool
 	// HTTPClient, when set, sends every request; tests use it to replay
 	// recorded responses.
 	HTTPClient *http.Client
@@ -47,8 +43,6 @@ type Provider struct {
 	// is nil for a host without embeddings.
 	defineModel    func(name string, caps Capabilities) *gai.ModelAction
 	defineEmbedder func(name string) *gai.EmbedderAction
-	// embedConfig, when set, is the config of every embedding request.
-	embedConfig any
 
 	mu        sync.Mutex
 	models    map[string]*gai.ModelAction
@@ -93,10 +87,6 @@ func NewOpenAICompatible(ctx context.Context, cfg OpenAICompatibleConfig) (*Prov
 		plugin.Opts = append(plugin.Opts, option.WithHTTPClient(cfg.HTTPClient))
 	}
 	p := newProvider(initGenkit(ctx, plugin))
-	if cfg.NullEncodingFormat {
-		// A colliding extra field wins over the one Genkit sets.
-		p.embedConfig = &compat_oai.EmbeddingConfig{Extra: map[string]any{"encoding_format": nil}}
-	}
 	p.defineModel = func(name string, caps Capabilities) *gai.ModelAction {
 		m := plugin.NewModel(name, gai.ModelOptions{
 			Label:    plugin.Provider + " " + name,
@@ -156,7 +146,7 @@ func (p *Provider) Embedder(name string) Embedder {
 		e = p.defineEmbedder(name)
 		p.embedders[name] = e
 	}
-	return &genkitEmbedder{g: p.g, embedder: e, config: p.embedConfig}
+	return &genkitEmbedder{g: p.g, embedder: e}
 }
 
 type genkitModel struct {
@@ -308,18 +298,13 @@ func (unsupportedEmbedder) Embed(context.Context, []string) ([][]float32, error)
 type genkitEmbedder struct {
 	g        *genkit.Genkit
 	embedder gai.Embedder
-	config   any
 }
 
 func (e *genkitEmbedder) Embed(ctx context.Context, texts []string) ([][]float32, error) {
 	if len(texts) == 0 {
 		return nil, nil
 	}
-	opts := []gai.EmbedderOption{gai.WithEmbedder(e.embedder), gai.WithTextDocs(texts...)}
-	if e.config != nil {
-		opts = append(opts, gai.WithConfig(e.config))
-	}
-	resp, err := genkit.Embed(ctx, e.g, opts...)
+	resp, err := genkit.Embed(ctx, e.g, gai.WithEmbedder(e.embedder), gai.WithTextDocs(texts...))
 	if err != nil {
 		return nil, fmt.Errorf("ai: embed: %w", err)
 	}

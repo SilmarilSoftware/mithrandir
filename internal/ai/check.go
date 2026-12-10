@@ -41,10 +41,8 @@ func (s *Settings) Connect(ctx context.Context, p store.AIProvider) (Host, error
 	}
 	switch p.Type {
 	case TypeOpenAICompatible:
-		preset, _ := PresetFor(p)
 		return NewOpenAICompatible(ctx, OpenAICompatibleConfig{
-			Name: "provider-" + p.ID, BaseURL: p.BaseURL, APIKey: key,
-			NullEncodingFormat: preset.NullEncodingFormat, HTTPClient: s.client(),
+			Name: "provider-" + p.ID, BaseURL: p.BaseURL, APIKey: key, HTTPClient: s.client(),
 		})
 	case TypeOllama:
 		return NewOllama(ctx, OllamaConfig{BaseURL: p.BaseURL, APIKey: key, HTTPClient: s.client()})

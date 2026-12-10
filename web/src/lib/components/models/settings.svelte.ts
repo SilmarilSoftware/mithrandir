@@ -203,7 +203,7 @@ export const isBuiltin = (p: Pick<Provider, 'type'> | undefined) => p?.type === 
 export const canEmbed = (t: ProviderType) => t !== 'anthropic';
 
 // Whether a provider can be picked for a role. The server lists the roles it
-// serves (Voyage AI serves only Embed) and refuses any other pick.
+// serves (the built-in provider serves only Embed) and refuses any other pick.
 export const servesRole = (p: Provider, role: Role['role']) =>
 	(role !== 'embed' || canEmbed(p.type)) && (!p.roles || p.roles.includes(role));
 
