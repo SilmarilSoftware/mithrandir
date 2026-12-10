@@ -375,11 +375,15 @@ func (c *coverage) addition(g Group, what string, home Collection) (Group, bool)
 			sample = append(sample, line)
 		}
 	}
+	rest := fmt.Sprintf("the other %d are listed below", len(missing))
+	if len(missing) == 1 {
+		rest = "the other one is listed below"
+	}
 	return Group{
 		Key: "into:" + home.OutputID + ":" + g.Key, Type: g.Type, Score: g.Score, Items: missing,
 		Into: home.OutputID, IntoTitle: home.Title,
-		Evidence: fmt.Sprintf("The collection '%s' has %d movies, among them %s. It holds %d of the %d movies that %s; the other %d are listed below",
-			home.Title, len(home.Items), strings.Join(sample, "; "), len(in), len(g.Items), what, len(missing)),
+		Evidence: fmt.Sprintf("The collection '%s' has %d movies, among them %s. It holds %d of the %d movies that %s; %s",
+			home.Title, len(home.Items), strings.Join(sample, "; "), len(in), len(g.Items), what, rest),
 	}, true
 }
 
