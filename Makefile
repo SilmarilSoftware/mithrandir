@@ -38,9 +38,11 @@ lint:
 	go vet ./...
 	go tool golangci-lint run ./...
 
-## test: Go tests with the race detector (fetches the builtin model first)
+## test: Go tests with the race detector (fetches the builtin model first).
+## internal/store alone takes 4 to 6 minutes under -race on a busy runner,
+## past go test's default 10-minute package timeout when CI jobs share it.
 test: model
-	go test -race -count=1 ./...
+	go test -race -count=1 -timeout 20m ./...
 
 ## model: fetch the builtin embedding model into models/ and check its pinned sha256
 MODEL_DIR ?= models/granite-embedding-small-english-r2
