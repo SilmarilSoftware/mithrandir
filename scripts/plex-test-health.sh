@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks that the real-Plex test server is ready for the real-Plex workflow
-# (docs/specs/real-plex-test-env.md, "What runs against it"): the server
+# (docs/testing.md, "Real Plex"): the server
 # answers /identity, the owner token is valid, and plex.tv lists the server
 # for the owner with the test server's URL among its connections. With
 # PLEX_TEST_SHARED_TOKEN set it also checks the shared account; without it

@@ -2919,7 +2919,7 @@
             "type": "string"
           },
           "roles": {
-            "description": "The roles the provider can be picked for: Anthropic has no embedding models, and Voyage AI serves only embeddings",
+            "description": "The roles the provider can be picked for: Anthropic has no embedding models, and the built-in provider serves only embeddings",
             "items": {
               "enum": [
                 "chat",
@@ -3051,28 +3051,9 @@
           "note": {
             "type": "string"
           },
-          "roles": {
-            "description": "The only roles the host can serve, such as embed for Voyage AI; absent means every role its type can serve",
-            "items": {
-              "enum": [
-                "chat",
-                "categorize",
-                "embed"
-              ],
-              "type": "string"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
           "suggested": {
             "$ref": "#/components/schemas/ModelSuggestions",
             "description": "The model to suggest for each job; on a host with tiers, only the ones every tier shares"
-          },
-          "suggestedModel": {
-            "description": "The model to suggest for a host that cannot list its models",
-            "type": "string"
           },
           "supported": {
             "description": "False for a host Mithrandir cannot call yet",
@@ -4071,10 +4052,6 @@
               "array",
               "null"
             ]
-          },
-          "suggested": {
-            "description": "A model to suggest for a host that cannot list its models, such as voyage-4-lite for Voyage AI",
-            "type": "string"
           }
         },
         "required": [

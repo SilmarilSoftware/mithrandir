@@ -22,7 +22,7 @@ type autoApplyInput struct {
 
 // registerOutputAutoApply adds turning a managed collection's auto-apply
 // rule on or off. Turning it on is the explicit action that lets Mithrandir
-// add single new films that fit to that collection (ADR 0020). Nothing is
+// add single new films that fit to that collection. Nothing is
 // written to Plex here.
 func registerOutputAutoApply(api huma.API, d Deps) {
 	huma.Register(api, huma.Operation{

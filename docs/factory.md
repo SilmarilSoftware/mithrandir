@@ -10,7 +10,7 @@ copy agents follow.
 | Stage | Starts when | Who | Produces |
 | --- | --- | --- | --- |
 | 0. Ideas and backlog | Anyone has an idea, or work is left for later | Whoever has it; Claude files it | An issue labelled `idea` or `backlog`, with no milestone (see Ideas and backlog) |
-| 1. Spec | Mike has an idea | Mike and a Claude session | A pull request that adds `docs/specs/NNNN-feature.md` or edits `docs/spec.md` |
+| 1. Spec | Mike has an idea | Mike and a Claude session | An agreed plan (an issue or a doc), with any change to `docs/architecture.md`, `docs/testing.md` or `docs/ui.md` in a pull request |
 | 2. Tickets | The spec pull request merges | Claude, with the `draft-issues` skill | Issues labelled `draft`, in a milestone, with `Blocked by #N` |
 | 3. Queue | Mike reads the drafts | Mike | The `ready` label, plus `p1` or `p2` |
 | 4. Watch | An issue is labelled `ready`; an hourly sweep picks up slots freed by merges (the scheduled task takes one GitHub trigger) | A Claude task, with the `pick-next-issue` skill | One claimed issue: `ready` swapped for `in-progress` |
@@ -115,8 +115,7 @@ GitHub auto-merge (squash) when both of these hold:
 ## CI speed
 
 - The `ci.yml` jobs run on Mike's homelab runners when the repository
-  variable `CI_RUNNER` is `homelab`, and on GitHub's runners otherwise (ADR
-  0010). If homelab jobs sit queued, the server is down: set `CI_RUNNER` to
+  variable `CI_RUNNER` is `homelab`, and on GitHub's runners otherwise. If homelab jobs sit queued, the server is down: set `CI_RUNNER` to
   `github`, then cancel and re-run the stuck runs. `ci.yml` jobs must never get
   a secret, because the homelab runners run pull request code. Homelab jobs
   keep their own Go caches (keys start with `homelab-`) and skip the pnpm
@@ -187,7 +186,7 @@ and the server the token owns. It only reads, and it redacts every token it repo
 `TestContractPlexWrites` checks collection and playlist create, add, remove
 and delete. It runs against fakeplex, even with a token set, unless
 `MITHRANDIR_CONTRACT_PLEX_WRITES=disposable` is set as well. **That switch is
-only for the disposable test server** (`docs/specs/real-plex-test-env.md`):
+only for the disposable test server** (`docs/testing.md`, "Real Plex"):
 never set it with a token for Mike's own server or any library people use.
 With the switch, a token is required and no other value is accepted. Every
 collection and playlist the writes create is named
@@ -291,7 +290,7 @@ from the Actions tab (Run workflow) in the meantime.
 
 `make eval-embeddings` measures embedding models on the eval set in
 `testdata/evals/embeddings/` and prints recall@10, documents per second and
-timings per model (docs/adr/0012-default-embedding-model.md). By default it
+timings per model. By default it
 runs only the builtin model, which needs no Ollama; it takes about 40 seconds
 on a 4-vCPU box, or under 10 with `GOEXPERIMENT=simd`. It is a manual step,
 never part of CI. To compare Ollama models, pull them first and list them in
@@ -335,7 +334,7 @@ only edit the file.
 ### Plex test server
 
 `plex-test` is a real Plex Media Server for the real-Plex checks
-(docs/specs/real-plex-test-env.md). Railway builds
+(`docs/testing.md`, "Real Plex"). Railway builds
 `deploy/plex-test/Dockerfile`: a pinned `plexinc/pms-docker` with the seed
 library from `testdata/plex-seed/` baked in at `/media`. Its 1 GB volume at
 `/config` holds Plex's database, its identity and its claim, so the volume is

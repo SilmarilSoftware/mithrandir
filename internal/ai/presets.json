@@ -77,26 +77,6 @@
     "note": "Change the base URL to wherever Ollama listens, for example http://ollama:11434 in Docker Compose."
   },
   {
-    "id": "voyage",
-    "name": "Voyage AI",
-    "type": "openai_compatible",
-    "baseUrl": "https://api.voyageai.com/v1",
-    "authHeader": "Authorization: Bearer",
-    "modelList": "none",
-    "keyRequired": true,
-    "supported": true,
-    "capabilities": {
-      "tools": false,
-      "jsonSchema": false,
-      "streaming": false,
-      "contextTokens": 0
-    },
-    "roles": ["embed"],
-    "suggestedModel": "voyage-4-lite",
-    "nullEncodingFormat": true,
-    "note": "Embeddings only, for the search index. Each account gets 200M free tokens."
-  },
-  {
     "id": "google",
     "name": "Google Gemini",
     "type": "google",

@@ -753,7 +753,7 @@ func (h onMessage) Handle(_ context.Context, r slog.Record) error {
 
 // Each kind of work has its own queue, so none waits behind another, and
 // every change to a collection or playlist shares one, so they keep their
-// order (ADR 0031). A job type renamed onto another queue fails here.
+// order. A job type renamed onto another queue fails here.
 func TestEachKindOfJobHasItsQueue(t *testing.T) {
 	t.Parallel()
 	want := map[string]string{

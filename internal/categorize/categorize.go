@@ -2,7 +2,7 @@
 // It runs the candidate engine over a library, asks the categorize model to
 // judge one group per call, saves each validated answer as it arrives, and
 // stages every kept group as one auto proposal run at the end. Nothing is
-// written to Plex. See docs/specs/agent-context.md.
+// written to Plex. See docs/architecture.md, AI.
 package categorize
 
 import (

@@ -12,10 +12,10 @@ body:
   - type: input
     id: spec
     attributes:
-      label: Spec
-      description: Link or path to the spec section this implements, for example docs/spec.md#chat-tools
+      label: Context
+      description: Optional. A link to the discussion, issue or docs/architecture.md section this builds on
     validations:
-      required: true
+      required: false
   - type: textarea
     id: acceptance
     attributes:

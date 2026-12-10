@@ -15,8 +15,7 @@ import (
 // The embedding eval measures how well a model finds the right items for
 // search queries, the way search_library uses it: documents are built with
 // Document, the query is embedded as typed, and items are ranked by Cosine.
-// `make eval-embeddings` runs it against the builtin model or a local Ollama
-// (docs/adr/0012).
+// `make eval-embeddings` runs it against the builtin model or a local Ollama.
 
 // EvalDoc is one item of the eval library.
 type EvalDoc struct {

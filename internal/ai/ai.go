@@ -1,7 +1,7 @@
 // Package ai is Mithrandir's own interface to language models: chat with
 // tools and optional structured output, and embeddings. Providers are
 // implemented with Genkit inside this package; no other package imports
-// Genkit (docs/adr/0008-genkit.md).
+// Genkit.
 package ai
 
 import (
@@ -76,7 +76,7 @@ type Request struct {
 	OnText func(chunk string) error
 	// Output, when set, is a pointer to a Go value; the reply must be JSON
 	// matching its type and is decoded into it. Use Structured instead of
-	// setting it directly. It cannot be combined with Tools (see the spec:
+	// setting it directly. It cannot be combined with Tools (see docs/architecture.md:
 	// small local models fail tool calls under a schema constraint).
 	Output any
 }

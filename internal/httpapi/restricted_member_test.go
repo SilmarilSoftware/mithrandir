@@ -29,7 +29,7 @@ func (v queryVector) Embed(_ context.Context, texts []string) ([][]float32, erro
 
 // Plex hides a labelled film from a member whose share is restricted. The
 // owner's sync and index stored the film's details and vector, which users
-// of the server share (ADR 0037), and still the member never reaches the
+// of the server share, and still the member never reaches the
 // film: not by its ID, not in browse, search or chat.
 func TestRestrictedMemberNeverSeesHiddenFilms(t *testing.T) {
 	t.Parallel()

@@ -50,7 +50,7 @@ const demoServer = (p: number, log: string) => ({
 // PLEX_REAL=1 (`make e2e-plex-real`, run only by plex-real.yml) swaps all of
 // the above for the real-Plex journey: the built binary, not in demo mode,
 // signed in to plex.tv and the Railway test server as the test owner, with
-// fakellm as its model (docs/specs/real-plex-test-env.md, "Browser journey").
+// fakellm as its model (docs/testing.md, "Real Plex").
 const plexReal = process.env.PLEX_REAL === '1';
 const plexRealPort = port + 10;
 export const plexRealServerLog = 'e2e/.server-plex-real.log';
@@ -127,7 +127,7 @@ function demoConfig(): PlaywrightTestConfig {
 				use: { ...devices['Desktop Chrome'], baseURL: url(port) }
 			},
 			{
-				// A 390px-wide phone, the narrowest width the spec promises.
+				// A 390px-wide phone, the narrowest width docs/ui.md promises.
 				name: 'phone',
 				testMatch: /(journey|shared)\.spec\.ts/,
 				use: {
