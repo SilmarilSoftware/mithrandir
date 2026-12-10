@@ -5,7 +5,6 @@
 <h1 align="center">Mithrandir</h1>
 
 <p align="center">
-  <strong>Your cinema companion for Plex.</strong><br>
   AI-suggested collections and playlists for your film library, added to Plex only when you say so.
 </p>
 

@@ -4,6 +4,77 @@ This guide covers everything after the [quick start](../README.md#quick-start):
 Docker and Unraid installs, addresses and reverse proxies, AI providers,
 keeping libraries fresh, monitoring, backups and running without Docker.
 
+## Install with an AI agent
+
+This guide is written so an AI coding agent (Claude Code, Codex, Cursor and
+the like) can install Mithrandir for you. Give your agent shell access to the
+machine that will run it and a prompt such as:
+
+> Install Mithrandir on this machine by following
+> https://github.com/SilmarilSoftware/mithrandir/blob/main/docs/install.md,
+> section "Install with an AI agent". Ask me before changing anything else.
+
+### Runbook for agents
+
+Follow these steps in order. Run each check and stop to report if one fails;
+do not improvise around a failure.
+
+1. **Collect inputs.** Ask the person for anything below that you cannot
+   find out yourself, and confirm the defaults with them:
+
+   | Input | Default | How to find it |
+   | --- | --- | --- |
+   | Platform | Docker Compose | `docker compose version` works; Unraid if `/etc/unraid-version` exists |
+   | Host port | `8080` | Must be free: `ss -ltn` shows nothing on it |
+   | Config folder | Docker volume `mithrandir-config`; on Unraid `/mnt/user/appdata/mithrandir` | |
+   | Image tag | `latest` | `edge` only if the person asks for the newest unreleased build |
+   | Server address | The machine's LAN IP, such as `192.168.1.10` | `hostname -I` (first address) |
+
+2. **Check prerequisites.** `docker version` must answer for both client and
+   server. Plex Media Server must be running somewhere this machine can reach;
+   Mithrandir finds it through the person's Plex account, so you need no Plex
+   address or token.
+
+3. **Prepare the config folder.** With a named volume, skip this. With a
+   host folder, create it and give it to the container's user:
+   `mkdir -p <folder> && chown 65532:65532 <folder>`, or on Unraid
+   `chown 99:100 /mnt/user/appdata/mithrandir` and run the container with
+   `--user 99:100`.
+
+4. **Start the container** as in [Start the container](#1-start-the-container)
+   or [On Unraid](#on-unraid), with the inputs from step 1. Set no
+   environment variables: Mithrandir needs none.
+
+5. **Check it is up.** Within 30 seconds:
+   - `curl -fsS http://localhost:<host port>/readyz` prints JSON with
+     `"status":"ok"`.
+   - The logs (`docker compose logs mithrandir` with Compose, otherwise
+     `docker logs mithrandir`) show a `"msg":"serving"` line and, on a fresh
+     install, a warning that starts `no users yet`.
+   - A log line saying `the data directory /config is not writable` means
+     step 3 was wrong: fix the folder's owner and restart.
+
+6. **Hand over to the person.** The rest needs a human with a browser and
+   their Plex account; an agent cannot sign in for them. Tell them to open
+   `http://<server address>:<host port>` (the IP address, not a public name)
+   and sign in with the Plex account that owns their Plex server, then follow
+   the welcome page. Give them the details of
+   [Become the admin](#2-become-the-admin) and
+   [Connect Plex and pick a model](#3-connect-plex-and-pick-a-model).
+
+7. **Optional, only if the person asks:** a reverse proxy
+   ([HTTPS and reverse proxies](#https-and-reverse-proxies)), Ollama on the
+   same machine ([AI models](#ai-models)), or Prometheus scraping
+   ([Monitoring](#monitoring)).
+
+8. **Report** the URL to open, the config folder, the image tag and how to
+   upgrade: `docker compose pull && docker compose up -d` (Compose) or
+   **Check for Updates** in the Unraid Docker tab.
+
+Never put API keys or Plex tokens in environment variables, files or the
+chat: people add model providers in the app, and Mithrandir stores their keys
+encrypted.
+
 ## Install with Docker
 
 You need:
