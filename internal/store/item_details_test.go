@@ -374,7 +374,7 @@ func TestMigrationGivesEveryItemADetailsRow(t *testing.T) {
 	}
 }
 
-// sharedTables hold rows that belong to no user (ADR 0037).
+// sharedTables hold rows that belong to no user.
 var sharedTables = regexp.MustCompile(`\b(?:item_details|item_vectors|item_facets|item_guids)\b`)
 
 // sharedRowWrites are the only queries that may touch a shared table
@@ -395,8 +395,8 @@ var (
 	byUser    = regexp.MustCompile(`\buser_id = \?\d+`)
 )
 
-// A query reads shared rows only by joining from the user's own items
-// (ADR 0037), so a user reaches a shared row only for details their own
+// A query reads shared rows only by joining from the user's own items,
+// so a user reaches a shared row only for details their own
 // sync read from Plex.
 func TestSharedRowsAreReadOnlyThroughTheUsersItems(t *testing.T) {
 	t.Parallel()
@@ -411,7 +411,7 @@ func TestSharedRowsAreReadOnlyThroughTheUsersItems(t *testing.T) {
 			continue
 		}
 		if !fromItems.MatchString(sql) || !byUser.MatchString(sql) {
-			t.Errorf("%s reads a shared table without joining from library_items rows filtered by user_id (ADR 0037)", name)
+			t.Errorf("%s reads a shared table without joining from library_items rows filtered by user_id", name)
 		}
 	}
 	if seen < len(sharedRowWrites) {

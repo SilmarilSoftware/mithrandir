@@ -18,7 +18,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
-// Provider types an admin can configure (see the spec's plugin table).
+// Provider types an admin can configure (docs/architecture.md, AI).
 const (
 	TypeOpenAICompatible = "openai_compatible"
 	TypeOllama           = "ollama"

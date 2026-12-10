@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import css from './app.css?raw';
 import html from './app.html?raw';
 
-// The two palettes from docs/specs/ui-redesign.md, Visual system.
+// The two palettes: Twilight (dark) and Linen (light).
 const twilight: Record<string, string> = {
 	bg: '#3a3140',
 	surface: '#463c4d',

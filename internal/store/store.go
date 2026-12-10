@@ -43,7 +43,7 @@ type Options struct {
 	ItemChunk int
 }
 
-// Store is the database handle. It holds two pools on one file (ADR 0030):
+// Store is the database handle. It holds two pools on one file:
 // db has a single connection and does every write, so writes wait their turn
 // in Go rather than in SQLite's busy handler, which gives up after
 // busy_timeout. rdb is a pool of connections that can only read; in WAL mode

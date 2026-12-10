@@ -22,7 +22,7 @@ import (
 
 // OpenAICompatibleConfig points at any host that speaks the OpenAI chat
 // completions and embeddings API: OpenAI, OpenRouter, llama.cpp, LM Studio,
-// vLLM, Ollama's /v1 and others (see the spec's plugin table).
+// vLLM, Ollama's /v1 and others (docs/architecture.md, AI).
 type OpenAICompatibleConfig struct {
 	// Name identifies the provider, lowercase, such as "openrouter".
 	Name    string

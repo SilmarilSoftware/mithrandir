@@ -1,7 +1,7 @@
-# The Railway Plex test server (docs/specs/real-plex-test-env.md, "The
-# server"). A stock Plex Media Server with the seed library baked in at
-# /media, read-only. Plex keeps its database, claim and identity in /config,
-# which is the service's Railway volume. The build context is the repository
+# The Railway Plex test server (docs/testing.md, "Real Plex"). A stock Plex
+# Media Server with the seed library baked in at /media, read-only. Plex keeps
+# its database, claim and identity in /config, which is the service's Railway
+# volume. The build context is the repository
 # root (Railway's default), so paths below are relative to it.
 #
 # The base image is pinned by tag and digest and bumped on purpose: a red

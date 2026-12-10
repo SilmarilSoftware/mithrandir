@@ -654,7 +654,7 @@ type InsertItemDetailsRow struct {
 	Hash []byte
 }
 
-// Adds a shared details row (ADR 0037) for each hash, from a JSON array of
+// Adds a shared details row for each hash, from a JSON array of
 // hex strings, that has none, and returns the rows it added. The caller's
 // own sync computed the hashes from what Plex sent it.
 func (q *Queries) InsertItemDetails(ctx context.Context, arg InsertItemDetailsParams) ([]InsertItemDetailsRow, error) {
@@ -688,8 +688,8 @@ WHERE true
 ON CONFLICT DO NOTHING
 `
 
-// Writes the facets of shared details rows a sync has just added (ADR
-// 0037), from a JSON array of [details_id, kind, value, position].
+// Writes the facets of shared details rows a sync has just added, from a
+// JSON array of [details_id, kind, value, position].
 func (q *Queries) InsertItemFacets(ctx context.Context, rows string) error {
 	_, err := q.db.ExecContext(ctx, insertItemFacets, rows)
 	return err

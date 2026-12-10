@@ -6,9 +6,8 @@
 /*
  * Design tokens: the only place colors, type, radius and shadows are defined.
  * Components use the Tailwind utilities these generate (bg-surface,
- * text-muted-fg, rounded-lg, …), never raw palette colors. docs/ui.md lists
- * them. Two palettes from docs/specs/ui-redesign.md: Twilight (dark) here
- * and Linen (light) below. static/theme.js sets <html data-theme> before the
+ * text-muted-fg, rounded-lg, …), never raw palette colors. Two palettes:
+ * Twilight (dark) here and Linen (light) below; docs/ui.md. static/theme.js sets <html data-theme> before the
  * first paint, from the person's choice or the system; without it the app is
  * dark.
  */

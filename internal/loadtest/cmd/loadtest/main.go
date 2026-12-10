@@ -1,7 +1,7 @@
 // Command loadtest runs the load test (internal/loadtest) at one or more
 // library sizes and writes a Markdown report and the raw numbers as JSON.
 // `make loadtest` runs it; it is a manual step, never part of required CI
-// (docs/loadtest.md).
+// (docs/testing.md, "Load test").
 package main
 
 import (

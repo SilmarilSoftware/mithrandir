@@ -4,7 +4,7 @@
 //
 // Each kind of job waits on its own queue (store.JobQueue). One job of a
 // queue runs at a time, in the order queued, and different queues run side by
-// side, so a chat reply does not wait behind a sync (docs/adr/0031).
+// side, so a chat reply does not wait behind a sync.
 //
 // Production calls Run in a goroutine. Tests call Drain, which runs every
 // ready job on the calling goroutine, one at a time whatever its queue, and

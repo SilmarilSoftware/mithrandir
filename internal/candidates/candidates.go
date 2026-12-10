@@ -1,7 +1,7 @@
 // Package candidates is the one candidate engine: plain functions over
 // catalog data that find groups of items worth proposing, render them as
 // compact item cards and fit them to a model's context budget. It never calls
-// a model. See docs/specs/agent-context.md, steps 1 and 2.
+// a model. See docs/architecture.md, AI.
 package candidates
 
 import (
