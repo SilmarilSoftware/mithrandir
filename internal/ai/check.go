@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -204,8 +205,13 @@ func decodeIDList(body []byte) ([]ModelInfo, error) {
 	return models, nil
 }
 
-// decodeGoogleModels reads the Gemini API's model list, keeping the models
-// that chat or embed. Names come as "models/gemini-…".
+// notChatGemini names Gemini API models that generate content but cannot
+// chat: speech, images, music, live audio and agents.
+var notChatGemini = regexp.MustCompile(`tts|image|banana|transcribe|audio|live|omni|computer-use|robotics`)
+
+// decodeGoogleModels reads the Gemini API's model list, keeping the Gemini
+// and Gemma chat models and the embedding models. Names come as
+// "models/gemini-…".
 func decodeGoogleModels(body []byte) ([]ModelInfo, error) {
 	var v struct {
 		Models []struct {
@@ -219,7 +225,9 @@ func decodeGoogleModels(body []byte) ([]ModelInfo, error) {
 	models := make([]ModelInfo, 0, len(v.Models))
 	for _, m := range v.Models {
 		name := strings.TrimPrefix(m.Name, "models/")
-		if name == "" || !slices.ContainsFunc(m.Methods, func(x string) bool { return x == "generateContent" || x == "embedContent" }) {
+		chat := slices.Contains(m.Methods, "generateContent") &&
+			(strings.HasPrefix(name, "gemini-") || strings.HasPrefix(name, "gemma-")) && !notChatGemini.MatchString(name)
+		if !chat && !slices.Contains(m.Methods, "embedContent") {
 			continue
 		}
 		models = append(models, ModelInfo{Name: name})

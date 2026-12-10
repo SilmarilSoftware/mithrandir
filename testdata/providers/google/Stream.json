@@ -29,7 +29,7 @@
                 "content": {
                   "parts": [
                     {
-                      "text": "1"
+                      "text": "1 "
                     }
                   ],
                   "role": "model"
@@ -38,19 +38,19 @@
               }
             ],
             "usageMetadata": {
-              "promptTokenCount": 18,
-              "candidatesTokenCount": 0,
-              "totalTokenCount": 30,
+              "promptTokenCount": 17,
+              "candidatesTokenCount": 2,
+              "totalTokenCount": 19,
               "promptTokensDetails": [
                 {
                   "modality": "TEXT",
-                  "tokenCount": 18
+                  "tokenCount": 17
                 }
               ],
-              "thoughtsTokenCount": 12
+              "serviceTier": "standard"
             },
             "modelVersion": "gemini-3.5-flash-lite",
-            "responseId": "rec-stream"
+            "responseId": "DBcaa-WXG-3NjMcP99DL0Q8"
           },
           {
             "candidates": [
@@ -58,7 +58,7 @@
                 "content": {
                   "parts": [
                     {
-                      "text": " 2 3"
+                      "text": "2 3 4 5"
                     }
                   ],
                   "role": "model"
@@ -67,49 +67,50 @@
               }
             ],
             "usageMetadata": {
-              "promptTokenCount": 18,
-              "candidatesTokenCount": 0,
-              "totalTokenCount": 30,
-              "promptTokensDetails": [
-                {
-                  "modality": "TEXT",
-                  "tokenCount": 18
-                }
-              ],
-              "thoughtsTokenCount": 12
-            },
-            "modelVersion": "gemini-3.5-flash-lite",
-            "responseId": "rec-stream"
-          },
-          {
-            "candidates": [
-              {
-                "content": {
-                  "parts": [
-                    {
-                      "text": " 4 5"
-                    }
-                  ],
-                  "role": "model"
-                },
-                "index": 0,
-                "finishReason": "STOP"
-              }
-            ],
-            "usageMetadata": {
-              "promptTokenCount": 18,
+              "promptTokenCount": 17,
               "candidatesTokenCount": 9,
-              "totalTokenCount": 39,
+              "totalTokenCount": 26,
               "promptTokensDetails": [
                 {
                   "modality": "TEXT",
-                  "tokenCount": 18
+                  "tokenCount": 17
                 }
               ],
-              "thoughtsTokenCount": 12
+              "serviceTier": "standard"
             },
             "modelVersion": "gemini-3.5-flash-lite",
-            "responseId": "rec-stream"
+            "responseId": "DBcaa-WXG-3NjMcP99DL0Q8"
+          },
+          {
+            "candidates": [
+              {
+                "content": {
+                  "parts": [
+                    {
+                      "text": "",
+                      "thoughtSignature": "EqQBCqEBAVjVB3sV22WoW2Uu29fFsxU/UAd9ZecdNDRst1dcaf87zlM1vHz4UjOFjy3GdUyprbfLf5SQEzqD6NLv8cHFYS+BnSu8pmarYqsEeruoIHFpyxyiW3HPoQzwXpfzycp8kvHk5EC69X+HxlsBCVpsumgoSjYDOTyhKaFEY6RDSk88wQXQu876LyyDQ5v1meTCqEYtBpFusZRJX8HTPAqfeOo="
+                    }
+                  ],
+                  "role": "model"
+                },
+                "finishReason": "STOP",
+                "index": 0
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 17,
+              "candidatesTokenCount": 9,
+              "totalTokenCount": 26,
+              "promptTokensDetails": [
+                {
+                  "modality": "TEXT",
+                  "tokenCount": 17
+                }
+              ],
+              "serviceTier": "standard"
+            },
+            "modelVersion": "gemini-3.5-flash-lite",
+            "responseId": "DBcaa-WXG-3NjMcP99DL0Q8"
           }
         ]
       }

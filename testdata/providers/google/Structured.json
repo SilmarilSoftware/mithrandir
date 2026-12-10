@@ -44,7 +44,8 @@
               "content": {
                 "parts": [
                   {
-                    "text": "{\"title\": \"The Matrix\", \"year\": 1999}"
+                    "text": "{\n  \"title\": \"The Matrix\",\n  \"year\": 1999\n}",
+                    "thoughtSignature": "EqQBCqEBAVjVB3svBCUlfkJZtxKDHoiBMUARm9uLqiQj56o+6CXkVY3U49YpO0mOn2wmqHXnBuT6WYPw10QkR2plnr3BKX8Wc1y8MQ5HOo1IsgrFR45+RR/tijKlxv8LYvtomECamO4qIgNbGdG9xBCE7mPOvNma//4EwBNOZayaA8tF4NO4xvrqSj1douddjMRZ0WhErbqh+LZZ2ucgiiX2+o1z/5U="
                   }
                 ],
                 "role": "model"
@@ -54,19 +55,19 @@
             }
           ],
           "usageMetadata": {
-            "promptTokenCount": 40,
-            "candidatesTokenCount": 15,
-            "totalTokenCount": 85,
+            "promptTokenCount": 18,
+            "candidatesTokenCount": 22,
+            "totalTokenCount": 40,
             "promptTokensDetails": [
               {
                 "modality": "TEXT",
-                "tokenCount": 40
+                "tokenCount": 18
               }
             ],
-            "thoughtsTokenCount": 30
+            "serviceTier": "standard"
           },
           "modelVersion": "gemini-3.5-flash-lite",
-          "responseId": "rec-33196935"
+          "responseId": "Dhcaa5TBNtiYjrEPw7j_iA0"
         }
       }
     }

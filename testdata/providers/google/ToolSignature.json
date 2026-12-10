@@ -53,31 +53,33 @@
                       "name": "lookup_movie",
                       "args": {
                         "title": "The General"
-                      }
+                      },
+                      "id": "call_17963624884071058874"
                     },
-                    "thoughtSignature": "UvImZaYMEtKJGF2VDuiBNgkWb2sRPReNbA/TkB/yOaGglfIPk5VlDPk4C47bIkprJIoekk6P0K4uGpSSozBfGIy2EJAPnjR/rohtxlB3lex0XEw/yy6yxz4Uk0yGfuBXunJJm/oSHoNrKsFX"
+                    "thoughtSignature": "EqQBCqEBAVjVB3uXtiFcYePd3NhrkjuuROSNM8SnCnYpb5R9dcT6MG7ZrOgnzL9WttZVbEs/qHudyM3Xc03ij930mx7dtZszQ3sBOcs2dz907s4RzrmBN27m2lsS+qmPoFvWobyRgz+p0f/0of3IVjNNnUz+XybZ7YCzwKEThnuUnfiq22JoqlsUi+YD8WwZwmEanNsmkPvD8jACv83oCyOtanPs7Hw="
                   }
                 ],
                 "role": "model"
               },
               "finishReason": "STOP",
-              "index": 0
+              "index": 0,
+              "finishMessage": "Model generated function call(s)."
             }
           ],
           "usageMetadata": {
-            "promptTokenCount": 58,
-            "candidatesTokenCount": 18,
-            "totalTokenCount": 117,
+            "promptTokenCount": 70,
+            "candidatesTokenCount": 17,
+            "totalTokenCount": 87,
             "promptTokensDetails": [
               {
                 "modality": "TEXT",
-                "tokenCount": 58
+                "tokenCount": 70
               }
             ],
-            "thoughtsTokenCount": 41
+            "serviceTier": "standard"
           },
           "modelVersion": "gemini-3.5-flash-lite",
-          "responseId": "rec-12185857"
+          "responseId": "DRcaa4KHOPLVjMcP-M_y4QY"
         }
       }
     },
@@ -104,7 +106,7 @@
                     },
                     "name": "lookup_movie"
                   },
-                  "thoughtSignature": "UvImZaYMEtKJGF2VDuiBNgkWb2sRPReNbA/TkB/yOaGglfIPk5VlDPk4C47bIkprJIoekk6P0K4uGpSSozBfGIy2EJAPnjR/rohtxlB3lex0XEw/yy6yxz4Uk0yGfuBXunJJm/oSHoNrKsFX"
+                  "thoughtSignature": "EqQBCqEBAVjVB3uXtiFcYePd3NhrkjuuROSNM8SnCnYpb5R9dcT6MG7ZrOgnzL9WttZVbEs/qHudyM3Xc03ij930mx7dtZszQ3sBOcs2dz907s4RzrmBN27m2lsS+qmPoFvWobyRgz+p0f/0of3IVjNNnUz+XybZ7YCzwKEThnuUnfiq22JoqlsUi+YD8WwZwmEanNsmkPvD8jACv83oCyOtanPs7Hw="
                 }
               ],
               "role": "model"
@@ -159,7 +161,8 @@
               "content": {
                 "parts": [
                   {
-                    "text": "Buster Keaton directed The General."
+                    "text": "Buster Keaton",
+                    "thoughtSignature": "EqQBCqEBAVjVB3tWwO7dAp0e64JC4E4PtF+7Lpc0GxilbikPSFe7t0T5trE2KfPc/WoEe8Q0wSsSMbxy1+Wbhl2YU5U34UGtOTeBSzW+72XaGq6hUyy+TqNbQfs7iplHvibwlJ22osaldGBBNLJaQTBrKWDpp/0ZJCuq03cteUB2hRJRDZOjq9PxjmTmcY4EMxy1WRq0voWz5dN057gn2fEwZykK5Rk="
                   }
                 ],
                 "role": "model"
@@ -169,18 +172,19 @@
             }
           ],
           "usageMetadata": {
-            "promptTokenCount": 112,
-            "candidatesTokenCount": 8,
+            "promptTokenCount": 117,
+            "candidatesTokenCount": 3,
             "totalTokenCount": 120,
             "promptTokensDetails": [
               {
                 "modality": "TEXT",
-                "tokenCount": 112
+                "tokenCount": 117
               }
-            ]
+            ],
+            "serviceTier": "standard"
           },
           "modelVersion": "gemini-3.5-flash-lite",
-          "responseId": "rec-32751142"
+          "responseId": "Dhcaa9yKHdSvjMcP_5D2sQ4"
         }
       }
     }

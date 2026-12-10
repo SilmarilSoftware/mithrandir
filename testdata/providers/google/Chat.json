@@ -36,7 +36,8 @@
               "content": {
                 "parts": [
                   {
-                    "text": "pong"
+                    "text": "pong",
+                    "thoughtSignature": "EqQBCqEBAVjVB3sqpDoy/BdkJ4b9//Lx5Tzsn4iwr363jmesq8dDpruawgrdliaV6vs0hL7Pnquf0K3yARm+LMy+4Q/dudQWOkoSOCeucIRLK0mkYFRlmap71NKk5pmVzRxv/E6mflSf1JoWqN8ROzPUUy0whDGr+5yD/3FQUlsiCuWE4o2AsSOI+Xu+cZNQEberNzvOpMI6QN5QLpIAQFd+gbKMgoo="
                   }
                 ],
                 "role": "model"
@@ -46,19 +47,19 @@
             }
           ],
           "usageMetadata": {
-            "promptTokenCount": 14,
+            "promptTokenCount": 16,
             "candidatesTokenCount": 1,
-            "totalTokenCount": 37,
+            "totalTokenCount": 17,
             "promptTokensDetails": [
               {
                 "modality": "TEXT",
-                "tokenCount": 14
+                "tokenCount": 16
               }
             ],
-            "thoughtsTokenCount": 22
+            "serviceTier": "standard"
           },
           "modelVersion": "gemini-3.5-flash-lite",
-          "responseId": "rec-10172498"
+          "responseId": "Cxcaa529GMCU_uMPiZOnqAQ"
         }
       }
     }

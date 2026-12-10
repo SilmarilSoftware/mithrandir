@@ -170,12 +170,23 @@ func TestListModelsGoogle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Models that neither chat nor embed, such as Imagen, are left out.
+	// The recorded list (2026-12-10) has 68 models; speech, image, music,
+	// live audio and agent models are left out.
 	var names []string
 	for _, m := range got {
 		names = append(names, m.Name)
 	}
-	if want := []string{"gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-embedding-001"}; !slices.Equal(names, want) {
-		t.Errorf("models = %q, want %q", names, want)
+	for _, want := range []string{"gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-4-hydrogen", "gemini-embedding-001", "gemma-4-31b-it"} {
+		if !slices.Contains(names, want) {
+			t.Errorf("models = %q, want %s", names, want)
+		}
+	}
+	for _, not := range []string{"gemini-3.8-flash-tts", "gemini-3-pro-image", "gemini-nano-banana-3", "lyria-3.5", "aqa", "gemini-3.1-flash-live-preview", "deep-research-preview-04-2026"} {
+		if slices.Contains(names, not) {
+			t.Errorf("models = %q, want no %s", names, not)
+		}
+	}
+	if len(names) != 25 {
+		t.Errorf("got %d models, want 25", len(names))
 	}
 }

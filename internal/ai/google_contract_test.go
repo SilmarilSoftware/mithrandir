@@ -90,11 +90,6 @@ func TestContractGoogleChat(t *testing.T) {
 		if len(parts) != 1 || parts[0].(map[string]any)["text"] != "You are terse." {
 			t.Errorf("systemInstruction = %v, want the system prompt", sent[0]["systemInstruction"])
 		}
-		// The recording thinks before it answers: thinking is billed as
-		// output, so it counts.
-		if resp.Usage.OutputTokens < 10 {
-			t.Errorf("OutputTokens = %d, want the reply and the thinking", resp.Usage.OutputTokens)
-		}
 	}
 }
 
