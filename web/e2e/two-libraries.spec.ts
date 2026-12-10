@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { signInWithPlex } from './demo';
 
 // Nothing auto-categorizes on its own (#401), and Auto-categorize on one

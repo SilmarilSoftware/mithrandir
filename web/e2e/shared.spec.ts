@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { sharedServers, url } from '../playwright.config';
 import {
 	fitsTheScreen,
@@ -89,6 +90,8 @@ test('a shared user drafts a playlist in chat, adds it to their Plex, edits and 
 	const shared = page.getByRole('listitem', { name: 'Demo Plex Server' });
 	await expect(shared).toContainText('Shared with you');
 	await shared.getByRole('button', { name: 'Connect', exact: true }).click();
+	// Home sends a user with no server to setup, so wait for the connection.
+	await expect(shared).toContainText('Connected');
 	await places(page, isMobile).getByRole('link', { name: 'Home' }).click();
 	await expect(page.getByRole('article', { name: 'Movies' })).toContainText('21 films');
 	await fitsTheScreen(page);

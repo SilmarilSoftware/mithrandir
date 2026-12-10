@@ -97,9 +97,14 @@ export async function plexPlaylists(request: APIRequestContext, log: string, tok
 
 /** Clicks Sign in with Plex and approves as account on fake Plex's page. */
 export async function signInWithPlex(page: Page, account: string) {
-	const popup = page.waitForEvent('popup');
+	const opened = page.waitForEvent('popup');
 	await page.getByRole('button', { name: 'Sign in with Plex' }).click();
-	await (await popup).getByRole('button', { name: account }).click();
+	const popup = await opened;
+	await popup.getByRole('button', { name: account }).click();
+	// The page closes the popup once its poll sees the approval, or refuses
+	// the sign-in. It polls every two seconds, so wait for that here: the
+	// caller's next check then has its whole timeout for the page itself.
+	if (!popup.isClosed()) await popup.waitForEvent('close', { timeout: 15_000 });
 }
 
 /**

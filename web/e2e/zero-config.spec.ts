@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 // `docker run` with no settings: not demo mode, no public URL and no
 // deployment key. The server cannot know its address; the Plex server
