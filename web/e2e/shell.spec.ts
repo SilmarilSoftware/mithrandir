@@ -7,7 +7,7 @@ test('the sign-in page shows the server version from the API', async ({ page, re
 	expect(version).not.toBe('');
 
 	await page.goto('/');
-	await expect(page.getByRole('heading', { name: 'Mithrandir' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Mithrandir', exact: true })).toBeVisible();
 	await expect(page.getByTestId('server-version')).toContainText(version);
 });
 
