@@ -29,7 +29,7 @@ func TestPresets(t *testing.T) {
 		TypeGoogle:           {"X-Goog-Api-Key"},
 	}
 	listFor := map[string][]string{
-		TypeOpenAICompatible: {ModelListOpenAI, ModelListNone},
+		TypeOpenAICompatible: {ModelListOpenAI},
 		TypeOllama:           {ModelListOllama},
 		TypeAnthropic:        {ModelListAnthropic},
 		TypeGoogle:           {ModelListNone},
@@ -48,11 +48,6 @@ func TestPresets(t *testing.T) {
 		}
 		if !slices.Contains(listFor[p.Type], p.ModelList) {
 			t.Errorf("preset %s lists models by %q, want one of %q", p.ID, p.ModelList, listFor[p.Type])
-		}
-		for _, r := range p.Roles {
-			if !slices.Contains([]string{ModelRoleChat, ModelRoleCategorize, ModelRoleEmbed}, r) || (r == ModelRoleEmbed && !CanEmbed(p.Type)) {
-				t.Errorf("preset %s offers role %q it cannot serve", p.ID, r)
-			}
 		}
 		if p.BaseURL == "" {
 			t.Errorf("preset %s has no base URL to fill in", p.ID)
@@ -75,39 +70,35 @@ func TestPresets(t *testing.T) {
 	if byID["google"].Note == "" {
 		t.Error("the Google preset should say why it is not supported")
 	}
-
-	// Voyage serves embeddings only, has no model list and takes no
-	// encoding_format of "float".
-	v := byID["voyage"]
-	if v.Type != TypeOpenAICompatible || v.BaseURL != "https://api.voyageai.com/v1" || v.AuthHeader != "Authorization: Bearer" || !v.KeyRequired ||
-		!slices.Equal(v.Roles, []string{ModelRoleEmbed}) || v.ModelList != ModelListNone || v.SuggestedModel != "voyage-4-lite" || !v.NullEncodingFormat {
-		t.Errorf("voyage preset = %+v", v)
-	}
 }
 
 func TestPresetFor(t *testing.T) {
 	t.Parallel()
-	voyage := store.AIProvider{Type: TypeOpenAICompatible, BaseURL: "https://api.voyageai.com/v1/"}
-	if p, ok := PresetFor(voyage); !ok || p.ID != "voyage" {
-		t.Errorf("PresetFor(voyage) = %q %v, want the voyage preset", p.ID, ok)
+	openrouter := store.AIProvider{Type: TypeOpenAICompatible, BaseURL: "https://openrouter.ai/api/v1/"}
+	if p, ok := PresetFor(openrouter); !ok || p.ID != "openrouter" {
+		t.Errorf("PresetFor(openrouter) = %q %v, want the openrouter preset", p.ID, ok)
 	}
 	if _, ok := PresetFor(store.AIProvider{Type: TypeOpenAICompatible, BaseURL: "http://localhost:1234/v1"}); ok {
 		t.Error("a custom server matched a preset")
 	}
-	if _, ok := PresetFor(store.AIProvider{Type: TypeOllama, BaseURL: "https://api.voyageai.com/v1"}); ok {
-		t.Error("a provider of another type matched the voyage preset by URL")
+	if _, ok := PresetFor(store.AIProvider{Type: TypeOllama, BaseURL: "https://openrouter.ai/api/v1"}); ok {
+		t.Error("a provider of another type matched the openrouter preset by URL")
 	}
+}
 
+func TestServesRole(t *testing.T) {
+	t.Parallel()
 	claude := store.AIProvider{Type: TypeAnthropic}
+	builtin := store.AIProvider{Type: TypeBuiltin}
 	local := store.AIProvider{Type: TypeOpenAICompatible, BaseURL: "http://localhost:1234/v1"}
 	for _, tc := range []struct {
 		p    store.AIProvider
 		role string
 		want bool
 	}{
-		{voyage, ModelRoleEmbed, true},
-		{voyage, ModelRoleChat, false},
-		{voyage, ModelRoleCategorize, false},
+		{builtin, ModelRoleEmbed, true},
+		{builtin, ModelRoleChat, false},
+		{builtin, ModelRoleCategorize, false},
 		{claude, ModelRoleChat, true},
 		{claude, ModelRoleEmbed, false},
 		{local, ModelRoleChat, true},
@@ -121,11 +112,11 @@ func TestPresetFor(t *testing.T) {
 
 func TestListModelsPresetWithoutList(t *testing.T) {
 	t.Parallel()
-	// Voyage has no /models, so the admin types a model name.
+	// The Google preset has no model list, so the admin types a model name.
 	s := &Settings{HTTPClient: &http.Client{Transport: noNetwork{t}}}
-	_, err := s.ListModels(context.Background(), store.AIProvider{Type: TypeOpenAICompatible, BaseURL: "https://api.voyageai.com/v1"})
+	_, err := s.ListModels(context.Background(), store.AIProvider{Type: TypeGoogle, BaseURL: "https://generativelanguage.googleapis.com"})
 	if !errors.Is(err, ErrListUnsupported) {
-		t.Errorf("ListModels(voyage) error = %v, want ErrListUnsupported", err)
+		t.Errorf("ListModels(google) error = %v, want ErrListUnsupported", err)
 	}
 }
 
