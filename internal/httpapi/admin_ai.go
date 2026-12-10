@@ -28,7 +28,7 @@ type modelProvider struct {
 	APIKeySet       bool              `json:"apiKeySet" doc:"Whether a key is stored. The key itself is never returned."`
 	Capabilities    modelCapabilities `json:"capabilities"`
 	MonthlyTokenCap int64             `json:"monthlyTokenCap" doc:"Calls are refused once the provider uses this many tokens in a calendar month (UTC); 0 means no cap"`
-	Roles           []string          `json:"roles,omitempty" enum:"chat,categorize,embed" doc:"The roles the provider can be picked for: Anthropic has no embedding models, and Voyage AI serves only embeddings"`
+	Roles           []string          `json:"roles,omitempty" enum:"chat,categorize,embed" doc:"The roles the provider can be picked for: Anthropic has no embedding models, and the built-in provider serves only embeddings"`
 	CreatedAt       time.Time         `json:"createdAt"`
 	UpdatedAt       time.Time         `json:"updatedAt"`
 }
@@ -251,25 +251,22 @@ type providerModelsOutput struct {
 		Listable     bool                         `json:"listable" doc:"False when the host cannot list its models; type a model name instead"`
 		Models       []string                     `json:"models"`
 		Capabilities map[string]modelCapabilities `json:"capabilities,omitempty" doc:"What each model supports, by model name, for hosts that report it (such as OpenRouter). Use it to fill the provider's capability flags."`
-		Suggested    string                       `json:"suggested,omitempty" doc:"A model to suggest for a host that cannot list its models, such as voyage-4-lite for Voyage AI"`
 	}
 }
 
 type modelProviderPreset struct {
-	ID             string            `json:"id"`
-	Name           string            `json:"name"`
-	Type           string            `json:"type" enum:"openai_compatible,ollama,anthropic,google,builtin"`
-	BaseURL        string            `json:"baseUrl" doc:"Empty for a cloud provider's default endpoint"`
-	AuthHeader     string            `json:"authHeader" doc:"How the host takes the API key, such as 'Authorization: Bearer'; empty when it takes none"`
-	ModelList      string            `json:"modelList" enum:"openai,ollama,anthropic,none" doc:"How the host lists its models; none means type a model name"`
-	KeyRequired    bool              `json:"keyRequired"`
-	Supported      bool              `json:"supported" doc:"False for a host Mithrandir cannot call yet"`
-	Capabilities   modelCapabilities `json:"capabilities" doc:"What the host's models typically support, to fill a new provider's flags; a context of 0 means it varies by model"`
-	Note           string            `json:"note,omitempty"`
-	Roles          []string          `json:"roles,omitempty" enum:"chat,categorize,embed" doc:"The only roles the host can serve, such as embed for Voyage AI; absent means every role its type can serve"`
-	SuggestedModel string            `json:"suggestedModel,omitempty" doc:"The model to suggest for a host that cannot list its models"`
-	Suggested      modelSuggestions  `json:"suggested" doc:"The model to suggest for each job; on a host with tiers, only the ones every tier shares"`
-	Tiers          []hardwareTier    `json:"tiers,omitempty" doc:"Hardware tiers for a local host, smallest first; a provider's tier is the largest whose context window fits its own"`
+	ID           string            `json:"id"`
+	Name         string            `json:"name"`
+	Type         string            `json:"type" enum:"openai_compatible,ollama,anthropic,google,builtin"`
+	BaseURL      string            `json:"baseUrl" doc:"Empty for a cloud provider's default endpoint"`
+	AuthHeader   string            `json:"authHeader" doc:"How the host takes the API key, such as 'Authorization: Bearer'; empty when it takes none"`
+	ModelList    string            `json:"modelList" enum:"openai,ollama,anthropic,none" doc:"How the host lists its models; none means type a model name"`
+	KeyRequired  bool              `json:"keyRequired"`
+	Supported    bool              `json:"supported" doc:"False for a host Mithrandir cannot call yet"`
+	Capabilities modelCapabilities `json:"capabilities" doc:"What the host's models typically support, to fill a new provider's flags; a context of 0 means it varies by model"`
+	Note         string            `json:"note,omitempty"`
+	Suggested    modelSuggestions  `json:"suggested" doc:"The model to suggest for each job; on a host with tiers, only the ones every tier shares"`
+	Tiers        []hardwareTier    `json:"tiers,omitempty" doc:"Hardware tiers for a local host, smallest first; a provider's tier is the largest whose context window fits its own"`
 }
 
 type modelSuggestions struct {
@@ -332,7 +329,6 @@ func registerProviderChecks(api huma.API, d Deps) {
 			out.Body.Presets = append(out.Body.Presets, modelProviderPreset{
 				ID: p.ID, Name: p.Name, Type: p.Type, BaseURL: p.BaseURL, AuthHeader: p.AuthHeader,
 				ModelList: p.ModelList, KeyRequired: p.KeyRequired, Supported: p.Supported, Note: p.Note,
-				Roles: p.Roles, SuggestedModel: p.SuggestedModel,
 				Suggested: toModelSuggestions(ai.SuggestedModels(p.ID, "")), Tiers: presetTiers(p.ID),
 				Capabilities: modelCapabilities{Tools: c.Tools, JSONSchema: c.JSONSchema, Streaming: c.Streaming, ContextTokens: c.ContextTokens},
 			})
@@ -415,9 +411,6 @@ func registerProviderChecks(api huma.API, d Deps) {
 		models, err := d.AISettings.ListModels(ctx, p)
 		switch {
 		case errors.Is(err, ai.ErrListUnsupported):
-			if preset, ok := ai.PresetFor(p); ok {
-				out.Body.Suggested = preset.SuggestedModel
-			}
 			return out, nil
 		case errors.Is(err, ai.ErrSettingsFixed):
 			return nil, errSettingsFixed()
