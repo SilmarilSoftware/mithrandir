@@ -10,9 +10,10 @@ Work on exactly one issue. Read `AGENTS.md` first if it is not already loaded.
 ## 1. Understand
 
 1. Read the issue: `gh api repos/SilmarilSoftware/mithrandir/issues/<N>`.
-2. Read the spec section it links in `docs/spec.md` or `docs/specs/`.
-3. Stop if the issue is unclear, contradicts the spec, or its blockers are
-   still open. Comment on the issue with the specific question, add the
+2. Read anything it links, and the parts of `docs/architecture.md`,
+   `docs/testing.md` and `docs/ui.md` it touches.
+3. Stop if the issue is unclear, breaks a rule in `docs/architecture.md`, or
+   its blockers are still open. Comment on the issue with the specific question, add the
    `needs-human` label, remove `in-progress`, and end.
 
 ## 2. Test first
@@ -36,8 +37,10 @@ Run it and confirm it fails for the right reason.
 - Anything you leave for later becomes a `backlog` issue (see Ideas and backlog in
   `docs/factory.md`), linked from the pull request body. So does a
   non-blocking review note you do not fix. Search the backlog first.
-- If you change behaviour the spec describes, update the spec in the same
-  change. If you make a technical choice the spec does not cover, add an ADR.
+- If you change something `docs/architecture.md`, `docs/testing.md` or
+  `docs/ui.md` describes, update it in the same change. There are no ADRs:
+  the pull request body is the decision record, so explain any technical
+  choice there, with what you rejected.
 - Run `make gen` if you touched SQL, API operations or dependencies.
 
 ## 4. Verify

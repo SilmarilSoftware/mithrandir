@@ -86,7 +86,7 @@ const proxiesLockedByEnvironment = "trusted proxies are set by MITHRANDIR_SERVER
 
 // registerAdminTrustedProxies adds Settings > Network's trusted proxies.
 // Each save swaps gate, so the client address of the next request follows it
-// with no restart (ADR 0022).
+// with no restart.
 func registerAdminTrustedProxies(api huma.API, d Deps, gate *proxyGate) {
 	tags := []string{"admin"}
 	errs := []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound}

@@ -19,7 +19,7 @@ type Price struct {
 
 // Prompt cache rates, as multiples of the input price: Anthropic bills a
 // cache read at a tenth of it and a write with the 5-minute lifetime at 1.25
-// times it (docs/adr/0026-anthropic-prompt-caching.md).
+// times it.
 const (
 	cacheReadRate  = 0.1
 	cacheWriteRate = 1.25

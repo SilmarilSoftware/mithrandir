@@ -16,5 +16,5 @@ web/playwright-report/
 /internal/web/dist/*
 !/internal/web/dist/.gitkeep
 
-# The builtin embedding model, fetched by make model (docs/adr/0015).
+# The builtin embedding model, fetched by make model.
 /models/

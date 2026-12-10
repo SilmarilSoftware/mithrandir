@@ -2,7 +2,7 @@
 // its input type gives the schema, and Call runs it with the caps every tool
 // shares. The registry hands tools to the model as ai.Tool values, and is not
 // tied to that caller, so another one (an MCP server, say) can serve the same
-// tools. See docs/spec.md, AI layer > Chat tools.
+// tools. See docs/architecture.md, AI.
 package chat
 
 import (

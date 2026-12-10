@@ -3,8 +3,8 @@ package ai
 // The models the settings page suggests for each job, by provider preset
 // and, for a local host, hardware tier. A suggestion is only shown: an
 // admin picks it with one click, and nothing is ever picked or changed
-// automatically. The table, its sources and when to revisit it are in
-// docs/adr/0019-suggested-models.md.
+// automatically. Revisit the table when the real-model suite can rank
+// models on Mithrandir's own jobs.
 
 // The hardware tiers of a local model host.
 const (
@@ -41,7 +41,7 @@ type Suggestion struct {
 }
 
 // suggestions is the table. Every model is one whose licence allows
-// commercial use (AGENTS.md, ADR 0015). Google is left out until
+// commercial use (AGENTS.md). Google is left out until
 // Mithrandir can call it.
 var suggestions = []Suggestion{
 	// Qwen3 (Apache 2.0) calls tools and answers in JSON on Ollama.
@@ -51,7 +51,7 @@ var suggestions = []Suggestion{
 	{"ollama", TierStandard, ModelRoleCategorize, "qwen3:4b"},
 	{"ollama", TierLarge, ModelRoleChat, "qwen3:8b"},
 	{"ollama", TierLarge, ModelRoleCategorize, "qwen3:8b"},
-	// ADR 0012: embeddinggemma until the Ollama benchmark run is recorded.
+	// embeddinggemma until the Ollama benchmark run is recorded.
 	{"ollama", "", ModelRoleEmbed, "embeddinggemma"},
 
 	// Cloud hosts: a mid model for Chat, the small one for Categorize.

@@ -1,7 +1,7 @@
 // Package builtinmodel pins the files of the builtin embedding model
 // (granite-embedding-small-english-r2) and fetches them. The files are not in the
 // repository: `make model` and the Dockerfile fetch them from Source and check
-// every sha256 against pins.sha256 (docs/adr/0015-builtin-embedder.md). This
+// every sha256 against pins.sha256. This
 // package has no ML dependencies, so the fetch tool builds quickly.
 package builtinmodel
 

@@ -67,7 +67,7 @@ func ContentHash(doc string) string {
 
 // documentFormat names what Document writes, and is part of every
 // fingerprint. A vector is kept for as long as its item's details and the
-// fingerprint stay the same (ADR 0037), so a change to Document must change
+// fingerprint stay the same, so a change to Document must change
 // this, such as to " doc2": every library is then embedded again, and
 // stays searchable by its old vectors until the new index is published.
 const documentFormat = ""

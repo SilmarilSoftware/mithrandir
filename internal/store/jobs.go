@@ -56,7 +56,7 @@ type JobRun struct {
 // JobQueue returns the queue jobs of a type wait on: the type up to its first
 // dot, so "plex.sync" is on "plex" and every "output." type shares "output".
 // One job of a queue runs at a time, in the order queued; different queues
-// run side by side (docs/adr/0031).
+// run side by side.
 func JobQueue(jobType string) string {
 	queue, _, _ := strings.Cut(jobType, ".")
 	return queue

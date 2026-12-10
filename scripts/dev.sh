@@ -89,10 +89,10 @@ export MITHRANDIR_SERVER_ADDRESS="$api_addr"
 
 make --no-print-directory web-deps >/dev/null
 # The builtin embedding model, which a new instance picks for its search
-# index (docs/adr/0015-builtin-embedder.md). It downloads once.
+# index. It downloads once.
 make --no-print-directory model >/dev/null
 # The same SIMD experiment as release builds, so the builtin embedder runs
-# at release speed (ADR 0015).
+# at release speed.
 GOEXPERIMENT=simd go build -o bin/mithrandir-dev ./cmd/mithrandir
 
 log="$(mktemp "${TMPDIR:-/tmp}/mithrandir-dev.XXXXXX")"

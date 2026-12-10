@@ -31,8 +31,8 @@ case "$user" in
   "" | 0 | 0:* | root | root:*) echo "image runs as root (User=\"$user\")" >&2; exit 1 ;;
 esac
 
-# The builtin embedder is several times faster with Go's SIMD experiment
-# (ADR 0015). The Go build info inside the binary records the setting.
+# The builtin embedder is several times faster with Go's SIMD experiment.
+# The Go build info inside the binary records the setting.
 # grep -c reads the whole stream; -q would stop early and fail the pipe.
 docker create --name "$name" "$image" >/dev/null
 docker cp "$name:/usr/local/bin/mithrandir" - | grep -ac 'GOEXPERIMENT=simd' >/dev/null \

@@ -19,7 +19,7 @@ import (
 )
 
 // keyFileName is the deployment key file in the database's directory, used
-// when MITHRANDIR_DEPLOYMENT_KEY is unset (ADR 0022).
+// when MITHRANDIR_DEPLOYMENT_KEY is unset.
 const keyFileName = "deployment.key"
 
 const keyVariable = "MITHRANDIR_DEPLOYMENT_KEY"

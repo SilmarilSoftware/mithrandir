@@ -22,8 +22,7 @@ import (
 )
 
 // BuiltinEmbedModel is the one model a builtin provider serves:
-// IBM's granite-embedding-small-english-r2, run in-process in pure Go
-// (docs/adr/0015).
+// IBM's granite-embedding-small-english-r2, run in-process in pure Go.
 const BuiltinEmbedModel = "granite-embedding-small-english-r2"
 
 // BuiltinDimensions is the length of a BuiltinEmbedModel vector.
@@ -38,7 +37,7 @@ const builtinMaxTokens = 512
 // builtinRunSize is the most texts one run of the network takes. The Go
 // backend keeps the buffers of every tensor size it has run, so a batch of
 // 32 long texts holds about twice the memory of runs of 8, for the same
-// speed (ADR 0036).
+// speed.
 const builtinRunSize = 8
 
 // ErrBuiltinNotInstalled is returned when the builtin model's files are not

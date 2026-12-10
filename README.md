@@ -365,8 +365,9 @@ starts with a fresh database every run, so each run starts at setup: sign in
 as Demo Owner to become the admin.
 
 Before contributing, read [AGENTS.md](AGENTS.md) for the commands and rules,
-and [docs/spec.md](docs/spec.md) for how the product works. Decisions live in
-[docs/adr](docs/adr).
+and [docs/architecture.md](docs/architecture.md),
+[docs/testing.md](docs/testing.md) and [docs/ui.md](docs/ui.md) for how it
+is built, tested and designed.
 
 ## Security
 

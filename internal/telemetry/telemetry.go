@@ -1,5 +1,5 @@
 // Package telemetry exports traces, metrics and logs over OTLP/HTTP when an
-// endpoint is configured (docs/adr/0018). With no endpoint it builds
+// endpoint is configured. With no endpoint it builds
 // nothing: no exporter, no goroutine and no network.
 //
 // It never sets the OpenTelemetry globals, so a library that traces through

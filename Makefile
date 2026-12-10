@@ -42,7 +42,7 @@ lint:
 test: model
 	go test -race -count=1 ./...
 
-## model: fetch the builtin embedding model into models/ and check its pinned sha256 (docs/adr/0015)
+## model: fetch the builtin embedding model into models/ and check its pinned sha256
 MODEL_DIR ?= models/granite-embedding-small-english-r2
 model:
 	go run ./internal/ai/cmd/fetchmodel -dir $(MODEL_DIR)
@@ -125,7 +125,7 @@ web-audit:
 
 ## build: build bin/mithrandir
 # GOEXPERIMENT=simd makes the builtin embedder several times faster on amd64,
-# as in the image and release builds (ADR 0015). Tests run without it.
+# as in the image and release builds. Tests run without it.
 build: web
 	CGO_ENABLED=0 GOEXPERIMENT=simd go build -trimpath -ldflags "$(LDFLAGS)" -o bin/mithrandir ./cmd/mithrandir
 
