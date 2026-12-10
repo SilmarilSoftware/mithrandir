@@ -1,0 +1,59 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1beta/models/gemini-embedding-001:batchEmbedContents",
+        "body": {
+          "requests": [
+            {
+              "content": {
+                "parts": [
+                  {
+                    "text": "The General (1926), a Buster Keaton comedy."
+                  }
+                ]
+              },
+              "model": "models/gemini-embedding-001",
+              "outputDimensionality": 768
+            },
+            {
+              "content": {
+                "parts": [
+                  {
+                    "text": "Paddington 2 (2017), a family film."
+                  }
+                ]
+              },
+              "model": "models/gemini-embedding-001",
+              "outputDimensionality": 768
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "embeddings": [
+            {
+              "values": [
+                0.0123,
+                -0.0456,
+                0.0789,
+                -0.0012
+              ]
+            },
+            {
+              "values": [
+                -0.0321,
+                0.0654,
+                -0.0987,
+                0.0021
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

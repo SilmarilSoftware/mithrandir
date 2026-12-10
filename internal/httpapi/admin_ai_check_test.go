@@ -140,12 +140,29 @@ func TestListProviderModels(t *testing.T) {
 		}
 	}
 
-	google := e.createProvider(t, admin, `{"type":"google","name":"Gemini"}`)
-	if code, out := e.send(t, admin, "GET", base+google+"/models", ""); code != http.StatusOK || out["listable"] != false || len(out["models"].([]any)) != 0 {
-		t.Errorf("google models = %d %v, want an empty unlistable list", code, out)
+	// Gemini lists its models at /v1beta/models and takes the key in
+	// X-Goog-Api-Key.
+	geminiModels, err := os.ReadFile("../../testdata/providers/google/models.json")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if code, out := e.send(t, admin, "POST", base+google+"/test", `{"model":"gemini-2.5-flash"}`); code != http.StatusUnprocessableEntity {
-		t.Errorf("test google = %d %v, want 422 until it is supported", code, out)
+	var geminiKey string
+	gemini := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		geminiKey = r.Header.Get("X-Goog-Api-Key")
+		if r.URL.Path != "/v1beta/models" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write(geminiModels)
+	}))
+	t.Cleanup(gemini.Close)
+	google := e.createProvider(t, admin, `{"type":"google","name":"Gemini","baseUrl":"`+gemini.URL+`","apiKey":"`+testAPIKey+`"}`)
+	code, out := e.send(t, admin, "GET", base+google+"/models", "")
+	if got, _ := json.Marshal(out["models"]); code != http.StatusOK || out["listable"] != true || string(got) != `["gemini-3.5-flash-lite","gemini-3.8-flash","gemini-embedding-001"]` {
+		t.Errorf("google models = %d %v", code, out)
+	}
+	if geminiKey != testAPIKey {
+		t.Errorf("Gemini got key %q, want the stored key", geminiKey)
 	}
 
 	down := httptest.NewServer(http.NotFoundHandler())
@@ -234,7 +251,7 @@ func TestModelProviderPresets(t *testing.T) {
 		"openrouter": {"type": "openai_compatible", "baseUrl": "https://openrouter.ai/api/v1", "authHeader": "Authorization: Bearer", "modelList": "openai", "supported": true},
 		"anthropic":  {"type": "anthropic", "baseUrl": "https://api.anthropic.com", "authHeader": "X-Api-Key", "modelList": "anthropic", "keyRequired": true, "supported": true},
 		"ollama":     {"type": "ollama", "keyRequired": false, "supported": true},
-		"google":     {"type": "google", "modelList": "none", "supported": false},
+		"google":     {"type": "google", "baseUrl": "https://generativelanguage.googleapis.com", "authHeader": "X-Goog-Api-Key", "modelList": "google", "keyRequired": true, "supported": true},
 	} {
 		for k, v := range want {
 			if byID[id][k] != v {

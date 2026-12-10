@@ -1,0 +1,66 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "Reply with exactly the word pong and nothing else."
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "candidateCount": 1
+          },
+          "systemInstruction": {
+            "parts": [
+              {
+                "text": "You are terse."
+              }
+            ],
+            "role": "system"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  {
+                    "text": "pong"
+                  }
+                ],
+                "role": "model"
+              },
+              "finishReason": "STOP",
+              "index": 0
+            }
+          ],
+          "usageMetadata": {
+            "promptTokenCount": 14,
+            "candidatesTokenCount": 1,
+            "totalTokenCount": 37,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 14
+              }
+            ],
+            "thoughtsTokenCount": 22
+          },
+          "modelVersion": "gemini-3.5-flash-lite",
+          "responseId": "rec-10172498"
+        }
+      }
+    }
+  ]
+}

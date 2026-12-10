@@ -2,7 +2,6 @@ package ai
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -32,7 +31,7 @@ func TestPresets(t *testing.T) {
 		TypeOpenAICompatible: {ModelListOpenAI},
 		TypeOllama:           {ModelListOllama},
 		TypeAnthropic:        {ModelListAnthropic},
-		TypeGoogle:           {ModelListNone},
+		TypeGoogle:           {ModelListGoogle},
 	}
 	byID := map[string]Preset{}
 	for _, p := range ps {
@@ -58,17 +57,14 @@ func TestPresets(t *testing.T) {
 		if c := p.Capabilities; c.ContextTokens < 0 || (p.Type == TypeAnthropic && (!c.Tools || c.ContextTokens == 0)) {
 			t.Errorf("preset %s capabilities %+v are not sensible defaults", p.ID, c)
 		}
-		if p.Supported == (p.Type == TypeGoogle) {
-			t.Errorf("preset %s supported = %v; only Google is not supported yet", p.ID, p.Supported)
+		if !p.Supported {
+			t.Errorf("preset %s is not supported", p.ID)
 		}
 	}
 	for id, typ := range map[string]string{"openai": TypeOpenAICompatible, "openrouter": TypeOpenAICompatible, "google": TypeGoogle} {
 		if byID[id].Type != typ {
 			t.Errorf("preset %s type = %q, want %q", id, byID[id].Type, typ)
 		}
-	}
-	if byID["google"].Note == "" {
-		t.Error("the Google preset should say why it is not supported")
 	}
 }
 
@@ -108,24 +104,6 @@ func TestServesRole(t *testing.T) {
 			t.Errorf("ServesRole(%s %s, %s) = %v, want %v", tc.p.Type, tc.p.BaseURL, tc.role, got, tc.want)
 		}
 	}
-}
-
-func TestListModelsPresetWithoutList(t *testing.T) {
-	t.Parallel()
-	// The Google preset has no model list, so the admin types a model name.
-	s := &Settings{HTTPClient: &http.Client{Transport: noNetwork{t}}}
-	_, err := s.ListModels(context.Background(), store.AIProvider{Type: TypeGoogle, BaseURL: "https://generativelanguage.googleapis.com"})
-	if !errors.Is(err, ErrListUnsupported) {
-		t.Errorf("ListModels(google) error = %v, want ErrListUnsupported", err)
-	}
-}
-
-// noNetwork fails the test on any request.
-type noNetwork struct{ t *testing.T }
-
-func (n noNetwork) RoundTrip(r *http.Request) (*http.Response, error) {
-	n.t.Errorf("unexpected request to %s", r.URL)
-	return nil, errors.New("no network in tests")
 }
 
 func TestListModelsReportedCapabilities(t *testing.T) {
@@ -170,4 +148,34 @@ func deref(ms []ModelInfo) []string {
 		}
 	}
 	return out
+}
+
+func TestListModelsGoogle(t *testing.T) {
+	t.Parallel()
+	recorded, err := os.ReadFile("../../testdata/providers/google/models.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1beta/models" || r.URL.Query().Get("pageSize") != "1000" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write(recorded)
+	}))
+	t.Cleanup(srv.Close)
+
+	s := &Settings{HTTPClient: srv.Client()}
+	got, err := s.ListModels(context.Background(), store.AIProvider{Type: TypeGoogle, BaseURL: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Models that neither chat nor embed, such as Imagen, are left out.
+	var names []string
+	for _, m := range got {
+		names = append(names, m.Name)
+	}
+	if want := []string{"gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-embedding-001"}; !slices.Equal(names, want) {
+		t.Errorf("models = %q, want %q", names, want)
+	}
 }

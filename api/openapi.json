@@ -3036,12 +3036,12 @@
             "type": "boolean"
           },
           "modelList": {
-            "description": "How the host lists its models; none means type a model name",
+            "description": "How the host lists its models",
             "enum": [
               "openai",
               "ollama",
               "anthropic",
-              "none"
+              "google"
             ],
             "type": "string"
           },

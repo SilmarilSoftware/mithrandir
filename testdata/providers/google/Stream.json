@@ -1,0 +1,118 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent",
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "Count from 1 to 5, separated by spaces, and nothing else."
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "candidateCount": 1
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "events": [
+          {
+            "candidates": [
+              {
+                "content": {
+                  "parts": [
+                    {
+                      "text": "1"
+                    }
+                  ],
+                  "role": "model"
+                },
+                "index": 0
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 18,
+              "candidatesTokenCount": 0,
+              "totalTokenCount": 30,
+              "promptTokensDetails": [
+                {
+                  "modality": "TEXT",
+                  "tokenCount": 18
+                }
+              ],
+              "thoughtsTokenCount": 12
+            },
+            "modelVersion": "gemini-3.5-flash-lite",
+            "responseId": "rec-stream"
+          },
+          {
+            "candidates": [
+              {
+                "content": {
+                  "parts": [
+                    {
+                      "text": " 2 3"
+                    }
+                  ],
+                  "role": "model"
+                },
+                "index": 0
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 18,
+              "candidatesTokenCount": 0,
+              "totalTokenCount": 30,
+              "promptTokensDetails": [
+                {
+                  "modality": "TEXT",
+                  "tokenCount": 18
+                }
+              ],
+              "thoughtsTokenCount": 12
+            },
+            "modelVersion": "gemini-3.5-flash-lite",
+            "responseId": "rec-stream"
+          },
+          {
+            "candidates": [
+              {
+                "content": {
+                  "parts": [
+                    {
+                      "text": " 4 5"
+                    }
+                  ],
+                  "role": "model"
+                },
+                "index": 0,
+                "finishReason": "STOP"
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 18,
+              "candidatesTokenCount": 9,
+              "totalTokenCount": 39,
+              "promptTokensDetails": [
+                {
+                  "modality": "TEXT",
+                  "tokenCount": 18
+                }
+              ],
+              "thoughtsTokenCount": 12
+            },
+            "modelVersion": "gemini-3.5-flash-lite",
+            "responseId": "rec-stream"
+          }
+        ]
+      }
+    }
+  ]
+}

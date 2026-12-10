@@ -166,6 +166,21 @@ func (s *Settings) UpdateProvider(ctx context.Context, a *store.Admin, id string
 	return a.UpdateAIProvider(ctx, p)
 }
 
+// defaultBaseURL is p's base URL, or its cloud host's default endpoint when
+// it names none.
+func defaultBaseURL(p store.AIProvider) string {
+	if p.BaseURL != "" {
+		return p.BaseURL
+	}
+	switch p.Type {
+	case TypeAnthropic:
+		return AnthropicBaseURL
+	case TypeGoogle:
+		return GoogleBaseURL
+	}
+	return ""
+}
+
 // sameHost reports whether two provider rows send requests to the same
 // scheme, host and port. A cloud provider's empty base URL means its
 // default endpoint.
@@ -174,10 +189,7 @@ func sameHost(a, b store.AIProvider) bool {
 }
 
 func origin(p store.AIProvider) string {
-	base := p.BaseURL
-	if base == "" && p.Type == TypeAnthropic {
-		base = AnthropicBaseURL
-	}
+	base := defaultBaseURL(p)
 	u, err := url.Parse(base)
 	if err != nil || u.Host == "" {
 		return base

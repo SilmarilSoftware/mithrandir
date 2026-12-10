@@ -125,7 +125,11 @@ func (rr recordedResponse) httpResponse(req *http.Request) *http.Response {
 				Type string `json:"type"`
 			}
 			_ = json.Unmarshal(ev, &typed)
-			fmt.Fprintf(&buf, "event: %s\ndata: %s\n\n", typed.Type, compact(ev))
+			// Anthropic names each event; Gemini sends data alone.
+			if typed.Type != "" {
+				fmt.Fprintf(&buf, "event: %s\n", typed.Type)
+			}
+			fmt.Fprintf(&buf, "data: %s\n\n", compact(ev))
 		}
 		body = buf.Bytes()
 	} else {

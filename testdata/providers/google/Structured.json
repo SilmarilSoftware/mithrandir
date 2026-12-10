@@ -1,0 +1,74 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        "body": {
+          "contents": [
+            {
+              "parts": [
+                {
+                  "text": "Give the title and release year of the 1999 film The Matrix."
+                }
+              ],
+              "role": "user"
+            }
+          ],
+          "generationConfig": {
+            "candidateCount": 1,
+            "responseMimeType": "application/json",
+            "responseSchema": {
+              "properties": {
+                "title": {
+                  "type": "STRING"
+                },
+                "year": {
+                  "type": "INTEGER"
+                }
+              },
+              "required": [
+                "title",
+                "year"
+              ],
+              "type": "OBJECT"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  {
+                    "text": "{\"title\": \"The Matrix\", \"year\": 1999}"
+                  }
+                ],
+                "role": "model"
+              },
+              "finishReason": "STOP",
+              "index": 0
+            }
+          ],
+          "usageMetadata": {
+            "promptTokenCount": 40,
+            "candidatesTokenCount": 15,
+            "totalTokenCount": 85,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 40
+              }
+            ],
+            "thoughtsTokenCount": 30
+          },
+          "modelVersion": "gemini-3.5-flash-lite",
+          "responseId": "rec-33196935"
+        }
+      }
+    }
+  ]
+}

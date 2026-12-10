@@ -260,7 +260,7 @@ type modelProviderPreset struct {
 	Type         string            `json:"type" enum:"openai_compatible,ollama,anthropic,google,builtin"`
 	BaseURL      string            `json:"baseUrl" doc:"Empty for a cloud provider's default endpoint"`
 	AuthHeader   string            `json:"authHeader" doc:"How the host takes the API key, such as 'Authorization: Bearer'; empty when it takes none"`
-	ModelList    string            `json:"modelList" enum:"openai,ollama,anthropic,none" doc:"How the host lists its models; none means type a model name"`
+	ModelList    string            `json:"modelList" enum:"openai,ollama,anthropic,google" doc:"How the host lists its models"`
 	KeyRequired  bool              `json:"keyRequired"`
 	Supported    bool              `json:"supported" doc:"False for a host Mithrandir cannot call yet"`
 	Capabilities modelCapabilities `json:"capabilities" doc:"What the host's models typically support, to fill a new provider's flags; a context of 0 means it varies by model"`

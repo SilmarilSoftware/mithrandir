@@ -14,7 +14,7 @@ const (
 	ModelListOpenAI    = "openai"    // GET {baseUrl}/models
 	ModelListOllama    = "ollama"    // GET {baseUrl}/api/tags
 	ModelListAnthropic = "anthropic" // GET {baseUrl}/v1/models
-	ModelListNone      = "none"      // the admin types a model name
+	ModelListGoogle    = "google"    // GET {baseUrl}/v1beta/models
 )
 
 // Preset is a common host an admin can pick instead of filling in a

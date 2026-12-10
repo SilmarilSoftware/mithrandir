@@ -2522,10 +2522,10 @@ export interface components {
 			id: string;
 			keyRequired: boolean;
 			/**
-			 * @description How the host lists its models; none means type a model name
+			 * @description How the host lists its models
 			 * @enum {string}
 			 */
-			modelList: 'openai' | 'ollama' | 'anthropic' | 'none';
+			modelList: 'openai' | 'ollama' | 'anthropic' | 'google';
 			name: string;
 			note?: string;
 			/** @description The model to suggest for each job; on a host with tiers, only the ones every tier shares */

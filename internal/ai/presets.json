@@ -82,15 +82,25 @@
     "type": "google",
     "baseUrl": "https://generativelanguage.googleapis.com",
     "authHeader": "X-Goog-Api-Key",
-    "modelList": "none",
+    "modelList": "google",
     "keyRequired": true,
-    "supported": false,
+    "supported": true,
     "capabilities": {
       "tools": true,
       "jsonSchema": true,
       "streaming": true,
-      "contextTokens": 1000000
+      "contextTokens": 1048576
     },
-    "note": "Not supported yet: Gemini models arrive in a later release."
+    "prices": {
+      "gemini-4-carbon": {"input": 4, "output": 20},
+      "gemini-4-hydrogen": {"input": 1.5, "output": 7.5},
+      "gemini-3.8-flash": {"input": 0.75, "output": 3.75},
+      "gemini-3.6-flash": {"input": 0.75, "output": 3.75},
+      "gemini-3.5-flash-lite": {"input": 0.3, "output": 2.5},
+      "gemini-3.1-flash-lite": {"input": 0.25, "output": 1.5},
+      "gemini-3.1-pro-preview": {"input": 2, "output": 12},
+      "gemini-embedding-001": {"input": 0.15, "output": 0}
+    },
+    "note": "Get an API key in Google AI Studio."
   }
 ]

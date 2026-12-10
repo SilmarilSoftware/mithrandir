@@ -233,6 +233,8 @@ Providers:
 - **Anthropic.** Paste an API key from the Anthropic Console. Anthropic has no
   embedding models, so keep the built-in model for Embed.
 - **OpenAI.** Paste an API key.
+- **Google Gemini.** Paste an API key from Google AI Studio. Gemini embedding
+  models can serve Embed too.
 - **OpenRouter.** Paste an API key. The model list shows which models support
   tools and structured output.
 

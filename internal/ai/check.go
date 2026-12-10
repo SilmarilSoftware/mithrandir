@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -20,8 +21,8 @@ type Host interface {
 	Embedder(name string) Embedder
 }
 
-// ErrTypeUnsupported is returned for a provider type Mithrandir can store
-// but cannot call yet (Google, until its plugin is wired in).
+// ErrTypeUnsupported is returned for a provider type Mithrandir cannot
+// call.
 var ErrTypeUnsupported = errors.New("ai: this provider type is not supported yet")
 
 // ErrListUnsupported is returned by ListModels for a host that cannot list
@@ -51,6 +52,11 @@ func (s *Settings) Connect(ctx context.Context, p store.AIProvider) (Host, error
 			return nil, fmt.Errorf("%w: an Anthropic provider needs an API key", ErrInvalidSettings)
 		}
 		return NewAnthropic(ctx, AnthropicConfig{APIKey: key, BaseURL: p.BaseURL, HTTPClient: s.client()})
+	case TypeGoogle:
+		if key == "" {
+			return nil, fmt.Errorf("%w: a Google provider needs an API key", ErrInvalidSettings)
+		}
+		return NewGoogle(ctx, GoogleConfig{APIKey: key, BaseURL: p.BaseURL, HTTPClient: s.client()})
 	case TypeBuiltin:
 		return s.builtin.host(ctx, s.BuiltinModelDir)
 	}
@@ -88,14 +94,11 @@ func (s *Settings) ListModels(ctx context.Context, p store.AIProvider) ([]ModelI
 	if p.Type == TypeBuiltin {
 		return []ModelInfo{{Name: BuiltinEmbedModel}}, nil
 	}
-	if preset, ok := PresetFor(p); ok && preset.ModelList == ModelListNone {
-		return nil, ErrListUnsupported
-	}
 	key, err := s.openKey(p)
 	if err != nil {
 		return nil, err
 	}
-	base := strings.TrimSuffix(p.BaseURL, "/")
+	base := strings.TrimSuffix(defaultBaseURL(p), "/")
 	var (
 		url    string
 		header = http.Header{}
@@ -114,12 +117,12 @@ func (s *Settings) ListModels(ctx context.Context, p store.AIProvider) ([]ModelI
 		url, decode = base+"/api/tags", decodeOllamaTags
 		bearer()
 	case TypeAnthropic:
-		if base == "" {
-			base = AnthropicBaseURL
-		}
 		url, decode = base+"/v1/models?limit=1000", decodeIDList
 		header.Set("X-Api-Key", key)
 		header.Set("Anthropic-Version", "2023-06-01")
+	case TypeGoogle:
+		url, decode = base+"/v1beta/models?pageSize=1000", decodeGoogleModels
+		header.Set("X-Goog-Api-Key", key)
 	default:
 		return nil, ErrListUnsupported
 	}
@@ -140,7 +143,11 @@ func (s *Settings) ListModels(ctx context.Context, p store.AIProvider) ([]ModelI
 		return nil, fmt.Errorf("%w: %w", ErrHost, err)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%w: %w", ErrHost, &StatusError{Code: resp.StatusCode})
+		code := resp.StatusCode
+		if p.Type == TypeGoogle && code == http.StatusBadRequest && bytes.Contains(body, []byte("API_KEY_INVALID")) {
+			code = http.StatusUnauthorized // Gemini's answer to an unknown key
+		}
+		return nil, fmt.Errorf("%w: %w", ErrHost, &StatusError{Code: code})
 	}
 	models, err := decode(body)
 	if err != nil {
@@ -193,6 +200,29 @@ func decodeIDList(body []byte) ([]ModelInfo, error) {
 			}
 		}
 		models = append(models, info)
+	}
+	return models, nil
+}
+
+// decodeGoogleModels reads the Gemini API's model list, keeping the models
+// that chat or embed. Names come as "models/gemini-…".
+func decodeGoogleModels(body []byte) ([]ModelInfo, error) {
+	var v struct {
+		Models []struct {
+			Name    string   `json:"name"`
+			Methods []string `json:"supportedGenerationMethods"`
+		} `json:"models"`
+	}
+	if err := json.Unmarshal(body, &v); err != nil {
+		return nil, err
+	}
+	models := make([]ModelInfo, 0, len(v.Models))
+	for _, m := range v.Models {
+		name := strings.TrimPrefix(m.Name, "models/")
+		if name == "" || !slices.ContainsFunc(m.Methods, func(x string) bool { return x == "generateContent" || x == "embedContent" }) {
+			continue
+		}
+		models = append(models, ModelInfo{Name: name})
 	}
 	return models, nil
 }
