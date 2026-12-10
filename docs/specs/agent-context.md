@@ -104,11 +104,26 @@ Rules:
   candidates. A group with at least 80% of the same items as a Plex
   collection, a proposal in any state or a managed output is skipped,
   whatever its type.
-- **One home per series.** A series is also skipped when one Plex collection
-  holds at least 80% of it (the Hobbit films in a Middle-earth collection),
-  or when a collection named for the same thing holds at least half of it
-  (two of three Jurassic World films in "Jurassic Park"). The rest are
-  additions to that collection, a later feature, not a second collection.
+- **One home per series.** A series has a home, judged by films, when the
+  Plex collection that holds the most of it holds at least 80% of it (the
+  Hobbit films in a Middle-earth collection), more than half of it while at
+  least 80% of the collection's own films are in title series (three of four
+  Lord of the Rings films in "Middle Earth", beside the Hobbit), or at least
+  half of it while named for the same thing (two of three Jurassic World
+  films in "Jurassic Park"). A series two thirds inside a mixed
+  "Favourites" has no home and is still proposed. A series with a home is
+  never proposed as a second collection. When Mithrandir manages the home
+  (adopted, or made from a proposal) and it lacks films of the series, those
+  films become an **addition** group: its prompt describes the collection
+  (title, size, up to five of its films, the series' own first) and asks
+  which of the films belong in it, answered as `keep`, `members` (at least
+  one) and `reason`. A kept addition stages, in the same `auto` run, as a
+  proposal to add those films to that managed collection, titled "Add
+  <film> to <collection>" or "Add N films to <collection>", leaving out
+  films a proposal already waits to add there. An addition is not shown by
+  chat's `suggest_candidates`, which proposes new collections; chat adds to
+  a collection with `draft_addition`. A home Mithrandir does not manage
+  covers the series and nothing is proposed.
 - **A different way to browse stays.** A director, studio or label group
   inside a Plex collection is kept: a director's films inside a studio
   collection. The exception is a director or studio whose titles share a

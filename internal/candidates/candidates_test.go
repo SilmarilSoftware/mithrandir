@@ -350,3 +350,64 @@ func TestUnjudged(t *testing.T) {
 		t.Errorf("Unjudged with nothing judged = %v, want every group", got)
 	}
 }
+
+func TestDiscoverAdditions(t *testing.T) {
+	rings := []Item{film("The Lord of the Rings: The Fellowship of the Ring", 2001), film("The Lord of the Rings: The Two Towers", 2002),
+		film("The Lord of the Rings: The Return of the King", 2003), film("The Lord of the Rings: The War of the Rohirrim", 2024)}
+	hobbit := []Item{film("The Hobbit: An Unexpected Journey", 2012), film("The Hobbit: The Desolation of Smaug", 2013),
+		film("The Hobbit: The Battle of the Five Armies", 2014)}
+	world := []Item{film("Dino World", 2015), film("Dino World: Fallen", 2018), film("Dino World: Reborn", 2025)}
+	others := by(3, 0, func(*Item) {})
+	world5 := append(slices.Clone(world), film("Dino World 4", 2027), film("Dino World 5", 2029))
+	ids := func(items ...Item) []string {
+		var out []string
+		for _, it := range items {
+			out = append(out, it.ID)
+		}
+		return out
+	}
+	middleEarth := Collection{ID: "c1", Title: "Middle Earth", Items: ids(slices.Concat(rings[:3], hobbit)...)}
+	tests := []struct {
+		name string
+		lib  Library
+		want []Group
+	}{
+		{"a series mostly in a managed franchise collection whatever its name", Library{
+			Items: slices.Concat(rings, hobbit), Collections: []Collection{withOutput(middleEarth, "o1")}},
+			[]Group{{Key: "into:o1:series:lord rings", Type: proposals.TypeSeries, Score: 904, Items: ids(rings[3]),
+				Into: "o1", IntoTitle: "Middle Earth",
+				Evidence: "The collection 'Middle Earth' has 6 movies, among them The Lord of the Rings: The Fellowship of the Ring (2001); " +
+					"The Lord of the Rings: The Two Towers (2002); The Lord of the Rings: The Return of the King (2003); " +
+					"The Hobbit: An Unexpected Journey (2012); The Hobbit: The Desolation of Smaug (2013). " +
+					"It holds 3 of the 4 movies that share the title root 'lord rings'; the other 1 are listed below"}}},
+		{"the same collection not managed by Mithrandir", Library{
+			Items: slices.Concat(rings, hobbit), Collections: []Collection{middleEarth}}, nil},
+		{"a series two thirds inside a managed collection of mixed films", Library{
+			Items: slices.Concat(world, others), Collections: []Collection{withOutput(Collection{ID: "c2", Title: "Favourites",
+				Items: ids(world[0], world[1], others[0], others[1], others[2])}, "o2")}},
+			[]Group{{Key: "series:dino world", Type: proposals.TypeSeries, Score: 903, Items: ids(world...),
+				Evidence: "All 3 share the title root 'dino world'"}}},
+		{"a series 80% inside a managed broad collection", Library{
+			Items: slices.Concat(world5, others), Collections: []Collection{withOutput(Collection{ID: "c3", Title: "Monster Movies",
+				Items: ids(slices.Concat(world5[:4], others)...)}, "o3")}},
+			[]Group{{Key: "into:o3:series:dino world", Type: proposals.TypeSeries, Score: 905, Items: ids(world5[4]), Into: "o3", IntoTitle: "Monster Movies"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := Discover(tt.lib)
+			for i := range got {
+				if i < len(tt.want) && tt.want[i].Evidence == "" {
+					got[i].Evidence = ""
+				}
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("Discover:\n%s\nwant:\n%s", dump(got), dump(tt.want))
+			}
+		})
+	}
+}
+
+func withOutput(c Collection, outputID string) Collection {
+	c.OutputID = outputID
+	return c
+}

@@ -57,17 +57,11 @@ func Validate(a Answer, typ proposals.Type, items []Item) (Verdict, error) {
 	if !a.Keep {
 		return v, nil
 	}
-	seen := make(map[int]bool, len(a.Members))
-	for _, m := range a.Members {
-		switch {
-		case m < 1 || m > len(items):
-			return Verdict{}, fmt.Errorf("%w: member %d is not a number from the list (1 to %d)", ErrInvalidAnswer, m, len(items))
-		case seen[m]:
-			return Verdict{}, fmt.Errorf("%w: member %d is listed twice", ErrInvalidAnswer, m)
-		}
-		seen[m] = true
-		v.Items = append(v.Items, items[m-1].ID)
+	ids, err := members(a.Members, items)
+	if err != nil {
+		return Verdict{}, err
 	}
+	v.Items = ids
 	if len(v.Items) < MinItems {
 		return Verdict{}, fmt.Errorf("%w: keep at least %d members, or set keep to false", ErrInvalidAnswer, MinItems)
 	}
@@ -85,4 +79,51 @@ func Validate(a Answer, typ proposals.Type, items []Item) (Verdict, error) {
 		return Verdict{}, fmt.Errorf("%w: the title must be 1 to %d characters", ErrInvalidAnswer, MaxTitle)
 	}
 	return v, nil
+}
+
+// AdditionAnswer is the model's verdict on an addition (see Group.Into):
+// which of the listed films belong in the collection. Members are card
+// numbers, from 1.
+type AdditionAnswer struct {
+	Keep    bool   `json:"keep"`
+	Members []int  `json:"members"`
+	Reason  string `json:"reason"`
+}
+
+// ValidateAddition checks an answer about an addition for the items the
+// prompt showed, where alias i is items[i-1]. One that keeps films may only
+// name aliases from the prompt, each once, and must name at least one. The
+// verdict's type is typ and its title is empty.
+func ValidateAddition(a AdditionAnswer, typ proposals.Type, items []Item) (Verdict, error) {
+	v := Verdict{Keep: a.Keep, Reason: strings.TrimSpace(a.Reason)}
+	if !a.Keep {
+		return v, nil
+	}
+	ids, err := members(a.Members, items)
+	if err != nil {
+		return Verdict{}, err
+	}
+	if len(ids) == 0 {
+		return Verdict{}, fmt.Errorf("%w: name at least one member, or set keep to false", ErrInvalidAnswer)
+	}
+	v.Items, v.Type = ids, typ
+	return v, nil
+}
+
+// members maps an answer's aliases to item IDs: each a number from the list,
+// once.
+func members(aliases []int, items []Item) ([]string, error) {
+	seen := make(map[int]bool, len(aliases))
+	var ids []string
+	for _, m := range aliases {
+		switch {
+		case m < 1 || m > len(items):
+			return nil, fmt.Errorf("%w: member %d is not a number from the list (1 to %d)", ErrInvalidAnswer, m, len(items))
+		case seen[m]:
+			return nil, fmt.Errorf("%w: member %d is listed twice", ErrInvalidAnswer, m)
+		}
+		seen[m] = true
+		ids = append(ids, items[m-1].ID)
+	}
+	return ids, nil
 }
