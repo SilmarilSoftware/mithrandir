@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="web/static/brand/app-192.png" width="96" height="96" alt="">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/wizard-dark.svg">
+    <img src="docs/media/wizard-light.svg" width="200" alt="">
+  </picture>
 </p>
 
 <h1 align="center">Mithrandir</h1>
