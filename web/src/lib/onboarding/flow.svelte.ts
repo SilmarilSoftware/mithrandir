@@ -1,7 +1,7 @@
 import { api, problemDetail } from '$lib/api/client';
 import type { components } from '$lib/api/schema';
 import type { ModelSettings } from '$lib/components/models/settings.svelte';
-import { setupSteps, type Step } from './steps';
+import { librariesSynced, setupSteps, type SetupFacts, type Step } from './steps';
 
 type Server = components['schemas']['Server'];
 type Library = components['schemas']['Library'];
@@ -49,19 +49,22 @@ export class SetupFlow {
 		return this.adoptableRows.filter((a) => on.includes(a.libraryId));
 	});
 
-	readonly steps: Step[] = $derived.by(() =>
-		setupSteps({
-			connected: this.servers.filter((s) => s.connectionId !== null).length,
-			libraries: this.libraries,
-			syncing: this.syncs.length > 0,
-			roles: this.models?.roles ?? null,
-			checks: this.models?.checks,
-			home: this.home,
-			webhookEventAt: this.webhook?.lastEventAt ?? null,
-			adoptable: this.adoptable?.length,
-			adoptSeen: this.adoptSeen
-		})
-	);
+	readonly facts: SetupFacts = $derived.by(() => ({
+		connected: this.servers.filter((s) => s.connectionId !== null).length,
+		libraries: this.libraries,
+		syncing: this.syncs.length > 0,
+		roles: this.models?.roles ?? null,
+		checks: this.models?.checks,
+		home: this.home,
+		webhookEventAt: this.webhook?.lastEventAt ?? null,
+		adoptable: this.adoptable?.length,
+		adoptSeen: this.adoptSeen
+	}));
+
+	readonly steps: Step[] = $derived(setupSteps(this.facts));
+
+	/** Whether every library that is on has synced, so what was made in Plex is listed. */
+	readonly synced: boolean = $derived(librariesSynced(this.facts));
 
 	constructor(init: {
 		servers: Server[];

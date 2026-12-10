@@ -186,7 +186,9 @@ model settings, and each library's status from `GET /api/v1/home`) is the
 `SetupFlow` class next to it. To add a step, add it to `setupSteps` and give
 it a content component. The steps are: connect a server; pick the libraries
 to organise (admins, `LibraryStep`, the same `LibrarySwitches` as Settings ›
-Libraries); choose an AI model (admins); and First look (`FirstLookStep`),
+Libraries); choose an AI model (admins); the optional adopt step
+(`AdoptStep`), before First look so what the user already made in Plex is
+managed before a first auto-categorize run; First look (`FirstLookStep`),
 which follows each library's sync and search index in one row per library,
 grouped under a server heading ("Your server" or "Shared with you", owned
 servers first) only when more than one server is connected. An admin ticks
