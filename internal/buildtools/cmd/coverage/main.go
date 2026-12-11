@@ -10,6 +10,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -255,6 +256,7 @@ func summarize(b *strings.Builder, r result, minChanged, floor float64) bool {
 func main() { os.Exit(run()) }
 
 func run() int {
+	ctx := context.Background()
 	profilePath := flag.String("profile", "bin/coverage.out", "coverage profile made with -coverpkg=./...")
 	base := flag.String("base", "", "commit to diff against; empty checks only the floor")
 	minChanged := flag.Float64("min-changed", 90, "minimum percent of changed statement lines covered")
@@ -275,11 +277,11 @@ func run() int {
 	if *base != "" {
 		// Diff from where the branch left base, so commits on base since
 		// then do not count as this change's.
-		mb, err := exec.Command("git", "merge-base", *base, "HEAD").Output() //nolint:gosec // G204: base comes from the Makefile or the person running it
+		mb, err := exec.CommandContext(ctx, "git", "merge-base", *base, "HEAD").Output() //nolint:gosec // G204: base comes from the Makefile or the person running it
 		if err != nil {
 			fail(fmt.Errorf("coverage: git merge-base %s HEAD: %w", *base, err))
 		}
-		out, err := exec.Command("git", "diff", "-U0", "--no-color", strings.TrimSpace(string(mb)), "--", "*.go").Output() //nolint:gosec // G204: the merge base is a commit hash git printed
+		out, err := exec.CommandContext(ctx, "git", "diff", "-U0", "--no-color", strings.TrimSpace(string(mb)), "--", "*.go").Output() //nolint:gosec // G204: the merge base is a commit hash git printed
 		if err != nil {
 			fail(fmt.Errorf("coverage: git diff %s: %w", *base, err))
 		}

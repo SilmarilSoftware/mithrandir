@@ -20,6 +20,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
 	"github.com/SilmarilSoftware/mithrandir/internal/errcode"
+	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
 	"github.com/SilmarilSoftware/mithrandir/internal/plex"
 	"github.com/SilmarilSoftware/mithrandir/internal/proposals"
@@ -65,7 +66,7 @@ type Service struct {
 	// returns store.ErrNotFound when no model is picked; nil means none.
 	Model func(ctx context.Context) (ai.Model, error)
 	// Publish, if set, sends a live event to one user's event streams.
-	Publish func(userID string, ev any)
+	Publish func(userID string, ev events.Event)
 	// Logger, if set, reports steps the new-media step skipped.
 	Logger *slog.Logger
 

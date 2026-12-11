@@ -317,7 +317,7 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 
 	ln := opts.Listener
 	if ln == nil {
-		if ln, err = net.Listen("tcp", cfg.Server.Address); err != nil {
+		if ln, err = new(net.ListenConfig).Listen(startCtx, "tcp", cfg.Server.Address); err != nil {
 			return fmt.Errorf("listen: %w", err)
 		}
 	}

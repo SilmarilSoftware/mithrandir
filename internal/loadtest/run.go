@@ -133,12 +133,12 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 	if o.SecondUser {
 		fx.Members = append(fx.Members, secondUser)
 	}
-	plexURL, stopPlex, err := serve(fakeplex.New(fx, fakeplex.Options{AutoAuthorize: true}))
+	plexURL, stopPlex, err := serve(ctx, fakeplex.New(fx, fakeplex.Options{AutoAuthorize: true}))
 	if err != nil {
 		return rep, err
 	}
 	defer stopPlex()
-	llmURL, stopLLM, err := serve(fakellm.New(script()))
+	llmURL, stopLLM, err := serve(ctx, fakellm.New(script()))
 	if err != nil {
 		return rep, err
 	}
@@ -547,8 +547,8 @@ func (r *runner) sample(ctx context.Context) (stop func()) {
 }
 
 // serve serves h on a loopback port.
-func serve(h http.Handler) (url string, stop func(), err error) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+func serve(ctx context.Context, h http.Handler) (url string, stop func(), err error) {
+	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", "127.0.0.1:0")
 	if err != nil {
 		return "", nil, err
 	}
