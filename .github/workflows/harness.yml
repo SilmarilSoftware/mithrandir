@@ -14,7 +14,7 @@ on:
       suite:
         description: Suite to run
         type: choice
-        options: [plex]
+        options: [plex, model]
         default: plex
   # Never pull_request_target: fork pull requests must not get the key.
   pull_request:
@@ -23,6 +23,7 @@ on:
       - internal/fakeplex/**
       - internal/connections/**
       - cmd/plexseed/**
+      - internal/ai/**
       - cmd/mithrandirtest/**
       - deploy/plex-test/**
       - deploy/harness/**
@@ -52,10 +53,40 @@ jobs:
     env:
       HARNESS_URL: ${{ vars.HARNESS_URL || 'https://mithrandirtest-production.up.railway.app' }}
       HARNESS_KEY: ${{ secrets.HARNESS_KEY }}
-      SUITE: ${{ inputs.suite || 'plex' }}
     steps:
       - uses: actions/checkout@v7
-      - run: make harness SUITE="$SUITE"
+        with:
+          # The merge commit and its base, to see what a pull request changed.
+          fetch-depth: 2
+      # By hand: the chosen suite. Nightly: every suite. A pull request runs
+      # only the suites its changes touch, and both when it changes the
+      # harness itself.
+      - name: Pick suites
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_SUITE: ${{ inputs.suite }}
+        run: |
+          if [ -n "$INPUT_SUITE" ]; then
+            suites=$INPUT_SUITE
+          elif [ "$EVENT" != pull_request ]; then
+            suites="plex model"
+          else
+            changed=$(git diff --name-only HEAD^1 HEAD)
+            suites=""
+            harness='^(cmd/mithrandirtest/|deploy/harness/|scripts/harness|\.github/workflows/harness\.yml)'
+            if grep -qE "$harness|^(internal/(plex|fakeplex|connections)/|cmd/plexseed/|deploy/plex-test/|testdata/plex-seed/|scripts/plex-test-health)" <<<"$changed"; then
+              suites=plex
+            fi
+            if grep -qE "$harness|^internal/ai/" <<<"$changed"; then suites="$suites model"; fi
+          fi
+          echo "SUITES=$suites" >> "$GITHUB_ENV"
+      - name: Run suites
+        run: |
+          failed=0
+          for s in $SUITES; do
+            make harness SUITE="$s" || failed=1
+          done
+          exit $failed
 
   report:
     needs: suite

@@ -64,7 +64,8 @@ func newServer(t *testing.T) *server {
 	t.Helper()
 	return &server{
 		key: testKey, suites: allSuites(), workDir: t.TempDir(), maxUpload: maxBundle,
-		env: childEnv([]string{"HARNESS_KEY=" + testKey, "PLEX_TEST_OWNER_TOKEN=tok"}),
+		env:   childEnv([]string{"HARNESS_KEY=" + testKey, "PLEX_TEST_OWNER_TOKEN=tok"}),
+		ticks: func() (<-chan time.Time, func()) { return nil, func() {} },
 		run: func(_ context.Context, dir, suite string, env []string, out io.Writer) int {
 			b, _ := os.ReadFile(filepath.Join(dir, "Makefile"))
 			_, _ = io.WriteString(out, string(b)+"|"+strings.Join(env, ",")+"|"+suite+"\n")
@@ -101,6 +102,26 @@ func TestARunStreamsTheSuiteAndItsExitCode(t *testing.T) {
 	}
 	if left, _ := os.ReadDir(s.workDir); len(left) != 0 {
 		t.Errorf("run directories left behind: %v", left)
+	}
+}
+
+// A suite that prints nothing for a while still sends a line on every tick
+// of silence, so Railway's edge does not close the stream.
+func TestASilentRunSaysItIsStillRunning(t *testing.T) {
+	s := newServer(t)
+	ticks := make(chan time.Time)
+	s.ticks = func() (<-chan time.Time, func()) { return ticks, func() {} }
+	s.run = func(_ context.Context, _, _ string, _ []string, out io.Writer) int {
+		_, _ = io.WriteString(out, "a\n")
+		ticks <- time.Time{} // the log spoke since the last tick: nothing
+		ticks <- time.Time{} // silent: a heartbeat
+		ticks <- time.Time{} // still silent: another
+		return 0
+	}
+	w := post(t, s.routes(), testKey, "plex", bundle(t, entry{name: "Makefile", body: "all:", kind: tar.TypeReg}))
+	want := "a\nharness: still running\nharness: still running\nharness: exit 0\n"
+	if got := w.Body.String(); got != want {
+		t.Errorf("log = %q, want %q", got, want)
 	}
 }
 
