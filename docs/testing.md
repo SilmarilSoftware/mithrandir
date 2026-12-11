@@ -134,6 +134,9 @@ SUITE=plex` uploads the working tree and streams the suite's log. The same
 command runs on a laptop and in CI, and it needs only `HARNESS_URL` and
 `HARNESS_KEY`. The service runs `make harness-suite` next to the private
 test Plex, with the test tokens kept on Railway. It runs one suite at a time.
+`harness.yml` runs `plex` nightly, by hand and on Plex pull requests, with
+the key in the `mithrandir / plex-test` GitHub environment; it replaces
+`plex-real.yml` once it has passed a night.
 Built so far: `plex` (health, seed, contract suite). Next: `plex-journey`,
 `model`, `perf` and the live `providers` contracts.
 

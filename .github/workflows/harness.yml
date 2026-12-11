@@ -1,0 +1,84 @@
+name: harness
+
+# Runs a suite on the Railway test harness (docs/testing.md, "Test
+# harness"): `make harness` uploads this checkout to the mithrandirtest
+# service, which runs the suite beside the test Plex and streams the log back.
+# GitHub holds only the service's key; the test tokens live on Railway. It is
+# never a required check: an outside server going down must not block a
+# merge. It replaces plex-real.yml once its first nightly run is green.
+on:
+  schedule:
+    - cron: "41 9 * * *"
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Suite to run
+        type: choice
+        options: [plex]
+        default: plex
+  # Never pull_request_target: fork pull requests must not get the key.
+  pull_request:
+    paths:
+      - internal/plex/**
+      - internal/fakeplex/**
+      - internal/connections/**
+      - cmd/plexseed/**
+      - cmd/mithrandirtest/**
+      - deploy/plex-test/**
+      - deploy/harness/**
+      - testdata/plex-seed/**
+      - scripts/plex-test-health.sh
+      - scripts/harness.sh
+      - scripts/harness-suite.sh
+      - .github/workflows/harness.yml
+
+permissions:
+  contents: read
+
+# Shares plex-real.yml's group: every run uses the one test server, so runs
+# queue instead of interleaving writes.
+concurrency:
+  group: plex-test
+  cancel-in-progress: false
+
+jobs:
+  suite:
+    # Same-repository pull requests only; the job runs nothing but curl, so
+    # GitHub's runners are enough.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    environment: "mithrandir / plex-test"
+    timeout-minutes: 95
+    env:
+      HARNESS_URL: ${{ vars.HARNESS_URL || 'https://mithrandirtest-production.up.railway.app' }}
+      HARNESS_KEY: ${{ secrets.HARNESS_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: make harness SUITE=${{ inputs.suite || 'plex' }}
+
+  report:
+    needs: suite
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the failure issue
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const title = "Harness suite failed";
+            const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const { data: open } = await github.rest.issues.listForRepo({
+              ...context.repo, state: "open", labels: "plex-contract", per_page: 100,
+            });
+            const existing = open.find((i) => i.title === title && !i.pull_request);
+            if (existing) {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: existing.number, body: `Failed again: ${run}` });
+            } else {
+              await github.rest.issues.create({
+                ...context.repo, title, labels: ["plex-contract", "area/plex"],
+                body: `The nightly harness run failed: ${run}\n\nRead the job log: it is the suite's own output from Railway. Either Plex changed its API, or the test server or the mithrandirtest service needs attention. Close this issue once it passes again.`,
+              });
+            }
