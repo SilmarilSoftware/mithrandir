@@ -275,11 +275,11 @@ func run() int {
 	if *base != "" {
 		// Diff from where the branch left base, so commits on base since
 		// then do not count as this change's.
-		mb, err := exec.Command("git", "merge-base", *base, "HEAD").Output()
+		mb, err := exec.Command("git", "merge-base", *base, "HEAD").Output() //nolint:gosec // G204: base comes from the Makefile or the person running it
 		if err != nil {
 			fail(fmt.Errorf("coverage: git merge-base %s HEAD: %w", *base, err))
 		}
-		out, err := exec.Command("git", "diff", "-U0", "--no-color", strings.TrimSpace(string(mb)), "--", "*.go").Output()
+		out, err := exec.Command("git", "diff", "-U0", "--no-color", strings.TrimSpace(string(mb)), "--", "*.go").Output() //nolint:gosec // G204: the merge base is a commit hash git printed
 		if err != nil {
 			fail(fmt.Errorf("coverage: git diff %s: %w", *base, err))
 		}
@@ -289,7 +289,7 @@ func run() int {
 	}
 	w := io.Writer(os.Stdout)
 	if s := os.Getenv("GITHUB_STEP_SUMMARY"); s != "" {
-		if sf, err := os.OpenFile(s, os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+		if sf, err := os.OpenFile(s, os.O_APPEND|os.O_WRONLY, 0o600); err == nil { //nolint:gosec // G304: the path is the runner's step summary file
 			defer func() { _ = sf.Close() }()
 			w = io.MultiWriter(w, sf)
 		}
