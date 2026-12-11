@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"sync/atomic"
 	"testing"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/catalog"
@@ -98,5 +99,65 @@ func TestAdminTurnsLibrariesOnAndOff(t *testing.T) {
 	}
 	if _, body := e.review(t, admin, "GET", "/api/v1/admin/libraries", nil); body["libraries"].([]any)[0].(map[string]any)["enabled"] != false {
 		t.Errorf("library after others' attempts = %v, want still off", body)
+	}
+}
+
+// A library turned on after a running sync has made its last check for
+// libraries turned on, but before that sync ends, is still read: by a sync
+// queued behind the running one.
+func TestTurningALibraryOnAsASyncEndsStillSyncsIt(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newAuthEnvWith(t, testOrigin, twoSections(t))
+	admin := e.signInWithPlexTokenAs(t, "plex-a", fakeAccountToken, store.RoleAdmin)
+	if status, body := e.connect(t, admin, ownedServer); status != http.StatusOK {
+		t.Fatalf("connect = %d %v", status, body)
+	}
+	var hold atomic.Bool
+	ending, release := make(chan struct{}), make(chan struct{})
+	runner := jobs.New(e.st, jobs.Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Events: e.events})
+	runner.Register(catalog.SyncJobType, func(ctx context.Context, j *jobs.Job) error {
+		err := e.catalog.Sync(ctx, j)
+		if hold.CompareAndSwap(true, false) {
+			close(ending) // Sync has returned; the run is still running.
+			<-release
+		}
+		return err
+	})
+	if _, err := runner.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	_, body := e.review(t, admin, "GET", "/api/v1/admin/libraries", nil)
+	libs := homeLibraries(t, body)
+	movies, _ := libs["Movies"]["id"].(string)
+	shorts, _ := libs["Shorts"]["id"].(string)
+	if movies == "" || shorts == "" {
+		t.Fatalf("admin libraries = %v, want Movies and Shorts", body)
+	}
+
+	if status, body := e.review(t, admin, "PUT", "/api/v1/admin/libraries/"+movies, map[string]any{"enabled": true}); status != http.StatusOK {
+		t.Fatalf("turn Movies on = %d %v", status, body)
+	}
+	hold.Store(true)
+	drained := make(chan error, 1)
+	go func() { _, err := runner.Drain(ctx); drained <- err }()
+	<-ending
+	if status, body := e.review(t, admin, "PUT", "/api/v1/admin/libraries/"+shorts, map[string]any{"enabled": true}); status != http.StatusOK {
+		t.Fatalf("turn Shorts on = %d %v", status, body)
+	}
+	close(release)
+	if err := <-drained; err != nil {
+		t.Fatal(err)
+	}
+
+	_, body = e.review(t, admin, "GET", "/api/v1/admin/libraries", nil)
+	libs = homeLibraries(t, body)
+	for _, title := range []string{"Movies", "Shorts"} {
+		if l := libs[title]; l["enabled"] != true || l["syncState"] != "synced" {
+			t.Errorf("%s = %v, want on and synced", title, l)
+		}
+	}
+	if n := libs["Shorts"]["itemCount"]; n != float64(5) {
+		t.Errorf("Shorts itemCount = %v, want 5", n)
 	}
 }

@@ -96,13 +96,25 @@ func (s *Service) StartScheduledSync(ctx context.Context, tn *store.Tenant, conn
 	return s.startSync(ctx, tn, connectionID, true)
 }
 
+// StartSyncForLibraryOn is StartSync for a library just turned on. Only a
+// sync still waiting to start stands in for the new one. A running sync
+// does not, since it may already have made its last check for libraries
+// turned on, so a sync is queued behind it.
+func (s *Service) StartSyncForLibraryOn(ctx context.Context, tn *store.Tenant, connectionID string) (run store.JobRun, started bool, err error) {
+	return s.enqueueSync(ctx, tn, connectionID, tn.EnqueueJobUnlessQueued)
+}
+
 func (s *Service) startSync(ctx context.Context, tn *store.Tenant, connectionID string, scheduled bool) (run store.JobRun, started bool, err error) {
-	if _, err := tn.PlexConnection(ctx, connectionID); err != nil {
-		return store.JobRun{}, false, err
-	}
 	enqueue := tn.EnqueueJobOnce
 	if scheduled {
 		enqueue = tn.EnqueueScheduledJobOnce
+	}
+	return s.enqueueSync(ctx, tn, connectionID, enqueue)
+}
+
+func (s *Service) enqueueSync(ctx context.Context, tn *store.Tenant, connectionID string, enqueue func(context.Context, string, []byte) (store.JobRun, bool, error)) (run store.JobRun, started bool, err error) {
+	if _, err := tn.PlexConnection(ctx, connectionID); err != nil {
+		return store.JobRun{}, false, err
 	}
 	run, started, err = enqueue(ctx, SyncJobType, []byte(connectionID))
 	if err != nil {
@@ -184,8 +196,9 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 			read[lib.ID] = true
 			order = append(order, lib.ID)
 		}
-		// An admin may have turned a library on while this sync ran, when
-		// starting another sync returned this one: read it too.
+		// An admin may have turned a library on while this sync ran: read
+		// it too. One turned on after this last check gets a sync of its
+		// own (StartSyncForLibraryOn).
 		if libs, err = s.turnedOn(ctx, tn, conn.ID, read); err != nil {
 			return err
 		}

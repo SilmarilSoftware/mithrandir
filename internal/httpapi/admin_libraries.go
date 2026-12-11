@@ -36,7 +36,7 @@ func registerAdminLibraries(api huma.API, d Deps) {
 	huma.Register(api, huma.Operation{
 		OperationID: "setLibraryEnabled", Method: http.MethodPut, Path: "/api/v1/admin/libraries/{id}",
 		Summary:     "Turn one of the admin's libraries on or off",
-		Description: "Turning a library on queues a sync of its server, unless one is already queued or running.",
+		Description: "Turning a library on queues a sync of its server, unless one is already queued. A sync already running may have passed the point where it picks up libraries turned on, so another is queued behind it.",
 		Tags:        tags, Errors: errs,
 	}, d.setLibraryEnabled)
 }
@@ -75,7 +75,7 @@ func (d Deps) setLibraryEnabled(ctx context.Context, in *setLibraryEnabledInput)
 		return nil, internalError(ctx, d, "set library enabled", err)
 	}
 	if in.Body.Enabled && !lib.Enabled {
-		if _, _, err := d.Catalog.StartSync(ctx, p.Tenant, lib.ConnectionID); err != nil {
+		if _, _, err := d.Catalog.StartSyncForLibraryOn(ctx, p.Tenant, lib.ConnectionID); err != nil {
 			return nil, internalError(ctx, d, "start sync after turning a library on", err)
 		}
 	}
