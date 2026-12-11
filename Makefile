@@ -9,7 +9,7 @@ IMAGE ?= mithrandir:dev
 # Extra docker buildx flags, such as the layer cache CI passes.
 BUILDX_FLAGS ?=
 
-.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test model model-archive release-smoke contract-plex contract-providers eval-embeddings loadtest gen gen-check migrate-check web web-deps web-check web-audit build image image-smoke image-multiarch e2e e2e-plex-real clean
+.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test model model-archive release-smoke contract-plex contract-providers eval-embeddings loadtest gen gen-check migrate-check web web-deps web-check web-audit secrets build image image-smoke image-scan image-multiarch e2e e2e-plex-real clean
 
 ## dev: run the real setup locally with a live-reloading UI at http://localhost:5173; settings in .env, made on first run
 dev:
@@ -125,6 +125,10 @@ web-check: web-deps
 web-audit:
 	cd web && pnpm audit --prod --audit-level high
 
+## secrets: scan every commit for leaked tokens and keys (gitleaks, pinned in go.mod; needs the full history)
+secrets:
+	go tool gitleaks git --redact --no-banner .
+
 ## build: build bin/mithrandir
 # GOEXPERIMENT=simd makes the builtin embedder several times faster on amd64,
 # as in the image and release builds. Tests run without it.
@@ -138,6 +142,10 @@ image:
 ## image-smoke: start the image in demo mode and wait for /readyz
 image-smoke:
 	scripts/image-smoke.sh $(IMAGE)
+
+## image-scan: fail on a fixable high or critical vulnerability in the image (Grype, pinned in the script)
+image-scan:
+	scripts/image-scan.sh $(IMAGE)
 
 ## image-multiarch: build the image for linux/amd64 and linux/arm64 (needs a buildx builder)
 image-multiarch:

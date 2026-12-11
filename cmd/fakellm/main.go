@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/fakellm"
 )
@@ -46,7 +47,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "fakellm:", err)
 		return 1
 	}
-	srv := &http.Server{Handler: fakellm.New(script)}
+	srv := &http.Server{Handler: fakellm.New(script), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()
 		_ = srv.Close()
