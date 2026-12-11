@@ -245,13 +245,22 @@ func TestRunReturnsWhenServingFails(t *testing.T) {
 	}
 	_ = ln.Close() // Serve fails at once on a closed listener.
 
+	// The clock starts once Run reaches Serve, so a slow startup on a busy
+	// CI runner is not mistaken for a runner that never stops.
+	serving := make(chan struct{})
 	done := make(chan error, 1)
 	go func() {
 		done <- Run(context.Background(), testConfig(t, true), Options{
 			Logger:   slog.New(slog.NewTextHandler(io.Discard, nil)),
 			Listener: ln,
+			OnServe:  func(Info) { close(serving) },
 		})
 	}()
+	select {
+	case <-serving:
+	case err := <-done:
+		t.Fatalf("Run returned before serving: %v", err)
+	}
 	select {
 	case err := <-done:
 		if err == nil {
