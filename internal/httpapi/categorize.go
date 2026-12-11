@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/categorize"
+	"github.com/SilmarilSoftware/mithrandir/internal/errcode"
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
@@ -88,7 +88,7 @@ func registerCategorize(api huma.API, d Deps) {
 		out.Body.Available, out.Body.Judged, out.Body.Kept = st.Unavailable == nil, st.Judged, st.Kept
 		out.Body.JudgedBefore, out.Body.Remaining, out.Body.Stale = st.JudgedBefore, st.Remaining, st.Stale
 		if st.Unavailable != nil {
-			out.Body.Unavailable = reason(st.Unavailable)
+			out.Body.Unavailable = errcode.Message(st.Unavailable)
 		}
 		if st.Active != nil {
 			job := jobJSON(*st.Active)
@@ -127,7 +127,7 @@ func registerCategorize(api huma.API, d Deps) {
 		run, started, err := d.Categorize.Start(ctx, p.Tenant, in.ID)
 		switch {
 		case errors.Is(err, categorize.ErrServerOwnerRequired), errors.Is(err, categorize.ErrNoModel), errors.Is(err, categorize.ErrLibraryDisabled):
-			return nil, huma.Error409Conflict(reason(err))
+			return nil, huma.Error409Conflict(errcode.Message(err))
 		case errors.Is(err, store.ErrNotFound):
 			return nil, huma.Error404NotFound("no such library")
 		case err != nil:
@@ -138,14 +138,4 @@ func registerCategorize(api huma.API, d Deps) {
 		out.Body.Job, out.Body.Started = jobJSON(run), started
 		return out, nil
 	})
-}
-
-// reason is an error's message for people, without a machine-readable code
-// prefix such as "server_owner_required: ".
-func reason(err error) string {
-	msg := err.Error()
-	if code, rest, ok := strings.Cut(msg, ": "); ok && !strings.Contains(code, " ") {
-		return rest
-	}
-	return msg
 }

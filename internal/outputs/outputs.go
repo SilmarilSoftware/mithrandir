@@ -19,6 +19,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/ai"
 	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
+	"github.com/SilmarilSoftware/mithrandir/internal/errcode"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
 	"github.com/SilmarilSoftware/mithrandir/internal/plex"
 	"github.com/SilmarilSoftware/mithrandir/internal/proposals"
@@ -31,7 +32,7 @@ const ApplyJobType = "output.apply"
 var (
 	// ErrServerOwnerRequired means Plex does not currently report the user
 	// as the server owner, so they cannot write its collections.
-	ErrServerOwnerRequired = errors.New("server_owner_required: Plex does not report you as the server owner")
+	ErrServerOwnerRequired = errcode.New(errcode.ServerOwnerRequired, "Plex does not report you as the server owner")
 	// ErrNotApproved means only an approved proposal can be applied.
 	ErrNotApproved = errors.New("only an approved proposal can be applied")
 	// ErrUnsupportedTarget means the proposal's target is neither a

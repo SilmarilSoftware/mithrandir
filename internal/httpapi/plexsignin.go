@@ -9,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
+	"github.com/SilmarilSoftware/mithrandir/internal/errcode"
 )
 
 type startSignInInput struct {
@@ -97,9 +98,9 @@ func registerPlexSignIn(api huma.API, d Deps, limits *publicLimits) {
 		case errors.Is(err, auth.ErrNotAllowed):
 			return nil, withClearedSignIn(ctx, d, huma.Error403Forbidden("this Plex account has no access here; ask an admin for an invitation"))
 		case errors.Is(err, auth.ErrNotServerOwner):
-			return nil, withClearedSignIn(ctx, d, huma.Error403Forbidden("server_owner_required: to set up Mithrandir, sign in with the Plex account that owns your Plex server"))
+			return nil, withClearedSignIn(ctx, d, huma.Error403Forbidden(errcode.New(errcode.ServerOwnerRequired, "to set up Mithrandir, sign in with the Plex account that owns your Plex server").Error()))
 		case errors.Is(err, auth.ErrSetupAddress):
-			return nil, withClearedSignIn(ctx, d, huma.Error403Forbidden("setup_address_required: set up Mithrandir from its IP address or home network name, then add this address in Settings > Network"))
+			return nil, withClearedSignIn(ctx, d, huma.Error403Forbidden(errcode.New(errcode.SetupAddressRequired, "set up Mithrandir from its IP address or home network name, then add this address in Settings > Network").Error()))
 		case err != nil:
 			d.Logger.ErrorContext(ctx, "poll plex sign-in", "err", err)
 			return nil, huma.Error502BadGateway("could not finish signing in with Plex")

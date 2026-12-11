@@ -8,6 +8,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
+	"github.com/SilmarilSoftware/mithrandir/internal/errcode"
 	"github.com/SilmarilSoftware/mithrandir/internal/outputs"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
@@ -91,7 +92,7 @@ func registerOutputAdopt(api huma.API, d Deps) {
 		o, err := d.Outputs.Adopt(ctx, p.Tenant, in.ID, in.Body.Kind, in.Body.RatingKey)
 		switch {
 		case errors.Is(err, outputs.ErrServerOwnerRequired):
-			return nil, huma.Error409Conflict(reason(err))
+			return nil, huma.Error409Conflict(errcode.Message(err))
 		case errors.Is(err, store.ErrAlreadyManaged):
 			return nil, huma.Error409Conflict("Mithrandir already manages this " + in.Body.Kind)
 		case errors.Is(err, store.ErrUnknownItem):
