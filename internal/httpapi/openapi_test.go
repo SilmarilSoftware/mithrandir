@@ -37,9 +37,8 @@ func TestCommittedOpenAPIMatchesTheHandlers(t *testing.T) {
 	}
 }
 
-// A home library carries the library it describes, so the document must list
-// the library's own fields too, not only the status around it.
-func TestHomeLibrarySchemaHasTheLibraryFields(t *testing.T) {
+// The schemas the web app reads field by field keep those fields.
+func TestSchemasKeepTheFieldsTheWebAppReads(t *testing.T) {
 	raw, err := OpenAPIJSON()
 	if err != nil {
 		t.Fatalf("OpenAPIJSON: %v", err)
@@ -54,36 +53,15 @@ func TestHomeLibrarySchemaHasTheLibraryFields(t *testing.T) {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		t.Fatal(err)
 	}
-	home := doc.Components.Schemas["HomeLibrary"]
-	for _, f := range []string{"id", "title", "enabled", "syncedAt", "index", "jobs"} {
-		if home.Properties[f] == nil {
-			t.Errorf("HomeLibrary has no %q property; got %v", f, home.Properties)
-		}
-	}
-}
-
-// A row of the adoptable list across libraries embeds the library's own
-// adoptable row, so the document must list its fields too: the web client is
-// generated from it.
-func TestLibraryAdoptableSchemaHasTheAdoptableFields(t *testing.T) {
-	raw, err := OpenAPIJSON()
-	if err != nil {
-		t.Fatalf("OpenAPIJSON: %v", err)
-	}
-	var doc struct {
-		Components struct {
-			Schemas map[string]struct {
-				Properties map[string]any `json:"properties"`
-			} `json:"schemas"`
-		} `json:"components"`
-	}
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		t.Fatal(err)
-	}
-	row := doc.Components.Schemas["LibraryAdoptable"]
-	for _, f := range []string{"kind", "ratingKey", "title", "itemCount", "posters", "libraryId", "libraryTitle"} {
-		if row.Properties[f] == nil {
-			t.Errorf("LibraryAdoptable has no %q property; got %v", f, row.Properties)
+	for schema, fields := range map[string][]string{
+		"HomeLibrary":      {"id", "title", "enabled", "itemCount", "syncedAt", "syncState", "index", "jobs"},
+		"LibraryAdoptable": {"kind", "ratingKey", "title", "itemCount", "posters", "libraryId", "libraryTitle"},
+	} {
+		props := doc.Components.Schemas[schema].Properties
+		for _, f := range fields {
+			if props[f] == nil {
+				t.Errorf("%s has no %q property; got %v", schema, f, props)
+			}
 		}
 	}
 }
