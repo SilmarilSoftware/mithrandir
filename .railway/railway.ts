@@ -58,7 +58,9 @@ export default defineRailway(() => {
 		env: {
 			RAILWAY_DOCKERFILE_PATH: 'deploy/harness/Dockerfile',
 			PORT: '8080',
-			PLEX_TEST_URL: 'https://${{plex-test.RAILWAY_PUBLIC_DOMAIN}}',
+			// A literal, not a reference to plex-test: a reference makes every
+			// preview that deploys this service deploy a copy of plex-test too.
+			PLEX_TEST_URL: 'https://plex-test-production.up.railway.app',
 			PLEX_TEST_SERVER: 'mithrandir-test'
 		},
 		// Suites share one Plex server and run one at a time.
