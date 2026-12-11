@@ -1,8 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/wizard-dark.svg">
-    <img src="docs/media/wizard-light.svg" width="200" alt="">
-  </picture>
+  <img src="docs/media/wizard.svg" width="160" alt="">
 </p>
 
 <h1 align="center">Mithrandir</h1>
