@@ -2,7 +2,7 @@
 // It runs the candidate engine over a library, asks the categorize model to
 // judge one group per call, saves each validated answer as it arrives, and
 // stages every kept group as one auto proposal run at the end. Nothing is
-// written to Plex. See docs/specs/agent-context.md.
+// written to Plex. See docs/architecture.md, AI.
 package categorize
 
 import (
@@ -25,10 +25,11 @@ import (
 // JobType is the job type of a categorization. Its payload is the library ID.
 const JobType = "proposals.categorize"
 
-// DefaultBatchSize is how many groups a run judges, at most. A large
-// library is judged a batch at a time, strongest groups first, so a run
-// stays short on a local model and the review queue stays small.
-const DefaultBatchSize = 25
+// DefaultBatchSize is how many groups a run judges, at most, until an admin
+// picks another number in Settings › Libraries. A large library is judged a
+// batch at a time, strongest groups first, so a run stays short on a local
+// model and the review queue stays small.
+const DefaultBatchSize = store.DefaultCategorizeBatchSize
 
 var (
 	// ErrServerOwnerRequired means Plex does not report the user as the
@@ -53,8 +54,8 @@ type Service struct {
 	Quote func(ctx context.Context) (ai.RoleQuote, error)
 	// Wake, if set, tells the job runner a job was queued.
 	Wake func()
-	// BatchSize is how many groups a run judges, at most. Zero means
-	// DefaultBatchSize.
+	// BatchSize, if above zero, is how many groups a run judges, at most,
+	// in place of the instance setting (store.CategorizeBatchSize).
 	BatchSize int
 
 	estimates estimateCache
@@ -164,16 +165,22 @@ func (s *Service) Status(ctx context.Context, tn *store.Tenant, libraryID string
 	if err != nil {
 		return st, err
 	}
-	if sum.Stale {
-		st.Stale = true
-		if _, _, err := s.enqueueSummary(ctx, tn, libraryID); err != nil {
-			return st, err
-		}
-	}
 	var next []candidates.Group
 	if len(sum.Next) > 0 {
 		if err := json.Unmarshal(sum.Next, &next); err != nil {
 			return st, fmt.Errorf("decode categorize summary: %w", err)
+		}
+	}
+	size, err := s.batchSize(ctx)
+	if err != nil {
+		return st, err
+	}
+	// A summary counted before an admin raised the batch size keeps too
+	// few groups to estimate the next run: count again.
+	if sum.Stale || len(next) < min(sum.Unjudged, 2*size) {
+		st.Stale = true
+		if _, _, err := s.enqueueSummary(ctx, tn, libraryID); err != nil {
+			return st, err
 		}
 	}
 	// A stopped run's groups are judged but not remembered until it stages.
@@ -182,7 +189,7 @@ func (s *Service) Status(ctx context.Context, tn *store.Tenant, libraryID string
 	if st.Unavailable == nil && s.Quote != nil && left > 0 && int(st.Judged) < len(next) {
 		if q, err := s.Quote(ctx); err == nil {
 			// The stopped run's groups are most likely the first unjudged.
-			batch := next[st.Judged:][:min(s.batchSize()-int(st.Judged), left, len(next)-int(st.Judged))]
+			batch := next[st.Judged:][:min(size-int(st.Judged), left, len(next)-int(st.Judged))]
 			key := estimateKey{tn.UserID(), libraryID, sum.ComputedAt, st.Judged, len(batch), q.ContextTokens}
 			e, ok := s.estimates.get(key)
 			if !ok {
@@ -250,8 +257,12 @@ func (s *Service) Summarize(ctx context.Context, j *jobs.Job) error {
 	}
 	groups := candidates.Discover(in)
 	unjudged := candidates.Unjudged(groups, verdicts)
+	size, err := s.batchSize(ctx)
+	if err != nil {
+		return err
+	}
 	// A stopped run's judged groups come first, so keep two batches.
-	next := make([]candidates.Group, 0, min(len(unjudged), 2*s.batchSize()))
+	next := make([]candidates.Group, 0, min(len(unjudged), 2*size))
 	for _, g := range unjudged[:cap(next)] {
 		next = append(next, groups[g])
 	}
@@ -282,11 +293,13 @@ func (s *Service) groupItems(ctx context.Context, tn *store.Tenant, libraryID st
 	return byID, nil
 }
 
-func (s *Service) batchSize() int {
-	if s.BatchSize <= 0 {
-		return DefaultBatchSize
+// batchSize is how many groups a run judges, at most: BatchSize when set,
+// otherwise the instance setting.
+func (s *Service) batchSize(ctx context.Context) (int, error) {
+	if s.BatchSize > 0 {
+		return s.BatchSize, nil
 	}
-	return s.BatchSize
+	return s.Store.CategorizeBatchSize(ctx)
 }
 
 func itemsByID(in candidates.Library) map[string]candidates.Item {
@@ -473,7 +486,10 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 			judged++
 		}
 	}
-	size := s.batchSize()
+	size, err := s.batchSize(ctx)
+	if err != nil {
+		return err
+	}
 	batch := map[int]bool{}
 	for _, i := range candidates.Unjudged(groups, verdicts) {
 		if !done[groups[i].Key] && judged+len(batch) < size {
@@ -508,7 +524,13 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 			return err
 		}
 	}
-	_, _, err = tn.StageCategorizeRun(ctx, libraryID, j.ID, stage(groups, in, verdicts))
+	waiting, err := waitingAdditions(ctx, tn, groups)
+	if err != nil {
+		return err
+	}
+	_, _, err = tn.StageCategorizeRun(ctx, libraryID, j.ID, stage(groups, in, verdicts, func(outputID, itemID string) bool {
+		return waiting[outputID+"/"+itemID]
+	}))
 	return err
 }
 
@@ -524,13 +546,25 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 // is what earlier runs remember: an item the result's group already had when
 // it was last judged is not added, because the model left it out then or the
 // user has removed it since.
-func stage(groups []candidates.Group, lib candidates.Library, judged map[string][]string) store.CategorizeStage {
+//
+// A kept addition becomes a proposal to add its films to its managed
+// collection, leaving out those judged before and those that waiting(output,
+// item) reports a proposal already waits to add.
+func stage(groups []candidates.Group, lib candidates.Library, judged map[string][]string, waiting func(outputID, itemID string) bool) store.CategorizeStage {
 	found := make(map[string][]string, len(groups))
+	into := map[string]candidates.Group{}
 	for _, g := range groups {
 		found[g.Key] = g.Items
+		if g.Into != "" {
+			into[g.Key] = g
+		}
+	}
+	titles := make(map[string]string, len(lib.Items))
+	for _, it := range lib.Items {
+		titles[it.ID] = it.Title
 	}
 	pick := func(results []store.CategorizeResult) []store.CategorizeResult {
-		var current []store.CategorizeResult
+		var current, additions []store.CategorizeResult
 		var kept []candidates.Kept
 		for _, r := range results {
 			in, ok := found[r.GroupKey]
@@ -538,6 +572,16 @@ func stage(groups []candidates.Group, lib candidates.Library, judged map[string]
 				continue
 			}
 			r.ItemIDs = slices.DeleteFunc(slices.Clone(r.ItemIDs), func(id string) bool { return !slices.Contains(in, id) })
+			if g, ok := into[r.GroupKey]; ok {
+				r.ItemIDs = slices.DeleteFunc(r.ItemIDs, func(id string) bool {
+					return slices.Contains(judged[r.GroupKey], id) || waiting(g.Into, id)
+				})
+				if len(r.ItemIDs) > 0 {
+					r.OutputID, r.Title = g.Into, additionTitle(r.ItemIDs, titles, g.IntoTitle)
+					additions = append(additions, r)
+				}
+				continue
+			}
 			if len(r.ItemIDs) < candidates.MinItems {
 				continue
 			}
@@ -557,9 +601,41 @@ func stage(groups []candidates.Group, lib candidates.Library, judged map[string]
 			}
 			out = append(out, r)
 		}
-		return out
+		return append(out, additions...)
 	}
 	return store.CategorizeStage{Groups: found, Pick: pick}
+}
+
+// additionTitle names a proposal to add films to a collection: "Add Heat to
+// Crime" or "Add 2 films to Crime", cut to candidates.MaxTitle.
+func additionTitle(items []string, titles map[string]string, collection string) string {
+	title := fmt.Sprintf("Add %d films to %s", len(items), collection)
+	if len(items) == 1 {
+		title = fmt.Sprintf("Add %s to %s", titles[items[0]], collection)
+	}
+	if r := []rune(title); len(r) > candidates.MaxTitle {
+		title = string(r[:candidates.MaxTitle-3]) + "..."
+	}
+	return title
+}
+
+// waitingAdditions reads which films of the additions a proposal already
+// waits to add to their collection, as "output ID/item ID".
+func waitingAdditions(ctx context.Context, tn *store.Tenant, groups []candidates.Group) (map[string]bool, error) {
+	out := map[string]bool{}
+	for _, g := range groups {
+		if g.Into == "" {
+			continue
+		}
+		for _, id := range g.Items {
+			w, err := tn.AddProposalWaiting(ctx, g.Into, id)
+			if err != nil {
+				return nil, err
+			}
+			out[g.Into+"/"+id] = w
+		}
+	}
+	return out, nil
 }
 
 func (s *Service) model(ctx context.Context) (ai.Model, error) {
@@ -579,14 +655,16 @@ func (s *Service) model(ctx context.Context) (ai.Model, error) {
 // one.
 type Source interface {
 	LibraryItems(ctx context.Context, libraryID string) ([]store.LibraryItem, error)
-	ManagedOutputs(ctx context.Context) ([]store.ManagedOutput, error)
 	PlexCollections(ctx context.Context, libraryID string) ([]store.PlexCollection, error)
 	LibraryProposalItems(ctx context.Context, libraryID string) ([]store.ProposalItems, error)
+	LibraryManagedOutputs(ctx context.Context, libraryID string) ([]store.ManagedOutput, error)
 }
 
 // LibraryInput reads what the candidate engine needs: the library's live
-// items, its Plex collections other than Mithrandir's own outputs, and every
-// proposal of the library with its items. A collection proposal that is
+// items, all of its Plex collections, and every proposal of the library with
+// its items. A collection Mithrandir manages is one of them, with its output
+// ID, so a series can grow into it: an adopted one has no proposal, and one
+// Mithrandir made may have gained films since. A collection proposal that is
 // still staged is open: it can take more items. Auto-categorization and the
 // chat's suggest_candidates tool both read the library through it.
 func LibraryInput(ctx context.Context, tn Source, libraryID string) (candidates.Library, error) {
@@ -603,25 +681,22 @@ func LibraryInput(ctx context.Context, tn Source, libraryID string) (candidates.
 		byKey[it.RatingKey] = it.ID
 		in.Items = append(in.Items, candidateItem(it))
 	}
-	outs, err := tn.ManagedOutputs(ctx)
-	if err != nil {
-		return in, err
-	}
-	managed := map[string]bool{}
-	for _, o := range outs {
-		if o.LibraryID == libraryID && o.Kind == string(proposals.TargetCollection) {
-			managed[o.RatingKey] = true
-		}
-	}
 	cols, err := tn.PlexCollections(ctx, libraryID)
 	if err != nil {
 		return in, err
 	}
-	for _, c := range cols {
-		if managed[c.RatingKey] {
-			continue
+	outs, err := tn.LibraryManagedOutputs(ctx, libraryID)
+	if err != nil {
+		return in, err
+	}
+	managed := map[string]string{} // rating key -> output ID
+	for _, o := range outs {
+		if o.Kind == string(proposals.TargetCollection) && o.RatingKey != "" {
+			managed[o.RatingKey] = o.ID
 		}
-		col := candidates.Collection{ID: c.RatingKey, Title: c.Title}
+	}
+	for _, c := range cols {
+		col := candidates.Collection{ID: c.RatingKey, Title: c.Title, OutputID: managed[c.RatingKey]}
 		for _, k := range c.ItemRatingKeys {
 			if id, ok := byKey[k]; ok {
 				col.Items = append(col.Items, id)
@@ -659,6 +734,25 @@ Answer the question with JSON only:
 - type: what the movies you kept have in common, one of ` + typeList() + `.
 - reason: one sentence on why.`
 
+// additionPrompt is the fixed part of every call about an addition (see
+// candidates.Group.Into).
+const additionPrompt = `You help keep the collections of a movie library complete. You get one collection the library already has, with some of the movies in it, then one line per movie that might belong in it too, each starting with its number.
+Answer with JSON only:
+- keep: true if at least one listed movie belongs in the collection. false if none does.
+- members: the numbers of the movies that belong in it. Use only numbers from the list, each once.
+- reason: one sentence on why.`
+
+// additionQuestion is what the model is asked about an addition.
+const additionQuestion = "Which of these movies belong in that collection? Leave out any movie that only has a similar title."
+
+// system is the fixed part of every call about the group.
+func system(g candidates.Group) string {
+	if g.Into != "" {
+		return additionPrompt
+	}
+	return systemPrompt
+}
+
 // questions is what the model is asked about a group, by the group's type.
 // A group that shares a real trait is nearly always kept when the question
 // is only whether it makes a good collection, so each question names what
@@ -673,6 +767,9 @@ var questions = map[proposals.Type]string{
 // ask is the lines of a prompt before the cards: the group's evidence and
 // the question for its type.
 func ask(g candidates.Group) string {
+	if g.Into != "" {
+		return g.Evidence + ". " + additionQuestion
+	}
 	return g.Evidence + ". " + questions[g.Type]
 }
 
@@ -695,20 +792,30 @@ var errNotJSON = errors.New("the reply was not JSON in the requested format")
 // judge asks the model about one group, retrying once with the validation
 // error when the answer is invalid. A kept group keeps its own type, and an
 // answer that keeps it as another type is a drop (see candidates.Validate).
-// A group whose answer is invalid twice, or that does not fit the context
-// window, is skipped with the reason. Only a failed call is an error.
+// An addition is kept with the films that belong in its collection, under
+// the collection's title. A group whose answer is invalid twice, or that
+// does not fit the context window, is skipped with the reason. Only a
+// failed call is an error.
 func judge(ctx context.Context, m ai.Model, g candidates.Group, byID map[string]candidates.Item) (store.CategorizeResult, error) {
 	res := store.CategorizeResult{GroupKey: g.Key, Outcome: store.CategorizeSkipped}
 	items := make([]candidates.Item, 0, len(g.Items))
 	for _, id := range g.Items {
 		items = append(items, byID[id])
 	}
-	question := ask(g)
-	budget := candidates.NewBudget(m.Capabilities().ContextTokens, candidates.EstimateTokens(systemPrompt+"\n"+question)+answerTokens)
+	question, sys := ask(g), system(g)
+	budget := candidates.NewBudget(m.Capabilities().ContextTokens, candidates.EstimateTokens(sys+"\n"+question)+answerTokens)
 	fit, ok := candidates.Fit(items, candidates.TierFor(budget.Window), budget.Items)
 	if !ok {
 		res.Reason = "the group does not fit the model's context window"
 		return res, nil
+	}
+	answer := verdict(func(a candidates.Answer) (candidates.Verdict, error) {
+		return candidates.Validate(a, g.Type, fit.Items)
+	})
+	if g.Into != "" {
+		answer = verdict(func(a candidates.AdditionAnswer) (candidates.Verdict, error) {
+			return candidates.ValidateAddition(a, g.Type, fit.Items)
+		})
 	}
 	prompt := question + "\n\n" + fit.Cards
 	var invalid error
@@ -717,33 +824,43 @@ func judge(ctx context.Context, m ai.Model, g candidates.Group, byID map[string]
 		if invalid != nil {
 			text += "\n\nYour last answer was invalid: " + invalid.Error() + ". Answer again."
 		}
-		a, _, err := ai.Structured[candidates.Answer](ctx, m, ai.Request{
-			System: systemPrompt, Messages: []ai.Message{{Role: ai.RoleUser, Text: text}},
-		})
+		v, err := answer(ctx, m, ai.Request{System: sys, Messages: []ai.Message{{Role: ai.RoleUser, Text: text}}})
 		switch {
 		case errors.Is(err, ai.ErrInvalidOutput):
 			invalid = errNotJSON
+			continue
+		case errors.Is(err, candidates.ErrInvalidAnswer):
+			invalid = errors.New(strings.TrimPrefix(err.Error(), candidates.ErrInvalidAnswer.Error()+": "))
 			continue
 		case errors.Is(err, ai.ErrTokenCap):
 			return res, jobs.Permanent(err)
 		case err != nil:
 			return res, fmt.Errorf("judge group %s: %w", g.Key, err)
 		}
-		v, err := candidates.Validate(a, g.Type, fit.Items)
-		if err != nil {
-			invalid = errors.New(strings.TrimPrefix(err.Error(), candidates.ErrInvalidAnswer.Error()+": "))
-			continue
-		}
 		res.Reason = v.Reason
 		if !v.Keep {
 			res.Outcome = store.CategorizeDropped
 			return res, nil
+		}
+		if g.Into != "" {
+			v.Title = g.IntoTitle
 		}
 		res.Outcome, res.Type, res.Title, res.ItemIDs = store.CategorizeKept, string(v.Type), v.Title, v.Items
 		return res, nil
 	}
 	res.Reason = invalid.Error()
 	return res, nil
+}
+
+// verdict asks the model for an answer of type A and checks it.
+func verdict[A any](check func(A) (candidates.Verdict, error)) func(context.Context, ai.Model, ai.Request) (candidates.Verdict, error) {
+	return func(ctx context.Context, m ai.Model, req ai.Request) (candidates.Verdict, error) {
+		a, _, err := ai.Structured[A](ctx, m, req)
+		if err != nil {
+			return candidates.Verdict{}, err
+		}
+		return check(a)
+	}
 }
 
 // permanentIfNotFound fails the job at once when what it works on is gone.

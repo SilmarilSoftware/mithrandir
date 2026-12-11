@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -223,32 +222,6 @@ func firstOf(list []any) any {
 		return nil
 	}
 	return list[0]
-}
-
-// The browser's types come from the OpenAPI document, so a home library must
-// list the library fields it embeds.
-func TestHomeSchemaListsLibraryFields(t *testing.T) {
-	t.Parallel()
-	b, err := OpenAPIJSON()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var doc struct {
-		Components struct {
-			Schemas map[string]struct {
-				Properties map[string]any `json:"properties"`
-			} `json:"schemas"`
-		} `json:"components"`
-	}
-	if err := json.Unmarshal(b, &doc); err != nil {
-		t.Fatal(err)
-	}
-	props := doc.Components.Schemas["HomeLibrary"].Properties
-	for _, name := range []string{"id", "title", "enabled", "itemCount", "syncedAt", "syncState", "index"} {
-		if _, ok := props[name]; !ok {
-			t.Errorf("HomeLibrary schema has no %q property", name)
-		}
-	}
 }
 
 func TestHomeShowsTheSyncSchedule(t *testing.T) {

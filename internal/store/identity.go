@@ -132,7 +132,7 @@ func (s *Store) SessionByTokenHash(ctx context.Context, tokenHash []byte) (Sessi
 }
 
 // CreateSetupInvitation adds a setup invitation, the kind the setup link
-// made before the first admin became the Plex server owner (ADR 0028).
+// made before the first admin became the Plex server owner.
 // Only tests use it, to stand for rows older databases still hold.
 func (s *Store) CreateSetupInvitation(ctx context.Context, capabilityHash []byte, expiresAt time.Time) (Invitation, error) {
 	return s.createInvitation(ctx, "setup", RoleAdmin, "", capabilityHash, expiresAt)

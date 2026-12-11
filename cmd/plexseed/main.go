@@ -1,5 +1,5 @@
 // Command plexseed makes the real-Plex test server match the seed manifest
-// (docs/specs/real-plex-test-env.md, "Seed library"). It creates the
+// (docs/testing.md, "Real Plex"). It creates the
 // sections the server lacks, scans any section missing a manifest title, and
 // waits until every section holds its titles. It changes nothing on a server
 // that already matches and never deletes a section or an item. It deletes

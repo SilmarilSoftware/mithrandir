@@ -20,16 +20,17 @@ const (
 
 // CategorizeResult is one judged candidate group of an auto-categorization
 // job. Type, Title and ItemIDs are set when the group was kept. Reason is the
-// model's reason, or why the group was skipped. ProposalID is not saved:
-// CategorizeStage.Pick sets it on a result whose items join that proposal
-// instead of becoming a new one.
+// model's reason, or why the group was skipped. ProposalID and OutputID are
+// not saved: CategorizeStage.Pick sets ProposalID on a result whose items
+// join that proposal instead of becoming a new one, and OutputID on one that
+// is a proposal to add its items to that managed collection.
 type CategorizeResult struct {
 	JobID, GroupKey, LibraryID string
 	Position                   int
 	Outcome                    string
 	Type, Title, Reason        string
 	ItemIDs                    []string
-	ProposalID                 string
+	ProposalID, OutputID       string
 }
 
 // ProposalItems is a proposal with its items.
@@ -147,9 +148,10 @@ func (t *Tenant) CategorizeProgress(ctx context.Context, libraryID string) (judg
 
 // StageCategorizeRun ends a run, in one transaction: it remembers the verdict
 // of each judged group the run still finds, turns the kept results st.Pick
-// returns into one auto proposal run of collection proposals, or adds their
-// items to a proposal in review, and deletes the library's results. A
-// proposal that left review takes nothing. With nothing staged it creates no
+// returns into one auto proposal run of collection proposals and proposals
+// to add films to a managed collection, or adds their items to a proposal in
+// review, and deletes the library's results. A proposal that left review
+// takes nothing. With nothing staged it creates no
 // run and returns a zero ProposalRun. staged counts new proposals.
 func (t *Tenant) StageCategorizeRun(ctx context.Context, libraryID, jobID string, st CategorizeStage) (ProposalRun, int, error) {
 	var runID string
@@ -194,10 +196,21 @@ func (t *Tenant) StageCategorizeRun(ctx context.Context, libraryID, jobID string
 				}
 			}
 			id := t.s.newID()
-			n, err := q.CreateProposal(ctx, db.CreateProposalParams{
-				ID: id, Type: r.Type, Title: r.Title, Explanation: r.Reason, Target: "collection",
-				Now: now, RunID: runID, UserID: t.userID,
-			})
+			var n int64
+			if r.OutputID != "" {
+				n, err = q.CreateAddProposal(ctx, db.CreateAddProposalParams{
+					ID: id, Title: r.Title, Explanation: r.Reason, Now: now,
+					RunID: runID, UserID: t.userID, OutputID: r.OutputID,
+				})
+				if err == nil && n == 0 {
+					continue // The collection was deleted since the run read it.
+				}
+			} else {
+				n, err = q.CreateProposal(ctx, db.CreateProposalParams{
+					ID: id, Type: r.Type, Title: r.Title, Explanation: r.Reason, Target: "collection",
+					Now: now, RunID: runID, UserID: t.userID,
+				})
+			}
 			if err := rowsOrNotFound("create proposal", n, err); err != nil {
 				return err
 			}

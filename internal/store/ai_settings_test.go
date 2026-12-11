@@ -7,6 +7,7 @@ import (
 )
 
 func TestAIProvidersAndRoles(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
@@ -63,6 +64,7 @@ func TestAIProvidersAndRoles(t *testing.T) {
 }
 
 func TestAIProvidersNeedAnActiveAdmin(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
@@ -108,6 +110,7 @@ func TestAIProvidersNeedAnActiveAdmin(t *testing.T) {
 }
 
 func TestBootstrapAIProviderOnlyOnAnEmptyInstance(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	models := map[string]string{"chat": "demo-chat", "categorize": "demo-chat", "embed": "demo-embed"}
@@ -136,6 +139,7 @@ func TestBootstrapAIProviderOnlyOnAnEmptyInstance(t *testing.T) {
 }
 
 func TestBootstrapAIRoleOnlyWhileTheRoleIsUnpicked(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
@@ -188,6 +192,7 @@ func TestBootstrapAIRoleOnlyWhileTheRoleIsUnpicked(t *testing.T) {
 }
 
 func TestBootstrapAIRoleReusesAProviderOfTheSameType(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
@@ -213,6 +218,7 @@ func TestBootstrapAIRoleReusesAProviderOfTheSameType(t *testing.T) {
 }
 
 func TestBuiltinProviderMigrationKeepsProvidersRolesAndUsage(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	p, err := newProvider(s.db)
@@ -262,6 +268,7 @@ func TestBuiltinProviderMigrationKeepsProvidersRolesAndUsage(t *testing.T) {
 }
 
 func TestBuiltinGraniteMigrationRenamesTheBuiltinModel(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	p, err := newProvider(s.db)

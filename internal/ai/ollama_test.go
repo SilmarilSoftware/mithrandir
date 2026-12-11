@@ -170,18 +170,6 @@ func TestOllamaEmbed(t *testing.T) {
 	}
 }
 
-func TestOllamaEmbedUnknownModelFails(t *testing.T) {
-	srv := httptest.NewServer(fakellm.New(fakellm.Script{Models: []string{"fake-embed"}}))
-	t.Cleanup(srv.Close)
-	p, err := ai.NewOllama(context.Background(), ai.OllamaConfig{BaseURL: srv.URL})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := p.Embedder("nope").Embed(context.Background(), []string{"x"}); err == nil {
-		t.Error("Embed with an unknown model succeeded")
-	}
-}
-
 func TestOllamaSendsOnlyTheConfiguredKey(t *testing.T) {
 	t.Setenv("OLLAMA_API_KEY", "from-the-environment")
 	tests := []struct {

@@ -68,36 +68,48 @@
 		rejected: 'Nothing has been rejected.'
 	};
 
-	// A categorize run that finishes stages new proposals. A reconnect reloads
-	// too, since the stream holds no history of what it missed.
+	// A categorize run that finishes stages new proposals. The stream holds
+	// no history, so every ready reloads too, the first included: a run that
+	// finished after the first load but before the stream listened would
+	// otherwise never show.
 	function onjob(job: Job) {
 		if (job.type === 'proposals.categorize' && job.status === 'succeeded') void queue.load();
 	}
-	let connected = false;
 	function onready() {
-		if (connected) void queue.load();
-		connected = true;
+		void queue.load();
 	}
 
 	$effect(() => {
 		void queue.load();
 		return subscribeJobs(onjob, onready);
 	});
+
+	// The list scrolls on its own beside the open proposal (the Review page
+	// caps its height on a wide screen), so the open row is brought into view
+	// when it is opened from elsewhere or the list first draws. A reload keeps
+	// wherever the person scrolled to.
+	let rows = $state<HTMLElement>();
+	$effect(() => {
+		if (!rows || !currentId) return;
+		rows
+			.querySelector('[aria-current="page"]')
+			?.parentElement?.scrollIntoView({ block: 'nearest' });
+	});
 </script>
 
-<div class="flex flex-col gap-4">
+<div class="flex min-h-0 flex-1 flex-col gap-4">
 	{#if filtered}
 		<LibraryPicker
 			{libraries}
 			value={queue.library}
 			label="Library"
 			all="All libraries"
-			class="h-10 w-full max-w-none"
+			class="h-10 w-full max-w-none shrink-0"
 			onpick={(id) => (queue.library = id)}
 		/>
 	{/if}
 
-	<div role="group" aria-label="Show" class="flex flex-wrap gap-1.5">
+	<div role="group" aria-label="Show" class="flex shrink-0 flex-wrap gap-1.5">
 		{#each reviewTabs as t (t.id)}
 			<button
 				type="button"
@@ -114,7 +126,7 @@
 		<Button
 			variant="ghost"
 			size="sm"
-			class="self-start text-danger underline"
+			class="shrink-0 self-start text-danger underline"
 			disabled={busy}
 			onclick={() => (clearing = true)}
 		>
@@ -129,7 +141,12 @@
 	{:else if shown.length === 0}
 		<p class="px-1 text-sm text-muted-fg">{empty[tab]}</p>
 	{:else}
-		<ul aria-label="Proposals" class="flex flex-col gap-1">
+		<!-- The margin and padding leave room for a focused row's outline. -->
+		<ul
+			bind:this={rows}
+			aria-label="Proposals"
+			class="-m-1 flex min-h-0 flex-col gap-1 overflow-y-auto overscroll-contain p-1"
+		>
 			{#each shown as p (p.id)}
 				<li aria-label={p.title}>
 					<a

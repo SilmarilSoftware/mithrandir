@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { signInWithPlex } from './demo';
 
 // Nothing auto-categorizes on its own (#401), and Auto-categorize on one
@@ -35,6 +35,19 @@ test('Auto-categorize on one library leaves the other library alone', async ({ p
 		await expect(card).toContainText('not auto-categorized yet');
 	}
 
+	// Each row's menu shows whole, over the table's rounded card, which clips
+	// its overflow: the item's bottom edge is the topmost thing on the page.
+	for (const [card, name] of [
+		[movies, 'Movies'],
+		[shorts, 'Shorts']
+	] as const) {
+		await card.getByRole('button', { name: `More for ${name}` }).click();
+		const item = card.getByRole('button', { name: 'Auto-categorize' });
+		await expect(item).toBeVisible();
+		expect(await item.evaluate(onTop)).toBe(true);
+		await page.keyboard.press('Escape');
+	}
+
 	await movies.getByRole('button', { name: 'More for Movies' }).click();
 	await movies.getByRole('button', { name: 'Auto-categorize' }).click();
 	await expect(movies).not.toContainText('not auto-categorized yet');
@@ -43,3 +56,10 @@ test('Auto-categorize on one library leaves the other library alone', async ({ p
 	await expect(shorts).toContainText('not auto-categorized yet');
 	await expect(shorts.getByRole('status')).toHaveCount(0);
 });
+
+/** Whether nothing covers or clips the bottom edge of the element. */
+function onTop(el: Element) {
+	const r = el.getBoundingClientRect();
+	const hit = document.elementFromPoint(r.left + r.width / 2, r.bottom - 2);
+	return hit !== null && el.contains(hit);
+}

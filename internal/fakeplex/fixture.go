@@ -149,7 +149,7 @@ type Episode struct {
 
 // LoadFile reads a fixture from a JSON file.
 func LoadFile(path string) (Fixture, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // G304: fixture paths are named by the test or the demo
 	if err != nil {
 		return Fixture{}, fmt.Errorf("open fixture: %w", err)
 	}

@@ -6,7 +6,7 @@
 // shows up. Then it times the in-process parts that are hard to reach over
 // HTTP: the candidate engine, vector search, a projected TV sync and the
 // builtin embedder. It is a tool, not a test: `make loadtest` runs it
-// (docs/loadtest.md), never `go test` or required CI.
+// (docs/testing.md, "Load test"), never `go test` or required CI.
 package loadtest
 
 import (
@@ -66,7 +66,7 @@ type Options struct {
 }
 
 // secondUser is the account the server is shared with for SecondUser.
-var secondUser = fakeplex.User{
+var secondUser = fakeplex.User{ //nolint:gosec // G101: fake credentials for the fake Plex server
 	ID: 2002, UUID: "load-user-0002", Username: "load-friend", Title: "Load Friend",
 	AuthToken: "load-friend-token", ServerToken: "load-friend-server-token",
 }

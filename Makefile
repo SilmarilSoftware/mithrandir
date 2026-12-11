@@ -9,7 +9,7 @@ IMAGE ?= mithrandir:dev
 # Extra docker buildx flags, such as the layer cache CI passes.
 BUILDX_FLAGS ?=
 
-.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test model model-archive release-smoke contract-plex contract-providers eval-embeddings loadtest gen gen-check migrate-check web web-deps web-check web-audit build image image-smoke image-multiarch e2e e2e-plex-real clean
+.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test coverage model model-archive release-smoke contract-plex contract-providers eval-embeddings loadtest harness harness-suite gen gen-check migrate-check web web-deps web-check web-audit secrets build image image-smoke image-scan image-multiarch e2e e2e-plex-real clean
 
 ## dev: run the real setup locally with a live-reloading UI at http://localhost:5173; settings in .env, made on first run
 dev:
@@ -24,7 +24,7 @@ dev-reset:
 	scripts/dev.sh reset
 
 ## check: the gate before every pull request
-check: fmt-check lint web-check gen-check test migrate-check
+check: fmt-check lint web-check gen-check test coverage migrate-check
 
 ## fmt: format Go code
 fmt:
@@ -38,11 +38,22 @@ lint:
 	go vet ./...
 	go tool golangci-lint run ./...
 
-## test: Go tests with the race detector (fetches the builtin model first)
+## test: Go tests with the race detector (fetches the builtin model first).
+## The 20-minute package timeout is headroom for a busy shared runner.
 test: model
-	go test -race -count=1 ./...
+	go test -race -count=1 -timeout 20m ./...
 
-## model: fetch the builtin embedding model into models/ and check its pinned sha256 (docs/adr/0015)
+## coverage: fail unless 90% of the Go statement lines changed since COVERAGE_BASE are run by a test, and product coverage stays at COVERAGE_FLOOR or above
+# Runs without -race (make test has it), which takes under a minute. Raise
+# the floor when coverage rises; never lower it to get a change through.
+COVERAGE_BASE ?= origin/main
+COVERAGE_FLOOR ?= 86.8
+coverage: model
+	@mkdir -p bin
+	go test -count=1 -timeout 20m -coverpkg=./... -coverprofile=bin/coverage.out ./...
+	go run ./internal/buildtools/cmd/coverage -profile bin/coverage.out -base $(COVERAGE_BASE) -min-changed 90 -floor $(COVERAGE_FLOOR) -markdown bin/coverage.md
+
+## model: fetch the builtin embedding model into models/ and check its pinned sha256
 MODEL_DIR ?= models/granite-embedding-small-english-r2
 model:
 	go run ./internal/ai/cmd/fetchmodel -dir $(MODEL_DIR)
@@ -74,6 +85,14 @@ OLLAMA_URL ?= http://localhost:11434
 EMBED_MODELS ?= builtin
 eval-embeddings: model
 	go run ./internal/index/cmd/embedeval -builtin-dir $(MODEL_DIR) -ollama $(OLLAMA_URL) -models $(EMBED_MODELS) -v
+
+## harness: run SUITE (plex, plex-journey, model, perf, providers) on the Railway test harness; needs HARNESS_URL and HARNESS_KEY (not in required CI)
+harness:
+	scripts/harness.sh $(SUITE)
+
+## harness-suite: what the harness's run service runs for SUITE inside Railway; not for laptops
+harness-suite:
+	scripts/harness-suite.sh $(SUITE)
 
 ## loadtest: time sync, indexing, search and the API against generated libraries (not in CI); SIZES=5k,50k,200k or 20k+3k (movies+shows), EMBED=fake|builtin, USERS=1|2
 SIZES ?= 5k
@@ -123,9 +142,13 @@ web-check: web-deps
 web-audit:
 	cd web && pnpm audit --prod --audit-level high
 
+## secrets: scan every commit behind HEAD for leaked tokens and keys (gitleaks, pinned in go.mod; needs the full history). Other branches are not scanned: they get their own check
+secrets:
+	go tool gitleaks git --redact --no-banner --log-opts=HEAD .
+
 ## build: build bin/mithrandir
 # GOEXPERIMENT=simd makes the builtin embedder several times faster on amd64,
-# as in the image and release builds (ADR 0015). Tests run without it.
+# as in the image and release builds. Tests run without it.
 build: web
 	CGO_ENABLED=0 GOEXPERIMENT=simd go build -trimpath -ldflags "$(LDFLAGS)" -o bin/mithrandir ./cmd/mithrandir
 
@@ -136,6 +159,10 @@ image:
 ## image-smoke: start the image in demo mode and wait for /readyz
 image-smoke:
 	scripts/image-smoke.sh $(IMAGE)
+
+## image-scan: fail on a fixable high or critical vulnerability in the image (Grype, pinned in the script)
+image-scan:
+	scripts/image-scan.sh $(IMAGE)
 
 ## image-multiarch: build the image for linux/amd64 and linux/arm64 (needs a buildx builder)
 image-multiarch:

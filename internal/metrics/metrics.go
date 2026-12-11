@@ -1,7 +1,7 @@
 // Package metrics holds the Prometheus metrics served at /metrics. It keeps
 // its own registry, never the global one. Labels are low-cardinality only:
 // route patterns, job types, outcomes, roles and provider types, never a
-// user, title, raw path, prompt or token (docs/adr/0018).
+// user, title, raw path, prompt or token.
 //
 // A nil *Metrics is valid and records nothing, so the app wires the same
 // hooks whether metrics are on or off.

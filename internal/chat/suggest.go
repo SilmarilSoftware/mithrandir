@@ -78,7 +78,9 @@ func suggestCandidates(ctx context.Context, s *Session, in SuggestInput) (any, e
 	for _, it := range lib.Items {
 		byID[it.ID] = it
 	}
-	groups := candidates.Discover(lib)
+	// An addition to a collection is draft_addition's to suggest, not a
+	// new collection.
+	groups := slices.DeleteFunc(candidates.Discover(lib), func(g candidates.Group) bool { return g.Into != "" })
 	if typ != "" {
 		groups = slices.DeleteFunc(groups, func(g candidates.Group) bool { return g.Type != typ })
 	}

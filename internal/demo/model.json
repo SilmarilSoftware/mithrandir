@@ -4,119 +4,85 @@
   "unordered": true,
   "steps": [
     {
-      "expect": { "model": "demo-chat", "lastUserContains": "directed by Buster Keaton" },
-      "reply": {
-        "text": "{\"keep\": true, \"members\": [1, 2, 3], \"title\": \"Buster Keaton Comedies\", \"type\": \"director\", \"reason\": \"Keaton's own silent features, stunts and all.\"}"
-      }
+      "expect": {"model": "demo-chat", "lastUserContains": "title root 'harry potter'"},
+      "reply": {"text": "{\"keep\": true, \"members\": [1, 2, 3, 4, 5, 6, 7, 8], \"title\": \"Harry Potter\", \"type\": \"series\", \"reason\": \"All eight Harry Potter films, from Sorcerer's Stone to Deathly Hallows.\"}"}
     },
     {
-      "expect": { "model": "demo-chat", "lastUserContains": "directed by Charlie Chaplin" },
-      "reply": {
-        "text": "{\"keep\": true, \"members\": [1, 2], \"title\": \"Chaplin's Tramp\", \"type\": \"director\", \"reason\": \"Chaplin's two features with the Tramp.\"}"
-      }
+      "expect": {"model": "demo-chat", "lastUserContains": "title root 'lord rings'"},
+      "reply": {"text": "{\"keep\": true, \"members\": [1, 2, 3], \"title\": \"The Lord of the Rings\", \"type\": \"series\", \"reason\": \"Peter Jackson's trilogy, Fellowship to Return of the King.\"}"}
     },
     {
-      "expect": { "model": "demo-chat", "lastUserContains": "playlist for movie night" },
-      "reply": {
-        "toolCalls": [{ "name": "filter_library", "arguments": { "genre": "Comedy", "yearTo": 1929 } }]
-      }
+      "expect": {"model": "demo-chat", "lastUserContains": "playlist for movie night"},
+      "reply": {"toolCalls": [{"name": "filter_library", "arguments": {"studio": "Marvel Studios"}}]}
     },
     {
-      "expect": { "model": "demo-chat", "lastUserContains": "playlist for movie night" },
-      "reply": {
-        "toolCalls": [
-          {
-            "name": "draft_proposal",
-            "arguments": {
-              "title": "Movie Night",
-              "type": "genre",
-              "items": [1, 2, 3],
-              "explanation": "Three silent comedies for one evening."
-            }
-          }
-        ]
-      }
+      "expect": {"model": "demo-chat", "lastUserContains": "playlist for movie night"},
+      "reply": {"toolCalls": [{"name": "draft_proposal", "arguments": {"title": "Movie Night", "type": "genre", "items": [1, 2, 3], "explanation": "Three Marvel films for one evening."}}]}
     },
     {
-      "expect": { "model": "demo-chat", "lastUserContains": "Message: Make me a playlist for movie night" },
-      "reply": { "text": "Movie night" }
+      "expect": {"model": "demo-chat", "lastUserContains": "Message: Make me a playlist for movie night"},
+      "reply": {"text": "Movie night"}
     },
     {
-      "expect": { "model": "demo-chat", "lastUserContains": "playlist for movie night" },
-      "reply": { "text": "I drafted Movie Night with three silent comedies. Send it to review if it looks right." }
+      "expect": {"model": "demo-chat", "lastUserContains": "playlist for movie night"},
+      "reply": {"text": "I drafted Movie Night with three Marvel films. Send it to review if it looks right."}
     },
     {
-      "expect": { "model": "demo-chat", "lastUserContains": "silent comedies" },
-      "reply": {
-        "toolCalls": [{ "name": "filter_library", "arguments": { "genre": "Comedy", "yearTo": 1929 } }]
-      }
+      "expect": {"model": "demo-chat", "lastUserContains": "Christmas movies"},
+      "reply": {"toolCalls": [{"name": "filter_library", "arguments": {"label": "Christmas"}}]}
     },
     {
-      "expect": { "model": "demo-chat", "lastUserContains": "silent comedies" },
-      "reply": {
-        "toolCalls": [
-          {
-            "name": "draft_proposal",
-            "arguments": {
-              "title": "Silent Comedies",
-              "type": "genre",
-              "items": [1, 2, 3, 4, 5, 6, 7],
-              "explanation": "Keaton, Chaplin and Lloyd at their silent best."
-            }
-          }
-        ]
-      }
+      "expect": {"model": "demo-chat", "lastUserContains": "Christmas movies"},
+      "reply": {"toolCalls": [{"name": "draft_proposal", "arguments": {"title": "Christmas Classics", "type": "genre", "items": [1, 2, 3, 4, 5, 6, 7], "explanation": "Seven Christmas favourites, from It's a Wonderful Life to Elf."}}]}
     },
     {
-      "expect": { "model": "demo-chat", "lastUserContains": "silent comedies" },
-      "reply": { "text": "I drafted Silent Comedies with the seven comedies from the 1920s. Send it to review if it looks right." }
+      "expect": {"model": "demo-chat", "lastUserContains": "Christmas movies"},
+      "reply": {"text": "I drafted Christmas Classics with the seven Christmas films in your library. Send it to review if it looks right."}
     },
     {
-      "expect": { "model": "demo-chat", "lastUserContains": "More like this" },
-      "reply": { "toolCalls": [{ "name": "similar_items", "arguments": { "item": 1, "limit": 4 } }] }
+      "expect": {"model": "demo-chat", "lastUserContains": "space documentaries"},
+      "reply": {"toolCalls": [{"name": "filter_library", "arguments": {"label": "Space"}}]}
     },
     {
-      "expect": { "model": "demo-chat", "lastUserContains": "More like this" },
-      "reply": {
-        "toolCalls": [
-          {
-            "name": "draft_proposal",
-            "arguments": {
-              "title": "More Like This",
-              "type": "genre",
-              "items": [1, 2, 3, 4, 5],
-              "explanation": "The film this chat started from and the four closest to it."
-            }
-          }
-        ]
-      }
+      "expect": {"model": "demo-chat", "lastUserContains": "space documentaries"},
+      "reply": {"toolCalls": [{"name": "draft_proposal", "arguments": {"title": "Space Documentaries", "type": "genre", "items": [1, 2, 3, 4, 5], "explanation": "Five documentaries about going to space, from Apollo to Voyager."}}]}
     },
     {
-      "expect": { "model": "demo-chat", "lastUserContains": "Message: More like this" },
-      "reply": { "text": "More like this" }
+      "expect": {"model": "demo-chat", "lastUserContains": "space documentaries"},
+      "reply": {"text": "I drafted Space Documentaries with the five space documentaries in your library. Send it to review if it looks right."}
     },
     {
-      "expect": { "model": "demo-chat", "lastUserContains": "More like this" },
-      "reply": { "text": "I drafted More Like This with the film you started from and the four closest to it. Send it to review if it looks right." }
+      "expect": {"model": "demo-chat", "lastUserContains": "More like this"},
+      "reply": {"toolCalls": [{"name": "similar_items", "arguments": {"item": 1, "limit": 4}}]}
     },
     {
-      "expect": { "model": "demo-chat", "lastUserContains": "Write a title" },
-      "reply": { "text": "Silent comedies" }
+      "expect": {"model": "demo-chat", "lastUserContains": "More like this"},
+      "reply": {"toolCalls": [{"name": "draft_proposal", "arguments": {"title": "More Like This", "type": "genre", "items": [1, 2, 3, 4, 5], "explanation": "The film this chat started from and the four closest to it."}}]}
     },
     {
-      "expect": { "model": "demo-chat", "lastUserContains": "Use the add tool" },
-      "reply": { "toolCalls": [{ "name": "add", "arguments": { "a": 2, "b": 3 } }] }
+      "expect": {"model": "demo-chat", "lastUserContains": "Message: More like this"},
+      "reply": {"text": "More like this"}
     },
     {
-      "expect": { "model": "demo-chat", "lastUserContains": "Use the add tool" },
-      "reply": { "text": "2 plus 3 is 5." }
+      "expect": {"model": "demo-chat", "lastUserContains": "More like this"},
+      "reply": {"text": "I drafted More Like This with the film you started from and the four closest to it. Send it to review if it looks right."}
     },
     {
-      "expect": { "model": "demo-chat", "lastUserContains": "What is 2 plus 3" },
-      "reply": { "text": "{\"sum\": 5}" }
+      "expect": {"model": "demo-chat", "lastUserContains": "Write a title"},
+      "reply": {"text": "Christmas movies"}
+    },
+    {
+      "expect": {"model": "demo-chat", "lastUserContains": "Use the add tool"},
+      "reply": {"toolCalls": [{"name": "add", "arguments": {"a": 2, "b": 3}}]}
+    },
+    {
+      "expect": {"model": "demo-chat", "lastUserContains": "Use the add tool"},
+      "reply": {"text": "2 plus 3 is 5."}
+    },
+    {
+      "expect": {"model": "demo-chat", "lastUserContains": "What is 2 plus 3"},
+      "reply": {"text": "{\"sum\": 5}"}
     }
   ],
-  "fallback": {
-    "text": "{\"keep\": false, \"members\": [], \"title\": \"\", \"type\": \"series\", \"reason\": \"The demo model keeps only its first two groups.\"}"
-  }
+  "fallback": {"text": "{\"keep\": false, \"members\": [], \"title\": \"\", \"type\": \"series\", \"reason\": \"The demo model keeps only Harry Potter and The Lord of the Rings.\"}"}
 }

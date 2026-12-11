@@ -1,5 +1,5 @@
-// Railway Infrastructure as Code for the demo-mode previews and the real-Plex
-// test server. Apply changes with `railway config plan` then
+// Railway Infrastructure as Code for the demo-mode previews, the real-Plex
+// test server and the test harness's run service. Apply changes with `railway config plan` then
 // `railway config apply` (see docs/factory.md).
 import { defineRailway, github, project, service, volume } from 'railway/iac';
 
@@ -18,7 +18,7 @@ export default defineRailway(() => {
 	});
 
 	// A real Plex Media Server for the real-Plex checks
-	// (docs/specs/real-plex-test-env.md). Its claim, identity and database live
+	// (docs/testing.md, "Real Plex"). Its claim, identity and database live
 	// on this volume: losing it means claiming the server again.
 	const plexConfig = volume('plex-test-config', { sizeMB: 1024 });
 
@@ -46,5 +46,27 @@ export default defineRailway(() => {
 		replicas: 1
 	});
 
-	return project('mithrandir', { resources: [app, plexConfig, plex] });
+	// The test harness's run service (docs/testing.md, "Test harness"). It
+	// shares plex-test's environment, because Railway's private network is per
+	// environment. Set on the service, outside this file: watch paths
+	// `deploy/harness/**` and `cmd/mithrandirtest/**`, so previews skip it; a
+	// generated `*.up.railway.app` domain on port 8080; and the secrets
+	// HARNESS_KEY, PLEX_TEST_OWNER_TOKEN and PLEX_TEST_SHARED_TOKEN (without
+	// the last, the health check skips the shared-account checks).
+	const harness = service('mithrandirtest', {
+		source: github('SilmarilSoftware/mithrandir'),
+		healthcheck: '/healthz',
+		env: {
+			RAILWAY_DOCKERFILE_PATH: 'deploy/harness/Dockerfile',
+			PORT: '8080',
+			// A literal, not a reference to plex-test: a reference makes every
+			// preview that deploys this service deploy a copy of plex-test too.
+			PLEX_TEST_URL: 'https://plex-test-production.up.railway.app',
+			PLEX_TEST_SERVER: 'mithrandir-test'
+		},
+		// Suites share one Plex server and run one at a time.
+		replicas: 1
+	});
+
+	return project('mithrandir', { resources: [app, plexConfig, plex, harness] });
 });

@@ -42,7 +42,7 @@ type ItemEmbedding struct {
 // StaleEmbeddingItems returns, sorted, the library's live items whose
 // details have no vector for the model of fingerprint, and how many live
 // items the library has. A vector belongs to an item's details, not to the
-// item (ADR 0037), so an item is not stale when another user's index, or
+// item, so an item is not stale when another user's index, or
 // another of this user's items, has embedded the same details. A foreign
 // library has no items.
 func (t *Tenant) StaleEmbeddingItems(ctx context.Context, libraryID, fingerprint string) (stale []string, live int, err error) {

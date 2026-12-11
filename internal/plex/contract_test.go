@@ -358,7 +358,7 @@ func checkCollections(ctx context.Context, c checker, p *PMSClient, key string) 
 // end through plex.tv discovery, the way apply uses them. It runs against
 // fakeplex, even when the contract token is set, unless
 // MITHRANDIR_CONTRACT_PLEX_WRITES=disposable is set too: that switch is only
-// for the disposable test server (docs/specs/real-plex-test-env.md), never a
+// for the disposable test server (docs/testing.md, "Real Plex"), never a
 // real library. Everything it creates is named mithrandir-test-<run id>-...
 // and deleted when the test ends, also when a check fails.
 func TestContractPlexWrites(t *testing.T) {

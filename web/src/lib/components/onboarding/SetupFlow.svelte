@@ -104,8 +104,8 @@
 					<WebhookStep {flow} />
 				{/if}
 				<!-- The library step confirms its picks with its own Continue until one is on;
-				     First look's own button can start suggestions as it moves on; the adopt
-				     step moves on with its own Adopt and Skip. -->
+				     the adopt step moves on with its own Adopt and Skip; First look's own
+				     button can start suggestions as it moves on. -->
 				{#if hasNext(flow.steps, step.id) && (step.id !== 'libraries' || step.done) && step.id !== 'first-look' && step.id !== 'adopt'}
 					<div class="flex flex-wrap items-center gap-3">
 						<Button disabled={!step.done} onclick={() => press({ continue: step.id })}>

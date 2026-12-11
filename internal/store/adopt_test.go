@@ -16,6 +16,7 @@ func adoptableTitles(as []Adoptable) []string {
 }
 
 func TestAdoptRecordsAnExistingCollectionOrPlaylist(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)

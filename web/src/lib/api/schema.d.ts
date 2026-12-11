@@ -1552,6 +1552,26 @@ export interface components {
 			readonly $schema?: string;
 			/** @description Whether each sync looks for new collections in every library that is on, on its own. Off by default: nothing categorizes until a person asks */
 			afterSync: boolean;
+			/**
+			 * Format: int64
+			 * @description How many possible collections one run checks, strongest first, and so the most it suggests. The next run picks up where this one stopped. Each is its own call to the model. 25 until an admin picks another
+			 */
+			batchSize: number;
+		};
+		CategorizeSettingsChange: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/CategorizeSettingsChange.json
+			 */
+			readonly $schema?: string;
+			/** @description Turns looking for new collections after each sync on or off */
+			afterSync?: boolean;
+			/**
+			 * Format: int64
+			 * @description How many possible collections one run checks and suggests, at most: from 1 to 100
+			 */
+			batchSize?: number;
 		};
 		CategorizeStatusOutputBody: {
 			/**
@@ -2464,7 +2484,7 @@ export interface components {
 			 */
 			monthlyTokenCap: number;
 			name: string;
-			/** @description The roles the provider can be picked for: Anthropic has no embedding models, and Voyage AI serves only embeddings */
+			/** @description The roles the provider can be picked for: Anthropic has no embedding models, and the built-in provider serves only embeddings */
 			roles?: ('chat' | 'categorize' | 'embed')[] | null;
 			/** @enum {string} */
 			type: 'openai_compatible' | 'ollama' | 'anthropic' | 'google' | 'builtin';
@@ -2502,18 +2522,14 @@ export interface components {
 			id: string;
 			keyRequired: boolean;
 			/**
-			 * @description How the host lists its models; none means type a model name
+			 * @description How the host lists its models
 			 * @enum {string}
 			 */
-			modelList: 'openai' | 'ollama' | 'anthropic' | 'none';
+			modelList: 'openai' | 'ollama' | 'anthropic' | 'google';
 			name: string;
 			note?: string;
-			/** @description The only roles the host can serve, such as embed for Voyage AI; absent means every role its type can serve */
-			roles?: ('chat' | 'categorize' | 'embed')[] | null;
 			/** @description The model to suggest for each job; on a host with tiers, only the ones every tier shares */
 			suggested: components['schemas']['ModelSuggestions'];
-			/** @description The model to suggest for a host that cannot list its models */
-			suggestedModel?: string;
 			/** @description False for a host Mithrandir cannot call yet */
 			supported: boolean;
 			/** @description Hardware tiers for a local host, smallest first; a provider's tier is the largest whose context window fits its own */
@@ -2893,8 +2909,6 @@ export interface components {
 			/** @description False when the host cannot list its models; type a model name instead */
 			listable: boolean;
 			models: string[] | null;
-			/** @description A model to suggest for a host that cannot list its models, such as voyage-4-lite for Voyage AI */
-			suggested?: string;
 		};
 		ProviderUsage: {
 			/**
@@ -3544,7 +3558,7 @@ export interface operations {
 		};
 		requestBody: {
 			content: {
-				'application/json': components['schemas']['CategorizeSettings'];
+				'application/json': components['schemas']['CategorizeSettingsChange'];
 			};
 		};
 		responses: {

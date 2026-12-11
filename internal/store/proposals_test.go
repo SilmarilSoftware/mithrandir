@@ -40,6 +40,7 @@ func mustLibraryItems(t *testing.T, tn *Tenant, connID string, titles ...string)
 }
 
 func TestProposalRunsAndProposals(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, now := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
@@ -97,6 +98,7 @@ func TestProposalRunsAndProposals(t *testing.T) {
 }
 
 func TestProposalItemsMustComeFromTheRunsLibrary(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
@@ -116,6 +118,7 @@ func TestProposalItemsMustComeFromTheRunsLibrary(t *testing.T) {
 }
 
 func TestProposalStateAndItemEdits(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
@@ -175,6 +178,7 @@ func TestProposalStateAndItemEdits(t *testing.T) {
 }
 
 func TestProposalsAreScopedToTheirOwner(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, a := mustUser(t, s, "plex-a", RoleAdmin)
@@ -236,6 +240,7 @@ func TestProposalsAreScopedToTheirOwner(t *testing.T) {
 }
 
 func TestLibraryProposalsAndEdits(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)

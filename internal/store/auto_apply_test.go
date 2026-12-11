@@ -22,6 +22,7 @@ func offReason(t *testing.T, s *Store, id string) (on bool, reason string) {
 }
 
 func TestAutoApplyRule(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, now := openIdentity(t)
 	u, tn := mustUser(t, s, "plex-a", RoleAdmin)

@@ -1,17 +1,21 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { adoptServerLog as log } from '../playwright.config';
 import { friendServerToken, plexItems, plexPost, signInWithPlex } from './demo';
 
 // First-time setup offers the collections and playlists people already made
 // in Plex (#391), on its own fresh demo server. In Plex, the owner made two
-// collections (and the demo's Silent Horror playlist), and the friend made a
+// collections (and the demo's Alien Night playlist), and the friend made a
 // playlist of their own. The owner adopts the two collections in setup; the
 // friend sees only their playlist.
 
 const adoptStep = 'Your collections and playlists in Plex';
 
-/** Connects the demo server and waits for First look, then continues past it. */
-async function connectAndLook(page: Page, admin: boolean) {
+/**
+ * Connects the demo server and, for the admin, picks Movies and the models;
+ * then the adopt step opens, before First look.
+ */
+async function connect(page: Page, admin: boolean) {
 	const connect = page.getByRole('region', { name: 'Connect your Plex server' });
 	await connect
 		.getByRole('listitem', { name: 'Demo Plex Server' })
@@ -27,11 +31,14 @@ async function connectAndLook(page: Page, admin: boolean) {
 			.getByRole('button', { name: 'Continue', exact: true })
 			.click();
 	}
-	const look = page.getByRole('region', { name: 'First look' });
-	await expect(look.getByRole('button', { name: 'Continue', exact: true })).toBeEnabled({
-		timeout: 20_000
-	});
-	await look.getByRole('button', { name: 'Continue', exact: true }).click();
+	const adopt = page.getByRole('region', { name: adoptStep });
+	await expect(adopt.getByRole('button', { name: new RegExp(adoptStep) })).toHaveAttribute(
+		'aria-expanded',
+		'true'
+	);
+	// The list fills once the library's first sync is in.
+	await expect(adopt.getByRole('button', { name: /^Movies / })).toBeVisible({ timeout: 20_000 });
+	return adopt;
 }
 
 test('setup offers what was made in Plex: the owner adopts two collections, a friend sees only their playlist', async ({
@@ -45,12 +52,12 @@ test('setup offers what was made in Plex: the owner adopts two collections, a fr
 	await plexPost(
 		request,
 		log,
-		`/library/collections?type=1&smart=0&sectionId=1&title=Keaton%20Features&uri=${plexItems('102', '103', '104')}`
+		`/library/collections?type=1&smart=0&sectionId=1&title=Alien%20Anthology&uri=${plexItems('119', '120', '121')}`
 	);
 	await plexPost(
 		request,
 		log,
-		`/library/collections?type=1&smart=0&sectionId=1&title=Chaplin%20Features&uri=${plexItems('107', '108', '120')}`
+		`/library/collections?type=1&smart=0&sectionId=1&title=Marvel%20Favourites&uri=${plexItems('111', '114', '115')}`
 	);
 	await plexPost(
 		request,
@@ -59,44 +66,52 @@ test('setup offers what was made in Plex: the owner adopts two collections, a fr
 		friendServerToken
 	);
 
-	// The owner sets up; after First look comes the adopt step, all selected.
+	// The owner sets up; before First look comes the adopt step, all
+	// selected, so a first auto-categorize run sees what they adopt.
 	await page.goto('/');
 	await signInWithPlex(page, 'Demo Owner');
 	await expect(page.getByRole('heading', { name: 'Welcome, Demo Owner' })).toBeVisible();
-	await connectAndLook(page, true);
-	const adopt = page.getByRole('region', { name: adoptStep });
+	const adopt = await connect(page, true);
 	// Each library's drawer starts closed; open Movies to pick through it.
 	await adopt.getByRole('button', { name: /^Movies / }).click();
 	const movies = adopt.getByRole('list', { name: 'Movies' });
 	await expect(movies.getByRole('listitem')).toHaveCount(3);
-	for (const name of ['Keaton Features', 'Chaplin Features', 'Silent Horror']) {
+	for (const name of ['Alien Anthology', 'Marvel Favourites', 'Alien Night']) {
 		await expect(movies.getByRole('checkbox', { name })).toBeChecked();
 	}
-	await expect(movies.getByRole('listitem', { name: 'Keaton Features' })).toContainText('3 films');
-	await movies.getByRole('checkbox', { name: 'Silent Horror' }).uncheck();
+	await expect(movies.getByRole('listitem', { name: 'Alien Anthology' })).toContainText('3 films');
+	await movies.getByRole('checkbox', { name: 'Alien Night' }).uncheck();
 	await adopt.getByRole('button', { name: 'Adopt 2 collections' }).click();
 
-	// Adopting moves on to the webhook step; the two are managed outputs now,
-	// and the playlist left out waits under Made in Plex.
+	// Adopting moves on to First look, and First look to the webhook step;
+	// the two are managed outputs now, and the playlist left out waits under
+	// Made in Plex.
+	const look = page.getByRole('region', { name: 'First look' });
+	await expect(look.getByRole('button', { name: /First look/ })).toHaveAttribute(
+		'aria-expanded',
+		'true'
+	);
+	await expect(adopt).toContainText('You can adopt the rest from Collections.');
+	await expect(look.getByRole('button', { name: 'Continue', exact: true })).toBeEnabled({
+		timeout: 20_000
+	});
+	await look.getByRole('button', { name: 'Continue', exact: true }).click();
 	await expect(
 		page
 			.getByRole('region', { name: 'Get new films right away' })
 			.getByRole('button', { name: /Get new films/ })
 	).toHaveAttribute('aria-expanded', 'true');
-	await expect(adopt).toContainText('You can adopt the rest from Collections.');
 	await page.goto('/collections');
 	const outputs = page.getByRole('list', { name: 'Collections and playlists' });
 	await expect(outputs.getByRole('link')).toHaveCount(2);
-	await expect(outputs.getByRole('link', { name: 'Keaton Features' })).toHaveAccessibleDescription(
-		'Collection · 3 films'
-	);
-	await expect(outputs.getByRole('link', { name: 'Chaplin Features' })).toHaveAccessibleDescription(
+	await expect(outputs.getByRole('link', { name: 'Alien Anthology' })).toHaveAccessibleDescription(
 		'Collection · 3 films'
 	);
 	await expect(
-		page
-			.getByRole('list', { name: 'Made in Plex' })
-			.getByRole('listitem', { name: 'Silent Horror' })
+		outputs.getByRole('link', { name: 'Marvel Favourites' })
+	).toHaveAccessibleDescription('Collection · 3 films');
+	await expect(
+		page.getByRole('list', { name: 'Made in Plex' }).getByRole('listitem', { name: 'Alien Night' })
 	).toBeVisible();
 
 	// The owner invites a friend.
@@ -113,8 +128,7 @@ test('setup offers what was made in Plex: the owner adopts two collections, a fr
 	await signInWithPlex(friend, 'Demo Friend');
 	await expect(friend).not.toHaveURL(/\/invite/);
 	await friend.goto('/welcome');
-	await connectAndLook(friend, false);
-	const theirs = friend.getByRole('region', { name: adoptStep });
+	const theirs = await connect(friend, false);
 	await theirs.getByRole('button', { name: /^Movies / }).click();
 	await expect(theirs.getByRole('listitem')).toHaveCount(1);
 	await expect(

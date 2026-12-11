@@ -19,7 +19,7 @@ type Price struct {
 
 // Prompt cache rates, as multiples of the input price: Anthropic bills a
 // cache read at a tenth of it and a write with the 5-minute lifetime at 1.25
-// times it (docs/adr/0026-anthropic-prompt-caching.md).
+// times it.
 const (
 	cacheReadRate  = 0.1
 	cacheWriteRate = 1.25
@@ -103,7 +103,7 @@ func presetPrice(p store.AIProvider, model string) (Price, bool) {
 		return Price{}, false
 	}
 	for _, pre := range ps {
-		if pre.Type == p.Type && sameBaseURL(pre.BaseURL, p.BaseURL, p.Type) {
+		if pre.Type == p.Type && sameBaseURL(pre.BaseURL, defaultBaseURL(p)) {
 			price, ok := pre.Prices[model]
 			return price, ok
 		}
@@ -111,13 +111,9 @@ func presetPrice(p store.AIProvider, model string) (Price, bool) {
 	return Price{}, false
 }
 
-func sameBaseURL(a, b, typ string) bool {
+func sameBaseURL(a, b string) bool {
 	norm := func(u string) string {
-		u = strings.TrimSuffix(strings.TrimSpace(u), "/")
-		if u == "" && typ == TypeAnthropic {
-			u = AnthropicBaseURL
-		}
-		return strings.ToLower(u)
+		return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(u), "/"))
 	}
 	return norm(a) == norm(b)
 }

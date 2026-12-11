@@ -161,8 +161,7 @@ export function sameHost(a: string, b: string): boolean {
 // text-embedding-3-small, all-minilm, bge-m3). Only used to sort the list.
 export const isEmbedding = (model: string) => /embed|minilm|(^|[/:-])bge|(^|[/-])e5-/i.test(model);
 
-// The embedding model to suggest for Embed, picked with the eval set
-// (docs/adr/0012-default-embedding-model.md).
+// The embedding model to suggest for Embed, picked with the eval set.
 export const suggestedEmbedModel = 'embeddinggemma';
 
 // OpenAI's small embedding model, suggested for Embed on a provider that has
@@ -178,7 +177,7 @@ const cloudEmbedDollarsPerMillion = 0.02;
 const tokensPerFilm = 130;
 
 // The builtin model embeds about this many films a second on a 4-core
-// server (docs/loadtest.md); a library this big takes it long enough that
+// server (docs/testing.md, "Load test"); a library this big takes it long enough that
 // the Embed card points at a faster model.
 const builtinFilmsPerSecond = 30;
 export const builtinSlowFilms = 50_000;
@@ -195,9 +194,8 @@ export function cloudEmbedCost(films: number): string {
 	return dollars < 0.01 ? 'under $0.01' : `about $${dollars.toFixed(2)}`;
 }
 
-// The builtin provider runs the default embedding model inside Mithrandir
-// (docs/adr/0015-builtin-embedder.md). Startup picks it for Embed, and it
-// has nothing to test or edit.
+// The builtin provider runs the default embedding model inside Mithrandir.
+// Startup picks it for Embed, and it has nothing to test or edit.
 export const isBuiltin = (p: Pick<Provider, 'type'> | undefined) => p?.type === 'builtin';
 
 // Whether a provider type can serve the Embed role. Anthropic has no
@@ -205,7 +203,7 @@ export const isBuiltin = (p: Pick<Provider, 'type'> | undefined) => p?.type === 
 export const canEmbed = (t: ProviderType) => t !== 'anthropic';
 
 // Whether a provider can be picked for a role. The server lists the roles it
-// serves (Voyage AI serves only Embed) and refuses any other pick.
+// serves (the built-in provider serves only Embed) and refuses any other pick.
 export const servesRole = (p: Provider, role: Role['role']) =>
 	(role !== 'embed' || canEmbed(p.type)) && (!p.roles || p.roles.includes(role));
 

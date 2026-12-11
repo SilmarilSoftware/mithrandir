@@ -56,9 +56,15 @@
 </script>
 
 <div class="flex flex-col gap-6 lg:grid lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-10">
+	<!-- On a wide screen the queue stays in place beside the proposal and its
+	     list scrolls on its own; the height leaves room for the top bar, its
+	     border and the page's padding. A phone shows one pane, which scrolls the page. -->
 	<aside
 		aria-label="Review queue"
-		class={['flex flex-col gap-4 lg:border-r lg:pr-6', openId && 'hidden lg:flex']}
+		class={[
+			'flex flex-col gap-4 lg:sticky lg:top-20 lg:h-[calc(100dvh-7.5rem-1px)] lg:self-start lg:border-r lg:pr-6',
+			openId && 'hidden lg:flex'
+		]}
 	>
 		<h1 class="text-2xl font-bold">Review</h1>
 		{#if data.failure}

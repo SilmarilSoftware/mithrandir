@@ -66,6 +66,23 @@ describe('ProposalQueue', () => {
 		expect(screen.queryByRole('link', { name: 'Alien' })).not.toBeInTheDocument();
 	});
 
+	it('scrolls the open proposal into view in the list, which scrolls on its own', async () => {
+		const scrolled: string[] = [];
+		vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function (
+			this: HTMLElement
+		) {
+			scrolled.push(this.getAttribute('aria-label') ?? '');
+		});
+		stubApi({ [route]: list(row(), row({ id: 'p2', title: 'Bond' })) });
+		const { rerender } = render(ProposalQueue, { queue: new ReviewQueue(), currentId: 'p2' });
+		await screen.findByRole('list', { name: 'Proposals' });
+		expect(scrolled).toEqual(['Bond']);
+
+		// Opening another proposal brings its row into view too.
+		await rerender({ currentId: 'p1' });
+		expect(scrolled).toEqual(['Bond', 'Alien']);
+	});
+
 	it('draws a poster stack that counts every film in its label, and the count only in the text', async () => {
 		stubApi({ [route]: list(row({ itemCount: 9 })) });
 		render(ProposalQueue, { queue: new ReviewQueue() });
@@ -93,26 +110,56 @@ describe('ProposalQueue', () => {
 		expect(seen).toHaveLength(1);
 	});
 
-	it('loads new proposals when a categorize job succeeds or the stream reconnects', async () => {
+	it('loads new proposals when the stream is ready, a categorize job succeeds or the stream reconnects', async () => {
 		const seen = stubApi({
-			[route]: [list(), list(row()), list(row(), row({ id: 'p2', title: 'Bond' }))]
+			[route]: [
+				list(),
+				list(row()),
+				list(row(), row({ id: 'p2', title: 'Bond' })),
+				list(row(), row({ id: 'p2', title: 'Bond' }), row({ id: 'p3', title: 'Cars' }))
+			]
 		});
 		render(ProposalQueue, { queue: new ReviewQueue() });
 		expect(await screen.findByText(/Nothing is waiting/)).toBeInTheDocument();
 		const stream = FakeEventSource.last!;
 		expect(stream.url).toBe('/api/v1/events');
 
+		// A run that finished before the stream listened sent its event to no
+		// one: the first ready loads what it staged.
 		stream.send('ready', {});
+		expect(await screen.findByRole('link', { name: 'Alien' })).toBeInTheDocument();
+		expect(seen).toHaveLength(2);
+
 		stream.send('job', job('running'));
 		stream.send('job', job('succeeded', 'plex.sync'));
-		expect(seen).toHaveLength(1);
+		expect(seen).toHaveLength(2);
 
 		stream.send('job', job('succeeded'));
-		expect(await screen.findByRole('link', { name: 'Alien' })).toBeInTheDocument();
+		expect(await screen.findByRole('link', { name: 'Bond' })).toBeInTheDocument();
 
 		stream.send('ready', {});
-		expect(await screen.findByRole('link', { name: 'Bond' })).toBeInTheDocument();
-		expect(seen).toHaveLength(3);
+		expect(await screen.findByRole('link', { name: 'Cars' })).toBeInTheDocument();
+		expect(seen).toHaveLength(4);
+	});
+
+	it('shows the load started last when two overlap', async () => {
+		const slow = Promise.withResolvers<void>();
+		let calls = 0;
+		stubApi({
+			[route]: async () => {
+				if (++calls === 1) {
+					await slow.promise;
+					return list(row({ id: 'p0', title: 'Old' }));
+				}
+				return list(row({ id: 'p1', title: 'New' }));
+			}
+		});
+		const queue = new ReviewQueue();
+		const older = queue.load();
+		await queue.load();
+		slow.resolve();
+		await older;
+		expect(queue.proposals.map((p) => p.title)).toEqual(['New']);
 	});
 
 	it('pages through long queues', async () => {

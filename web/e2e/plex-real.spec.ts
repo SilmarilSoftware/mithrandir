@@ -1,8 +1,9 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { fakellmURL } from '../playwright.config';
 
 // The owner's journey against the real Plex test server on Railway
-// (docs/specs/real-plex-test-env.md, "Browser journey"): the built binary,
+// (docs/testing.md, "Real Plex"): the built binary,
 // not in demo mode, with fakellm as its model. The owner, who owns the test
 // server, signs in first and so sets Mithrandir up, connects the test server, which syncs, runs auto-categorize,
 // adds the Keaton collection to Plex, and Plex holds it. Only plex-real.yml
@@ -27,7 +28,7 @@ const plexTV = 'https://plex.tv';
 // Who approves the PIN, to plex.tv. plex.tv links a PIN only for Plex Web: as
 // its own product it answered 403 "This action is not available for this
 // device", and a signed-in app.plex.tv page in Playwright never rendered
-// (2026-11-28, docs/specs/real-plex-test-env.md). Mike chose to present as
+// (2026-11-28, docs/testing.md, "Real Plex"). Mike chose to present as
 // Plex Web, for the throwaway test owner only. The identifier is fixed so
 // nightly runs reuse one device in that account instead of adding one each.
 const plexWebClient = {
@@ -54,7 +55,7 @@ async function plexErrors(res: Response): Promise<string> {
 /**
  * Approves the PIN in an app.plex.tv/auth URL as the owner, through plex.tv's
  * API with the owner's token, as a signed-in browser does when its person
- * accepts (the spec's first way): `PUT /api/v2/pins/link` with the PIN's
+ * accepts: `PUT /api/v2/pins/link` with the PIN's
  * code. No password and no Plex web page.
  */
 async function approvePin(authURL: string) {

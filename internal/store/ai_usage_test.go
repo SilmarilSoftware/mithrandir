@@ -10,6 +10,7 @@ import (
 )
 
 func TestAIUsage(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, now := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
@@ -94,6 +95,7 @@ func TestAIUsage(t *testing.T) {
 }
 
 func TestAIRoleProvider(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	if _, _, err := s.AIRoleProvider(ctx, "chat"); !errors.Is(err, ErrNotFound) {
@@ -113,6 +115,7 @@ func TestAIRoleProvider(t *testing.T) {
 }
 
 func TestLastJobRunAIUsage(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, now := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
@@ -189,6 +192,7 @@ func TestLastJobRunAIUsage(t *testing.T) {
 // A categorize run and a new-media job run side by side and call the same
 // model. Each is charged its own calls, and only those of its last attempt.
 func TestJobRunAIUsageCountsOnlyItsOwnCalls(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, now := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)

@@ -29,6 +29,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
 	"github.com/SilmarilSoftware/mithrandir/internal/plex"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
+	"github.com/SilmarilSoftware/mithrandir/internal/store/storetest"
 )
 
 var t0 = time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
@@ -65,6 +66,13 @@ func setup(t *testing.T, role store.PlexRole, steps ...fakellm.Step) *env {
 // setupRoles is setup with the model roles picked.
 func setupRoles(t *testing.T, role store.PlexRole, roles map[string]string, steps ...fakellm.Step) *env {
 	t.Helper()
+	return setupFixture(t, role, roles, nil, steps...)
+}
+
+// setupFixture is setupRoles with the sequels fixture changed by edit, if
+// set, before fakeplex serves it.
+func setupFixture(t *testing.T, role store.PlexRole, roles map[string]string, edit func(*fakeplex.Fixture), steps ...fakellm.Step) *env {
+	t.Helper()
 	ctx := context.Background()
 	// Each reading of the clock is a second later, so job runs sort by age.
 	var tick sync.Mutex
@@ -72,16 +80,9 @@ func setupRoles(t *testing.T, role store.PlexRole, roles map[string]string, step
 	clock := func() time.Time { tick.Lock(); defer tick.Unlock(); now = now.Add(time.Second); return now }
 	e := &env{}
 	// Chunks of 40 items, so whole-library reads take several.
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "m.db"), store.Options{
+	st := storetest.Open(t, filepath.Join(t.TempDir(), "m.db"), store.Options{
 		Clock: clock, ItemChunk: 40, OnQuery: func() { e.queries.Add(1) },
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = st.Close() })
-	if err := st.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
 	u, err := st.CreateUser(ctx, store.NewUser{PlexUUID: "plex-a", Role: store.RoleAdmin})
 	if err != nil {
 		t.Fatal(err)
@@ -101,6 +102,9 @@ func setupRoles(t *testing.T, role store.PlexRole, roles map[string]string, step
 	fx, err := fakeplex.LoadFile("../../testdata/fakeplex/sequels.json")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if edit != nil {
+		edit(&fx)
 	}
 	plexSrv := httptest.NewServer(fakeplex.New(fx, fakeplex.Options{}))
 	t.Cleanup(plexSrv.Close)
@@ -620,7 +624,7 @@ func TestStagePicksResultsThatStillApply(t *testing.T) {
 		{ID: "p1", Type: "director", Title: "Dee", Open: true, Items: []string{"4", "5"}},
 	}}
 	st := stage(append(groups, candidates.Group{Key: "director:dee", Items: []string{"4", "5", "6", "9"}}), lib,
-		map[string][]string{"director:dee": {"4", "5", "6"}})
+		map[string][]string{"director:dee": {"4", "5", "6"}}, func(string, string) bool { return false })
 	if len(st.Groups) != 3 || !slices.Equal(st.Groups["series:c"], []string{"7", "8"}) {
 		t.Errorf("stage remembers %v, want the three groups found", st.Groups)
 	}
@@ -993,5 +997,79 @@ func TestAStaleStatusQueuesOneRecount(t *testing.T) {
 	}
 	if want := len(candidates.Discover(in)); st.Remaining != want || want == 0 {
 		t.Errorf("Remaining = %d, want the %d groups Discover finds", st.Remaining, want)
+	}
+}
+
+// A Plex collection the user adopted is still one the library has: the
+// engine reads it as a collection, so its films are never proposed again.
+// Mithrandir manages it now, but no proposal of it exists to cover them.
+func TestAnAdoptedCollectionIsNotProposedAgain(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, store.PlexRoleOwner)
+	setAfterSync(t, e.tn, false)
+	e.sync(t)
+	lib := e.library(t)
+	if _, err := e.tn.AdoptOutput(ctx, store.Adoption{
+		LibraryID: lib.ID, Kind: "collection", RatingKey: "9101", Title: "Moon Lantern Saga",
+		ItemRatingKeys: []string{"3010", "3011", "3012"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	in, err := LibraryInput(ctx, e.tn, lib.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(in.Collections, func(c candidates.Collection) bool {
+		return c.Title == "Moon Lantern Saga" && len(c.Items) == 3
+	}) {
+		t.Errorf("collections = %+v, want the adopted Moon Lantern Saga with its 3 films", in.Collections)
+	}
+	for _, g := range candidates.Discover(in) {
+		if strings.Contains(g.Key, "moon lantern") {
+			t.Errorf("Discover proposes %s again: %s", g.Key, g.Evidence)
+		}
+	}
+}
+
+func TestASeriesMostlyInAnAdoptedCollectionIsProposedAsAnAddition(t *testing.T) {
+	ctx := context.Background()
+	// Plex's Moon Lantern Saga lacks Part III, the way Mike's Middle Earth
+	// lacked The War of the Rohirrim.
+	lacking := func(fx *fakeplex.Fixture) { fx.Sections[0].Collections[0].Items = []string{"3010", "3011"} }
+	e := setupFixture(t, store.PlexRoleOwner, map[string]string{ai.ModelRoleCategorize: "judge"}, lacking,
+		answer(harbor, dropped),
+		answer("The collection 'Moon Lantern Saga' has 2 movies, among them The Moon Lantern (2001); The Moon Lantern Part II (2002). "+
+			"It holds 2 of the 3 movies that share the title root 'moon lantern'",
+			`{"keep": true, "members": [1], "reason": "The third part of the saga."}`),
+	)
+	setAfterSync(t, e.tn, false)
+	e.svc.BatchSize = 2
+	e.sync(t)
+	lib := e.library(t)
+	if _, err := e.tn.AdoptOutput(ctx, store.Adoption{
+		LibraryID: lib.ID, Kind: "collection", RatingKey: "9101", Title: "Moon Lantern Saga",
+		ItemRatingKeys: []string{"3010", "3011"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, started, err := e.svc.Start(ctx, e.tn, lib.ID); err != nil || !started {
+		t.Fatalf("Start = %v, %v", started, err)
+	}
+	e.drain(t)
+
+	want := []string{"Add The Moon Lantern Part III to Moon Lantern Saga [plex_collection] The Moon Lantern Part III"}
+	if got := e.staged(t); !slices.Equal(got, want) {
+		t.Fatalf("staged:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	runs, err := e.tn.ProposalRuns(ctx, lib.ID)
+	if err != nil || len(runs) != 1 {
+		t.Fatalf("ProposalRuns = %v, %v", runs, err)
+	}
+	ps, err := e.tn.Proposals(ctx, runs[0].ID)
+	if err != nil || len(ps) != 1 || ps[0].OutputID == "" || ps[0].Explanation != "The third part of the saga." {
+		t.Errorf("Proposals = %+v, %v; want one adding to the adopted collection, with the model's reason", ps, err)
+	}
+	if err := e.llm.AssertDone(); err != nil {
+		t.Error(err)
 	}
 }

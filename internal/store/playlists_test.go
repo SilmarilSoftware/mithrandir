@@ -7,6 +7,7 @@ import (
 )
 
 func TestLibraryPlaylistsMirrorTheUsersOwnPlaylists(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
@@ -83,6 +84,7 @@ func TestLibraryPlaylistsMirrorTheUsersOwnPlaylists(t *testing.T) {
 }
 
 func TestPlaylistsAreScopedToTheirUser(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, a := mustUser(t, s, "plex-a", RoleAdmin)

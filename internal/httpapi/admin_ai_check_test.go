@@ -140,12 +140,29 @@ func TestListProviderModels(t *testing.T) {
 		}
 	}
 
-	google := e.createProvider(t, admin, `{"type":"google","name":"Gemini"}`)
-	if code, out := e.send(t, admin, "GET", base+google+"/models", ""); code != http.StatusOK || out["listable"] != false || len(out["models"].([]any)) != 0 {
-		t.Errorf("google models = %d %v, want an empty unlistable list", code, out)
+	// Gemini lists its models at /v1beta/models and takes the key in
+	// X-Goog-Api-Key.
+	geminiModels, err := os.ReadFile("../../testdata/providers/google/models.json")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if code, out := e.send(t, admin, "POST", base+google+"/test", `{"model":"gemini-2.5-flash"}`); code != http.StatusUnprocessableEntity {
-		t.Errorf("test google = %d %v, want 422 until it is supported", code, out)
+	var geminiKey string
+	gemini := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		geminiKey = r.Header.Get("X-Goog-Api-Key")
+		if r.URL.Path != "/v1beta/models" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write(geminiModels)
+	}))
+	t.Cleanup(gemini.Close)
+	google := e.createProvider(t, admin, `{"type":"google","name":"Gemini","baseUrl":"`+gemini.URL+`","apiKey":"`+testAPIKey+`"}`)
+	code, out := e.send(t, admin, "GET", base+google+"/models", "")
+	if got, _ := json.Marshal(out["models"]); code != http.StatusOK || out["listable"] != true || !strings.Contains(string(got), `"gemini-3.8-flash"`) {
+		t.Errorf("google models = %d %v", code, out)
+	}
+	if geminiKey != testAPIKey {
+		t.Errorf("Gemini got key %q, want the stored key", geminiKey)
 	}
 
 	down := httptest.NewServer(http.NotFoundHandler())
@@ -234,8 +251,7 @@ func TestModelProviderPresets(t *testing.T) {
 		"openrouter": {"type": "openai_compatible", "baseUrl": "https://openrouter.ai/api/v1", "authHeader": "Authorization: Bearer", "modelList": "openai", "supported": true},
 		"anthropic":  {"type": "anthropic", "baseUrl": "https://api.anthropic.com", "authHeader": "X-Api-Key", "modelList": "anthropic", "keyRequired": true, "supported": true},
 		"ollama":     {"type": "ollama", "keyRequired": false, "supported": true},
-		"google":     {"type": "google", "modelList": "none", "supported": false},
-		"voyage":     {"type": "openai_compatible", "baseUrl": "https://api.voyageai.com/v1", "authHeader": "Authorization: Bearer", "modelList": "none", "keyRequired": true, "supported": true, "suggestedModel": "voyage-4-lite"},
+		"google":     {"type": "google", "baseUrl": "https://generativelanguage.googleapis.com", "authHeader": "X-Goog-Api-Key", "modelList": "google", "keyRequired": true, "supported": true},
 	} {
 		for k, v := range want {
 			if byID[id][k] != v {
@@ -280,44 +296,6 @@ func TestModelProviderPresets(t *testing.T) {
 		t.Errorf("member presets = %d %v, want 404", code, out)
 	}
 
-	// Voyage is offered for Embed only; the others leave roles out.
-	if got, _ := json.Marshal(byID["voyage"]["roles"]); string(got) != `["embed"]` {
-		t.Errorf("voyage roles = %s, want [\"embed\"]", got)
-	}
-	if r, ok := byID["openai"]["roles"]; ok {
-		t.Errorf("openai roles = %v, want none (every role)", r)
-	}
-}
-
-func TestVoyageProviderServesEmbedOnly(t *testing.T) {
-	t.Parallel()
-	e := newAuthEnv(t, testOrigin)
-	admin := e.signIn(t, "plex-admin", store.RoleAdmin)
-	// Saved from the preset. Nothing here calls Voyage.
-	id := e.createProvider(t, admin, `{"type":"openai_compatible","name":"Voyage AI","baseUrl":"https://api.voyageai.com/v1","apiKey":"`+testAPIKey+`"}`)
-
-	code, out := e.send(t, admin, "GET", "/api/v1/admin/model-providers/"+id+"/models", "")
-	if code != http.StatusOK || out["listable"] != false || len(out["models"].([]any)) != 0 || out["suggested"] != "voyage-4-lite" {
-		t.Errorf("voyage models = %d %v, want an unlistable list suggesting voyage-4-lite", code, out)
-	}
-
-	_, list := e.send(t, admin, "GET", "/api/v1/admin/model-providers", "")
-	for _, p := range list["providers"].([]any) {
-		if p := p.(map[string]any); p["id"] == id {
-			if got, _ := json.Marshal(p["roles"]); string(got) != `["embed"]` {
-				t.Errorf("voyage provider roles = %s, want [\"embed\"]", got)
-			}
-		}
-	}
-
-	for _, role := range []string{"chat", "categorize"} {
-		if code, out := e.send(t, admin, "PUT", "/api/v1/admin/model-roles/"+role, `{"providerId":"`+id+`","model":"voyage-4-lite"}`); code != http.StatusUnprocessableEntity {
-			t.Errorf("pick voyage for %s = %d %v, want 422", role, code, out)
-		}
-	}
-	if code, out := e.send(t, admin, "PUT", "/api/v1/admin/model-roles/embed", `{"providerId":"`+id+`","model":"voyage-4-lite"}`); code != http.StatusNoContent {
-		t.Errorf("pick voyage for embed = %d %v, want 204", code, out)
-	}
 }
 
 func TestListProviderModelsReportedCapabilities(t *testing.T) {

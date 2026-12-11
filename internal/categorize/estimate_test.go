@@ -65,6 +65,49 @@ func TestStatusEstimatesTheNextRunAndReportsTheLast(t *testing.T) {
 	}
 }
 
+func TestTheAdminsBatchSizeLimitsARunAndItsEstimate(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, store.PlexRoleOwner,
+		answer(harbor, `{"keep": true, "members": [1, 2, 3, 4], "title": "Harbor Watch", "type": "series", "reason": "Sequels."}`),
+	)
+	a, err := e.tn.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetCategorizeBatchSize(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.Quote = func(context.Context) (ai.RoleQuote, error) { return ai.RoleQuote{}, nil }
+	e.sync(t)
+
+	// A run judges only the strongest group and proposes at most one
+	// collection.
+	runs := e.categorizeRuns(t)
+	if len(runs) != 1 || runs[0].ProgressDone != 1 || runs[0].ProgressTotal != 1 {
+		t.Fatalf("categorize runs = %+v, want one that judged 1 of 1 groups", runs)
+	}
+	lib := e.library(t)
+	st, err := e.status(t, lib.ID)
+	if err != nil || st.Remaining != 5 || st.Next == nil || st.Next.Groups != 1 {
+		t.Fatalf("Status = %+v, %v; want 5 remaining and a next run of 1 group", st, err)
+	}
+
+	// Raising it counts the library again, so the estimate covers the
+	// bigger batch.
+	if err := a.SetCategorizeBatchSize(ctx, 4); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := e.svc.Status(ctx, e.tn, lib.ID); err != nil || !st.Stale {
+		t.Fatalf("Status after raising the batch = %+v, %v; want a recount", st, err)
+	}
+	if st, err = e.status(t, lib.ID); err != nil || st.Next == nil || st.Next.Groups != 4 {
+		t.Errorf("Status after the recount = %+v, %v; want a next run of 4 groups", st, err)
+	}
+	if err := e.llm.AssertDone(); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestEstimateSkipsGroupsThatDoNotFit(t *testing.T) {
 	t.Parallel()
 	items := map[string]candidates.Item{}

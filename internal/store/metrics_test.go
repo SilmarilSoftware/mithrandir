@@ -7,6 +7,7 @@ import (
 )
 
 func TestQueuedJobsCountsEveryUsersQueuedJobsByType(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, a := mustUser(t, s, "plex-a", RoleAdmin)
@@ -38,6 +39,7 @@ func TestQueuedJobsCountsEveryUsersQueuedJobsByType(t *testing.T) {
 }
 
 func TestIndexItemsCountsEveryUsersIndexesByState(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, a := mustUser(t, s, "plex-a", RoleAdmin)

@@ -11,9 +11,8 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/option"
 )
 
-// Anthropic caches a prompt prefix only when the request asks for it
-// (docs/adr/0026-anthropic-prompt-caching.md). Genkit's Anthropic plugin
-// cannot ask yet, so anthropicCaching edits each Messages API request body on
+// Anthropic caches a prompt prefix only when the request asks for it.
+// Genkit's Anthropic plugin cannot ask yet, so anthropicCaching edits each Messages API request body on
 // its way out. When the plugin can mark cache breakpoints itself
 // (genkit-ai/genkit PR 5103), delete this file and its one call in
 // anthropic.go; the contract tests check the request body, not how the

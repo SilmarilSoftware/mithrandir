@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { sharedServers, url } from '../playwright.config';
 import {
 	fitsTheScreen,
@@ -59,11 +60,11 @@ test('a shared user drafts a playlist in chat, adds it to their Plex, edits and 
 	await moviesRow.getByRole('button', { name: 'More for Movies' }).click();
 	await moviesRow.getByRole('button', { name: 'Auto-categorize' }).click();
 	await owner.goto('/review');
-	const tramp = owner.getByRole('link', { name: "Chaplin's Tramp" });
-	await expect(tramp).toBeVisible();
-	const ownersProposal = (await tramp.getAttribute('href')) ?? '';
+	const potter = owner.getByRole('link', { name: 'Harry Potter' });
+	await expect(potter).toBeVisible();
+	const ownersProposal = (await potter.getAttribute('href')) ?? '';
 	expect(ownersProposal).toMatch(/^\/review\/.+/);
-	await owner.getByRole('link', { name: 'Buster Keaton Comedies' }).click();
+	await owner.getByRole('link', { name: 'The Lord of the Rings' }).click();
 	await owner.getByRole('button', { name: 'Add to Plex' }).click();
 	await owner
 		.getByRole('dialog', { name: 'Add to Plex?' })
@@ -89,8 +90,10 @@ test('a shared user drafts a playlist in chat, adds it to their Plex, edits and 
 	const shared = page.getByRole('listitem', { name: 'Demo Plex Server' });
 	await expect(shared).toContainText('Shared with you');
 	await shared.getByRole('button', { name: 'Connect', exact: true }).click();
+	// Home sends a user with no server to setup, so wait for the connection.
+	await expect(shared).toContainText('Connected');
 	await places(page, isMobile).getByRole('link', { name: 'Home' }).click();
-	await expect(page.getByRole('article', { name: 'Movies' })).toContainText('21 films');
+	await expect(page.getByRole('article', { name: 'Movies' })).toContainText('38 films');
 	await fitsTheScreen(page);
 
 	// The friend's own requests, as the browser would send them.
@@ -106,7 +109,7 @@ test('a shared user drafts a playlist in chat, adds it to their Plex, edits and 
 	await expect(page.getByText(/Nothing is waiting/)).toBeVisible();
 	await page.goto(ownersProposal);
 	await expect(page.getByRole('alert')).toBeVisible();
-	await expect(page.getByRole('heading', { name: "Chaplin's Tramp" })).toHaveCount(0);
+	await expect(page.getByRole('heading', { name: 'Harry Potter' })).toHaveCount(0);
 	const apply = await page.request.post(
 		`/api/v1${ownersProposal.replace('/review/', '/proposals/')}/apply`,
 		{
@@ -121,9 +124,16 @@ test('a shared user drafts a playlist in chat, adds it to their Plex, edits and 
 	await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
 	await page.getByRole('textbox', { name: 'Message' }).fill('Make me a playlist for movie night');
 	await page.getByRole('button', { name: 'Send' }).click();
-	const draft = page
+	// The turn takes four model calls; wait for each thing it shows in turn,
+	// as the Christmas chat does, rather than for the finished draft at once.
+	const answer = page
 		.getByRole('list', { name: 'Messages' })
-		.getByRole('article', { name: 'Draft: Movie Night' });
+		.getByRole('listitem', { name: 'Mithrandir' });
+	await expect(answer).toContainText(
+		'Looked through Movies for films from Marvel Studios · 3 films'
+	);
+	await expect(answer).toContainText('I drafted Movie Night with three Marvel films.');
+	const draft = answer.getByRole('article', { name: 'Draft: Movie Night' });
 	await expect(draft.getByRole('list', { name: 'Items' }).getByRole('listitem')).toHaveCount(3);
 	await fitsTheScreen(page);
 	await draft.getByRole('button', { name: 'Send to review' }).click();
@@ -150,7 +160,7 @@ test('a shared user drafts a playlist in chat, adds it to their Plex, edits and 
 	await expect(outputs.getByRole('link', { name: 'Movie Night' })).toHaveAccessibleDescription(
 		/^Playlist · 3 films/
 	);
-	await expect(page.getByRole('button', { name: 'Adopt Buster Keaton Comedies' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Adopt The Lord of the Rings' })).toHaveCount(0);
 	await fitsTheScreen(page);
 	const { libraries } = (await (await page.request.get('/api/v1/libraries')).json()) as {
 		libraries: { id: string; title: string }[];

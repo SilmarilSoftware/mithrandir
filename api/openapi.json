@@ -600,11 +600,43 @@
           "afterSync": {
             "description": "Whether each sync looks for new collections in every library that is on, on its own. Off by default: nothing categorizes until a person asks",
             "type": "boolean"
+          },
+          "batchSize": {
+            "description": "How many possible collections one run checks, strongest first, and so the most it suggests. The next run picks up where this one stopped. Each is its own call to the model. 25 until an admin picks another",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
-          "afterSync"
+          "afterSync",
+          "batchSize"
         ],
+        "type": "object"
+      },
+      "CategorizeSettingsChange": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/CategorizeSettingsChange.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "afterSync": {
+            "description": "Turns looking for new collections after each sync on or off",
+            "type": "boolean"
+          },
+          "batchSize": {
+            "description": "How many possible collections one run checks and suggests, at most: from 1 to 100",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "CategorizeStatusOutputBody": {
@@ -2887,7 +2919,7 @@
             "type": "string"
           },
           "roles": {
-            "description": "The roles the provider can be picked for: Anthropic has no embedding models, and Voyage AI serves only embeddings",
+            "description": "The roles the provider can be picked for: Anthropic has no embedding models, and the built-in provider serves only embeddings",
             "items": {
               "enum": [
                 "chat",
@@ -3004,12 +3036,12 @@
             "type": "boolean"
           },
           "modelList": {
-            "description": "How the host lists its models; none means type a model name",
+            "description": "How the host lists its models",
             "enum": [
               "openai",
               "ollama",
               "anthropic",
-              "none"
+              "google"
             ],
             "type": "string"
           },
@@ -3019,28 +3051,9 @@
           "note": {
             "type": "string"
           },
-          "roles": {
-            "description": "The only roles the host can serve, such as embed for Voyage AI; absent means every role its type can serve",
-            "items": {
-              "enum": [
-                "chat",
-                "categorize",
-                "embed"
-              ],
-              "type": "string"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
           "suggested": {
             "$ref": "#/components/schemas/ModelSuggestions",
             "description": "The model to suggest for each job; on a host with tiers, only the ones every tier shares"
-          },
-          "suggestedModel": {
-            "description": "The model to suggest for a host that cannot list its models",
-            "type": "string"
           },
           "supported": {
             "description": "False for a host Mithrandir cannot call yet",
@@ -4039,10 +4052,6 @@
               "array",
               "null"
             ]
-          },
-          "suggested": {
-            "description": "A model to suggest for a host that cannot list its models, such as voyage-4-lite for Voyage AI",
-            "type": "string"
           }
         },
         "required": [
@@ -5220,7 +5229,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CategorizeSettings"
+                "$ref": "#/components/schemas/CategorizeSettingsChange"
               }
             }
           },

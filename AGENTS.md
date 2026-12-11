@@ -5,11 +5,17 @@ uses an AI model to propose collections and playlists, and writes to Plex only
 after a person approves. It ships as one Go binary in one Docker image with an
 embedded SvelteKit UI and a SQLite database.
 
-- Product and technical source of truth: `docs/spec.md`.
-- How work moves from spec to merged code: `docs/factory.md`.
-- Decisions that are not in the spec: `docs/adr/`.
+- Technology choices, architecture and the rules that must hold:
+  `docs/architecture.md`.
+- How it is tested: `docs/testing.md`.
+- The interface's design language and decisions: `docs/ui.md`.
+- How work moves from idea to merged code: `docs/factory.md`.
+- There are no ADRs or feature specs in the repository. A pull request's
+  description is its decision record: say what changed and why, and the
+  choices you made and rejected.
 - The proof of concept is `SilmarilSoftware/mithrandir-poc`. Read it for
-  reference only. Never copy code from it without checking it against the spec.
+  reference only. Never copy code from it without checking it against
+  `docs/architecture.md`.
 
 ## Commands
 
@@ -22,12 +28,16 @@ Run everything through `make`. CI runs the same targets.
 | `make fmt` | Format Go code |
 | `make lint` | `go vet` and golangci-lint |
 | `make test` | Go tests with the race detector |
+| `make coverage` | Go tests with coverage; fails under 90% of changed lines or below the product floor |
 | `make gen` | Regenerate generated code (sqlc, `api/openapi.json`, later the TypeScript client) and tidy modules |
 | `make web-audit` | `pnpm audit` of the web app's shipped dependencies; accepted advisories live in `web/pnpm-workspace.yaml` |
+| `make secrets` | gitleaks over every commit; CI fails on a leaked token or key |
+| `make image-scan` | Grype over the built image; fails on a fixable high or critical vulnerability |
 | `make migrate-check` | Run every migration from empty, down to zero, then up again |
 | `make build` | Build `bin/mithrandir` |
 | `make image` | Build the Docker image |
-| `make loadtest` | Time sync, indexing, search and the API against generated libraries of `SIZES` (such as `5k,50k,200k`); a manual step, never CI (`docs/loadtest.md`) |
+| `make loadtest` | Time sync, indexing, search and the API against generated libraries of `SIZES` (such as `5k,50k,200k`); a manual step, never CI (`docs/testing.md`) |
+| `make harness` | Run `SUITE` (such as `plex`) on the Railway test harness; needs `HARNESS_URL` and `HARNESS_KEY` (`docs/testing.md`) |
 | `make e2e` | Browser tests against the built binary and the fakes (arrives with the web app) |
 
 ## Non-negotiables
@@ -38,7 +48,7 @@ Run everything through `make`. CI runs the same targets.
    collection may turn on its auto-apply rule, which lets Mithrandir add
    single new films that fit to that collection only. It is off by default,
    can be turned off at any time, and turns itself off when the collection is
-   deleted, drifts or that user loses write access (ADR 0020).
+   deleted, drifts or that user loses write access.
 2. Every query is scoped to the signed-in user through the central tenancy
    scope in `internal/store`. Foreign or inaccessible IDs return 404, never 403.
 3. Tests never call the network except to the owned fakes (`cmd/fakeplex`,
@@ -57,15 +67,18 @@ Run everything through `make`. CI runs the same targets.
 
 Follow `.claude/skills/implement-issue/SKILL.md`. In short:
 
-1. Read the issue and the spec section it links. If they conflict or the issue
-   is unclear, ask on the issue and add the `needs-human` label. Do not guess.
+1. Read the issue and anything it links. If it breaks a rule in
+   `docs/architecture.md` or is unclear, ask on the issue and add the
+   `needs-human` label. Do not guess.
 2. Write the failing test first, at the layer the issue names.
 3. Implement the smallest change that passes. Stay inside the issue's scope.
 4. Run `make check` until it is green.
 5. Open one pull request per issue: branch `mikecutalo/<issue>-<slug>`, title in
    Conventional Commits form, body from the template with `Closes #N`.
-6. If behaviour changed, update `docs/spec.md` in the same pull request. If you
-   made a technical choice the spec does not cover, add an ADR.
+6. If the change alters something `docs/architecture.md`, `docs/testing.md`
+   or `docs/ui.md` describes, update it in the same pull request. Keep them
+   short: they are a map, not a specification. The pull request description
+   records why.
 
 ## Layout
 
@@ -74,11 +87,11 @@ Follow `.claude/skills/implement-issue/SKILL.md`. In short:
 | `cmd/mithrandir` | The product binary |
 | `cmd/fakeplex`, `cmd/fakellm` | The owned fakes, as small binaries |
 | `cmd/plexseed` | Seeds the real-Plex test server from `testdata/plex-seed/` |
-| `internal/<package>` | App packages, as listed under Architecture in the spec |
+| `internal/<package>` | App packages, as listed under Architecture in `docs/architecture.md` |
 | `internal/store/migrations` | Goose migrations from `0001` |
 | `web/` | SvelteKit app, generated API client, Playwright tests |
 | `testdata/` | Fixture libraries, fakellm scripts, recorded sessions, eval sets |
-| `docs/` | Spec, factory guide, ADRs, feature specs in `docs/specs/` |
+| `docs/` | `architecture.md`, `testing.md`, `ui.md`, the factory guide, and user docs. No ADRs or feature specs |
 
 Directories appear when the first issue that needs them lands.
 

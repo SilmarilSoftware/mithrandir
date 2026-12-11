@@ -19,7 +19,7 @@ import (
 )
 
 // keyFileName is the deployment key file in the database's directory, used
-// when MITHRANDIR_DEPLOYMENT_KEY is unset (ADR 0022).
+// when MITHRANDIR_DEPLOYMENT_KEY is unset.
 const keyFileName = "deployment.key"
 
 const keyVariable = "MITHRANDIR_DEPLOYMENT_KEY"
@@ -74,7 +74,7 @@ func deploymentSealer(ctx context.Context, cfg config.Config, st *store.Store, m
 		}
 		keys = append(keys, candidateKey{from: keyVariable, raw: raw})
 	}
-	switch b, err := os.ReadFile(path); {
+	switch b, err := os.ReadFile(path); { //nolint:gosec // G304: the key file path is the app's own setting
 	case err == nil:
 		raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(b)))
 		clear(b)

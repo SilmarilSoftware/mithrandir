@@ -97,7 +97,7 @@ func (s *Service) Start(ctx context.Context, tn *store.Tenant, libraryID string)
 // Run is the job handler for JobType. It embeds the library's live items
 // whose details have no vector for the embed model, saving each batch as
 // it returns, and then publishes the index ready in one transaction.
-// Vectors belong to an item's shared details (ADR 0037): an item whose
+// Vectors belong to an item's shared details: an item whose
 // details another user's index already embedded needs nothing, and one
 // whose details changed without changing its document gets a copy of the
 // vector it had. A failed attempt leaves the ready index in place; the

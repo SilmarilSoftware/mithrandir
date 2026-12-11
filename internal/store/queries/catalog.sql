@@ -102,7 +102,7 @@ ON CONFLICT (library_id, rating_key) DO UPDATE SET
 RETURNING id;
 
 -- name: InsertItemDetails :many
--- Adds a shared details row (ADR 0037) for each hash, from a JSON array of
+-- Adds a shared details row for each hash, from a JSON array of
 -- hex strings, that has none, and returns the rows it added. The caller's
 -- own sync computed the hashes from what Plex sent it.
 INSERT INTO item_details (hash, created_at)
@@ -159,8 +159,8 @@ SELECT id, title FROM library_items WHERE search_title IS NULL;
 UPDATE library_items SET search_title = CAST(@search_title AS TEXT) WHERE id = @id;
 
 -- name: InsertItemFacets :exec
--- Writes the facets of shared details rows a sync has just added (ADR
--- 0037), from a JSON array of [details_id, kind, value, position].
+-- Writes the facets of shared details rows a sync has just added, from a
+-- JSON array of [details_id, kind, value, position].
 INSERT INTO item_facets (details_id, kind, value, position)
 SELECT json_extract(j.value, '$[0]'), json_extract(j.value, '$[1]'), json_extract(j.value, '$[2]'), json_extract(j.value, '$[3]')
 FROM json_each(CAST(@rows AS TEXT)) j

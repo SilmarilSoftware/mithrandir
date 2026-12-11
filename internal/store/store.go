@@ -43,7 +43,7 @@ type Options struct {
 	ItemChunk int
 }
 
-// Store is the database handle. It holds two pools on one file (ADR 0030):
+// Store is the database handle. It holds two pools on one file:
 // db has a single connection and does every write, so writes wait their turn
 // in Go rather than in SQLite's busy handler, which gives up after
 // busy_timeout. rdb is a pool of connections that can only read; in WAL mode
@@ -63,6 +63,7 @@ type Store struct {
 	logRetryStep   int64
 	jobLogLimit    int64
 	itemChunk      int
+	unlinkedBatch  int
 	onQuery        func()
 	logRetryAt     atomic.Int64
 	logBackoff     int64 // guarded by checkpointing
@@ -124,7 +125,7 @@ func Open(ctx context.Context, path string, opts Options) (*Store, error) {
 	return &Store{
 		db: writer, rdb: readers, q: db.New(dbtx), now: now, newID: newID, path: path,
 		checkpointWait: checkpointWait, logLimit: maxLogSize, logRetryStep: logRetryStep, jobLogLimit: 4 << 20,
-		itemChunk: opts.ItemChunk, onQuery: opts.OnQuery,
+		itemChunk: opts.ItemChunk, unlinkedBatch: unlinkedDetailsBatch, onQuery: opts.OnQuery,
 	}, nil
 }
 

@@ -28,7 +28,7 @@ type GenerateOptions struct {
 // directors and actors appear in many films, most in one or two. The load
 // test serves it; it is too large for a JSON fixture file.
 func Generate(opts GenerateOptions) Fixture {
-	g := &generator{r: rand.New(rand.NewPCG(opts.Seed, opts.Seed^0x9e3779b97f4a7c15)), next: 1000}
+	g := &generator{r: rand.New(rand.NewPCG(opts.Seed, opts.Seed^0x9e3779b97f4a7c15)), next: 1000} //nolint:gosec // G404: a seeded generator, so fake libraries repeat exactly
 	fx := Fixture{
 		User: User{ID: 1001, UUID: "fake-user-0001", Username: "demo-owner", Title: "Demo Owner", AuthToken: "fake-account-token"},
 		Server: Server{

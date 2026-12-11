@@ -74,6 +74,7 @@ func syncAll(t *testing.T, tn *Tenant, libraryID, syncID string, items ...Catalo
 // details row. A user whose film changes moves to a new row at their own
 // sync, and the row the other user still links to stays as it was.
 func TestSyncLinksItemsToSharedDetails(t *testing.T) {
+	t.Parallel()
 	s, _ := openIdentity(t)
 	a, b, libA, libB := twoUsersOneServer(t, s)
 	alpha := CatalogItem{RatingKey: "10", MediaType: "movie", PlexGUID: "plex://movie/a", Title: "Alpha", Year: 1950, Summary: "One.",
@@ -157,6 +158,7 @@ func itemsByTitle(t *testing.T, tn *Tenant, libraryID string) map[string]Library
 // stored once: the sync of a second user of the server writes none, and
 // both read the same ones through their own items.
 func TestFacetsAndGUIDsAreStoredOncePerDetails(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	a, b, libA, libB := twoUsersOneServer(t, s)
@@ -216,6 +218,7 @@ func TestFacetsAndGUIDsAreStoredOncePerDetails(t *testing.T) {
 // Migration 0052 moves every user's facets and GUIDs under the details
 // rows, once for items that share one, and back down to a copy for each.
 func TestMigrationMovesFacetsToDetails(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	a, b, libA, libB := twoUsersOneServer(t, s)
@@ -268,14 +271,18 @@ func TestMigrationMovesFacetsToDetails(t *testing.T) {
 // The clean-up deletes the unlinked details rows a batch at a time, and
 // all of them, leaving the rows between them that are still linked.
 func TestCleanUpDeletesUnlinkedDetailsInBatches(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
+	// A small batch walks the same steps as the real one, with films a
+	// test can sync quickly.
+	s.unlinkedBatch = 20
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
 	lib, err := tn.SaveLibrary(ctx, mustConnection(t, tn, "conn-a").ID, "1", "Movies", "movie", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	n := 2*unlinkedDetailsBatch + 10
+	n := 2*s.unlinkedBatch + 10
 	items := make([]CatalogItem, n)
 	for i := range items {
 		items[i] = CatalogItem{RatingKey: strconv.Itoa(i), MediaType: "movie", Title: "Film " + strconv.Itoa(i)}
@@ -333,6 +340,7 @@ func TestSharedHashCoversEveryFieldButTheUsersOwn(t *testing.T) {
 // The migration gives every item saved before it a details row of its own,
 // and goes down and up again on a database two users filled.
 func TestMigrationGivesEveryItemADetailsRow(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	a, b, libA, libB := twoUsersOneServer(t, s)
@@ -374,7 +382,7 @@ func TestMigrationGivesEveryItemADetailsRow(t *testing.T) {
 	}
 }
 
-// sharedTables hold rows that belong to no user (ADR 0037).
+// sharedTables hold rows that belong to no user.
 var sharedTables = regexp.MustCompile(`\b(?:item_details|item_vectors|item_facets|item_guids)\b`)
 
 // sharedRowWrites are the only queries that may touch a shared table
@@ -395,8 +403,8 @@ var (
 	byUser    = regexp.MustCompile(`\buser_id = \?\d+`)
 )
 
-// A query reads shared rows only by joining from the user's own items
-// (ADR 0037), so a user reaches a shared row only for details their own
+// A query reads shared rows only by joining from the user's own items,
+// so a user reaches a shared row only for details their own
 // sync read from Plex.
 func TestSharedRowsAreReadOnlyThroughTheUsersItems(t *testing.T) {
 	t.Parallel()
@@ -411,7 +419,7 @@ func TestSharedRowsAreReadOnlyThroughTheUsersItems(t *testing.T) {
 			continue
 		}
 		if !fromItems.MatchString(sql) || !byUser.MatchString(sql) {
-			t.Errorf("%s reads a shared table without joining from library_items rows filtered by user_id (ADR 0037)", name)
+			t.Errorf("%s reads a shared table without joining from library_items rows filtered by user_id", name)
 		}
 	}
 	if seen < len(sharedRowWrites) {

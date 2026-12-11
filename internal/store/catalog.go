@@ -68,7 +68,7 @@ func (it CatalogItem) facets() map[string][]string {
 
 // detailsHashVersion starts every details hash. Change it when what an
 // item stores from its details changes, so every item is written again.
-// v2: items link to a shared details row (ADR 0037).
+// v2: items link to a shared details row.
 const detailsHashVersion = "item-details-v2\n"
 
 // sharedHashVersion starts every shared hash. Change it when what the rows
@@ -80,7 +80,7 @@ const sharedHashVersion = "shared-details-v1\n"
 // stored hash matches is left as it is.
 func (it CatalogItem) detailsHash() string { return hex.EncodeToString(it.hash(detailsHashVersion)) }
 
-// sharedHash identifies the details users share (ADR 0037): every field of
+// sharedHash identifies the details users share: every field of
 // the item but its rating key, poster path and runtime, which belong to one
 // server and stay on the user's own item row. Items with the same hash link
 // to the same details row, so a new poster in Plex moves nothing shared.
@@ -123,7 +123,7 @@ type LibraryItem struct {
 	CatalogItem
 	DeletedAt time.Time
 	// DetailsID names the shared details row the item linked to when it was
-	// read (ADR 0037). It means something only next to this item: saving
+	// read. It means something only next to this item: saving
 	// an embedding passes it back, so a vector made from these details is
 	// not saved to others a sync gave the item meanwhile.
 	DetailsID int64
@@ -419,6 +419,7 @@ func (s *Store) itemDetails(ctx context.Context, q *db.Queries, hashes []string)
 // the clean-up deletes. After an upgrade or a change to every film the
 // clean-up has a whole library's rows to delete, each with a vector: in one
 // transaction that would hold up every other write for many seconds.
+// Store.unlinkedBatch holds it, so tests can shrink it.
 const unlinkedDetailsBatch = 2000
 
 // dropUnlinkedItemDetails deletes the shared details rows no item of any
@@ -429,13 +430,13 @@ func (s *Store) dropUnlinkedItemDetails(ctx context.Context) error {
 	for {
 		var deleted []int64
 		err := s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) (err error) {
-			deleted, err = q.DeleteUnlinkedItemDetails(ctx, db.DeleteUnlinkedItemDetailsParams{AfterID: after, Lim: unlinkedDetailsBatch})
+			deleted, err = q.DeleteUnlinkedItemDetails(ctx, db.DeleteUnlinkedItemDetailsParams{AfterID: after, Lim: int64(s.unlinkedBatch)})
 			return err
 		})
 		if err != nil {
 			return fmt.Errorf("delete unlinked item details: %w", err)
 		}
-		if len(deleted) < unlinkedDetailsBatch {
+		if len(deleted) < s.unlinkedBatch {
 			return nil
 		}
 		after = slices.Max(deleted)

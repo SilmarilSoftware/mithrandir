@@ -1,7 +1,7 @@
 // Package config reads Mithrandir's bootstrap settings from environment
 // variables and validates them before anything starts.
 //
-// Mithrandir is configured in the app (ADR 0022): these variables are only
+// Mithrandir is configured in the app: these variables are only
 // what is needed before the database opens, or platform plumbing, and none
 // is required. There is no config file. An empty variable leaves the setting
 // alone.
@@ -98,7 +98,7 @@ type Database struct {
 
 // Models says where bundled model files live.
 type Models struct {
-	// BuiltinDir holds the builtin embedding model's files (docs/adr/0015).
+	// BuiltinDir holds the builtin embedding model's files.
 	// The image ships them; elsewhere `make model` fetches them here.
 	BuiltinDir string
 }
@@ -206,7 +206,7 @@ func (c Config) validate() error {
 		errs = append(errs, errors.New("MITHRANDIR_SERVER_ADDRESS must not be blank"))
 	}
 	// An unset public URL is fine: Mithrandir then learns its address when
-	// the first admin claims it (ADR 0022).
+	// the first admin claims it.
 	if strings.TrimSpace(c.Server.PublicURL) != "" {
 		if err := ValidateAddress(c.Server.PublicURL); err != nil {
 			errs = append(errs, fmt.Errorf("MITHRANDIR_SERVER_PUBLIC_URL: %w", err))

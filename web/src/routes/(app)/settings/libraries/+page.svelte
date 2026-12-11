@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { api, problemDetail } from '$lib/api/client';
 	import CategorizeAfterSync from '$lib/components/library/CategorizeAfterSync.svelte';
+	import CategorizeBatchSize from '$lib/components/library/CategorizeBatchSize.svelte';
 	import LibrarySwitches from '$lib/components/library/LibrarySwitches.svelte';
 	import SyncSchedule from '$lib/components/library/SyncSchedule.svelte';
 	import EmptyState from '$lib/components/shell/EmptyState.svelte';
@@ -44,4 +45,5 @@
 {/if}
 {#if data.categorize}
 	<div class="mt-6"><CategorizeAfterSync afterSync={data.categorize.afterSync} /></div>
+	<div class="mt-6"><CategorizeBatchSize batchSize={data.categorize.batchSize} /></div>
 {/if}
