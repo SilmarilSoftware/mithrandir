@@ -215,23 +215,31 @@ func ranges(lines []int) string {
 
 // report writes a Markdown summary and says whether the gate passes.
 func report(w io.Writer, r result, minChanged, floor float64) bool {
+	var b strings.Builder
+	ok := summarize(&b, r, minChanged, floor)
+	_, _ = io.WriteString(w, b.String())
+	return ok
+}
+
+func summarize(b *strings.Builder, r result, minChanged, floor float64) bool {
+	say := func(format string, a ...any) { b.WriteString(fmt.Sprintf(format, a...)) }
 	ok := true
 	total := pct(r.covered, r.all)
-	fmt.Fprintf(w, "### Coverage\n\n")
-	fmt.Fprintf(w, "- Product code: %.1f%% (%d of %d statements); floor %.1f%%\n", total, r.covered, r.all, floor)
+	say("### Coverage\n\n")
+	say("- Product code: %.1f%% (%d of %d statements); floor %.1f%%\n", total, r.covered, r.all, floor)
 	if total < floor {
 		ok = false
-		fmt.Fprintf(w, "  - **Below the floor.** Add tests for the code this change leaves untested.\n")
+		say("  - **Below the floor.** Add tests for the code this change leaves untested.\n")
 	}
 	if r.changedStmts == 0 {
-		fmt.Fprintf(w, "- Changed lines: no changed statements in product code\n")
+		say("- Changed lines: no changed statements in product code\n")
 		return ok
 	}
 	changed := pct(r.changedCovered, r.changedStmts)
-	fmt.Fprintf(w, "- Changed lines: %.1f%% (%d of %d statement lines); minimum %.0f%%\n", changed, r.changedCovered, r.changedStmts, minChanged)
+	say("- Changed lines: %.1f%% (%d of %d statement lines); minimum %.0f%%\n", changed, r.changedCovered, r.changedStmts, minChanged)
 	if changed < minChanged {
 		ok = false
-		fmt.Fprintf(w, "  - **Below the minimum.**\n")
+		say("  - **Below the minimum.**\n")
 	}
 	paths := make([]string, 0, len(r.uncovered))
 	for p := range r.uncovered {
@@ -239,12 +247,14 @@ func report(w io.Writer, r result, minChanged, floor float64) bool {
 	}
 	sort.Strings(paths)
 	for _, p := range paths {
-		fmt.Fprintf(w, "  - Not run by any test: `%s` lines %s\n", p, ranges(r.uncovered[p]))
+		say("  - Not run by any test: `%s` lines %s\n", p, ranges(r.uncovered[p]))
 	}
 	return ok
 }
 
-func main() {
+func main() { os.Exit(run()) }
+
+func run() int {
 	profilePath := flag.String("profile", "bin/coverage.out", "coverage profile made with -coverpkg=./...")
 	base := flag.String("base", "", "commit to diff against; empty checks only the floor")
 	minChanged := flag.Float64("min-changed", 90, "minimum percent of changed statement lines covered")
@@ -284,8 +294,9 @@ func main() {
 		}
 	}
 	if !report(w, check(p, changed), *minChanged, *floor) {
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }
 
 func fail(err error) {
