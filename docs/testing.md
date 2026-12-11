@@ -54,7 +54,8 @@ How Mithrandir is tested, and the rules every test follows. The design is in
 | Load test | Sync, index, categorize and API latency at 5k to 200k+ films | Built binary, generated fakeplex library | By hand (`make loadtest`) |
 
 Store tests each get their own database, copied from one the package
-migrated once (`openTest`), so they run with `t.Parallel()`. A migration
+migrated once (`openTest`), so they run with `t.Parallel()`. Tests in other
+packages get the same with `storetest.Open`; never migrate per test. A migration
 test migrates its copy down and up again. Size a batch with a field the test
 can shrink, not with thousands of rows.
 
@@ -63,6 +64,21 @@ provider-contract, security and ai-review. The security checks are listed
 under "Security checks" below. PR CI should stay under about ten
 minutes. Anything that reaches a system Mithrandir does not control reports
 drift but never blocks a merge.
+
+### Coverage
+
+`make coverage` runs the Go tests with `-coverpkg=./...`, so code tested
+through the API counts, and fails unless:
+
+- at least 90% of the statement lines a change adds or edits in product code
+  run in some test; the summary lists the lines that don't, and
+- product coverage stays at `COVERAGE_FLOOR` in the Makefile (86.8% on
+  2026-12-11). Raise the floor as coverage grows; never lower it to get a
+  change through.
+
+Product code is `cmd/mithrandir` and `internal/...`, without the fakes, the
+load test, build tools and generated sqlc code. CI's `coverage` job runs it on
+every change to Go code.
 
 ### Tests that guard the design
 
@@ -157,6 +173,14 @@ Every pull request runs these, and each fails its job:
 - **Grype** (`make image-scan`) scans the built image and fails on a high or
   critical vulnerability that has a fix. Trivy is not used: its releases were
   compromised in March 2026.
+
+## Evidence on each pull request
+
+When ci finishes, the `evidence` workflow keeps one comment on the pull
+request up to date: every job's result and time for the latest push, then any
+Markdown a ci job uploaded as an `evidence-<name>` artifact. To add proof from
+a job, write a short `.md` file and upload it under that name. Fork pull
+requests get no comment.
 
 ## Model providers
 
