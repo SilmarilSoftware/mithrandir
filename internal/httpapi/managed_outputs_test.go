@@ -22,14 +22,14 @@ func (e *authEnv) resyncLater(t *testing.T, r reviewer) {
 
 // plexWriter is a client for the reviewer's server, as its owner, for a
 // test to change Plex behind Mithrandir's back.
-func (e *authEnv) plexWriter(t *testing.T, r reviewer) plex.CollectionWriter {
+func (e *authEnv) plexWriter(t *testing.T, r reviewer) *plex.PMSClient {
 	t.Helper()
-	return e.plexAs(t, r).(plex.CollectionWriter)
+	return e.plexAs(t, r)
 }
 
 // plexAs is a client for the reviewer's server with the reviewer's own
 // server token.
-func (e *authEnv) plexAs(t *testing.T, r reviewer) plex.PMS {
+func (e *authEnv) plexAs(t *testing.T, r reviewer) *plex.PMSClient {
 	t.Helper()
 	conns, err := r.tn.PlexConnections(context.Background())
 	if err != nil || len(conns) != 1 {
@@ -253,7 +253,7 @@ func TestOutputDetailShowsPlaylistDriftFromTheUsersMirror(t *testing.T) {
 	ctx := context.Background()
 	e := newAuthEnv(t, testOrigin)
 	r := e.newReviewer(t, "plex-a", fakeAccountToken)
-	pw := e.plexAs(t, r).(plex.UserPlaylists)
+	pw := e.plexAs(t, r)
 	keys := ratingKeys(t, r, r.items[0], r.items[1], r.items[2])
 	e.advance(time.Minute)
 	pl, err := pw.CreatePlaylist(ctx, "A playlist", keys[:2])

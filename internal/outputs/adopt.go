@@ -60,7 +60,7 @@ func (s *Service) Adopt(ctx context.Context, tn *store.Tenant, libraryID, kind, 
 
 // liveKeys reads the rating keys Plex holds in a collection or playlist
 // now, in Plex's order.
-func liveKeys(ctx context.Context, pms plex.PMS, collection bool, ratingKey string) ([]string, error) {
+func liveKeys(ctx context.Context, pms *plex.PMSClient, collection bool, ratingKey string) ([]string, error) {
 	var keys []string
 	if collection {
 		items, err := pms.CollectionItems(ctx, ratingKey)
@@ -72,11 +72,7 @@ func liveKeys(ctx context.Context, pms plex.PMS, collection bool, ratingKey stri
 		}
 		return keys, nil
 	}
-	pw, ok := pms.(plex.UserPlaylists)
-	if !ok {
-		return nil, errors.New("plex client cannot read playlists")
-	}
-	entries, err := pw.PlaylistItems(ctx, ratingKey)
+	entries, err := pms.PlaylistItems(ctx, ratingKey)
 	if err != nil {
 		return nil, err
 	}

@@ -87,20 +87,12 @@ func (s *Service) Delete(ctx context.Context, j *jobs.Job) error {
 
 // deleter checks that the user may delete an output and returns the Plex
 // call that does it.
-func deleter(o store.ManagedOutput, conn store.PlexConnection, pms plex.PMS) (func(context.Context) error, error) {
+func deleter(o store.ManagedOutput, conn store.PlexConnection, pms *plex.PMSClient) (func(context.Context) error, error) {
 	if o.Kind == string(proposals.TargetCollection) {
 		if conn.Role != store.PlexRoleOwner {
 			return nil, jobs.Permanent(ErrServerOwnerRequired)
 		}
-		cw, ok := pms.(plex.CollectionWriter)
-		if !ok {
-			return nil, jobs.Permanent(errors.New("plex client cannot write collections"))
-		}
-		return func(ctx context.Context) error { return cw.DeleteCollection(ctx, o.RatingKey) }, nil
+		return func(ctx context.Context) error { return pms.DeleteCollection(ctx, o.RatingKey) }, nil
 	}
-	pw, ok := pms.(plex.UserPlaylists)
-	if !ok {
-		return nil, jobs.Permanent(errors.New("plex client cannot write playlists"))
-	}
-	return func(ctx context.Context) error { return pw.DeletePlaylist(ctx, o.RatingKey) }, nil
+	return func(ctx context.Context) error { return pms.DeletePlaylist(ctx, o.RatingKey) }, nil
 }

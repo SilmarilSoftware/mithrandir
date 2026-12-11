@@ -127,15 +127,11 @@ func (s *Service) Update(ctx context.Context, j *jobs.Job) error {
 // writer reads what Plex holds now for an output and returns how to change
 // it. A collection needs Plex to report the user as the server owner; a
 // playlist is changed with the user's own token.
-func (s *Service) writer(ctx context.Context, o store.ManagedOutput, conn store.PlexConnection, pms plex.PMS) (itemWriter, error) {
+func (s *Service) writer(ctx context.Context, o store.ManagedOutput, conn store.PlexConnection, pms *plex.PMSClient) (itemWriter, error) {
 	w := itemWriter{live: map[string]bool{}}
 	if o.Kind == string(proposals.TargetCollection) {
 		if conn.Role != store.PlexRoleOwner {
 			return w, jobs.Permanent(ErrServerOwnerRequired)
-		}
-		cw, ok := pms.(plex.CollectionWriter)
-		if !ok {
-			return w, jobs.Permanent(errors.New("plex client cannot write collections"))
 		}
 		items, err := pms.CollectionItems(ctx, o.RatingKey)
 		if err != nil {
@@ -144,9 +140,9 @@ func (s *Service) writer(ctx context.Context, o store.ManagedOutput, conn store.
 		for _, m := range items {
 			w.live[m.RatingKey] = true
 		}
-		w.add = func(ctx context.Context, keys []string) error { return cw.AddToCollection(ctx, o.RatingKey, keys) }
+		w.add = func(ctx context.Context, keys []string) error { return pms.AddToCollection(ctx, o.RatingKey, keys) }
 		w.remove = func(ctx context.Context, key string) error {
-			err := cw.RemoveFromCollection(ctx, o.RatingKey, key)
+			err := pms.RemoveFromCollection(ctx, o.RatingKey, key)
 			if errors.Is(err, plex.ErrNotFound) {
 				return nil // Already gone.
 			}
@@ -154,11 +150,7 @@ func (s *Service) writer(ctx context.Context, o store.ManagedOutput, conn store.
 		}
 		return w, nil
 	}
-	pw, ok := pms.(plex.UserPlaylists)
-	if !ok {
-		return w, jobs.Permanent(errors.New("plex client cannot write playlists"))
-	}
-	entries, err := pw.PlaylistItems(ctx, o.RatingKey)
+	entries, err := pms.PlaylistItems(ctx, o.RatingKey)
 	if err != nil {
 		return w, readError(o, err)
 	}
@@ -169,10 +161,10 @@ func (s *Service) writer(ctx context.Context, o store.ManagedOutput, conn store.
 		w.live[e.Movie.RatingKey] = true
 		byKey[e.Movie.RatingKey] = append(byKey[e.Movie.RatingKey], e.PlaylistItemID)
 	}
-	w.add = func(ctx context.Context, keys []string) error { return pw.AddToPlaylist(ctx, o.RatingKey, keys) }
+	w.add = func(ctx context.Context, keys []string) error { return pms.AddToPlaylist(ctx, o.RatingKey, keys) }
 	w.remove = func(ctx context.Context, key string) error {
 		for _, id := range byKey[key] {
-			if err := pw.RemoveFromPlaylist(ctx, o.RatingKey, id); err != nil && !errors.Is(err, plex.ErrNotFound) {
+			if err := pms.RemoveFromPlaylist(ctx, o.RatingKey, id); err != nil && !errors.Is(err, plex.ErrNotFound) {
 				return err
 			}
 		}

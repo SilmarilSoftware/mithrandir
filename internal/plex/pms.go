@@ -70,27 +70,14 @@ type Collection struct {
 	Smart bool
 }
 
-// PMS is the Plex Media Server read API Mithrandir uses. Collection writes
-// are CollectionWriter.
-type PMS interface {
-	Identity(ctx context.Context) (ServerIdentity, error)
-	Sections(ctx context.Context) ([]Section, error)
-	Movies(ctx context.Context, sectionKey string, start, size int) (MoviePage, error)
-	Item(ctx context.Context, ratingKey string) (Movie, error)
-	Collections(ctx context.Context, sectionKey string) ([]Collection, error)
-	CollectionItems(ctx context.Context, ratingKey string) ([]Movie, error)
-	Poster(ctx context.Context, thumb string, width int) (Image, error)
-}
-
-// PMSClient reads one Plex Media Server with one server token.
+// PMSClient reads and writes one Plex Media Server with one server token.
+// Collection writes are in collections.go and playlists in playlists.go.
 type PMSClient struct {
 	base  *url.URL
 	token string
 	id    Identity
 	hc    *http.Client
 }
-
-var _ PMS = (*PMSClient)(nil)
 
 // NewPMSClient returns a client for the server at baseURL. A nil hc dials
 // through a default Guard, so Plex-advertised URIs cannot reach internal
@@ -276,10 +263,10 @@ func (c *PMSClient) Movies(ctx context.Context, sectionKey string, start, size i
 }
 
 // AllMovies reads every movie of a section, size at a time.
-func AllMovies(ctx context.Context, p PMS, sectionKey string, size int) ([]Movie, error) {
+func (c *PMSClient) AllMovies(ctx context.Context, sectionKey string, size int) ([]Movie, error) {
 	var all []Movie
 	for {
-		page, err := p.Movies(ctx, sectionKey, len(all), size)
+		page, err := c.Movies(ctx, sectionKey, len(all), size)
 		if err != nil {
 			return nil, err
 		}

@@ -138,7 +138,7 @@ func setup(t *testing.T, roles map[string]string) *env {
 	}
 	e.cat = &catalog.Service{
 		Store: st, Sealer: sealer, AfterSync: e.svc.AfterSync,
-		NewPMS: func(_, token string) (plex.PMS, error) {
+		NewPMS: func(_, token string) (catalog.PMS, error) {
 			return plex.NewPMSClient(plexSrv.URL, token, plex.Identity{ClientIdentifier: "test"}, &http.Client{})
 		},
 	}

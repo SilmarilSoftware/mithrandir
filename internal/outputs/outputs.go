@@ -56,9 +56,9 @@ type Service struct {
 	Store       *store.Store
 	Sealer      *seal.Sealer
 	Connections Entitler
-	// NewPMS returns a client for one server endpoint. It must also be a
-	// plex.CollectionWriter and a plex.UserPlaylists. Outside tests it dials through the SSRF guard.
-	NewPMS func(baseURL, token string) (plex.PMS, error)
+	// NewPMS returns a client for one server endpoint. Outside tests it
+	// dials through the SSRF guard.
+	NewPMS func(baseURL, token string) (*plex.PMSClient, error)
 	// Wake, if set, tells the job runner a job was queued.
 	Wake func()
 	// Model returns the categorize role's model, for the new-media step. It
@@ -232,27 +232,19 @@ type createFunc func(ctx context.Context, ratingKeys []string) (string, error)
 // the write that makes it. A collection needs Plex to report the user as
 // the server owner. A playlist needs nothing more: pms holds the user's own
 // server token, so Plex makes the playlist in their account.
-func creator(pr store.Proposal, lib store.Library, conn store.PlexConnection, pms plex.PMS) (createFunc, error) {
+func creator(pr store.Proposal, lib store.Library, conn store.PlexConnection, pms *plex.PMSClient) (createFunc, error) {
 	switch proposals.Target(pr.Target) {
 	case proposals.TargetCollection:
 		if conn.Role != store.PlexRoleOwner {
 			return nil, jobs.Permanent(ErrServerOwnerRequired)
 		}
-		writer, ok := pms.(plex.CollectionWriter)
-		if !ok {
-			return nil, jobs.Permanent(errors.New("plex client cannot write collections"))
-		}
 		return func(ctx context.Context, keys []string) (string, error) {
-			col, err := writer.CreateCollection(ctx, lib.SectionKey, pr.Title, keys)
+			col, err := pms.CreateCollection(ctx, lib.SectionKey, pr.Title, keys)
 			return col.RatingKey, err
 		}, nil
 	case proposals.TargetPlaylist:
-		writer, ok := pms.(plex.UserPlaylists)
-		if !ok {
-			return nil, jobs.Permanent(errors.New("plex client cannot write playlists"))
-		}
 		return func(ctx context.Context, keys []string) (string, error) {
-			pl, err := writer.CreatePlaylist(ctx, pr.Title, keys)
+			pl, err := pms.CreatePlaylist(ctx, pr.Title, keys)
 			return pl.RatingKey, err
 		}, nil
 	default:
@@ -263,7 +255,7 @@ func creator(pr store.Proposal, lib store.Library, conn store.PlexConnection, pm
 // client returns the library a proposal's run belongs to, the user's
 // connection to its server with freshly checked access, and a Plex client
 // for that server.
-func (s *Service) client(ctx context.Context, tn *store.Tenant, pr store.Proposal) (store.Library, store.PlexConnection, plex.PMS, error) {
+func (s *Service) client(ctx context.Context, tn *store.Tenant, pr store.Proposal) (store.Library, store.PlexConnection, *plex.PMSClient, error) {
 	run, err := tn.ProposalRun(ctx, pr.RunID)
 	if err != nil {
 		return store.Library{}, store.PlexConnection{}, nil, permanentIfNotFound("proposal run", err)
@@ -272,8 +264,8 @@ func (s *Service) client(ctx context.Context, tn *store.Tenant, pr store.Proposa
 }
 
 // libraryClient is client for a library.
-func (s *Service) libraryClient(ctx context.Context, tn *store.Tenant, libraryID string) (store.Library, store.PlexConnection, plex.PMS, error) {
-	fail := func(err error) (store.Library, store.PlexConnection, plex.PMS, error) {
+func (s *Service) libraryClient(ctx context.Context, tn *store.Tenant, libraryID string) (store.Library, store.PlexConnection, *plex.PMSClient, error) {
+	fail := func(err error) (store.Library, store.PlexConnection, *plex.PMSClient, error) {
 		return store.Library{}, store.PlexConnection{}, nil, err
 	}
 	lib, err := tn.Library(ctx, libraryID)

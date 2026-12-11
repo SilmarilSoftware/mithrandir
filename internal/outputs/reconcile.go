@@ -2,7 +2,6 @@ package outputs
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 
@@ -108,7 +107,7 @@ func (s *Service) Reconcile(ctx context.Context, j *jobs.Job) error {
 
 // findCollection returns the rating key of the section's collection titled
 // title whose items are exactly keys, in any order.
-func findCollection(ctx context.Context, pms plex.PMS, sectionKey, title string, keys []string) (string, bool, error) {
+func findCollection(ctx context.Context, pms *plex.PMSClient, sectionKey, title string, keys []string) (string, bool, error) {
 	cols, err := pms.Collections(ctx, sectionKey)
 	if err != nil {
 		return "", false, err
@@ -137,12 +136,8 @@ func findCollection(ctx context.Context, pms plex.PMS, sectionKey, title string,
 // findPlaylist returns the rating key of the user's regular playlist titled
 // title whose entries are exactly keys, in any order. pms holds the user's
 // own token, so only their playlists are searched.
-func findPlaylist(ctx context.Context, pms plex.PMS, title string, keys []string) (string, bool, error) {
-	pls, ok := pms.(plex.UserPlaylists)
-	if !ok {
-		return "", false, jobs.Permanent(errors.New("plex client cannot read playlists"))
-	}
-	all, err := pls.Playlists(ctx)
+func findPlaylist(ctx context.Context, pms *plex.PMSClient, title string, keys []string) (string, bool, error) {
+	all, err := pms.Playlists(ctx)
 	if err != nil {
 		return "", false, err
 	}
@@ -151,7 +146,7 @@ func findPlaylist(ctx context.Context, pms plex.PMS, title string, keys []string
 		if p.Title != title || p.Smart || p.LeafCount != len(want) {
 			continue
 		}
-		items, err := pls.PlaylistItems(ctx, p.RatingKey)
+		items, err := pms.PlaylistItems(ctx, p.RatingKey)
 		if err != nil {
 			return "", false, err
 		}

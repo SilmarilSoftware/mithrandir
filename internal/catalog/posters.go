@@ -31,7 +31,7 @@ type Posters struct {
 	Sealer *seal.Sealer
 	// NewPMS returns a client for one server endpoint. Outside tests it
 	// dials through the SSRF guard.
-	NewPMS func(baseURL, token string) (plex.PMS, error)
+	NewPMS func(baseURL, token string) (*plex.PMSClient, error)
 	// CacheBytes bounds the cache. Zero means DefaultPosterCacheBytes.
 	CacheBytes int
 

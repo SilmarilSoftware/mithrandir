@@ -145,7 +145,7 @@ func setupFixture(t *testing.T, role store.PlexRole, roles map[string]string, ed
 	}}
 	e.cat = &catalog.Service{
 		Store: st, Sealer: sealer, AfterSync: e.svc.AfterSync,
-		NewPMS: func(_, token string) (plex.PMS, error) {
+		NewPMS: func(_, token string) (catalog.PMS, error) {
 			return plex.NewPMSClient(plexSrv.URL, token, plex.Identity{ClientIdentifier: "test"}, &http.Client{})
 		},
 	}

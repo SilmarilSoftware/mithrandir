@@ -423,7 +423,7 @@ type services struct {
 	signIn          *auth.PlexSignIn
 	addresses       *auth.Addresses
 	conns           *connections.Service
-	newPMS          func(baseURL, token string) (plex.PMS, error)
+	newPMS          func(baseURL, token string) (*plex.PMSClient, error)
 	metrics         *metrics.Metrics
 	metricsSettings store.MetricsSettings
 	runner          *jobs.Runner
@@ -450,7 +450,7 @@ func (w wiring) services(ctx context.Context, plexURL string, tel *telemetry.Tel
 		pmsHTTP.Transport = telemetry.Transport(pmsHTTP.Transport, w.tracer, "plex")
 	}
 	identity := s.signIn.Identity
-	s.newPMS = func(baseURL, token string) (plex.PMS, error) {
+	s.newPMS = func(baseURL, token string) (*plex.PMSClient, error) {
 		return plex.NewPMSClient(baseURL, token, identity, pmsHTTP)
 	}
 	s.conns = &connections.Service{TV: s.signIn.TV, Sealer: w.sealer, Clock: w.opts.Clock, NewID: w.opts.NewID, NewPMS: s.newPMS}
@@ -549,7 +549,7 @@ func (w wiring) jobServices(s *services) {
 		return s.categorizer.AfterSync(ctx, tn, connectionID)
 	}
 	s.catalog = &catalog.Service{
-		Store: st, Sealer: w.sealer, NewPMS: s.newPMS, Wake: s.runner.Wake, AfterSync: afterSync,
+		Store: st, Sealer: w.sealer, NewPMS: catalog.Client(s.newPMS), Wake: s.runner.Wake, AfterSync: afterSync,
 		AfterNewItems: s.outputs.QueueNewMedia, Observe: s.metrics.ObserveSync,
 	}
 	s.runner.Register(catalog.SyncJobType, s.catalog.Sync)

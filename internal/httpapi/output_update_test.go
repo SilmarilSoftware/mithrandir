@@ -13,7 +13,6 @@ import (
 
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
 	"github.com/SilmarilSoftware/mithrandir/internal/outputs"
-	"github.com/SilmarilSoftware/mithrandir/internal/plex"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
@@ -204,7 +203,7 @@ func TestUpdatePlaylistUsesTheUsersOwnPlaylist(t *testing.T) {
 	ctx := context.Background()
 	e := newAuthEnv(t, testOrigin)
 	r := e.newReviewer(t, "plex-a", fakeAccountToken)
-	pw := e.plexAs(t, r).(plex.UserPlaylists)
+	pw := e.plexAs(t, r)
 	pl, err := pw.CreatePlaylist(ctx, "A playlist", ratingKeys(t, r, r.items[:2]...))
 	if err != nil {
 		t.Fatal(err)

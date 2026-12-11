@@ -87,7 +87,7 @@ func setupAs(t *testing.T, role store.Role, pick bool) *env {
 	}
 	e.svc = &Service{
 		Store: st, Sealer: sealer, PageSize: 40,
-		NewPMS: func(_, token string) (plex.PMS, error) {
+		NewPMS: func(_, token string) (PMS, error) {
 			return plex.NewPMSClient(e.plexURL, token, plex.Identity{ClientIdentifier: "test"}, &http.Client{})
 		},
 	}
@@ -590,7 +590,7 @@ func TestSyncReadsOnlyEnabledLibraries(t *testing.T) {
 
 // hookPMS calls onMovies before each movie page it reads.
 type hookPMS struct {
-	plex.PMS
+	PMS
 	onMovies func(sectionKey string)
 }
 
@@ -618,7 +618,7 @@ func TestALibraryTurnedOnDuringASyncIsReadByIt(t *testing.T) {
 	// The admin turns Later on while the sync reads Movies. Starting another
 	// sync would return this running one, so this one reads Later too.
 	newPMS := e.svc.NewPMS
-	e.svc.NewPMS = func(baseURL, token string) (plex.PMS, error) {
+	e.svc.NewPMS = func(baseURL, token string) (PMS, error) {
 		pms, err := newPMS(baseURL, token)
 		return hookPMS{PMS: pms, onMovies: func(key string) {
 			if key == "1" {
@@ -679,7 +679,7 @@ func (s staleListPMS) Playlists(ctx context.Context) ([]plex.Playlist, error) {
 func TestSyncSkipsAPlaylistDeletedWhileItIsRead(t *testing.T) {
 	e := setup(t)
 	newPMS := e.svc.NewPMS
-	e.svc.NewPMS = func(baseURL, token string) (plex.PMS, error) {
+	e.svc.NewPMS = func(baseURL, token string) (PMS, error) {
 		pms, err := newPMS(baseURL, token)
 		if err != nil {
 			return nil, err

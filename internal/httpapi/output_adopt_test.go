@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
-	"github.com/SilmarilSoftware/mithrandir/internal/plex"
 )
 
 // withShowSection is the small fixture plus a TV section, which Mithrandir
@@ -48,7 +47,7 @@ func TestAdoptAnExistingCollection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.plexAs(t, r).(plex.UserPlaylists).CreatePlaylist(ctx, "Owner picks", keys[1:3]); err != nil {
+	if _, err := e.plexAs(t, r).CreatePlaylist(ctx, "Owner picks", keys[1:3]); err != nil {
 		t.Fatal(err)
 	}
 	e.resyncLater(t, r)
@@ -127,11 +126,11 @@ func TestSharedUserAdoptsOnlyTheirOwnPlaylists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ownerPL, err := e.plexAs(t, owner).(plex.UserPlaylists).CreatePlaylist(ctx, "Owner picks", keys[:1])
+	ownerPL, err := e.plexAs(t, owner).CreatePlaylist(ctx, "Owner picks", keys[:1])
 	if err != nil {
 		t.Fatal(err)
 	}
-	fp := e.plexAs(t, friend).(plex.UserPlaylists)
+	fp := e.plexAs(t, friend)
 	mine, err := fp.CreatePlaylist(ctx, "Friend picks", keys)
 	if err != nil {
 		t.Fatal(err)

@@ -89,11 +89,12 @@ purpose, and change this list in the same pull request.
 6. **Only `internal/ai` imports Genkit.** The rest of the app uses
    Mithrandir's own `ai` interface. A test in `internal/buildtools` enforces
    it.
-7. **The Plex client is hand-written** behind the `PMS`, `CollectionWriter`
-   and `TV` interfaces, not generated and not plexgo. Each call is checked
-   against the official PMS reference and its doc comment names the
-   operation ID. When the reference and python-plexapi disagree, follow
-   python-plexapi and real Plex. fakeplex implements every call.
+7. **The Plex client is hand-written** (`plex.PMSClient` and
+   `plex.TVClient`), not generated and not plexgo. A package that needs a
+   seam declares the narrow interface it uses, as `catalog.PMS` does. Each
+   call is checked against the official PMS reference and its doc comment
+   names the operation ID. When the reference and python-plexapi disagree,
+   follow python-plexapi and real Plex. fakeplex implements every call.
 8. **Configure in the app.** There is no config file and no `--config` flag.
    `docker run -p 8080:8080 -v <dir>:/config ghcr.io/silmarilsoftware/mithrandir`
    needs no environment variables. Settings live in the database and apply
