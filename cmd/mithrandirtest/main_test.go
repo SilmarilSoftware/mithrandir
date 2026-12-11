@@ -1,0 +1,153 @@
+package main
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const testKey = "k-0123456789abcdef0123456789abcdef"
+
+type entry struct {
+	name, body string
+	kind       byte
+}
+
+func bundle(t *testing.T, entries ...entry) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	for _, e := range entries {
+		h := &tar.Header{Name: e.name, Typeflag: e.kind, Mode: 0o644, Size: int64(len(e.body))}
+		if e.kind == tar.TypeSymlink {
+			h.Linkname, h.Size = "/etc/passwd", 0
+		}
+		if e.kind == tar.TypeDir {
+			h.Size = 0
+		}
+		if err := tw.WriteHeader(h); err != nil {
+			t.Fatal(err)
+		}
+		if h.Size > 0 {
+			if _, err := io.WriteString(tw, e.body); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// newServer returns a service whose suite prints the uploaded Makefile, its
+// environment and the suite name, and exits 3 for the suite "model".
+func newServer(t *testing.T) *server {
+	t.Helper()
+	return &server{
+		key: testKey, suites: allSuites(), workDir: t.TempDir(),
+		env: childEnv([]string{"HARNESS_KEY=" + testKey, "PLEX_TEST_OWNER_TOKEN=tok"}),
+		run: func(_ context.Context, dir, suite string, env []string, out io.Writer) int {
+			b, _ := os.ReadFile(filepath.Join(dir, "Makefile"))
+			_, _ = io.WriteString(out, string(b)+"|"+strings.Join(env, ",")+"|"+suite+"\n")
+			if suite == "model" {
+				return 3
+			}
+			return 0
+		},
+	}
+}
+
+func post(t *testing.T, h http.Handler, key, suite string, body []byte) *httptest.ResponseRecorder {
+	t.Helper()
+	r := httptest.NewRequest(http.MethodPost, "/runs?suite="+url.QueryEscape(suite), bytes.NewReader(body))
+	if key != "" {
+		r.Header.Set("Authorization", "Bearer "+key)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+func TestARunStreamsTheSuiteAndItsExitCode(t *testing.T) {
+	s := newServer(t)
+	b := bundle(t, entry{name: "Makefile", body: "all:", kind: tar.TypeReg})
+	for suite, want := range map[string]string{
+		"plex":  "all:|PLEX_TEST_OWNER_TOKEN=tok|plex\nharness: exit 0\n",
+		"model": "all:|PLEX_TEST_OWNER_TOKEN=tok|model\nharness: exit 3\n",
+	} {
+		w := post(t, s.routes(), testKey, suite, b)
+		if w.Code != http.StatusOK || w.Body.String() != want {
+			t.Errorf("%s: %d %q, want 200 %q", suite, w.Code, w.Body.String(), want)
+		}
+	}
+	if left, _ := os.ReadDir(s.workDir); len(left) != 0 {
+		t.Errorf("run directories left behind: %v", left)
+	}
+}
+
+func TestRunsNeedTheKeyAndAKnownSuite(t *testing.T) {
+	s := newServer(t)
+	b := bundle(t, entry{name: "Makefile", body: "all:", kind: tar.TypeReg})
+	for name, tc := range map[string]struct {
+		key, suite string
+		want       int
+	}{
+		"no key":        {"", "plex", http.StatusUnauthorized},
+		"wrong key":     {"k-wrong", "plex", http.StatusUnauthorized},
+		"unknown suite": {testKey, "rm -rf", http.StatusBadRequest},
+	} {
+		if w := post(t, s.routes(), tc.key, tc.suite, b); w.Code != tc.want {
+			t.Errorf("%s: %d, want %d", name, w.Code, tc.want)
+		}
+	}
+}
+
+func TestOneRunAtATime(t *testing.T) {
+	s := newServer(t)
+	s.busy.Lock()
+	defer s.busy.Unlock()
+	if w := post(t, s.routes(), testKey, "plex", bundle(t)); w.Code != http.StatusConflict {
+		t.Errorf("second run = %d, want 409", w.Code)
+	}
+}
+
+func TestBundlesStayInsideTheRunDirectory(t *testing.T) {
+	for name, e := range map[string]entry{
+		"parent path":   {name: "../escape", body: "x", kind: tar.TypeReg},
+		"absolute path": {name: "/tmp/escape", body: "x", kind: tar.TypeReg},
+		"symlink":       {name: "link", kind: tar.TypeSymlink},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newServer(t)
+			w := post(t, s.routes(), testKey, "plex", bundle(t, e))
+			if w.Code != http.StatusBadRequest {
+				t.Errorf("%d %q, want 400", w.Code, w.Body.String())
+			}
+		})
+	}
+}
+
+func TestUnpackKeepsDirectoriesAndFiles(t *testing.T) {
+	dir := t.TempDir()
+	b := bundle(t, entry{name: "internal/", kind: tar.TypeDir}, entry{name: "internal/x/a.go", body: "package x", kind: tar.TypeReg})
+	if err := unpack(bytes.NewReader(b), dir); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "internal", "x", "a.go")); err != nil || string(got) != "package x" {
+		t.Errorf("a.go = %q, %v", got, err)
+	}
+}
