@@ -57,38 +57,39 @@ func registerAutoAdditionUndo(api huma.API, d Deps) {
 		Errors: []int{
 			http.StatusUnauthorized, http.StatusNotFound, http.StatusConflict, http.StatusBadGateway,
 		},
-	}, func(ctx context.Context, in *autoAdditionInput) (*undoAutoAdditionOutput, error) {
-		p, ok := auth.PrincipalFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("sign in to continue")
-		}
-		a, err := p.Tenant.AutoAddition(ctx, in.ID)
-		if errors.Is(err, store.ErrNotFound) {
-			return nil, huma.Error404NotFound("no such addition")
-		}
-		if err != nil {
-			d.Logger.ErrorContext(ctx, "get auto addition", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		if _, _, _, err := outputAccess(ctx, d, a.OutputID); err != nil {
-			return nil, err
-		}
-		run, err := d.Outputs.UndoAutoAddition(ctx, p.Tenant, a.ID)
-		switch {
-		case errors.Is(err, outputs.ErrUpdateRunning):
-			return nil, huma.Error409Conflict("an update of this collection is already running; wait for it to finish")
-		case errors.Is(err, outputs.ErrDeleteRunning):
-			return nil, huma.Error409Conflict("this collection is being deleted")
-		case errors.Is(err, outputs.ErrNoItems):
-			return nil, huma.Error409Conflict("this film is the collection's only one; delete the collection instead")
-		case errors.Is(err, store.ErrNotFound):
-			return nil, huma.Error404NotFound("no such addition")
-		case err != nil:
-			d.Logger.ErrorContext(ctx, "undo auto addition", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		out := &undoAutoAdditionOutput{}
-		out.Body.Job = jobJSON(run)
-		return out, nil
-	})
+	}, d.undoAutoAddition)
+}
+
+// undoAutoAddition serves POST /api/v1/auto-additions/{id}/undo.
+func (d Deps) undoAutoAddition(ctx context.Context, in *autoAdditionInput) (*undoAutoAdditionOutput, error) {
+	p, ok := auth.PrincipalFrom(ctx)
+	if !ok {
+		return nil, huma.Error401Unauthorized("sign in to continue")
+	}
+	a, err := p.Tenant.AutoAddition(ctx, in.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, huma.Error404NotFound("no such addition")
+	}
+	if err != nil {
+		return nil, internalError(ctx, d, "get auto addition", err)
+	}
+	if _, _, _, err := outputAccess(ctx, d, a.OutputID); err != nil {
+		return nil, err
+	}
+	run, err := d.Outputs.UndoAutoAddition(ctx, p.Tenant, a.ID)
+	switch {
+	case errors.Is(err, outputs.ErrUpdateRunning):
+		return nil, huma.Error409Conflict("an update of this collection is already running; wait for it to finish")
+	case errors.Is(err, outputs.ErrDeleteRunning):
+		return nil, huma.Error409Conflict("this collection is being deleted")
+	case errors.Is(err, outputs.ErrNoItems):
+		return nil, huma.Error409Conflict("this film is the collection's only one; delete the collection instead")
+	case errors.Is(err, store.ErrNotFound):
+		return nil, huma.Error404NotFound("no such addition")
+	case err != nil:
+		return nil, internalError(ctx, d, "undo auto addition", err)
+	}
+	out := &undoAutoAdditionOutput{}
+	out.Body.Job = jobJSON(run)
+	return out, nil
 }

@@ -134,7 +134,7 @@ func newAuthEnvDeps(t *testing.T, publicOrigin string, fx fakeplex.Fixture, deps
 		t.Fatal(err)
 	}
 
-	newPMS := func(baseURL, token string) (plex.PMS, error) {
+	newPMS := func(baseURL, token string) (*plex.PMSClient, error) {
 		return plex.NewPMSClient(baseURL, token, identity, plexSrv.Client())
 	}
 	// Categorization is only queued here; its job runs in its own package's tests.
@@ -142,7 +142,7 @@ func newAuthEnvDeps(t *testing.T, publicOrigin string, fx fakeplex.Fixture, deps
 		return nil, errors.New("no model in API tests")
 	}}
 	e.index = &index.Service{Store: st, Clock: e.clock}
-	e.catalog = &catalog.Service{Store: st, Sealer: sealer, NewPMS: newPMS, AfterSync: e.categorize.AfterSync}
+	e.catalog = &catalog.Service{Store: st, Sealer: sealer, NewPMS: catalog.Client(newPMS), AfterSync: e.categorize.AfterSync}
 	e.webhook = &catalog.Webhook{
 		Store: st, Sealer: sealer, Catalog: e.catalog, Clock: e.clock, Random: rnd,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -152,7 +152,7 @@ func newAuthEnvDeps(t *testing.T, publicOrigin string, fx fakeplex.Fixture, deps
 	conns := &connections.Service{TV: tv, Sealer: sealer, Clock: e.clock, NewID: newID, NewPMS: newPMS}
 	e.outputs = &outputs.Service{
 		Store: st, Sealer: sealer, Connections: conns,
-		NewPMS: func(baseURL, token string) (plex.PMS, error) {
+		NewPMS: func(baseURL, token string) (*plex.PMSClient, error) {
 			rt := roundTripFunc(func(r *http.Request) (*http.Response, error) { return e.plexTransport.RoundTrip(r) })
 			return plex.NewPMSClient(baseURL, token, identity, &http.Client{Transport: rt})
 		},

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SilmarilSoftware/mithrandir/internal/catalog"
 	"github.com/SilmarilSoftware/mithrandir/internal/plex"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
@@ -15,7 +16,7 @@ import (
 // the items of the collection ratingKey, so a test can change the collection
 // while the sync is still running.
 type duringSync struct {
-	plex.PMS
+	catalog.PMS
 	ratingKey string
 	after     func()
 }
@@ -59,7 +60,7 @@ func TestAWriteWhileASyncRunsIsNotDrift(t *testing.T) {
 	// running, the auto-apply rule adds a film; it finishes a minute after.
 	writes := 0
 	newPMS := e.catalog.NewPMS
-	e.catalog.NewPMS = func(baseURL, token string) (plex.PMS, error) {
+	e.catalog.NewPMS = func(baseURL, token string) (catalog.PMS, error) {
 		pms, err := newPMS(baseURL, token)
 		return duringSync{PMS: pms, ratingKey: col.RatingKey, after: func() {
 			writes++

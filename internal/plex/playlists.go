@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-// UserPlaylists reads and changes the video playlists of the account whose
-// token the client holds. Plex keeps playlists per account, so a shared
+// The playlist calls read and change the video playlists of the account
+// whose token the client holds. Plex keeps playlists per account, so a shared
 // user's client sees and changes only that user's own. Callers must have
 // the person's approval before a write.
 //
@@ -22,16 +22,6 @@ import (
 // python-plexapi, which makes the same calls. The reference lists only uri
 // and playQueueID for createPlaylist; title, type and smart=0 are what
 // python-plexapi sends and Plex Web uses.
-type UserPlaylists interface {
-	Playlists(ctx context.Context) ([]Playlist, error)
-	PlaylistItems(ctx context.Context, playlistKey string) ([]PlaylistItem, error)
-	CreatePlaylist(ctx context.Context, title string, ratingKeys []string) (Playlist, error)
-	AddToPlaylist(ctx context.Context, playlistKey string, ratingKeys []string) error
-	RemoveFromPlaylist(ctx context.Context, playlistKey, playlistItemID string) error
-	DeletePlaylist(ctx context.Context, playlistKey string) error
-}
-
-var _ UserPlaylists = (*PMSClient)(nil)
 
 // Playlist is one of the account's video playlists. A smart playlist's
 // items come from rules and cannot be added or removed. AddedAt is zero

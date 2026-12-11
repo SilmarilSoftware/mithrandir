@@ -10,6 +10,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -70,14 +71,14 @@ func main() {
 	out := flag.String("o", "THIRD_PARTY_NOTICES", "output file")
 	web := flag.String("web", "web", "the web app directory, with node_modules installed")
 	flag.Parse()
-	if err := run(*out, *web); err != nil {
+	if err := run(context.Background(), *out, *web); err != nil {
 		fmt.Fprintln(os.Stderr, "notices:", err)
 		os.Exit(1)
 	}
 }
 
-func run(out, web string) error {
-	gocomps, err := goComponents()
+func run(ctx context.Context, out, web string) error {
+	gocomps, err := goComponents(ctx)
 	if err != nil {
 		return err
 	}
@@ -90,8 +91,8 @@ func run(out, web string) error {
 
 // goComponents lists Go and every module compiled into cmd/mithrandir on any
 // release platform, with their licence files.
-func goComponents() ([]component, error) {
-	goroot, err := exec.Command("go", "env", "GOROOT").Output()
+func goComponents(ctx context.Context) ([]component, error) {
+	goroot, err := exec.CommandContext(ctx, "go", "env", "GOROOT").Output()
 	if err != nil {
 		return nil, fmt.Errorf("go env GOROOT: %w", err)
 	}
@@ -107,7 +108,7 @@ func goComponents() ([]component, error) {
 	const format = `{{with .Module}}{{.Path}}	{{.Version}}	{{.Dir}}	{{.Main}}	{{with .Replace}}{{.Dir}}{{end}}{{end}}`
 	var listed strings.Builder
 	for _, p := range platforms {
-		cmd := exec.Command("go", "list", "-deps", "-f", format, "./cmd/mithrandir")
+		cmd := exec.CommandContext(ctx, "go", "list", "-deps", "-f", format, "./cmd/mithrandir")
 		cmd.Env = append(os.Environ(), "GOOS="+p[0], "GOARCH="+p[1], "CGO_ENABLED=0")
 		cmd.Stderr = os.Stderr
 		b, err := cmd.Output()

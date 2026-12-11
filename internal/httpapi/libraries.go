@@ -120,18 +120,7 @@ func registerLibraries(api huma.API, d Deps) {
 		Summary:     "The user's synced libraries, with item counts and sync state",
 		Tags:        tags,
 		Errors:      []int{http.StatusUnauthorized},
-	}, func(ctx context.Context, _ *struct{}) (*librariesOutput, error) {
-		p, ok := auth.PrincipalFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("sign in to continue")
-		}
-		out, err := listLibraries(ctx, p.Tenant)
-		if err != nil {
-			d.Logger.ErrorContext(ctx, "list libraries", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		return out, nil
-	})
+	}, d.listLibraries)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "listLibraryItems",
@@ -140,33 +129,7 @@ func registerLibraries(api huma.API, d Deps) {
 		Summary:     "A page of a library's items by title, optionally filtered by title, decade, genre or collection",
 		Tags:        tags,
 		Errors:      []int{http.StatusUnauthorized, http.StatusNotFound, http.StatusBadGateway},
-	}, func(ctx context.Context, in *itemsInput) (*itemsOutput, error) {
-		p, _, err := libraryAccess(ctx, d, in.ID)
-		if err != nil {
-			return nil, err
-		}
-		q := store.ItemQuery{Text: in.Query, Decade: in.Decade, Genre: in.Genre, Collection: in.Collection}
-		page, err := p.Tenant.BrowseItems(ctx, in.ID, q, in.Offset, in.Limit)
-		if err != nil {
-			d.Logger.ErrorContext(ctx, "list library items", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		filters, err := p.Tenant.LibraryFilters(ctx, in.ID)
-		if err != nil {
-			d.Logger.ErrorContext(ctx, "list library filters", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		out := &itemsOutput{}
-		out.Body.Total, out.Body.Offset, out.Body.Limit = page.Total, in.Offset, in.Limit
-		out.Body.Filters = libraryFilters{Decades: filters.Decades, Genres: filters.Genres}
-		out.Body.Items = make([]browseItem, 0, len(page.Items))
-		for _, it := range page.Items {
-			out.Body.Items = append(out.Body.Items, browseItem{
-				ID: it.ID, Title: it.Title, Year: it.Year, Directors: nonNilStrings(it.Directors), InProposal: it.InProposal,
-			})
-		}
-		return out, nil
-	})
+	}, d.listLibraryItems)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "getLibraryItem",
@@ -175,29 +138,71 @@ func registerLibraries(api huma.API, d Deps) {
 		Summary:     "One item of a library, with its people, genres, external IDs and collections",
 		Tags:        tags,
 		Errors:      []int{http.StatusUnauthorized, http.StatusNotFound, http.StatusBadGateway},
-	}, func(ctx context.Context, in *itemInput) (*itemOutput, error) {
-		p, _, err := libraryAccess(ctx, d, in.LibraryID)
-		if err != nil {
-			return nil, err
-		}
-		it, err := p.Tenant.Item(ctx, in.LibraryID, in.ItemID)
-		if errors.Is(err, store.ErrNotFound) {
-			return nil, huma.Error404NotFound("no such item")
-		}
-		if err != nil {
-			d.Logger.ErrorContext(ctx, "get library item", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		proposals := make([]itemProposal, 0, len(it.Proposals))
-		for _, ip := range it.Proposals {
-			proposals = append(proposals, itemProposal{ID: ip.ID, Title: ip.Title, State: ip.State})
-		}
-		return &itemOutput{Body: itemDetail{
-			ID: it.ID, Title: it.Title, Year: it.Year, LibraryID: it.LibraryID, RatingKey: it.RatingKey, GUIDs: nonNilStrings(it.GUIDs),
-			Directors: nonNilStrings(it.Directors), Genres: nonNilStrings(it.Genres),
-			Cast: nonNilStrings(it.Cast), Collections: nonNilStrings(it.Collections), Proposals: proposals,
-		}}, nil
-	})
+	}, d.getLibraryItem)
+}
+
+// listLibraries serves GET /api/v1/libraries.
+func (d Deps) listLibraries(ctx context.Context, _ *struct{}) (*librariesOutput, error) {
+	p, ok := auth.PrincipalFrom(ctx)
+	if !ok {
+		return nil, huma.Error401Unauthorized("sign in to continue")
+	}
+	out, err := listLibraries(ctx, p.Tenant)
+	if err != nil {
+		return nil, internalError(ctx, d, "list libraries", err)
+	}
+	return out, nil
+}
+
+// listLibraryItems serves GET /api/v1/libraries/{id}/items.
+func (d Deps) listLibraryItems(ctx context.Context, in *itemsInput) (*itemsOutput, error) {
+	p, _, err := libraryAccess(ctx, d, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	q := store.ItemQuery{Text: in.Query, Decade: in.Decade, Genre: in.Genre, Collection: in.Collection}
+	page, err := p.Tenant.BrowseItems(ctx, in.ID, q, in.Offset, in.Limit)
+	if err != nil {
+		return nil, internalError(ctx, d, "list library items", err)
+	}
+	filters, err := p.Tenant.LibraryFilters(ctx, in.ID)
+	if err != nil {
+		return nil, internalError(ctx, d, "list library filters", err)
+	}
+	out := &itemsOutput{}
+	out.Body.Total, out.Body.Offset, out.Body.Limit = page.Total, in.Offset, in.Limit
+	out.Body.Filters = libraryFilters{Decades: filters.Decades, Genres: filters.Genres}
+	out.Body.Items = make([]browseItem, 0, len(page.Items))
+	for _, it := range page.Items {
+		out.Body.Items = append(out.Body.Items, browseItem{
+			ID: it.ID, Title: it.Title, Year: it.Year, Directors: nonNilStrings(it.Directors), InProposal: it.InProposal,
+		})
+	}
+	return out, nil
+}
+
+// getLibraryItem serves GET /api/v1/libraries/{id}/items/{itemId}.
+func (d Deps) getLibraryItem(ctx context.Context, in *itemInput) (*itemOutput, error) {
+	p, _, err := libraryAccess(ctx, d, in.LibraryID)
+	if err != nil {
+		return nil, err
+	}
+	it, err := p.Tenant.Item(ctx, in.LibraryID, in.ItemID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, huma.Error404NotFound("no such item")
+	}
+	if err != nil {
+		return nil, internalError(ctx, d, "get library item", err)
+	}
+	proposals := make([]itemProposal, 0, len(it.Proposals))
+	for _, ip := range it.Proposals {
+		proposals = append(proposals, itemProposal{ID: ip.ID, Title: ip.Title, State: ip.State})
+	}
+	return &itemOutput{Body: itemDetail{
+		ID: it.ID, Title: it.Title, Year: it.Year, LibraryID: it.LibraryID, RatingKey: it.RatingKey, GUIDs: nonNilStrings(it.GUIDs),
+		Directors: nonNilStrings(it.Directors), Genres: nonNilStrings(it.Genres),
+		Cast: nonNilStrings(it.Cast), Collections: nonNilStrings(it.Collections), Proposals: proposals,
+	}}, nil
 }
 
 func listLibraries(ctx context.Context, tn *store.Tenant) (*librariesOutput, error) {
@@ -260,8 +265,7 @@ func libraryAccess(ctx context.Context, d Deps, libraryID string) (auth.Principa
 		return p, store.PlexConnection{}, huma.Error404NotFound("no such library")
 	}
 	if err != nil {
-		d.Logger.ErrorContext(ctx, "get library", "err", err)
-		return p, store.PlexConnection{}, huma.Error500InternalServerError("")
+		return p, store.PlexConnection{}, internalError(ctx, d, "get library", err)
 	}
 	conn, err := entitled(ctx, d, p, lib.ConnectionID)
 	if err != nil {

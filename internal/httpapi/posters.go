@@ -53,34 +53,36 @@ func registerPosters(api huma.API, d Deps) {
 		Tags:        []string{"libraries"},
 		Responses:   map[string]*huma.Response{"200": image},
 		Errors:      []int{http.StatusUnauthorized, http.StatusNotFound, http.StatusBadGateway},
-	}, func(ctx context.Context, in *posterInput) (*posterOutput, error) {
-		p, ok := auth.PrincipalFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("sign in to continue")
-		}
-		src, err := p.Tenant.ItemPosterSource(ctx, in.ID)
-		if errors.Is(err, store.ErrNotFound) {
-			return nil, huma.Error404NotFound("no such item")
-		}
-		if err != nil {
-			d.Logger.ErrorContext(ctx, "get item poster source", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		conn, err := entitled(ctx, d, p, src.ConnectionID)
-		if err != nil {
-			return nil, err
-		}
-		out := &posterOutput{NoSniff: "nosniff", CSP: "default-src 'none'; frame-ancestors 'none'"}
-		img, err := d.Posters.Poster(ctx, conn, src.Thumb, in.Width)
-		if errors.Is(err, catalog.ErrNoPoster) {
-			out.ContentType, out.CacheControl, out.Body = "image/svg+xml", placeholderMaxAge, []byte(posterPlaceholder)
-			return out, nil
-		}
-		if err != nil {
-			d.Logger.WarnContext(ctx, "get item poster", "err", err)
-			return nil, huma.Error502BadGateway("could not load the poster from Plex")
-		}
-		out.ContentType, out.CacheControl, out.Body = img.ContentType, posterMaxAge, img.Bytes
+	}, d.getItemPoster)
+}
+
+// getItemPoster serves GET /api/v1/items/{id}/poster.
+func (d Deps) getItemPoster(ctx context.Context, in *posterInput) (*posterOutput, error) {
+	p, ok := auth.PrincipalFrom(ctx)
+	if !ok {
+		return nil, huma.Error401Unauthorized("sign in to continue")
+	}
+	src, err := p.Tenant.ItemPosterSource(ctx, in.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, huma.Error404NotFound("no such item")
+	}
+	if err != nil {
+		return nil, internalError(ctx, d, "get item poster source", err)
+	}
+	conn, err := entitled(ctx, d, p, src.ConnectionID)
+	if err != nil {
+		return nil, err
+	}
+	out := &posterOutput{NoSniff: "nosniff", CSP: "default-src 'none'; frame-ancestors 'none'"}
+	img, err := d.Posters.Poster(ctx, conn, src.Thumb, in.Width)
+	if errors.Is(err, catalog.ErrNoPoster) {
+		out.ContentType, out.CacheControl, out.Body = "image/svg+xml", placeholderMaxAge, []byte(posterPlaceholder)
 		return out, nil
-	})
+	}
+	if err != nil {
+		d.Logger.WarnContext(ctx, "get item poster", "err", err)
+		return nil, huma.Error502BadGateway("could not load the poster from Plex")
+	}
+	out.ContentType, out.CacheControl, out.Body = img.ContentType, posterMaxAge, img.Bytes
+	return out, nil
 }

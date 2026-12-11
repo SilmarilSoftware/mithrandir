@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SilmarilSoftware/mithrandir/internal/plex"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
@@ -214,10 +213,10 @@ func TestListAdoptableAcrossLibraries(t *testing.T) {
 	if _, err := e.plexWriter(t, owner).CreateCollection(ctx, "1", "Made in Plex", movieKeys[:2]); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.plexAs(t, owner).(plex.UserPlaylists).CreatePlaylist(ctx, "Owner picks", movieKeys[1:3]); err != nil {
+	if _, err := e.plexAs(t, owner).CreatePlaylist(ctx, "Owner picks", movieKeys[1:3]); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.plexAs(t, owner).(plex.UserPlaylists).CreatePlaylist(ctx, "Short picks", []string{"9000", "9001"}); err != nil {
+	if _, err := e.plexAs(t, owner).CreatePlaylist(ctx, "Short picks", []string{"9000", "9001"}); err != nil {
 		t.Fatal(err)
 	}
 	e.resyncLater(t, owner)
@@ -226,7 +225,7 @@ func TestListAdoptableAcrossLibraries(t *testing.T) {
 	// the server as shared with them.
 	fs, ftn, flibs := e.syncedUser(t, "plex-friend", "fake-friend-token", store.RoleMember)
 	friend := reviewer{s: fs, tn: ftn, libraryID: flibs[0].ID}
-	if _, err := e.plexAs(t, friend).(plex.UserPlaylists).CreatePlaylist(ctx, "Friend picks", []string{"9002"}); err != nil {
+	if _, err := e.plexAs(t, friend).CreatePlaylist(ctx, "Friend picks", []string{"9002"}); err != nil {
 		t.Fatal(err)
 	}
 	e.resyncLater(t, friend)

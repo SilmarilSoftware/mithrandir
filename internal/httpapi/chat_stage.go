@@ -32,67 +32,70 @@ func registerChatStage(api huma.API, d Deps) {
 			"stages a proposal to add them to it. 409 when a later draft in the conversation revised this one. " +
 			"422 when an item is no longer in the library, or the collection was deleted.",
 		Errors: []int{http.StatusUnauthorized, http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusBadGateway},
-	}, func(ctx context.Context, in *conversationIDInput) (*stageDraftOutput, error) {
-		p, ok := auth.PrincipalFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("sign in to continue")
-		}
-		draft, libraryID, err := p.Tenant.ChatDraft(ctx, in.ID)
-		if errors.Is(err, store.ErrNotFound) {
-			return nil, huma.Error404NotFound("no such draft")
-		}
+	}, d.stageChatDraft)
+}
+
+// stageChatDraft serves POST /api/v1/chat-drafts/{id}/stage.
+func (d Deps) stageChatDraft(ctx context.Context, in *conversationIDInput) (*stageDraftOutput, error) {
+	p, ok := auth.PrincipalFrom(ctx)
+	if !ok {
+		return nil, huma.Error401Unauthorized("sign in to continue")
+	}
+	draft, libraryID, err := p.Tenant.ChatDraft(ctx, in.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, huma.Error404NotFound("no such draft")
+	}
+	if err != nil {
+		return nil, internalError(ctx, d, "get chat draft", err)
+	}
+	_, conn, err := libraryAccess(ctx, d, libraryID)
+	if err != nil {
+		return nil, err
+	}
+	var dr chat.Draft
+	if err := json.Unmarshal(draft.Draft, &dr); err != nil {
+		return nil, internalError(ctx, d, "decode chat draft", err)
+	}
+	if dr.Target == proposals.TargetCollection && conn.Role != store.PlexRoleOwner {
+		return nil, huma.Error404NotFound("no such draft")
+	}
+	if dr.Title == "" || len(dr.Items) == 0 || !slices.Contains(proposals.Types, dr.Type) ||
+		(dr.Target != proposals.TargetCollection && dr.Target != proposals.TargetPlaylist) {
+		return nil, huma.Error422UnprocessableEntity("this draft is incomplete and cannot be staged")
+	}
+	if dr.OutputID != "" && dr.Target != proposals.TargetCollection {
+		return nil, huma.Error422UnprocessableEntity("this draft is incomplete and cannot be staged")
+	}
+	if draft.ProposalID == "" {
+		all, err := p.Tenant.ChatDrafts(ctx, draft.ConversationID)
 		if err != nil {
-			return nil, internalError(ctx, d, "get chat draft", err)
+			return nil, internalError(ctx, d, "list chat drafts", err)
 		}
-		_, conn, err := libraryAccess(ctx, d, libraryID)
-		if err != nil {
-			return nil, err
+		if chat.Replaced(all)[draft.ID] {
+			return nil, huma.Error409Conflict("a newer version of this draft replaced it; send that one to review")
 		}
-		var dr chat.Draft
-		if err := json.Unmarshal(draft.Draft, &dr); err != nil {
-			return nil, internalError(ctx, d, "decode chat draft", err)
-		}
-		if dr.Target == proposals.TargetCollection && conn.Role != store.PlexRoleOwner {
-			return nil, huma.Error404NotFound("no such draft")
-		}
-		if dr.Title == "" || len(dr.Items) == 0 || !slices.Contains(proposals.Types, dr.Type) ||
-			(dr.Target != proposals.TargetCollection && dr.Target != proposals.TargetPlaylist) {
-			return nil, huma.Error422UnprocessableEntity("this draft is incomplete and cannot be staged")
-		}
-		if dr.OutputID != "" && dr.Target != proposals.TargetCollection {
-			return nil, huma.Error422UnprocessableEntity("this draft is incomplete and cannot be staged")
-		}
-		if draft.ProposalID == "" {
-			all, err := p.Tenant.ChatDrafts(ctx, draft.ConversationID)
-			if err != nil {
-				return nil, internalError(ctx, d, "list chat drafts", err)
-			}
-			if chat.Replaced(all)[draft.ID] {
-				return nil, huma.Error409Conflict("a newer version of this draft replaced it; send that one to review")
-			}
-		}
-		pr, created, err := p.Tenant.StageChatDraft(ctx, draft.ID, store.NewProposal{
-			Type: string(dr.Type), Title: dr.Title, Explanation: dr.Explanation, Target: string(dr.Target), ItemIDs: dr.Items,
-			OutputID: dr.OutputID,
-		})
-		switch {
-		case errors.Is(err, store.ErrUnknownItem):
-			return nil, huma.Error422UnprocessableEntity("an item of this draft is no longer in the library")
-		case errors.Is(err, store.ErrUnknownOutput):
-			return nil, huma.Error422UnprocessableEntity("the collection this draft adds to is no longer managed by Mithrandir")
-		case errors.Is(err, store.ErrNotFound):
-			return nil, huma.Error404NotFound("no such draft")
-		case err != nil:
-			return nil, internalError(ctx, d, "stage chat draft", err)
-		}
-		detail, err := proposalDetailOutput(ctx, d, p.Tenant, pr, libraryID)
-		if err != nil {
-			return nil, err
-		}
-		out := &stageDraftOutput{Status: http.StatusOK, Body: detail.Body}
-		if created {
-			out.Status = http.StatusCreated
-		}
-		return out, nil
+	}
+	pr, created, err := p.Tenant.StageChatDraft(ctx, draft.ID, store.NewProposal{
+		Type: string(dr.Type), Title: dr.Title, Explanation: dr.Explanation, Target: string(dr.Target), ItemIDs: dr.Items,
+		OutputID: dr.OutputID,
 	})
+	switch {
+	case errors.Is(err, store.ErrUnknownItem):
+		return nil, huma.Error422UnprocessableEntity("an item of this draft is no longer in the library")
+	case errors.Is(err, store.ErrUnknownOutput):
+		return nil, huma.Error422UnprocessableEntity("the collection this draft adds to is no longer managed by Mithrandir")
+	case errors.Is(err, store.ErrNotFound):
+		return nil, huma.Error404NotFound("no such draft")
+	case err != nil:
+		return nil, internalError(ctx, d, "stage chat draft", err)
+	}
+	detail, err := proposalDetailOutput(ctx, d, p.Tenant, pr, libraryID)
+	if err != nil {
+		return nil, err
+	}
+	out := &stageDraftOutput{Status: http.StatusOK, Body: detail.Body}
+	if created {
+		out.Status = http.StatusCreated
+	}
+	return out, nil
 }

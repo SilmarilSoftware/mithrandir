@@ -35,34 +35,36 @@ func registerIndex(api huma.API, d Deps) {
 		Summary:     "The state of a library's semantic index",
 		Tags:        []string{"libraries"},
 		Errors:      []int{http.StatusUnauthorized, http.StatusNotFound, http.StatusBadGateway},
-	}, func(ctx context.Context, in *libraryIDInput) (*indexStatusOutput, error) {
-		p, _, err := libraryAccess(ctx, d, in.ID)
-		if err != nil {
-			return nil, err
-		}
-		st, err := d.Index.Status(ctx, p.Tenant, in.ID)
-		if errors.Is(err, store.ErrNotFound) {
-			return nil, huma.Error404NotFound("no such library")
-		}
-		if err != nil {
-			d.Logger.ErrorContext(ctx, "index status", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		out := &indexStatusOutput{}
-		b := &out.Body
-		b.State, b.ItemsEmbedded, b.ItemsTotal, b.Model, b.Error = st.State, st.ItemsEmbedded, st.ItemsTotal, st.Model, st.Error
-		b.Remaining = int(st.Remaining / time.Second)
-		if st.Unavailable != nil {
-			b.Unavailable = st.Unavailable.Error()
-		}
-		if st.Active != nil {
-			job := jobJSON(*st.Active)
-			b.Job = &job
-		}
-		if !st.ReadyAt.IsZero() {
-			at := st.ReadyAt.UTC()
-			b.ReadyAt = &at
-		}
-		return out, nil
-	})
+	}, d.getLibraryIndex)
+}
+
+// getLibraryIndex serves GET /api/v1/libraries/{id}/index.
+func (d Deps) getLibraryIndex(ctx context.Context, in *libraryIDInput) (*indexStatusOutput, error) {
+	p, _, err := libraryAccess(ctx, d, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	st, err := d.Index.Status(ctx, p.Tenant, in.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, huma.Error404NotFound("no such library")
+	}
+	if err != nil {
+		return nil, internalError(ctx, d, "index status", err)
+	}
+	out := &indexStatusOutput{}
+	b := &out.Body
+	b.State, b.ItemsEmbedded, b.ItemsTotal, b.Model, b.Error = st.State, st.ItemsEmbedded, st.ItemsTotal, st.Model, st.Error
+	b.Remaining = int(st.Remaining / time.Second)
+	if st.Unavailable != nil {
+		b.Unavailable = st.Unavailable.Error()
+	}
+	if st.Active != nil {
+		job := jobJSON(*st.Active)
+		b.Job = &job
+	}
+	if !st.ReadyAt.IsZero() {
+		at := st.ReadyAt.UTC()
+		b.ReadyAt = &at
+	}
+	return out, nil
 }

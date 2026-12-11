@@ -37,39 +37,45 @@ func registerAdminCategorize(api huma.API, d Deps) {
 	huma.Register(api, huma.Operation{
 		OperationID: "getCategorizeSettings", Method: http.MethodGet, Path: "/api/v1/admin/categorize-settings",
 		Summary: "The instance's auto-categorize settings", Tags: tags, Errors: errs,
-	}, func(ctx context.Context, _ *struct{}) (*categorizeSettingsOutput, error) {
-		a, err := adminScope(ctx)
-		if err != nil {
-			return nil, scopeError(ctx, d, err)
-		}
-		return readCategorizeSettings(ctx, d, a)
-	})
+	}, d.getCategorizeSettings)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "setCategorizeSettings", Method: http.MethodPut, Path: "/api/v1/admin/categorize-settings",
 		Summary: "Change the instance's auto-categorize settings", Tags: tags,
 		Errors: append(errs, http.StatusUnprocessableEntity),
-	}, func(ctx context.Context, in *setCategorizeSettingsInput) (*categorizeSettingsOutput, error) {
-		a, err := adminScope(ctx)
-		if err != nil {
-			return nil, scopeError(ctx, d, err)
+	}, d.setCategorizeSettings)
+}
+
+// getCategorizeSettings serves GET /api/v1/admin/categorize-settings.
+func (d Deps) getCategorizeSettings(ctx context.Context, _ *struct{}) (*categorizeSettingsOutput, error) {
+	a, err := adminScope(ctx)
+	if err != nil {
+		return nil, scopeError(ctx, d, err)
+	}
+	return readCategorizeSettings(ctx, d, a)
+}
+
+// setCategorizeSettings serves PUT /api/v1/admin/categorize-settings.
+func (d Deps) setCategorizeSettings(ctx context.Context, in *setCategorizeSettingsInput) (*categorizeSettingsOutput, error) {
+	a, err := adminScope(ctx)
+	if err != nil {
+		return nil, scopeError(ctx, d, err)
+	}
+	if n := in.Body.BatchSize; n != nil {
+		if *n < store.MinCategorizeBatchSize || *n > store.MaxCategorizeBatchSize {
+			return nil, huma.Error422UnprocessableEntity(fmt.Sprintf(
+				"a run checks from %d to %d possible collections", store.MinCategorizeBatchSize, store.MaxCategorizeBatchSize))
 		}
-		if n := in.Body.BatchSize; n != nil {
-			if *n < store.MinCategorizeBatchSize || *n > store.MaxCategorizeBatchSize {
-				return nil, huma.Error422UnprocessableEntity(fmt.Sprintf(
-					"a run checks from %d to %d possible collections", store.MinCategorizeBatchSize, store.MaxCategorizeBatchSize))
-			}
-			if err := a.SetCategorizeBatchSize(ctx, *n); err != nil {
-				return nil, internalError(ctx, d, "set categorize settings", err)
-			}
+		if err := a.SetCategorizeBatchSize(ctx, *n); err != nil {
+			return nil, internalError(ctx, d, "set categorize settings", err)
 		}
-		if on := in.Body.AfterSync; on != nil {
-			if err := a.SetCategorizeAfterSync(ctx, *on); err != nil {
-				return nil, internalError(ctx, d, "set categorize settings", err)
-			}
+	}
+	if on := in.Body.AfterSync; on != nil {
+		if err := a.SetCategorizeAfterSync(ctx, *on); err != nil {
+			return nil, internalError(ctx, d, "set categorize settings", err)
 		}
-		return readCategorizeSettings(ctx, d, a)
-	})
+	}
+	return readCategorizeSettings(ctx, d, a)
 }
 
 func readCategorizeSettings(ctx context.Context, d Deps, a *store.Admin) (*categorizeSettingsOutput, error) {

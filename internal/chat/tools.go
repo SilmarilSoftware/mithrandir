@@ -203,6 +203,12 @@ type errorResult struct {
 	Error string `json:"error"`
 }
 
+// errorJSON is the tool result that tells the model msg went wrong.
+func errorJSON(msg string) json.RawMessage {
+	out, _ := json.Marshal(errorResult{Error: msg}) // a struct of one string always marshals
+	return out
+}
+
 // Call runs the tool for the session and never fails: input over the
 // argument cap, input that does not decode, an error or panic inside the
 // tool and a result over the result cap all become {"error": "..."} for the
@@ -213,7 +219,7 @@ func (t Tool) Call(ctx context.Context, s *Session, raw json.RawMessage) json.Ra
 		err = fmt.Errorf("the %s result is %d bytes, over the limit of %d: ask for fewer items", t.Name, len(out), s.Limits.Result)
 	}
 	if err != nil {
-		out, _ = json.Marshal(errorResult{Error: err.Error()})
+		out = errorJSON(err.Error())
 	}
 	return out
 }

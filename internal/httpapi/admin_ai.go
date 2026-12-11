@@ -83,146 +83,151 @@ func registerAdminAI(api huma.API, d Deps) {
 	huma.Register(api, huma.Operation{
 		OperationID: "listModelProviders", Method: http.MethodGet, Path: "/api/v1/admin/model-providers",
 		Summary: "Configured model providers", Tags: tags, Errors: errs,
-	}, func(ctx context.Context, _ *struct{}) (*modelProvidersOutput, error) {
-		a, err := adminScope(ctx)
-		if err != nil {
-			return nil, scopeError(ctx, d, err)
-		}
-		ps, err := a.AIProviders(ctx)
-		if err != nil {
-			return nil, internalError(ctx, d, "list model providers", err)
-		}
-		out := &modelProvidersOutput{}
-		out.Body.Fixed = d.AISettings.Fixed()
-		out.Body.Providers = make([]modelProvider, 0, len(ps))
-		for _, p := range ps {
-			out.Body.Providers = append(out.Body.Providers, toModelProvider(p))
-		}
-		return out, nil
-	})
+	}, d.listModelProviders)
 
-	saved := func(ctx context.Context, id string, p store.AIProvider, err error) (*modelProviderOutput, error) {
-		switch {
-		case errors.Is(err, ai.ErrSettingsFixed):
-			return nil, errSettingsFixed()
-		case errors.Is(err, ai.ErrInvalidSettings):
-			return nil, huma.Error422UnprocessableEntity(err.Error())
-		case errors.Is(err, store.ErrNotFound):
-			return nil, huma.Error404NotFound("no such model provider")
-		case err != nil:
-			return nil, internalError(ctx, d, id, err)
-		}
-		return &modelProviderOutput{Body: toModelProvider(p)}, nil
-	}
 	saveErrs := []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity}
 
 	huma.Register(api, huma.Operation{
 		OperationID: "createModelProvider", Method: http.MethodPost, Path: "/api/v1/admin/model-providers",
 		Summary: "Add a model provider", Tags: tags, DefaultStatus: http.StatusCreated, Errors: saveErrs,
-	}, func(ctx context.Context, in *struct{ Body modelProviderBody }) (*modelProviderOutput, error) {
-		a, err := adminScope(ctx)
-		if err != nil {
-			return nil, scopeError(ctx, d, err)
-		}
-		p, err := d.AISettings.CreateProvider(ctx, a, in.Body.settings())
-		return saved(ctx, "create model provider", p, err)
-	})
+	}, d.createModelProvider)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "updateModelProvider", Method: http.MethodPut, Path: "/api/v1/admin/model-providers/{id}",
 		Summary: "Replace a model provider's settings", Tags: tags, Errors: saveErrs,
-	}, func(ctx context.Context, in *struct {
-		ID   string `path:"id" maxLength:"64"`
-		Body modelProviderBody
-	}) (*modelProviderOutput, error) {
-		a, err := adminScope(ctx)
-		if err != nil {
-			return nil, scopeError(ctx, d, err)
-		}
-		p, err := d.AISettings.UpdateProvider(ctx, a, in.ID, in.Body.settings())
-		return saved(ctx, "update model provider", p, err)
-	})
+	}, d.updateModelProvider)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "deleteModelProvider", Method: http.MethodDelete, Path: "/api/v1/admin/model-providers/{id}",
 		Summary: "Remove a model provider no role uses", Tags: tags, DefaultStatus: http.StatusNoContent,
 		Errors: append(errs, http.StatusConflict),
-	}, func(ctx context.Context, in *struct {
-		ID string `path:"id" maxLength:"64"`
-	}) (*struct{}, error) {
-		a, err := adminScope(ctx)
-		if err != nil {
-			return nil, scopeError(ctx, d, err)
-		}
-		if d.AISettings.Fixed() {
-			return nil, errSettingsFixed()
-		}
-		switch err := a.DeleteAIProvider(ctx, in.ID); {
-		case errors.Is(err, store.ErrNotFound):
-			return nil, huma.Error404NotFound("no such model provider")
-		case errors.Is(err, store.ErrAIProviderInUse):
-			return nil, huma.Error409Conflict("the provider is picked for a role; pick another first")
-		case err != nil:
-			return nil, internalError(ctx, d, "delete model provider", err)
-		}
-		return nil, nil
-	})
+	}, d.deleteModelProvider)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "listModelRoles", Method: http.MethodGet, Path: "/api/v1/admin/model-roles",
 		Summary: "The provider and model picked for each role", Tags: tags, Errors: errs,
-	}, func(ctx context.Context, _ *struct{}) (*modelRolesOutput, error) {
-		a, err := adminScope(ctx)
-		if err != nil {
-			return nil, scopeError(ctx, d, err)
-		}
-		set, err := a.AIRoleModels(ctx)
-		if err != nil {
-			return nil, internalError(ctx, d, "list model roles", err)
-		}
-		out := &modelRolesOutput{}
-		for _, role := range modelRoles {
-			r := modelRole{Role: role}
-			for _, m := range set {
-				if m.Role == role {
-					r.ProviderID, r.Model = &m.ProviderID, &m.Model
-				}
-			}
-			out.Body.Roles = append(out.Body.Roles, r)
-		}
-		return out, nil
-	})
+	}, d.listModelRoles)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "setModelRole", Method: http.MethodPut, Path: "/api/v1/admin/model-roles/{role}",
 		Summary: "Pick the provider and model for a role", Tags: tags, DefaultStatus: http.StatusNoContent,
 		Errors: append(errs, http.StatusUnprocessableEntity),
-	}, func(ctx context.Context, in *setModelRoleInput) (*struct{}, error) {
-		a, err := adminScope(ctx)
-		if err != nil {
-			return nil, scopeError(ctx, d, err)
+	}, d.setModelRole)
+}
+
+// createModelProvider serves POST /api/v1/admin/model-providers.
+func (d Deps) createModelProvider(ctx context.Context, in *struct{ Body modelProviderBody }) (*modelProviderOutput, error) {
+	a, err := adminScope(ctx)
+	if err != nil {
+		return nil, scopeError(ctx, d, err)
+	}
+	p, err := d.AISettings.CreateProvider(ctx, a, in.Body.settings())
+	return d.savedProvider(ctx, "create model provider", p, err)
+}
+
+// updateModelProvider serves PUT /api/v1/admin/model-providers/{id}.
+func (d Deps) updateModelProvider(ctx context.Context, in *struct {
+	ID   string `path:"id" maxLength:"64"`
+	Body modelProviderBody
+}) (*modelProviderOutput, error) {
+	a, err := adminScope(ctx)
+	if err != nil {
+		return nil, scopeError(ctx, d, err)
+	}
+	p, err := d.AISettings.UpdateProvider(ctx, a, in.ID, in.Body.settings())
+	return d.savedProvider(ctx, "update model provider", p, err)
+}
+
+// listModelProviders serves GET /api/v1/admin/model-providers.
+func (d Deps) listModelProviders(ctx context.Context, _ *struct{}) (*modelProvidersOutput, error) {
+	a, err := adminScope(ctx)
+	if err != nil {
+		return nil, scopeError(ctx, d, err)
+	}
+	ps, err := a.AIProviders(ctx)
+	if err != nil {
+		return nil, internalError(ctx, d, "list model providers", err)
+	}
+	out := &modelProvidersOutput{}
+	out.Body.Fixed = d.AISettings.Fixed()
+	out.Body.Providers = make([]modelProvider, 0, len(ps))
+	for _, p := range ps {
+		out.Body.Providers = append(out.Body.Providers, toModelProvider(p))
+	}
+	return out, nil
+}
+
+// deleteModelProvider serves DELETE /api/v1/admin/model-providers/{id}.
+func (d Deps) deleteModelProvider(ctx context.Context, in *struct {
+	ID string `path:"id" maxLength:"64"`
+}) (*struct{}, error) {
+	a, err := adminScope(ctx)
+	if err != nil {
+		return nil, scopeError(ctx, d, err)
+	}
+	if d.AISettings.Fixed() {
+		return nil, errSettingsFixed()
+	}
+	switch err := a.DeleteAIProvider(ctx, in.ID); {
+	case errors.Is(err, store.ErrNotFound):
+		return nil, huma.Error404NotFound("no such model provider")
+	case errors.Is(err, store.ErrAIProviderInUse):
+		return nil, huma.Error409Conflict("the provider is picked for a role; pick another first")
+	case err != nil:
+		return nil, internalError(ctx, d, "delete model provider", err)
+	}
+	return nil, nil
+}
+
+// listModelRoles serves GET /api/v1/admin/model-roles.
+func (d Deps) listModelRoles(ctx context.Context, _ *struct{}) (*modelRolesOutput, error) {
+	a, err := adminScope(ctx)
+	if err != nil {
+		return nil, scopeError(ctx, d, err)
+	}
+	set, err := a.AIRoleModels(ctx)
+	if err != nil {
+		return nil, internalError(ctx, d, "list model roles", err)
+	}
+	out := &modelRolesOutput{}
+	for _, role := range modelRoles {
+		r := modelRole{Role: role}
+		for _, m := range set {
+			if m.Role == role {
+				r.ProviderID, r.Model = &m.ProviderID, &m.Model
+			}
 		}
-		if d.AISettings.Fixed() {
-			return nil, errSettingsFixed()
-		}
-		switch p, err := a.AIProvider(ctx, in.Body.ProviderID); {
-		case errors.Is(err, store.ErrNotFound):
-			return nil, huma.Error404NotFound("no such model provider")
-		case err != nil:
-			return nil, internalError(ctx, d, "load model provider", err)
-		case in.Role == ai.ModelRoleEmbed && !ai.CanEmbed(p.Type):
-			return nil, huma.Error422UnprocessableEntity(p.Name + " has no embedding models; pick another provider for Embed")
-		case !ai.ServesRole(p, in.Role):
-			return nil, huma.Error422UnprocessableEntity(p.Name + " serves only " + strings.Join(servedRoles(p), " and ") + "; pick another provider for " + in.Role)
-		}
-		switch err := a.SetAIRoleModel(ctx, store.AIRoleModel{Role: in.Role, ProviderID: in.Body.ProviderID, Model: in.Body.Model}); {
-		case errors.Is(err, store.ErrNotFound):
-			return nil, huma.Error404NotFound("no such model provider")
-		case err != nil:
-			return nil, internalError(ctx, d, "set model role", err)
-		}
-		return nil, nil
-	})
+		out.Body.Roles = append(out.Body.Roles, r)
+	}
+	return out, nil
+}
+
+// setModelRole serves PUT /api/v1/admin/model-roles/{role}.
+func (d Deps) setModelRole(ctx context.Context, in *setModelRoleInput) (*struct{}, error) {
+	a, err := adminScope(ctx)
+	if err != nil {
+		return nil, scopeError(ctx, d, err)
+	}
+	if d.AISettings.Fixed() {
+		return nil, errSettingsFixed()
+	}
+	switch p, err := a.AIProvider(ctx, in.Body.ProviderID); {
+	case errors.Is(err, store.ErrNotFound):
+		return nil, huma.Error404NotFound("no such model provider")
+	case err != nil:
+		return nil, internalError(ctx, d, "load model provider", err)
+	case in.Role == ai.ModelRoleEmbed && !ai.CanEmbed(p.Type):
+		return nil, huma.Error422UnprocessableEntity(p.Name + " has no embedding models; pick another provider for Embed")
+	case !ai.ServesRole(p, in.Role):
+		return nil, huma.Error422UnprocessableEntity(p.Name + " serves only " + strings.Join(servedRoles(p), " and ") + "; pick another provider for " + in.Role)
+	}
+	switch err := a.SetAIRoleModel(ctx, store.AIRoleModel{Role: in.Role, ProviderID: in.Body.ProviderID, Model: in.Body.Model}); {
+	case errors.Is(err, store.ErrNotFound):
+		return nil, huma.Error404NotFound("no such model provider")
+	case err != nil:
+		return nil, internalError(ctx, d, "set model role", err)
+	}
+	return nil, nil
 }
 
 type capabilityCheck struct {
@@ -314,41 +319,7 @@ func registerProviderChecks(api huma.API, d Deps) {
 		Summary:     "Common hosts to fill in a new provider",
 		Description: "Pick one, add an API key where it needs one, and save it as a provider.",
 		Tags:        tags, Errors: []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
-	}, func(ctx context.Context, _ *struct{}) (*modelProviderPresetsOutput, error) {
-		if _, err := adminScope(ctx); err != nil {
-			return nil, scopeError(ctx, d, err)
-		}
-		ps, err := ai.Presets()
-		if err != nil {
-			return nil, internalError(ctx, d, "list provider presets", err)
-		}
-		out := &modelProviderPresetsOutput{}
-		out.Body.Presets = make([]modelProviderPreset, 0, len(ps))
-		for _, p := range ps {
-			c := p.Capabilities
-			out.Body.Presets = append(out.Body.Presets, modelProviderPreset{
-				ID: p.ID, Name: p.Name, Type: p.Type, BaseURL: p.BaseURL, AuthHeader: p.AuthHeader,
-				ModelList: p.ModelList, KeyRequired: p.KeyRequired, Supported: p.Supported, Note: p.Note,
-				Suggested: toModelSuggestions(ai.SuggestedModels(p.ID, "")), Tiers: presetTiers(p.ID),
-				Capabilities: modelCapabilities{Tools: c.Tools, JSONSchema: c.JSONSchema, Streaming: c.Streaming, ContextTokens: c.ContextTokens},
-			})
-		}
-		return out, nil
-	})
-	provider := func(ctx context.Context, id string) (store.AIProvider, error) {
-		a, err := adminScope(ctx)
-		if err != nil {
-			return store.AIProvider{}, scopeError(ctx, d, err)
-		}
-		p, err := a.AIProvider(ctx, id)
-		switch {
-		case errors.Is(err, store.ErrNotFound):
-			return p, huma.Error404NotFound("no such model provider")
-		case err != nil:
-			return p, internalError(ctx, d, "load model provider", err)
-		}
-		return p, nil
-	}
+	}, d.listModelProviderPresets)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "testModelProvider", Method: http.MethodPost, Path: "/api/v1/admin/model-providers/{id}/test",
@@ -356,83 +327,112 @@ func registerProviderChecks(api huma.API, d Deps) {
 		Description: "Runs a tiny tool call and a tiny schema call against the model and reports which passed. A failed check is a result, not an error.",
 		Tags:        tags,
 		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity},
-	}, func(ctx context.Context, in *testModelProviderInput) (*testModelProviderOutput, error) {
-		p, err := provider(ctx, in.ID)
-		if err != nil {
-			return nil, err
-		}
-		if !ai.CanChat(p.Type) {
-			return nil, huma.Error422UnprocessableEntity(p.Name + " only embeds; it has no chat model to test")
-		}
-		host, err := d.AISettings.Connect(ctx, p)
-		switch {
-		case errors.Is(err, ai.ErrSettingsFixed):
-			return nil, errSettingsFixed()
-		case errors.Is(err, ai.ErrInvalidSettings), errors.Is(err, ai.ErrTypeUnsupported):
-			return nil, huma.Error422UnprocessableEntity(err.Error())
-		case err != nil:
-			return nil, internalError(ctx, d, "connect model provider", err)
-		}
-		// Tools are always tried: the test is how an admin learns whether to
-		// turn the flag on. The schema check follows the stored flag.
-		caps := ai.Capabilities{Tools: true, JSONSchema: p.JSONSchema, ContextTokens: p.ContextTokens}
-		res := ai.TestModel(ctx, d.AISettings.Metered(host.Model(in.Body.Model, caps), p, ai.ModelRoleTest, in.Body.Model))
-		out := &testModelProviderOutput{}
-		out.Body.Model = in.Body.Model
-		explain := func(name string, r ai.CheckResult) capabilityCheck {
-			switch {
-			case r.OK:
-				return capabilityCheck{OK: true}
-			case r.Err == nil:
-				return capabilityCheck{Kind: string(ai.FailureUnsupported), Error: r.Error}
-			}
-			f := ai.Explain(r.Err, p, in.Body.Model)
-			d.Logger.WarnContext(ctx, "model check failed", "provider", p.ID, "model", in.Body.Model, "check", name, "kind", f.Kind, "err", r.Err)
-			return capabilityCheck{Kind: string(f.Kind), Error: f.Message}
-		}
-		out.Body.Tools = explain("tools", res.Tools)
-		out.Body.StructuredOutput = explain("structured", res.Structured)
-		return out, nil
-	})
+	}, d.testModelProvider)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "listProviderModels", Method: http.MethodGet, Path: "/api/v1/admin/model-providers/{id}/models",
 		Summary: "Models the provider's host serves", Tags: tags,
 		Errors: []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusBadGateway},
-	}, func(ctx context.Context, in *struct {
-		ID string `path:"id" maxLength:"64"`
-	}) (*providerModelsOutput, error) {
-		p, err := provider(ctx, in.ID)
-		if err != nil {
-			return nil, err
-		}
-		out := &providerModelsOutput{}
-		out.Body.Models = []string{}
-		models, err := d.AISettings.ListModels(ctx, p)
+	}, d.listProviderModels)
+}
+
+// testModelProvider serves POST /api/v1/admin/model-providers/{id}/test.
+func (d Deps) testModelProvider(ctx context.Context, in *testModelProviderInput) (*testModelProviderOutput, error) {
+	p, err := d.adminProvider(ctx, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !ai.CanChat(p.Type) {
+		return nil, huma.Error422UnprocessableEntity(p.Name + " only embeds; it has no chat model to test")
+	}
+	host, err := d.AISettings.Connect(ctx, p)
+	switch {
+	case errors.Is(err, ai.ErrSettingsFixed):
+		return nil, errSettingsFixed()
+	case errors.Is(err, ai.ErrInvalidSettings), errors.Is(err, ai.ErrTypeUnsupported):
+		return nil, huma.Error422UnprocessableEntity(err.Error())
+	case err != nil:
+		return nil, internalError(ctx, d, "connect model provider", err)
+	}
+	// Tools are always tried: the test is how an admin learns whether to
+	// turn the flag on. The schema check follows the stored flag.
+	caps := ai.Capabilities{Tools: true, JSONSchema: p.JSONSchema, ContextTokens: p.ContextTokens}
+	res := ai.TestModel(ctx, d.AISettings.Metered(host.Model(in.Body.Model, caps), p, ai.ModelRoleTest, in.Body.Model))
+	out := &testModelProviderOutput{}
+	out.Body.Model = in.Body.Model
+	explain := func(name string, r ai.CheckResult) capabilityCheck {
 		switch {
-		case errors.Is(err, ai.ErrListUnsupported):
-			return out, nil
-		case errors.Is(err, ai.ErrSettingsFixed):
-			return nil, errSettingsFixed()
-		case errors.Is(err, ai.ErrHost):
-			f := ai.ExplainList(err, p)
-			d.Logger.WarnContext(ctx, "list provider models", "provider", p.ID, "kind", f.Kind, "err", err)
-			return nil, huma.Error502BadGateway(f.Message)
-		case err != nil:
-			return nil, internalError(ctx, d, "list provider models", err)
+		case r.OK:
+			return capabilityCheck{OK: true}
+		case r.Err == nil:
+			return capabilityCheck{Kind: string(ai.FailureUnsupported), Error: r.Error}
 		}
-		out.Body.Listable = true
-		for _, m := range models {
-			out.Body.Models = append(out.Body.Models, m.Name)
-			if c := m.Caps; c != nil {
-				if out.Body.Capabilities == nil {
-					out.Body.Capabilities = map[string]modelCapabilities{}
-				}
-				out.Body.Capabilities[m.Name] = modelCapabilities{Tools: c.Tools, JSONSchema: c.JSONSchema, Streaming: c.Streaming, ContextTokens: c.ContextTokens}
-			}
-		}
+		f := ai.Explain(r.Err, p, in.Body.Model)
+		d.Logger.WarnContext(ctx, "model check failed", "provider", p.ID, "model", in.Body.Model, "check", name, "kind", f.Kind, "err", r.Err)
+		return capabilityCheck{Kind: string(f.Kind), Error: f.Message}
+	}
+	out.Body.Tools = explain("tools", res.Tools)
+	out.Body.StructuredOutput = explain("structured", res.Structured)
+	return out, nil
+}
+
+// listProviderModels serves GET /api/v1/admin/model-providers/{id}/models.
+func (d Deps) listProviderModels(ctx context.Context, in *struct {
+	ID string `path:"id" maxLength:"64"`
+}) (*providerModelsOutput, error) {
+	p, err := d.adminProvider(ctx, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := &providerModelsOutput{}
+	out.Body.Models = []string{}
+	models, err := d.AISettings.ListModels(ctx, p)
+	switch {
+	case errors.Is(err, ai.ErrListUnsupported):
 		return out, nil
-	})
+	case errors.Is(err, ai.ErrSettingsFixed):
+		return nil, errSettingsFixed()
+	case errors.Is(err, ai.ErrHost):
+		f := ai.ExplainList(err, p)
+		d.Logger.WarnContext(ctx, "list provider models", "provider", p.ID, "kind", f.Kind, "err", err)
+		return nil, huma.Error502BadGateway(f.Message)
+	case err != nil:
+		return nil, internalError(ctx, d, "list provider models", err)
+	}
+	out.Body.Listable = true
+	for _, m := range models {
+		out.Body.Models = append(out.Body.Models, m.Name)
+		if c := m.Caps; c != nil {
+			if out.Body.Capabilities == nil {
+				out.Body.Capabilities = map[string]modelCapabilities{}
+			}
+			out.Body.Capabilities[m.Name] = modelCapabilities{Tools: c.Tools, JSONSchema: c.JSONSchema, Streaming: c.Streaming, ContextTokens: c.ContextTokens}
+		}
+	}
+	return out, nil
+}
+
+// listModelProviderPresets serves GET /api/v1/admin/model-provider-presets.
+func (d Deps) listModelProviderPresets(ctx context.Context, _ *struct{}) (*modelProviderPresetsOutput, error) {
+	if _, err := adminScope(ctx); err != nil {
+		return nil, scopeError(ctx, d, err)
+	}
+	ps, err := ai.Presets()
+	if err != nil {
+		return nil, internalError(ctx, d, "list provider presets", err)
+	}
+	out := &modelProviderPresetsOutput{}
+	out.Body.Presets = make([]modelProviderPreset, 0, len(ps))
+	for _, p := range ps {
+		c := p.Capabilities
+		out.Body.Presets = append(out.Body.Presets, modelProviderPreset{
+			ID: p.ID, Name: p.Name, Type: p.Type, BaseURL: p.BaseURL, AuthHeader: p.AuthHeader,
+			ModelList: p.ModelList, KeyRequired: p.KeyRequired, Supported: p.Supported, Note: p.Note,
+			Suggested: toModelSuggestions(ai.SuggestedModels(p.ID, "")), Tiers: presetTiers(p.ID),
+			Capabilities: modelCapabilities{Tools: c.Tools, JSONSchema: c.JSONSchema, Streaming: c.Streaming, ContextTokens: c.ContextTokens},
+		})
+	}
+	return out, nil
 }
 
 // errSettingsFixed refuses a change to a demo instance's model settings, or
@@ -463,4 +463,35 @@ func servedRoles(p store.AIProvider) []string {
 		}
 	}
 	return out
+}
+
+// savedProvider answers a create or update of a model provider.
+func (d Deps) savedProvider(ctx context.Context, op string, p store.AIProvider, err error) (*modelProviderOutput, error) {
+	switch {
+	case errors.Is(err, ai.ErrSettingsFixed):
+		return nil, errSettingsFixed()
+	case errors.Is(err, ai.ErrInvalidSettings):
+		return nil, huma.Error422UnprocessableEntity(err.Error())
+	case errors.Is(err, store.ErrNotFound):
+		return nil, huma.Error404NotFound("no such model provider")
+	case err != nil:
+		return nil, internalError(ctx, d, op, err)
+	}
+	return &modelProviderOutput{Body: toModelProvider(p)}, nil
+}
+
+// adminProvider loads model provider id for an admin, as an HTTP error when it cannot.
+func (d Deps) adminProvider(ctx context.Context, id string) (store.AIProvider, error) {
+	a, err := adminScope(ctx)
+	if err != nil {
+		return store.AIProvider{}, scopeError(ctx, d, err)
+	}
+	p, err := a.AIProvider(ctx, id)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return p, huma.Error404NotFound("no such model provider")
+	case err != nil:
+		return p, internalError(ctx, d, "load model provider", err)
+	}
+	return p, nil
 }

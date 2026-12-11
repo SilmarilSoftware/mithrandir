@@ -45,96 +45,109 @@ const lockedByEnvironment = "addresses are set by MITHRANDIR_SERVER_PUBLIC_URL; 
 func registerAdminAddresses(api huma.API, d Deps) {
 	tags := []string{"admin"}
 	errs := []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound}
-	locked := d.PublicOrigin != ""
-
-	list := func(ctx context.Context, a *store.Admin) (*addressesOutput, error) {
-		out := &addressesOutput{}
-		out.Body.Addresses = []InstanceAddress{}
-		if locked {
-			out.Body.LockedByEnvironment = true
-			out.Body.Addresses = append(out.Body.Addresses, InstanceAddress{Origin: d.PublicOrigin})
-			return out, nil
-		}
-		all, err := a.InstanceAddresses(ctx)
-		if err != nil {
-			return nil, internalError(ctx, d, "list addresses", err)
-		}
-		for _, o := range all {
-			out.Body.Addresses = append(out.Body.Addresses, InstanceAddress{Origin: o})
-		}
-		return out, nil
-	}
-	refresh := func(ctx context.Context, a *store.Admin) (*addressesOutput, error) {
-		if err := d.Addresses.Refresh(ctx); err != nil {
-			return nil, internalError(ctx, d, "refresh addresses", err)
-		}
-		return list(ctx, a)
-	}
 
 	huma.Register(api, huma.Operation{
 		OperationID: "listAddresses", Method: http.MethodGet, Path: "/api/v1/admin/addresses",
 		Summary: "The addresses Mithrandir is reached at", Tags: tags, Errors: errs,
-	}, func(ctx context.Context, _ *struct{}) (*addressesOutput, error) {
-		a, err := adminScope(ctx)
-		if err != nil {
-			return nil, scopeError(ctx, d, err)
-		}
-		return list(ctx, a)
-	})
+	}, d.listAddresses)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "addAddress", Method: http.MethodPost, Path: "/api/v1/admin/addresses",
 		Summary:     "Add an address Mithrandir is reached at",
 		Description: "The address follows the public URL's rule. Adding one already listed keeps it. Sign-in works there at once.",
 		Tags:        tags, Errors: append(errs, http.StatusConflict, http.StatusUnprocessableEntity),
-	}, func(ctx context.Context, in *addAddressInput) (*addressesOutput, error) {
-		a, err := adminScope(ctx)
-		if err != nil {
-			return nil, scopeError(ctx, d, err)
-		}
-		if locked {
-			return nil, huma.Error409Conflict(lockedByEnvironment)
-		}
-		if err := config.ValidateAddress(in.Body.Origin); err != nil {
-			return nil, huma.Error422UnprocessableEntity("the address " + err.Error())
-		}
-		switch err := a.AddInstanceAddress(ctx, auth.Origin(in.Body.Origin)); {
-		case errors.Is(err, store.ErrNotFound):
-			return nil, huma.Error404NotFound("")
-		case err != nil:
-			return nil, internalError(ctx, d, "add address", err)
-		}
-		return refresh(ctx, a)
-	})
+	}, d.addAddress)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "removeAddress", Method: http.MethodDelete, Path: "/api/v1/admin/addresses",
 		Summary:     "Remove an address Mithrandir is reached at",
 		Description: "The address this request came from, and the last address, cannot be removed (409).",
 		Tags:        tags, Errors: append(errs, http.StatusConflict),
-	}, func(ctx context.Context, in *removeAddressInput) (*addressesOutput, error) {
-		a, err := adminScope(ctx)
-		if err != nil {
-			return nil, scopeError(ctx, d, err)
-		}
-		if locked {
-			return nil, huma.Error409Conflict(lockedByEnvironment)
-		}
-		origin := auth.Origin(in.Origin)
-		if origin == "" {
-			return nil, huma.Error404NotFound("no such address")
-		}
-		if origin == auth.Origin(in.RequestOrigin) {
-			return nil, huma.Error409Conflict("you are using this address; open Mithrandir at another address to remove it")
-		}
-		switch err := a.RemoveInstanceAddress(ctx, origin); {
-		case errors.Is(err, store.ErrNotFound):
-			return nil, huma.Error404NotFound("no such address")
-		case errors.Is(err, store.ErrLastAddress):
-			return nil, huma.Error409Conflict("the last address cannot be removed; add another first")
-		case err != nil:
-			return nil, internalError(ctx, d, "remove address", err)
-		}
-		return refresh(ctx, a)
-	})
+	}, d.removeAddress)
+}
+
+// listAddresses serves GET /api/v1/admin/addresses.
+func (d Deps) listAddresses(ctx context.Context, _ *struct{}) (*addressesOutput, error) {
+	a, err := adminScope(ctx)
+	if err != nil {
+		return nil, scopeError(ctx, d, err)
+	}
+	return d.addressList(ctx, a)
+}
+
+// addAddress serves POST /api/v1/admin/addresses.
+func (d Deps) addAddress(ctx context.Context, in *addAddressInput) (*addressesOutput, error) {
+	a, err := adminScope(ctx)
+	if err != nil {
+		return nil, scopeError(ctx, d, err)
+	}
+	if d.PublicOrigin != "" {
+		return nil, huma.Error409Conflict(lockedByEnvironment)
+	}
+	if err := config.ValidateAddress(in.Body.Origin); err != nil {
+		return nil, huma.Error422UnprocessableEntity("the address " + err.Error())
+	}
+	switch err := a.AddInstanceAddress(ctx, auth.Origin(in.Body.Origin)); {
+	case errors.Is(err, store.ErrNotFound):
+		return nil, huma.Error404NotFound("")
+	case err != nil:
+		return nil, internalError(ctx, d, "add address", err)
+	}
+	return d.refreshAddresses(ctx, a)
+}
+
+// removeAddress serves DELETE /api/v1/admin/addresses.
+func (d Deps) removeAddress(ctx context.Context, in *removeAddressInput) (*addressesOutput, error) {
+	a, err := adminScope(ctx)
+	if err != nil {
+		return nil, scopeError(ctx, d, err)
+	}
+	if d.PublicOrigin != "" {
+		return nil, huma.Error409Conflict(lockedByEnvironment)
+	}
+	origin := auth.Origin(in.Origin)
+	if origin == "" {
+		return nil, huma.Error404NotFound("no such address")
+	}
+	if origin == auth.Origin(in.RequestOrigin) {
+		return nil, huma.Error409Conflict("you are using this address; open Mithrandir at another address to remove it")
+	}
+	switch err := a.RemoveInstanceAddress(ctx, origin); {
+	case errors.Is(err, store.ErrNotFound):
+		return nil, huma.Error404NotFound("no such address")
+	case errors.Is(err, store.ErrLastAddress):
+		return nil, huma.Error409Conflict("the last address cannot be removed; add another first")
+	case err != nil:
+		return nil, internalError(ctx, d, "remove address", err)
+	}
+	return d.refreshAddresses(ctx, a)
+}
+
+// addressList answers with the instance addresses, or the public URL when
+// the environment sets it.
+func (d Deps) addressList(ctx context.Context, a *store.Admin) (*addressesOutput, error) {
+	out := &addressesOutput{}
+	out.Body.Addresses = []InstanceAddress{}
+	if d.PublicOrigin != "" {
+		out.Body.LockedByEnvironment = true
+		out.Body.Addresses = append(out.Body.Addresses, InstanceAddress{Origin: d.PublicOrigin})
+		return out, nil
+	}
+	all, err := a.InstanceAddresses(ctx)
+	if err != nil {
+		return nil, internalError(ctx, d, "list addresses", err)
+	}
+	for _, o := range all {
+		out.Body.Addresses = append(out.Body.Addresses, InstanceAddress{Origin: o})
+	}
+	return out, nil
+}
+
+// refreshAddresses reloads the addresses requests are checked against,
+// then lists them.
+func (d Deps) refreshAddresses(ctx context.Context, a *store.Admin) (*addressesOutput, error) {
+	if err := d.Addresses.Refresh(ctx); err != nil {
+		return nil, internalError(ctx, d, "refresh addresses", err)
+	}
+	return d.addressList(ctx, a)
 }

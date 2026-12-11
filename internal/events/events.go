@@ -75,6 +75,13 @@ type AutoAdded struct {
 // drops it.
 const Buffer = 64
 
+// Event is what the stream sends: a Job, a Chat or an AutoAdded.
+type Event interface{ event() }
+
+func (Job) event()       {}
+func (Chat) event()      {}
+func (AutoAdded) event() {}
+
 // Broker routes events to the subscriptions of the user they belong to.
 // The zero value is not usable; call NewBroker.
 type Broker struct {
@@ -92,14 +99,14 @@ func NewBroker() *Broker {
 type Subscription struct {
 	b      *Broker
 	userID string
-	ch     chan any
+	ch     chan Event
 }
 
 // Events delivers the events. It is closed when the subscription or the
 // broker is closed, or when the subscriber fell more than Buffer events
 // behind; the stream should then end so the client reconnects and reloads
 // its state.
-func (s *Subscription) Events() <-chan any { return s.ch }
+func (s *Subscription) Events() <-chan Event { return s.ch }
 
 // Close ends the subscription. It is safe to call more than once.
 func (s *Subscription) Close() {
@@ -111,7 +118,7 @@ func (s *Subscription) Close() {
 // Subscribe starts receiving the events published for userID. After Close
 // it returns a subscription whose channel is already closed.
 func (b *Broker) Subscribe(userID string) *Subscription {
-	s := &Subscription{b: b, userID: userID, ch: make(chan any, Buffer)}
+	s := &Subscription{b: b, userID: userID, ch: make(chan Event, Buffer)}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed {
@@ -127,7 +134,7 @@ func (b *Broker) Subscribe(userID string) *Subscription {
 
 // Publish sends ev to every subscription of userID without blocking. An
 // empty userID (an instance job) reaches no one.
-func (b *Broker) Publish(userID string, ev any) {
+func (b *Broker) Publish(userID string, ev Event) {
 	if b == nil || userID == "" {
 		return
 	}

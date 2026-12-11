@@ -14,7 +14,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"go.opentelemetry.io/otel/trace"
@@ -141,74 +140,49 @@ func startPruning(ctx context.Context, st *store.Store, log *slog.Logger, ticks 
 	if err := prune(context.WithoutCancel(ctx)); err != nil {
 		return nil, err
 	}
-	stop := func() {}
-	if ticks == nil {
-		t := time.NewTicker(time.Hour)
-		ticks, stop = t.C, t.Stop
-	}
-	pruneCtx, cancel := context.WithCancel(ctx)
-	stopped := make(chan struct{})
-	go func() {
-		defer close(stopped)
-		for {
-			select {
-			case <-pruneCtx.Done():
-				return
-			case <-ticks:
-				if err := prune(pruneCtx); err != nil && pruneCtx.Err() == nil {
-					log.ErrorContext(pruneCtx, "delete stale sign-ins, sessions and invitations", "err", err)
-				}
-			}
+	return every(ctx, time.Hour, ticks, func(ctx context.Context) {
+		if err := prune(ctx); err != nil && ctx.Err() == nil {
+			log.ErrorContext(ctx, "delete stale sign-ins, sessions and invitations", "err", err)
 		}
-	}()
-	return func() { cancel(); <-stopped; stop() }, nil
+	}), nil
 }
 
 // startSyncSchedule runs the sync schedule on each tick until ctx is done or
 // the returned function is called, which waits for a tick in progress. A nil
 // ticks looks once a minute.
 func startSyncSchedule(ctx context.Context, sched *catalog.Schedule, ticks <-chan time.Time) func() {
-	stop := func() {}
-	if ticks == nil {
-		t := time.NewTicker(time.Minute)
-		ticks, stop = t.C, t.Stop
-	}
-	schedCtx, cancel := context.WithCancel(ctx)
-	stopped := make(chan struct{})
-	go func() {
-		defer close(stopped)
-		for {
-			select {
-			case <-schedCtx.Done():
-				return
-			case <-ticks:
-				if _, err := sched.Tick(schedCtx); err != nil && schedCtx.Err() == nil {
-					sched.Logger.ErrorContext(schedCtx, "sync schedule", "err", err)
-				}
-			}
+	return every(ctx, time.Minute, ticks, func(ctx context.Context) {
+		if _, err := sched.Tick(ctx); err != nil && ctx.Err() == nil {
+			sched.Logger.ErrorContext(ctx, "sync schedule", "err", err)
 		}
-	}()
-	return func() { cancel(); <-stopped; stop() }
+	})
 }
 
 // startVectorSweep drops idle chat vectors on each tick until ctx is done
 // or the returned function is called. A nil ticks sweeps once a minute.
 func startVectorSweep(ctx context.Context, vectors *chat.Vectors, ticks <-chan time.Time) func() {
+	return every(ctx, time.Minute, ticks, func(context.Context) { vectors.Sweep() })
+}
+
+// every calls fn on each tick in the background until ctx is done or the
+// returned function is called, which waits for a call in progress. A nil
+// ticks ticks every interval.
+func every(ctx context.Context, interval time.Duration, ticks <-chan time.Time, fn func(context.Context)) func() {
 	stop := func() {}
 	if ticks == nil {
-		t := time.NewTicker(time.Minute)
+		t := time.NewTicker(interval)
 		ticks, stop = t.C, t.Stop
 	}
-	sweepCtx, cancel := context.WithCancel(ctx)
+	ctx, cancel := context.WithCancel(ctx)
 	stopped := make(chan struct{})
 	go func() {
 		defer close(stopped)
 		for {
 			select {
-			case <-sweepCtx.Done():
+			case <-ctx.Done():
 				return
 			case <-ticks:
-				vectors.Sweep()
+				fn(ctx)
 			}
 		}
 	}()
@@ -283,42 +257,20 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 		}
 	}()
 	log := tel.Logger(opts.Logger)
-	var tracer trace.Tracer
 	if tel != nil {
-		tracer = tel.Tracer()
 		log.Info("OTLP export on")
 	}
 
 	var info Info
-	var demoFakes *demo.Fakes
-	if cfg.Demo {
-		fakes, err := demo.Start(startCtx)
-		if err != nil {
-			return err
-		}
-		demoFakes = fakes
-		defer func() { _ = fakes.Close() }()
-		info.PlexURL, info.ModelURL = fakes.PlexURL, fakes.ModelURL
-		if cfg.Database.Path == config.Defaults().Database.Path {
-			dir, err := os.MkdirTemp("", "mithrandir-demo-")
-			if err != nil {
-				return fmt.Errorf("demo database: %w", err)
-			}
-			defer func() { _ = os.RemoveAll(dir) }()
-			cfg.Database.Path = filepath.Join(dir, "mithrandir.db")
-		}
-		log.Info("demo mode", "plex_url", info.PlexURL, "model_url", info.ModelURL, "database", cfg.Database.Path)
+	demoFakes, stopDemo, err := startDemo(startCtx, &cfg, &info, log)
+	if err != nil {
+		return err
 	}
-
+	defer stopDemo()
 	for _, w := range cfg.Warnings() {
 		log.Warn(w)
 	}
-	if !cfg.Demo {
-		if err := checkDataDir(filepath.Dir(cfg.Database.Path)); err != nil {
-			return err
-		}
-	}
-	st, err := store.Open(startCtx, cfg.Database.Path, store.Options{Clock: opts.Clock})
+	st, migrated, err := openStore(startCtx, cfg, opts.Clock, log)
 	if err != nil {
 		return err
 	}
@@ -327,241 +279,388 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 			log.Error("close database", "err", err)
 		}
 	}()
-
-	if cfg.Database.MigrateOnStart {
-		if err := st.Migrate(startCtx); err != nil {
-			return err
-		}
-	}
-	broker := events.NewBroker()
-	var migrated atomic.Bool
-	pending, err := st.HasPendingMigrations(startCtx)
+	sealer, err := deploymentSealer(startCtx, cfg, st, migrated, opts.Random, log)
 	if err != nil {
 		return err
 	}
-	if pending {
-		log.Warn("database has pending migrations and migrate_on_start is off; /readyz will report 503")
-	} else {
-		migrated.Store(true)
-	}
-
-	sealer, err := deploymentSealer(startCtx, cfg, st, migrated.Load(), opts.Random, log)
-	if err != nil {
-		return err
-	}
-
 	// The demo's model settings are fixed to its bundled fake model, so a
 	// visitor cannot point the instance's model calls anywhere else.
 	var demoModelBaseURL string
 	if demoFakes != nil {
 		demoModelBaseURL = info.ModelURL + "/v1"
 	}
-	if demoFakes != nil && migrated.Load() {
-		if err := seedDemoModels(startCtx, st, demoModelBaseURL, opts.NewID()); err != nil {
-			return err
-		}
-	} else if migrated.Load() {
-		if err := seedBuiltinEmbed(startCtx, st, cfg.Models.BuiltinDir, opts.NewID(), log); err != nil {
+	if migrated {
+		if err := seedModels(startCtx, st, cfg.Models.BuiltinDir, demoModelBaseURL, opts.NewID(), log); err != nil {
 			return err
 		}
 	}
 
-	sessions := &auth.Sessions{Store: st, Sealer: sealer, Clock: opts.Clock, NewID: opts.NewID, Random: opts.Random}
-	tvURL := info.PlexURL
-	if u := cfg.TestPlexTVURL(); u != "" && demoFakes == nil {
-		tvURL = u
+	w := wiring{cfg: cfg, st: st, sealer: sealer, migrated: migrated, demo: demoFakes, demoModelBaseURL: demoModelBaseURL, log: log, opts: opts}
+	if tel != nil {
+		w.tracer = tel.Tracer()
 	}
-	signIn, err := plexSignIn(startCtx, st, migrated.Load(), tvURL, sessions, opts)
+	s, err := w.services(startCtx, info.PlexURL, tel)
 	if err != nil {
 		return err
 	}
-	if tvURL != info.PlexURL {
+	if migrated {
+		stop, err := s.startBackground(ctx, w)
+		if err != nil {
+			return err
+		}
+		defer stop()
+	}
+	handler, err := w.handler(startCtx, s)
+	if err != nil {
+		return err
+	}
+
+	ln := opts.Listener
+	if ln == nil {
+		if ln, err = new(net.ListenConfig).Listen(startCtx, "tcp", cfg.Server.Address); err != nil {
+			return fmt.Errorf("listen: %w", err)
+		}
+	}
+	info.Addr = ln.Addr().String()
+	if migrated {
+		if info.Unclaimed, err = unclaimed(startCtx, st, cfg, log); err != nil {
+			_ = ln.Close()
+			return err
+		}
+	}
+	return serve(ctx, handler, ln, s.broker, info, log, opts)
+}
+
+// startDemo starts demo mode's in-process fakes when cfg asks for it,
+// records their addresses in info and moves a default database to a
+// temporary directory. The returned function stops them and removes it.
+func startDemo(ctx context.Context, cfg *config.Config, info *Info, log *slog.Logger) (*demo.Fakes, func(), error) {
+	if !cfg.Demo {
+		return nil, func() {}, nil
+	}
+	fakes, err := demo.Start(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	stop := func() { _ = fakes.Close() }
+	info.PlexURL, info.ModelURL = fakes.PlexURL, fakes.ModelURL
+	if cfg.Database.Path == config.Defaults().Database.Path {
+		dir, err := os.MkdirTemp("", "mithrandir-demo-")
+		if err != nil {
+			stop()
+			return nil, nil, fmt.Errorf("demo database: %w", err)
+		}
+		stop = func() { _ = fakes.Close(); _ = os.RemoveAll(dir) }
+		cfg.Database.Path = filepath.Join(dir, "mithrandir.db")
+	}
+	log.Info("demo mode", "plex_url", info.PlexURL, "model_url", info.ModelURL, "database", cfg.Database.Path)
+	return fakes, stop, nil
+}
+
+// openStore opens the database, migrating it when cfg says to, and reports
+// whether it is fully migrated. Until it is, /readyz reports 503 and nothing
+// reads or writes app data.
+func openStore(ctx context.Context, cfg config.Config, clock func() time.Time, log *slog.Logger) (*store.Store, bool, error) {
+	if !cfg.Demo {
+		if err := checkDataDir(filepath.Dir(cfg.Database.Path)); err != nil {
+			return nil, false, err
+		}
+	}
+	st, err := store.Open(ctx, cfg.Database.Path, store.Options{Clock: clock})
+	if err != nil {
+		return nil, false, err
+	}
+	migrated, err := migrate(ctx, st, cfg.Database.MigrateOnStart)
+	if err != nil {
+		_ = st.Close()
+		return nil, false, err
+	}
+	if !migrated {
+		log.Warn("database has pending migrations and migrate_on_start is off; /readyz will report 503")
+	}
+	return st, migrated, nil
+}
+
+// migrate runs the migrations when onStart is set, and reports whether none
+// is pending.
+func migrate(ctx context.Context, st *store.Store, onStart bool) (bool, error) {
+	if onStart {
+		if err := st.Migrate(ctx); err != nil {
+			return false, err
+		}
+	}
+	pending, err := st.HasPendingMigrations(ctx)
+	return !pending, err
+}
+
+// seedModels points every model role at the demo's fake model when
+// demoModelBaseURL is set, and otherwise picks the builtin embedder for
+// Embed while nothing is picked.
+func seedModels(ctx context.Context, st *store.Store, builtinDir, demoModelBaseURL, id string, log *slog.Logger) error {
+	if demoModelBaseURL != "" {
+		return seedDemoModels(ctx, st, demoModelBaseURL, id)
+	}
+	return seedBuiltinEmbed(ctx, st, builtinDir, id, log)
+}
+
+// wiring is what Run builds the services from.
+type wiring struct {
+	cfg              config.Config
+	st               *store.Store
+	sealer           *seal.Sealer
+	migrated         bool
+	demo             *demo.Fakes
+	demoModelBaseURL string
+	tracer           trace.Tracer
+	log              *slog.Logger
+	opts             Options
+}
+
+// services are the app's long-lived parts, wired together.
+type services struct {
+	broker          *events.Broker
+	sessions        *auth.Sessions
+	signIn          *auth.PlexSignIn
+	addresses       *auth.Addresses
+	conns           *connections.Service
+	newPMS          func(baseURL, token string) (*plex.PMSClient, error)
+	metrics         *metrics.Metrics
+	metricsSettings store.MetricsSettings
+	runner          *jobs.Runner
+	ai              *ai.Settings
+	categorizer     *categorize.Service
+	vectors         *chat.Vectors
+	chats           *chat.Service
+	indexer         *index.Service
+	outputs         *outputs.Service
+	catalog         *catalog.Service
+	// syncInterval reads the scheduled sync interval; nil turns the schedule off.
+	syncInterval func(context.Context) (time.Duration, error)
+}
+
+// services builds the services and registers every job type. plexURL is
+// demo mode's fake Plex, or "".
+func (w wiring) services(ctx context.Context, plexURL string, tel *telemetry.Telemetry) (*services, error) {
+	s := &services{broker: events.NewBroker()}
+	if err := w.signIn(ctx, s, plexURL); err != nil {
+		return nil, err
+	}
+	pmsHTTP := plex.NewGuardedHTTPClient(plexGuard(w.cfg))
+	if w.tracer != nil {
+		pmsHTTP.Transport = telemetry.Transport(pmsHTTP.Transport, w.tracer, "plex")
+	}
+	identity := s.signIn.Identity
+	s.newPMS = func(baseURL, token string) (*plex.PMSClient, error) {
+		return plex.NewPMSClient(baseURL, token, identity, pmsHTTP)
+	}
+	s.conns = &connections.Service{TV: s.signIn.TV, Sealer: w.sealer, Clock: w.opts.Clock, NewID: w.opts.NewID, NewPMS: s.newPMS}
+	// Metrics are always recorded: an admin can turn /metrics on in
+	// Settings > Monitoring at any time, and OTLP export reads them too.
+	s.metrics = metrics.New(version.Version, metrics.Gauges{JobsQueued: w.st.QueuedJobs, IndexItems: w.st.IndexItems}, w.log)
+	if err := tel.ExportMetrics(ctx, s.metrics.Gatherer()); err != nil {
+		return nil, err
+	}
+	// Until the migrations run, /metrics stays off.
+	if w.migrated {
+		var err error
+		if s.metricsSettings, err = w.st.MetricsSettings(ctx); err != nil {
+			return nil, err
+		}
+	}
+	w.jobServices(s)
+	return s, nil
+}
+
+// signIn builds the sessions, the Plex PIN sign-in and the instance
+// addresses. plexURL is demo mode's fake Plex, or "".
+func (w wiring) signIn(ctx context.Context, s *services, plexURL string) error {
+	s.sessions = &auth.Sessions{Store: w.st, Sealer: w.sealer, Clock: w.opts.Clock, NewID: w.opts.NewID, Random: w.opts.Random}
+	tvURL := plexURL
+	if u := w.cfg.TestPlexTVURL(); u != "" && w.demo == nil {
+		tvURL = u
+	}
+	signIn, err := plexSignIn(ctx, w.st, w.migrated, tvURL, s.sessions, w.opts)
+	if err != nil {
+		return err
+	}
+	if tvURL != plexURL {
 		// The fake plex.tv approves PINs itself; its auth page stays on loopback.
 		signIn.AuthURL = strings.TrimRight(tvURL, "/") + "/auth"
 	}
 	// Demo mode never pins its address: any visitor is its admin, and it
 	// keeps accepting an Origin that matches the request's own host.
-	loadAddresses := st.InstanceAddresses
-	if cfg.Demo {
+	loadAddresses := w.st.InstanceAddresses
+	if w.cfg.Demo {
 		loadAddresses = nil
 	}
-	addresses := auth.NewAddresses(auth.Origin(cfg.Server.PublicURL), loadAddresses, log)
-	if migrated.Load() {
-		if err := addresses.Refresh(startCtx); err != nil {
+	s.addresses = auth.NewAddresses(auth.Origin(w.cfg.Server.PublicURL), loadAddresses, w.log)
+	if w.migrated {
+		if err := s.addresses.Refresh(ctx); err != nil {
 			return fmt.Errorf("read instance addresses: %w", err)
 		}
 	}
-	signIn.Addresses = addresses
+	signIn.Addresses = s.addresses
 	// A configured public URL already pins the origin, and a demo has no
 	// address to protect, so either may be set up from any name.
-	signIn.ClaimFromAnyHost = cfg.Demo || cfg.Server.PublicURL != ""
-	if demoFakes != nil {
+	signIn.ClaimFromAnyHost = w.cfg.Demo || w.cfg.Server.PublicURL != ""
+	if w.demo != nil {
 		signIn.AuthURL = httpapi.DemoPlexAuthPath
 	}
-	pmsHTTP := plex.NewGuardedHTTPClient(plexGuard(cfg))
-	if tracer != nil {
-		pmsHTTP.Transport = telemetry.Transport(pmsHTTP.Transport, tracer, "plex")
+	s.signIn = signIn
+	return nil
+}
+
+// jobServices builds the job runner and the services that run as jobs, and
+// registers each job type.
+func (w wiring) jobServices(s *services) {
+	opts, st := w.opts, w.st
+	s.runner = jobs.New(st, jobs.Options{Logger: w.log, Events: s.broker, Observe: s.metrics.ObserveJob, Clock: opts.Clock, Tracer: w.tracer})
+	s.ai = &ai.Settings{Sealer: w.sealer, NewID: opts.NewID, Usage: st, Observe: s.metrics.ObserveAI, Tracer: w.tracer, Clock: opts.Clock, Logger: w.log, BuiltinModelDir: w.cfg.Models.BuiltinDir, FixedBaseURL: w.demoModelBaseURL}
+	roleModel := func(role string) func(context.Context) (ai.Model, error) {
+		return func(ctx context.Context) (ai.Model, error) { return s.ai.RoleModel(ctx, role) }
 	}
-	newPMS := func(baseURL, token string) (plex.PMS, error) {
-		return plex.NewPMSClient(baseURL, token, signIn.Identity, pmsHTTP)
-	}
-	conns := &connections.Service{TV: signIn.TV, Sealer: sealer, Clock: opts.Clock, NewID: opts.NewID, NewPMS: newPMS}
-	// Metrics are always recorded: an admin can turn /metrics on in
-	// Settings > Monitoring at any time, and OTLP export reads them too.
-	m := metrics.New(version.Version, metrics.Gauges{JobsQueued: st.QueuedJobs, IndexItems: st.IndexItems}, log)
-	if err := tel.ExportMetrics(startCtx, m.Gatherer()); err != nil {
-		return err
-	}
-	// Until the migrations run, /metrics stays off.
-	var metricsSettings store.MetricsSettings
-	if migrated.Load() {
-		if metricsSettings, err = st.MetricsSettings(startCtx); err != nil {
-			return err
-		}
-	}
-	runner := jobs.New(st, jobs.Options{Logger: log, Events: broker, Observe: m.ObserveJob, Clock: opts.Clock, Tracer: tracer})
-	aiSettings := &ai.Settings{Sealer: sealer, NewID: opts.NewID, Usage: st, Observe: m.ObserveAI, Tracer: tracer, Clock: opts.Clock, Logger: log, BuiltinModelDir: cfg.Models.BuiltinDir, FixedBaseURL: demoModelBaseURL}
-	categorizer := &categorize.Service{Store: st, Wake: runner.Wake, Model: func(ctx context.Context) (ai.Model, error) {
-		return aiSettings.RoleModel(ctx, ai.ModelRoleCategorize)
-	}, Quote: func(ctx context.Context) (ai.RoleQuote, error) {
-		return aiSettings.RoleQuote(ctx, ai.ModelRoleCategorize)
+	s.categorizer = &categorize.Service{Store: st, Wake: s.runner.Wake, Model: roleModel(ai.ModelRoleCategorize), Quote: func(ctx context.Context) (ai.RoleQuote, error) {
+		return s.ai.RoleQuote(ctx, ai.ModelRoleCategorize)
 	}}
-	runner.Register(categorize.JobType, categorizer.Run)
-	runner.Register(categorize.SummaryJobType, categorizer.Summarize)
-	vectors := &chat.Vectors{Clock: opts.Clock}
-	chats := &chat.Service{Store: st, Wake: runner.Wake, Events: broker, Logger: log, Embed: aiSettings.RoleEmbedModel, Vectors: vectors, Model: func(ctx context.Context) (ai.Model, error) {
-		return aiSettings.RoleModel(ctx, ai.ModelRoleChat)
-	}}
-	runner.Register(chat.JobType, chats.Run)
-	indexer := &index.Service{Store: st, Wake: runner.Wake, Embedder: aiSettings.RoleEmbedModel, AfterIndex: categorizer.AfterIndex, Clock: opts.Clock}
-	runner.Register(index.JobType, indexer.Run)
-	outs := &outputs.Service{
-		Store: st, Sealer: sealer, Connections: conns, NewPMS: newPMS, Wake: runner.Wake,
-		Publish: broker.Publish, Logger: log,
-		Model: func(ctx context.Context) (ai.Model, error) {
-			return aiSettings.RoleModel(ctx, ai.ModelRoleCategorize)
-		},
+	s.runner.Register(categorize.JobType, s.categorizer.Run)
+	s.runner.Register(categorize.SummaryJobType, s.categorizer.Summarize)
+	s.vectors = &chat.Vectors{Clock: opts.Clock}
+	s.chats = &chat.Service{Store: st, Wake: s.runner.Wake, Events: s.broker, Logger: w.log, Embed: s.ai.RoleEmbedModel, Vectors: s.vectors, Model: roleModel(ai.ModelRoleChat)}
+	s.runner.Register(chat.JobType, s.chats.Run)
+	s.indexer = &index.Service{Store: st, Wake: s.runner.Wake, Embedder: s.ai.RoleEmbedModel, AfterIndex: s.categorizer.AfterIndex, Clock: opts.Clock}
+	s.runner.Register(index.JobType, s.indexer.Run)
+	s.outputs = &outputs.Service{
+		Store: st, Sealer: w.sealer, Connections: s.conns, NewPMS: s.newPMS, Wake: s.runner.Wake,
+		Publish: s.broker.Publish, Logger: w.log, Model: roleModel(ai.ModelRoleCategorize),
 	}
-	runner.Register(outputs.ApplyJobType, outs.Apply)
-	runner.Register(outputs.ReconcileJobType, outs.Reconcile)
-	runner.Register(outputs.UpdateJobType, outs.Update)
-	runner.Register(outputs.DeleteJobType, outs.Delete)
-	runner.Register(outputs.ResyncJobType, outs.Resync)
-	runner.Register(outputs.NewMediaJobType, outs.NewMedia)
+	s.runner.Register(outputs.ApplyJobType, s.outputs.Apply)
+	s.runner.Register(outputs.ReconcileJobType, s.outputs.Reconcile)
+	s.runner.Register(outputs.UpdateJobType, s.outputs.Update)
+	s.runner.Register(outputs.DeleteJobType, s.outputs.Delete)
+	s.runner.Register(outputs.ResyncJobType, s.outputs.Resync)
+	s.runner.Register(outputs.NewMediaJobType, s.outputs.NewMedia)
 	afterSync := func(ctx context.Context, tn *store.Tenant, connectionID string) error {
-		if err := outs.AfterSync(ctx, tn, connectionID); err != nil {
+		if err := s.outputs.AfterSync(ctx, tn, connectionID); err != nil {
 			return err
 		}
-		if err := indexer.AfterSync(ctx, tn, connectionID); err != nil {
+		if err := s.indexer.AfterSync(ctx, tn, connectionID); err != nil {
 			return err
 		}
-		return categorizer.AfterSync(ctx, tn, connectionID)
+		return s.categorizer.AfterSync(ctx, tn, connectionID)
 	}
-	cat := &catalog.Service{
-		Store: st, Sealer: sealer, NewPMS: newPMS, Wake: runner.Wake, AfterSync: afterSync,
-		AfterNewItems: outs.QueueNewMedia, Observe: m.ObserveSync,
+	s.catalog = &catalog.Service{
+		Store: st, Sealer: w.sealer, NewPMS: catalog.Client(s.newPMS), Wake: s.runner.Wake, AfterSync: afterSync,
+		AfterNewItems: s.outputs.QueueNewMedia, Observe: s.metrics.ObserveSync,
 	}
-	runner.Register(catalog.SyncJobType, cat.Sync)
+	s.runner.Register(catalog.SyncJobType, s.catalog.Sync)
 	// Demo mode keeps the schedule off: its fake library never changes.
 	// Otherwise it reads the interval from Settings > Libraries each tick.
-	var syncInterval func(context.Context) (time.Duration, error)
-	if !cfg.Demo {
-		syncInterval = st.SyncInterval
+	if !w.cfg.Demo {
+		s.syncInterval = st.SyncInterval
 	}
-	if migrated.Load() {
-		if _, err := outs.RecoverApplies(startCtx); err != nil {
-			return err
-		}
-		stopJobs, err := startJobs(ctx, runner)
-		if err != nil {
-			return err
-		}
-		defer stopJobs()
-		stopPruning, err := startPruning(ctx, st, log, opts.PruneTicks)
-		if err != nil {
-			return err
-		}
-		defer stopPruning()
-		if syncInterval != nil {
-			sched := &catalog.Schedule{Store: st, Catalog: cat, Clock: opts.Clock, Logger: log}
-			defer startSyncSchedule(ctx, sched, opts.SyncTicks)()
-		}
-		defer startVectorSweep(ctx, vectors, opts.VectorTicks)()
+}
+
+// startBackground settles applies a previous process left uncertain, then
+// starts the job runner, auth pruning, the sync schedule and the chat vector
+// sweep. The returned function stops them in reverse order and waits for
+// each.
+func (s *services) startBackground(ctx context.Context, w wiring) (func(), error) {
+	if _, err := s.outputs.RecoverApplies(context.WithoutCancel(ctx)); err != nil {
+		return nil, err
 	}
+	stopJobs, err := startJobs(ctx, s.runner)
+	if err != nil {
+		return nil, err
+	}
+	stopPruning, err := startPruning(ctx, w.st, w.log, w.opts.PruneTicks)
+	if err != nil {
+		stopJobs()
+		return nil, err
+	}
+	stopSchedule := func() {}
+	if s.syncInterval != nil {
+		sched := &catalog.Schedule{Store: w.st, Catalog: s.catalog, Clock: w.opts.Clock, Logger: w.log}
+		stopSchedule = startSyncSchedule(ctx, sched, w.opts.SyncTicks)
+	}
+	stopSweep := startVectorSweep(ctx, s.vectors, w.opts.VectorTicks)
+	return func() { stopSweep(); stopSchedule(); stopPruning(); stopJobs() }, nil
+}
+
+// handler is the HTTP handler over s: the API and the embedded UI.
+func (w wiring) handler(ctx context.Context, s *services) (http.Handler, error) {
 	// MITHRANDIR_SERVER_TRUSTED_PROXIES, when set, overrides the list an
 	// admin keeps in Settings > Network.
-	proxies := cfg.Server.TrustedProxies
+	proxies := w.cfg.Server.TrustedProxies
 	proxiesFromEnv := len(proxies) > 0
-	if !proxiesFromEnv && migrated.Load() {
-		if proxies, err = st.TrustedProxies(startCtx); err != nil {
-			return err
+	if !proxiesFromEnv && w.migrated {
+		var err error
+		if proxies, err = w.st.TrustedProxies(ctx); err != nil {
+			return nil, err
 		}
 	}
 	trusted, err := httpapi.ParseTrustedProxies(proxies)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	handler := httpapi.New(httpapi.Deps{
+	st, migrated, opts := w.st, w.migrated, w.opts
+	return httpapi.New(httpapi.Deps{
 		Ready: func(ctx context.Context) error {
-			if !migrated.Load() {
+			if !migrated {
 				return errors.New("migrations pending")
 			}
 			return st.Ping(ctx)
 		},
 		NewID:        opts.NewID,
-		Logger:       log,
+		Logger:       w.log,
 		Web:          web.Handler(web.Dist()),
-		Sessions:     sessions,
-		Addresses:    addresses,
-		PublicOrigin: auth.Origin(cfg.Server.PublicURL),
-		Events:       broker,
-		PlexSignIn:   signIn,
-		Connections:  conns,
+		Sessions:     s.sessions,
+		Addresses:    s.addresses,
+		PublicOrigin: auth.Origin(w.cfg.Server.PublicURL),
+		Events:       s.broker,
+		PlexSignIn:   s.signIn,
+		Connections:  s.conns,
 		Clock:        opts.Clock,
 		Random:       opts.Random,
-		Catalog:      cat,
+		Catalog:      s.catalog,
 		PlexWebhook: &catalog.Webhook{
-			Store: st, Sealer: sealer, Catalog: cat, Clock: opts.Clock, Random: opts.Random, Logger: log,
+			Store: st, Sealer: w.sealer, Catalog: s.catalog, Clock: opts.Clock, Random: opts.Random, Logger: w.log,
 		},
-		SyncInterval:                  syncInterval,
-		Posters:                       &catalog.Posters{Sealer: sealer, NewPMS: newPMS},
-		Outputs:                       outs,
-		Categorize:                    categorizer,
-		Index:                         indexer,
-		AISettings:                    aiSettings,
-		Chat:                          chats,
-		DemoPlexAuth:                  demoPlexAuth(demoFakes),
+		SyncInterval:                  s.syncInterval,
+		Posters:                       &catalog.Posters{Sealer: w.sealer, NewPMS: s.newPMS},
+		Outputs:                       s.outputs,
+		Categorize:                    s.categorizer,
+		Index:                         s.indexer,
+		AISettings:                    s.ai,
+		Chat:                          s.chats,
+		DemoPlexAuth:                  demoPlexAuth(w.demo),
 		Limits:                        &httpapi.Limits{LiveSignIns: st.LiveAuthFlowCount},
 		TrustedProxies:                trusted,
 		TrustedProxiesFromEnvironment: proxiesFromEnv,
-		Metrics:                       m,
-		MetricsSettings:               metricsSettings,
-		Tracer:                        tracer,
-	})
+		Metrics:                       s.metrics,
+		MetricsSettings:               s.metricsSettings,
+		Tracer:                        w.tracer,
+	}), nil
+}
 
-	ln := opts.Listener
-	if ln == nil {
-		if ln, err = net.Listen("tcp", cfg.Server.Address); err != nil {
-			return fmt.Errorf("listen: %w", err)
-		}
+// unclaimed reports whether nobody has set up the instance yet, and if so
+// tells the log how to become its admin.
+func unclaimed(ctx context.Context, st *store.Store, cfg config.Config, log *slog.Logger) (bool, error) {
+	has, err := st.HasUsers(ctx)
+	if err != nil || has {
+		return false, err
 	}
-	info.Addr = ln.Addr().String()
-	if migrated.Load() {
-		has, err := st.HasUsers(startCtx)
-		if err != nil {
-			_ = ln.Close()
-			return err
-		}
-		info.Unclaimed = !has
-		switch {
-		case has:
-		case cfg.Server.PublicURL != "":
-			log.Warn("no users yet: to become the admin, open Mithrandir and sign in with the Plex account that owns your Plex server",
-				"url", cfg.Server.PublicURL)
-		default:
-			log.Warn("no users yet: to become the admin, open Mithrandir at its IP address, such as http://192.168.1.10:8080, and sign in with the Plex account that owns your Plex server")
-		}
+	if cfg.Server.PublicURL != "" {
+		log.Warn("no users yet: to become the admin, open Mithrandir and sign in with the Plex account that owns your Plex server",
+			"url", cfg.Server.PublicURL)
+	} else {
+		log.Warn("no users yet: to become the admin, open Mithrandir at its IP address, such as http://192.168.1.10:8080, and sign in with the Plex account that owns your Plex server")
 	}
+	return true, nil
+}
+
+// serve serves handler on ln until ctx is done, then stops accepting
+// connections and drains the requests in flight.
+func serve(ctx context.Context, handler http.Handler, ln net.Listener, broker *events.Broker, info Info, log *slog.Logger, opts Options) error {
 	srv := serverFor(handler)
 	// Shutdown does not cancel requests in flight; closing the broker ends
 	// the open event streams so draining does not wait on browser tabs.

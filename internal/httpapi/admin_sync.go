@@ -31,35 +31,41 @@ func registerAdminSync(api huma.API, d Deps) {
 	huma.Register(api, huma.Operation{
 		OperationID: "getSyncSettings", Method: http.MethodGet, Path: "/api/v1/admin/sync-settings",
 		Summary: "The instance's sync schedule", Tags: tags, Errors: errs,
-	}, func(ctx context.Context, _ *struct{}) (*syncSettingsOutput, error) {
-		a, err := adminScope(ctx)
-		if err != nil {
-			return nil, scopeError(ctx, d, err)
-		}
-		interval, err := a.SyncInterval(ctx)
-		if err != nil {
-			return nil, internalError(ctx, d, "get sync settings", err)
-		}
-		return &syncSettingsOutput{Body: SyncSettings{IntervalSeconds: int64(interval / time.Second)}}, nil
-	})
+	}, d.getSyncSettings)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "setSyncSettings", Method: http.MethodPut, Path: "/api/v1/admin/sync-settings",
 		Summary: "Change the instance's sync schedule", Tags: tags,
 		Errors: append(errs, http.StatusUnprocessableEntity),
-	}, func(ctx context.Context, in *setSyncSettingsInput) (*syncSettingsOutput, error) {
-		a, err := adminScope(ctx)
-		if err != nil {
-			return nil, scopeError(ctx, d, err)
-		}
-		interval := time.Duration(in.Body.IntervalSeconds) * time.Second
-		if interval != 0 && interval < store.MinSyncInterval {
-			return nil, huma.Error422UnprocessableEntity(fmt.Sprintf(
-				"sync at most every %d minutes, or use 0 to turn the schedule off", int(store.MinSyncInterval/time.Minute)))
-		}
-		if err := a.SetSyncInterval(ctx, interval); err != nil {
-			return nil, internalError(ctx, d, "set sync settings", err)
-		}
-		return &syncSettingsOutput{Body: in.Body}, nil
-	})
+	}, d.setSyncSettings)
+}
+
+// getSyncSettings serves GET /api/v1/admin/sync-settings.
+func (d Deps) getSyncSettings(ctx context.Context, _ *struct{}) (*syncSettingsOutput, error) {
+	a, err := adminScope(ctx)
+	if err != nil {
+		return nil, scopeError(ctx, d, err)
+	}
+	interval, err := a.SyncInterval(ctx)
+	if err != nil {
+		return nil, internalError(ctx, d, "get sync settings", err)
+	}
+	return &syncSettingsOutput{Body: SyncSettings{IntervalSeconds: int64(interval / time.Second)}}, nil
+}
+
+// setSyncSettings serves PUT /api/v1/admin/sync-settings.
+func (d Deps) setSyncSettings(ctx context.Context, in *setSyncSettingsInput) (*syncSettingsOutput, error) {
+	a, err := adminScope(ctx)
+	if err != nil {
+		return nil, scopeError(ctx, d, err)
+	}
+	interval := time.Duration(in.Body.IntervalSeconds) * time.Second
+	if interval != 0 && interval < store.MinSyncInterval {
+		return nil, huma.Error422UnprocessableEntity(fmt.Sprintf(
+			"sync at most every %d minutes, or use 0 to turn the schedule off", int(store.MinSyncInterval/time.Minute)))
+	}
+	if err := a.SetSyncInterval(ctx, interval); err != nil {
+		return nil, internalError(ctx, d, "set sync settings", err)
+	}
+	return &syncSettingsOutput{Body: in.Body}, nil
 }

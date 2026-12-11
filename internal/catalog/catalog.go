@@ -34,13 +34,36 @@ var ErrShortRead = errors.New("plex ended the movie listing early")
 // movies only.
 const mediaMovie = "movie"
 
+// PMS is what a sync reads from a Plex Media Server. *plex.PMSClient is
+// one; tests wrap it to act in the middle of a sync.
+type PMS interface {
+	Sections(ctx context.Context) ([]plex.Section, error)
+	Movies(ctx context.Context, sectionKey string, start, size int) (plex.MoviePage, error)
+	Collections(ctx context.Context, sectionKey string) ([]plex.Collection, error)
+	CollectionItems(ctx context.Context, ratingKey string) ([]plex.Movie, error)
+	Playlists(ctx context.Context) ([]plex.Playlist, error)
+	PlaylistItems(ctx context.Context, playlistKey string) ([]plex.PlaylistItem, error)
+}
+
+// Client adapts newPMS, which returns a concrete Plex client, to the
+// Service's NewPMS.
+func Client(newPMS func(baseURL, token string) (*plex.PMSClient, error)) func(baseURL, token string) (PMS, error) {
+	return func(baseURL, token string) (PMS, error) {
+		c, err := newPMS(baseURL, token)
+		if err != nil {
+			return nil, err
+		}
+		return c, nil
+	}
+}
+
 // Service starts syncs and runs them as jobs.
 type Service struct {
 	Store  *store.Store
 	Sealer *seal.Sealer
 	// NewPMS returns a client for one server endpoint. Outside tests it
 	// dials through the SSRF guard.
-	NewPMS func(baseURL, token string) (plex.PMS, error)
+	NewPMS func(baseURL, token string) (PMS, error)
 	// Wake, if set, tells the job runner a job was queued.
 	Wake func()
 	// PageSize is the movies read per request. Zero means DefaultPageSize.
@@ -233,7 +256,7 @@ type progress struct {
 // syncLibrary reads one library's movies and collections, and records the
 // user's playlists pls under it. The library's sync is recorded as started
 // when the job did: pls was read then, before any library.
-func (s *Service) syncLibrary(ctx context.Context, tn *store.Tenant, pms plex.PMS, lib store.Library, pls []store.CatalogPlaylist, j *jobs.Job, p *progress) error {
+func (s *Service) syncLibrary(ctx context.Context, tn *store.Tenant, pms PMS, lib store.Library, pls []store.CatalogPlaylist, j *jobs.Job, p *progress) error {
 	syncID := j.ID
 	size := s.PageSize
 	if size <= 0 {
@@ -282,30 +305,16 @@ func (s *Service) syncLibrary(ctx context.Context, tn *store.Tenant, pms plex.PM
 		return err
 	}
 	p.removed += removed
-	if pls == nil {
-		return nil // The client cannot read playlists, so the mirror stays as it was.
-	}
 	return tn.SaveLibraryPlaylists(ctx, lib.ID, syncID, pls)
-}
-
-// playlistReader is the part of plex.UserPlaylists a sync uses.
-type playlistReader interface {
-	Playlists(ctx context.Context) ([]plex.Playlist, error)
-	PlaylistItems(ctx context.Context, playlistKey string) ([]plex.PlaylistItem, error)
 }
 
 // readPlaylists reads the regular video playlists of the account whose
 // token the client holds, with their entries. Plex keeps playlists per
 // account, so each user's sync sees only their own. Smart playlists are
 // left out: their entries come from rules, so Mithrandir cannot manage
-// them. A client that cannot read playlists, such as a test double, gives
-// nil; an account with none gives an empty slice.
-func readPlaylists(ctx context.Context, pms plex.PMS) ([]store.CatalogPlaylist, error) {
-	r, ok := pms.(playlistReader)
-	if !ok {
-		return nil, nil
-	}
-	pls, err := r.Playlists(ctx)
+// them. An account with none gives an empty slice.
+func readPlaylists(ctx context.Context, pms PMS) ([]store.CatalogPlaylist, error) {
+	pls, err := pms.Playlists(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read playlists: %w", err)
 	}
@@ -314,7 +323,7 @@ func readPlaylists(ctx context.Context, pms plex.PMS) ([]store.CatalogPlaylist, 
 		if pl.Smart {
 			continue
 		}
-		items, err := r.PlaylistItems(ctx, pl.RatingKey)
+		items, err := pms.PlaylistItems(ctx, pl.RatingKey)
 		if errors.Is(err, plex.ErrNotFound) {
 			continue // Deleted since the list was read: gone, as the next list would say.
 		}
@@ -330,7 +339,7 @@ func readPlaylists(ctx context.Context, pms plex.PMS) ([]store.CatalogPlaylist, 
 	return out, nil
 }
 
-func readCollections(ctx context.Context, pms plex.PMS, sectionKey string) ([]store.CatalogCollection, error) {
+func readCollections(ctx context.Context, pms PMS, sectionKey string) ([]store.CatalogCollection, error) {
 	cols, err := pms.Collections(ctx, sectionKey)
 	if err != nil {
 		return nil, err

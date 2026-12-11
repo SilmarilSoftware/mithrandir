@@ -114,7 +114,7 @@ func setupTurnAs(t *testing.T, role store.PlexRole, script fakellm.Script, provi
 		return settings.RoleModel(ctx, ai.ModelRoleChat)
 	}}
 	indexer := &index.Service{Store: st, Wake: e.runner.Wake, Embedder: settings.RoleEmbedModel}
-	cat := &catalog.Service{Store: st, Sealer: sealer, AfterSync: indexer.AfterSync, NewPMS: func(_, token string) (plex.PMS, error) {
+	cat := &catalog.Service{Store: st, Sealer: sealer, AfterSync: indexer.AfterSync, NewPMS: func(_, token string) (catalog.PMS, error) {
 		return plex.NewPMSClient(plexSrv.URL, token, plex.Identity{ClientIdentifier: "test"}, &http.Client{})
 	}}
 	e.runner.Register(catalog.SyncJobType, cat.Sync)

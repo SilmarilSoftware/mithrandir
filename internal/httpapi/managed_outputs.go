@@ -82,31 +82,7 @@ func registerOutputs(api huma.API, d Deps) {
 		Description: "The server owner sees collections and their own playlists; a shared user sees their playlists.",
 		Tags:        []string{"outputs"},
 		Errors:      []int{http.StatusUnauthorized, http.StatusNotFound, http.StatusBadGateway},
-	}, func(ctx context.Context, in *libraryIDInput) (*listOutputsOutput, error) {
-		p, conn, err := libraryAccess(ctx, d, in.ID)
-		if err != nil {
-			return nil, err
-		}
-		list, err := p.Tenant.LibraryManagedOutputs(ctx, in.ID)
-		if err != nil {
-			d.Logger.ErrorContext(ctx, "list managed outputs", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		out := &listOutputsOutput{}
-		out.Body.Outputs = make([]OutputSummary, 0, len(list))
-		for _, o := range list {
-			if !outputVisible(o, conn) {
-				continue
-			}
-			items, err := p.Tenant.ManagedOutputItems(ctx, o.ID)
-			if err != nil {
-				d.Logger.ErrorContext(ctx, "list managed output items", "err", err)
-				return nil, huma.Error500InternalServerError("")
-			}
-			out.Body.Outputs = append(out.Body.Outputs, toOutputSummary(o, conn, items))
-		}
-		return out, nil
-	})
+	}, d.listLibraryOutputs)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "getOutput",
@@ -115,18 +91,45 @@ func registerOutputs(api huma.API, d Deps) {
 		Summary:     "One managed collection or playlist, with its films and how Plex has drifted from them",
 		Tags:        []string{"outputs"},
 		Errors:      []int{http.StatusUnauthorized, http.StatusNotFound, http.StatusBadGateway},
-	}, func(ctx context.Context, in *outputIDInput) (*outputOutput, error) {
-		p, o, conn, err := outputAccess(ctx, d, in.ID)
-		if err != nil {
-			return nil, err
+	}, d.getOutput)
+}
+
+// listLibraryOutputs serves GET /api/v1/libraries/{id}/outputs.
+func (d Deps) listLibraryOutputs(ctx context.Context, in *libraryIDInput) (*listOutputsOutput, error) {
+	p, conn, err := libraryAccess(ctx, d, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	list, err := p.Tenant.LibraryManagedOutputs(ctx, in.ID)
+	if err != nil {
+		return nil, internalError(ctx, d, "list managed outputs", err)
+	}
+	out := &listOutputsOutput{}
+	out.Body.Outputs = make([]OutputSummary, 0, len(list))
+	for _, o := range list {
+		if !outputVisible(o, conn) {
+			continue
 		}
-		detail, err := outputDetailOf(ctx, p.Tenant, o, conn)
+		items, err := p.Tenant.ManagedOutputItems(ctx, o.ID)
 		if err != nil {
-			d.Logger.ErrorContext(ctx, "managed output detail", "err", err)
-			return nil, huma.Error500InternalServerError("")
+			return nil, internalError(ctx, d, "list managed output items", err)
 		}
-		return &outputOutput{Body: detail}, nil
-	})
+		out.Body.Outputs = append(out.Body.Outputs, toOutputSummary(o, conn, items))
+	}
+	return out, nil
+}
+
+// getOutput serves GET /api/v1/outputs/{id}.
+func (d Deps) getOutput(ctx context.Context, in *outputIDInput) (*outputOutput, error) {
+	p, o, conn, err := outputAccess(ctx, d, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	detail, err := outputDetailOf(ctx, p.Tenant, o, conn)
+	if err != nil {
+		return nil, internalError(ctx, d, "managed output detail", err)
+	}
+	return &outputOutput{Body: detail}, nil
 }
 
 type updateOutputInput struct {
@@ -157,29 +160,31 @@ func registerOutputUpdate(api huma.API, d Deps) {
 			http.StatusUnauthorized, http.StatusNotFound, http.StatusConflict,
 			http.StatusUnprocessableEntity, http.StatusBadGateway,
 		},
-	}, func(ctx context.Context, in *updateOutputInput) (*updateOutputOutput, error) {
-		p, o, _, err := outputAccess(ctx, d, in.ID)
-		if err != nil {
-			return nil, err
-		}
-		run, err := d.Outputs.StartUpdate(ctx, p.Tenant, o.ID, dedupe(in.Body.ItemIDs))
-		switch {
-		case errors.Is(err, outputs.ErrUpdateRunning):
-			return nil, huma.Error409Conflict("an update of this collection or playlist is already running; wait for it to finish")
-		case errors.Is(err, outputs.ErrDeleteRunning):
-			return nil, huma.Error409Conflict("this collection or playlist is being deleted")
-		case errors.Is(err, store.ErrUnknownItem):
-			return nil, huma.Error422UnprocessableEntity("a film is not in this library")
-		case errors.Is(err, store.ErrNotFound):
-			return nil, huma.Error404NotFound("no such collection or playlist")
-		case err != nil:
-			d.Logger.ErrorContext(ctx, "start output update", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		out := &updateOutputOutput{}
-		out.Body.Job = jobJSON(run)
-		return out, nil
-	})
+	}, d.updateOutputItems)
+}
+
+// updateOutputItems serves PUT /api/v1/outputs/{id}/items.
+func (d Deps) updateOutputItems(ctx context.Context, in *updateOutputInput) (*updateOutputOutput, error) {
+	p, o, _, err := outputAccess(ctx, d, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	run, err := d.Outputs.StartUpdate(ctx, p.Tenant, o.ID, dedupe(in.Body.ItemIDs))
+	switch {
+	case errors.Is(err, outputs.ErrUpdateRunning):
+		return nil, huma.Error409Conflict("an update of this collection or playlist is already running; wait for it to finish")
+	case errors.Is(err, outputs.ErrDeleteRunning):
+		return nil, huma.Error409Conflict("this collection or playlist is being deleted")
+	case errors.Is(err, store.ErrUnknownItem):
+		return nil, huma.Error422UnprocessableEntity("a film is not in this library")
+	case errors.Is(err, store.ErrNotFound):
+		return nil, huma.Error404NotFound("no such collection or playlist")
+	case err != nil:
+		return nil, internalError(ctx, d, "start output update", err)
+	}
+	out := &updateOutputOutput{}
+	out.Body.Job = jobJSON(run)
+	return out, nil
 }
 
 type deleteOutputOutput struct {
@@ -205,23 +210,25 @@ func registerOutputDelete(api huma.API, d Deps) {
 		Errors: []int{
 			http.StatusUnauthorized, http.StatusNotFound, http.StatusConflict, http.StatusBadGateway,
 		},
-	}, func(ctx context.Context, in *outputIDInput) (*deleteOutputOutput, error) {
-		p, o, _, err := outputAccess(ctx, d, in.ID)
-		if err != nil {
-			return nil, err
-		}
-		run, started, err := d.Outputs.StartDelete(ctx, p.Tenant, o.ID)
-		switch {
-		case errors.Is(err, outputs.ErrUpdateRunning):
-			return nil, huma.Error409Conflict("an update of this collection or playlist is running; wait for it to finish")
-		case err != nil:
-			d.Logger.ErrorContext(ctx, "start output delete", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		out := &deleteOutputOutput{}
-		out.Body.Job, out.Body.Started = jobJSON(run), started
-		return out, nil
-	})
+	}, d.deleteOutput)
+}
+
+// deleteOutput serves DELETE /api/v1/outputs/{id}.
+func (d Deps) deleteOutput(ctx context.Context, in *outputIDInput) (*deleteOutputOutput, error) {
+	p, o, _, err := outputAccess(ctx, d, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	run, started, err := d.Outputs.StartDelete(ctx, p.Tenant, o.ID)
+	switch {
+	case errors.Is(err, outputs.ErrUpdateRunning):
+		return nil, huma.Error409Conflict("an update of this collection or playlist is running; wait for it to finish")
+	case err != nil:
+		return nil, internalError(ctx, d, "start output delete", err)
+	}
+	out := &deleteOutputOutput{}
+	out.Body.Job, out.Body.Started = jobJSON(run), started
+	return out, nil
 }
 
 type resyncOutputOutput struct {
@@ -245,25 +252,27 @@ func registerOutputResync(api huma.API, d Deps) {
 		Errors: []int{
 			http.StatusUnauthorized, http.StatusNotFound, http.StatusConflict, http.StatusBadGateway,
 		},
-	}, func(ctx context.Context, in *outputIDInput) (*resyncOutputOutput, error) {
-		p, o, _, err := outputAccess(ctx, d, in.ID)
-		if err != nil {
-			return nil, err
-		}
-		run, started, err := d.Outputs.StartResync(ctx, p.Tenant, o.ID)
-		switch {
-		case errors.Is(err, outputs.ErrUpdateRunning):
-			return nil, huma.Error409Conflict("an update of this collection or playlist is running; wait for it to finish")
-		case errors.Is(err, outputs.ErrDeleteRunning):
-			return nil, huma.Error409Conflict("this collection or playlist is being deleted")
-		case err != nil:
-			d.Logger.ErrorContext(ctx, "start output re-sync", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		out := &resyncOutputOutput{}
-		out.Body.Job, out.Body.Started = jobJSON(run), started
-		return out, nil
-	})
+	}, d.resyncOutput)
+}
+
+// resyncOutput serves POST /api/v1/outputs/{id}/resync.
+func (d Deps) resyncOutput(ctx context.Context, in *outputIDInput) (*resyncOutputOutput, error) {
+	p, o, _, err := outputAccess(ctx, d, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	run, started, err := d.Outputs.StartResync(ctx, p.Tenant, o.ID)
+	switch {
+	case errors.Is(err, outputs.ErrUpdateRunning):
+		return nil, huma.Error409Conflict("an update of this collection or playlist is running; wait for it to finish")
+	case errors.Is(err, outputs.ErrDeleteRunning):
+		return nil, huma.Error409Conflict("this collection or playlist is being deleted")
+	case err != nil:
+		return nil, internalError(ctx, d, "start output re-sync", err)
+	}
+	out := &resyncOutputOutput{}
+	out.Body.Job, out.Body.Started = jobJSON(run), started
+	return out, nil
 }
 
 // outputAccess returns one of the user's managed outputs and its server
@@ -280,8 +289,7 @@ func outputAccess(ctx context.Context, d Deps, id string) (auth.Principal, store
 		return p, o, store.PlexConnection{}, huma.Error404NotFound("no such collection or playlist")
 	}
 	if err != nil {
-		d.Logger.ErrorContext(ctx, "get managed output", "err", err)
-		return p, o, store.PlexConnection{}, huma.Error500InternalServerError("")
+		return p, o, store.PlexConnection{}, internalError(ctx, d, "get managed output", err)
 	}
 	_, conn, err := libraryAccess(ctx, d, o.LibraryID)
 	if err != nil {

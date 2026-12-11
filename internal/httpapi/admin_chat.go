@@ -56,36 +56,39 @@ func registerAdminChat(api huma.API, d Deps) {
 			"Only the admin's last " + strconv.Itoa(chat.KeepDebugTurns) + " turns are kept; older ones, and anyone else's, are 404.",
 		Tags:   []string{"admin", "chat"},
 		Errors: []int{http.StatusUnauthorized, http.StatusNotFound},
-	}, func(ctx context.Context, in *conversationIDInput) (*chatTurnDebugOutput, error) {
-		a, err := adminScope(ctx)
-		if err != nil {
-			return nil, scopeError(ctx, d, err)
-		}
-		row, err := a.ChatTurnDebug(ctx, in.ID)
-		if errors.Is(err, store.ErrNotFound) {
-			return nil, huma.Error404NotFound("no such chat turn")
-		}
-		if err != nil {
-			return nil, internalError(ctx, d, "chat turn debug", err)
-		}
-		var dbg chat.TurnDebug
-		if err := json.Unmarshal(row.Debug, &dbg); err != nil {
-			return nil, internalError(ctx, d, "decode chat turn debug", err)
-		}
-		out := &chatTurnDebugOutput{}
-		b := &out.Body
-		b.MessageID, b.ConversationID, b.CreatedAt = row.MessageID, row.ConversationID, row.CreatedAt
-		b.System, b.Tools, b.Messages, b.Error = dbg.System, nonNil(dbg.Tools), debugMessages(dbg.Messages), dbg.Error
-		b.Rounds = make([]chatTurnRound, 0, len(dbg.Rounds))
-		for _, r := range dbg.Rounds {
-			b.Rounds = append(b.Rounds, chatTurnRound{
-				Request: debugMessages(r.Request), Reply: debugMessage(r.Reply), Results: debugResults(r.Results),
-				InputTokens: r.Usage.InputTokens, OutputTokens: r.Usage.OutputTokens,
-				CacheRead: r.Usage.CacheReadTokens, CacheWrite: r.Usage.CacheWriteTokens,
-			})
-		}
-		return out, nil
-	})
+	}, d.getChatTurnDebug)
+}
+
+// getChatTurnDebug serves GET /api/v1/admin/chat-turns/{id}/debug.
+func (d Deps) getChatTurnDebug(ctx context.Context, in *conversationIDInput) (*chatTurnDebugOutput, error) {
+	a, err := adminScope(ctx)
+	if err != nil {
+		return nil, scopeError(ctx, d, err)
+	}
+	row, err := a.ChatTurnDebug(ctx, in.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, huma.Error404NotFound("no such chat turn")
+	}
+	if err != nil {
+		return nil, internalError(ctx, d, "chat turn debug", err)
+	}
+	var dbg chat.TurnDebug
+	if err := json.Unmarshal(row.Debug, &dbg); err != nil {
+		return nil, internalError(ctx, d, "decode chat turn debug", err)
+	}
+	out := &chatTurnDebugOutput{}
+	b := &out.Body
+	b.MessageID, b.ConversationID, b.CreatedAt = row.MessageID, row.ConversationID, row.CreatedAt
+	b.System, b.Tools, b.Messages, b.Error = dbg.System, nonNil(dbg.Tools), debugMessages(dbg.Messages), dbg.Error
+	b.Rounds = make([]chatTurnRound, 0, len(dbg.Rounds))
+	for _, r := range dbg.Rounds {
+		b.Rounds = append(b.Rounds, chatTurnRound{
+			Request: debugMessages(r.Request), Reply: debugMessage(r.Reply), Results: debugResults(r.Results),
+			InputTokens: r.Usage.InputTokens, OutputTokens: r.Usage.OutputTokens,
+			CacheRead: r.Usage.CacheReadTokens, CacheWrite: r.Usage.CacheWriteTokens,
+		})
+	}
+	return out, nil
 }
 
 func debugMessages(ms []ai.Message) []chatTurnMessage {

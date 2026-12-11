@@ -231,11 +231,7 @@ func newPublicLimits(d Deps) *publicLimits {
 	if d.Limits == nil {
 		return nil
 	}
-	clock := d.Clock
-	if clock == nil {
-		clock = time.Now
-	}
-	return &publicLimits{start: newLimiter(signInStartRate, clock), poll: newLimiter(signInPollRate, clock), webhook: newLimiter(webhookRate, clock)}
+	return &publicLimits{start: newLimiter(signInStartRate, d.Clock), poll: newLimiter(signInPollRate, d.Clock), webhook: newLimiter(webhookRate, d.Clock)}
 }
 
 func (p *publicLimits) middlewares(api huma.API, l func(*publicLimits) *limiter) huma.Middlewares {

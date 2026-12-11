@@ -222,7 +222,7 @@ type placer struct {
 	userID    string
 	libraryID string
 	conn      store.PlexConnection
-	pms       plex.PMS
+	pms       *plex.PMSClient
 	runID     string // the proposal run staged proposals join, made on first use
 }
 

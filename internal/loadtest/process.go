@@ -32,12 +32,14 @@ type app struct {
 // startApp starts the binary with what it needs to run outside demo mode against the
 // local fakes: test mode, the fake plex.tv, and loopback Plex allowed.
 func startApp(ctx context.Context, binary, dir, plexURL, modelDir string, logTo io.Writer) (*app, error) {
-	port, err := freePort()
+	port, err := freePort(ctx)
 	if err != nil {
 		return nil, err
 	}
 	a := &app{url: "http://127.0.0.1:" + strconv.Itoa(port), dbPath: filepath.Join(dir, "mithrandir.db"), log: &bytes.Buffer{}, exited: make(chan struct{})}
-	a.cmd = exec.Command(binary)
+	a.cmd = exec.CommandContext(ctx, binary)
+	// When ctx ends, the app gets a signal and shuts down as it would in use.
+	a.cmd.Cancel = func() error { return a.cmd.Process.Signal(os.Interrupt) }
 	a.cmd.Env = append(os.Environ(),
 		"MITHRANDIR_SERVER_ADDRESS=127.0.0.1:"+strconv.Itoa(port),
 		"MITHRANDIR_DATABASE_PATH="+a.dbPath,
@@ -63,7 +65,7 @@ func startApp(ctx context.Context, binary, dir, plexURL, modelDir string, logTo 
 			return nil, fmt.Errorf("app exited at start: %w\n%s", a.exitErr, a.log)
 		default:
 		}
-		resp, err := http.Get(a.url + "/readyz")
+		resp, err := ready(ctx, a.url)
 		if err == nil {
 			_ = resp.Body.Close()
 			if resp.StatusCode == http.StatusOK {
@@ -95,8 +97,8 @@ func (a *app) stop() {
 	}
 }
 
-func freePort() (int, error) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+func freePort(ctx context.Context) (int, error) {
+	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", "127.0.0.1:0")
 	if err != nil {
 		return 0, err
 	}
@@ -168,4 +170,13 @@ func fileMB(path string) float64 {
 		return 0
 	}
 	return float64(fi.Size()) / (1 << 20)
+}
+
+// ready asks the app at url whether it is ready.
+func ready(ctx context.Context, url string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url+"/readyz", nil)
+	if err != nil {
+		return nil, err
+	}
+	return http.DefaultClient.Do(req)
 }

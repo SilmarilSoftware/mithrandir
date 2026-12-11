@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// CollectionWriter changes a section's regular (not smart) movie
+// The collection writes change a section's regular (not smart) movie
 // collections. Plex lets only the server owner's token do this; callers must
 // check the user's role and have the person's approval before calling.
 //
@@ -18,14 +18,6 @@ import (
 // are noted on each method). The reference page renders client-side, so the
 // operations were checked against a published copy of its OpenAPI document
 // on 2026-11-24, and against python-plexapi, which makes the same calls.
-type CollectionWriter interface {
-	CreateCollection(ctx context.Context, sectionKey, title string, ratingKeys []string) (Collection, error)
-	AddToCollection(ctx context.Context, collectionKey string, ratingKeys []string) error
-	RemoveFromCollection(ctx context.Context, collectionKey, ratingKey string) error
-	DeleteCollection(ctx context.Context, collectionKey string) error
-}
-
-var _ CollectionWriter = (*PMSClient)(nil)
 
 // movieType is the PMS metadata type number for a movie.
 const movieType = "1"

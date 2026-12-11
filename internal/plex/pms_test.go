@@ -126,7 +126,7 @@ func TestPMSPaging(t *testing.T) {
 	}
 
 	for _, size := range []int{1, 7, 50, 500} {
-		all, err := AllMovies(ctx, c, "1", size)
+		all, err := c.AllMovies(ctx, "1", size)
 		if err != nil || len(all) != len(movies) {
 			t.Fatalf("AllMovies(size %d) = %d movies, %v", size, len(all), err)
 		}
@@ -158,7 +158,7 @@ func TestPMSFailures(t *testing.T) {
 	t.Run("unavailable", func(t *testing.T) {
 		c, fake, _, _ := newPMS(t, "fake-server-token")
 		fake.Fail("GET /library/sections/{key}/all", fakeplex.Unavailable)
-		if _, err := AllMovies(ctx, c, "1", 50); !errors.Is(err, ErrUnavailable) {
+		if _, err := c.AllMovies(ctx, "1", 50); !errors.Is(err, ErrUnavailable) {
 			t.Errorf("err = %v, want ErrUnavailable", err)
 		}
 	})

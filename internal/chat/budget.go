@@ -144,8 +144,7 @@ func (b Budget) FitToolResult(out json.RawMessage) json.RawMessage {
 		return out
 	}
 	msg := fmt.Sprintf("result too large: about %d tokens, limit %d; narrow the filters or ask for fewer items", n, b.ToolResult)
-	raw, _ := json.Marshal(map[string]string{"error": msg}) // a map of strings always marshals
-	return raw
+	return errorJSON(msg)
 }
 
 // FitHistory returns the messages to send for a turn: the last user message

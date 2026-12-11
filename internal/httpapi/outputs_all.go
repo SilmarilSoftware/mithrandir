@@ -68,20 +68,17 @@ func reachableLibraries(ctx context.Context, d Deps, p auth.Principal, libraryID
 		}
 		lib, err := p.Tenant.Library(ctx, libraryID)
 		if err != nil {
-			d.Logger.ErrorContext(ctx, "get library", "err", err)
-			return nil, huma.Error500InternalServerError("")
+			return nil, internalError(ctx, d, "get library", err)
 		}
 		return []reachableLibrary{{lib, conn}}, nil
 	}
 	conns, err := p.Tenant.PlexConnections(ctx)
 	if err != nil {
-		d.Logger.ErrorContext(ctx, "list plex connections", "err", err)
-		return nil, huma.Error500InternalServerError("")
+		return nil, internalError(ctx, d, "list plex connections", err)
 	}
 	libs, err := p.Tenant.Libraries(ctx)
 	if err != nil {
-		d.Logger.ErrorContext(ctx, "list libraries", "err", err)
-		return nil, huma.Error500InternalServerError("")
+		return nil, internalError(ctx, d, "list libraries", err)
 	}
 	out := make([]reachableLibrary, 0, len(libs))
 	for _, l := range libs {
@@ -109,43 +106,7 @@ func registerOutputsAcrossLibraries(api huma.API, d Deps) {
 			"naming a library checks again with Plex, as listLibraryOutputs does.",
 		Tags:   []string{"outputs"},
 		Errors: errs,
-	}, func(ctx context.Context, in *listAllOutputsInput) (*listAllOutputsOutput, error) {
-		p, ok := auth.PrincipalFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("sign in to continue")
-		}
-		libs, err := reachableLibraries(ctx, d, p, in.Library)
-		if err != nil {
-			return nil, err
-		}
-		out := &listAllOutputsOutput{}
-		out.Body.Outputs = []LibraryOutputSummary{}
-		for _, rl := range libs {
-			list, err := p.Tenant.LibraryManagedOutputs(ctx, rl.lib.ID)
-			if err != nil {
-				d.Logger.ErrorContext(ctx, "list managed outputs", "err", err)
-				return nil, huma.Error500InternalServerError("")
-			}
-			for _, o := range list {
-				if !outputVisible(o, rl.conn) || (in.Kind != "" && o.Kind != in.Kind) {
-					continue
-				}
-				items, err := p.Tenant.ManagedOutputItems(ctx, o.ID)
-				if err != nil {
-					d.Logger.ErrorContext(ctx, "list managed output items", "err", err)
-					return nil, huma.Error500InternalServerError("")
-				}
-				out.Body.Outputs = append(out.Body.Outputs, LibraryOutputSummary{
-					OutputSummary: toOutputSummary(o, rl.conn, items), LibraryTitle: rl.lib.Title,
-				})
-			}
-		}
-		// Newest first, as each library's own list is.
-		slices.SortStableFunc(out.Body.Outputs, func(a, b LibraryOutputSummary) int {
-			return cmp.Or(b.CreatedAt.Compare(a.CreatedAt), cmp.Compare(a.ID, b.ID))
-		})
-		return out, nil
-	})
+	}, d.listAllOutputs)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "listAllAdoptableOutputs",
@@ -156,29 +117,68 @@ func registerOutputsAcrossLibraries(api huma.API, d Deps) {
 			"naming a library checks again with Plex, as listAdoptableOutputs does.",
 		Tags:   []string{"outputs"},
 		Errors: errs,
-	}, func(ctx context.Context, in *listAllAdoptableInput) (*listAllAdoptableOutput, error) {
-		p, ok := auth.PrincipalFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("sign in to continue")
-		}
-		libs, err := reachableLibraries(ctx, d, p, in.Library)
+	}, d.listAllAdoptableOutputs)
+}
+
+// listAllOutputs serves GET /api/v1/outputs.
+func (d Deps) listAllOutputs(ctx context.Context, in *listAllOutputsInput) (*listAllOutputsOutput, error) {
+	p, ok := auth.PrincipalFrom(ctx)
+	if !ok {
+		return nil, huma.Error401Unauthorized("sign in to continue")
+	}
+	libs, err := reachableLibraries(ctx, d, p, in.Library)
+	if err != nil {
+		return nil, err
+	}
+	out := &listAllOutputsOutput{}
+	out.Body.Outputs = []LibraryOutputSummary{}
+	for _, rl := range libs {
+		list, err := p.Tenant.LibraryManagedOutputs(ctx, rl.lib.ID)
 		if err != nil {
-			return nil, err
+			return nil, internalError(ctx, d, "list managed outputs", err)
 		}
-		out := &listAllAdoptableOutput{}
-		out.Body.Adoptable = []libraryAdoptable{}
-		for _, rl := range libs {
-			list, err := p.Tenant.AdoptableOutputs(ctx, rl.lib.ID, rl.conn.Role == store.PlexRoleOwner)
+		for _, o := range list {
+			if !outputVisible(o, rl.conn) || (in.Kind != "" && o.Kind != in.Kind) {
+				continue
+			}
+			items, err := p.Tenant.ManagedOutputItems(ctx, o.ID)
 			if err != nil {
-				d.Logger.ErrorContext(ctx, "list adoptable outputs", "err", err)
-				return nil, huma.Error500InternalServerError("")
+				return nil, internalError(ctx, d, "list managed output items", err)
 			}
-			for _, a := range list {
-				out.Body.Adoptable = append(out.Body.Adoptable, libraryAdoptable{
-					AdoptableOutput: toAdoptableOutput(a), LibraryID: rl.lib.ID, LibraryTitle: rl.lib.Title,
-				})
-			}
+			out.Body.Outputs = append(out.Body.Outputs, LibraryOutputSummary{
+				OutputSummary: toOutputSummary(o, rl.conn, items), LibraryTitle: rl.lib.Title,
+			})
 		}
-		return out, nil
+	}
+	// Newest first, as each library's own list is.
+	slices.SortStableFunc(out.Body.Outputs, func(a, b LibraryOutputSummary) int {
+		return cmp.Or(b.CreatedAt.Compare(a.CreatedAt), cmp.Compare(a.ID, b.ID))
 	})
+	return out, nil
+}
+
+// listAllAdoptableOutputs serves GET /api/v1/outputs/adoptable.
+func (d Deps) listAllAdoptableOutputs(ctx context.Context, in *listAllAdoptableInput) (*listAllAdoptableOutput, error) {
+	p, ok := auth.PrincipalFrom(ctx)
+	if !ok {
+		return nil, huma.Error401Unauthorized("sign in to continue")
+	}
+	libs, err := reachableLibraries(ctx, d, p, in.Library)
+	if err != nil {
+		return nil, err
+	}
+	out := &listAllAdoptableOutput{}
+	out.Body.Adoptable = []libraryAdoptable{}
+	for _, rl := range libs {
+		list, err := p.Tenant.AdoptableOutputs(ctx, rl.lib.ID, rl.conn.Role == store.PlexRoleOwner)
+		if err != nil {
+			return nil, internalError(ctx, d, "list adoptable outputs", err)
+		}
+		for _, a := range list {
+			out.Body.Adoptable = append(out.Body.Adoptable, libraryAdoptable{
+				AdoptableOutput: toAdoptableOutput(a), LibraryID: rl.lib.ID, LibraryTitle: rl.lib.Title,
+			})
+		}
+	}
+	return out, nil
 }

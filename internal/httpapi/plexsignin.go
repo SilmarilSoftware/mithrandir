@@ -9,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
+	"github.com/SilmarilSoftware/mithrandir/internal/errcode"
 )
 
 type startSignInInput struct {
@@ -59,26 +60,7 @@ func registerPlexSignIn(api huma.API, d Deps, limits *publicLimits) {
 		DefaultStatus: http.StatusCreated,
 		Errors:        []int{http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusTooManyRequests, http.StatusBadGateway},
 		Middlewares:   limits.middlewares(api, func(l *publicLimits) *limiter { return l.start }),
-	}, func(ctx context.Context, in *startSignInInput) (*startSignInOutput, error) {
-		if err := signInCap(ctx, d); err != nil {
-			return nil, err
-		}
-		pending, err := d.PlexSignIn.Start(ctx, auth.SignInRequest{
-			Kind: in.Body.Kind, Capability: in.Body.Capability, ReturnTo: in.Body.ReturnTo,
-		})
-		switch {
-		case errors.Is(err, auth.ErrInvalidInvitation):
-			return nil, huma.Error404NotFound("the link is invalid or expired")
-		case errors.Is(err, auth.ErrInvalidReturnTo):
-			return nil, huma.Error422UnprocessableEntity(err.Error())
-		case err != nil:
-			d.Logger.ErrorContext(ctx, "start plex sign-in", "err", err)
-			return nil, huma.Error502BadGateway("could not reach Plex")
-		}
-		out := &startSignInOutput{SetCookie: *d.cookiesFor(ctx).SignIn(pending.State, pending.ExpiresAt)}
-		out.Body.AuthURL, out.Body.ExpiresAt = pending.AuthURL, pending.ExpiresAt.UTC()
-		return out, nil
-	})
+	}, d.startPlexSignIn)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "pollPlexSignIn",
@@ -89,32 +71,57 @@ func registerPlexSignIn(api huma.API, d Deps, limits *publicLimits) {
 		Tags:        []string{"auth"},
 		Errors:      []int{http.StatusForbidden, http.StatusNotFound, http.StatusTooManyRequests, http.StatusBadGateway},
 		Middlewares: limits.middlewares(api, func(l *publicLimits) *limiter { return l.poll }),
-	}, func(ctx context.Context, in *pollSignInInput) (*pollSignInOutput, error) {
-		done, err := d.PlexSignIn.Poll(ctx, d.cookiesFor(ctx).SignInState(in.State, in.PlainState), in.Origin)
-		switch {
-		case errors.Is(err, auth.ErrNoSignIn), errors.Is(err, auth.ErrInvalidInvitation):
-			return nil, withClearedSignIn(ctx, d, huma.Error404NotFound("sign-in expired or was refused; start again"))
-		case errors.Is(err, auth.ErrNotAllowed):
-			return nil, withClearedSignIn(ctx, d, huma.Error403Forbidden("this Plex account has no access here; ask an admin for an invitation"))
-		case errors.Is(err, auth.ErrNotServerOwner):
-			return nil, withClearedSignIn(ctx, d, huma.Error403Forbidden("server_owner_required: to set up Mithrandir, sign in with the Plex account that owns your Plex server"))
-		case errors.Is(err, auth.ErrSetupAddress):
-			return nil, withClearedSignIn(ctx, d, huma.Error403Forbidden("setup_address_required: set up Mithrandir from its IP address or home network name, then add this address in Settings > Network"))
-		case err != nil:
-			d.Logger.ErrorContext(ctx, "poll plex sign-in", "err", err)
-			return nil, huma.Error502BadGateway("could not finish signing in with Plex")
-		}
-		out := &pollSignInOutput{Status: http.StatusAccepted}
-		out.Body.Status = "pending"
-		if done != nil {
-			out.Status = http.StatusOK
-			// Claiming the instance may have just stored this address, so
-			// pick the cookies again.
-			out.SetCookie = d.cookiesFor(ctx).SignedIn(done.Session.Token, done.Session.Session.AbsoluteExpiresAt)
-			out.Body.Status, out.Body.ReturnTo = "signedIn", done.ReturnTo
-		}
-		return out, nil
+	}, d.pollPlexSignIn)
+}
+
+// startPlexSignIn serves POST /api/v1/auth/plex/start.
+func (d Deps) startPlexSignIn(ctx context.Context, in *startSignInInput) (*startSignInOutput, error) {
+	if err := signInCap(ctx, d); err != nil {
+		return nil, err
+	}
+	pending, err := d.PlexSignIn.Start(ctx, auth.SignInRequest{
+		Kind: in.Body.Kind, Capability: in.Body.Capability, ReturnTo: in.Body.ReturnTo,
 	})
+	switch {
+	case errors.Is(err, auth.ErrInvalidInvitation):
+		return nil, huma.Error404NotFound("the link is invalid or expired")
+	case errors.Is(err, auth.ErrInvalidReturnTo):
+		return nil, huma.Error422UnprocessableEntity(err.Error())
+	case err != nil:
+		d.Logger.ErrorContext(ctx, "start plex sign-in", "err", err)
+		return nil, huma.Error502BadGateway("could not reach Plex")
+	}
+	out := &startSignInOutput{SetCookie: *d.cookiesFor(ctx).SignIn(pending.State, pending.ExpiresAt)}
+	out.Body.AuthURL, out.Body.ExpiresAt = pending.AuthURL, pending.ExpiresAt.UTC()
+	return out, nil
+}
+
+// pollPlexSignIn serves POST /api/v1/auth/plex/poll.
+func (d Deps) pollPlexSignIn(ctx context.Context, in *pollSignInInput) (*pollSignInOutput, error) {
+	done, err := d.PlexSignIn.Poll(ctx, d.cookiesFor(ctx).SignInState(in.State, in.PlainState), in.Origin)
+	switch {
+	case errors.Is(err, auth.ErrNoSignIn), errors.Is(err, auth.ErrInvalidInvitation):
+		return nil, withClearedSignIn(ctx, d, huma.Error404NotFound("sign-in expired or was refused; start again"))
+	case errors.Is(err, auth.ErrNotAllowed):
+		return nil, withClearedSignIn(ctx, d, huma.Error403Forbidden("this Plex account has no access here; ask an admin for an invitation"))
+	case errors.Is(err, auth.ErrNotServerOwner):
+		return nil, withClearedSignIn(ctx, d, huma.Error403Forbidden(errcode.New(errcode.ServerOwnerRequired, "to set up Mithrandir, sign in with the Plex account that owns your Plex server").Error()))
+	case errors.Is(err, auth.ErrSetupAddress):
+		return nil, withClearedSignIn(ctx, d, huma.Error403Forbidden(errcode.New(errcode.SetupAddressRequired, "set up Mithrandir from its IP address or home network name, then add this address in Settings > Network").Error()))
+	case err != nil:
+		d.Logger.ErrorContext(ctx, "poll plex sign-in", "err", err)
+		return nil, huma.Error502BadGateway("could not finish signing in with Plex")
+	}
+	out := &pollSignInOutput{Status: http.StatusAccepted}
+	out.Body.Status = "pending"
+	if done != nil {
+		out.Status = http.StatusOK
+		// Claiming the instance may have just stored this address, so
+		// pick the cookies again.
+		out.SetCookie = d.cookiesFor(ctx).SignedIn(done.Session.Token, done.Session.Session.AbsoluteExpiresAt)
+		out.Body.Status, out.Body.ReturnTo = "signedIn", done.ReturnTo
+	}
+	return out, nil
 }
 
 // signInCap refuses a new sign-in while maxLiveSignIns are already waiting

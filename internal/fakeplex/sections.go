@@ -12,6 +12,8 @@ import (
 // python-plexapi sends: name, type, agent, scanner, language and location.
 
 // sectionKinds are the agent and scanner Plex needs for each section type.
+// cmd/plexseed keeps its own copy on purpose: the fake checks what a client
+// sends and must not share the client's constants.
 var sectionKinds = map[string]struct{ agent, scanner string }{
 	"movie": {"tv.plex.agents.movie", "Plex Movie"},
 	"show":  {"tv.plex.agents.series", "Plex TV Series"},

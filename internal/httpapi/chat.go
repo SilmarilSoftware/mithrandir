@@ -141,128 +141,24 @@ func registerChat(api huma.API, d Deps) {
 	huma.Register(api, huma.Operation{
 		OperationID: "createConversation", Method: http.MethodPost, Path: "/api/v1/libraries/{id}/conversations",
 		Summary: "Start a conversation about a library", Tags: tags, Errors: errs, DefaultStatus: http.StatusCreated,
-	}, func(ctx context.Context, in *createConversationInput) (*conversationOutput, error) {
-		p, conn, err := libraryAccess(ctx, d, in.LibraryID)
-		if err != nil {
-			return nil, err
-		}
-		if in.Body.SeedOutputID != "" {
-			// A collection exists only for the server owner, as on its own page.
-			if _, ok := seedOutput(ctx, p.Tenant, conn, in.Body.SeedOutputID); !ok {
-				return nil, huma.Error404NotFound("no such library, item or collection")
-			}
-		}
-		seed := store.ConversationSeed{ItemID: in.Body.SeedItemID, OutputID: in.Body.SeedOutputID}
-		c, err := p.Tenant.CreateSeededConversation(ctx, in.LibraryID, in.Body.Title, seed)
-		if errors.Is(err, store.ErrNotFound) {
-			return nil, huma.Error404NotFound("no such library, item or collection")
-		}
-		if err != nil {
-			return nil, internalError(ctx, d, "create conversation", err)
-		}
-		d.Chat.WarmSearch(ctx, p.Tenant, in.LibraryID)
-		return &conversationOutput{Body: toConversationJSON(c)}, nil
-	})
+	}, d.createConversation)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "listConversations", Method: http.MethodGet, Path: "/api/v1/libraries/{id}/conversations",
 		Summary: "A page of a library's conversations, most recently updated first", Tags: tags, Errors: errs,
-	}, func(ctx context.Context, in *listConversationsInput) (*listConversationsOutput, error) {
-		p, _, err := libraryAccess(ctx, d, in.LibraryID)
-		if err != nil {
-			return nil, err
-		}
-		// The library's chat page is opening: have its search ready.
-		d.Chat.WarmSearch(ctx, p.Tenant, in.LibraryID)
-		list, err := p.Tenant.Conversations(ctx, in.LibraryID, in.Offset, in.Limit)
-		if err != nil {
-			return nil, internalError(ctx, d, "list conversations", err)
-		}
-		out := &listConversationsOutput{}
-		out.Body.Offset, out.Body.Limit = in.Offset, in.Limit
-		out.Body.Conversations = make([]ConversationSummary, 0, len(list))
-		for _, c := range list {
-			out.Body.Conversations = append(out.Body.Conversations, toConversationJSON(c))
-		}
-		return out, nil
-	})
+	}, d.listConversations)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "listAllConversations", Method: http.MethodGet, Path: "/api/v1/conversations",
 		Summary: "A page of the user's conversations in every library, most recently updated first", Tags: tags,
 		Description: "Leaves out conversations in libraries on servers the user can no longer reach.",
 		Errors:      []int{http.StatusUnauthorized, http.StatusBadGateway},
-	}, func(ctx context.Context, in *listAllConversationsInput) (*listAllConversationsOutput, error) {
-		p, ok := auth.PrincipalFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("sign in to continue")
-		}
-		conns, err := reachableConnections(ctx, d, p)
-		if err != nil {
-			return nil, err
-		}
-		list, err := p.Tenant.ConversationsOnConnections(ctx, conns, in.Offset, in.Limit)
-		if err != nil {
-			return nil, internalError(ctx, d, "list conversations", err)
-		}
-		out := &listAllConversationsOutput{}
-		out.Body.Offset, out.Body.Limit = in.Offset, in.Limit
-		out.Body.Conversations = make([]ConversationInLibrary, 0, len(list))
-		for _, c := range list {
-			out.Body.Conversations = append(out.Body.Conversations, ConversationInLibrary{
-				ConversationSummary: toConversationJSON(c.Conversation), LibraryTitle: c.LibraryTitle,
-			})
-		}
-		return out, nil
-	})
+	}, d.listAllConversations)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "getConversation", Method: http.MethodGet, Path: "/api/v1/conversations/{id}",
 		Summary: "One conversation with its messages and drafts", Tags: tags, Errors: errs,
-	}, func(ctx context.Context, in *conversationIDInput) (*conversationDetailOutput, error) {
-		p, c, err := conversationAccess(ctx, d, in.ID)
-		if err != nil {
-			return nil, err
-		}
-		d.Chat.WarmSearch(ctx, p.Tenant, c.LibraryID)
-		msgs, err := p.Tenant.ChatMessages(ctx, c.ID)
-		if err != nil {
-			return nil, internalError(ctx, d, "list chat messages", err)
-		}
-		drafts, err := p.Tenant.ChatDrafts(ctx, c.ID)
-		if err != nil {
-			return nil, internalError(ctx, d, "list chat drafts", err)
-		}
-		out := &conversationDetailOutput{}
-		out.Body.ConversationSummary = toConversationJSON(c)
-		if c.SeedItemID != "" {
-			live, err := p.Tenant.LiveItems(ctx, c.LibraryID, []string{c.SeedItemID})
-			if err != nil {
-				return nil, internalError(ctx, d, "get chat seed", err)
-			}
-			for _, it := range live {
-				out.Body.Seed = &itemSummary{ID: it.ID, Title: it.Title, Year: it.Year}
-			}
-		}
-		if c.SeedOutputID != "" {
-			_, conn, err := libraryAccess(ctx, d, c.LibraryID)
-			if err != nil {
-				return nil, err
-			}
-			if o, ok := seedOutput(ctx, p.Tenant, conn, c.SeedOutputID); ok {
-				out.Body.SeedOut = &seedOutputJSON{ID: o.ID, Kind: o.Kind, Title: o.Title}
-			}
-		}
-		out.Body.Messages = make([]chatMessageJSON, 0, len(msgs))
-		for _, m := range msgs {
-			out.Body.Messages = append(out.Body.Messages, toChatMessageJSON(m))
-		}
-		out.Body.Drafts, err = draftsJSON(ctx, p.Tenant, c.LibraryID, drafts)
-		if err != nil {
-			return nil, internalError(ctx, d, "list chat draft items", err)
-		}
-		return out, nil
-	})
+	}, d.getConversation)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "sendChatMessage", Method: http.MethodPost, Path: "/api/v1/conversations/{id}/messages",
@@ -270,48 +166,170 @@ func registerChat(api huma.API, d Deps) {
 		Description: "Answers 409 while the user has a chat turn queued or running, in any conversation, or when no chat model is picked; " +
 			"422 for an empty message or one over the chat model's budget.",
 		Errors: append(errs, http.StatusConflict, http.StatusUnprocessableEntity),
-	}, func(ctx context.Context, in *sendMessageInput) (*sendMessageOutput, error) {
-		p, c, err := conversationAccess(ctx, d, in.ID)
-		if err != nil {
-			return nil, err
-		}
-		m, run, err := d.Chat.Send(ctx, p.Tenant, c.ID, in.Body.Text)
-		switch {
-		case errors.Is(err, store.ErrBusy):
-			return nil, huma.Error409Conflict("a chat reply is still running; wait for it to finish")
-		case errors.Is(err, chat.ErrNoModel):
-			return nil, huma.Error409Conflict(err.Error())
-		case errors.Is(err, chat.ErrEmptyMessage), errors.Is(err, chat.ErrOverBudget):
-			return nil, huma.Error422UnprocessableEntity(err.Error())
-		case errors.Is(err, store.ErrNotFound):
-			return nil, huma.Error404NotFound("no such conversation")
-		case err != nil:
-			return nil, internalError(ctx, d, "send chat message", err)
-		}
-		out := &sendMessageOutput{}
-		out.Body.Message, out.Body.Job = toChatMessageJSON(m), jobJSON(run)
-		return out, nil
-	})
+	}, d.sendChatMessage)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "deleteConversation", Method: http.MethodDelete, Path: "/api/v1/conversations/{id}",
 		Summary: "Delete a conversation with its messages and drafts; staged proposals stay", Tags: tags,
 		Errors: errs, DefaultStatus: http.StatusNoContent,
-	}, func(ctx context.Context, in *conversationIDInput) (*struct{}, error) {
-		p, c, err := conversationAccess(ctx, d, in.ID)
+	}, d.deleteConversation)
+
+	registerChatStage(api, d)
+}
+
+// createConversation serves POST /api/v1/libraries/{id}/conversations.
+func (d Deps) createConversation(ctx context.Context, in *createConversationInput) (*conversationOutput, error) {
+	p, conn, err := libraryAccess(ctx, d, in.LibraryID)
+	if err != nil {
+		return nil, err
+	}
+	if in.Body.SeedOutputID != "" {
+		// A collection exists only for the server owner, as on its own page.
+		if _, ok := seedOutput(ctx, p.Tenant, conn, in.Body.SeedOutputID); !ok {
+			return nil, huma.Error404NotFound("no such library, item or collection")
+		}
+	}
+	seed := store.ConversationSeed{ItemID: in.Body.SeedItemID, OutputID: in.Body.SeedOutputID}
+	c, err := p.Tenant.CreateSeededConversation(ctx, in.LibraryID, in.Body.Title, seed)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, huma.Error404NotFound("no such library, item or collection")
+	}
+	if err != nil {
+		return nil, internalError(ctx, d, "create conversation", err)
+	}
+	d.Chat.WarmSearch(ctx, p.Tenant, in.LibraryID)
+	return &conversationOutput{Body: toConversationJSON(c)}, nil
+}
+
+// listConversations serves GET /api/v1/libraries/{id}/conversations.
+func (d Deps) listConversations(ctx context.Context, in *listConversationsInput) (*listConversationsOutput, error) {
+	p, _, err := libraryAccess(ctx, d, in.LibraryID)
+	if err != nil {
+		return nil, err
+	}
+	// The library's chat page is opening: have its search ready.
+	d.Chat.WarmSearch(ctx, p.Tenant, in.LibraryID)
+	list, err := p.Tenant.Conversations(ctx, in.LibraryID, in.Offset, in.Limit)
+	if err != nil {
+		return nil, internalError(ctx, d, "list conversations", err)
+	}
+	out := &listConversationsOutput{}
+	out.Body.Offset, out.Body.Limit = in.Offset, in.Limit
+	out.Body.Conversations = make([]ConversationSummary, 0, len(list))
+	for _, c := range list {
+		out.Body.Conversations = append(out.Body.Conversations, toConversationJSON(c))
+	}
+	return out, nil
+}
+
+// listAllConversations serves GET /api/v1/conversations.
+func (d Deps) listAllConversations(ctx context.Context, in *listAllConversationsInput) (*listAllConversationsOutput, error) {
+	p, ok := auth.PrincipalFrom(ctx)
+	if !ok {
+		return nil, huma.Error401Unauthorized("sign in to continue")
+	}
+	conns, err := reachableConnections(ctx, d, p)
+	if err != nil {
+		return nil, err
+	}
+	list, err := p.Tenant.ConversationsOnConnections(ctx, conns, in.Offset, in.Limit)
+	if err != nil {
+		return nil, internalError(ctx, d, "list conversations", err)
+	}
+	out := &listAllConversationsOutput{}
+	out.Body.Offset, out.Body.Limit = in.Offset, in.Limit
+	out.Body.Conversations = make([]ConversationInLibrary, 0, len(list))
+	for _, c := range list {
+		out.Body.Conversations = append(out.Body.Conversations, ConversationInLibrary{
+			ConversationSummary: toConversationJSON(c.Conversation), LibraryTitle: c.LibraryTitle,
+		})
+	}
+	return out, nil
+}
+
+// getConversation serves GET /api/v1/conversations/{id}.
+func (d Deps) getConversation(ctx context.Context, in *conversationIDInput) (*conversationDetailOutput, error) {
+	p, c, err := conversationAccess(ctx, d, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	d.Chat.WarmSearch(ctx, p.Tenant, c.LibraryID)
+	msgs, err := p.Tenant.ChatMessages(ctx, c.ID)
+	if err != nil {
+		return nil, internalError(ctx, d, "list chat messages", err)
+	}
+	drafts, err := p.Tenant.ChatDrafts(ctx, c.ID)
+	if err != nil {
+		return nil, internalError(ctx, d, "list chat drafts", err)
+	}
+	out := &conversationDetailOutput{}
+	out.Body.ConversationSummary = toConversationJSON(c)
+	if c.SeedItemID != "" {
+		live, err := p.Tenant.LiveItems(ctx, c.LibraryID, []string{c.SeedItemID})
+		if err != nil {
+			return nil, internalError(ctx, d, "get chat seed", err)
+		}
+		for _, it := range live {
+			out.Body.Seed = &itemSummary{ID: it.ID, Title: it.Title, Year: it.Year}
+		}
+	}
+	if c.SeedOutputID != "" {
+		_, conn, err := libraryAccess(ctx, d, c.LibraryID)
 		if err != nil {
 			return nil, err
 		}
-		switch err := p.Tenant.DeleteConversation(ctx, c.ID); {
-		case errors.Is(err, store.ErrNotFound):
-			return nil, huma.Error404NotFound("no such conversation")
-		case err != nil:
-			return nil, internalError(ctx, d, "delete conversation", err)
+		if o, ok := seedOutput(ctx, p.Tenant, conn, c.SeedOutputID); ok {
+			out.Body.SeedOut = &seedOutputJSON{ID: o.ID, Kind: o.Kind, Title: o.Title}
 		}
-		return nil, nil
-	})
+	}
+	out.Body.Messages = make([]chatMessageJSON, 0, len(msgs))
+	for _, m := range msgs {
+		out.Body.Messages = append(out.Body.Messages, toChatMessageJSON(m))
+	}
+	out.Body.Drafts, err = draftsJSON(ctx, p.Tenant, c.LibraryID, drafts)
+	if err != nil {
+		return nil, internalError(ctx, d, "list chat draft items", err)
+	}
+	return out, nil
+}
 
-	registerChatStage(api, d)
+// sendChatMessage serves POST /api/v1/conversations/{id}/messages.
+func (d Deps) sendChatMessage(ctx context.Context, in *sendMessageInput) (*sendMessageOutput, error) {
+	p, c, err := conversationAccess(ctx, d, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	m, run, err := d.Chat.Send(ctx, p.Tenant, c.ID, in.Body.Text)
+	switch {
+	case errors.Is(err, store.ErrBusy):
+		return nil, huma.Error409Conflict("a chat reply is still running; wait for it to finish")
+	case errors.Is(err, chat.ErrNoModel):
+		return nil, huma.Error409Conflict(err.Error())
+	case errors.Is(err, chat.ErrEmptyMessage), errors.Is(err, chat.ErrOverBudget):
+		return nil, huma.Error422UnprocessableEntity(err.Error())
+	case errors.Is(err, store.ErrNotFound):
+		return nil, huma.Error404NotFound("no such conversation")
+	case err != nil:
+		return nil, internalError(ctx, d, "send chat message", err)
+	}
+	out := &sendMessageOutput{}
+	out.Body.Message, out.Body.Job = toChatMessageJSON(m), jobJSON(run)
+	return out, nil
+}
+
+// deleteConversation serves DELETE /api/v1/conversations/{id}.
+func (d Deps) deleteConversation(ctx context.Context, in *conversationIDInput) (*struct{}, error) {
+	p, c, err := conversationAccess(ctx, d, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	switch err := p.Tenant.DeleteConversation(ctx, c.ID); {
+	case errors.Is(err, store.ErrNotFound):
+		return nil, huma.Error404NotFound("no such conversation")
+	case err != nil:
+		return nil, internalError(ctx, d, "delete conversation", err)
+	}
+	return nil, nil
 }
 
 // reachableConnections returns the IDs of the user's connections whose

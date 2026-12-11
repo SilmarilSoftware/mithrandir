@@ -240,7 +240,7 @@ func (t *Turn) Run(ctx context.Context, history []ai.Message) error {
 		if err := t.Budget.CheckToolCalls(reply.ToolCalls); err != nil {
 			// Every call still gets an answer, so the saved history stays
 			// valid for the next turn.
-			out, _ := json.Marshal(errorResult{Error: err.Error()}) // a string always marshals
+			out := errorJSON(err.Error())
 			for _, c := range reply.ToolCalls {
 				results.ToolResults = append(results.ToolResults, ai.ToolResult{ID: c.ID, Name: c.Name, Output: out})
 			}
@@ -289,7 +289,7 @@ func (t *Turn) Run(ctx context.Context, history []ai.Message) error {
 func (t *Turn) call(ctx context.Context, c ai.ToolCall) (out json.RawMessage, draftErr string) {
 	tool, ok := t.Tools.Lookup(c.Name)
 	if !ok {
-		out, _ = json.Marshal(errorResult{Error: fmt.Sprintf("there is no tool named %q", c.Name)}) // a string always marshals
+		out = errorJSON(fmt.Sprintf("there is no tool named %q", c.Name))
 		return out, ""
 	}
 	before := len(t.Session.drafts)

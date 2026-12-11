@@ -17,6 +17,7 @@ import (
 
 	"github.com/SilmarilSoftware/mithrandir/internal/ai"
 	"github.com/SilmarilSoftware/mithrandir/internal/candidates"
+	"github.com/SilmarilSoftware/mithrandir/internal/errcode"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
 	"github.com/SilmarilSoftware/mithrandir/internal/proposals"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
@@ -35,12 +36,12 @@ var (
 	// ErrServerOwnerRequired means Plex does not report the user as the
 	// server owner. Categorization proposes collections, which only the
 	// owner manages.
-	ErrServerOwnerRequired = errors.New("server_owner_required: only the server owner can auto-categorize its libraries")
+	ErrServerOwnerRequired = errcode.New(errcode.ServerOwnerRequired, "only the server owner can auto-categorize its libraries")
 	// ErrNoModel means no model is picked for the categorize role.
 	ErrNoModel = errors.New("no model is picked for categorization; pick one in the model settings")
 	// ErrLibraryDisabled means the library is turned off, so Mithrandir
 	// does not organise it.
-	ErrLibraryDisabled = errors.New("library_disabled: this library is turned off; an admin can turn it on in the library settings")
+	ErrLibraryDisabled = errcode.New(errcode.LibraryDisabled, "this library is turned off; an admin can turn it on in the library settings")
 )
 
 // Service starts categorizations and runs them as jobs.

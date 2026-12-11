@@ -85,68 +85,75 @@ type setTrustedProxiesInput struct {
 const proxiesLockedByEnvironment = "trusted proxies are set by MITHRANDIR_SERVER_TRUSTED_PROXIES; change or unset it and restart"
 
 // registerAdminTrustedProxies adds Settings > Network's trusted proxies.
-// Each save swaps gate, so the client address of the next request follows it
+// Each save swaps d.proxyGate, so the client address of the next request follows it
 // with no restart.
-func registerAdminTrustedProxies(api huma.API, d Deps, gate *proxyGate) {
+func registerAdminTrustedProxies(api huma.API, d Deps) {
 	tags := []string{"admin"}
 	errs := []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound}
 	const path = "/api/v1/admin/trusted-proxies"
-	locked := d.TrustedProxiesFromEnvironment
-
-	current := func(ctx context.Context) *trustedProxiesOutput {
-		out := &trustedProxiesOutput{}
-		out.Body.LockedByEnvironment = locked
-		out.Body.Proxies = []string{}
-		for _, p := range gate.load() {
-			out.Body.Proxies = append(out.Body.Proxies, proxyString(p))
-		}
-		if peer := forwarder(ctx); !locked && peer.IsValid() && !gate.contains(peer) {
-			out.Body.Suggestion = peer.String()
-		}
-		return out
-	}
 
 	huma.Register(api, huma.Operation{
 		OperationID: "getTrustedProxies", Method: http.MethodGet, Path: path,
 		Summary: "The reverse proxies trusted to name the client", Tags: tags, Errors: errs,
-	}, func(ctx context.Context, _ *struct{}) (*trustedProxiesOutput, error) {
-		if _, err := adminScope(ctx); err != nil {
-			return nil, scopeError(ctx, d, err)
-		}
-		return current(ctx), nil
-	})
+	}, d.getTrustedProxies)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "setTrustedProxies", Method: http.MethodPut, Path: path,
 		Summary:     "Replace the trusted reverse proxies",
 		Description: "Each entry must be an IP address or CIDR (422 names the first that is not). The next request's client address follows the new list.",
 		Tags:        tags, Errors: append(errs, http.StatusConflict, http.StatusUnprocessableEntity),
-	}, func(ctx context.Context, in *setTrustedProxiesInput) (*trustedProxiesOutput, error) {
-		a, err := adminScope(ctx)
-		if err != nil {
-			return nil, scopeError(ctx, d, err)
+	}, d.setTrustedProxies)
+}
+
+// getTrustedProxies serves GET /api/v1/admin/trusted-proxies.
+func (d Deps) getTrustedProxies(ctx context.Context, _ *struct{}) (*trustedProxiesOutput, error) {
+	if _, err := adminScope(ctx); err != nil {
+		return nil, scopeError(ctx, d, err)
+	}
+	return d.trustedProxies(ctx), nil
+}
+
+// setTrustedProxies serves PUT /api/v1/admin/trusted-proxies.
+func (d Deps) setTrustedProxies(ctx context.Context, in *setTrustedProxiesInput) (*trustedProxiesOutput, error) {
+	a, err := adminScope(ctx)
+	if err != nil {
+		return nil, scopeError(ctx, d, err)
+	}
+	if d.TrustedProxiesFromEnvironment {
+		return nil, huma.Error409Conflict(proxiesLockedByEnvironment)
+	}
+	parsed, err := ParseTrustedProxies(in.Body.Proxies)
+	if err != nil {
+		return nil, huma.Error422UnprocessableEntity(err.Error())
+	}
+	list, strs := []netip.Prefix{}, []string{}
+	seen := map[netip.Prefix]bool{}
+	for _, p := range parsed {
+		if !seen[p] {
+			seen[p] = true
+			list, strs = append(list, p), append(strs, proxyString(p))
 		}
-		if locked {
-			return nil, huma.Error409Conflict(proxiesLockedByEnvironment)
-		}
-		parsed, err := ParseTrustedProxies(in.Body.Proxies)
-		if err != nil {
-			return nil, huma.Error422UnprocessableEntity(err.Error())
-		}
-		list, strs := []netip.Prefix{}, []string{}
-		seen := map[netip.Prefix]bool{}
-		for _, p := range parsed {
-			if !seen[p] {
-				seen[p] = true
-				list, strs = append(list, p), append(strs, proxyString(p))
-			}
-		}
-		switch err := gate.save(list, func() error { return a.SetTrustedProxies(ctx, strs) }); {
-		case errors.Is(err, store.ErrNotFound):
-			return nil, huma.Error404NotFound("")
-		case err != nil:
-			return nil, internalError(ctx, d, "set trusted proxies", err)
-		}
-		return current(ctx), nil
-	})
+	}
+	switch err := d.proxyGate.save(list, func() error { return a.SetTrustedProxies(ctx, strs) }); {
+	case errors.Is(err, store.ErrNotFound):
+		return nil, huma.Error404NotFound("")
+	case err != nil:
+		return nil, internalError(ctx, d, "set trusted proxies", err)
+	}
+	return d.trustedProxies(ctx), nil
+}
+
+// trustedProxies answers with the trusted proxies and, when the request came
+// through an untrusted forwarder, suggests it.
+func (d Deps) trustedProxies(ctx context.Context) *trustedProxiesOutput {
+	out := &trustedProxiesOutput{}
+	out.Body.LockedByEnvironment = d.TrustedProxiesFromEnvironment
+	out.Body.Proxies = []string{}
+	for _, p := range d.proxyGate.load() {
+		out.Body.Proxies = append(out.Body.Proxies, proxyString(p))
+	}
+	if peer := forwarder(ctx); !d.TrustedProxiesFromEnvironment && peer.IsValid() && !d.proxyGate.contains(peer) {
+		out.Body.Suggestion = peer.String()
+	}
+	return out
 }

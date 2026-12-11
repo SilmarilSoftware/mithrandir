@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/SilmarilSoftware/mithrandir/internal/plex"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
@@ -29,7 +28,7 @@ func (e *authEnv) playlistCreates() int {
 func (e *authEnv) playlistsOf(t *testing.T, r reviewer) map[string][]string {
 	t.Helper()
 	ctx := context.Background()
-	pms := e.plexAs(t, r).(plex.UserPlaylists)
+	pms := e.plexAs(t, r)
 	pls, err := pms.Playlists(ctx)
 	if err != nil {
 		t.Fatal(err)

@@ -39,7 +39,7 @@ type Fakes struct {
 }
 
 // Start serves fakeplex and fakellm on loopback ports chosen by the OS.
-func Start(_ context.Context) (*Fakes, error) {
+func Start(ctx context.Context) (*Fakes, error) {
 	fx, err := fakeplex.Load(bytes.NewReader(plexJSON))
 	if err != nil {
 		return nil, fmt.Errorf("demo Plex data: %w", err)
@@ -50,18 +50,18 @@ func Start(_ context.Context) (*Fakes, error) {
 	}
 	plex := fakeplex.New(fx, fakeplex.Options{})
 	f := &Fakes{PlexAuth: plex.AuthPage()}
-	if f.PlexURL, err = f.serve(plex); err != nil {
+	if f.PlexURL, err = f.serve(ctx, plex); err != nil {
 		return nil, err
 	}
-	if f.ModelURL, err = f.serve(fakellm.New(script)); err != nil {
+	if f.ModelURL, err = f.serve(ctx, fakellm.New(script)); err != nil {
 		_ = f.Close()
 		return nil, err
 	}
 	return f, nil
 }
 
-func (f *Fakes) serve(h http.Handler) (string, error) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+func (f *Fakes) serve(ctx context.Context, h http.Handler) (string, error) {
+	ln, err := new(net.ListenConfig).Listen(ctx, "tcp", "127.0.0.1:0")
 	if err != nil {
 		return "", fmt.Errorf("demo listen: %w", err)
 	}
