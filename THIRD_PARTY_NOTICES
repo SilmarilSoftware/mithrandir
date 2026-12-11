@@ -5856,7 +5856,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-web package svelte 5.59.2, MIT (LICENSE.md)
+web package svelte 5.60.2, MIT (LICENSE.md)
 
 Copyright (c) 2016-2026 [Svelte Contributors](https://github.com/sveltejs/svelte/graphs/contributors)
 
@@ -5892,7 +5892,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-web package tailwind-merge 3.7.1, MIT (LICENSE.md)
+web package tailwind-merge 3.7.3, MIT (LICENSE.md)
 
 MIT License
 
