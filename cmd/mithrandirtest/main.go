@@ -24,6 +24,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -162,6 +163,11 @@ func (f *flushWriter) Write(p []byte) (int, error) {
 func runMake(ctx context.Context, dir, suite string, env []string, out io.Writer) int {
 	cmd := exec.CommandContext(ctx, "make", "harness-suite", "SUITE="+suite) //nolint:gosec // G204: suite is one of the fixed names in s.suites
 	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = dir, env, out, out
+	// make and everything it starts (go test, test binaries) share one
+	// process group, and a timeout or a caller who hangs up kills all of it,
+	// so nothing keeps using the shared Plex server after the run ends.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 10 * time.Second
 	err := cmd.Run()
 	var exit *exec.ExitError

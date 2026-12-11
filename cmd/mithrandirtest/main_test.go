@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"fmt"
 	"io"
 	"math/rand/v2"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -194,4 +196,46 @@ func TestUploadsPastTheCompressedLimitAreRefused(t *testing.T) {
 	if w := post(t, s.routes(), testKey, "plex", b); w.Code != http.StatusOK {
 		t.Errorf("the same upload under the real cap = %d, want 200", w.Code)
 	}
+}
+
+func TestCancellingARunKillsEverythingItStarted(t *testing.T) {
+	dir := t.TempDir()
+	// The suite starts a grandchild that would outlive make on its own.
+	mk := "harness-suite:\n\tsh -c 'sleep 30 & echo $$! > pid; wait'\n"
+	if err := os.WriteFile(filepath.Join(dir, "Makefile"), []byte(mk), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan int)
+	go func() { done <- runMake(ctx, dir, "plex", os.Environ(), io.Discard) }()
+	var pid int
+	for pid == 0 {
+		b, _ := os.ReadFile(filepath.Join(dir, "pid"))
+		_, _ = fmt.Sscan(string(b), &pid)
+		runtime.Gosched()
+	}
+	cancel()
+	if code := <-done; code == 0 {
+		t.Error("a cancelled run exited 0")
+	}
+	// Killed and orphaned, it is gone or a zombie waiting for init to reap
+	// it; give the kernel a moment to deliver the signal.
+	for range 100_000 {
+		if !running(pid) {
+			return
+		}
+		runtime.Gosched()
+	}
+	t.Errorf("sleep (pid %d) outlived the cancelled run", pid)
+}
+
+// running reports whether pid is alive and not a zombie (Linux).
+func running(pid int) bool {
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	if err != nil {
+		return false
+	}
+	// The state follows the command name, which is in parentheses.
+	i := bytes.LastIndexByte(b, ')')
+	return i < 0 || i+2 >= len(b) || b[i+2] != 'Z'
 }
