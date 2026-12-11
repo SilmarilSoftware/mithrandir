@@ -48,7 +48,9 @@ model)
 		-d "$(jq -cn --arg m "$chat" '{model: $m}')" >/dev/null
 	# A reply on a CPU can take minutes with nothing printed; say so each
 	# minute, or Railway's edge closes the quiet stream.
-	(while sleep 60; do echo "harness: model suite still running"; done) &
+	# sleep gets no copy of the log's stdout or stderr, so killing the loop
+	# leaves nothing holding the stream open when the suite ends.
+	(while sleep 60 </dev/null >/dev/null 2>&1; do echo "harness: model suite still running"; done) &
 	ticker=$!
 	trap 'kill $ticker 2>/dev/null' EXIT
 	MITHRANDIR_CONTRACT_OLLAMA_URL="$OLLAMA_URL" \
