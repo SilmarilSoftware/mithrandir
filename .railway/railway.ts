@@ -76,8 +76,8 @@ export default defineRailway(() => {
 	// only: no domain, reached by the harness at ollama-test.railway.internal.
 	// The suite pulls the models it needs onto the volume. Set on the service,
 	// outside this file: sleep when idle (serverless), so it costs nothing
-	// between runs and wakes on the harness's first request; limits 4 vCPU and
-	// 4 GB.
+	// between runs and wakes on the harness's first request; limits 8 vCPU and
+	// 8 GB (at 4 GB a small model crawled).
 	const ollamaModels = volume('ollama-test-models', { sizeMB: 5000 });
 	const ollama = service('ollama-test', {
 		source: image('ollama/ollama:0.40.22'),
