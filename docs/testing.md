@@ -47,7 +47,7 @@ How Mithrandir is tested, and the rules every test follows. The design is in
 | Workflow | Sync, index, categorize, review, apply; chat, draft, stage; shared user playlists; failures during apply | Same wiring, queue drained | Every PR (`make test`) |
 | Web unit | Components and stores | Vitest, Testing Library, jsdom, `fetch` stubbed | Every PR (`make web-check`) |
 | End to end | One browser journey per feature, no API mocking, desktop and a 390px phone | Built binary, fakes, Playwright | Every PR (`make e2e`) |
-| Image smoke | The image starts, migrates `/config`, passes `/readyz`, syncs once | Built image, fakes | Every PR (`make image-smoke`) |
+| Image smoke | The image starts, migrates `/config`, passes `/readyz`, syncs once | Built image, fakes | Every push to main (`make image-smoke`) |
 | Plex contract | fakeplex still matches real Plex: reads, plus collection and playlist writes | fakeplex on every PR; the Railway Plex test server nightly | `make contract-plex`; `plex-real.yml` (never required) |
 | Provider contract | Each model provider against recorded responses | Recordings in `testdata/providers`; live APIs when a key is set | Every PR (recordings), nightly (live) |
 | Embedding eval | Recall@10 and speed of embedding models | `testdata/evals/embeddings`, builtin model, optional Ollama | By hand (`make eval-embeddings`) |
@@ -60,8 +60,9 @@ test migrates its copy down and up again. Size a batch with a field the test
 can shrink, not with thousands of rows.
 
 Required PR checks are lint, generated, go-test, coverage, migrations,
-image, e2e, provider-contract, security and ai-review. The security checks are listed
-under "Security checks" below. PR CI should stay under about ten
+image, e2e, provider-contract, security and ai-review. `image` runs on main
+pushes only and is skipped, so passing, on a pull request. The security
+checks are listed under "Security checks" below. PR CI should stay under about ten
 minutes. Anything that reaches a system Mithrandir does not control reports
 drift but never blocks a merge.
 
@@ -168,7 +169,7 @@ Built so far: `plex` (health, seed, contract suite). Next: `plex-journey`,
 
 ## Security checks
 
-Every pull request runs these, and each fails its job:
+Every pull request runs these, and each fails its job (Grype on main only):
 
 - **gosec**, inside `make lint`. Fix a finding, or keep it with
   `//nolint:gosec // <rule>: <why it is safe>` on that line. Test files are
