@@ -224,6 +224,17 @@ jobs:
       - run: make web-deps
       - run: cd web && pnpm exec playwright install --with-deps chromium
       - run: make e2e
+      # make e2e built the binary and the web app: check them against their
+      # size budgets (testdata/budgets/sizes.json).
+      - run: make size-check
+      # The evidence workflow adds this report to the pull request's comment.
+      - if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: evidence-sizes
+          path: bin/sizes.md
+          if-no-files-found: ignore
+          retention-days: 7
       - if: failure()
         uses: actions/upload-artifact@v7
         with:

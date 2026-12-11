@@ -9,7 +9,7 @@ IMAGE ?= mithrandir:dev
 # Extra docker buildx flags, such as the layer cache CI passes.
 BUILDX_FLAGS ?=
 
-.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test coverage model model-archive release-smoke contract-plex contract-providers eval-embeddings loadtest harness harness-suite gen gen-check migrate-check web web-deps web-check web-audit secrets build image image-smoke image-scan budgets image-multiarch e2e e2e-plex-real clean
+.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test coverage model model-archive release-smoke contract-plex contract-providers eval-embeddings loadtest harness harness-suite gen gen-check migrate-check web web-deps web-check web-audit secrets build image image-smoke image-scan budgets size-check size-budgets image-multiarch e2e e2e-plex-real clean
 
 ## dev: run the real setup locally with a live-reloading UI at http://localhost:5173; settings in .env, made on first run
 dev:
@@ -152,9 +152,18 @@ secrets:
 build: web
 	CGO_ENABLED=0 GOEXPERIMENT=simd go build -trimpath -ldflags "$(LDFLAGS)" -o bin/mithrandir ./cmd/mithrandir
 
+## size-check: fail if the binary, or the web app's JavaScript or CSS as a browser downloads it (gzipped), outgrows its budget in testdata/budgets/sizes.json
+size-check:
+	@mkdir -p bin
+	go run ./internal/buildtools/cmd/sizes -binary bin/mithrandir -web internal/web/dist -markdown bin/sizes.md
+
 ## budgets: rewrite the query budgets (statements per API read) in testdata/budgets/queries.json
 budgets:
 	MITHRANDIR_UPDATE_BUDGETS=1 go test -count=1 -run TestReadsStayInTheirQueryBudget ./internal/httpapi
+
+## size-budgets: set the binary and web budgets to today's sizes plus 5% (at least 2 KiB); say why in the pull request
+size-budgets:
+	go run ./internal/buildtools/cmd/sizes -update -binary bin/mithrandir -web internal/web/dist
 
 ## image: build the Docker image
 image:

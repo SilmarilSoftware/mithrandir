@@ -202,7 +202,7 @@ issue on drift.
 
 ## Performance budgets
 
-Every pull request checks performance with counts, not timings,
+Every pull request checks performance with counts and sizes, not timings,
 so the result never depends on how busy the runner is:
 
 - **Queries per read.** `TestReadsStayInTheirQueryBudget` calls every read
@@ -212,6 +212,13 @@ so the result never depends on how busy the runner is:
   budget comes down. A read must also run the same count for a library twice
   the size, which catches a query per film. A new route needs a budget.
   `make budgets` rewrites the file; the diff shows the reviewer what changed.
+- **Sizes.** `make size-check`, in the e2e job, checks the binary and the
+  web app's JavaScript and CSS, gzipped as a browser downloads them, against
+  the ceilings in `testdata/budgets/sizes.json`, set 5% (at least 2 KiB)
+  above the size when set. The image is that binary plus the pinned model and
+  base image, so it needs no budget of its own. Going over means shrinking
+  it, or raising the budget with `make size-budgets` and saying why in the
+  pull request. The report goes into the evidence comment.
 
 Plan tests (every item query uses an index) are under "Tests that guard the
 design". Real timings are the load test's job.
