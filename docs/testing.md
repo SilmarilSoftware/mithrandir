@@ -139,6 +139,14 @@ Every pull request runs these, and each fails its job:
   critical vulnerability that has a fix. Trivy is not used: its releases were
   compromised in March 2026.
 
+## Evidence on each pull request
+
+When ci finishes, the `evidence` workflow keeps one comment on the pull
+request up to date: every job's result and time for the latest push, then any
+Markdown a ci job uploaded as an `evidence-<name>` artifact. To add proof from
+a job, write a short `.md` file and upload it under that name. Fork pull
+requests get no comment.
+
 ## Model providers
 
 `make contract-providers` replays the recordings in `testdata/providers`.
