@@ -1,6 +1,9 @@
 package main
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -104,5 +107,85 @@ func TestRanges(t *testing.T) {
 	t.Parallel()
 	if got := ranges([]int{20, 3, 4, 5, 9}); got != "3-5, 9, 20" {
 		t.Errorf("ranges = %q", got)
+	}
+}
+
+// Code that only moved, to another file or a new indentation, or in a
+// renamed file, is not changed; a line edited on the way is.
+func TestChangedLinesLeavesOutMovedCode(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return string(out)
+	}
+	write := func(path, body string) {
+		t.Helper()
+		full := filepath.Join(dir, path)
+		if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	moved := `func Describe(title string, year int) string {
+	label := strings.TrimSpace(title)
+	if year > 0 {
+		label = fmt.Sprintf("%s (%d)", label, year)
+	}
+	return label
+}
+`
+	git("init", "-q", "-b", "main")
+	write("internal/films/films.go", "package films\n\nimport (\n\t\"fmt\"\n\t\"strings\"\n)\n\n"+moved)
+	write("internal/films/names.go", "package films\n\n// Names lists films by name, one per line, for the export.\nfunc Names(films []string) string {\n\treturn strings.Join(films, \"\\n\")\n}\n")
+	git("add", ".")
+	git("commit", "-q", "-m", "base")
+	base := strings.TrimSpace(git("rev-parse", "HEAD"))
+
+	// Describe moves to describe.go inside a type, one line of it edited,
+	// and a new line added; names.go is renamed untouched.
+	write("internal/films/films.go", "package films\n")
+	indented := strings.ReplaceAll(moved, "\n\t", "\n\t\t")
+	indented = strings.Replace(indented, "if year > 0 {", "if year >= 1900 {", 1)
+	write("internal/films/describe.go", "package films\n\nimport (\n\t\"fmt\"\n\t\"strings\"\n)\n\ntype describer struct{}\n\nfunc (describer) all() {\n\t"+
+		strings.ReplaceAll(indented, "\n", "\n\t")+"}\n")
+	if err := os.Rename(filepath.Join(dir, "internal/films/names.go"), filepath.Join(dir, "internal/films/list.go")); err != nil {
+		t.Fatal(err)
+	}
+	git("add", "-A")
+	git("commit", "-q", "-m", "move")
+
+	changed, err := changedLines(strings.NewReader(git(diffArgs(base)...)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := changed["internal/films/list.go"]; len(got) != 0 {
+		t.Errorf("renamed file changed lines = %v, want none", got)
+	}
+	src, err := os.ReadFile(filepath.Join(dir, "internal/films/describe.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(string(src), "\n")
+	for _, n := range changed["internal/films/describe.go"] {
+		if l := lines[n-1]; strings.Contains(l, "TrimSpace") || strings.Contains(l, "Sprintf") || strings.Contains(l, "return label") {
+			t.Errorf("describe.go line %d %q counted as changed, but it only moved", n, l)
+		}
+	}
+	edited := false
+	for _, n := range changed["internal/films/describe.go"] {
+		if strings.Contains(lines[n-1], "year >= 1900") {
+			edited = true
+		}
+	}
+	if !edited {
+		t.Errorf("describe.go changed lines = %v, want the edited `if` among them", changed["internal/films/describe.go"])
 	}
 }
