@@ -124,9 +124,9 @@ web-check: web-deps
 web-audit:
 	cd web && pnpm audit --prod --audit-level high
 
-## secrets: scan every commit for leaked tokens and keys (gitleaks, pinned in go.mod; needs the full history)
+## secrets: scan every commit behind HEAD for leaked tokens and keys (gitleaks, pinned in go.mod; needs the full history). Other branches are not scanned: they get their own check
 secrets:
-	go tool gitleaks git --redact --no-banner .
+	go tool gitleaks git --redact --no-banner --log-opts=HEAD .
 
 ## build: build bin/mithrandir
 # GOEXPERIMENT=simd makes the builtin embedder several times faster on amd64,
