@@ -153,11 +153,19 @@ command runs on a laptop and in CI, and it needs only `HARNESS_URL` and
 `HARNESS_KEY`. The service runs `make harness-suite` next to the private
 test Plex, with the test tokens (`PLEX_TEST_OWNER_TOKEN`,
 `PLEX_TEST_SHARED_TOKEN`) kept on Railway. It runs one suite at a time.
-`harness.yml` runs `plex` nightly, by hand and on Plex pull requests, with
+`harness.yml` runs every suite nightly, one by hand, and on a pull request
+the suites its changes touch (`plex` for Plex code, `model` for
+`internal/ai`, both for the harness itself), with
 the key in the `mithrandir / plex-test` GitHub environment; it replaces
 `plex-real.yml` once it has passed a night.
-Built so far: `plex` (health, seed, contract suite). Next: `plex-journey`,
-`model`, `perf` and the live `providers` contracts.
+Built so far: `plex` (health, seed, contract suite) and `model`. `model`
+pulls the suggested small models (`qwen3:1.7b`, `embeddinggemma`,
+`qwen3-embedding:0.6b`) onto `ollama-test`, a private Ollama that sleeps
+when idle, then runs `TestContractOllama*`: chat, streaming, tools,
+structured output asked for in the prompt, and embeddings that rank a
+matching film first. Those tests skip without
+`MITHRANDIR_CONTRACT_OLLAMA_URL`. Next: `plex-journey`, `perf` and the live
+`providers` contracts.
 
 ## Security checks
 

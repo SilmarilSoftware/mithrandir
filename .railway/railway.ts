@@ -1,7 +1,7 @@
 // Railway Infrastructure as Code for the demo-mode previews, the real-Plex
-// test server and the test harness's run service. Apply changes with `railway config plan` then
+// test server, the test harness's run service and its Ollama. Apply changes with `railway config plan` then
 // `railway config apply` (see docs/factory.md).
-import { defineRailway, github, project, service, volume } from 'railway/iac';
+import { defineRailway, github, image, project, service, volume } from 'railway/iac';
 
 export default defineRailway(() => {
 	// Railway builds the repository's root Dockerfile, which it finds on its own.
@@ -62,11 +62,33 @@ export default defineRailway(() => {
 			// A literal, not a reference to plex-test: a reference makes every
 			// preview that deploys this service deploy a copy of plex-test too.
 			PLEX_TEST_URL: 'https://plex-test-production.up.railway.app',
-			PLEX_TEST_SERVER: 'mithrandir-test'
+			PLEX_TEST_SERVER: 'mithrandir-test',
+			// Private addresses, as literals for the same reason. The model
+			// suite reaches Ollama only here.
+			OLLAMA_URL: 'http://ollama-test.railway.internal:11434',
+			PLEX_TEST_PRIVATE_URL: 'http://plex-test.railway.internal:32400'
 		},
 		// Suites share one Plex server and run one at a time.
 		replicas: 1
 	});
 
-	return project('mithrandir', { resources: [app, plexConfig, plex, harness] });
+	// The model suite's Ollama (docs/testing.md, "Test harness"). Private
+	// only: no domain, reached by the harness at ollama-test.railway.internal.
+	// The suite pulls the models it needs onto the volume. Set on the service,
+	// outside this file: sleep when idle (serverless), so it costs nothing
+	// between runs and wakes on the harness's first request; limits 4 vCPU and
+	// 4 GB.
+	const ollamaModels = volume('ollama-test-models', { sizeMB: 5000 });
+	const ollama = service('ollama-test', {
+		source: image('ollama/ollama:0.40.22'),
+		env: {
+			// Listen on IPv6 too: Railway's private network is IPv6.
+			OLLAMA_HOST: '[::]:11434',
+			OLLAMA_KEEP_ALIVE: '10m'
+		},
+		volumeMounts: { '/root/.ollama': ollamaModels },
+		replicas: 1
+	});
+
+	return project('mithrandir', { resources: [app, plexConfig, plex, harness, ollamaModels, ollama] });
 });

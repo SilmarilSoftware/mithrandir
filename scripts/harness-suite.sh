@@ -14,7 +14,29 @@ plex)
 		MITHRANDIR_CONTRACT_PLEX_WRITES=disposable \
 		make contract-plex
 	;;
-plex-journey | model | perf | providers)
+model)
+	# Ollama is private, sleeps when idle and wakes on the first request.
+	# Pulling a model it already has only checks it, so this is quick after
+	# the first run; the models live on its volume.
+	: "${OLLAMA_URL:?the harness needs OLLAMA_URL}"
+	model="${OLLAMA_MODEL:-qwen3:1.7b}"
+	embeds="${OLLAMA_EMBED_MODELS:-embeddinggemma,qwen3-embedding:0.6b}"
+	for i in $(seq 30); do
+		curl -fsS --max-time 10 "$OLLAMA_URL/api/version" >/dev/null && break
+		[ "$i" = 30 ] && { echo "harness: Ollama did not answer" >&2; exit 1; }
+		sleep 5
+	done
+	for m in "$model" ${embeds//,/ }; do
+		echo "harness: pulling $m"
+		curl -fsS --max-time 1800 "$OLLAMA_URL/api/pull" \
+			-d "$(jq -cn --arg m "$m" '{model: $m, stream: false}')" | jq -r .status
+	done
+	MITHRANDIR_CONTRACT_OLLAMA_URL="$OLLAMA_URL" \
+		MITHRANDIR_CONTRACT_OLLAMA_MODEL="$model" \
+		MITHRANDIR_CONTRACT_OLLAMA_EMBED_MODELS="$embeds" \
+		go test -count=1 -timeout 30m -run '^TestContractOllama' -v ./internal/ai/
+	;;
+plex-journey | perf | providers)
 	echo "harness: the $1 suite is not built yet" >&2
 	exit 2
 	;;
