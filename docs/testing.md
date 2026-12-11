@@ -132,7 +132,9 @@ Every pull request runs these, and each fails its job:
 - **gosec**, inside `make lint`. Fix a finding, or keep it with
   `//nolint:gosec // <rule>: <why it is safe>` on that line. Test files are
   exempt.
-- **gitleaks** (`make secrets`) scans every commit for tokens and keys.
+- **gitleaks** (`make secrets`) scans every commit behind the checked-out
+  commit for tokens and keys. Other branches are left to their own check, so
+  one branch never fails another's.
 - **govulncheck** and **pnpm audit** (`make web-audit`) for known
   vulnerabilities in Go modules and shipped web packages.
 - **Grype** (`make image-scan`) scans the built image and fails on a high or
