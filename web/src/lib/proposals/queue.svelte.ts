@@ -88,12 +88,18 @@ export class ReviewQueue {
 		return ids;
 	}
 
+	// Loads can overlap (the first paint, the stream's ready, a finished
+	// job); only the one started last may set the list.
+	private loads = 0;
+
 	async load(): Promise<void> {
+		const load = ++this.loads;
 		const all: ProposalRow[] = [];
 		for (let offset = 0; ; offset += pageSize) {
 			const { data, error } = await api.GET('/api/v1/proposals', {
 				params: { query: { offset, limit: pageSize } }
 			});
+			if (load !== this.loads) return;
 			if (!data) {
 				this.failure = problemDetail(error, 'Could not load the proposals.');
 				this.loading = false;

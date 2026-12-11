@@ -68,15 +68,15 @@
 		rejected: 'Nothing has been rejected.'
 	};
 
-	// A categorize run that finishes stages new proposals. A reconnect reloads
-	// too, since the stream holds no history of what it missed.
+	// A categorize run that finishes stages new proposals. The stream holds
+	// no history, so every ready reloads too, the first included: a run that
+	// finished after the first load but before the stream listened would
+	// otherwise never show.
 	function onjob(job: Job) {
 		if (job.type === 'proposals.categorize' && job.status === 'succeeded') void queue.load();
 	}
-	let connected = false;
 	function onready() {
-		if (connected) void queue.load();
-		connected = true;
+		void queue.load();
 	}
 
 	$effect(() => {
