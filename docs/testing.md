@@ -59,8 +59,8 @@ packages get the same with `storetest.Open`; never migrate per test. A migration
 test migrates its copy down and up again. Size a batch with a field the test
 can shrink, not with thousands of rows.
 
-Required PR checks are lint, generated, go-test, migrations, image, e2e,
-provider-contract, security and ai-review. The security checks are listed
+Required PR checks are lint, generated, go-test, coverage, migrations,
+image, e2e, provider-contract, security and ai-review. The security checks are listed
 under "Security checks" below. PR CI should stay under about ten
 minutes. Anything that reaches a system Mithrandir does not control reports
 drift but never blocks a merge.
@@ -72,13 +72,21 @@ through the API counts, and fails unless:
 
 - at least 90% of the statement lines a change adds or edits in product code
   run in some test; the summary lists the lines that don't, and
-- product coverage stays at `COVERAGE_FLOOR` in the Makefile (86.8% on
-  2026-12-11). Raise the floor as coverage grows; never lower it to get a
-  change through.
+- product coverage stays at `COVERAGE_FLOOR` in the Makefile (90%). Raise it
+  as coverage grows; never lower it to get a change through.
 
 Product code is `cmd/mithrandir` and `internal/...`, without the fakes, the
-load test, build tools and generated sqlc code. CI's `coverage` job runs it on
-every change to Go code.
+load test, build tools, test helpers and generated sqlc code. CI's
+`coverage` job runs it on every change to Go code.
+
+Error paths are covered by store-failure walks: `storetest.BreakTable`
+renames a table away, and the walk breaks each table in turn under every API
+operation (`internal/httpapi/store_failure_test.go`) and under each kind of
+job (sync and outputs there, and in `index`, `chat` and `categorize`). A
+failure must never reach the browser as anything but a bare 500, and a job
+must end recorded with a reason, never in a panic. They check error paths,
+not concurrency, so they carry `//go:build !race`: `make coverage` runs them,
+`make test` does not.
 
 ### Tests that guard the design
 

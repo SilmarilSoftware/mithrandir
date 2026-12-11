@@ -8,17 +8,18 @@ import (
 func TestIsProduct(t *testing.T) {
 	t.Parallel()
 	for path, want := range map[string]bool{
-		"internal/chat/chat.go":                true,
-		"cmd/mithrandir/main.go":               true,
-		"internal/chat/chat_test.go":           false,
-		"internal/fakeplex/fake.go":            false,
-		"internal/loadtest/run.go":             false,
-		"internal/ai/cmd/fetchmodel/main.go":   false,
-		"internal/store/internal/db/models.go": false,
-		"internal/buildtools/doc.go":           false,
-		"cmd/fakeplex/main.go":                 false,
-		"web/src/app.ts":                       false,
-		"internal/web/embed.go":                true,
+		"internal/chat/chat.go":                 true,
+		"cmd/mithrandir/main.go":                true,
+		"internal/chat/chat_test.go":            false,
+		"internal/fakeplex/fake.go":             false,
+		"internal/loadtest/run.go":              false,
+		"internal/ai/cmd/fetchmodel/main.go":    false,
+		"internal/store/internal/db/models.go":  false,
+		"internal/store/storetest/storetest.go": false,
+		"internal/buildtools/doc.go":            false,
+		"cmd/fakeplex/main.go":                  false,
+		"web/src/app.ts":                        false,
+		"internal/web/embed.go":                 true,
 	} {
 		if got := isProduct(path); got != want {
 			t.Errorf("isProduct(%q) = %v, want %v", path, got, want)

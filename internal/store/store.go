@@ -175,6 +175,9 @@ func (c countingDB) QueryRowContext(ctx context.Context, query string, args ...a
 	return c.DBTX.QueryRowContext(ctx, query, args...)
 }
 
+// Path is the database file's path.
+func (s *Store) Path() string { return s.path }
+
 // Close closes the database. The writer closes last, so it is the one that
 // folds the write-ahead log into the database file.
 func (s *Store) Close() error { return errors.Join(s.rdb.Close(), s.db.Close()) }

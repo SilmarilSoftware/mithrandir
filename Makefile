@@ -47,7 +47,7 @@ test: model
 # Runs without -race (make test has it), which takes under a minute. Raise
 # the floor when coverage rises; never lower it to get a change through.
 COVERAGE_BASE ?= origin/main
-COVERAGE_FLOOR ?= 86.8
+COVERAGE_FLOOR ?= 90.0
 coverage: model
 	@mkdir -p bin
 	go test -count=1 -timeout 20m -coverpkg=./... -coverprofile=bin/coverage.out ./...
