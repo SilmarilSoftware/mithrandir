@@ -9,7 +9,7 @@ IMAGE ?= mithrandir:dev
 # Extra docker buildx flags, such as the layer cache CI passes.
 BUILDX_FLAGS ?=
 
-.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test model model-archive release-smoke contract-plex contract-providers eval-embeddings loadtest gen gen-check migrate-check web web-deps web-check web-audit build image image-smoke image-multiarch e2e e2e-plex-real clean
+.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test coverage model model-archive release-smoke contract-plex contract-providers eval-embeddings loadtest gen gen-check migrate-check web web-deps web-check web-audit build image image-smoke image-multiarch e2e e2e-plex-real clean
 
 ## dev: run the real setup locally with a live-reloading UI at http://localhost:5173; settings in .env, made on first run
 dev:
@@ -24,7 +24,7 @@ dev-reset:
 	scripts/dev.sh reset
 
 ## check: the gate before every pull request
-check: fmt-check lint web-check gen-check test migrate-check
+check: fmt-check lint web-check gen-check test coverage migrate-check
 
 ## fmt: format Go code
 fmt:
@@ -43,6 +43,16 @@ lint:
 ## past go test's default 10-minute package timeout when CI jobs share it.
 test: model
 	go test -race -count=1 -timeout 20m ./...
+
+## coverage: fail unless 90% of the Go statement lines changed since COVERAGE_BASE are run by a test, and product coverage stays at COVERAGE_FLOOR or above
+# Runs without -race (make test has it), which takes under a minute. Raise
+# the floor when coverage rises; never lower it to get a change through.
+COVERAGE_BASE ?= origin/main
+COVERAGE_FLOOR ?= 86.8
+coverage: model
+	@mkdir -p bin
+	go test -count=1 -timeout 20m -coverpkg=./... -coverprofile=bin/coverage.out ./...
+	go run ./internal/buildtools/cmd/coverage -profile bin/coverage.out -base $(COVERAGE_BASE) -min-changed 90 -floor $(COVERAGE_FLOOR)
 
 ## model: fetch the builtin embedding model into models/ and check its pinned sha256
 MODEL_DIR ?= models/granite-embedding-small-english-r2
