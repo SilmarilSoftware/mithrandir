@@ -419,6 +419,7 @@ func (s *Store) itemDetails(ctx context.Context, q *db.Queries, hashes []string)
 // the clean-up deletes. After an upgrade or a change to every film the
 // clean-up has a whole library's rows to delete, each with a vector: in one
 // transaction that would hold up every other write for many seconds.
+// Store.unlinkedBatch holds it, so tests can shrink it.
 const unlinkedDetailsBatch = 2000
 
 // dropUnlinkedItemDetails deletes the shared details rows no item of any
@@ -429,13 +430,13 @@ func (s *Store) dropUnlinkedItemDetails(ctx context.Context) error {
 	for {
 		var deleted []int64
 		err := s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) (err error) {
-			deleted, err = q.DeleteUnlinkedItemDetails(ctx, db.DeleteUnlinkedItemDetailsParams{AfterID: after, Lim: unlinkedDetailsBatch})
+			deleted, err = q.DeleteUnlinkedItemDetails(ctx, db.DeleteUnlinkedItemDetailsParams{AfterID: after, Lim: int64(s.unlinkedBatch)})
 			return err
 		})
 		if err != nil {
 			return fmt.Errorf("delete unlinked item details: %w", err)
 		}
-		if len(deleted) < unlinkedDetailsBatch {
+		if len(deleted) < s.unlinkedBatch {
 			return nil
 		}
 		after = slices.Max(deleted)

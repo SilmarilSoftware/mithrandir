@@ -64,6 +64,7 @@ func vectorRows(t *testing.T, s *Store, fingerprint string) int {
 }
 
 func TestEmbeddingIndexBuildsAndPublishes(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
@@ -144,6 +145,7 @@ func TestEmbeddingIndexBuildsAndPublishes(t *testing.T) {
 }
 
 func TestEmbeddingIndexKeepsReadyIndexUntilNewOnePublishes(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
@@ -199,6 +201,7 @@ func TestEmbeddingIndexKeepsReadyIndexUntilNewOnePublishes(t *testing.T) {
 }
 
 func TestEmbeddingIndexIsScopedToItsOwner(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
@@ -320,6 +323,7 @@ func searched(t *testing.T, tn *Tenant, libraryID, fingerprint string) map[strin
 // the first user's index already embedded. They still read vectors only
 // for their own items.
 func TestVectorsAreStoredOncePerDetails(t *testing.T) {
+	t.Parallel()
 	s, _ := openIdentity(t)
 	a, b, libA, libB := twoUsersOneServer(t, s)
 	alpha := CatalogItem{RatingKey: "10", MediaType: "movie", Title: "Alpha"}
@@ -349,6 +353,7 @@ func TestVectorsAreStoredOncePerDetails(t *testing.T) {
 // an index run gives it a new one and publishes. A run copies the old
 // vector when the document did not change, and embeds when it did.
 func TestChangedItemKeepsItsVectorUntilTheNextIndex(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
@@ -413,6 +418,7 @@ func TestChangedItemKeepsItsVectorUntilTheNextIndex(t *testing.T) {
 // An item that changes before it was ever embedded has no vector to keep,
 // so its earlier details go at the end of the sync, index or no index.
 func TestChangedItemWithoutAVectorKeepsNoEarlierDetails(t *testing.T) {
+	t.Parallel()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
 	lib, _ := mustLibraryItems(t, tn, "conn-a", "Alpha")
@@ -425,6 +431,7 @@ func TestChangedItemWithoutAVectorKeepsNoEarlierDetails(t *testing.T) {
 // A vector made from details a sync has since replaced is not saved to the
 // item's new details, which every user with that film would read.
 func TestSaveEmbeddingsDropsAVectorOfReplacedDetails(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
@@ -446,6 +453,7 @@ func TestSaveEmbeddingsDropsAVectorOfReplacedDetails(t *testing.T) {
 // One user's new embed model leaves the vectors another user's ready index
 // still reads; they go once no index is for their model.
 func TestNewModelKeepsVectorsAnotherUsersIndexReads(t *testing.T) {
+	t.Parallel()
 	s, _ := openIdentity(t)
 	a, b, libA, libB := twoUsersOneServer(t, s)
 	alpha := CatalogItem{RatingKey: "10", MediaType: "movie", Title: "Alpha"}
@@ -473,6 +481,7 @@ func TestNewModelKeepsVectorsAnotherUsersIndexReads(t *testing.T) {
 // Publishing drops the vector of a film the library no longer has, unless
 // another user still has the film.
 func TestPublishDropsVectorsOnlyDeletedItemsUse(t *testing.T) {
+	t.Parallel()
 	s, _ := openIdentity(t)
 	a, b, libA, libB := twoUsersOneServer(t, s)
 	alpha := CatalogItem{RatingKey: "10", MediaType: "movie", Title: "Alpha"}
@@ -500,6 +509,7 @@ func TestPublishDropsVectorsOnlyDeletedItemsUse(t *testing.T) {
 // The migration moves every stored embedding to its item's details row,
 // and down gives every item its own copy again.
 func TestMigrationMovesEmbeddingsToDetails(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	a, b, libA, libB := twoUsersOneServer(t, s)

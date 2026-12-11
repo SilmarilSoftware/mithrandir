@@ -28,6 +28,7 @@ func mustProposal(t *testing.T, tn *Tenant, libID, target, state string, items [
 }
 
 func TestDeleteRejectedProposal(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, a := mustUser(t, s, "plex-a", RoleAdmin)
@@ -63,6 +64,7 @@ func TestDeleteRejectedProposal(t *testing.T) {
 }
 
 func TestDeletingAProposalKeepsTheChatDraftStagedAsIt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
@@ -107,6 +109,7 @@ func TestDeletingAProposalKeepsTheChatDraftStagedAsIt(t *testing.T) {
 }
 
 func TestDeleteRejectedProposalsByLibrary(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, a := mustUser(t, s, "plex-a", RoleAdmin)
