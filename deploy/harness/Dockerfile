@@ -1,10 +1,11 @@
-# The test harness's run service (cmd/mithrandirtest), deployed in the
-# Railway `harness` environment beside the test Plex. Suites run `make` and
-# `go` from the uploaded tree, so the image keeps the Go toolchain, make and
-# git, and warms the module cache once at build time.
+# The test harness's run service (cmd/mithrandirtest), deployed in Railway's
+# `production` environment beside the test Plex. Suites run `make` and `go`
+# from the uploaded tree, so the image keeps the Go toolchain, make and git,
+# plus curl and jq for scripts/plex-test-health.sh, and warms the module
+# cache once at build time.
 FROM golang:1.27-bookworm
 RUN apt-get update \
-	&& apt-get install -y --no-install-recommends make git ca-certificates curl \
+	&& apt-get install -y --no-install-recommends make git ca-certificates curl jq \
 	&& rm -rf /var/lib/apt/lists/* \
 	&& useradd --create-home harness
 USER harness
