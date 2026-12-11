@@ -5,21 +5,61 @@ linters:
   enable:
     - bodyclose
     - errorlint
+    # Cognitive complexity over 30 fails. The functions listed under
+    # exclusions are over it today; take one off the list when it is split.
+    - gocognit
     # Security checks. A finding is fixed, or kept with
     # //nolint:gosec // <rule>: <why it is safe>.
     - gosec
     - gocritic
     - misspell
     - nilerr
+    # Outbound calls, listeners and subprocesses take a context.
+    - noctx
     - revive
     - sqlclosecheck
     - unconvert
     - unparam
+  settings:
+    gocognit:
+      min-complexity: 30
   exclusions:
     rules:
       # Tests build fake tokens, insecure cookies and temp files on purpose.
       - path: _test\.go
         linters: [gosec]
+      # Table-driven tests branch by design, and httptest requests need no
+      # context.
+      - path: _test\.go
+        linters: [gocognit, noctx]
+      # Over the complexity limit today. Split one, then delete its entry.
+      - path: internal/ai/genkit\.go
+        linters: [gocognit]
+        text: 'genkitModel\)\.Chat'
+      - path: internal/app/deployment_key\.go
+        linters: [gocognit]
+        text: 'deploymentSealer'
+      - path: internal/catalog/catalog\.go
+        linters: [gocognit]
+        text: 'Service\)\.Sync`'
+      - path: internal/categorize/categorize\.go
+        linters: [gocognit]
+        text: 'Service\)\.Run`'
+      - path: internal/chat/turn\.go
+        linters: [gocognit]
+        text: 'Turn\)\.Run`'
+      - path: internal/loadtest/report\.go
+        linters: [gocognit]
+        text: 'Markdown'
+      - path: internal/store/catalog\.go
+        linters: [gocognit]
+        text: 'SyncLibraryItems'
+      - path: internal/store/categorize\.go
+        linters: [gocognit]
+        text: 'StageCategorizeRun'
+      - path: internal/telemetry/telemetrytest/telemetrytest\.go
+        linters: [gocognit]
+        text: 'Receiver\)\.serve'
 
 formatters:
   enable:

@@ -167,6 +167,7 @@ user's stored, verified connection.
 | `metrics`, `telemetry` | Prometheus registry and OTLP export |
 | `web` | The embedded static UI |
 | `demo`, `fakeplex`, `fakellm` | Demo mode and the owned fakes it runs on |
+| `errcode` | Errors that carry a code for the API and the web app |
 | `buildtools` | Guard tests for pinned tools and import rules, and the notices generator |
 
 Keep it testable: inject the clock, ID generator and randomness; keep the
@@ -315,7 +316,12 @@ fakellm with a temporary database.
   progress and chat tokens. No polling.
 - **API**: Huma operations on chi generate OpenAPI 3.1
   (`api/openapi.json`, committed). The browser client is generated from it.
-  List and summary endpoints read the store with a fixed number of queries.
+  Each operation's handler is a method on `httpapi.Deps` named after its
+  operation ID; it maps domain errors to HTTP errors, and `internalError`
+  logs anything else and answers 500. Error codes the web app matches on,
+  such as `server_owner_required`, are `errcode.Error` values, sent as
+  `<code>: <message>`. List and summary endpoints read the store with a
+  fixed number of queries.
 - **UI**: a static SvelteKit build embedded in the binary. Its design
   language and rules are in [ui.md](ui.md).
 
