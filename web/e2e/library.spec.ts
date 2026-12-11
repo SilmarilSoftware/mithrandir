@@ -357,8 +357,11 @@ test('a shared user joins through an invitation, sees no collection proposals an
 	const answer = friend
 		.getByRole('list', { name: 'Messages' })
 		.getByRole('listitem', { name: 'Mithrandir' });
+	// The reply appears only once the first model call ends, which a busy
+	// CI runner can hold past the default 5s.
 	await expect(answer).toContainText(
-		'Looked through Movies for films from Marvel Studios · 3 films'
+		'Looked through Movies for films from Marvel Studios · 3 films',
+		{ timeout: 15_000 }
 	);
 	await expect(answer).toContainText('I drafted Movie Night with three Marvel films.');
 	const draft = answer.getByRole('article', { name: 'Draft: Movie Night' });
