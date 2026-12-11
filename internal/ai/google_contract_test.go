@@ -250,16 +250,16 @@ func TestContractGoogleBadKey(t *testing.T) {
 	}
 }
 
-func TestNewGoogleNeedsKey(t *testing.T) {
-	if _, err := ai.NewGoogle(context.Background(), ai.GoogleConfig{}); err == nil {
-		t.Error("NewGoogle without a key succeeded")
-	}
-}
-
-func TestGoogleNeverReadsEnvKey(t *testing.T) {
-	t.Setenv("GEMINI_API_KEY", "from-env")
-	t.Setenv("GOOGLE_API_KEY", "from-env")
-	if _, err := ai.NewGoogle(context.Background(), ai.GoogleConfig{}); err == nil {
-		t.Error("NewGoogle took a key from the environment")
+// NewGoogle needs a key from its config and never falls back to the
+// environment's.
+func TestGoogleNeedsAConfiguredKey(t *testing.T) {
+	for name, env := range map[string]string{"no key anywhere": "", "a key in the environment": "from-env"} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("GEMINI_API_KEY", env)
+			t.Setenv("GOOGLE_API_KEY", env)
+			if _, err := ai.NewGoogle(context.Background(), ai.GoogleConfig{}); err == nil {
+				t.Error("NewGoogle without a configured key succeeded")
+			}
+		})
 	}
 }
