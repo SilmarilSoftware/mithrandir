@@ -63,6 +63,11 @@ drift but never blocks a merge.
 Some rules in [architecture.md](architecture.md) are enforced by tests. Keep them passing
 rather than working around them:
 
+- Every API operation has a row in `accessRules` saying who may call it
+  (public, signed in, admin only), and is checked against it: signed out gets
+  401, an unsafe method without the CSRF token 403, a member on an admin route
+  404, and an ID no row has 404 (`internal/httpapi/access_rules_test.go`). A
+  new route without a row fails.
 - Only `internal/ai` imports Genkit (`internal/buildtools`).
 - Pinned tools stay pinned and run through `go tool` (`internal/buildtools`).
 - Every query that reads shared item details joins from the tenant's own
