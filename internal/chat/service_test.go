@@ -26,6 +26,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
 	"github.com/SilmarilSoftware/mithrandir/internal/plex"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
+	"github.com/SilmarilSoftware/mithrandir/internal/store/storetest"
 )
 
 var t0 = time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
@@ -59,14 +60,7 @@ func setupTurnAs(t *testing.T, role store.PlexRole, script fakellm.Script, provi
 	t.Helper()
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "m.db")
-	st, err := store.Open(ctx, dbPath, store.Options{Clock: func() time.Time { return t0 }})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = st.Close() })
-	if err := st.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
+	st := storetest.Open(t, dbPath, store.Options{Clock: func() time.Time { return t0 }})
 	u, err := st.CreateUser(ctx, store.NewUser{PlexUUID: "plex-a", Role: store.RoleAdmin})
 	if err != nil {
 		t.Fatal(err)

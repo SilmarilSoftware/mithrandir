@@ -29,6 +29,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
 	"github.com/SilmarilSoftware/mithrandir/internal/plex"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
+	"github.com/SilmarilSoftware/mithrandir/internal/store/storetest"
 )
 
 var t0 = time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
@@ -79,16 +80,9 @@ func setupFixture(t *testing.T, role store.PlexRole, roles map[string]string, ed
 	clock := func() time.Time { tick.Lock(); defer tick.Unlock(); now = now.Add(time.Second); return now }
 	e := &env{}
 	// Chunks of 40 items, so whole-library reads take several.
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "m.db"), store.Options{
+	st := storetest.Open(t, filepath.Join(t.TempDir(), "m.db"), store.Options{
 		Clock: clock, ItemChunk: 40, OnQuery: func() { e.queries.Add(1) },
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = st.Close() })
-	if err := st.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
 	u, err := st.CreateUser(ctx, store.NewUser{PlexUUID: "plex-a", Role: store.RoleAdmin})
 	if err != nil {
 		t.Fatal(err)
