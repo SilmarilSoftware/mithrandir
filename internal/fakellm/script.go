@@ -69,7 +69,7 @@ type ToolCall struct {
 
 // LoadFile reads a script from a JSON file.
 func LoadFile(path string) (Script, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // G304: test scripts are named by the test or the demo
 	if err != nil {
 		return Script{}, fmt.Errorf("open script: %w", err)
 	}

@@ -5,6 +5,9 @@ linters:
   enable:
     - bodyclose
     - errorlint
+    # Security checks. A finding is fixed, or kept with
+    # //nolint:gosec // <rule>: <why it is safe>.
+    - gosec
     - gocritic
     - misspell
     - nilerr
@@ -12,6 +15,11 @@ linters:
     - sqlclosecheck
     - unconvert
     - unparam
+  exclusions:
+    rules:
+      # Tests build fake tokens, insecure cookies and temp files on purpose.
+      - path: _test\.go
+        linters: [gosec]
 
 formatters:
   enable:

@@ -57,7 +57,7 @@ var ErrMismatch = errors.New("builtinmodel: file does not match its pin")
 // Verify checks that dir holds every file with its pinned sha256.
 func Verify(dir string, files []File) error {
 	for _, f := range files {
-		file, err := os.Open(filepath.Join(dir, f.Name))
+		file, err := os.Open(filepath.Join(dir, f.Name)) //nolint:gosec // G304: names come from the pinned file list, not from input
 		if err != nil {
 			return fmt.Errorf("%w: %w", ErrMismatch, err)
 		}
@@ -82,7 +82,7 @@ func Fetch(ctx context.Context, client *http.Client, source, dir string, files [
 		return nil
 	}
 	// 0o755: the image reads the files as another user.
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // G301: the image reads the model as another user
 		return fmt.Errorf("create %s: %w", dir, err)
 	}
 	for _, f := range files {
@@ -135,7 +135,7 @@ func write(dir string, f File, r io.Reader) (err error) {
 	if got := hex.EncodeToString(h.Sum(nil)); got != f.SHA256 {
 		return fmt.Errorf("%w: %s has sha256 %s, want %s", ErrMismatch, f.Name, got, f.SHA256)
 	}
-	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
+	if err := os.Chmod(tmp.Name(), 0o644); err != nil { //nolint:gosec // G302: model weights are public files the app user must read
 		return err
 	}
 	return os.Rename(tmp.Name(), filepath.Join(dir, f.Name))

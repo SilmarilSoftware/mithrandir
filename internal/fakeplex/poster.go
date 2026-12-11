@@ -31,7 +31,7 @@ var posterPalette = []posterColors{
 	{rgb(0x4B2B3F), rgb(0xF4EEE6), rgb(0xFF9585)}, // plum
 }
 
-func rgb(v uint32) color.RGBA { return color.RGBA{uint8(v >> 16), uint8(v >> 8), uint8(v), 0xff} }
+func rgb(v uint32) color.RGBA { return color.RGBA{uint8(v >> 16), uint8(v >> 8), uint8(v), 0xff} } //nolint:gosec // G115: truncating to a colour byte is the point
 
 var posterFont = sync.OnceValues(func() (*opentype.Font, error) { return opentype.Parse(gobold.TTF) })
 
@@ -41,7 +41,7 @@ var posterFont = sync.OnceValues(func() (*opentype.Font, error) { return opentyp
 func poster(width, height int, thumb, title string, year int) image.Image {
 	h := fnv.New32a()
 	_, _ = h.Write([]byte(thumb))
-	c := posterPalette[h.Sum32()%uint32(len(posterPalette))]
+	c := posterPalette[h.Sum32()%uint32(len(posterPalette))] //nolint:gosec // G115: the palette has a handful of entries
 	img := image.NewRGBA(image.Rect(0, 0, width, height))
 	draw.Draw(img, img.Bounds(), image.NewUniform(c.bg), image.Point{}, draw.Src)
 	fnt, err := posterFont()

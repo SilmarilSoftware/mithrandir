@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
 )
@@ -46,7 +47,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "fakeplex:", err)
 		return 1
 	}
-	srv := &http.Server{Handler: fakeplex.New(fx, fakeplex.Options{AutoAuthorize: *autoAuthorize})}
+	srv := &http.Server{Handler: fakeplex.New(fx, fakeplex.Options{AutoAuthorize: *autoAuthorize}), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()
 		_ = srv.Close()
