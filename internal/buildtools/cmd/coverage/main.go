@@ -222,7 +222,7 @@ func report(w io.Writer, r result, minChanged, floor float64) bool {
 }
 
 func summarize(b *strings.Builder, r result, minChanged, floor float64) bool {
-	say := func(format string, a ...any) { b.WriteString(fmt.Sprintf(format, a...)) }
+	say := func(format string, a ...any) { _, _ = fmt.Fprintf(b, format, a...) }
 	ok := true
 	total := pct(r.covered, r.all)
 	say("### Coverage\n\n")
