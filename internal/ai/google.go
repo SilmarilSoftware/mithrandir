@@ -48,8 +48,14 @@ func NewGoogle(ctx context.Context, cfg GoogleConfig) (*Provider, error) {
 		baseURL = GoogleBaseURL
 	}
 	plugin := &googlegenai.GoogleAI{
-		APIKey:     cfg.APIKey,
-		BaseURL:    baseURL,
+		APIKey:  cfg.APIKey,
+		BaseURL: baseURL,
+		// Pinned: google.golang.org/genai v1.81 moved its default from
+		// v1beta to v1, and Genkit's plugin is written against v1beta
+		// (thought signatures, structured output, embeddings). Moving to
+		// v1 is a deliberate change with re-recorded contracts, not a
+		// side effect of a dependency bump.
+		APIVersion: "v1beta",
 		HTTPClient: cfg.HTTPClient,
 		// Filled in by defineModel before each model resolves, so the
 		// capabilities the caller states win over the plugin's catalog.
