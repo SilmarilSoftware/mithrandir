@@ -129,7 +129,7 @@ export interface paths {
 		get?: never;
 		/**
 		 * Turn one of the admin's libraries on or off
-		 * @description Turning a library on queues a sync of its server, unless one is already queued or running.
+		 * @description Turning a library on queues a sync of its server, unless one is already queued. A sync already running may have passed the point where it picks up libraries turned on, so another is queued behind it.
 		 */
 		put: operations['setLibraryEnabled'];
 		post?: never;
