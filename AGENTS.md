@@ -37,6 +37,7 @@ Run everything through `make`. CI runs the same targets.
 | `make build` | Build `bin/mithrandir` |
 | `make image` | Build the Docker image |
 | `make loadtest` | Time sync, indexing, search and the API against generated libraries of `SIZES` (such as `5k,50k,200k`); a manual step, never CI (`docs/testing.md`) |
+| `make harness` | Run `SUITE` (such as `plex`) on the Railway test harness; needs `HARNESS_URL` and `HARNESS_KEY` (`docs/testing.md`) |
 | `make e2e` | Browser tests against the built binary and the fakes (arrives with the web app) |
 
 ## Non-negotiables
