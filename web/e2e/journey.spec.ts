@@ -58,7 +58,7 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 	await expect(lookHeader).toHaveAttribute('aria-expanded', 'false');
 	await lookHeader.click();
 	await expect(look.getByRole('status', { name: 'Movies status' })).toHaveText(
-		'21 films · 2 proposals waiting in Review'
+		'38 films · 2 proposals waiting in Review'
 	);
 	await pick.getByRole('button', { name: /Pick the libraries/ }).click();
 	await expect(pick.getByRole('switch', { name: 'Organise Movies' })).toHaveAttribute(
@@ -72,31 +72,31 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 	await tabs.getByRole('link', { name: 'Home' }).click();
 	await expect(page.getByRole('heading', { name: /What are we watching\?/ })).toBeVisible();
 	await expect(page.getByRole('navigation', { name: 'Main' })).toBeHidden();
-	await expect(page.getByRole('article', { name: 'Movies' })).toContainText('21 of 21');
+	await expect(page.getByRole('article', { name: 'Movies' })).toContainText('38 of 38');
 	await fitsTheScreen(page);
 	await page
 		.getByRole('textbox', { name: 'Ask about Movies' })
-		.fill('Find me some silent comedies');
+		.fill('Find me some Christmas movies');
 	await page.getByRole('button', { name: 'Ask', exact: true }).click();
 
 	// Chat: the answer drafts a collection; the conversation list is a drawer.
 	await expect(page).toHaveURL(/\/chat\/[^/?]+$/);
 	const draft = page
 		.getByRole('list', { name: 'Messages' })
-		.getByRole('article', { name: 'Draft: Silent Comedies' });
+		.getByRole('article', { name: 'Draft: Christmas Classics' });
 	await expect(draft.getByRole('list', { name: 'Items' }).getByRole('listitem')).toHaveCount(7);
 	await expect(page.getByRole('textbox', { name: 'Message' })).toBeInViewport();
 	await fitsTheScreen(page);
 	await page.getByRole('button', { name: 'Conversations' }).click();
 	const drawer = page.getByRole('dialog', { name: 'Conversations' });
-	await expect(drawer.getByRole('link', { name: 'Silent comedies', exact: true })).toBeVisible();
+	await expect(drawer.getByRole('link', { name: 'Christmas movies', exact: true })).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(drawer).toBeHidden();
 
 	// Send to review, then add it to Plex from the review page.
 	await draft.getByRole('button', { name: 'Send to review' }).click();
 	await draft.getByRole('link', { name: 'Open in Review' }).click();
-	await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Silent Comedies');
+	await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Christmas Classics');
 	await expect(page.getByText('Nothing changes in Plex until you add it.')).toBeVisible();
 	await fitsTheScreen(page);
 	await page.getByRole('button', { name: 'Add to Plex' }).click();
@@ -106,7 +106,7 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 		.click();
 	await expect(page.getByText('This collection is in Plex.')).toBeVisible();
 	const added = (await plexCollections(request, phoneServerLog)).find(
-		(c) => c.title === 'Silent Comedies'
+		(c) => c.title === 'Christmas Classics'
 	);
 	expect(added?.items).toHaveLength(7);
 
@@ -118,15 +118,15 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 	await expect(
 		page
 			.getByRole('list', { name: 'Collections and playlists' })
-			.getByRole('link', { name: 'Silent Comedies' })
+			.getByRole('link', { name: 'Christmas Classics' })
 	).toBeVisible();
 	await fitsTheScreen(page);
 	await page.getByRole('list', { name: 'Libraries' }).getByRole('link', { name: 'Movies' }).click();
 	const grid = page.getByRole('list', { name: 'Movies' }).getByRole('listitem');
-	await expect(grid).toHaveCount(21);
+	await expect(grid).toHaveCount(38);
 	await fitsTheScreen(page);
-	await grid.getByRole('link', { name: /Sherlock Jr\./ }).click();
-	await expect(page.getByRole('article', { name: 'Sherlock Jr.' })).toContainText('Buster Keaton');
+	await grid.getByRole('link', { name: /^Elf\b/ }).click();
+	await expect(page.getByRole('article', { name: 'Elf' })).toContainText('Jon Favreau');
 	await fitsTheScreen(page);
 
 	// Settings: from the account menu, every page in its menu fits.

@@ -5,7 +5,7 @@ import { friendServerToken, plexItems, plexPost, signInWithPlex } from './demo';
 
 // First-time setup offers the collections and playlists people already made
 // in Plex (#391), on its own fresh demo server. In Plex, the owner made two
-// collections (and the demo's Silent Horror playlist), and the friend made a
+// collections (and the demo's Alien Night playlist), and the friend made a
 // playlist of their own. The owner adopts the two collections in setup; the
 // friend sees only their playlist.
 
@@ -52,12 +52,12 @@ test('setup offers what was made in Plex: the owner adopts two collections, a fr
 	await plexPost(
 		request,
 		log,
-		`/library/collections?type=1&smart=0&sectionId=1&title=Keaton%20Features&uri=${plexItems('102', '103', '104')}`
+		`/library/collections?type=1&smart=0&sectionId=1&title=Alien%20Anthology&uri=${plexItems('119', '120', '121')}`
 	);
 	await plexPost(
 		request,
 		log,
-		`/library/collections?type=1&smart=0&sectionId=1&title=Chaplin%20Features&uri=${plexItems('107', '108', '120')}`
+		`/library/collections?type=1&smart=0&sectionId=1&title=Marvel%20Favourites&uri=${plexItems('111', '114', '115')}`
 	);
 	await plexPost(
 		request,
@@ -76,11 +76,11 @@ test('setup offers what was made in Plex: the owner adopts two collections, a fr
 	await adopt.getByRole('button', { name: /^Movies / }).click();
 	const movies = adopt.getByRole('list', { name: 'Movies' });
 	await expect(movies.getByRole('listitem')).toHaveCount(3);
-	for (const name of ['Keaton Features', 'Chaplin Features', 'Silent Horror']) {
+	for (const name of ['Alien Anthology', 'Marvel Favourites', 'Alien Night']) {
 		await expect(movies.getByRole('checkbox', { name })).toBeChecked();
 	}
-	await expect(movies.getByRole('listitem', { name: 'Keaton Features' })).toContainText('3 films');
-	await movies.getByRole('checkbox', { name: 'Silent Horror' }).uncheck();
+	await expect(movies.getByRole('listitem', { name: 'Alien Anthology' })).toContainText('3 films');
+	await movies.getByRole('checkbox', { name: 'Alien Night' }).uncheck();
 	await adopt.getByRole('button', { name: 'Adopt 2 collections' }).click();
 
 	// Adopting moves on to First look, and First look to the webhook step;
@@ -104,16 +104,14 @@ test('setup offers what was made in Plex: the owner adopts two collections, a fr
 	await page.goto('/collections');
 	const outputs = page.getByRole('list', { name: 'Collections and playlists' });
 	await expect(outputs.getByRole('link')).toHaveCount(2);
-	await expect(outputs.getByRole('link', { name: 'Keaton Features' })).toHaveAccessibleDescription(
-		'Collection · 3 films'
-	);
-	await expect(outputs.getByRole('link', { name: 'Chaplin Features' })).toHaveAccessibleDescription(
+	await expect(outputs.getByRole('link', { name: 'Alien Anthology' })).toHaveAccessibleDescription(
 		'Collection · 3 films'
 	);
 	await expect(
-		page
-			.getByRole('list', { name: 'Made in Plex' })
-			.getByRole('listitem', { name: 'Silent Horror' })
+		outputs.getByRole('link', { name: 'Marvel Favourites' })
+	).toHaveAccessibleDescription('Collection · 3 films');
+	await expect(
+		page.getByRole('list', { name: 'Made in Plex' }).getByRole('listitem', { name: 'Alien Night' })
 	).toBeVisible();
 
 	// The owner invites a friend.
