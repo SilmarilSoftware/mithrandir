@@ -29,9 +29,17 @@ import (
 
 const (
 	maxBundle  = 512 << 20 // bytes of compressed upload
-	maxFiles   = 50_000
 	runTimeout = 90 * time.Minute
 )
+
+// limits bound what one bundle may unpack to, so a bad or hostile upload
+// cannot fill the service's disk.
+type limits struct {
+	entries int
+	bytes   int64 // uncompressed
+}
+
+var bundleLimits = limits{entries: 50_000, bytes: 4 << 30}
 
 type server struct {
 	key string
@@ -39,7 +47,9 @@ type server struct {
 	// `make harness-suite SUITE=<name>` from the uploaded tree.
 	suites  map[string]bool
 	workDir string
-	env     []string
+	// maxUpload caps the compressed upload in bytes.
+	maxUpload int64
+	env       []string
 	// run runs the suite in dir and returns its exit code. Tests replace it.
 	run  func(ctx context.Context, dir, suite string, env []string, out io.Writer) int
 	busy sync.Mutex
@@ -52,7 +62,7 @@ func main() {
 		log.Error("HARNESS_KEY must be set to at least 32 characters")
 		os.Exit(1)
 	}
-	s := &server{key: key, suites: allSuites(), workDir: os.TempDir(), env: childEnv(os.Environ()), run: runMake}
+	s := &server{key: key, suites: allSuites(), workDir: os.TempDir(), maxUpload: maxBundle, env: childEnv(os.Environ()), run: runMake}
 	addr := ":" + envOr("PORT", "8080")
 	srv := &http.Server{Addr: addr, Handler: s.routes(), ReadHeaderTimeout: 10 * time.Second}
 	log.Info("mithrandirtest listening", "addr", addr)
@@ -119,7 +129,7 @@ func (s *server) handleRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	if err := unpack(http.MaxBytesReader(w, r.Body, maxBundle), dir); err != nil {
+	if err := unpack(http.MaxBytesReader(w, r.Body, s.maxUpload), dir, bundleLimits); err != nil {
 		http.Error(w, "bad bundle: "+err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -167,13 +177,14 @@ func runMake(ctx context.Context, dir, suite string, env []string, out io.Writer
 }
 
 // unpack writes a gzipped tarball of regular files and directories into dir.
-// It refuses links, devices and any path that leaves dir.
-func unpack(r io.Reader, dir string) error {
+// It refuses links, devices, any path that leaves dir, and bundles past lim.
+func unpack(r io.Reader, dir string, lim limits) error {
 	gz, err := gzip.NewReader(r)
 	if err != nil {
 		return err
 	}
 	tr := tar.NewReader(gz)
+	budget := lim.bytes
 	for n := 0; ; n++ {
 		h, err := tr.Next()
 		if errors.Is(err, io.EOF) {
@@ -182,8 +193,8 @@ func unpack(r io.Reader, dir string) error {
 		if err != nil {
 			return err
 		}
-		if n >= maxFiles {
-			return fmt.Errorf("more than %d entries", maxFiles)
+		if n >= lim.entries {
+			return fmt.Errorf("more than %d entries", lim.entries)
 		}
 		if !filepath.IsLocal(h.Name) {
 			return fmt.Errorf("path %q leaves the bundle", h.Name)
@@ -195,7 +206,11 @@ func unpack(r io.Reader, dir string) error {
 				return err
 			}
 		case tar.TypeReg:
-			if err := writeFile(target, tr, h.FileInfo().Mode().Perm()&0o755); err != nil {
+			if h.Size < 0 || h.Size > lim.bytes {
+				return fmt.Errorf("unpacks to more than %d bytes", budget)
+			}
+			lim.bytes -= h.Size
+			if err := writeFile(target, tr, h.Size, h.FileInfo().Mode().Perm()&0o755); err != nil {
 				return err
 			}
 		default:
@@ -204,7 +219,7 @@ func unpack(r io.Reader, dir string) error {
 	}
 }
 
-func writeFile(path string, r io.Reader, mode os.FileMode) error {
+func writeFile(path string, r io.Reader, size int64, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return err
 	}
@@ -212,7 +227,7 @@ func writeFile(path string, r io.Reader, mode os.FileMode) error {
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(f, r); err != nil { //nolint:gosec // G110: the whole upload is capped by maxBundle before decompression, and the run directory is thrown away
+	if _, err := io.CopyN(f, r, size); err != nil {
 		_ = f.Close()
 		return err
 	}

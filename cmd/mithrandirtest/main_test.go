@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"context"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -58,7 +59,7 @@ func bundle(t *testing.T, entries ...entry) []byte {
 func newServer(t *testing.T) *server {
 	t.Helper()
 	return &server{
-		key: testKey, suites: allSuites(), workDir: t.TempDir(),
+		key: testKey, suites: allSuites(), workDir: t.TempDir(), maxUpload: maxBundle,
 		env: childEnv([]string{"HARNESS_KEY=" + testKey, "PLEX_TEST_OWNER_TOKEN=tok"}),
 		run: func(_ context.Context, dir, suite string, env []string, out io.Writer) int {
 			b, _ := os.ReadFile(filepath.Join(dir, "Makefile"))
@@ -144,10 +145,52 @@ func TestBundlesStayInsideTheRunDirectory(t *testing.T) {
 func TestUnpackKeepsDirectoriesAndFiles(t *testing.T) {
 	dir := t.TempDir()
 	b := bundle(t, entry{name: "internal/", kind: tar.TypeDir}, entry{name: "internal/x/a.go", body: "package x", kind: tar.TypeReg})
-	if err := unpack(bytes.NewReader(b), dir); err != nil {
+	if err := unpack(bytes.NewReader(b), dir, bundleLimits); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := os.ReadFile(filepath.Join(dir, "internal", "x", "a.go")); err != nil || string(got) != "package x" {
 		t.Errorf("a.go = %q, %v", got, err)
+	}
+}
+
+func TestUnpackRefusesBundlesPastItsLimits(t *testing.T) {
+	file := func(name string, size int) entry {
+		return entry{name: name, body: strings.Repeat("x", size), kind: tar.TypeReg}
+	}
+	lim := limits{entries: 3, bytes: 100}
+	for name, tc := range map[string]struct {
+		entries []entry
+		wantErr bool
+	}{
+		"at both limits":         {[]entry{file("a", 50), file("b", 30), file("c", 20)}, false},
+		"one entry too many":     {[]entry{file("a", 1), file("b", 1), file("c", 1), file("d", 1)}, true},
+		"one file too big":       {[]entry{file("a", 101)}, true},
+		"files add up too large": {[]entry{file("a", 60), file("b", 41)}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := unpack(bytes.NewReader(bundle(t, tc.entries...)), t.TempDir(), lim)
+			if (err != nil) != tc.wantErr {
+				t.Errorf("unpack = %v, want error %v", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestUploadsPastTheCompressedLimitAreRefused(t *testing.T) {
+	s := newServer(t)
+	s.maxUpload = 1 << 10
+	// Random bytes do not compress, so the bundle is bigger than the cap.
+	noise := make([]byte, 4<<10)
+	rng := rand.New(rand.NewChaCha8([32]byte{}))
+	for i := range noise {
+		noise[i] = byte(rng.Uint32())
+	}
+	b := bundle(t, entry{name: "noise", body: string(noise), kind: tar.TypeReg})
+	if w := post(t, s.routes(), testKey, "plex", b); w.Code != http.StatusBadRequest {
+		t.Errorf("oversized upload = %d %q, want 400", w.Code, w.Body.String())
+	}
+	s.maxUpload = maxBundle
+	if w := post(t, s.routes(), testKey, "plex", b); w.Code != http.StatusOK {
+		t.Errorf("the same upload under the real cap = %d, want 200", w.Code)
 	}
 }
