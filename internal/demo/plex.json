@@ -1,320 +1,52 @@
 {
-  "user": {
-    "id": 1001,
-    "uuid": "fake-user-0001",
-    "username": "demo-owner",
-    "title": "Demo Owner",
-    "authToken": "fake-account-token",
-    "playlists": [
-      {
-        "ratingKey": "9101",
-        "title": "Silent Horror",
-        "items": [
-          "100",
-          "110"
-        ]
-      }
-    ]
-  },
-  "server": {
-    "name": "Demo Plex Server",
-    "machineIdentifier": "fake-pms-0001",
-    "version": "1.41.0.0000-fake",
-    "accessToken": "fake-server-token",
-    "owned": true
-  },
+  "user": {"id": 1001, "uuid": "fake-user-0001", "username": "demo-owner", "title": "Demo Owner", "authToken": "fake-account-token", "playlists": [{"ratingKey": "9101", "title": "Alien Night", "items": ["119", "120"]}]},
+  "server": {"name": "Demo Plex Server", "machineIdentifier": "fake-pms-0001", "version": "1.41.0.0000-fake", "accessToken": "fake-server-token", "owned": true},
   "sections": [
-    {
-      "key": "1",
-      "title": "Movies",
-      "type": "movie",
-      "movies": [
-        {
-          "ratingKey": "100",
-          "guid": "plex://movie/fake-100",
-          "thumb": "/library/metadata/100/thumb/1700000000",
-          "title": "Nosferatu",
-          "year": 1922,
-          "director": "F. W. Murnau",
-          "genres": [
-            "Horror"
-          ]
-        },
-        {
-          "ratingKey": "101",
-          "guid": "plex://movie/fake-101",
-          "thumb": "/library/metadata/101/thumb/1700000000",
-          "title": "Sunrise: A Song of Two Humans",
-          "year": 1927,
-          "director": "F. W. Murnau",
-          "genres": [
-            "Drama",
-            "Romance"
-          ]
-        },
-        {
-          "ratingKey": "102",
-          "guid": "plex://movie/fake-102",
-          "thumb": "/library/metadata/102/thumb/1700000000",
-          "title": "The General",
-          "year": 1926,
-          "director": "Buster Keaton",
-          "genres": [
-            "Comedy",
-            "Action"
-          ]
-        },
-        {
-          "ratingKey": "103",
-          "guid": "plex://movie/fake-103",
-          "thumb": "/library/metadata/103/thumb/1700000000",
-          "title": "Sherlock Jr.",
-          "year": 1924,
-          "director": "Buster Keaton",
-          "genres": [
-            "Comedy"
-          ]
-        },
-        {
-          "ratingKey": "104",
-          "guid": "plex://movie/fake-104",
-          "thumb": "/library/metadata/104/thumb/1700000000",
-          "title": "Steamboat Bill, Jr.",
-          "year": 1928,
-          "director": "Buster Keaton",
-          "genres": [
-            "Comedy"
-          ]
-        },
-        {
-          "ratingKey": "105",
-          "guid": "plex://movie/fake-105",
-          "thumb": "/library/metadata/105/thumb/1700000000",
-          "title": "Metropolis",
-          "year": 1927,
-          "director": "Fritz Lang",
-          "genres": [
-            "Science Fiction",
-            "Drama"
-          ]
-        },
-        {
-          "ratingKey": "106",
-          "guid": "plex://movie/fake-106",
-          "thumb": "/library/metadata/106/thumb/1700000000",
-          "title": "Dr. Mabuse the Gambler",
-          "year": 1922,
-          "director": "Fritz Lang",
-          "genres": [
-            "Crime",
-            "Thriller"
-          ]
-        },
-        {
-          "ratingKey": "107",
-          "guid": "plex://movie/fake-107",
-          "thumb": "/library/metadata/107/thumb/1700000000",
-          "title": "The Kid",
-          "year": 1921,
-          "director": "Charlie Chaplin",
-          "genres": [
-            "Comedy",
-            "Drama"
-          ]
-        },
-        {
-          "ratingKey": "108",
-          "guid": "plex://movie/fake-108",
-          "thumb": "/library/metadata/108/thumb/1700000000",
-          "title": "The Gold Rush",
-          "year": 1925,
-          "director": "Charlie Chaplin",
-          "genres": [
-            "Comedy",
-            "Adventure"
-          ]
-        },
-        {
-          "ratingKey": "109",
-          "guid": "plex://movie/fake-109",
-          "thumb": "/library/metadata/109/thumb/1700000000",
-          "title": "The Phantom of the Opera",
-          "year": 1925,
-          "director": "Rupert Julian",
-          "genres": [
-            "Horror"
-          ]
-        },
-        {
-          "ratingKey": "110",
-          "guid": "plex://movie/fake-110",
-          "thumb": "/library/metadata/110/thumb/1700000000",
-          "title": "The Cabinet of Dr. Caligari",
-          "year": 1920,
-          "director": "Robert Wiene",
-          "genres": [
-            "Horror",
-            "Mystery"
-          ]
-        },
-        {
-          "ratingKey": "111",
-          "guid": "plex://movie/fake-111",
-          "thumb": "/library/metadata/111/thumb/1700000000",
-          "title": "Safety Last!",
-          "year": 1923,
-          "director": "Fred C. Newmeyer",
-          "genres": [
-            "Comedy"
-          ]
-        },
-        {
-          "ratingKey": "112",
-          "guid": "plex://movie/fake-112",
-          "thumb": "/library/metadata/112/thumb/1700000000",
-          "title": "Battleship Potemkin",
-          "year": 1925,
-          "director": "Sergei Eisenstein",
-          "genres": [
-            "Drama",
-            "History"
-          ]
-        },
-        {
-          "ratingKey": "113",
-          "guid": "plex://movie/fake-113",
-          "thumb": "/library/metadata/113/thumb/1700000000",
-          "title": "The Passion of Joan of Arc",
-          "year": 1928,
-          "director": "Carl Theodor Dreyer",
-          "genres": [
-            "Drama",
-            "History"
-          ]
-        },
-        {
-          "ratingKey": "114",
-          "guid": "plex://movie/fake-114",
-          "thumb": "/library/metadata/114/thumb/1700000000",
-          "title": "Night of the Living Dead",
-          "year": 1968,
-          "director": "George A. Romero",
-          "genres": [
-            "Horror"
-          ]
-        },
-        {
-          "ratingKey": "115",
-          "guid": "plex://movie/fake-115",
-          "thumb": "/library/metadata/115/thumb/1700000000",
-          "title": "His Girl Friday",
-          "year": 1940,
-          "director": "Howard Hawks",
-          "genres": [
-            "Comedy",
-            "Romance"
-          ]
-        },
-        {
-          "ratingKey": "116",
-          "guid": "plex://movie/fake-116",
-          "thumb": "/library/metadata/116/thumb/1700000000",
-          "title": "Charade",
-          "year": 1963,
-          "director": "Stanley Donen",
-          "genres": [
-            "Mystery",
-            "Romance"
-          ]
-        },
-        {
-          "ratingKey": "117",
-          "guid": "plex://movie/fake-117",
-          "thumb": "/library/metadata/117/thumb/1700000000",
-          "title": "Detour",
-          "year": 1945,
-          "director": "Edgar G. Ulmer",
-          "genres": [
-            "Crime",
-            "Thriller"
-          ]
-        },
-        {
-          "ratingKey": "118",
-          "guid": "plex://movie/fake-118",
-          "thumb": "/library/metadata/118/thumb/1700000000",
-          "title": "The Little Shop of Horrors",
-          "year": 1960,
-          "director": "Roger Corman",
-          "genres": [
-            "Comedy",
-            "Horror"
-          ]
-        },
-        {
-          "ratingKey": "119",
-          "guid": "plex://movie/fake-119",
-          "thumb": "/library/metadata/119/thumb/1700000000",
-          "title": "Plan 9 from Outer Space",
-          "year": 1957,
-          "director": "Ed Wood",
-          "genres": [
-            "Science Fiction",
-            "Horror"
-          ]
-        },
-        {
-          "ratingKey": "120",
-          "guid": "plex://movie/fake-120",
-          "thumb": "/library/metadata/120/thumb/1700000000",
-          "title": "The Circus",
-          "year": 1928,
-          "director": "Charlie Chaplin",
-          "genres": [
-            "Comedy",
-            "Romance"
-          ]
-        }
-      ]
-    },
-    {
-      "key": "2",
-      "title": "Shorts",
-      "type": "movie",
-      "movies": [
-        {
-          "ratingKey": "200",
-          "guid": "plex://movie/fake-200",
-          "thumb": "/library/metadata/200/thumb/1700000000",
-          "title": "A Trip to the Moon",
-          "year": 1902,
-          "director": "Georges Méliès",
-          "genres": [
-            "Science Fiction"
-          ]
-        },
-        {
-          "ratingKey": "201",
-          "guid": "plex://movie/fake-201",
-          "thumb": "/library/metadata/201/thumb/1700000000",
-          "title": "The Great Train Robbery",
-          "year": 1903,
-          "director": "Edwin S. Porter",
-          "genres": [
-            "Western"
-          ]
-        }
-      ]
-    }
+    {"key": "1", "title": "Movies", "type": "movie", "movies": [
+        {"ratingKey": "100", "guid": "plex://movie/fake-100", "thumb": "/library/metadata/100/thumb/1700000000", "title": "The Lord of the Rings: The Fellowship of the Ring", "year": 2001, "director": "Peter Jackson", "genres": ["Adventure", "Fantasy"], "studio": "New Line Cinema", "minutes": 178, "summary": "A hobbit inherits a ring of terrible power and sets out with eight companions to destroy it.", "cast": ["Elijah Wood", "Ian McKellen", "Viggo Mortensen"]},
+        {"ratingKey": "101", "guid": "plex://movie/fake-101", "thumb": "/library/metadata/101/thumb/1700000000", "title": "The Lord of the Rings: The Two Towers", "year": 2002, "director": "Peter Jackson", "genres": ["Adventure", "Fantasy"], "studio": "New Line Cinema", "minutes": 179, "summary": "The fellowship is broken: two hobbits press on towards Mordor while their friends defend Rohan.", "cast": ["Elijah Wood", "Ian McKellen", "Viggo Mortensen"]},
+        {"ratingKey": "102", "guid": "plex://movie/fake-102", "thumb": "/library/metadata/102/thumb/1700000000", "title": "The Lord of the Rings: The Return of the King", "year": 2003, "director": "Peter Jackson", "genres": ["Adventure", "Fantasy"], "studio": "New Line Cinema", "minutes": 201, "summary": "Gondor makes its last stand as Frodo and Sam climb Mount Doom.", "cast": ["Elijah Wood", "Ian McKellen", "Viggo Mortensen"]},
+        {"ratingKey": "103", "guid": "plex://movie/fake-103", "thumb": "/library/metadata/103/thumb/1700000000", "title": "Harry Potter and the Sorcerer's Stone", "year": 2001, "director": "Chris Columbus", "genres": ["Adventure", "Family", "Fantasy"], "studio": "Warner Bros.", "minutes": 152, "summary": "An orphan learns on his eleventh birthday that he is a wizard, and starts school at Hogwarts.", "cast": ["Daniel Radcliffe", "Rupert Grint", "Emma Watson"]},
+        {"ratingKey": "104", "guid": "plex://movie/fake-104", "thumb": "/library/metadata/104/thumb/1700000000", "title": "Harry Potter and the Chamber of Secrets", "year": 2002, "director": "Chris Columbus", "genres": ["Adventure", "Family", "Fantasy"], "studio": "Warner Bros.", "minutes": 161, "summary": "Students are turning to stone, and a hidden chamber beneath Hogwarts has been opened.", "cast": ["Daniel Radcliffe", "Rupert Grint", "Emma Watson"]},
+        {"ratingKey": "105", "guid": "plex://movie/fake-105", "thumb": "/library/metadata/105/thumb/1700000000", "title": "Harry Potter and the Prisoner of Azkaban", "year": 2004, "director": "Alfonso Cuarón", "genres": ["Adventure", "Family", "Fantasy"], "studio": "Warner Bros.", "minutes": 142, "summary": "A notorious prisoner escapes Azkaban, and everyone believes he is coming for Harry.", "cast": ["Daniel Radcliffe", "Rupert Grint", "Emma Watson"]},
+        {"ratingKey": "106", "guid": "plex://movie/fake-106", "thumb": "/library/metadata/106/thumb/1700000000", "title": "Harry Potter and the Goblet of Fire", "year": 2005, "director": "Mike Newell", "genres": ["Adventure", "Family", "Fantasy"], "studio": "Warner Bros.", "minutes": 157, "summary": "Harry is entered into a dangerous tournament between three schools of magic.", "cast": ["Daniel Radcliffe", "Rupert Grint", "Emma Watson"]},
+        {"ratingKey": "107", "guid": "plex://movie/fake-107", "thumb": "/library/metadata/107/thumb/1700000000", "title": "Harry Potter and the Order of the Phoenix", "year": 2007, "director": "David Yates", "genres": ["Adventure", "Family", "Fantasy"], "studio": "Warner Bros.", "minutes": 138, "summary": "With the Ministry denying Voldemort's return, Harry teaches his friends to defend themselves.", "cast": ["Daniel Radcliffe", "Rupert Grint", "Emma Watson"]},
+        {"ratingKey": "108", "guid": "plex://movie/fake-108", "thumb": "/library/metadata/108/thumb/1700000000", "title": "Harry Potter and the Half-Blood Prince", "year": 2009, "director": "David Yates", "genres": ["Adventure", "Family", "Fantasy"], "studio": "Warner Bros.", "minutes": 153, "summary": "Dumbledore prepares Harry for the final fight by uncovering Voldemort's past.", "cast": ["Daniel Radcliffe", "Rupert Grint", "Emma Watson"]},
+        {"ratingKey": "109", "guid": "plex://movie/fake-109", "thumb": "/library/metadata/109/thumb/1700000000", "title": "Harry Potter and the Deathly Hallows: Part 1", "year": 2010, "director": "David Yates", "genres": ["Adventure", "Family", "Fantasy"], "studio": "Warner Bros.", "minutes": 146, "summary": "Harry, Ron and Hermione leave school behind to hunt for Voldemort's horcruxes.", "cast": ["Daniel Radcliffe", "Rupert Grint", "Emma Watson"]},
+        {"ratingKey": "110", "guid": "plex://movie/fake-110", "thumb": "/library/metadata/110/thumb/1700000000", "title": "Harry Potter and the Deathly Hallows: Part 2", "year": 2011, "director": "David Yates", "genres": ["Adventure", "Family", "Fantasy"], "studio": "Warner Bros.", "minutes": 130, "summary": "The battle of Hogwarts decides the wizarding world's fate.", "cast": ["Daniel Radcliffe", "Rupert Grint", "Emma Watson"]},
+        {"ratingKey": "111", "guid": "plex://movie/fake-111", "thumb": "/library/metadata/111/thumb/1700000000", "title": "Iron Man", "year": 2008, "director": "Jon Favreau", "genres": ["Action", "Science Fiction"], "studio": "Marvel Studios", "minutes": 126, "summary": "A weapons maker builds an armoured suit to escape his captors, then turns it on his own company's misdeeds.", "cast": ["Robert Downey Jr.", "Gwyneth Paltrow", "Jeff Bridges"]},
+        {"ratingKey": "112", "guid": "plex://movie/fake-112", "thumb": "/library/metadata/112/thumb/1700000000", "title": "The Avengers", "year": 2012, "director": "Joss Whedon", "genres": ["Action", "Science Fiction"], "studio": "Marvel Studios", "minutes": 143, "summary": "Earth's mightiest heroes learn to fight as a team against an invasion from space.", "cast": ["Robert Downey Jr.", "Chris Evans", "Scarlett Johansson"]},
+        {"ratingKey": "113", "guid": "plex://movie/fake-113", "thumb": "/library/metadata/113/thumb/1700000000", "title": "Captain America: The Winter Soldier", "year": 2014, "director": "Anthony Russo", "genres": ["Action", "Science Fiction"], "studio": "Marvel Studios", "minutes": 136, "summary": "Captain America uncovers a conspiracy inside S.H.I.E.L.D. and faces an assassin from his past.", "cast": ["Chris Evans", "Scarlett Johansson", "Sebastian Stan"]},
+        {"ratingKey": "114", "guid": "plex://movie/fake-114", "thumb": "/library/metadata/114/thumb/1700000000", "title": "Guardians of the Galaxy", "year": 2014, "director": "James Gunn", "genres": ["Action", "Comedy", "Science Fiction"], "studio": "Marvel Studios", "minutes": 121, "summary": "A band of misfits steals an orb that half the galaxy wants.", "cast": ["Chris Pratt", "Zoe Saldaña", "Dave Bautista"]},
+        {"ratingKey": "115", "guid": "plex://movie/fake-115", "thumb": "/library/metadata/115/thumb/1700000000", "title": "Thor: Ragnarok", "year": 2017, "director": "Taika Waititi", "genres": ["Action", "Comedy", "Science Fiction"], "studio": "Marvel Studios", "minutes": 130, "summary": "Stranded on a junk planet, Thor must win a gladiator bout to get home and save Asgard.", "cast": ["Chris Hemsworth", "Tom Hiddleston", "Cate Blanchett"]},
+        {"ratingKey": "116", "guid": "plex://movie/fake-116", "thumb": "/library/metadata/116/thumb/1700000000", "title": "Black Panther", "year": 2018, "director": "Ryan Coogler", "genres": ["Action", "Science Fiction"], "studio": "Marvel Studios", "minutes": 134, "summary": "A new king of Wakanda is challenged for the throne by a rival with a claim of his own.", "cast": ["Chadwick Boseman", "Michael B. Jordan", "Lupita Nyong'o"]},
+        {"ratingKey": "117", "guid": "plex://movie/fake-117", "thumb": "/library/metadata/117/thumb/1700000000", "title": "Avengers: Infinity War", "year": 2018, "director": "Anthony Russo", "genres": ["Action", "Science Fiction"], "studio": "Marvel Studios", "minutes": 149, "summary": "The Avengers try to stop Thanos from gathering all six Infinity Stones.", "cast": ["Robert Downey Jr.", "Chris Hemsworth", "Josh Brolin"]},
+        {"ratingKey": "118", "guid": "plex://movie/fake-118", "thumb": "/library/metadata/118/thumb/1700000000", "title": "Avengers: Endgame", "year": 2019, "director": "Anthony Russo", "genres": ["Action", "Science Fiction"], "studio": "Marvel Studios", "minutes": 181, "summary": "The surviving heroes attempt one last plan to undo Thanos's snap.", "cast": ["Robert Downey Jr.", "Chris Evans", "Scarlett Johansson"]},
+        {"ratingKey": "119", "guid": "plex://movie/fake-119", "thumb": "/library/metadata/119/thumb/1700000000", "title": "Alien", "year": 1979, "director": "Ridley Scott", "genres": ["Horror", "Science Fiction"], "studio": "20th Century Fox", "minutes": 117, "summary": "The crew of a cargo ship answers a distress call and brings something back on board.", "cast": ["Sigourney Weaver", "Tom Skerritt", "John Hurt"]},
+        {"ratingKey": "120", "guid": "plex://movie/fake-120", "thumb": "/library/metadata/120/thumb/1700000000", "title": "Aliens", "year": 1986, "director": "James Cameron", "genres": ["Action", "Horror", "Science Fiction"], "studio": "20th Century Fox", "minutes": 137, "summary": "Ripley returns to the moon where her crew found the creature, this time with the marines.", "cast": ["Sigourney Weaver", "Michael Biehn", "Bill Paxton"]},
+        {"ratingKey": "121", "guid": "plex://movie/fake-121", "thumb": "/library/metadata/121/thumb/1700000000", "title": "Alien 3", "year": 1992, "director": "David Fincher", "genres": ["Horror", "Science Fiction"], "studio": "20th Century Fox", "minutes": 114, "summary": "Ripley crash-lands on a prison planet, and she was not the only survivor.", "cast": ["Sigourney Weaver", "Charles S. Dutton", "Charles Dance"]},
+        {"ratingKey": "122", "guid": "plex://movie/fake-122", "thumb": "/library/metadata/122/thumb/1700000000", "title": "Alien: Resurrection", "year": 1997, "director": "Jean-Pierre Jeunet", "genres": ["Horror", "Science Fiction"], "studio": "20th Century Fox", "minutes": 109, "summary": "Two hundred years later, scientists clone Ripley to recover the queen inside her.", "cast": ["Sigourney Weaver", "Winona Ryder", "Ron Perlman"]},
+        {"ratingKey": "123", "guid": "plex://movie/fake-123", "thumb": "/library/metadata/123/thumb/1700000000", "title": "Prometheus", "year": 2012, "director": "Ridley Scott", "genres": ["Mystery", "Science Fiction"], "studio": "20th Century Fox", "minutes": 124, "summary": "Explorers follow a star map to the moon where humanity's makers may be waiting.", "cast": ["Noomi Rapace", "Michael Fassbender", "Charlize Theron"]},
+        {"ratingKey": "124", "guid": "plex://movie/fake-124", "thumb": "/library/metadata/124/thumb/1700000000", "title": "Alien: Covenant", "year": 2017, "director": "Ridley Scott", "genres": ["Horror", "Science Fiction"], "studio": "20th Century Fox", "minutes": 122, "summary": "A colony ship detours to an uncharted paradise that is not what it seems.", "cast": ["Michael Fassbender", "Katherine Waterston", "Billy Crudup"]},
+        {"ratingKey": "125", "guid": "plex://movie/fake-125", "thumb": "/library/metadata/125/thumb/1700000000", "title": "Alien: Romulus", "year": 2024, "director": "Fede Álvarez", "genres": ["Horror", "Science Fiction"], "studio": "20th Century Studios", "minutes": 119, "summary": "Young colonists scavenging a derelict station meet the most terrifying life form in the universe.", "cast": ["Cailee Spaeny", "David Jonsson", "Archie Renaux"]},
+        {"ratingKey": "126", "guid": "plex://movie/fake-126", "thumb": "/library/metadata/126/thumb/1700000000", "title": "Home Alone", "year": 1990, "director": "Chris Columbus", "genres": ["Comedy", "Family"], "studio": "20th Century Fox", "minutes": 103, "summary": "Left behind at Christmas, an eight-year-old defends the house from two burglars.", "cast": ["Macaulay Culkin", "Joe Pesci", "Daniel Stern"], "labels": ["Christmas"]},
+        {"ratingKey": "127", "guid": "plex://movie/fake-127", "thumb": "/library/metadata/127/thumb/1700000000", "title": "Home Alone 2: Lost in New York", "year": 1992, "director": "Chris Columbus", "genres": ["Comedy", "Family"], "studio": "20th Century Fox", "minutes": 120, "summary": "Kevin boards the wrong plane and has New York, and the same two burglars, to himself.", "cast": ["Macaulay Culkin", "Joe Pesci", "Daniel Stern"], "labels": ["Christmas"]},
+        {"ratingKey": "128", "guid": "plex://movie/fake-128", "thumb": "/library/metadata/128/thumb/1700000000", "title": "It's a Wonderful Life", "year": 1946, "director": "Frank Capra", "genres": ["Drama", "Family", "Fantasy"], "studio": "Liberty Films", "minutes": 130, "summary": "On Christmas Eve an angel shows a despairing man what his town would be without him.", "cast": ["James Stewart", "Donna Reed", "Lionel Barrymore"], "labels": ["Christmas"]},
+        {"ratingKey": "129", "guid": "plex://movie/fake-129", "thumb": "/library/metadata/129/thumb/1700000000", "title": "Miracle on 34th Street", "year": 1947, "director": "George Seaton", "genres": ["Comedy", "Drama", "Family"], "studio": "20th Century Fox", "minutes": 96, "summary": "A department store Santa insists he is the real thing, and ends up proving it in court.", "cast": ["Maureen O'Hara", "John Payne", "Edmund Gwenn"], "labels": ["Christmas"]},
+        {"ratingKey": "130", "guid": "plex://movie/fake-130", "thumb": "/library/metadata/130/thumb/1700000000", "title": "Elf", "year": 2003, "director": "Jon Favreau", "genres": ["Comedy", "Family", "Fantasy"], "studio": "New Line Cinema", "minutes": 97, "summary": "A human raised by Santa's elves goes to New York to find his father.", "cast": ["Will Ferrell", "James Caan", "Zooey Deschanel"], "labels": ["Christmas"]},
+        {"ratingKey": "131", "guid": "plex://movie/fake-131", "thumb": "/library/metadata/131/thumb/1700000000", "title": "Love Actually", "year": 2003, "director": "Richard Curtis", "genres": ["Comedy", "Drama", "Romance"], "studio": "Universal Pictures", "minutes": 135, "summary": "Ten intertwined London love stories in the weeks before Christmas.", "cast": ["Hugh Grant", "Emma Thompson", "Alan Rickman"], "labels": ["Christmas"]},
+        {"ratingKey": "132", "guid": "plex://movie/fake-132", "thumb": "/library/metadata/132/thumb/1700000000", "title": "The Polar Express", "year": 2004, "director": "Robert Zemeckis", "genres": ["Adventure", "Animation", "Family"], "studio": "Warner Bros.", "minutes": 100, "summary": "A boy who doubts Santa boards a mysterious train bound for the North Pole.", "cast": ["Tom Hanks", "Daryl Sabara", "Nona Gaye"], "labels": ["Christmas"]},
+        {"ratingKey": "133", "guid": "plex://movie/fake-133", "thumb": "/library/metadata/133/thumb/1700000000", "title": "For All Mankind", "year": 1989, "director": "Al Reinert", "genres": ["Documentary", "History"], "studio": "Apollo Associates", "minutes": 80, "summary": "The Apollo missions to the Moon in NASA's own footage and the astronauts' own words.", "cast": ["Jim Lovell", "Michael Collins", "Gene Cernan"], "labels": ["Space"]},
+        {"ratingKey": "134", "guid": "plex://movie/fake-134", "thumb": "/library/metadata/134/thumb/1700000000", "title": "In the Shadow of the Moon", "year": 2007, "director": "David Sington", "genres": ["Documentary", "History"], "studio": "Discovery Films", "minutes": 100, "summary": "The surviving Apollo astronauts tell the story of the Moon landings.", "cast": ["Buzz Aldrin", "Michael Collins", "Charlie Duke"], "labels": ["Space"]},
+        {"ratingKey": "135", "guid": "plex://movie/fake-135", "thumb": "/library/metadata/135/thumb/1700000000", "title": "Hubble 3D", "year": 2010, "director": "Toni Myers", "genres": ["Documentary"], "studio": "IMAX", "minutes": 43, "summary": "Astronauts make the last servicing mission to the Hubble Space Telescope.", "cast": ["Leonardo DiCaprio", "Scott Altman", "John Grunsfeld"], "labels": ["Space"]},
+        {"ratingKey": "136", "guid": "plex://movie/fake-136", "thumb": "/library/metadata/136/thumb/1700000000", "title": "The Farthest", "year": 2017, "director": "Emer Reynolds", "genres": ["Documentary", "History"], "studio": "Crossing the Line Productions", "minutes": 121, "summary": "The people behind the Voyager probes, now the farthest human-made objects from Earth.", "cast": ["Frank Drake", "Carolyn Porco", "Ann Druyan"], "labels": ["Space"]},
+        {"ratingKey": "137", "guid": "plex://movie/fake-137", "thumb": "/library/metadata/137/thumb/1700000000", "title": "Apollo 11", "year": 2019, "director": "Todd Douglas Miller", "genres": ["Documentary", "History"], "studio": "CNN Films", "minutes": 93, "summary": "The first Moon landing told entirely through restored footage from 1969.", "cast": ["Neil Armstrong", "Buzz Aldrin", "Michael Collins"], "labels": ["Space"]}
+    ]},
+    {"key": "2", "title": "Shorts", "type": "movie", "movies": [
+        {"ratingKey": "200", "guid": "plex://movie/fake-200", "thumb": "/library/metadata/200/thumb/1700000000", "title": "Paperman", "year": 2012, "director": "John Kahrs", "genres": ["Animation", "Romance"], "studio": "Walt Disney Animation Studios", "minutes": 7, "summary": "A paper airplane brings a young office worker and a stranger together."},
+        {"ratingKey": "201", "guid": "plex://movie/fake-201", "thumb": "/library/metadata/201/thumb/1700000000", "title": "Piper", "year": 2016, "director": "Alan Barillaro", "genres": ["Animation", "Family"], "studio": "Pixar", "minutes": 6, "summary": "A hungry sandpiper hatchling learns to face the waves."},
+        {"ratingKey": "202", "guid": "plex://movie/fake-202", "thumb": "/library/metadata/202/thumb/1700000000", "title": "Bao", "year": 2018, "director": "Domee Shi", "genres": ["Animation", "Family"], "studio": "Pixar", "minutes": 8, "summary": "A lonely mother's dumpling springs to life."}
+    ]}
   ],
-  "members": [
-    {
-      "id": 1002,
-      "uuid": "fake-user-0002",
-      "username": "demo-friend",
-      "title": "Demo Friend",
-      "authToken": "fake-friend-token",
-      "serverToken": "fake-friend-server-token"
-    }
-  ]
+  "members": [{"id": 1002, "uuid": "fake-user-0002", "username": "demo-friend", "title": "Demo Friend", "authToken": "fake-friend-token", "serverToken": "fake-friend-server-token"}]
 }

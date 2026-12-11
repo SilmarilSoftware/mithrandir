@@ -34,11 +34,11 @@ container next to Plex.
 
 ### Chat with your library
 
-Ask for "silent comedies", "a thriller for tonight" or "something like
-Arrival". Mithrandir searches your own films, not the whole internet, and can
+Ask for "Christmas movies", "a thriller for tonight" or "something like
+Aliens". Mithrandir searches your own films, not the whole internet, and can
 turn the answer into a draft collection or playlist in one step.
 
-![Asking for silent comedies, getting a draft collection, sending it to review and adding it to Plex](docs/media/chat.gif)
+![Asking for Christmas movies, getting a draft collection, sending it to review and adding it to Plex](docs/media/chat.gif)
 
 ### Suggestions you approve
 
@@ -47,7 +47,7 @@ a director's run of films, a series, a theme. Each proposal says why it was
 suggested. Rename it, add or remove films, then add it to Plex or reject it.
 Nothing reaches Plex until you press **Add to Plex**.
 
-![Reviewing a proposed collection, removing a film and adding it to Plex](docs/media/review.gif)
+![Reviewing the proposed Harry Potter collection and adding it to Plex](docs/media/review.gif)
 
 ### Bring the collections you already have
 
@@ -96,9 +96,9 @@ they are about works without sending your library anywhere.
 Mithrandir follows your system theme, and you can pick one under your
 account menu. It works on a phone too.
 
-<sub>Screenshots come from the built-in demo library of public-domain films,
-with placeholder posters drawn for these pictures. Your own library shows
-its Plex posters.</sub>
+<sub>Screenshots come from the built-in demo library, whose posters are
+generated from each film's title. Your own library shows its Plex
+posters.</sub>
 
 ## Quick start
 

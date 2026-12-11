@@ -12,10 +12,10 @@ Components that carry the same text are listed together above it.
 
 ==============================================================================
 Go standard library and runtime (LICENSE)
-Go module golang.org/x/crypto v0.59.0 (LICENSE)
+Go module golang.org/x/crypto v0.60.0 (LICENSE)
 Go module golang.org/x/exp v0.0.0-20261124000051-d6646c509b6d (LICENSE)
 Go module golang.org/x/image v0.48.0 (LICENSE)
-Go module golang.org/x/net v0.63.0 (LICENSE)
+Go module golang.org/x/net v0.64.0 (LICENSE)
 Go module golang.org/x/sync v0.25.0 (LICENSE)
 Go module golang.org/x/sys v0.50.0 (LICENSE)
 Go module golang.org/x/text v0.44.0 (LICENSE)
@@ -50,10 +50,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
 Go standard library and runtime (PATENTS)
-Go module golang.org/x/crypto v0.59.0 (PATENTS)
+Go module golang.org/x/crypto v0.60.0 (PATENTS)
 Go module golang.org/x/exp v0.0.0-20261124000051-d6646c509b6d (PATENTS)
 Go module golang.org/x/image v0.48.0 (PATENTS)
-Go module golang.org/x/net v0.63.0 (PATENTS)
+Go module golang.org/x/net v0.64.0 (PATENTS)
 Go module golang.org/x/sync v0.25.0 (PATENTS)
 Go module golang.org/x/sys v0.50.0 (PATENTS)
 Go module golang.org/x/text v0.44.0 (PATENTS)
