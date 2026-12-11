@@ -1,0 +1,127 @@
+name: evidence
+
+# Keeps one comment on each pull request up to date with what its latest ci
+# run proved: every job's result and time, then any `evidence-*` artifact a
+# ci job uploaded (a Markdown file, such as the coverage summary).
+#
+# It runs after ci finishes, on GitHub's runners, never on the homelab ones.
+# A `workflow_run` job runs the workflow file from main with a token that can
+# write to pull requests, so it never checks out or runs pull request code.
+# It reads the artifacts as text only. Pull requests from forks get no
+# comment, because their artifacts are written by code nobody has reviewed.
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: write
+
+concurrency:
+  group: evidence-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  comment:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # No artifacts is normal (a docs-only change runs no Go jobs), so a
+      # failed download only means there is nothing to add.
+      - name: Download evidence artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/evidence"
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'evidence-*' --dir "$RUNNER_TEMP/evidence" || true
+      - name: Update the evidence comment
+        uses: actions/github-script@v9
+        env:
+          EVIDENCE_DIR: ${{ runner.temp }}/evidence
+        with:
+          script: |
+            const fs = require("fs");
+            const path = require("path");
+            const run = context.payload.workflow_run;
+            const marker = "<!-- mithrandir-evidence -->";
+            const { owner, repo } = context.repo;
+
+            const pr = (run.pull_requests || [])[0];
+            if (!pr) {
+              core.info("The run belongs to no open pull request; nothing to do.");
+              return;
+            }
+            // A later push may have finished first. Only the run for the
+            // pull request's current head writes the comment.
+            const { data: current } = await github.rest.pulls.get({ owner, repo, pull_number: pr.number });
+            if (current.head.sha !== run.head_sha) {
+              core.info(`Run is for ${run.head_sha}, the pull request is at ${current.head.sha}; skipping.`);
+              return;
+            }
+
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+              owner, repo, run_id: run.id, filter: "latest", per_page: 100,
+            });
+            const seconds = (j) => j.started_at && j.completed_at
+              ? Math.max(0, Math.round((Date.parse(j.completed_at) - Date.parse(j.started_at)) / 1000)) : null;
+            const time = (s) => s === null ? "" : s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`;
+            const word = { success: "passed", failure: "FAILED", skipped: "not needed", cancelled: "cancelled", timed_out: "TIMED OUT" };
+            const rows = jobs
+              .filter((j) => j.name !== "changes")
+              .sort((a, b) => a.name.localeCompare(b.name))
+              .map((j) => `| ${j.name} | ${word[j.conclusion] || j.conclusion || j.status} | ${time(seconds(j))} |`);
+
+            // Fragments are capped and their @mentions defused: they are text
+            // a ci job wrote, not something this job trusts.
+            const perFile = 8000, total = 40000;
+            let used = 0;
+            const fragments = [];
+            const dir = process.env.EVIDENCE_DIR;
+            const files = fs.existsSync(dir)
+              ? fs.readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith(".md")).sort()
+              : [];
+            for (const f of files) {
+              const full = path.join(dir, f);
+              if (!fs.statSync(full).isFile()) continue;
+              let text = fs.readFileSync(full, "utf8");
+              if (text.length > perFile) text = text.slice(0, perFile) + "\n\n_(cut: longer than 8,000 characters)_";
+              if (used + text.length > total) {
+                fragments.push(`_${f} left out: the comment is full._`);
+                continue;
+              }
+              used += text.length;
+              fragments.push(text.replace(/@(?=[A-Za-z0-9])/g, "@​").trim());
+            }
+
+            const verdict = run.conclusion === "success" ? "All required checks passed" : `ci ended: **${run.conclusion}**`;
+            const body = [
+              marker,
+              "## Evidence",
+              "",
+              `${verdict} for ${run.head_sha.slice(0, 7)} ([run](${run.html_url})).`,
+              "",
+              "| Check | Result | Time |",
+              "| --- | --- | --- |",
+              ...rows,
+              ...fragments.flatMap((f) => ["", f]),
+              "",
+              "_Updated on every push by the evidence workflow._",
+            ].join("\n");
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number: pr.number, per_page: 100,
+            });
+            const mine = comments.find((c) => c.user?.type === "Bot" && c.body?.startsWith(marker));
+            if (mine) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: mine.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body });
+            }
+            await core.summary.addRaw(body.slice(marker.length)).write();
