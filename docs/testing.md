@@ -54,7 +54,8 @@ How Mithrandir is tested, and the rules every test follows. The design is in
 | Load test | Sync, index, categorize and API latency at 5k to 200k+ films | Built binary, generated fakeplex library | By hand (`make loadtest`) |
 
 Store tests each get their own database, copied from one the package
-migrated once (`openTest`), so they run with `t.Parallel()`. A migration
+migrated once (`openTest`), so they run with `t.Parallel()`. Tests in other
+packages get the same with `storetest.Open`; never migrate per test. A migration
 test migrates its copy down and up again. Size a batch with a field the test
 can shrink, not with thousands of rows.
 

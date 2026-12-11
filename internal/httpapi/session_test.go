@@ -31,6 +31,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/outputs"
 	"github.com/SilmarilSoftware/mithrandir/internal/plex"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
+	"github.com/SilmarilSoftware/mithrandir/internal/store/storetest"
 )
 
 const testOrigin = "https://mithrandir.example"
@@ -107,22 +108,14 @@ func newAuthEnvWith(t *testing.T, publicOrigin string, fx fakeplex.Fixture) *aut
 // layer's dependencies before the server starts.
 func newAuthEnvDeps(t *testing.T, publicOrigin string, fx fakeplex.Fixture, deps func(*Deps)) *authEnv {
 	t.Helper()
-	ctx := context.Background()
 	e := &authEnv{now: t0, origin: publicOrigin, cookies: auth.NewCookies(publicOrigin)}
 	n := 0
 	var idMu sync.Mutex
 	newID := func() string { idMu.Lock(); defer idMu.Unlock(); n++; return fmt.Sprintf("id-%03d", n) }
 
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "m.db"), store.Options{
+	st := storetest.Open(t, filepath.Join(t.TempDir(), "m.db"), store.Options{
 		Clock: e.clock, NewID: newID, OnQuery: func() { e.queries.Add(1) },
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = st.Close() })
-	if err := st.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
 	rnd := &counter{}
 	sealer, err := seal.New(make([]byte, seal.KeySize), rnd)
 	if err != nil {
