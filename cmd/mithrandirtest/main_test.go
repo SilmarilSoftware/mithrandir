@@ -16,7 +16,8 @@ import (
 	"testing"
 )
 
-const testKey = "k-0123456789abcdef0123456789abcdef"
+// testKey is deliberately low-entropy so secret scanners never mistake it.
+var testKey = strings.Repeat("t", 40)
 
 type entry struct {
 	name, body string
