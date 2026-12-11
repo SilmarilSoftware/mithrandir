@@ -100,6 +100,29 @@ jobs:
       - uses: ./.github/actions/setup-go
       - run: make test
 
+  # 90% of the Go statement lines a change adds or edits must run in a test,
+  # and product coverage must stay at the floor in the Makefile
+  # (docs/testing.md, "Coverage"). The first parent of a pull request's merge
+  # commit is its base, and of a push to main the commit before it.
+  coverage:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.go != 'false' }}
+    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/setup-go
+      - run: make coverage COVERAGE_BASE=HEAD^1
+      # The evidence workflow adds this report to the pull request's comment.
+      - if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: evidence-coverage
+          path: bin/coverage.md
+          if-no-files-found: ignore
+          retention-days: 7
+
   image:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.image != 'false' }}

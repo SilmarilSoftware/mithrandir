@@ -64,6 +64,21 @@ under "Security checks" below. PR CI should stay under about ten
 minutes. Anything that reaches a system Mithrandir does not control reports
 drift but never blocks a merge.
 
+### Coverage
+
+`make coverage` runs the Go tests with `-coverpkg=./...`, so code tested
+through the API counts, and fails unless:
+
+- at least 90% of the statement lines a change adds or edits in product code
+  run in some test; the summary lists the lines that don't, and
+- product coverage stays at `COVERAGE_FLOOR` in the Makefile (86.8% on
+  2026-12-11). Raise the floor as coverage grows; never lower it to get a
+  change through.
+
+Product code is `cmd/mithrandir` and `internal/...`, without the fakes, the
+load test, build tools and generated sqlc code. CI's `coverage` job runs it on
+every change to Go code.
+
 ### Tests that guard the design
 
 Some rules in [architecture.md](architecture.md) are enforced by tests. Keep them passing
