@@ -1,5 +1,5 @@
-// Railway Infrastructure as Code for the demo-mode previews and the real-Plex
-// test server. Apply changes with `railway config plan` then
+// Railway Infrastructure as Code for the demo-mode previews, the real-Plex
+// test server and the test harness's run service. Apply changes with `railway config plan` then
 // `railway config apply` (see docs/factory.md).
 import { defineRailway, github, project, service, volume } from 'railway/iac';
 
@@ -46,5 +46,24 @@ export default defineRailway(() => {
 		replicas: 1
 	});
 
-	return project('mithrandir', { resources: [app, plexConfig, plex] });
+	// The test harness's run service (docs/testing.md, "Test harness"). It
+	// shares plex-test's environment, because Railway's private network is per
+	// environment. Set on the service, outside this file: watch paths
+	// `deploy/harness/**` and `cmd/mithrandirtest/**`, so previews skip it; a
+	// generated `*.up.railway.app` domain on port 8080; and the secrets
+	// HARNESS_KEY and PLEX_TEST_OWNER_TOKEN.
+	const harness = service('mithrandirtest', {
+		source: github('SilmarilSoftware/mithrandir'),
+		healthcheck: '/healthz',
+		env: {
+			RAILWAY_DOCKERFILE_PATH: 'deploy/harness/Dockerfile',
+			PORT: '8080',
+			PLEX_TEST_URL: 'https://${{plex-test.RAILWAY_PUBLIC_DOMAIN}}',
+			PLEX_TEST_SERVER: 'mithrandir-test'
+		},
+		// Suites share one Plex server and run one at a time.
+		replicas: 1
+	});
+
+	return project('mithrandir', { resources: [app, plexConfig, plex, harness] });
 });
