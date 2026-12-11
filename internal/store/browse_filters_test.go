@@ -173,6 +173,7 @@ func TestBrowsePagesHaveNoGapsOrRepeats(t *testing.T) {
 // The migration counts the filters of libraries that have finished a sync,
 // as a sync would, and leaves others to their first sync.
 func TestMigrationCountsFiltersOfSyncedLibraries(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, a := mustUser(t, s, "plex-a", RoleAdmin)
@@ -253,6 +254,7 @@ func TestGenreKeysFoldOnlyASCII(t *testing.T) {
 // The migration fills genre_keys from the genre rows of items saved before
 // it, so a counted genre filter finds them.
 func TestMigrationFillsGenreKeys(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, a := mustUser(t, s, "plex-a", RoleAdmin)

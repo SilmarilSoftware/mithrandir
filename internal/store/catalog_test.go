@@ -24,6 +24,7 @@ func mustConnection(t *testing.T, tn *Tenant, id string) PlexConnection {
 }
 
 func TestCatalogSyncSoftDeletesAndRestores(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
@@ -91,6 +92,7 @@ func TestCatalogSyncSoftDeletesAndRestores(t *testing.T) {
 // soft-deletes. A collection member the sync did not see is left out,
 // though it is still a live item while the collections are saved.
 func TestFinishLibrarySyncWorksInSteps(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
@@ -147,6 +149,7 @@ func TestFinishLibrarySyncWorksInSteps(t *testing.T) {
 }
 
 func TestCatalogIsScopedToItsOwner(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, a := mustUser(t, s, "plex-a", RoleAdmin)
@@ -181,6 +184,7 @@ func TestCatalogIsScopedToItsOwner(t *testing.T) {
 }
 
 func TestEnqueueJobOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, a := mustUser(t, s, "plex-a", RoleAdmin)
@@ -214,6 +218,7 @@ func TestEnqueueJobOnce(t *testing.T) {
 }
 
 func TestCatalogKeepsStudioLabelsAndSummary(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, a := mustUser(t, s, "plex-a", RoleAdmin)
@@ -269,6 +274,7 @@ func TestCatalogKeepsStudioLabelsAndSummary(t *testing.T) {
 }
 
 func TestCatalogGoneLibrariesAreHiddenUntilSeenAgain(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
@@ -335,6 +341,7 @@ func TestCatalogGoneLibrariesAreHiddenUntilSeenAgain(t *testing.T) {
 }
 
 func TestLibraryEnabledFlag(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, admin := mustUser(t, s, "plex-a", RoleAdmin)
@@ -397,6 +404,7 @@ func TestLibraryEnabledFlag(t *testing.T) {
 }
 
 func TestLibraryEnabledMigrationKeepsLibrariesWithFilms(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
@@ -432,6 +440,7 @@ func TestLibraryEnabledMigrationKeepsLibrariesWithFilms(t *testing.T) {
 }
 
 func TestFinishLibrarySyncRecordsWhenTheSyncStarted(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, now := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
@@ -471,6 +480,7 @@ func TestFinishLibrarySyncRecordsWhenTheSyncStarted(t *testing.T) {
 // it seen; a changed item links to a new details row with its own facets
 // and GUIDs.
 func TestSyncLibraryItemsRewritesOnlyChangedItems(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)

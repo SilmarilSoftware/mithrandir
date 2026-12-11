@@ -3,22 +3,57 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
 
+// migratedDB is the bytes of a database file that every migration has run
+// on. Migrating takes over a second under the race detector, so the
+// package's tests migrate once and each starts from a copy.
+var migratedDB = sync.OnceValues(func() ([]byte, error) {
+	dir, err := os.MkdirTemp("", "store-template-")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	path := filepath.Join(dir, "template.db")
+	ctx := context.Background()
+	s, err := Open(ctx, path, Options{})
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Migrate(ctx); err != nil {
+		_ = s.Close()
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
+	// Closing folds the write-ahead log into the file, so the file alone
+	// is the whole database.
+	if err := s.Close(); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(path)
+})
+
+// openTest opens a migrated database of the test's own.
 func openTest(t *testing.T, now func() time.Time) *Store {
 	t.Helper()
+	data, err := migratedDB()
+	if err != nil {
+		t.Fatalf("migrate template database: %v", err)
+	}
 	path := filepath.Join(t.TempDir(), "mithrandir.db")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	s, err := Open(context.Background(), path, Options{Clock: now})
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
-	if err := s.Migrate(context.Background()); err != nil {
-		t.Fatalf("Migrate: %v", err)
-	}
 	return s
 }
 
@@ -50,6 +85,9 @@ func TestMigrateIsSafeToRunTwice(t *testing.T) {
 	t.Parallel()
 	s := openTest(t, nil)
 	ctx := context.Background()
+	if pending, err := s.HasPendingMigrations(ctx); err != nil || pending {
+		t.Fatalf("HasPendingMigrations on a test database = %v, %v; want false", pending, err)
+	}
 	if err := s.Migrate(ctx); err != nil {
 		t.Fatalf("second Migrate: %v", err)
 	}

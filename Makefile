@@ -39,8 +39,7 @@ lint:
 	go tool golangci-lint run ./...
 
 ## test: Go tests with the race detector (fetches the builtin model first).
-## internal/store alone takes 4 to 6 minutes under -race on a busy runner,
-## past go test's default 10-minute package timeout when CI jobs share it.
+## The 20-minute package timeout is headroom for a busy shared runner.
 test: model
 	go test -race -count=1 -timeout 20m ./...
 

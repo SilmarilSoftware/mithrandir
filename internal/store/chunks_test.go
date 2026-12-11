@@ -12,6 +12,7 @@ import (
 // A whole-library read takes the library a chunk at a time, each chunk in
 // its own short read, and still returns every item with its details.
 func TestLibraryItemsReadsInChunks(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	s.itemChunk = 3
@@ -85,6 +86,7 @@ func TestLibraryItemsReadsInChunks(t *testing.T) {
 
 // Items read by ID come with their details, and only from the library.
 func TestLibraryItemsByID(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)

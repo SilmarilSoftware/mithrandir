@@ -10,6 +10,7 @@ import (
 )
 
 func TestChatTurnDebugKeepsTheLastTurnsOfItsOwner(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, now := openIdentity(t)
 	_, admin := mustUser(t, s, "plex-a", RoleAdmin)

@@ -10,6 +10,7 @@ import (
 // Everything the candidate engine reads of a library moves its inputs
 // count, whichever path writes it; other writes leave it alone.
 func TestCategorizeInputsMoveWithWhatDiscoverReads(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
@@ -91,6 +92,7 @@ func TestCategorizeInputsMoveWithWhatDiscoverReads(t *testing.T) {
 
 // A summary is fresh until its library's inputs move on.
 func TestCategorizeSummaryIsStaleOnceItsInputsChange(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
