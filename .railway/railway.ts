@@ -51,7 +51,8 @@ export default defineRailway(() => {
 	// environment. Set on the service, outside this file: watch paths
 	// `deploy/harness/**` and `cmd/mithrandirtest/**`, so previews skip it; a
 	// generated `*.up.railway.app` domain on port 8080; and the secrets
-	// HARNESS_KEY and PLEX_TEST_OWNER_TOKEN.
+	// HARNESS_KEY, PLEX_TEST_OWNER_TOKEN and PLEX_TEST_SHARED_TOKEN (without
+	// the last, the health check skips the shared-account checks).
 	const harness = service('mithrandirtest', {
 		source: github('SilmarilSoftware/mithrandir'),
 		healthcheck: '/healthz',

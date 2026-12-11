@@ -134,7 +134,8 @@ environment. Watch paths keep both out of previews that don't touch them. `make 
 SUITE=plex` uploads the working tree and streams the suite's log. The same
 command runs on a laptop and in CI, and it needs only `HARNESS_URL` and
 `HARNESS_KEY`. The service runs `make harness-suite` next to the private
-test Plex, with the test tokens kept on Railway. It runs one suite at a time.
+test Plex, with the test tokens (`PLEX_TEST_OWNER_TOKEN`,
+`PLEX_TEST_SHARED_TOKEN`) kept on Railway. It runs one suite at a time.
 Built so far: `plex` (health, seed, contract suite). Next: `plex-journey`,
 `model`, `perf` and the live `providers` contracts.
 

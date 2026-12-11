@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // testKey is deliberately low-entropy so secret scanners never mistake it.
@@ -208,8 +209,19 @@ func TestCancellingARunKillsEverythingItStarted(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan int)
 	go func() { done <- runMake(ctx, dir, "plex", os.Environ(), io.Discard) }()
+	// Polls are bounded by a deadline, never by sleeping: a missing make or a
+	// slow kernel fails the test instead of hanging it.
+	deadline := time.Now().Add(30 * time.Second)
 	var pid int
 	for pid == 0 {
+		select {
+		case code := <-done:
+			t.Fatalf("the run exited %d before its suite started", code)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the suite never wrote its pid")
+		}
 		b, _ := os.ReadFile(filepath.Join(dir, "pid"))
 		_, _ = fmt.Sscan(string(b), &pid)
 		runtime.Gosched()
@@ -220,7 +232,8 @@ func TestCancellingARunKillsEverythingItStarted(t *testing.T) {
 	}
 	// Killed and orphaned, it is gone or a zombie waiting for init to reap
 	// it; give the kernel a moment to deliver the signal.
-	for range 100_000 {
+	deadline = time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
 		if !running(pid) {
 			return
 		}
