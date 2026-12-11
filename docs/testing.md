@@ -125,6 +125,20 @@ fakeplex, connections or the seed. It is never a required check.
 
 Setup and the runbook for the server are in `docs/factory.md`.
 
+## Test harness
+
+The suites that need real servers are moving onto one Railway run service,
+`cmd/mithrandirtest` (`deploy/harness`), beside `plex-test` in Railway's
+`production` environment, since Railway's private network is per
+environment. Watch paths keep both out of previews that don't touch them. `make harness
+SUITE=plex` uploads the working tree and streams the suite's log. The same
+command runs on a laptop and in CI, and it needs only `HARNESS_URL` and
+`HARNESS_KEY`. The service runs `make harness-suite` next to the private
+test Plex, with the test tokens (`PLEX_TEST_OWNER_TOKEN`,
+`PLEX_TEST_SHARED_TOKEN`) kept on Railway. It runs one suite at a time.
+Built so far: `plex` (health, seed, contract suite). Next: `plex-journey`,
+`model`, `perf` and the live `providers` contracts.
+
 ## Security checks
 
 Every pull request runs these, and each fails its job:
