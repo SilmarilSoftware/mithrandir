@@ -128,8 +128,9 @@ Setup and the runbook for the server are in `docs/factory.md`.
 ## Test harness
 
 The suites that need real servers are moving onto one Railway run service,
-`cmd/mithrandirtest` (`deploy/harness`), in a separate `harness`
-environment, so that previews never copy the test servers. `make harness
+`cmd/mithrandirtest` (`deploy/harness`), beside `plex-test` in Railway's
+`production` environment, since Railway's private network is per
+environment. Watch paths keep both out of previews that don't touch them. `make harness
 SUITE=plex` uploads the working tree and streams the suite's log. The same
 command runs on a laptop and in CI, and it needs only `HARNESS_URL` and
 `HARNESS_KEY`. The service runs `make harness-suite` next to the private
