@@ -155,10 +155,12 @@ test Plex, with the test tokens (`PLEX_TEST_OWNER_TOKEN`,
 `PLEX_TEST_SHARED_TOKEN`) kept on Railway. It runs one suite at a time.
 `harness.yml` runs every suite nightly, one by hand, and on a pull request
 the suites its changes touch (`plex` for Plex code, `model` for
-`internal/ai`, both for the harness itself), with
+`internal/ai`, `plex-journey` for its spec, all of them for the harness
+itself), with
 the key in the `mithrandir / plex-test` GitHub environment; it replaces
 `plex-real.yml` once it has passed a night.
-Built so far: `plex` (health, seed, contract suite) and `model`. `model`
+Built so far: `plex` (health, seed, contract suite), `model` and
+`plex-journey`. `model`
 pulls the suggested small models (`qwen3:1.7b`, `embeddinggemma`,
 `qwen3-embedding:0.6b`) onto `ollama-test`, a private Ollama that sleeps
 when idle, then runs `TestContractOllama*`: chat, streaming, tools,
@@ -168,8 +170,14 @@ matching film first. Those tests skip without
 `num_thread` set to the container's CPU limit, because llama.cpp counts the
 host's cores instead. One run streams over one request, which Railway's edge
 ends after 15 minutes, so a suite must fit in that; longer suites (`perf`)
-need the run service to keep the log and let the caller poll it. Next: `plex-journey`, `perf` and the live
-`providers` contracts.
+need the run service to keep the log and let the caller poll it.
+`plex-journey` is the owner's browser journey (`plex-real.spec.ts`) with
+nothing fake: the run builds Mithrandir from the uploaded tree and starts it
+in real mode for that run only, with the test Plex and the private Ollama's
+models. The image holds Node, a warm pnpm store and Chromium for it. With a
+real model the journey adds whichever collection the model proposes first,
+then asks chat which Keaton films the library holds and expects one named.
+Next: `perf` and the live `providers` contracts.
 
 ## Security checks
 

@@ -47,16 +47,20 @@ const demoServer = (p: number, log: string) => ({
 	timeout: 30_000
 });
 
-// PLEX_REAL=1 (`make e2e-plex-real`, run only by plex-real.yml) swaps all of
-// the above for the real-Plex journey: the built binary, not in demo mode,
-// signed in to plex.tv and the Railway test server as the test owner, with
-// fakellm as its model (docs/testing.md, "Real Plex").
+// PLEX_REAL=1 (`make e2e-plex-real`, run by plex-real.yml and the harness's
+// plex-journey suite) swaps all of the above for the real-Plex journey: the
+// built binary, not in demo mode, signed in to plex.tv and the Railway test
+// server as the test owner, with fakellm or a real Ollama as its model
+// (docs/testing.md, "Real Plex").
 const plexReal = process.env.PLEX_REAL === '1';
 const plexRealPort = port + 10;
 export const plexRealServerLog = 'e2e/.server-plex-real.log';
 const fakellmAddress = `127.0.0.1:${port + 11}`;
 /** Where the real-Plex journey's fakellm listens, for its provider form. */
 export const fakellmURL = `http://${fakellmAddress}`;
+// The harness's plex-journey suite sets PLEX_REAL_OLLAMA_URL to its private
+// Ollama: the journey then uses that real model and no fakellm starts.
+const realModel = !!process.env.PLEX_REAL_OLLAMA_URL;
 
 export default defineConfig({
 	testDir: './e2e',
@@ -86,12 +90,16 @@ function plexRealConfig(): PlaywrightTestConfig {
 			}
 		],
 		webServer: [
-			{
-				command: `exec ../bin/fakellm -addr ${fakellmAddress} -script ../testdata/fakellm/plex-real-categorize.json`,
-				url: `${fakellmURL}/api/tags`,
-				reuseExistingServer: false,
-				timeout: 30_000
-			},
+			...(realModel
+				? []
+				: [
+						{
+							command: `exec ../bin/fakellm -addr ${fakellmAddress} -script ../testdata/fakellm/plex-real-categorize.json`,
+							url: `${fakellmURL}/api/tags`,
+							reuseExistingServer: false,
+							timeout: 30_000
+						}
+					]),
 			{
 				command: `exec ../bin/mithrandir > ${plexRealServerLog} 2>&1`,
 				url: `${url(plexRealPort)}/readyz`,

@@ -3,11 +3,13 @@ import { expect, test } from './fixtures';
 import { fakellmURL } from '../playwright.config';
 
 // The owner's journey against the real Plex test server on Railway
-// (docs/testing.md, "Real Plex"): the built binary,
-// not in demo mode, with fakellm as its model. The owner, who owns the test
-// server, signs in first and so sets Mithrandir up, connects the test server, which syncs, runs auto-categorize,
-// adds the Keaton collection to Plex, and Plex holds it. Only plex-real.yml
-// runs it (`make e2e-plex-real`), nightly and on demand.
+// (docs/testing.md, "Real Plex"): the built binary, not in demo mode. The
+// owner, who owns the test server, signs in first and so sets Mithrandir up,
+// connects the test server, which syncs, runs auto-categorize, adds a
+// proposed collection to Plex, and Plex holds it. Only `make e2e-plex-real`
+// runs it: plex-real.yml with fakellm as the model, and the harness's
+// plex-journey suite with a real model on its private Ollama
+// (PLEX_REAL_OLLAMA_URL), where the owner also asks chat about the library.
 //
 // The owner's plex.tv token comes from the environment. It goes only to
 // plex.tv and the test server from this process: never into the page, a log
@@ -21,8 +23,30 @@ const plexURL = (
 // Everything the journey makes in Plex carries this prefix, so the seeder's
 // stale cleanup removes it if a run dies before its own cleanup. "journey"
 // keeps it apart from the contract suites, which run alongside it.
-const runPrefix = `mithrandir-test-${process.env.GITHUB_RUN_ID ?? 'local'}-journey-`;
+const runID = process.env.PLEX_REAL_RUN_ID || process.env.GITHUB_RUN_ID || 'local';
+const runPrefix = `mithrandir-test-${runID}-journey-`;
 const collectionTitle = `${runPrefix}keaton`;
+
+// The model every job uses: fakellm, scripted to propose only the Keaton
+// films, or a real Ollama, whose proposals the journey cannot know ahead.
+const ollamaURL = process.env.PLEX_REAL_OLLAMA_URL ?? '';
+const realModel = ollamaURL !== '';
+const provider = realModel
+	? {
+			name: 'ollama-test',
+			url: ollamaURL,
+			chat: process.env.PLEX_REAL_CHAT_MODEL ?? '',
+			embed: process.env.PLEX_REAL_EMBED_MODEL ?? ''
+		}
+	: { name: 'fakellm', url: fakellmURL, chat: 'fake-chat', embed: 'fake-embed' };
+// The seed's Keaton films (testdata/plex-seed/manifest.json).
+const keatonFilms = [
+	'Our Hospitality',
+	'Sherlock Jr.',
+	'The Navigator',
+	'The General',
+	'Steamboat Bill, Jr.'
+];
 
 const plexTV = 'https://plex.tv';
 // Who approves the PIN, to plex.tv. plex.tv links a PIN only for Plex Web: as
@@ -121,6 +145,10 @@ async function signInAsOwner(page: Page) {
 
 test.beforeAll(() => {
 	expect(ownerToken, 'PLEX_TEST_OWNER_TOKEN is set').not.toBe('');
+	if (realModel) {
+		expect(provider.chat, 'PLEX_REAL_CHAT_MODEL is set').not.toBe('');
+		expect(provider.embed, 'PLEX_REAL_EMBED_MODEL is set').not.toBe('');
+	}
 });
 
 // Whatever happens, the run leaves nothing behind in Plex.
@@ -134,8 +162,10 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 	page
 }) => {
 	// Reaching the server tries its unreachable Railway-internal address
-	// before the public one, and a real sync and scan take a while.
-	test.setTimeout(8 * 60_000);
+	// before the public one, and a real sync and scan take a while. A small
+	// model on a CPU takes minutes more to categorize and answer.
+	test.setTimeout((realModel ? 11 : 8) * 60_000);
+	const modelWait = (realModel ? 6 : 3) * 60_000;
 
 	// The first sign-in, the PIN approved as the test owner, who owns the
 	// server, sets Mithrandir up.
@@ -146,24 +176,24 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 
 	// The models first, so the owner can auto-categorize once the server
 	// synced. Home sends an admin to setup until every job has a model, and
-	// this build has no built-in embedder, so fakellm serves every job.
+	// this build has no built-in embedder, so one provider serves every job.
 	await page.goto('/settings/models');
 	await page.getByRole('button', { name: 'Add provider' }).click();
 	const form = page.getByRole('dialog', { name: 'Add provider' });
 	await form.getByLabel('Provider').selectOption({ label: 'Ollama' });
-	await form.getByLabel('Name').fill('fakellm');
-	await form.getByLabel('Base URL').fill(fakellmURL);
+	await form.getByLabel('Name').fill(provider.name);
+	await form.getByLabel('Base URL').fill(provider.url);
 	await form.getByRole('button', { name: 'Save provider' }).click();
 	await expect(form).toBeHidden();
 	for (const [name, model] of [
-		['Chat', 'fake-chat'],
-		['Auto-categorize', 'fake-chat'],
-		['Search index', 'fake-embed']
+		['Chat', provider.chat],
+		['Auto-categorize', provider.chat],
+		['Search index', provider.embed]
 	]) {
 		const job = page.getByRole('form', { name: `${name} job` });
 		await job
 			.getByRole('combobox', { name: 'Provider', exact: true })
-			.selectOption({ label: 'fakellm' });
+			.selectOption({ label: provider.name });
 		await job.getByRole('combobox', { name: 'Model', exact: true }).selectOption(model);
 		await expect(job.getByText(`✓ Saved. ${name} now uses ${model}.`)).toBeVisible();
 	}
@@ -186,29 +216,36 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 	await expect(pick).toContainText('Organising Films', { timeout: 3 * 60_000 });
 
 	// Nothing categorizes on its own: once Films synced and indexed, the owner
-	// runs auto-categorize from its card on Home, which fakellm answers with
-	// the Keaton films (testdata/fakellm/plex-real-categorize.json).
+	// runs auto-categorize from its card on Home. fakellm answers with the
+	// Keaton films (testdata/fakellm/plex-real-categorize.json); a real model
+	// proposes what it judges fits.
 	await page.goto('/');
 	await expect(page).toHaveURL(/\/$/);
 	const filmsCard = page.getByRole('article', { name: 'Films' });
 	await expect(filmsCard).toBeVisible({ timeout: 60_000 });
 	await expect(filmsCard).not.toContainText('Never', { timeout: 3 * 60_000 });
-	await expect(filmsCard.getByRole('status')).toHaveCount(0, { timeout: 3 * 60_000 });
+	await expect(filmsCard.getByRole('status')).toHaveCount(0, { timeout: modelWait });
 	await filmsCard.getByRole('button', { name: 'More for Films' }).click();
 	await filmsCard.getByRole('button', { name: 'Auto-categorize' }).click();
 	await page.goto('/review');
 	const queue = page.getByRole('list', { name: 'Proposals' }).getByRole('listitem');
 	// The queue reloads itself when the run finishes.
-	await expect(queue.getByRole('link', { name: 'Buster Keaton Comedies' })).toBeVisible({
-		timeout: 3 * 60_000
-	});
-	await queue.getByRole('link', { name: 'Buster Keaton Comedies' }).click();
+	const proposal = realModel
+		? queue.getByRole('link').first()
+		: queue.getByRole('link', { name: 'Buster Keaton Comedies' });
+	await expect(proposal).toBeVisible({ timeout: modelWait });
+	await proposal.click();
 
 	// Name it for this run, then add it to Plex.
 	const title = page.getByRole('textbox', { name: 'Title' });
-	await expect(title).toHaveValue('Buster Keaton Comedies');
 	const titles = page.getByRole('list', { name: 'Titles' }).getByRole('listitem');
-	await expect(titles).toHaveCount(3);
+	if (realModel) {
+		await expect(title).not.toHaveValue('');
+		await expect(titles.first()).toBeVisible();
+	} else {
+		await expect(title).toHaveValue('Buster Keaton Comedies');
+		await expect(titles).toHaveCount(3);
+	}
 	const films = await titles.evaluateAll((items) => items.map((i) => i.getAttribute('aria-label')));
 	await title.fill(collectionTitle);
 	await title.press('Enter');
@@ -224,4 +261,26 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 	const inPlex = await journeyCollections();
 	expect(inPlex.map((c) => c.title)).toEqual([collectionTitle]);
 	expect([...inPlex[0].items].sort()).toEqual([...films].sort());
+
+	if (!realModel) return;
+	// Chat answers from the library through the real model: it searches the
+	// index and names a Keaton film the server holds.
+	await page.goto('/chat');
+	await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
+	await page
+		.getByRole('textbox', { name: 'Message' })
+		.fill('Which Buster Keaton films are in my library?');
+	await page.getByRole('button', { name: 'Send' }).click();
+	const answer = page
+		.getByRole('list', { name: 'Messages' })
+		.getByRole('listitem', { name: 'Mithrandir' });
+	// The debug link shows once the turn has finished.
+	await expect(answer.getByRole('link', { name: 'Debug this turn' })).toBeVisible({
+		timeout: modelWait
+	});
+	await expect(answer).toContainText(new RegExp(keatonFilms.map(escapeRegExp).join('|')));
 });
+
+function escapeRegExp(s: string): string {
+	return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
