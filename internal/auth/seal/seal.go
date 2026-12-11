@@ -48,7 +48,7 @@ func (ad AD) bytes() ([]byte, error) {
 	}
 	out := make([]byte, 0, len(adContext)+len(ad.Table)+len(ad.Column)+len(ad.ID)+16)
 	for _, field := range []string{adContext, ad.Table, ad.Column, ad.ID} {
-		out = binary.BigEndian.AppendUint32(out, uint32(len(field)))
+		out = binary.BigEndian.AppendUint32(out, uint32(len(field))) //nolint:gosec // G115: fields are short strings, far below 4 GiB
 		out = append(out, field...)
 	}
 	return out, nil
@@ -120,7 +120,7 @@ func (s *Sealer) Seal(plaintext []byte, ad AD) (Sealed, error) {
 	if _, err := io.ReadFull(s.random, out[1:]); err != nil {
 		return nil, fmt.Errorf("seal: read nonce: %w", err)
 	}
-	return s.aead.Seal(out, out[1:], plaintext, adBytes), nil
+	return s.aead.Seal(out, out[1:], plaintext, adBytes), nil //nolint:gosec // G407: false positive, the nonce is read from s.random just above
 }
 
 // Open decrypts a value sealed for ad. Any failure returns ErrOpen.

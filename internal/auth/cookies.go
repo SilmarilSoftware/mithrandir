@@ -60,7 +60,7 @@ func (c Cookies) SignInName() string { return c.name(SignInCookieName) }
 // Session is the cookie that carries a session token until the session's
 // absolute expiry.
 func (c Cookies) Session(token string, expires time.Time) *http.Cookie {
-	return &http.Cookie{
+	return &http.Cookie{ //nolint:gosec // G124: Secure is off only for plain-HTTP LAN installs (docs/architecture.md)
 		Name: c.SessionName(), Value: token, Path: "/", Expires: expires,
 		HttpOnly: true, Secure: !c.insecure, SameSite: http.SameSiteLaxMode,
 	}
@@ -78,7 +78,7 @@ func (c Cookies) ClearedSession() []http.Cookie {
 
 // SignIn carries a pending sign-in's state until it expires.
 func (c Cookies) SignIn(state string, expires time.Time) *http.Cookie {
-	return &http.Cookie{
+	return &http.Cookie{ //nolint:gosec // G124: Secure is off only for plain-HTTP LAN installs (docs/architecture.md)
 		Name: c.SignInName(), Value: state, Path: c.signInPath(), Expires: expires,
 		HttpOnly: true, Secure: !c.insecure, SameSite: http.SameSiteLaxMode,
 	}
@@ -130,7 +130,7 @@ func (c Cookies) signInPath() string {
 // cleared removes a cookie. It carries the same Secure flag as the cookies
 // it clears, since a browser drops a Secure cookie over plain HTTP.
 func (c Cookies) cleared(name, path string) http.Cookie {
-	return http.Cookie{
+	return http.Cookie{ //nolint:gosec // G124: Secure is off only for plain-HTTP LAN installs (docs/architecture.md)
 		Name: name, Value: "", Path: path, MaxAge: -1,
 		HttpOnly: true, Secure: !c.insecure, SameSite: http.SameSiteLaxMode,
 	}

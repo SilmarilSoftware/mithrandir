@@ -153,7 +153,7 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 }
 
 func write(dir string, reps []*loadtest.Report) error {
-	md, err := os.Create(filepath.Join(dir, "report.md"))
+	md, err := os.Create(filepath.Join(dir, "report.md")) //nolint:gosec // G304: the report directory is the operator's own flag
 	if err != nil {
 		return err
 	}
@@ -165,5 +165,5 @@ func write(dir string, reps []*loadtest.Report) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, "report.json"), js, 0o640)
+	return os.WriteFile(filepath.Join(dir, "report.json"), js, 0o600)
 }

@@ -31,6 +31,8 @@ Run everything through `make`. CI runs the same targets.
 | `make coverage` | Go tests with coverage; fails under 90% of changed lines or below the product floor |
 | `make gen` | Regenerate generated code (sqlc, `api/openapi.json`, later the TypeScript client) and tidy modules |
 | `make web-audit` | `pnpm audit` of the web app's shipped dependencies; accepted advisories live in `web/pnpm-workspace.yaml` |
+| `make secrets` | gitleaks over every commit; CI fails on a leaked token or key |
+| `make image-scan` | Grype over the built image; fails on a fixable high or critical vulnerability |
 | `make migrate-check` | Run every migration from empty, down to zero, then up again |
 | `make build` | Build `bin/mithrandir` |
 | `make image` | Build the Docker image |

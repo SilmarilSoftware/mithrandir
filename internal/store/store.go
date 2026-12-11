@@ -63,6 +63,7 @@ type Store struct {
 	logRetryStep   int64
 	jobLogLimit    int64
 	itemChunk      int
+	unlinkedBatch  int
 	onQuery        func()
 	logRetryAt     atomic.Int64
 	logBackoff     int64 // guarded by checkpointing
@@ -124,7 +125,7 @@ func Open(ctx context.Context, path string, opts Options) (*Store, error) {
 	return &Store{
 		db: writer, rdb: readers, q: db.New(dbtx), now: now, newID: newID, path: path,
 		checkpointWait: checkpointWait, logLimit: maxLogSize, logRetryStep: logRetryStep, jobLogLimit: 4 << 20,
-		itemChunk: opts.ItemChunk, onQuery: opts.OnQuery,
+		itemChunk: opts.ItemChunk, unlinkedBatch: unlinkedDetailsBatch, onQuery: opts.OnQuery,
 	}, nil
 }
 

@@ -17,6 +17,7 @@ const (
 // same output rule each other out, while either is queued or running, and
 // that the check shares the enqueue's transaction (issue #285).
 func TestOutputJobsBlockEachOther(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)

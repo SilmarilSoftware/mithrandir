@@ -47,7 +47,7 @@ type manifest struct {
 }
 
 func loadManifest(path string) (manifest, error) {
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) //nolint:gosec // G304: the manifest path is the operator's own flag
 	if err != nil {
 		return manifest{}, fmt.Errorf("read manifest: %w", err)
 	}

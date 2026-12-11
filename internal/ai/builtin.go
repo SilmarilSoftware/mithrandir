@@ -86,7 +86,7 @@ func NewBuiltinEmbedder(ctx context.Context, dir string) (*BuiltinEmbedder, erro
 	}
 	// The session outlives the call that loads it.
 	ctx = context.WithoutCancel(ctx)
-	tokJSON, err := os.ReadFile(filepath.Join(dir, "tokenizer.json"))
+	tokJSON, err := os.ReadFile(filepath.Join(dir, "tokenizer.json")) //nolint:gosec // G304: the model directory is the app's own setting
 	if err != nil {
 		return nil, fmt.Errorf("read builtin tokenizer: %w", err)
 	}

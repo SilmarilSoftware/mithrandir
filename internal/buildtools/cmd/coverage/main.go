@@ -259,6 +259,7 @@ func run() int {
 	base := flag.String("base", "", "commit to diff against; empty checks only the floor")
 	minChanged := flag.Float64("min-changed", 90, "minimum percent of changed statement lines covered")
 	floor := flag.Float64("floor", 0, "minimum percent of product statements covered")
+	markdown := flag.String("markdown", "", "also write the report to this file, for the pull request's evidence comment")
 	flag.Parse()
 
 	f, err := os.Open(*profilePath)
@@ -290,8 +291,16 @@ func run() int {
 	if s := os.Getenv("GITHUB_STEP_SUMMARY"); s != "" {
 		if sf, err := os.OpenFile(s, os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
 			defer func() { _ = sf.Close() }()
-			w = io.MultiWriter(os.Stdout, sf)
+			w = io.MultiWriter(w, sf)
 		}
+	}
+	if *markdown != "" {
+		mf, err := os.Create(*markdown)
+		if err != nil {
+			fail(err)
+		}
+		defer func() { _ = mf.Close() }()
+		w = io.MultiWriter(w, mf)
 	}
 	if !report(w, check(p, changed), *minChanged, *floor) {
 		return 1

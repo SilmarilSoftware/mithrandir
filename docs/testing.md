@@ -53,8 +53,14 @@ How Mithrandir is tested, and the rules every test follows. The design is in
 | Embedding eval | Recall@10 and speed of embedding models | `testdata/evals/embeddings`, builtin model, optional Ollama | By hand (`make eval-embeddings`) |
 | Load test | Sync, index, categorize and API latency at 5k to 200k+ films | Built binary, generated fakeplex library | By hand (`make loadtest`) |
 
+Store tests each get their own database, copied from one the package
+migrated once (`openTest`), so they run with `t.Parallel()`. A migration
+test migrates its copy down and up again. Size a batch with a field the test
+can shrink, not with thousands of rows.
+
 Required PR checks are lint, generated, go-test, migrations, image, e2e,
-provider-contract, security and ai-review. PR CI should stay under about ten
+provider-contract, security and ai-review. The security checks are listed
+under "Security checks" below. PR CI should stay under about ten
 minutes. Anything that reaches a system Mithrandir does not control reports
 drift but never blocks a merge.
 
@@ -78,6 +84,11 @@ every change to Go code.
 Some rules in [architecture.md](architecture.md) are enforced by tests. Keep them passing
 rather than working around them:
 
+- Every API operation has a row in `accessRules` saying who may call it
+  (public, signed in, admin only), and is checked against it: signed out gets
+  401, an unsafe method without the CSRF token 403, a member on an admin route
+  404, and an ID no row has 404 (`internal/httpapi/access_rules_test.go`). A
+  new route without a row fails.
 - Only `internal/ai` imports Genkit (`internal/buildtools`).
 - Pinned tools stay pinned and run through `go tool` (`internal/buildtools`).
 - Every query that reads shared item details joins from the tenant's own
@@ -128,6 +139,20 @@ fakeplex, connections or the seed. It is never a required check.
 - A failed scheduled run opens or updates one issue labelled `plex-contract`.
 
 Setup and the runbook for the server are in `docs/factory.md`.
+
+## Security checks
+
+Every pull request runs these, and each fails its job:
+
+- **gosec**, inside `make lint`. Fix a finding, or keep it with
+  `//nolint:gosec // <rule>: <why it is safe>` on that line. Test files are
+  exempt.
+- **gitleaks** (`make secrets`) scans every commit for tokens and keys.
+- **govulncheck** and **pnpm audit** (`make web-audit`) for known
+  vulnerabilities in Go modules and shipped web packages.
+- **Grype** (`make image-scan`) scans the built image and fails on a high or
+  critical vulnerability that has a fix. Trivy is not used: its releases were
+  compromised in March 2026.
 
 ## Model providers
 

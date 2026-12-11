@@ -53,7 +53,7 @@ func (r *runner) probes() []probe {
 	get := func(path string) func(context.Context) error {
 		return func(ctx context.Context) error { return r.c.do(ctx, http.MethodGet, path, nil, nil) }
 	}
-	rnd := rand.New(rand.NewPCG(1, 2))
+	rnd := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // G404: a seeded generator, so probe runs repeat exactly
 	return []probe{
 		// Every page load checks the session; once a minute it writes.
 		{name: "session", every: 500 * time.Millisecond, call: get("/api/v1/auth/session")},

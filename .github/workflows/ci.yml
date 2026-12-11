@@ -114,6 +114,14 @@ jobs:
           fetch-depth: 2
       - uses: ./.github/actions/setup-go
       - run: make coverage COVERAGE_BASE=HEAD^1
+      # The evidence workflow adds this report to the pull request's comment.
+      - if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: evidence-coverage
+          path: bin/coverage.md
+          if-no-files-found: ignore
+          retention-days: 7
 
   image:
     needs: changes
@@ -140,6 +148,8 @@ jobs:
       # Start in demo mode, migrate /config and pass /readyz within 30 seconds.
       # Grows to "finish one sync" when sync exists.
       - run: make image-smoke
+      # Grype: fails on a high or critical vulnerability that has a fix.
+      - run: make image-scan
       # Both release platforms must build. The Go and web stages cross-compile,
       # so no emulation is needed. This runs on main only: arm64 differs from
       # amd64 only in the Go cross-compile, and the release workflow builds it
@@ -168,14 +178,19 @@ jobs:
           args: release --snapshot --clean
       - run: make release-smoke
 
+  # Runs on every change, docs included, because a token can leak anywhere.
   security:
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.outputs.go != 'false' || needs.changes.outputs.web != 'false') }}
+    if: ${{ !cancelled() }}
     runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
     steps:
+      # The whole history, so gitleaks scans every commit.
       - uses: actions/checkout@v7
-      - if: needs.changes.outputs.go != 'false'
-        uses: ./.github/actions/setup-go
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-go
+      # gitleaks is pinned in go.mod and runs through go tool.
+      - run: make secrets
       # govulncheck is pinned in go.mod and runs through go tool.
       - if: needs.changes.outputs.go != 'false'
         run: go tool govulncheck ./...

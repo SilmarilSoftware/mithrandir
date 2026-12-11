@@ -8,6 +8,7 @@ import (
 )
 
 func TestLiveItemsKeepsOrderAndLeavesOutGoneItems(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, a := mustUser(t, s, "plex-a", RoleAdmin)

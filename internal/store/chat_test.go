@@ -9,6 +9,7 @@ import (
 )
 
 func TestConversationsMessagesAndDrafts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, now := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
@@ -99,6 +100,7 @@ func TestConversationsMessagesAndDrafts(t *testing.T) {
 }
 
 func TestConversationsAreScopedToTheirOwner(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, a := mustUser(t, s, "plex-a", RoleAdmin)
@@ -160,6 +162,7 @@ func TestConversationsAreScopedToTheirOwner(t *testing.T) {
 }
 
 func TestTitleConversationTitlesOnlyAnUntitledOwnConversation(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, a := mustUser(t, s, "plex-a", RoleAdmin)
@@ -197,6 +200,7 @@ func TestTitleConversationTitlesOnlyAnUntitledOwnConversation(t *testing.T) {
 }
 
 func TestStartChatTurnAllowsOneAIRequestPerUser(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
@@ -234,6 +238,7 @@ func TestStartChatTurnAllowsOneAIRequestPerUser(t *testing.T) {
 }
 
 func TestChatAliases(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
@@ -259,6 +264,7 @@ func TestChatAliases(t *testing.T) {
 }
 
 func TestConversationsOnConnectionsSpanLibraries(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, now := openIdentity(t)
 	_, a := mustUser(t, s, "plex-a", RoleAdmin)
@@ -303,6 +309,7 @@ func TestConversationsOnConnectionsSpanLibraries(t *testing.T) {
 }
 
 func TestDeleteChatMessagesAfterDropsLaterMessagesAndTheirDrafts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
@@ -342,6 +349,7 @@ func TestDeleteChatMessagesAfterDropsLaterMessagesAndTheirDrafts(t *testing.T) {
 }
 
 func TestSeededConversationTakesOnlyAnItemOfItsLibrary(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, a := mustUser(t, s, "plex-a", RoleAdmin)
@@ -376,6 +384,7 @@ func TestSeededConversationTakesOnlyAnItemOfItsLibrary(t *testing.T) {
 }
 
 func TestSeededConversationTakesOnlyAnOutputOfItsLibrary(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, _ := openIdentity(t)
 	_, a := mustUser(t, s, "plex-a", RoleAdmin)
