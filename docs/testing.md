@@ -70,6 +70,11 @@ drift but never blocks a merge.
 Some rules in [architecture.md](architecture.md) are enforced by tests. Keep them passing
 rather than working around them:
 
+- Every API operation has a row in `accessRules` saying who may call it
+  (public, signed in, admin only), and is checked against it: signed out gets
+  401, an unsafe method without the CSRF token 403, a member on an admin route
+  404, and an ID no row has 404 (`internal/httpapi/access_rules_test.go`). A
+  new route without a row fails.
 - Only `internal/ai` imports Genkit (`internal/buildtools`).
 - Pinned tools stay pinned and run through `go tool` (`internal/buildtools`).
 - Every query that reads shared item details joins from the tenant's own
@@ -121,6 +126,20 @@ fakeplex, connections or the seed. It is never a required check.
 
 Setup and the runbook for the server are in `docs/factory.md`.
 
+## Test harness
+
+The suites that need real servers are moving onto one Railway run service,
+`cmd/mithrandirtest` (`deploy/harness`), beside `plex-test` in Railway's
+`production` environment, since Railway's private network is per
+environment. Watch paths keep both out of previews that don't touch them. `make harness
+SUITE=plex` uploads the working tree and streams the suite's log. The same
+command runs on a laptop and in CI, and it needs only `HARNESS_URL` and
+`HARNESS_KEY`. The service runs `make harness-suite` next to the private
+test Plex, with the test tokens (`PLEX_TEST_OWNER_TOKEN`,
+`PLEX_TEST_SHARED_TOKEN`) kept on Railway. It runs one suite at a time.
+Built so far: `plex` (health, seed, contract suite). Next: `plex-journey`,
+`model`, `perf` and the live `providers` contracts.
+
 ## Security checks
 
 Every pull request runs these, and each fails its job:
@@ -128,7 +147,9 @@ Every pull request runs these, and each fails its job:
 - **gosec**, inside `make lint`. Fix a finding, or keep it with
   `//nolint:gosec // <rule>: <why it is safe>` on that line. Test files are
   exempt.
-- **gitleaks** (`make secrets`) scans every commit for tokens and keys.
+- **gitleaks** (`make secrets`) scans every commit behind the checked-out
+  commit for tokens and keys. Other branches are left to their own check, so
+  one branch never fails another's.
 - **govulncheck** and **pnpm audit** (`make web-audit`) for known
   vulnerabilities in Go modules and shipped web packages.
 - **Grype** (`make image-scan`) scans the built image and fails on a high or

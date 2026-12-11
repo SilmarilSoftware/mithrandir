@@ -9,7 +9,7 @@ IMAGE ?= mithrandir:dev
 # Extra docker buildx flags, such as the layer cache CI passes.
 BUILDX_FLAGS ?=
 
-.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test model model-archive release-smoke contract-plex contract-providers eval-embeddings loadtest gen gen-check migrate-check web web-deps web-check web-audit secrets build image image-smoke image-scan image-multiarch e2e e2e-plex-real clean
+.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test model model-archive release-smoke contract-plex contract-providers eval-embeddings loadtest harness harness-suite gen gen-check migrate-check web web-deps web-check web-audit secrets build image image-smoke image-scan image-multiarch e2e e2e-plex-real clean
 
 ## dev: run the real setup locally with a live-reloading UI at http://localhost:5173; settings in .env, made on first run
 dev:
@@ -76,6 +76,14 @@ EMBED_MODELS ?= builtin
 eval-embeddings: model
 	go run ./internal/index/cmd/embedeval -builtin-dir $(MODEL_DIR) -ollama $(OLLAMA_URL) -models $(EMBED_MODELS) -v
 
+## harness: run SUITE (plex, plex-journey, model, perf, providers) on the Railway test harness; needs HARNESS_URL and HARNESS_KEY (not in required CI)
+harness:
+	scripts/harness.sh $(SUITE)
+
+## harness-suite: what the harness's run service runs for SUITE inside Railway; not for laptops
+harness-suite:
+	scripts/harness-suite.sh $(SUITE)
+
 ## loadtest: time sync, indexing, search and the API against generated libraries (not in CI); SIZES=5k,50k,200k or 20k+3k (movies+shows), EMBED=fake|builtin, USERS=1|2
 SIZES ?= 5k
 EMBED ?= fake
@@ -124,9 +132,9 @@ web-check: web-deps
 web-audit:
 	cd web && pnpm audit --prod --audit-level high
 
-## secrets: scan every commit for leaked tokens and keys (gitleaks, pinned in go.mod; needs the full history)
+## secrets: scan every commit behind HEAD for leaked tokens and keys (gitleaks, pinned in go.mod; needs the full history). Other branches are not scanned: they get their own check
 secrets:
-	go tool gitleaks git --redact --no-banner .
+	go tool gitleaks git --redact --no-banner --log-opts=HEAD .
 
 ## build: build bin/mithrandir
 # GOEXPERIMENT=simd makes the builtin embedder several times faster on amd64,
