@@ -31,6 +31,15 @@ model)
 		curl -fsS --max-time 1800 "$OLLAMA_URL/api/pull" \
 			-d "$(jq -cn --arg m "$m" '{model: $m, stream: false}')" | jq -r .status
 	done
+	# Load the chat model before the clock of the first test starts.
+	echo "harness: loading $model"
+	curl -fsS --max-time 600 "$OLLAMA_URL/api/generate" \
+		-d "$(jq -cn --arg m "$model" '{model: $m}')" >/dev/null
+	# A reply on a CPU can take minutes with nothing printed; say so each
+	# minute, or Railway's edge closes the quiet stream.
+	(while sleep 60; do echo "harness: model suite still running"; done) &
+	ticker=$!
+	trap 'kill $ticker 2>/dev/null' EXIT
 	MITHRANDIR_CONTRACT_OLLAMA_URL="$OLLAMA_URL" \
 		MITHRANDIR_CONTRACT_OLLAMA_MODEL="$model" \
 		MITHRANDIR_CONTRACT_OLLAMA_EMBED_MODELS="$embeds" \

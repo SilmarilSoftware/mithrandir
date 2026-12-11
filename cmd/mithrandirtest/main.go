@@ -52,8 +52,22 @@ type server struct {
 	maxUpload int64
 	env       []string
 	// run runs the suite in dir and returns its exit code. Tests replace it.
-	run  func(ctx context.Context, dir, suite string, env []string, out io.Writer) int
-	busy sync.Mutex
+	run func(ctx context.Context, dir, suite string, env []string, out io.Writer) int
+	// ticks starts the clock that checks the log for silence, and returns
+	// it with a function that stops it. Tests replace it.
+	ticks func() (<-chan time.Time, func())
+	busy  sync.Mutex
+}
+
+// heartbeatEvery is how long a run may print nothing before the service
+// says it is still running. Railway's edge closes a response that sends
+// nothing for 5 minutes, and a small model's first reply on a CPU can take
+// longer than that.
+const heartbeatEvery = time.Minute
+
+func everyMinute() (<-chan time.Time, func()) {
+	t := time.NewTicker(heartbeatEvery)
+	return t.C, t.Stop
 }
 
 func main() {
@@ -63,7 +77,7 @@ func main() {
 		log.Error("HARNESS_KEY must be set to at least 32 characters")
 		os.Exit(1)
 	}
-	s := &server{key: key, suites: allSuites(), workDir: os.TempDir(), maxUpload: maxBundle, env: childEnv(os.Environ()), run: runMake}
+	s := &server{key: key, suites: allSuites(), workDir: os.TempDir(), maxUpload: maxBundle, env: childEnv(os.Environ()), run: runMake, ticks: everyMinute}
 	addr := ":" + envOr("PORT", "8080")
 	srv := &http.Server{Addr: addr, Handler: s.routes(), ReadHeaderTimeout: 10 * time.Second}
 	log.Info("mithrandirtest listening", "addr", addr)
@@ -140,24 +154,57 @@ func (s *server) handleRun(w http.ResponseWriter, r *http.Request) {
 	out := &flushWriter{w: w}
 	ctx, cancel := context.WithTimeout(r.Context(), runTimeout)
 	defer cancel()
+	stop := out.heartbeat(s.ticks)
 	code := s.run(ctx, dir, suite, s.env, out)
+	stop()
 	_, _ = fmt.Fprintf(out, "harness: exit %d\n", code)
 }
 
 // flushWriter sends each write to the caller at once, so the log streams.
 type flushWriter struct {
-	mu sync.Mutex
-	w  http.ResponseWriter
+	mu    sync.Mutex
+	w     http.ResponseWriter
+	wrote bool // since the last tick
 }
 
 func (f *flushWriter) Write(p []byte) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.wrote = true
+	return f.write(p)
+}
+
+func (f *flushWriter) write(p []byte) (int, error) {
 	n, err := f.w.Write(p)
 	if fl, ok := f.w.(http.Flusher); ok {
 		fl.Flush()
 	}
 	return n, err
+}
+
+// heartbeat prints a line on each tick that finds the log silent since the
+// one before, so the connection never goes quiet long enough to be closed.
+// The returned function stops it and waits until it has.
+func (f *flushWriter) heartbeat(ticks func() (<-chan time.Time, func())) func() {
+	c, stopTicks := ticks()
+	quit, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-quit:
+				return
+			case <-c:
+				f.mu.Lock()
+				if !f.wrote {
+					_, _ = f.write([]byte("harness: still running\n"))
+				}
+				f.wrote = false
+				f.mu.Unlock()
+			}
+		}
+	}()
+	return func() { stopTicks(); close(quit); <-done }
 }
 
 func runMake(ctx context.Context, dir, suite string, env []string, out io.Writer) int {
