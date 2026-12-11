@@ -199,6 +199,22 @@ With a provider key set (for Anthropic,
 store headers or keys. The nightly workflow runs the live suites and opens an
 issue on drift.
 
+## Performance budgets
+
+Every pull request checks performance with counts, not timings,
+so the result never depends on how busy the runner is:
+
+- **Queries per read.** `TestReadsStayInTheirQueryBudget` calls every read
+  the API serves, as an admin with a row behind every ID, and counts the
+  store statements each runs. Each must equal its budget in
+  `testdata/budgets/queries.json`: more is a regression; fewer means the
+  budget comes down. A read must also run the same count for a library twice
+  the size, which catches a query per film. A new route needs a budget.
+  `make budgets` rewrites the file; the diff shows the reviewer what changed.
+
+Plan tests (every item query uses an index) are under "Tests that guard the
+design". Real timings are the load test's job.
+
 ## Load test
 
 `make loadtest` measures Mithrandir against very large synthetic libraries:
