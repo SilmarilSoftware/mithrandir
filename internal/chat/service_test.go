@@ -46,6 +46,9 @@ type turnEnv struct {
 	conv   store.Conversation
 	// keaton are the item IDs of Buster Keaton's films.
 	keaton []string
+	// stepsMayGoUnused skips the check that the turn used every step of
+	// the script, for a test that cuts turns short on purpose.
+	stepsMayGoUnused bool
 }
 
 // setupTurn syncs the small fixture for a server owner, points the chat
@@ -97,6 +100,9 @@ func setupTurnAs(t *testing.T, role store.PlexRole, script fakellm.Script, provi
 	llmSrv := httptest.NewServer(e.llm)
 	t.Cleanup(llmSrv.Close)
 	t.Cleanup(func() {
+		if e.stepsMayGoUnused {
+			return
+		}
 		if err := e.llm.AssertDone(); err != nil {
 			t.Error(err)
 		}

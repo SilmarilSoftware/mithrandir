@@ -251,6 +251,7 @@ func TestInjectedFailures(t *testing.T) {
 		{"401 on identity", "GET /identity", Unauthorized, http.MethodGet, "/identity", "", http.StatusUnauthorized},
 		{"503 on sections", "GET /library/sections", Unavailable, http.MethodGet, "/library/sections", "fake-server-token", http.StatusServiceUnavailable},
 		{"503 on PIN create records no write", "POST /api/v2/pins", Unavailable, http.MethodPost, "/api/v2/pins", "", http.StatusServiceUnavailable},
+		{"403 on sections", "GET /library/sections", Forbidden, http.MethodGet, "/library/sections", "fake-server-token", http.StatusForbidden},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

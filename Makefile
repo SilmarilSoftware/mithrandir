@@ -9,7 +9,7 @@ IMAGE ?= mithrandir:dev
 # Extra docker buildx flags, such as the layer cache CI passes.
 BUILDX_FLAGS ?=
 
-.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test coverage model model-archive release-smoke contract-plex contract-providers eval-embeddings loadtest harness harness-suite gen gen-check migrate-check web web-deps web-check web-audit secrets build image image-smoke image-scan image-multiarch e2e e2e-plex-real clean
+.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test coverage model model-archive release-smoke contract-plex contract-providers eval-embeddings loadtest harness harness-suite gen gen-check migrate-check web web-deps web-check web-audit secrets build image image-smoke image-scan budgets image-multiarch e2e e2e-plex-real clean
 
 ## dev: run the real setup locally with a live-reloading UI at http://localhost:5173; settings in .env, made on first run
 dev:
@@ -47,7 +47,7 @@ test: model
 # Runs without -race (make test has it), which takes under a minute. Raise
 # the floor when coverage rises; never lower it to get a change through.
 COVERAGE_BASE ?= origin/main
-COVERAGE_FLOOR ?= 86.8
+COVERAGE_FLOOR ?= 90.0
 coverage: model
 	@mkdir -p bin
 	go test -count=1 -timeout 20m -coverpkg=./... -coverprofile=bin/coverage.out ./...
@@ -151,6 +151,10 @@ secrets:
 # as in the image and release builds. Tests run without it.
 build: web
 	CGO_ENABLED=0 GOEXPERIMENT=simd go build -trimpath -ldflags "$(LDFLAGS)" -o bin/mithrandir ./cmd/mithrandir
+
+## budgets: rewrite the query budgets (statements per API read) in testdata/budgets/queries.json
+budgets:
+	MITHRANDIR_UPDATE_BUDGETS=1 go test -count=1 -run TestReadsStayInTheirQueryBudget ./internal/httpapi
 
 ## image: build the Docker image
 image:
