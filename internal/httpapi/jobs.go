@@ -33,21 +33,23 @@ func registerJobs(api huma.API, d Deps) {
 		Description: "For catching up after the event stream reconnects. Another user's job, or an instance job, is 404.",
 		Tags:        []string{"events"},
 		Errors:      []int{http.StatusUnauthorized, http.StatusNotFound},
-	}, func(ctx context.Context, in *jobIDInput) (*jobOutput, error) {
-		p, ok := auth.PrincipalFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("sign in to continue")
-		}
-		run, err := p.Tenant.JobRun(ctx, in.ID)
-		switch {
-		case errors.Is(err, store.ErrNotFound):
-			return nil, huma.Error404NotFound("no such job")
-		case err != nil:
-			d.Logger.ErrorContext(ctx, "read job", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		out := &jobOutput{}
-		out.Body.Job = jobJSON(run)
-		return out, nil
-	})
+	}, d.getJob)
+}
+
+// getJob serves GET /api/v1/jobs/{id}.
+func (d Deps) getJob(ctx context.Context, in *jobIDInput) (*jobOutput, error) {
+	p, ok := auth.PrincipalFrom(ctx)
+	if !ok {
+		return nil, huma.Error401Unauthorized("sign in to continue")
+	}
+	run, err := p.Tenant.JobRun(ctx, in.ID)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return nil, huma.Error404NotFound("no such job")
+	case err != nil:
+		return nil, internalError(ctx, d, "read job", err)
+	}
+	out := &jobOutput{}
+	out.Body.Job = jobJSON(run)
+	return out, nil
 }

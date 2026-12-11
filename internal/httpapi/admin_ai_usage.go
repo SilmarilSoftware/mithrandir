@@ -35,45 +35,44 @@ type modelUsageOutput struct {
 }
 
 func registerModelUsage(api huma.API, d Deps) {
-	now := d.Clock
-	if now == nil {
-		now = time.Now
-	}
 	huma.Register(api, huma.Operation{
 		OperationID: "getModelUsage", Method: http.MethodGet, Path: "/api/v1/admin/model-usage",
 		Summary:     "Tokens and latency per model provider",
 		Description: "Sums every model call per provider over a period: provider tests, chat, categorization and embeddings.",
 		Tags:        []string{"admin"},
 		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity},
-	}, func(ctx context.Context, in *modelUsageInput) (*modelUsageOutput, error) {
-		a, err := adminScope(ctx)
-		if err != nil {
-			return nil, scopeError(ctx, d, err)
-		}
-		since, until := in.Since, in.Until
-		if since.IsZero() && until.IsZero() {
-			t := now().UTC()
-			since = time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, time.UTC)
-			until = since.AddDate(0, 1, 0)
-		}
-		if since.IsZero() || until.IsZero() || !since.Before(until) {
-			return nil, huma.Error422UnprocessableEntity("give both since and until, with since before until, or neither")
-		}
-		rows, err := a.AIUsageByProvider(ctx, since, until)
-		if err != nil {
-			return nil, internalError(ctx, d, "model usage", err)
-		}
-		out := &modelUsageOutput{}
-		out.Body.Since, out.Body.Until = since.UTC(), until.UTC()
-		out.Body.Providers = make([]providerUsage, 0, len(rows))
-		for _, r := range rows {
-			out.Body.Providers = append(out.Body.Providers, providerUsage{
-				ProviderID: r.ProviderID, ProviderName: r.ProviderName, MonthlyTokenCap: r.MonthlyTokenCap,
-				Calls: r.Calls, FailedCalls: r.FailedCalls, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens,
-				CacheRead: r.CacheReadTokens, CacheWrite: r.CacheWriteTokens,
-				LatencyMs: r.Latency.Milliseconds(),
-			})
-		}
-		return out, nil
-	})
+	}, d.getModelUsage)
+}
+
+// getModelUsage serves GET /api/v1/admin/model-usage.
+func (d Deps) getModelUsage(ctx context.Context, in *modelUsageInput) (*modelUsageOutput, error) {
+	a, err := adminScope(ctx)
+	if err != nil {
+		return nil, scopeError(ctx, d, err)
+	}
+	since, until := in.Since, in.Until
+	if since.IsZero() && until.IsZero() {
+		t := d.Clock().UTC()
+		since = time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, time.UTC)
+		until = since.AddDate(0, 1, 0)
+	}
+	if since.IsZero() || until.IsZero() || !since.Before(until) {
+		return nil, huma.Error422UnprocessableEntity("give both since and until, with since before until, or neither")
+	}
+	rows, err := a.AIUsageByProvider(ctx, since, until)
+	if err != nil {
+		return nil, internalError(ctx, d, "model usage", err)
+	}
+	out := &modelUsageOutput{}
+	out.Body.Since, out.Body.Until = since.UTC(), until.UTC()
+	out.Body.Providers = make([]providerUsage, 0, len(rows))
+	for _, r := range rows {
+		out.Body.Providers = append(out.Body.Providers, providerUsage{
+			ProviderID: r.ProviderID, ProviderName: r.ProviderName, MonthlyTokenCap: r.MonthlyTokenCap,
+			Calls: r.Calls, FailedCalls: r.FailedCalls, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens,
+			CacheRead: r.CacheReadTokens, CacheWrite: r.CacheWriteTokens,
+			LatencyMs: r.Latency.Milliseconds(),
+		})
+	}
+	return out, nil
 }

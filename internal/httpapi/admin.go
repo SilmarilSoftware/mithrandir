@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -70,40 +69,11 @@ type invitationInput struct {
 func registerAdmin(api huma.API, d Deps) {
 	tags := []string{"admin"}
 	errs := []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound}
-	random, clock := d.Random, d.Clock
-	if random == nil {
-		random = rand.Reader
-	}
-	if clock == nil {
-		clock = time.Now
-	}
 
 	huma.Register(api, huma.Operation{
 		OperationID: "listUsers", Method: http.MethodGet, Path: "/api/v1/admin/users",
 		Summary: "Every user, active or disabled", Tags: tags, Errors: errs,
-	}, func(ctx context.Context, _ *struct{}) (*usersOutput, error) {
-		a, err := adminScope(ctx)
-		if err != nil {
-			return nil, scopeError(ctx, d, err)
-		}
-		users, err := a.Users(ctx)
-		if err != nil {
-			return nil, internalError(ctx, d, "list users", err)
-		}
-		out := &usersOutput{}
-		out.Body.Users = make([]adminUser, 0, len(users))
-		for _, u := range users {
-			au := adminUser{ID: u.ID, Username: u.Username, DisplayName: u.DisplayName, Role: string(u.Role), Status: "active", CreatedAt: u.CreatedAt}
-			if u.Disabled {
-				au.Status = "disabled"
-			}
-			if !u.LastLoginAt.IsZero() {
-				au.LastLoginAt = &u.LastLoginAt
-			}
-			out.Body.Users = append(out.Body.Users, au)
-		}
-		return out, nil
-	})
+	}, d.listUsers)
 
 	userChange := func(id, summary, method, path string, change func(*store.Admin, context.Context, string) error) {
 		huma.Register(api, huma.Operation{
@@ -133,64 +103,98 @@ func registerAdmin(api huma.API, d Deps) {
 	huma.Register(api, huma.Operation{
 		OperationID: "listInvitations", Method: http.MethodGet, Path: "/api/v1/admin/invitations",
 		Summary: "Member invitations that can still be claimed", Tags: tags, Errors: errs,
-	}, func(ctx context.Context, _ *struct{}) (*invitationsOutput, error) {
-		a, err := adminScope(ctx)
-		if err != nil {
-			return nil, scopeError(ctx, d, err)
-		}
-		invs, err := a.OpenInvitations(ctx)
-		if err != nil {
-			return nil, internalError(ctx, d, "list invitations", err)
-		}
-		out := &invitationsOutput{}
-		out.Body.Invitations = make([]invitation, 0, len(invs))
-		for _, inv := range invs {
-			out.Body.Invitations = append(out.Body.Invitations, invitation{ID: inv.ID, ExpiresAt: inv.ExpiresAt})
-		}
-		return out, nil
-	})
+	}, d.listInvitations)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "createInvitation", Method: http.MethodPost, Path: "/api/v1/admin/invitations",
 		Summary: "Create a 24-hour member invitation link", Tags: tags, Errors: errs,
 		DefaultStatus: http.StatusCreated,
-	}, func(ctx context.Context, _ *struct{}) (*newInvitationOutput, error) {
-		a, err := adminScope(ctx)
-		if err != nil {
-			return nil, scopeError(ctx, d, err)
-		}
-		b := make([]byte, invitationCapabilityBytes)
-		if _, err := io.ReadFull(random, b); err != nil {
-			return nil, internalError(ctx, d, "create invitation", fmt.Errorf("read capability: %w", err))
-		}
-		capability := base64.RawURLEncoding.EncodeToString(b)
-		inv, err := a.CreateInvitation(ctx, auth.HashCapability(capability), clock().Add(InvitationTTL))
-		if err != nil {
-			return nil, internalError(ctx, d, "create invitation", err)
-		}
-		out := &newInvitationOutput{}
-		out.Body.ID, out.Body.ExpiresAt = inv.ID, inv.ExpiresAt
-		out.Body.Path = "/invite#" + capability
-		return out, nil
-	})
+	}, d.createInvitation)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "revokeInvitation", Method: http.MethodDelete, Path: "/api/v1/admin/invitations/{id}",
 		Summary: "Revoke an open member invitation", Tags: tags, Errors: errs,
 		DefaultStatus: http.StatusNoContent,
-	}, func(ctx context.Context, in *invitationInput) (*struct{}, error) {
-		a, err := adminScope(ctx)
-		if err != nil {
-			return nil, scopeError(ctx, d, err)
+	}, d.revokeInvitation)
+}
+
+// createInvitation serves POST /api/v1/admin/invitations.
+func (d Deps) createInvitation(ctx context.Context, _ *struct{}) (*newInvitationOutput, error) {
+	a, err := adminScope(ctx)
+	if err != nil {
+		return nil, scopeError(ctx, d, err)
+	}
+	b := make([]byte, invitationCapabilityBytes)
+	if _, err := io.ReadFull(d.Random, b); err != nil {
+		return nil, internalError(ctx, d, "create invitation", fmt.Errorf("read capability: %w", err))
+	}
+	capability := base64.RawURLEncoding.EncodeToString(b)
+	inv, err := a.CreateInvitation(ctx, auth.HashCapability(capability), d.Clock().Add(InvitationTTL))
+	if err != nil {
+		return nil, internalError(ctx, d, "create invitation", err)
+	}
+	out := &newInvitationOutput{}
+	out.Body.ID, out.Body.ExpiresAt = inv.ID, inv.ExpiresAt
+	out.Body.Path = "/invite#" + capability
+	return out, nil
+}
+
+// listUsers serves GET /api/v1/admin/users.
+func (d Deps) listUsers(ctx context.Context, _ *struct{}) (*usersOutput, error) {
+	a, err := adminScope(ctx)
+	if err != nil {
+		return nil, scopeError(ctx, d, err)
+	}
+	users, err := a.Users(ctx)
+	if err != nil {
+		return nil, internalError(ctx, d, "list users", err)
+	}
+	out := &usersOutput{}
+	out.Body.Users = make([]adminUser, 0, len(users))
+	for _, u := range users {
+		au := adminUser{ID: u.ID, Username: u.Username, DisplayName: u.DisplayName, Role: string(u.Role), Status: "active", CreatedAt: u.CreatedAt}
+		if u.Disabled {
+			au.Status = "disabled"
 		}
-		switch err := a.RevokeInvitation(ctx, in.ID); {
-		case errors.Is(err, store.ErrNotFound):
-			return nil, huma.Error404NotFound("no such open invitation")
-		case err != nil:
-			return nil, internalError(ctx, d, "revoke invitation", err)
+		if !u.LastLoginAt.IsZero() {
+			au.LastLoginAt = &u.LastLoginAt
 		}
-		return nil, nil
-	})
+		out.Body.Users = append(out.Body.Users, au)
+	}
+	return out, nil
+}
+
+// listInvitations serves GET /api/v1/admin/invitations.
+func (d Deps) listInvitations(ctx context.Context, _ *struct{}) (*invitationsOutput, error) {
+	a, err := adminScope(ctx)
+	if err != nil {
+		return nil, scopeError(ctx, d, err)
+	}
+	invs, err := a.OpenInvitations(ctx)
+	if err != nil {
+		return nil, internalError(ctx, d, "list invitations", err)
+	}
+	out := &invitationsOutput{}
+	out.Body.Invitations = make([]invitation, 0, len(invs))
+	for _, inv := range invs {
+		out.Body.Invitations = append(out.Body.Invitations, invitation{ID: inv.ID, ExpiresAt: inv.ExpiresAt})
+	}
+	return out, nil
+}
+
+// revokeInvitation serves DELETE /api/v1/admin/invitations/{id}.
+func (d Deps) revokeInvitation(ctx context.Context, in *invitationInput) (*struct{}, error) {
+	a, err := adminScope(ctx)
+	if err != nil {
+		return nil, scopeError(ctx, d, err)
+	}
+	switch err := a.RevokeInvitation(ctx, in.ID); {
+	case errors.Is(err, store.ErrNotFound):
+		return nil, huma.Error404NotFound("no such open invitation")
+	case err != nil:
+		return nil, internalError(ctx, d, "revoke invitation", err)
+	}
+	return nil, nil
 }
 
 // adminScope returns the signed-in admin's store scope. Anyone else gets

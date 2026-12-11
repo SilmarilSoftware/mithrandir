@@ -26,16 +26,19 @@ func registerSetup(api huma.API, d Deps) {
 		Path:        "/api/v1/setup",
 		Summary:     "Whether Mithrandir is set up, and whether this address can set it up",
 		Tags:        []string{"setup"},
-	}, func(ctx context.Context, _ *struct{}) (*setupStatusOutput, error) {
-		claimed, here, err := d.PlexSignIn.SetupStatus(ctx, requestHost(ctx))
-		if err != nil {
-			d.Logger.ErrorContext(ctx, "setup status", "err", err)
-			return nil, huma.Error500InternalServerError("internal error")
-		}
-		out := &setupStatusOutput{}
-		out.Body.Claimed, out.Body.ClaimableHere = claimed, here
-		return out, nil
-	})
+	}, d.getSetupStatus)
+}
+
+// getSetupStatus serves GET /api/v1/setup.
+func (d Deps) getSetupStatus(ctx context.Context, _ *struct{}) (*setupStatusOutput, error) {
+	claimed, here, err := d.PlexSignIn.SetupStatus(ctx, requestHost(ctx))
+	if err != nil {
+		d.Logger.ErrorContext(ctx, "setup status", "err", err)
+		return nil, huma.Error500InternalServerError("internal error")
+	}
+	out := &setupStatusOutput{}
+	out.Body.Claimed, out.Body.ClaimableHere = claimed, here
+	return out, nil
 }
 
 type addressStatusInput struct {
@@ -57,14 +60,17 @@ func registerAddressStatus(api huma.API, d Deps) {
 		Path:        "/api/v1/auth/address",
 		Summary:     "Whether this address can sign in",
 		Tags:        []string{"auth"},
-	}, func(ctx context.Context, in *addressStatusInput) (*addressStatusOutput, error) {
-		out := &addressStatusOutput{}
-		if in.Origin == "" {
-			out.Body.AddressKnown = d.Addresses.Known(requestHost(ctx))
-			return out, nil
-		}
-		all := d.Addresses.All()
-		out.Body.AddressKnown = len(all) == 0 || slices.Contains(all, auth.Origin(in.Origin))
+	}, d.getAddressStatus)
+}
+
+// getAddressStatus serves GET /api/v1/auth/address.
+func (d Deps) getAddressStatus(ctx context.Context, in *addressStatusInput) (*addressStatusOutput, error) {
+	out := &addressStatusOutput{}
+	if in.Origin == "" {
+		out.Body.AddressKnown = d.Addresses.Known(requestHost(ctx))
 		return out, nil
-	})
+	}
+	all := d.Addresses.All()
+	out.Body.AddressKnown = len(all) == 0 || slices.Contains(all, auth.Origin(in.Origin))
+	return out, nil
 }

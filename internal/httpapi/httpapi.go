@@ -6,6 +6,7 @@ package httpapi
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -107,6 +108,11 @@ type Deps struct {
 	MetricsSettings store.MetricsSettings
 	// Tracer, if set, records a span for every request.
 	Tracer trace.Tracer
+
+	// metricsGate and proxyGate hold the /metrics and trusted-proxy
+	// settings the admin routes swap at run time. build sets them.
+	metricsGate *metricsGate
+	proxyGate   *proxyGate
 }
 
 // cookiesFor returns the session and sign-in cookies for the request in ctx.
@@ -162,19 +168,23 @@ func build(d Deps) (*chi.Mux, *groups) {
 	if d.Addresses == nil {
 		d.Addresses = auth.NewAddresses(d.PublicOrigin, nil, d.Logger)
 	}
+	if d.Clock == nil {
+		d.Clock = time.Now
+	}
+	if d.Random == nil {
+		d.Random = rand.Reader
+	}
 	r := chi.NewRouter()
 	trusted := newProxyGate(d.TrustedProxies)
-	clock := d.Clock
-	if clock == nil {
-		clock = time.Now
-	}
-	r.Use(traceRequests(d.Tracer), requestID(d.NewID), observe(d.Metrics, clock), withHost, securityHeaders(d.Addresses.HSTS), realIP(trusted), bodyDeadline(bodyReadTimeout),
+	d.proxyGate = trusted
+	r.Use(traceRequests(d.Tracer), requestID(d.NewID), observe(d.Metrics, d.Clock), withHost, securityHeaders(d.Addresses.HSTS), realIP(trusted), bodyDeadline(bodyReadTimeout),
 		recoverer(d.Logger), skipOriginCheck(d.Addresses.CheckOrigin))
 
 	if d.Web != nil {
 		r.NotFound(d.Web.ServeHTTP)
 	}
 	gate := newMetricsGate(d.MetricsSettings)
+	d.metricsGate = gate
 	r.Get(MetricsPath, serveMetrics(d.Metrics, gate, trusted))
 	if d.DemoPlexAuth != nil {
 		r.Handle(DemoPlexAuthPath, d.DemoPlexAuth)
@@ -202,11 +212,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 		Path:        "/healthz",
 		Summary:     "Liveness: the process is up",
 		Tags:        []string{"health"},
-	}, func(context.Context, *struct{}) (*healthOutput, error) {
-		out := &healthOutput{}
-		out.Body.Status = "ok"
-		return out, nil
-	})
+	}, d.healthz)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "readyz",
@@ -215,26 +221,14 @@ func build(d Deps) (*chi.Mux, *groups) {
 		Summary:     "Readiness: migrations are done and the database answers",
 		Tags:        []string{"health"},
 		Errors:      []int{http.StatusServiceUnavailable},
-	}, func(ctx context.Context, _ *struct{}) (*healthOutput, error) {
-		if err := d.Ready(ctx); err != nil {
-			d.Logger.WarnContext(ctx, "not ready", "err", err)
-			return nil, huma.Error503ServiceUnavailable("not ready")
-		}
-		out := &healthOutput{}
-		out.Body.Status = "ok"
-		return out, nil
-	})
+	}, d.readyz)
 	huma.Register(api, huma.Operation{
 		OperationID: "getVersion",
 		Method:      http.MethodGet,
 		Path:        "/api/v1/version",
 		Summary:     "The server's version and commit",
 		Tags:        []string{"meta"},
-	}, func(context.Context, *struct{}) (*versionOutput, error) {
-		out := &versionOutput{}
-		out.Body.Version, out.Body.Commit = version.Version, version.Commit
-		return out, nil
-	})
+	}, d.getVersion)
 	registerSession(g.signedIn, d)
 	registerEvents(g.signedIn, d)
 	registerJobs(g.signedIn, d)
@@ -267,11 +261,36 @@ func build(d Deps) (*chi.Mux, *groups) {
 	registerAdminAddresses(g.admin, d)
 	registerAdminCategorize(g.admin, d)
 	registerAdminSync(g.admin, d)
-	registerAdminMetrics(g.admin, d, gate)
-	registerAdminTrustedProxies(g.admin, d, trusted)
+	registerAdminMetrics(g.admin, d)
+	registerAdminTrustedProxies(g.admin, d)
 	registerAdminChat(g.admin, d)
 	registerAdminPlexWebhook(g.admin, d)
 	return r, g
+}
+
+// healthz serves GET /healthz.
+func (d Deps) healthz(context.Context, *struct{}) (*healthOutput, error) {
+	out := &healthOutput{}
+	out.Body.Status = "ok"
+	return out, nil
+}
+
+// readyz serves GET /readyz.
+func (d Deps) readyz(ctx context.Context, _ *struct{}) (*healthOutput, error) {
+	if err := d.Ready(ctx); err != nil {
+		d.Logger.WarnContext(ctx, "not ready", "err", err)
+		return nil, huma.Error503ServiceUnavailable("not ready")
+	}
+	out := &healthOutput{}
+	out.Body.Status = "ok"
+	return out, nil
+}
+
+// getVersion serves GET /api/v1/version.
+func (d Deps) getVersion(context.Context, *struct{}) (*versionOutput, error) {
+	out := &versionOutput{}
+	out.Body.Version, out.Body.Commit = version.Version, version.Commit
+	return out, nil
 }
 
 // groupAPI is a Huma API on a chi route group, sharing cfg's OpenAPI

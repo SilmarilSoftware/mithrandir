@@ -161,34 +161,7 @@ func registerProposals(api huma.API, d Deps) {
 		Summary:     "A page of a library's proposals, optionally filtered by state, target or run",
 		Tags:        tags,
 		Errors:      errs,
-	}, func(ctx context.Context, in *listProposalsInput) (*listProposalsOutput, error) {
-		p, conn, err := libraryAccess(ctx, d, in.LibraryID)
-		if err != nil {
-			return nil, err
-		}
-		out := &listProposalsOutput{}
-		out.Body.Offset, out.Body.Limit = in.Offset, in.Limit
-		out.Body.Proposals = []ProposalListItem{}
-		// Only the server owner sees collection proposals.
-		target := in.Target
-		if conn.Role != store.PlexRoleOwner {
-			if target == string(proposals.TargetCollection) {
-				return out, nil
-			}
-			target = string(proposals.TargetPlaylist)
-		}
-		list, err := p.Tenant.LibraryProposals(ctx, in.LibraryID, store.ProposalFilter{
-			State: in.State, Target: target, RunID: in.RunID, Offset: in.Offset, Limit: in.Limit,
-		})
-		if err != nil {
-			d.Logger.ErrorContext(ctx, "list proposals", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		for _, s := range list {
-			out.Body.Proposals = append(out.Body.Proposals, toProposalListItem(s, in.LibraryID))
-		}
-		return out, nil
-	})
+	}, d.listProposals)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "listAllProposals",
@@ -199,42 +172,7 @@ func registerProposals(api huma.API, d Deps) {
 			"as getHome counts them; naming a library checks again with Plex, as listProposals does.",
 		Tags:   tags,
 		Errors: errs,
-	}, func(ctx context.Context, in *listAllProposalsInput) (*listAllProposalsOutput, error) {
-		p, ok := auth.PrincipalFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("sign in to continue")
-		}
-		out := &listAllProposalsOutput{}
-		out.Body.Offset, out.Body.Limit = in.Offset, in.Limit
-		out.Body.Proposals = []LibraryProposalItem{}
-		target := in.Target
-		if in.Library != "" {
-			_, conn, err := libraryAccess(ctx, d, in.Library)
-			if err != nil {
-				return nil, err
-			}
-			if conn.Role != store.PlexRoleOwner {
-				if target == string(proposals.TargetCollection) {
-					return out, nil
-				}
-				target = string(proposals.TargetPlaylist)
-			}
-		}
-		list, err := p.Tenant.AllProposals(ctx, in.Library, store.ProposalFilter{
-			State: in.State, Target: target, RunID: in.RunID, Offset: in.Offset, Limit: in.Limit,
-		})
-		if err != nil {
-			d.Logger.ErrorContext(ctx, "list all proposals", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		for _, s := range list {
-			out.Body.Proposals = append(out.Body.Proposals, LibraryProposalItem{
-				ProposalListItem: toProposalListItem(s.ProposalSummary, s.LibraryID),
-				LibraryTitle:     s.LibraryTitle,
-			})
-		}
-		return out, nil
-	})
+	}, d.listAllProposals)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "getProposalRun",
@@ -243,38 +181,7 @@ func registerProposals(api huma.API, d Deps) {
 		Summary:     "One proposal run with its proposals",
 		Tags:        tags,
 		Errors:      errs,
-	}, func(ctx context.Context, in *proposalIDInput) (*proposalRunOutput, error) {
-		p, ok := auth.PrincipalFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("sign in to continue")
-		}
-		run, err := p.Tenant.ProposalRun(ctx, in.ID)
-		if errors.Is(err, store.ErrNotFound) {
-			return nil, huma.Error404NotFound("no such proposal run")
-		}
-		if err != nil {
-			d.Logger.ErrorContext(ctx, "get proposal run", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		_, conn, err := libraryAccess(ctx, d, run.LibraryID)
-		if err != nil {
-			return nil, err
-		}
-		list, err := p.Tenant.Proposals(ctx, run.ID)
-		if err != nil {
-			d.Logger.ErrorContext(ctx, "list run proposals", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		out := &proposalRunOutput{}
-		out.Body.ID, out.Body.LibraryID, out.Body.Source, out.Body.CreatedAt = run.ID, run.LibraryID, run.Source, run.CreatedAt
-		out.Body.Proposals = []ProposalSummary{}
-		for _, pr := range list {
-			if visible(pr, conn) {
-				out.Body.Proposals = append(out.Body.Proposals, toProposalJSON(pr, run.LibraryID, int64(len(pr.ItemIDs))))
-			}
-		}
-		return out, nil
-	})
+	}, d.getProposalRun)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "getProposal",
@@ -283,13 +190,7 @@ func registerProposals(api huma.API, d Deps) {
 		Summary:     "One proposal with its items",
 		Tags:        tags,
 		Errors:      errs,
-	}, func(ctx context.Context, in *proposalIDInput) (*proposalOutput, error) {
-		p, pr, libID, err := proposalAccess(ctx, d, in.ID)
-		if err != nil {
-			return nil, err
-		}
-		return proposalDetailOutput(ctx, d, p.Tenant, pr, libID)
-	})
+	}, d.getProposal)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "editProposal",
@@ -298,34 +199,7 @@ func registerProposals(api huma.API, d Deps) {
 		Summary:     "Rename a proposal, change its description or replace its items, while it is staged or approved",
 		Tags:        tags,
 		Errors:      append(errs, http.StatusConflict, http.StatusUnprocessableEntity),
-	}, func(ctx context.Context, in *editProposalInput) (*proposalOutput, error) {
-		p, _, libID, err := proposalAccess(ctx, d, in.ID)
-		if err != nil {
-			return nil, err
-		}
-		edit := store.ProposalEdit{Title: in.Body.Title, Explanation: in.Body.Explanation}
-		if in.Body.ItemIDs != nil {
-			edit.ItemIDs = dedupe(in.Body.ItemIDs)
-		}
-		err = p.Tenant.EditProposal(ctx, in.ID, edit)
-		switch {
-		case errors.Is(err, store.ErrNotEditable):
-			return nil, huma.Error409Conflict("this proposal can no longer be edited")
-		case errors.Is(err, store.ErrUnknownItem):
-			return nil, huma.Error422UnprocessableEntity("an item is not in this proposal's library")
-		case errors.Is(err, store.ErrNotFound):
-			return nil, huma.Error404NotFound("no such proposal")
-		case err != nil:
-			d.Logger.ErrorContext(ctx, "edit proposal", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		pr, err := p.Tenant.Proposal(ctx, in.ID)
-		if err != nil {
-			d.Logger.ErrorContext(ctx, "get proposal", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		return proposalDetailOutput(ctx, d, p.Tenant, pr, libID)
-	})
+	}, d.editProposal)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "setProposalState",
@@ -334,32 +208,168 @@ func registerProposals(api huma.API, d Deps) {
 		Summary:     "Approve, reject or re-stage a proposal",
 		Tags:        tags,
 		Errors:      append(errs, http.StatusConflict),
-	}, func(ctx context.Context, in *setProposalStateInput) (*proposalOutput, error) {
-		p, pr, libID, err := proposalAccess(ctx, d, in.ID)
+	}, d.setProposalState)
+}
+
+// listProposals serves GET /api/v1/libraries/{id}/proposals.
+func (d Deps) listProposals(ctx context.Context, in *listProposalsInput) (*listProposalsOutput, error) {
+	p, conn, err := libraryAccess(ctx, d, in.LibraryID)
+	if err != nil {
+		return nil, err
+	}
+	out := &listProposalsOutput{}
+	out.Body.Offset, out.Body.Limit = in.Offset, in.Limit
+	out.Body.Proposals = []ProposalListItem{}
+	// Only the server owner sees collection proposals.
+	target := in.Target
+	if conn.Role != store.PlexRoleOwner {
+		if target == string(proposals.TargetCollection) {
+			return out, nil
+		}
+		target = string(proposals.TargetPlaylist)
+	}
+	list, err := p.Tenant.LibraryProposals(ctx, in.LibraryID, store.ProposalFilter{
+		State: in.State, Target: target, RunID: in.RunID, Offset: in.Offset, Limit: in.Limit,
+	})
+	if err != nil {
+		return nil, internalError(ctx, d, "list proposals", err)
+	}
+	for _, s := range list {
+		out.Body.Proposals = append(out.Body.Proposals, toProposalListItem(s, in.LibraryID))
+	}
+	return out, nil
+}
+
+// listAllProposals serves GET /api/v1/proposals.
+func (d Deps) listAllProposals(ctx context.Context, in *listAllProposalsInput) (*listAllProposalsOutput, error) {
+	p, ok := auth.PrincipalFrom(ctx)
+	if !ok {
+		return nil, huma.Error401Unauthorized("sign in to continue")
+	}
+	out := &listAllProposalsOutput{}
+	out.Body.Offset, out.Body.Limit = in.Offset, in.Limit
+	out.Body.Proposals = []LibraryProposalItem{}
+	target := in.Target
+	if in.Library != "" {
+		_, conn, err := libraryAccess(ctx, d, in.Library)
 		if err != nil {
 			return nil, err
 		}
-		from := proposals.State(pr.State)
-		if _, err := proposals.Transition(from, proposals.State(in.Body.State)); err != nil || !proposals.CanReview(from) {
-			return nil, huma.Error409Conflict("a " + pr.State + " proposal cannot become " + in.Body.State)
+		if conn.Role != store.PlexRoleOwner {
+			if target == string(proposals.TargetCollection) {
+				return out, nil
+			}
+			target = string(proposals.TargetPlaylist)
 		}
-		err = p.Tenant.SetProposalState(ctx, pr.ID, pr.State, in.Body.State)
-		switch {
-		case errors.Is(err, store.ErrStateChanged):
-			return nil, huma.Error409Conflict("the proposal changed; reload it and try again")
-		case errors.Is(err, store.ErrNotFound):
-			return nil, huma.Error404NotFound("no such proposal")
-		case err != nil:
-			d.Logger.ErrorContext(ctx, "set proposal state", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		pr, err = p.Tenant.Proposal(ctx, pr.ID)
-		if err != nil {
-			d.Logger.ErrorContext(ctx, "get proposal", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		return proposalDetailOutput(ctx, d, p.Tenant, pr, libID)
+	}
+	list, err := p.Tenant.AllProposals(ctx, in.Library, store.ProposalFilter{
+		State: in.State, Target: target, RunID: in.RunID, Offset: in.Offset, Limit: in.Limit,
 	})
+	if err != nil {
+		return nil, internalError(ctx, d, "list all proposals", err)
+	}
+	for _, s := range list {
+		out.Body.Proposals = append(out.Body.Proposals, LibraryProposalItem{
+			ProposalListItem: toProposalListItem(s.ProposalSummary, s.LibraryID),
+			LibraryTitle:     s.LibraryTitle,
+		})
+	}
+	return out, nil
+}
+
+// getProposalRun serves GET /api/v1/proposal-runs/{id}.
+func (d Deps) getProposalRun(ctx context.Context, in *proposalIDInput) (*proposalRunOutput, error) {
+	p, ok := auth.PrincipalFrom(ctx)
+	if !ok {
+		return nil, huma.Error401Unauthorized("sign in to continue")
+	}
+	run, err := p.Tenant.ProposalRun(ctx, in.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, huma.Error404NotFound("no such proposal run")
+	}
+	if err != nil {
+		return nil, internalError(ctx, d, "get proposal run", err)
+	}
+	_, conn, err := libraryAccess(ctx, d, run.LibraryID)
+	if err != nil {
+		return nil, err
+	}
+	list, err := p.Tenant.Proposals(ctx, run.ID)
+	if err != nil {
+		return nil, internalError(ctx, d, "list run proposals", err)
+	}
+	out := &proposalRunOutput{}
+	out.Body.ID, out.Body.LibraryID, out.Body.Source, out.Body.CreatedAt = run.ID, run.LibraryID, run.Source, run.CreatedAt
+	out.Body.Proposals = []ProposalSummary{}
+	for _, pr := range list {
+		if visible(pr, conn) {
+			out.Body.Proposals = append(out.Body.Proposals, toProposalJSON(pr, run.LibraryID, int64(len(pr.ItemIDs))))
+		}
+	}
+	return out, nil
+}
+
+// getProposal serves GET /api/v1/proposals/{id}.
+func (d Deps) getProposal(ctx context.Context, in *proposalIDInput) (*proposalOutput, error) {
+	p, pr, libID, err := proposalAccess(ctx, d, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	return proposalDetailOutput(ctx, d, p.Tenant, pr, libID)
+}
+
+// editProposal serves PATCH /api/v1/proposals/{id}.
+func (d Deps) editProposal(ctx context.Context, in *editProposalInput) (*proposalOutput, error) {
+	p, _, libID, err := proposalAccess(ctx, d, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	edit := store.ProposalEdit{Title: in.Body.Title, Explanation: in.Body.Explanation}
+	if in.Body.ItemIDs != nil {
+		edit.ItemIDs = dedupe(in.Body.ItemIDs)
+	}
+	err = p.Tenant.EditProposal(ctx, in.ID, edit)
+	switch {
+	case errors.Is(err, store.ErrNotEditable):
+		return nil, huma.Error409Conflict("this proposal can no longer be edited")
+	case errors.Is(err, store.ErrUnknownItem):
+		return nil, huma.Error422UnprocessableEntity("an item is not in this proposal's library")
+	case errors.Is(err, store.ErrNotFound):
+		return nil, huma.Error404NotFound("no such proposal")
+	case err != nil:
+		return nil, internalError(ctx, d, "edit proposal", err)
+	}
+	pr, err := p.Tenant.Proposal(ctx, in.ID)
+	if err != nil {
+		return nil, internalError(ctx, d, "get proposal", err)
+	}
+	return proposalDetailOutput(ctx, d, p.Tenant, pr, libID)
+}
+
+// setProposalState serves POST /api/v1/proposals/{id}/state.
+func (d Deps) setProposalState(ctx context.Context, in *setProposalStateInput) (*proposalOutput, error) {
+	p, pr, libID, err := proposalAccess(ctx, d, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	from := proposals.State(pr.State)
+	if _, err := proposals.Transition(from, proposals.State(in.Body.State)); err != nil || !proposals.CanReview(from) {
+		return nil, huma.Error409Conflict("a " + pr.State + " proposal cannot become " + in.Body.State)
+	}
+	err = p.Tenant.SetProposalState(ctx, pr.ID, pr.State, in.Body.State)
+	switch {
+	case errors.Is(err, store.ErrStateChanged):
+		return nil, huma.Error409Conflict("the proposal changed; reload it and try again")
+	case errors.Is(err, store.ErrNotFound):
+		return nil, huma.Error404NotFound("no such proposal")
+	case err != nil:
+		return nil, internalError(ctx, d, "set proposal state", err)
+	}
+	pr, err = p.Tenant.Proposal(ctx, pr.ID)
+	if err != nil {
+		return nil, internalError(ctx, d, "get proposal", err)
+	}
+	return proposalDetailOutput(ctx, d, p.Tenant, pr, libID)
 }
 
 // proposalAccess returns one of the user's proposals and its library ID if
@@ -380,8 +390,7 @@ func proposalAccess(ctx context.Context, d Deps, id string) (auth.Principal, sto
 		return p, store.Proposal{}, "", huma.Error404NotFound("no such proposal")
 	}
 	if err != nil {
-		d.Logger.ErrorContext(ctx, "get proposal", "err", err)
-		return p, store.Proposal{}, "", huma.Error500InternalServerError("")
+		return p, store.Proposal{}, "", internalError(ctx, d, "get proposal", err)
 	}
 	_, conn, err := libraryAccess(ctx, d, run.LibraryID)
 	if err != nil {
@@ -402,8 +411,7 @@ func visible(pr store.Proposal, conn store.PlexConnection) bool {
 func proposalDetailOutput(ctx context.Context, d Deps, tn *store.Tenant, pr store.Proposal, libraryID string) (*proposalOutput, error) {
 	items, err := tn.ProposalItems(ctx, pr.ID)
 	if err != nil {
-		d.Logger.ErrorContext(ctx, "list proposal items", "err", err)
-		return nil, huma.Error500InternalServerError("")
+		return nil, internalError(ctx, d, "list proposal items", err)
 	}
 	out := &proposalOutput{Body: proposalDetail{
 		ProposalSummary: toProposalJSON(pr, libraryID, int64(len(items))),
@@ -413,14 +421,12 @@ func proposalDetailOutput(ctx context.Context, d Deps, tn *store.Tenant, pr stor
 		out.Body.Items = append(out.Body.Items, itemSummary{ID: it.ID, Title: it.Title, Year: it.Year})
 	}
 	if out.Body.Why, err = whyOf(ctx, tn, pr, len(items)); err != nil {
-		d.Logger.ErrorContext(ctx, "proposal why", "err", err)
-		return nil, huma.Error500InternalServerError("")
+		return nil, internalError(ctx, d, "proposal why", err)
 	}
 	if pr.OutputID != "" {
 		o, err := tn.ManagedOutput(ctx, pr.OutputID)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
-			d.Logger.ErrorContext(ctx, "proposal output", "err", err)
-			return nil, huma.Error500InternalServerError("")
+			return nil, internalError(ctx, d, "proposal output", err)
 		}
 		out.Body.OutputTitle = o.Title
 	}
@@ -431,8 +437,7 @@ func proposalDetailOutput(ctx context.Context, d Deps, tn *store.Tenant, pr stor
 			u, err = "", nil
 		}
 		if err != nil {
-			d.Logger.ErrorContext(ctx, "applied proposal link", "err", err)
-			return nil, huma.Error500InternalServerError("")
+			return nil, internalError(ctx, d, "applied proposal link", err)
 		}
 		out.Body.PlexURL = u
 	}

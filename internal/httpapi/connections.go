@@ -79,30 +79,7 @@ func registerConnections(api huma.API, d Deps) {
 		Summary:     "The Plex servers the user owns or has been shared",
 		Tags:        tags,
 		Errors:      []int{http.StatusUnauthorized, http.StatusBadGateway},
-	}, func(ctx context.Context, _ *struct{}) (*serversOutput, error) {
-		p, ok := auth.PrincipalFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("sign in to continue")
-		}
-		servers, err := d.Connections.Servers(ctx, p.Tenant)
-		if errors.Is(err, connections.ErrRevoked) {
-			return nil, signedOut(ctx, d)
-		}
-		if err != nil {
-			d.Logger.ErrorContext(ctx, "list plex servers", "err", err)
-			return nil, huma.Error502BadGateway("could not reach Plex")
-		}
-		out := &serversOutput{}
-		out.Body.Servers = make([]server, 0, len(servers))
-		for _, s := range servers {
-			sv := server{MachineIdentifier: s.MachineIdentifier, Name: s.Name, Role: string(s.Role)}
-			if s.ConnectionID != "" {
-				sv.ConnectionID = &s.ConnectionID
-			}
-			out.Body.Servers = append(out.Body.Servers, sv)
-		}
-		return out, nil
-	})
+	}, d.listServers)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "connectServer",
@@ -112,30 +89,7 @@ func registerConnections(api huma.API, d Deps) {
 		Description: "Checks /identity on each advertised endpoint, preferring local direct, then remote direct, then relay.",
 		Tags:        tags,
 		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusBadGateway},
-	}, func(ctx context.Context, in *connectInput) (*connectionOutput, error) {
-		p, ok := auth.PrincipalFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("sign in to continue")
-		}
-		c, err := d.Connections.Connect(ctx, p.Tenant, in.MachineIdentifier)
-		switch {
-		case errors.Is(err, connections.ErrRevoked):
-			return nil, signedOut(ctx, d)
-		case errors.Is(err, connections.ErrNoServer):
-			return nil, huma.Error404NotFound("no such server")
-		case errors.Is(err, connections.ErrUnreachable):
-			return nil, huma.Error502BadGateway("no address Plex lists for this server answered as it")
-		case err != nil:
-			d.Logger.ErrorContext(ctx, "connect plex server", "err", err)
-			return nil, huma.Error502BadGateway("could not reach Plex")
-		}
-		// The connection stands even if its first sync cannot be queued; the
-		// user can start one again.
-		if _, _, err := d.Catalog.StartSync(ctx, p.Tenant, c.ID); err != nil {
-			d.Logger.ErrorContext(ctx, "start sync after connect", "err", err)
-		}
-		return &connectionOutput{Body: connectionJSON(c)}, nil
-	})
+	}, d.connectServer)
 
 	huma.Register(api, huma.Operation{
 		OperationID:   "syncConnection",
@@ -146,24 +100,7 @@ func registerConnections(api huma.API, d Deps) {
 		Tags:          tags,
 		DefaultStatus: http.StatusAccepted,
 		Errors:        []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound},
-	}, func(ctx context.Context, in *connectionInput) (*syncOutput, error) {
-		p, ok := auth.PrincipalFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("sign in to continue")
-		}
-		run, started, err := d.Catalog.StartSync(ctx, p.Tenant, in.ID)
-		switch {
-		case errors.Is(err, store.ErrNotFound):
-			return nil, huma.Error404NotFound("no such connection")
-		case err != nil:
-			d.Logger.ErrorContext(ctx, "start sync", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		out := &syncOutput{}
-		out.Body.Started = started
-		out.Body.Job = jobJSON(run)
-		return out, nil
-	})
+	}, d.syncConnection)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "listConnections",
@@ -172,23 +109,7 @@ func registerConnections(api huma.API, d Deps) {
 		Summary:     "The user's connected Plex servers",
 		Tags:        tags,
 		Errors:      []int{http.StatusUnauthorized},
-	}, func(ctx context.Context, _ *struct{}) (*connectionsOutput, error) {
-		p, ok := auth.PrincipalFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("sign in to continue")
-		}
-		conns, err := p.Tenant.PlexConnections(ctx)
-		if err != nil {
-			d.Logger.ErrorContext(ctx, "list plex connections", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		out := &connectionsOutput{}
-		out.Body.Connections = make([]connection, 0, len(conns))
-		for _, c := range conns {
-			out.Body.Connections = append(out.Body.Connections, connectionJSON(c))
-		}
-		return out, nil
-	})
+	}, d.listConnections)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "getConnection",
@@ -198,17 +119,109 @@ func registerConnections(api huma.API, d Deps) {
 		Description: "Checks the user's access with Plex again if the last check is 15 minutes old or more.",
 		Tags:        tags,
 		Errors:      []int{http.StatusUnauthorized, http.StatusNotFound, http.StatusBadGateway},
-	}, func(ctx context.Context, in *connectionInput) (*connectionOutput, error) {
-		p, ok := auth.PrincipalFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("sign in to continue")
+	}, d.getConnection)
+}
+
+// listServers serves GET /api/v1/servers.
+func (d Deps) listServers(ctx context.Context, _ *struct{}) (*serversOutput, error) {
+	p, ok := auth.PrincipalFrom(ctx)
+	if !ok {
+		return nil, huma.Error401Unauthorized("sign in to continue")
+	}
+	servers, err := d.Connections.Servers(ctx, p.Tenant)
+	if errors.Is(err, connections.ErrRevoked) {
+		return nil, signedOut(ctx, d)
+	}
+	if err != nil {
+		d.Logger.ErrorContext(ctx, "list plex servers", "err", err)
+		return nil, huma.Error502BadGateway("could not reach Plex")
+	}
+	out := &serversOutput{}
+	out.Body.Servers = make([]server, 0, len(servers))
+	for _, s := range servers {
+		sv := server{MachineIdentifier: s.MachineIdentifier, Name: s.Name, Role: string(s.Role)}
+		if s.ConnectionID != "" {
+			sv.ConnectionID = &s.ConnectionID
 		}
-		c, err := entitled(ctx, d, p, in.ID)
-		if err != nil {
-			return nil, err
-		}
-		return &connectionOutput{Body: connectionJSON(c)}, nil
-	})
+		out.Body.Servers = append(out.Body.Servers, sv)
+	}
+	return out, nil
+}
+
+// connectServer serves POST /api/v1/servers/{machineIdentifier}/connect.
+func (d Deps) connectServer(ctx context.Context, in *connectInput) (*connectionOutput, error) {
+	p, ok := auth.PrincipalFrom(ctx)
+	if !ok {
+		return nil, huma.Error401Unauthorized("sign in to continue")
+	}
+	c, err := d.Connections.Connect(ctx, p.Tenant, in.MachineIdentifier)
+	switch {
+	case errors.Is(err, connections.ErrRevoked):
+		return nil, signedOut(ctx, d)
+	case errors.Is(err, connections.ErrNoServer):
+		return nil, huma.Error404NotFound("no such server")
+	case errors.Is(err, connections.ErrUnreachable):
+		return nil, huma.Error502BadGateway("no address Plex lists for this server answered as it")
+	case err != nil:
+		d.Logger.ErrorContext(ctx, "connect plex server", "err", err)
+		return nil, huma.Error502BadGateway("could not reach Plex")
+	}
+	// The connection stands even if its first sync cannot be queued; the
+	// user can start one again.
+	if _, _, err := d.Catalog.StartSync(ctx, p.Tenant, c.ID); err != nil {
+		d.Logger.ErrorContext(ctx, "start sync after connect", "err", err)
+	}
+	return &connectionOutput{Body: connectionJSON(c)}, nil
+}
+
+// syncConnection serves POST /api/v1/connections/{id}/sync.
+func (d Deps) syncConnection(ctx context.Context, in *connectionInput) (*syncOutput, error) {
+	p, ok := auth.PrincipalFrom(ctx)
+	if !ok {
+		return nil, huma.Error401Unauthorized("sign in to continue")
+	}
+	run, started, err := d.Catalog.StartSync(ctx, p.Tenant, in.ID)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return nil, huma.Error404NotFound("no such connection")
+	case err != nil:
+		return nil, internalError(ctx, d, "start sync", err)
+	}
+	out := &syncOutput{}
+	out.Body.Started = started
+	out.Body.Job = jobJSON(run)
+	return out, nil
+}
+
+// listConnections serves GET /api/v1/connections.
+func (d Deps) listConnections(ctx context.Context, _ *struct{}) (*connectionsOutput, error) {
+	p, ok := auth.PrincipalFrom(ctx)
+	if !ok {
+		return nil, huma.Error401Unauthorized("sign in to continue")
+	}
+	conns, err := p.Tenant.PlexConnections(ctx)
+	if err != nil {
+		return nil, internalError(ctx, d, "list plex connections", err)
+	}
+	out := &connectionsOutput{}
+	out.Body.Connections = make([]connection, 0, len(conns))
+	for _, c := range conns {
+		out.Body.Connections = append(out.Body.Connections, connectionJSON(c))
+	}
+	return out, nil
+}
+
+// getConnection serves GET /api/v1/connections/{id}.
+func (d Deps) getConnection(ctx context.Context, in *connectionInput) (*connectionOutput, error) {
+	p, ok := auth.PrincipalFrom(ctx)
+	if !ok {
+		return nil, huma.Error401Unauthorized("sign in to continue")
+	}
+	c, err := entitled(ctx, d, p, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &connectionOutput{Body: connectionJSON(c)}, nil
 }
 
 func jobJSON(run store.JobRun) events.Job {
@@ -235,8 +248,7 @@ func entitled(ctx context.Context, d Deps, p auth.Principal, connectionID string
 		d.Logger.WarnContext(ctx, "check plex access", "err", err)
 		return store.PlexConnection{}, huma.Error502BadGateway("could not check your access with Plex")
 	case err != nil:
-		d.Logger.ErrorContext(ctx, "check plex access", "err", err)
-		return store.PlexConnection{}, huma.Error500InternalServerError("")
+		return store.PlexConnection{}, internalError(ctx, d, "check plex access", err)
 	}
 	return c, nil
 }

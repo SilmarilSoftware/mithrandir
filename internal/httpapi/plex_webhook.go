@@ -150,25 +150,28 @@ func registerPlexWebhook(api huma.API, d Deps, limits *publicLimits) {
 		Tags: []string{"webhooks"}, DefaultStatus: http.StatusOK,
 		Errors:      []int{http.StatusBadRequest, http.StatusNotFound, http.StatusTooManyRequests},
 		Middlewares: limits.middlewares(api, func(p *publicLimits) *limiter { return p.webhook }),
-	}, func(ctx context.Context, in *plexWebhookInput) (*struct{}, error) {
-		if d.PlexWebhook == nil {
-			return nil, huma.Error404NotFound("no such webhook")
-		}
-		tn, err := d.PlexWebhook.Check(ctx, in.Secret)
-		if errors.Is(err, catalog.ErrWebhookSecret) {
-			return nil, huma.Error404NotFound("no such webhook")
-		}
-		if err != nil {
-			return nil, internalError(ctx, d, "check plex webhook", err)
-		}
-		if in.bad != nil {
-			return nil, huma.Error400BadRequest(in.bad.Error())
-		}
-		if _, err := d.PlexWebhook.Receive(ctx, tn, in.event); err != nil {
-			return nil, internalError(ctx, d, "receive plex webhook", err)
-		}
-		return &struct{}{}, nil
-	})
+	}, d.receivePlexWebhook)
+}
+
+// receivePlexWebhook serves POST /api/v1/webhooks/plex/{secret}.
+func (d Deps) receivePlexWebhook(ctx context.Context, in *plexWebhookInput) (*struct{}, error) {
+	if d.PlexWebhook == nil {
+		return nil, huma.Error404NotFound("no such webhook")
+	}
+	tn, err := d.PlexWebhook.Check(ctx, in.Secret)
+	if errors.Is(err, catalog.ErrWebhookSecret) {
+		return nil, huma.Error404NotFound("no such webhook")
+	}
+	if err != nil {
+		return nil, internalError(ctx, d, "check plex webhook", err)
+	}
+	if in.bad != nil {
+		return nil, huma.Error400BadRequest(in.bad.Error())
+	}
+	if _, err := d.PlexWebhook.Receive(ctx, tn, in.event); err != nil {
+		return nil, internalError(ctx, d, "receive plex webhook", err)
+	}
+	return &struct{}{}, nil
 }
 
 // registerAdminPlexWebhook adds the admin's view of the webhook and its
@@ -179,38 +182,44 @@ func registerAdminPlexWebhook(api huma.API, d Deps) {
 	huma.Register(api, huma.Operation{
 		OperationID: "getPlexWebhook", Method: http.MethodGet, Path: "/api/v1/admin/plex-webhook",
 		Summary: "The instance's Plex webhook URL and when its last event arrived", Tags: tags, Errors: errs,
-	}, func(ctx context.Context, _ *struct{}) (*plexWebhookOutput, error) {
-		a, err := adminScope(ctx)
-		if err != nil {
-			return nil, scopeError(ctx, d, err)
-		}
-		secret, hook, err := d.PlexWebhook.Status(ctx, a)
-		if errors.Is(err, store.ErrNotFound) {
-			return &plexWebhookOutput{}, nil
-		}
-		if err != nil {
-			return nil, internalError(ctx, d, "get plex webhook", err)
-		}
-		return webhookStatus(secret, hook), nil
-	})
+	}, d.getPlexWebhook)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "rotatePlexWebhook", Method: http.MethodPost, Path: "/api/v1/admin/plex-webhook/rotate",
 		Summary:     "Make a new Plex webhook secret",
 		Description: "The old URL stops working at once. Webhooks then sync the servers of the admin who rotated it.",
 		Tags:        tags, Errors: errs,
-	}, func(ctx context.Context, _ *struct{}) (*plexWebhookOutput, error) {
-		a, err := adminScope(ctx)
-		if err != nil {
-			return nil, scopeError(ctx, d, err)
-		}
-		secret, hook, err := d.PlexWebhook.Rotate(ctx, a)
-		if errors.Is(err, store.ErrNotFound) {
-			return nil, huma.Error404NotFound("")
-		}
-		if err != nil {
-			return nil, internalError(ctx, d, "rotate plex webhook", err)
-		}
-		return webhookStatus(secret, hook), nil
-	})
+	}, d.rotatePlexWebhook)
+}
+
+// getPlexWebhook serves GET /api/v1/admin/plex-webhook.
+func (d Deps) getPlexWebhook(ctx context.Context, _ *struct{}) (*plexWebhookOutput, error) {
+	a, err := adminScope(ctx)
+	if err != nil {
+		return nil, scopeError(ctx, d, err)
+	}
+	secret, hook, err := d.PlexWebhook.Status(ctx, a)
+	if errors.Is(err, store.ErrNotFound) {
+		return &plexWebhookOutput{}, nil
+	}
+	if err != nil {
+		return nil, internalError(ctx, d, "get plex webhook", err)
+	}
+	return webhookStatus(secret, hook), nil
+}
+
+// rotatePlexWebhook serves POST /api/v1/admin/plex-webhook/rotate.
+func (d Deps) rotatePlexWebhook(ctx context.Context, _ *struct{}) (*plexWebhookOutput, error) {
+	a, err := adminScope(ctx)
+	if err != nil {
+		return nil, scopeError(ctx, d, err)
+	}
+	secret, hook, err := d.PlexWebhook.Rotate(ctx, a)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, huma.Error404NotFound("")
+	}
+	if err != nil {
+		return nil, internalError(ctx, d, "rotate plex webhook", err)
+	}
+	return webhookStatus(secret, hook), nil
 }

@@ -35,24 +35,7 @@ func registerProposalDelete(api huma.API, d Deps) {
 		OperationID: "deleteProposal", Method: http.MethodDelete, Path: "/api/v1/proposals/{id}",
 		Summary: "Delete a rejected proposal with its items; nothing in Plex changes", Tags: tags,
 		Errors: append(errs, http.StatusConflict), DefaultStatus: http.StatusNoContent,
-	}, func(ctx context.Context, in *proposalIDInput) (*struct{}, error) {
-		p, pr, _, err := proposalAccess(ctx, d, in.ID)
-		if err != nil {
-			return nil, err
-		}
-		if pr.State != string(proposals.Rejected) {
-			return nil, huma.Error409Conflict("only a rejected proposal can be deleted")
-		}
-		switch err := p.Tenant.DeleteRejectedProposal(ctx, pr.ID); {
-		case errors.Is(err, store.ErrStateChanged):
-			return nil, huma.Error409Conflict("the proposal changed; reload it and try again")
-		case errors.Is(err, store.ErrNotFound):
-			return nil, huma.Error404NotFound("no such proposal")
-		case err != nil:
-			return nil, internalError(ctx, d, "delete proposal", err)
-		}
-		return nil, nil
-	})
+	}, d.deleteProposal)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "deleteRejectedProposals", Method: http.MethodDelete, Path: "/api/v1/proposals",
@@ -60,27 +43,50 @@ func registerProposalDelete(api huma.API, d Deps) {
 		Description: "Without library, collection proposals count only on a server Plex last reported the user " +
 			"owns, as listAllProposals lists them; naming a library checks again with Plex.",
 		Tags: tags, Errors: errs,
-	}, func(ctx context.Context, in *deleteRejectedProposalsInput) (*deleteRejectedProposalsOutput, error) {
-		p, ok := auth.PrincipalFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("sign in to continue")
-		}
-		target := ""
-		if in.Library != "" {
-			_, conn, err := libraryAccess(ctx, d, in.Library)
-			if err != nil {
-				return nil, err
-			}
-			if conn.Role != store.PlexRoleOwner {
-				target = string(proposals.TargetPlaylist)
-			}
-		}
-		n, err := p.Tenant.DeleteRejectedProposals(ctx, in.Library, target)
+	}, d.deleteRejectedProposals)
+}
+
+// deleteProposal serves DELETE /api/v1/proposals/{id}.
+func (d Deps) deleteProposal(ctx context.Context, in *proposalIDInput) (*struct{}, error) {
+	p, pr, _, err := proposalAccess(ctx, d, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	if pr.State != string(proposals.Rejected) {
+		return nil, huma.Error409Conflict("only a rejected proposal can be deleted")
+	}
+	switch err := p.Tenant.DeleteRejectedProposal(ctx, pr.ID); {
+	case errors.Is(err, store.ErrStateChanged):
+		return nil, huma.Error409Conflict("the proposal changed; reload it and try again")
+	case errors.Is(err, store.ErrNotFound):
+		return nil, huma.Error404NotFound("no such proposal")
+	case err != nil:
+		return nil, internalError(ctx, d, "delete proposal", err)
+	}
+	return nil, nil
+}
+
+// deleteRejectedProposals serves DELETE /api/v1/proposals.
+func (d Deps) deleteRejectedProposals(ctx context.Context, in *deleteRejectedProposalsInput) (*deleteRejectedProposalsOutput, error) {
+	p, ok := auth.PrincipalFrom(ctx)
+	if !ok {
+		return nil, huma.Error401Unauthorized("sign in to continue")
+	}
+	target := ""
+	if in.Library != "" {
+		_, conn, err := libraryAccess(ctx, d, in.Library)
 		if err != nil {
-			return nil, internalError(ctx, d, "delete rejected proposals", err)
+			return nil, err
 		}
-		out := &deleteRejectedProposalsOutput{}
-		out.Body.Deleted = n
-		return out, nil
-	})
+		if conn.Role != store.PlexRoleOwner {
+			target = string(proposals.TargetPlaylist)
+		}
+	}
+	n, err := p.Tenant.DeleteRejectedProposals(ctx, in.Library, target)
+	if err != nil {
+		return nil, internalError(ctx, d, "delete rejected proposals", err)
+	}
+	out := &deleteRejectedProposalsOutput{}
+	out.Body.Deleted = n
+	return out, nil
 }

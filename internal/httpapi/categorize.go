@@ -71,45 +71,7 @@ func registerCategorize(api huma.API, d Deps) {
 		Summary:     "Whether the user can auto-categorize a library, and the progress of a run",
 		Tags:        tags,
 		Errors:      []int{http.StatusUnauthorized, http.StatusNotFound, http.StatusBadGateway},
-	}, func(ctx context.Context, in *libraryIDInput) (*categorizeStatusOutput, error) {
-		p, _, err := libraryAccess(ctx, d, in.ID)
-		if err != nil {
-			return nil, err
-		}
-		st, err := d.Categorize.Status(ctx, p.Tenant, in.ID)
-		if errors.Is(err, store.ErrNotFound) {
-			return nil, huma.Error404NotFound("no such library")
-		}
-		if err != nil {
-			d.Logger.ErrorContext(ctx, "categorize status", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		out := &categorizeStatusOutput{}
-		out.Body.Available, out.Body.Judged, out.Body.Kept = st.Unavailable == nil, st.Judged, st.Kept
-		out.Body.JudgedBefore, out.Body.Remaining, out.Body.Stale = st.JudgedBefore, st.Remaining, st.Stale
-		if st.Unavailable != nil {
-			out.Body.Unavailable = errcode.Message(st.Unavailable)
-		}
-		if st.Active != nil {
-			job := jobJSON(*st.Active)
-			out.Body.Job = &job
-		}
-		if n := st.Next; n != nil && n.Groups > 0 {
-			e := &categorizeEstimate{Groups: n.Groups, TokensLow: n.InputLow + n.OutputLow, TokensHigh: n.InputHigh + n.OutputHigh}
-			if low, high, ok := n.Cost(); ok {
-				e.CostLow, e.CostHigh = &low, &high
-			}
-			out.Body.Estimate = e
-		}
-		if l := st.Last; l != nil {
-			out.Body.LastRun = &categorizeLastRun{
-				JobID: l.JobID, Status: string(l.Status), FinishedAt: l.FinishedAt,
-				Calls: l.Calls, InputTokens: l.InputTokens, OutputTokens: l.OutputTokens,
-				CacheRead: l.CacheReadTokens, CacheWrite: l.CacheWriteTokens,
-			}
-		}
-		return out, nil
-	})
+	}, d.getLibraryCategorization)
 
 	huma.Register(api, huma.Operation{
 		OperationID:   "categorizeLibrary",
@@ -119,23 +81,65 @@ func registerCategorize(api huma.API, d Deps) {
 		Tags:          tags,
 		DefaultStatus: http.StatusAccepted,
 		Errors:        []int{http.StatusUnauthorized, http.StatusNotFound, http.StatusConflict, http.StatusBadGateway},
-	}, func(ctx context.Context, in *libraryIDInput) (*categorizeOutput, error) {
-		p, _, err := libraryAccess(ctx, d, in.ID)
-		if err != nil {
-			return nil, err
+	}, d.categorizeLibrary)
+}
+
+// getLibraryCategorization serves GET /api/v1/libraries/{id}/categorize.
+func (d Deps) getLibraryCategorization(ctx context.Context, in *libraryIDInput) (*categorizeStatusOutput, error) {
+	p, _, err := libraryAccess(ctx, d, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	st, err := d.Categorize.Status(ctx, p.Tenant, in.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, huma.Error404NotFound("no such library")
+	}
+	if err != nil {
+		return nil, internalError(ctx, d, "categorize status", err)
+	}
+	out := &categorizeStatusOutput{}
+	out.Body.Available, out.Body.Judged, out.Body.Kept = st.Unavailable == nil, st.Judged, st.Kept
+	out.Body.JudgedBefore, out.Body.Remaining, out.Body.Stale = st.JudgedBefore, st.Remaining, st.Stale
+	if st.Unavailable != nil {
+		out.Body.Unavailable = errcode.Message(st.Unavailable)
+	}
+	if st.Active != nil {
+		job := jobJSON(*st.Active)
+		out.Body.Job = &job
+	}
+	if n := st.Next; n != nil && n.Groups > 0 {
+		e := &categorizeEstimate{Groups: n.Groups, TokensLow: n.InputLow + n.OutputLow, TokensHigh: n.InputHigh + n.OutputHigh}
+		if low, high, ok := n.Cost(); ok {
+			e.CostLow, e.CostHigh = &low, &high
 		}
-		run, started, err := d.Categorize.Start(ctx, p.Tenant, in.ID)
-		switch {
-		case errors.Is(err, categorize.ErrServerOwnerRequired), errors.Is(err, categorize.ErrNoModel), errors.Is(err, categorize.ErrLibraryDisabled):
-			return nil, huma.Error409Conflict(errcode.Message(err))
-		case errors.Is(err, store.ErrNotFound):
-			return nil, huma.Error404NotFound("no such library")
-		case err != nil:
-			d.Logger.ErrorContext(ctx, "start categorize", "err", err)
-			return nil, huma.Error500InternalServerError("")
+		out.Body.Estimate = e
+	}
+	if l := st.Last; l != nil {
+		out.Body.LastRun = &categorizeLastRun{
+			JobID: l.JobID, Status: string(l.Status), FinishedAt: l.FinishedAt,
+			Calls: l.Calls, InputTokens: l.InputTokens, OutputTokens: l.OutputTokens,
+			CacheRead: l.CacheReadTokens, CacheWrite: l.CacheWriteTokens,
 		}
-		out := &categorizeOutput{}
-		out.Body.Job, out.Body.Started = jobJSON(run), started
-		return out, nil
-	})
+	}
+	return out, nil
+}
+
+// categorizeLibrary serves POST /api/v1/libraries/{id}/categorize.
+func (d Deps) categorizeLibrary(ctx context.Context, in *libraryIDInput) (*categorizeOutput, error) {
+	p, _, err := libraryAccess(ctx, d, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	run, started, err := d.Categorize.Start(ctx, p.Tenant, in.ID)
+	switch {
+	case errors.Is(err, categorize.ErrServerOwnerRequired), errors.Is(err, categorize.ErrNoModel), errors.Is(err, categorize.ErrLibraryDisabled):
+		return nil, huma.Error409Conflict(errcode.Message(err))
+	case errors.Is(err, store.ErrNotFound):
+		return nil, huma.Error404NotFound("no such library")
+	case err != nil:
+		return nil, internalError(ctx, d, "start categorize", err)
+	}
+	out := &categorizeOutput{}
+	out.Body.Job, out.Body.Started = jobJSON(run), started
+	return out, nil
 }

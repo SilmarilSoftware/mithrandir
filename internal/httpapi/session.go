@@ -36,16 +36,7 @@ func registerSession(api huma.API, d Deps) {
 		Summary:     "The signed-in user and the session's CSRF token",
 		Tags:        []string{"auth"},
 		Errors:      []int{http.StatusUnauthorized},
-	}, func(ctx context.Context, _ *struct{}) (*sessionOutput, error) {
-		p, ok := auth.PrincipalFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("sign in to continue")
-		}
-		out := &sessionOutput{}
-		out.Body.User = sessionUser{ID: p.User.ID, Username: p.User.Username, DisplayName: p.User.DisplayName, Role: string(p.User.Role)}
-		out.Body.CSRFToken = p.CSRFToken
-		return out, nil
-	})
+	}, d.getSession)
 
 	huma.Register(api, huma.Operation{
 		OperationID:   "logout",
@@ -55,15 +46,29 @@ func registerSession(api huma.API, d Deps) {
 		Tags:          []string{"auth"},
 		DefaultStatus: http.StatusNoContent,
 		Errors:        []int{http.StatusUnauthorized, http.StatusForbidden},
-	}, func(ctx context.Context, _ *struct{}) (*logoutOutput, error) {
-		p, ok := auth.PrincipalFrom(ctx)
-		if !ok {
-			return nil, huma.Error401Unauthorized("sign in to continue")
-		}
-		if err := d.Sessions.End(ctx, p); err != nil {
-			d.Logger.ErrorContext(ctx, "logout", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		return &logoutOutput{SetCookie: d.cookiesFor(ctx).ClearedSession()}, nil
-	})
+	}, d.logout)
+}
+
+// getSession serves GET /api/v1/auth/session.
+func (d Deps) getSession(ctx context.Context, _ *struct{}) (*sessionOutput, error) {
+	p, ok := auth.PrincipalFrom(ctx)
+	if !ok {
+		return nil, huma.Error401Unauthorized("sign in to continue")
+	}
+	out := &sessionOutput{}
+	out.Body.User = sessionUser{ID: p.User.ID, Username: p.User.Username, DisplayName: p.User.DisplayName, Role: string(p.User.Role)}
+	out.Body.CSRFToken = p.CSRFToken
+	return out, nil
+}
+
+// logout serves POST /api/v1/auth/logout.
+func (d Deps) logout(ctx context.Context, _ *struct{}) (*logoutOutput, error) {
+	p, ok := auth.PrincipalFrom(ctx)
+	if !ok {
+		return nil, huma.Error401Unauthorized("sign in to continue")
+	}
+	if err := d.Sessions.End(ctx, p); err != nil {
+		return nil, internalError(ctx, d, "logout", err)
+	}
+	return &logoutOutput{SetCookie: d.cookiesFor(ctx).ClearedSession()}, nil
 }

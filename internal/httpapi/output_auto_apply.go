@@ -35,35 +35,35 @@ func registerOutputAutoApply(api huma.API, d Deps) {
 		Errors: []int{
 			http.StatusUnauthorized, http.StatusNotFound, http.StatusConflict, http.StatusBadGateway,
 		},
-	}, func(ctx context.Context, in *autoApplyInput) (*outputOutput, error) {
-		p, conn, err := libraryAccess(ctx, d, in.ID)
-		if err != nil {
-			return nil, err
-		}
-		o, err := p.Tenant.ManagedOutput(ctx, in.OutputID)
-		if err != nil && !errors.Is(err, store.ErrNotFound) {
-			d.Logger.ErrorContext(ctx, "get managed output", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		if err != nil || o.LibraryID != in.ID || o.Kind != string(proposals.TargetCollection) {
-			return nil, huma.Error404NotFound("no such collection")
-		}
-		if conn.Role != store.PlexRoleOwner {
-			return nil, huma.Error409Conflict(outputs.ErrServerOwnerRequired.Error())
-		}
-		o, err = p.Tenant.SetAutoApply(ctx, o.ID, in.Body.Enabled)
-		if errors.Is(err, store.ErrNotFound) {
-			return nil, huma.Error404NotFound("no such collection")
-		}
-		if err != nil {
-			d.Logger.ErrorContext(ctx, "set auto-apply", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		detail, err := outputDetailOf(ctx, p.Tenant, o, conn)
-		if err != nil {
-			d.Logger.ErrorContext(ctx, "managed output detail", "err", err)
-			return nil, huma.Error500InternalServerError("")
-		}
-		return &outputOutput{Body: detail}, nil
-	})
+	}, d.setOutputAutoApply)
+}
+
+// setOutputAutoApply serves PUT /api/v1/libraries/{id}/outputs/{outputId}/auto-apply.
+func (d Deps) setOutputAutoApply(ctx context.Context, in *autoApplyInput) (*outputOutput, error) {
+	p, conn, err := libraryAccess(ctx, d, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	o, err := p.Tenant.ManagedOutput(ctx, in.OutputID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return nil, internalError(ctx, d, "get managed output", err)
+	}
+	if err != nil || o.LibraryID != in.ID || o.Kind != string(proposals.TargetCollection) {
+		return nil, huma.Error404NotFound("no such collection")
+	}
+	if conn.Role != store.PlexRoleOwner {
+		return nil, huma.Error409Conflict(outputs.ErrServerOwnerRequired.Error())
+	}
+	o, err = p.Tenant.SetAutoApply(ctx, o.ID, in.Body.Enabled)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, huma.Error404NotFound("no such collection")
+	}
+	if err != nil {
+		return nil, internalError(ctx, d, "set auto-apply", err)
+	}
+	detail, err := outputDetailOf(ctx, p.Tenant, o, conn)
+	if err != nil {
+		return nil, internalError(ctx, d, "managed output detail", err)
+	}
+	return &outputOutput{Body: detail}, nil
 }
