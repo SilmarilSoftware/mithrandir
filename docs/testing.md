@@ -164,7 +164,11 @@ pulls the suggested small models (`qwen3:1.7b`, `embeddinggemma`,
 when idle, then runs `TestContractOllama*`: chat, streaming, tools,
 structured output asked for in the prompt, and embeddings that rank a
 matching film first. Those tests skip without
-`MITHRANDIR_CONTRACT_OLLAMA_URL`. Next: `plex-journey`, `perf` and the live
+`MITHRANDIR_CONTRACT_OLLAMA_URL`. The suite runs copies of the models with
+`num_thread` set to the container's CPU limit, because llama.cpp counts the
+host's cores instead. One run streams over one request, which Railway's edge
+ends after 15 minutes, so a suite must fit in that; longer suites (`perf`)
+need the run service to keep the log and let the caller poll it. Next: `plex-journey`, `perf` and the live
 `providers` contracts.
 
 ## Security checks

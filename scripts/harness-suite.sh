@@ -26,23 +26,34 @@ model)
 		[ "$i" = 30 ] && { echo "harness: Ollama did not answer" >&2; exit 1; }
 		sleep 5
 	done
+	# llama.cpp sizes its thread pool from the host's cores (96 on Railway),
+	# not the container's CPU limit, and 48 threads on 8 vCPUs crawl. So each
+	# model is copied as harness/<name> with num_thread set to the limit.
+	threads="${OLLAMA_NUM_THREAD:-8}"
+	harness_name() { echo "harness/${1//:/-}"; }
 	for m in "$model" ${embeds//,/ }; do
 		echo "harness: pulling $m"
 		curl -fsS --max-time 1800 "$OLLAMA_URL/api/pull" \
 			-d "$(jq -cn --arg m "$m" '{model: $m, stream: false}')" | jq -r .status
+		curl -fsS --max-time 300 "$OLLAMA_URL/api/create" \
+			-d "$(jq -cn --arg n "$(harness_name "$m")" --arg m "$m" --argjson t "$threads" \
+				'{model: $n, from: $m, parameters: {num_thread: $t}, stream: false}')" | jq -r .status
 	done
+	chat=$(harness_name "$model")
+	embedders=""
+	for m in ${embeds//,/ }; do embedders="${embedders:+$embedders,}$(harness_name "$m")"; done
 	# Load the chat model before the clock of the first test starts.
-	echo "harness: loading $model"
+	echo "harness: loading $chat"
 	curl -fsS --max-time 600 "$OLLAMA_URL/api/generate" \
-		-d "$(jq -cn --arg m "$model" '{model: $m}')" >/dev/null
+		-d "$(jq -cn --arg m "$chat" '{model: $m}')" >/dev/null
 	# A reply on a CPU can take minutes with nothing printed; say so each
 	# minute, or Railway's edge closes the quiet stream.
 	(while sleep 60; do echo "harness: model suite still running"; done) &
 	ticker=$!
 	trap 'kill $ticker 2>/dev/null' EXIT
 	MITHRANDIR_CONTRACT_OLLAMA_URL="$OLLAMA_URL" \
-		MITHRANDIR_CONTRACT_OLLAMA_MODEL="$model" \
-		MITHRANDIR_CONTRACT_OLLAMA_EMBED_MODELS="$embeds" \
+		MITHRANDIR_CONTRACT_OLLAMA_MODEL="$chat" \
+		MITHRANDIR_CONTRACT_OLLAMA_EMBED_MODELS="$embedders" \
 		go test -count=1 -timeout 30m -run '^TestContractOllama' -v ./internal/ai/
 	;;
 plex-journey | perf | providers)
