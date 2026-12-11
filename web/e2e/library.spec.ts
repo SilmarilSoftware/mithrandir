@@ -352,9 +352,16 @@ test('a shared user joins through an invitation, sees no collection proposals an
 	await expect(friend.getByRole('heading', { name: 'New chat' })).toBeVisible();
 	await friend.getByRole('textbox', { name: 'Message' }).fill('Make me a playlist for movie night');
 	await friend.getByRole('button', { name: 'Send' }).click();
-	const draft = friend
+	// The turn takes four model calls; wait for each thing it shows in turn,
+	// as the Christmas chat does, rather than for the finished draft at once.
+	const answer = friend
 		.getByRole('list', { name: 'Messages' })
-		.getByRole('article', { name: 'Draft: Movie Night' });
+		.getByRole('listitem', { name: 'Mithrandir' });
+	await expect(answer).toContainText(
+		'Looked through Movies for films from Marvel Studios · 3 films'
+	);
+	await expect(answer).toContainText('I drafted Movie Night with three Marvel films.');
+	const draft = answer.getByRole('article', { name: 'Draft: Movie Night' });
 	await expect(draft.getByRole('list', { name: 'Items' }).getByRole('listitem')).toHaveCount(3);
 	await draft.getByRole('button', { name: 'Send to review' }).click();
 	await draft.getByRole('link', { name: 'Open in Review' }).click();

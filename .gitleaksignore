@@ -1,0 +1,3 @@
+# Fingerprints of findings that are not secrets (gitleaks).
+# A throwaway test key in an early commit of the harness pull request (#553).
+6f1031d5820ccf1fc0973ab59b07f967c3e68cd8:cmd/mithrandirtest/main_test.go:generic-api-key:18
