@@ -72,7 +72,9 @@ drift but never blocks a merge.
 through the API counts, and fails unless:
 
 - at least 90% of the statement lines a change adds or edits in product code
-  run in some test; the summary lists the lines that don't, and
+  run in some test; the summary lists the lines that don't. Code that only
+  moved, in a renamed file or a block git finds moved (even re-indented),
+  is not counted as added; a line edited on the way is. And
 - product coverage stays at `COVERAGE_FLOOR` in the Makefile (90%). Raise it
   as coverage grows; never lower it to get a change through.
 

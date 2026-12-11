@@ -126,19 +126,47 @@ func (p profile) lineState(path string, line int) (statement, covered bool) {
 	return statement, covered
 }
 
-var hunkHeader = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@`)
+var (
+	hunkHeader = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@`)
+	ansi       = regexp.MustCompile("\x1b\\[[0-9;]*m")
+)
+
+// movedColor is the colour diffArgs gives added lines git found moved from
+// elsewhere in the diff. No other line of the diff gets it.
+const movedColor = "\x1b[35m"
+
+// diffArgs are the git arguments for the diff changedLines reads. Renamed
+// files are paired up, so a file that only moved has no changed lines, and
+// blocks of code moved within or between files, even to a new indentation,
+// are coloured movedColor. Every other line is left uncoloured.
+func diffArgs(base string) []string {
+	return []string{
+		"-c", "color.diff.newMoved=magenta", "-c", "color.diff.newMovedAlternative=magenta",
+		"-c", "color.diff.oldMoved=normal", "-c", "color.diff.oldMovedAlternative=normal",
+		"-c", "color.diff.new=normal", "-c", "color.diff.old=normal",
+		"-c", "color.diff.meta=normal", "-c", "color.diff.frag=normal", "-c", "color.diff.func=normal",
+		"-c", "color.diff.context=normal", "-c", "color.diff.whitespace=normal",
+		"diff", "-U0", "-M", "--color=always", "--color-moved=blocks",
+		"--color-moved-ws=allow-indentation-change", base, "--", "*.go",
+	}
+}
 
 // changedLines reads a `git diff -U0` and returns the added or changed line
-// numbers of each product file.
+// numbers of each product file. An added line coloured movedColor is code
+// that moved, not code that changed, and is left out: refactoring code does
+// not make it new, while any line edited on the way is still counted.
 func changedLines(r io.Reader) (map[string][]int, error) {
-	out := map[string][]int{}
+	sets := map[string]map[int]bool{}
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 1024*1024), 1024*1024)
-	file := ""
+	file, inHunk, next := "", false, 0
 	for sc.Scan() {
-		line := sc.Text()
+		raw := sc.Text()
+		line := ansi.ReplaceAllString(raw, "")
 		switch {
-		case strings.HasPrefix(line, "+++ "):
+		case strings.HasPrefix(line, "diff "):
+			file, inHunk = "", false
+		case !inHunk && strings.HasPrefix(line, "+++ "):
 			file = strings.TrimPrefix(strings.TrimPrefix(line, "+++ "), "b/")
 			if !isProduct(file) {
 				file = ""
@@ -153,10 +181,26 @@ func changedLines(r io.Reader) (map[string][]int, error) {
 			if m[2] != "" {
 				n, _ = strconv.Atoi(m[2])
 			}
-			for i := range n {
-				out[file] = append(out[file], start+i)
+			if sets[file] == nil {
+				sets[file] = map[int]bool{}
 			}
+			for i := range n {
+				sets[file][start+i] = true
+			}
+			inHunk, next = true, start
+		case inHunk && file != "" && strings.HasPrefix(line, "+"):
+			if strings.HasPrefix(raw, movedColor) {
+				delete(sets[file], next)
+			}
+			next++
 		}
+	}
+	out := map[string][]int{}
+	for f, set := range sets {
+		for n := range set {
+			out[f] = append(out[f], n)
+		}
+		sort.Ints(out[f])
 	}
 	return out, sc.Err()
 }
@@ -281,7 +325,7 @@ func run() int {
 		if err != nil {
 			fail(fmt.Errorf("coverage: git merge-base %s HEAD: %w", *base, err))
 		}
-		out, err := exec.CommandContext(ctx, "git", "diff", "-U0", "--no-color", strings.TrimSpace(string(mb)), "--", "*.go").Output() //nolint:gosec // G204: the merge base is a commit hash git printed
+		out, err := exec.CommandContext(ctx, "git", diffArgs(strings.TrimSpace(string(mb)))...).Output() //nolint:gosec // G204: the merge base is a commit hash git printed
 		if err != nil {
 			fail(fmt.Errorf("coverage: git diff %s: %w", *base, err))
 		}
