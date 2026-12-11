@@ -47,7 +47,7 @@ How Mithrandir is tested, and the rules every test follows. The design is in
 | Workflow | Sync, index, categorize, review, apply; chat, draft, stage; shared user playlists; failures during apply | Same wiring, queue drained | Every PR (`make test`) |
 | Web unit | Components and stores | Vitest, Testing Library, jsdom, `fetch` stubbed | Every PR (`make web-check`) |
 | End to end | One browser journey per feature, no API mocking, desktop and a 390px phone | Built binary, fakes, Playwright | Every PR (`make e2e`) |
-| Image smoke | The image starts, migrates `/config`, passes `/readyz`, syncs once | Built image, fakes | Every PR (`make image-smoke`) |
+| Image smoke | The image starts, migrates `/config`, passes `/readyz`, syncs once | Built image, fakes | Every push to main (`make image-smoke`) |
 | Plex contract | fakeplex still matches real Plex: reads, plus collection and playlist writes | fakeplex on every PR; the Railway Plex test server nightly | `make contract-plex`; `plex-real.yml` (never required) |
 | Provider contract | Each model provider against recorded responses | Recordings in `testdata/providers`; live APIs when a key is set | Every PR (recordings), nightly (live) |
 | Embedding eval | Recall@10 and speed of embedding models | `testdata/evals/embeddings`, builtin model, optional Ollama | By hand (`make eval-embeddings`) |
@@ -59,9 +59,10 @@ packages get the same with `storetest.Open`; never migrate per test. A migration
 test migrates its copy down and up again. Size a batch with a field the test
 can shrink, not with thousands of rows.
 
-Required PR checks are lint, generated, go-test, migrations, image, e2e,
-provider-contract, security and ai-review. The security checks are listed
-under "Security checks" below. PR CI should stay under about ten
+Required PR checks are lint, generated, go-test, coverage, migrations,
+image, e2e, provider-contract, security and ai-review. `image` runs on main
+pushes only and is skipped, so passing, on a pull request. The security
+checks are listed under "Security checks" below. PR CI should stay under about ten
 minutes. Anything that reaches a system Mithrandir does not control reports
 drift but never blocks a merge.
 
@@ -74,13 +75,21 @@ through the API counts, and fails unless:
   run in some test; the summary lists the lines that don't. Code that only
   moved, in a renamed file or a block git finds moved (even re-indented),
   is not counted as added; a line edited on the way is. And
-- product coverage stays at `COVERAGE_FLOOR` in the Makefile (86.8% on
-  2026-12-11). Raise the floor as coverage grows; never lower it to get a
-  change through.
+- product coverage stays at `COVERAGE_FLOOR` in the Makefile (90%). Raise it
+  as coverage grows; never lower it to get a change through.
 
 Product code is `cmd/mithrandir` and `internal/...`, without the fakes, the
-load test, build tools and generated sqlc code. CI's `coverage` job runs it on
-every change to Go code.
+load test, build tools, test helpers and generated sqlc code. CI's
+`coverage` job runs it on every change to Go code.
+
+Error paths are covered by store-failure walks: `storetest.BreakTable`
+renames a table away, and the walk breaks each table in turn under every API
+operation (`internal/httpapi/store_failure_test.go`) and under each kind of
+job (sync and outputs there, and in `index`, `chat` and `categorize`). A
+failure must never reach the browser as anything but a bare 500, and a job
+must end recorded with a reason, never in a panic. They check error paths,
+not concurrency, so they carry `//go:build !race`: `make coverage` runs them,
+`make test` does not.
 
 ### Tests that guard the design
 
@@ -162,7 +171,7 @@ Built so far: `plex` (health, seed, contract suite). Next: `plex-journey`,
 
 ## Security checks
 
-Every pull request runs these, and each fails its job:
+Every pull request runs these, and each fails its job (Grype on main only):
 
 - **gosec**, inside `make lint`. Fix a finding, or keep it with
   `//nolint:gosec // <rule>: <why it is safe>` on that line. Test files are
@@ -192,6 +201,22 @@ With a provider key set (for Anthropic,
 `MITHRANDIR_CONTRACT_RECORD=1` it rewrites the recordings. Recordings never
 store headers or keys. The nightly workflow runs the live suites and opens an
 issue on drift.
+
+## Performance budgets
+
+Every pull request checks performance with counts, not timings,
+so the result never depends on how busy the runner is:
+
+- **Queries per read.** `TestReadsStayInTheirQueryBudget` calls every read
+  the API serves, as an admin with a row behind every ID, and counts the
+  store statements each runs. Each must equal its budget in
+  `testdata/budgets/queries.json`: more is a regression; fewer means the
+  budget comes down. A read must also run the same count for a library twice
+  the size, which catches a query per film. A new route needs a budget.
+  `make budgets` rewrites the file; the diff shows the reviewer what changed.
+
+Plan tests (every item query uses an index) are under "Tests that guard the
+design". Real timings are the load test's job.
 
 ## Load test
 

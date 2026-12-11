@@ -9,7 +9,8 @@ permissions:
   contents: read
 
 # A newer push cancels an older pull request run. Runs on main are never
-# cancelled, so every merged commit gets the full image check and saves caches.
+# cancelled, so every merged commit gets the image and release checks and
+# saves caches.
 concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || 'pr' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -23,9 +24,9 @@ concurrency:
 # the homelab runners execute pull request code.
 jobs:
   # Decides which jobs below this run needs, from the files a pull request
-  # changes against its base. Pushes to main run everything. Every job below
-  # is a required check, and GitHub counts a job skipped by its `if` as
-  # passing, so a skipped job never blocks a merge. If this job fails, its
+  # changes against its base. Pushes to main run everything. The required
+  # checks below count a job skipped by its `if` as passing, so a skipped job
+  # never blocks a merge. If this job fails, its
   # outputs are empty, every `!= 'false'` test below is true, and every job
   # runs.
   changes:
@@ -35,8 +36,6 @@ jobs:
       web: ${{ steps.decide.outputs.web }}
       app: ${{ steps.decide.outputs.app }}
       migrations: ${{ steps.decide.outputs.migrations }}
-      image: ${{ steps.decide.outputs.image }}
-      release: ${{ steps.decide.outputs.release }}
     steps:
       # A pull request run checks out the merge of the pull request into its
       # base, so the first parent is the base and the diff is the pull
@@ -123,16 +122,20 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # Builds, smoke-tests and scans the image on main pushes only. On a pull
+  # request the job is skipped, which the `image` required check counts as
+  # passing, so a Dockerfile or image break shows up on main's run, not on
+  # the pull request. Keep the job and its name: removing it would leave the
+  # required check waiting forever on every pull request.
   image:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.image != 'false' }}
+    if: ${{ !cancelled() && github.event_name == 'push' }}
     runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
     env:
-      # Layers come from the Actions cache that main writes. Pull requests only
-      # read it, so their throwaway layers do not evict main's.
+      # Layers come from and go to the Actions cache; release.yml reads it too.
       BUILDX_FLAGS: >-
         --cache-from type=gha,scope=image
-        ${{ github.event_name == 'push' && '--cache-to type=gha,scope=image,mode=max' || '' }}
+        --cache-to type=gha,scope=image,mode=max
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
@@ -151,20 +154,18 @@ jobs:
       # Grype: fails on a high or critical vulnerability that has a fix.
       - run: make image-scan
       # Both release platforms must build. The Go and web stages cross-compile,
-      # so no emulation is needed. This runs on main only: arm64 differs from
-      # amd64 only in the Go cross-compile, and the release workflow builds it
-      # again. The same builder reuses the amd64 run's web and module layers.
-      - if: github.event_name == 'push'
-        run: make image-multiarch BUILDX_FLAGS=
+      # so no emulation is needed. The same builder reuses the amd64 run's web
+      # and module layers.
+      - run: make image-multiarch BUILDX_FLAGS=
 
   # A release dry run (#389): goreleaser builds every release archive, with
   # its hooks building the web UI and the builtin model archive, publishes
   # nothing, and release-smoke runs this machine's binary from its archive.
-  # It runs on main pushes and on pull requests that change the release
-  # build, since four cross-compiles and the model download take minutes.
+  # It runs on main pushes only, since four cross-compiles and the model
+  # download take minutes. It is not a required check.
   release-dry-run:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.release != 'false' }}
+    if: ${{ !cancelled() && github.event_name == 'push' }}
     runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7

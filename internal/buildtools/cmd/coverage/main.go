@@ -30,7 +30,7 @@ var notProduct = []string{
 	"cmd/fakellm/", "cmd/fakeplex/", "cmd/plexseed/",
 	"internal/fakellm/", "internal/fakeplex/", "internal/loadtest/",
 	"internal/buildtools/", "internal/metrics/metricstest/", "internal/telemetry/telemetrytest/",
-	"internal/store/internal/db/",
+	"internal/store/internal/db/", "internal/store/storetest/",
 }
 
 // isProduct reports whether a repository path is product code.

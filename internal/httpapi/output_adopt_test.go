@@ -181,3 +181,43 @@ func TestSharedUserAdoptsOnlyTheirOwnPlaylists(t *testing.T) {
 		t.Errorf("owner adopts the friend's playlist = %d, want 404", status)
 	}
 }
+
+// Adopting reads the collection or playlist in Plex first: one Plex cannot
+// read now is a 502 to try again, and one gone from Plex since the last
+// sync is no longer there to adopt.
+func TestAdoptNeedsToReadItInPlex(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newAuthEnv(t, testOrigin)
+	r := e.newReviewer(t, "plex-a", fakeAccountToken)
+	keys := ratingKeys(t, r, r.items[0], r.items[1])
+	col, err := e.plexWriter(t, r).CreateCollection(ctx, "1", "Made in Plex", keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pl, err := e.plexAs(t, r).CreatePlaylist(ctx, "Owner picks", keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.resyncLater(t, r)
+	adoptPath := "/api/v1/libraries/" + r.libraryID + "/outputs"
+	collection := map[string]any{"kind": "collection", "ratingKey": col.RatingKey}
+	playlist := map[string]any{"kind": "playlist", "ratingKey": pl.RatingKey}
+
+	e.plex.Fail("GET /library/collections/{id}/children", fakeplex.Unavailable)
+	e.plex.Fail("GET /playlists/{id}/items", fakeplex.Unavailable)
+	for _, body := range []map[string]any{collection, playlist} {
+		if status, got := e.review(t, r.s, "POST", adoptPath, body); status != http.StatusBadGateway {
+			t.Errorf("adopt %s while Plex cannot read it = %d %v, want 502", body["kind"], status, got)
+		}
+	}
+	e.plex.Fail("GET /library/collections/{id}/children", fakeplex.None)
+	e.plex.Fail("GET /playlists/{id}/items", fakeplex.None)
+
+	if err := e.plexWriter(t, r).DeleteCollection(ctx, col.RatingKey); err != nil {
+		t.Fatal(err)
+	}
+	if status, got := e.review(t, r.s, "POST", adoptPath, collection); status != http.StatusNotFound {
+		t.Errorf("adopt a collection gone from Plex = %d %v, want 404", status, got)
+	}
+}

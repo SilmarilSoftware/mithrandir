@@ -6,6 +6,7 @@ package storetest
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -65,4 +66,67 @@ func Open(t testing.TB, path string, opts store.Options) *store.Store {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	return st
+}
+
+// BreakTable makes every statement that names table fail, as a database
+// gone bad would: the table is renamed away until restore puts it back,
+// and the test's end does that too. It works through a connection of its
+// own, so st needs no hook for it.
+func BreakTable(t testing.TB, st *store.Store, table string) (restore func()) {
+	t.Helper()
+	conn, err := sql.Open("sqlite", "file:"+st.Path()+"?_pragma=busy_timeout(10000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rename := func(from, to string) error {
+		_, err := conn.ExecContext(context.Background(), fmt.Sprintf("ALTER TABLE %q RENAME TO %q", from, to))
+		return err
+	}
+	broken := table + "_broken"
+	if err := rename(table, broken); err != nil {
+		_ = conn.Close()
+		t.Fatalf("break table %s: %v", table, err)
+	}
+	done := false
+	restore = func() {
+		if done {
+			return
+		}
+		done = true
+		if err := rename(broken, table); err != nil {
+			t.Errorf("restore table %s: %v", table, err)
+		}
+		_ = conn.Close()
+	}
+	t.Cleanup(restore)
+	return restore
+}
+
+// Tables lists st's tables, other than SQLite's own and the migration
+// tool's.
+func Tables(t testing.TB, st *store.Store) []string {
+	t.Helper()
+	conn, err := sql.Open("sqlite", "file:"+st.Path()+"?mode=ro&_pragma=busy_timeout(10000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	rows, err := conn.QueryContext(context.Background(),
+		`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'goose_db_version' ORDER BY name`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, name)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
 }
