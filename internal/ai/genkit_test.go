@@ -357,15 +357,26 @@ func TestEmbed(t *testing.T) {
 }
 
 func TestEmbedUnknownModelFails(t *testing.T) {
-	fake := fakellm.New(fakellm.Script{Models: []string{"fake-embed"}})
-	srv := httptest.NewServer(fake)
-	t.Cleanup(srv.Close)
-	p, err := ai.NewOpenAICompatible(context.Background(), ai.OpenAICompatibleConfig{Name: "fake", BaseURL: srv.URL + "/v1"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := p.Embedder("nope").Embed(context.Background(), []string{"x"}); err == nil {
-		t.Error("Embed with an unknown model succeeded")
+	type embedders interface{ Embedder(string) ai.Embedder }
+	for name, open := range map[string]func(url string) (embedders, error){
+		"openai-compatible": func(url string) (embedders, error) {
+			return ai.NewOpenAICompatible(context.Background(), ai.OpenAICompatibleConfig{Name: "fake", BaseURL: url + "/v1"})
+		},
+		"ollama": func(url string) (embedders, error) {
+			return ai.NewOllama(context.Background(), ai.OllamaConfig{BaseURL: url})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(fakellm.New(fakellm.Script{Models: []string{"fake-embed"}}))
+			t.Cleanup(srv.Close)
+			p, err := open(srv.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := p.Embedder("nope").Embed(context.Background(), []string{"x"}); err == nil {
+				t.Error("Embed with an unknown model succeeded")
+			}
+		})
 	}
 }
 
