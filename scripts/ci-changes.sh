@@ -6,8 +6,9 @@
 #   web=true|false         the SvelteKit app
 #   app=true|false         go or web: anything that ends up in the binary
 #   migrations=true|false  internal/store/migrations
-#   image=true|false       app, or the image smoke test
-#   release=true|false     the release build (goreleaser) or its smoke test
+#
+# The image and release-dry-run jobs run on main pushes only, so nothing here
+# decides them.
 #
 # With --all it prints true for everything, which is what main pushes use.
 # A path this script does not recognise also runs everything, so a new kind of
@@ -15,8 +16,8 @@
 # (docs, Markdown, other workflows, deploy config) run nothing.
 set -euo pipefail
 
-go=false web=false migrations=false smoke=false release=false
-all() { go=true web=true migrations=true smoke=true release=true; }
+go=false web=false migrations=false
+all() { go=true web=true migrations=true; }
 
 if [ "${1:-}" = "--all" ]; then
   all
@@ -26,7 +27,7 @@ else
     case "$path" in
       # The toolchain and the build itself: everything.
       .github/workflows/ci.yml | .github/actions/* | scripts/ci-changes.sh | \
-        Makefile | go.mod | go.sum | Dockerfile | .dockerignore)
+        Makefile | go.mod | go.sum)
         all ;;
       internal/store/migrations/*)
         go=true migrations=true ;;
@@ -37,12 +38,12 @@ else
         go=true ;;
       web/*)
         web=true ;;
-      scripts/image-smoke.sh)
-        smoke=true ;;
-      .goreleaser.yaml | .github/workflows/release.yml | scripts/release-smoke.sh)
-        release=true ;;
-      # Nothing in ci.yml reads these. ai-review still runs on every pull
-      # request from its own workflow.
+      # Nothing in ci.yml reads these on a pull request. ai-review still runs
+      # on every pull request from its own workflow. The image and release
+      # files are checked on main.
+      Dockerfile | .dockerignore | scripts/image-smoke.sh | scripts/image-scan.sh | \
+        .goreleaser.yaml | .github/workflows/release.yml | scripts/release-smoke.sh)
+        ;;
       docs/* | *.md | .claude/* | .github/ISSUE_TEMPLATE/* | .github/CODEOWNERS | \
         .github/dependabot.yml | .github/workflows/ai-review.yml | \
         .github/workflows/nightly.yml | .railway/* | deploy/* | scripts/dev.sh | scripts/setup-env.sh | \
@@ -56,12 +57,8 @@ fi
 
 app=false
 if [ "$go" = true ] || [ "$web" = true ]; then app=true; fi
-image=$app
-if [ "$smoke" = true ]; then image=true; fi
 
 echo "go=$go"
 echo "web=$web"
 echo "app=$app"
 echo "migrations=$migrations"
-echo "image=$image"
-echo "release=$release"
