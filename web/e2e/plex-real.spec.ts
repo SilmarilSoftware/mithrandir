@@ -240,10 +240,11 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 	expect([...inPlex[0].items].sort()).toEqual([...films].sort());
 
 	// Chat answers from the library through the real model: the model calls
-	// the library search, which the real index answers with films. What it
-	// then says varies from run to run (one run named a film, another asked
-	// whether to stage a collection or a playlist), so the check is what the
-	// turn did, not its wording.
+	// a library tool, which the real index answers with films. Which tool
+	// varies from run to run (filter_library "Looked through", search_library
+	// "Searched"), and so does what it then says (one run named a film,
+	// another asked whether to stage a collection or a playlist), so the
+	// check is what the turn did, not its wording.
 	await page.goto('/chat');
 	await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
 	await page
@@ -257,5 +258,5 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 	await expect(answer.getByRole('link', { name: 'Debug this turn' })).toBeVisible({
 		timeout: modelWait
 	});
-	await expect(answer).toContainText(/Looked through Films for .+ · [1-9]\d* films?/);
+	await expect(answer).toContainText(/(Looked through|Searched) Films for .+ · [1-9]\d* films?/);
 });
