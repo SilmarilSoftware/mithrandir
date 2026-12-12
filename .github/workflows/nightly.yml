@@ -3,7 +3,7 @@ name: nightly
 # Drift checks against systems Mithrandir does not control. They never block a
 # merge. The eval job needs the homelab runner (label: homelab-gpu), so the
 # schedule stays off until that runner is registered. Until then, run it by
-# hand. The real-Plex checks run in plex-real.yml.
+# hand. The real-Plex checks run in harness.yml.
 on:
   workflow_dispatch:
   # schedule:

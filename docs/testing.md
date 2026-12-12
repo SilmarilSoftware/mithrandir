@@ -48,7 +48,7 @@ How Mithrandir is tested, and the rules every test follows. The design is in
 | Web unit | Components and stores | Vitest, Testing Library, jsdom, `fetch` stubbed | Every PR (`make web-check`) |
 | End to end | One browser journey per feature, no API mocking, desktop and a 390px phone | Built binary, fakes, Playwright | Every PR (`make e2e`) |
 | Image smoke | The image starts, migrates `/config`, passes `/readyz`, syncs once | Built image, fakes | Every push to main (`make image-smoke`) |
-| Plex contract | fakeplex still matches real Plex: reads, plus collection and playlist writes | fakeplex on every PR; the Railway Plex test server nightly | `make contract-plex`; `plex-real.yml` (never required) |
+| Plex contract | fakeplex still matches real Plex: reads, plus collection and playlist writes | fakeplex on every PR; the Railway Plex test server nightly | `make contract-plex`; `harness.yml` (never required) |
 | Provider contract | Each model provider against recorded responses | Recordings in `testdata/providers`; live APIs when a key is set | Every PR (recordings), nightly (live) |
 | Embedding eval | Recall@10 and speed of embedding models | `testdata/evals/embeddings`, builtin model, optional Ollama | By hand (`make eval-embeddings`) |
 | Load test | Sync, index, categorize and API latency at 5k to 200k+ films | Built binary, generated fakeplex library | By hand (`make loadtest`) |
@@ -130,64 +130,59 @@ something an action changes, wait for what the action shows when it is done
 In a cloud container, run them with
 `PLAYWRIGHT_CHROMIUM_PATH=/opt/pw-browsers/chromium make e2e`.
 
-## Real Plex
+## Real Plex and the test harness
 
-`plex-real.yml` runs against a claimed `plexinc/pms-docker` server on Railway
-(`deploy/plex-test`), seeded by `cmd/plexseed` from `testdata/plex-seed`. It
-runs nightly, by hand, and on pull requests that touch the Plex client,
-fakeplex, connections or the seed. It is never a required check.
+The suites that need real servers run on the Railway test harness, never in
+required CI. Three services sit in Railway's `production` environment:
+`plex-test`, a claimed `plexinc/pms-docker` server (`deploy/plex-test`)
+seeded by `cmd/plexseed` from `testdata/plex-seed`; `ollama-test`, an
+Ollama that sleeps when idle; and `mithrandirtest` (`cmd/mithrandirtest`,
+`deploy/harness`), the run service. Only the run service has a public
+address, and it needs `HARNESS_KEY`. Plex and Ollama are reached on
+Railway's private network, and Mithrandir reaches Plex the way it does in
+a home: through the connections plex.tv lists for the server.
+
+`make harness SUITE=plex` uploads the working tree to the run service and
+streams the suite's log. The same command runs on a laptop and in CI, and
+it needs only `HARNESS_URL` and `HARNESS_KEY`. The service runs `make
+harness-suite` with the test tokens (`PLEX_TEST_OWNER_TOKEN`,
+`PLEX_TEST_SHARED_TOKEN`) kept on Railway, one suite at a time.
+`harness.yml` runs every suite nightly, one by hand, and on a pull request
+the suites its changes touch (`plex` for Plex code, `model` for
+`internal/ai`, `plex-journey` for its spec, all of them for the harness
+itself), with the key in the `mithrandir / plex-test` GitHub environment. A
+failed nightly run opens or updates one issue.
+
+- `plex`: health (the server answers, the token is valid, plex.tv lists the
+  server and one of its connections answers from inside Railway), seed,
+  then the Plex contract suite. Writes run only with
+  `MITHRANDIR_CONTRACT_PLEX_WRITES=disposable`, which only this suite sets.
+- `model`: pulls the suggested small models (`qwen3:1.7b`,
+  `embeddinggemma`, `qwen3-embedding:0.6b`), then runs
+  `TestContractOllama*`: chat, streaming, tools, structured output asked for
+  in the prompt, and embeddings that rank a matching film first. Those tests
+  skip without `MITHRANDIR_CONTRACT_OLLAMA_URL`. The suite runs copies of
+  the models with `num_thread` set to the container's CPU limit, because
+  llama.cpp counts the host's cores instead.
+- `plex-journey`: the owner's browser journey (`plex-real.spec.ts`) with
+  nothing fake. The run builds Mithrandir from the uploaded tree and starts
+  it in real mode for that run only. The owner signs in, connects the test
+  server, syncs, auto-categorizes, adds the first proposed collection to
+  Plex, then asks chat which Keaton films the library holds. The image
+  holds Node, a warm pnpm store and Chromium for it.
 
 - The accounts are throwaway plex.tv accounts that own nothing but the test
-  server. Secrets live in the `mithrandir / plex-test` GitHub environment.
-- Steps: health, seed, the Plex contract suite (writes allowed only with
-  `MITHRANDIR_CONTRACT_PLEX_WRITES=disposable`, which only this workflow
-  sets), then on schedule or dispatch a browser journey
-  (`make e2e-plex-real`) that signs in, syncs, categorizes with fakellm and
-  applies a collection.
+  server.
 - Write tests name what they create `mithrandir-test-<run id>-…` and delete
   it; the seed step also removes leftovers older than a day.
 - The journey approves the plex.tv PIN by presenting as Plex Web with the
   test owner's token. Sign-in code has no test-only path.
-- A failed scheduled run opens or updates one issue labelled `plex-contract`.
+- One run streams over one request, which Railway's edge ends after 15
+  minutes, so a suite must fit in that; longer suites (`perf`) need the run
+  service to keep the log and let the caller poll it. Next: `perf` and the
+  live `providers` contracts.
 
-Setup and the runbook for the server are in `docs/factory.md`.
-
-## Test harness
-
-The suites that need real servers are moving onto one Railway run service,
-`cmd/mithrandirtest` (`deploy/harness`), beside `plex-test` in Railway's
-`production` environment, since Railway's private network is per
-environment. Watch paths keep both out of previews that don't touch them. `make harness
-SUITE=plex` uploads the working tree and streams the suite's log. The same
-command runs on a laptop and in CI, and it needs only `HARNESS_URL` and
-`HARNESS_KEY`. The service runs `make harness-suite` next to the private
-test Plex, with the test tokens (`PLEX_TEST_OWNER_TOKEN`,
-`PLEX_TEST_SHARED_TOKEN`) kept on Railway. It runs one suite at a time.
-`harness.yml` runs every suite nightly, one by hand, and on a pull request
-the suites its changes touch (`plex` for Plex code, `model` for
-`internal/ai`, `plex-journey` for its spec, all of them for the harness
-itself), with
-the key in the `mithrandir / plex-test` GitHub environment; it replaces
-`plex-real.yml` once it has passed a night.
-Built so far: `plex` (health, seed, contract suite), `model` and
-`plex-journey`. `model`
-pulls the suggested small models (`qwen3:1.7b`, `embeddinggemma`,
-`qwen3-embedding:0.6b`) onto `ollama-test`, a private Ollama that sleeps
-when idle, then runs `TestContractOllama*`: chat, streaming, tools,
-structured output asked for in the prompt, and embeddings that rank a
-matching film first. Those tests skip without
-`MITHRANDIR_CONTRACT_OLLAMA_URL`. The suite runs copies of the models with
-`num_thread` set to the container's CPU limit, because llama.cpp counts the
-host's cores instead. One run streams over one request, which Railway's edge
-ends after 15 minutes, so a suite must fit in that; longer suites (`perf`)
-need the run service to keep the log and let the caller poll it.
-`plex-journey` is the owner's browser journey (`plex-real.spec.ts`) with
-nothing fake: the run builds Mithrandir from the uploaded tree and starts it
-in real mode for that run only, with the test Plex and the private Ollama's
-models. The image holds Node, a warm pnpm store and Chromium for it. With a
-real model the journey adds whichever collection the model proposes first,
-then asks chat which Keaton films the library holds and expects one named.
-Next: `perf` and the live `providers` contracts.
+The runbook for the servers is in `docs/factory.md`.
 
 ## Security checks
 
