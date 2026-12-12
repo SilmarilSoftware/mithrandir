@@ -290,6 +290,8 @@ Providers:
   `http://192.168.1.20:11434` on your network. Choose your hardware tier
   (a CPU or 4 GB GPU, an 8 GB GPU, or 16 GB and up) and Mithrandir suggests a
   model that fits. Pull the model in Ollama first (`ollama pull <model>`).
+  Mithrandir asks Ollama for the tier's context window (4k, 8k or 16k tokens)
+  on every request, so there is no need to set `OLLAMA_CONTEXT_LENGTH`.
   Any other OpenAI-compatible server, such as llama.cpp, LM Studio, vLLM or
   LocalAI, works through "Other OpenAI-compatible server".
 - **Anthropic.** Paste an API key from the Anthropic Console. Anthropic has no

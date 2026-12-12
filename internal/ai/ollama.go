@@ -83,6 +83,12 @@ func NewOllama(ctx context.Context, cfg OllamaConfig) (*OllamaProvider, error) {
 // to Ollama, so structured output is always asked for in the prompt: the
 // returned model reports JSONSchema false whatever caps says. Tools and a
 // schema are never combined in one request (ErrToolsWithSchema).
+//
+// Every request sets num_ctx to caps.ContextTokens, the window Mithrandir
+// sizes its prompts for. Ollama otherwise runs the model at its own default
+// (4k under 24 GiB of VRAM) and silently cuts a longer prompt from the
+// front, instructions first. An unknown window (zero) leaves Ollama's
+// default, which is at least the 4k Mithrandir then assumes.
 func (p *OllamaProvider) Model(name string, caps Capabilities) Model {
 	caps.JSONSchema = false
 	p.mu.Lock()
@@ -100,7 +106,11 @@ func (p *OllamaProvider) Model(name string, caps Capabilities) Model {
 		})
 		p.models[name] = m
 	}
-	return &genkitModel{g: p.g, model: m, caps: caps}
+	var config any
+	if n := caps.ContextTokens; n > 0 {
+		config = &ollama.GenerateContentConfig{NumCtx: &n}
+	}
+	return &genkitModel{g: p.g, model: m, caps: caps, config: config}
 }
 
 // Embedder returns the named embedding model.
