@@ -10207,6 +10207,62 @@
         ]
       }
     },
+    "/api/v1/licences/{file}": {
+      "get": {
+        "operationId": "getLicence",
+        "parameters": [
+          {
+            "description": "Mithrandir's licence, its notice, or the third-party notices",
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "description": "Mithrandir's licence, its notice, or the third-party notices",
+              "enum": [
+                "LICENSE",
+                "NOTICE",
+                "THIRD_PARTY_NOTICES"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {}
+            },
+            "description": "The file's text",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Mithrandir's licence, notice or third-party notices, as plain text",
+        "tags": [
+          "meta"
+        ]
+      }
+    },
     "/api/v1/outputs": {
       "get": {
         "description": "Collections are listed only on a server Plex last reported the user owns, as getHome counts them; naming a library checks again with Plex, as listLibraryOutputs does.",
