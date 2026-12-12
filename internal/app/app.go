@@ -164,6 +164,19 @@ func startVectorSweep(ctx context.Context, vectors *chat.Vectors, ticks <-chan t
 	return every(ctx, time.Minute, ticks, func(context.Context) { vectors.Sweep() })
 }
 
+// startRecounts queues the categorize recounts that status requests ask
+// for, in the background, until ctx is done or the returned function is
+// called, which waits for one in progress.
+func startRecounts(ctx context.Context, c *categorize.Service, log *slog.Logger) func() {
+	ctx, cancel := context.WithCancel(ctx)
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		c.RunRecounts(ctx, func(err error) { log.ErrorContext(ctx, "queue categorize recount", "err", err) })
+	}()
+	return func() { cancel(); <-stopped }
+}
+
 // every calls fn on each tick in the background until ctx is done or the
 // returned function is called, which waits for a call in progress. A nil
 // ticks ticks every interval.
@@ -562,9 +575,9 @@ func (w wiring) jobServices(s *services) {
 }
 
 // startBackground settles applies a previous process left uncertain, then
-// starts the job runner, auth pruning, the sync schedule and the chat vector
-// sweep. The returned function stops them in reverse order and waits for
-// each.
+// starts the job runner, auth pruning, the sync schedule, the chat vector
+// sweep and categorize recounts. The returned function stops them in
+// reverse order and waits for each.
 func (s *services) startBackground(ctx context.Context, w wiring) (func(), error) {
 	if _, err := s.outputs.RecoverApplies(context.WithoutCancel(ctx)); err != nil {
 		return nil, err
@@ -584,7 +597,8 @@ func (s *services) startBackground(ctx context.Context, w wiring) (func(), error
 		stopSchedule = startSyncSchedule(ctx, sched, w.opts.SyncTicks)
 	}
 	stopSweep := startVectorSweep(ctx, s.vectors, w.opts.VectorTicks)
-	return func() { stopSweep(); stopSchedule(); stopPruning(); stopJobs() }, nil
+	stopRecounts := startRecounts(ctx, s.categorizer, w.log)
+	return func() { stopRecounts(); stopSweep(); stopSchedule(); stopPruning(); stopJobs() }, nil
 }
 
 // handler is the HTTP handler over s: the API and the embedded UI.

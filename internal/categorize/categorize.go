@@ -60,6 +60,7 @@ type Service struct {
 	BatchSize int
 
 	estimates estimateCache
+	recounts  recountQueue
 }
 
 // estimateKey names an estimate of the next run: it changes when the
@@ -178,11 +179,12 @@ func (s *Service) Status(ctx context.Context, tn *store.Tenant, libraryID string
 	}
 	// A summary counted before an admin raised the batch size keeps too
 	// few groups to estimate the next run: count again.
+	// The recount is queued in the background (RunRecounts): queueing it is
+	// a write, and on a large library a sync's writes would hold this read
+	// up behind them.
 	if sum.Stale || len(next) < min(sum.Unjudged, 2*size) {
 		st.Stale = true
-		if _, _, err := s.enqueueSummary(ctx, tn, libraryID); err != nil {
-			return st, err
-		}
+		s.recounts.ask(recount{userID: tn.UserID(), libraryID: libraryID})
 	}
 	// A stopped run's groups are judged but not remembered until it stages.
 	left := sum.Unjudged - int(st.Judged)
@@ -219,6 +221,83 @@ func (s *Service) Status(ctx context.Context, tn *store.Tenant, libraryID string
 // as its categorize summary, which Status reads. Its payload is the library
 // ID.
 const SummaryJobType = "summary.categorize"
+
+// recount names a library whose summary Status found stale.
+type recount struct{ userID, libraryID string }
+
+// recountQueue carries recounts from Status to RunRecounts. It is bounded:
+// when it is full a request is dropped, and the next Status of that library,
+// still stale, asks again. The zero value is ready.
+type recountQueue struct {
+	once sync.Once
+	ch   chan recount
+}
+
+// maxRecounts bounds recountQueue.
+const maxRecounts = 64
+
+func (q *recountQueue) c() chan recount {
+	q.once.Do(func() { q.ch = make(chan recount, maxRecounts) })
+	return q.ch
+}
+
+func (q *recountQueue) ask(r recount) {
+	select {
+	case q.c() <- r:
+	default:
+	}
+}
+
+// RunRecounts queues the recounts Status asks for until ctx is done. A
+// failure is passed to onError, if set, and the next request goes on.
+func (s *Service) RunRecounts(ctx context.Context, onError func(error)) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case r := <-s.recounts.c():
+			if err := s.queueRecount(ctx, r); err != nil && onError != nil && ctx.Err() == nil {
+				onError(err)
+			}
+		}
+	}
+}
+
+// QueueAskedRecounts queues, on the calling goroutine, the recounts Status
+// has asked for that RunRecounts has not taken yet. Tests call it in place
+// of running RunRecounts.
+func (s *Service) QueueAskedRecounts(ctx context.Context) error {
+	for {
+		select {
+		case r := <-s.recounts.c():
+			if err := s.queueRecount(ctx, r); err != nil {
+				return err
+			}
+		default:
+			return nil
+		}
+	}
+}
+
+// queueRecount queues a recount of the library unless one is queued or
+// running. It looks first, so a page polling a stale status does not take
+// a write each time.
+func (s *Service) queueRecount(ctx context.Context, r recount) error {
+	tn, err := s.Store.Tenant(ctx, r.userID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil // The user is gone.
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tn.ActiveJobRun(ctx, SummaryJobType, []byte(r.libraryID)); err == nil {
+		return nil
+	} else if !errors.Is(err, store.ErrNotFound) {
+		return err
+	}
+	_, _, err = s.enqueueSummary(ctx, tn, r.libraryID)
+	return err
+}
 
 // enqueueSummary queues a count of the library's groups, unless one is
 // already queued or running.
@@ -501,27 +580,26 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 	if err := j.Progress(ctx, int64(judged), total); err != nil {
 		return err
 	}
-	items := itemsByID(in)
-	var model ai.Model
-	for i, g := range groups {
-		if !batch[i] {
-			continue
-		}
-		if model == nil {
-			if model, err = s.model(ctx); err != nil {
-				return err
+	if len(batch) > 0 {
+		order := make([]int, 0, len(batch))
+		for i := range groups {
+			if batch[i] {
+				order = append(order, i)
 			}
 		}
-		res, err := judge(ctx, model, g, items)
+		model, err := s.model(ctx)
 		if err != nil {
 			return err
 		}
-		res.JobID, res.LibraryID, res.Position = j.ID, libraryID, i
-		if err := tn.SaveCategorizeResult(ctx, res); err != nil {
-			return err
-		}
-		judged++
-		if err := j.Progress(ctx, int64(judged), total); err != nil {
+		err = judgeAll(ctx, model, groups, order, itemsByID(in), func(i int, res store.CategorizeResult) error {
+			res.JobID, res.LibraryID, res.Position = j.ID, libraryID, i
+			if err := tn.SaveCategorizeResult(ctx, res); err != nil {
+				return err
+			}
+			judged++
+			return j.Progress(ctx, int64(judged), total)
+		})
+		if err != nil {
 			return err
 		}
 	}
@@ -851,6 +929,48 @@ func judge(ctx context.Context, m ai.Model, g candidates.Group, byID map[string]
 	}
 	res.Reason = invalid.Error()
 	return res, nil
+}
+
+// judgeAll judges the groups at order, in that order, sending up to the
+// model's ParallelCalls at a time: several to a cloud host, one at a time to
+// a local model. It hands each result to save as it arrives, one at a time.
+// The first failed call or save stops the calls not yet sent and is returned
+// once the calls in flight end. Every result that arrived is saved, so a
+// rerun takes them over.
+func judgeAll(ctx context.Context, m ai.Model, groups []candidates.Group, order []int, byID map[string]candidates.Item, save func(int, store.CategorizeResult) error) error {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	next := make(chan int, len(order))
+	for _, i := range order {
+		next <- i
+	}
+	close(next)
+	var (
+		wg    sync.WaitGroup
+		mu    sync.Mutex
+		first error
+	)
+	for range min(max(1, m.Capabilities().ParallelCalls), len(order)) {
+		wg.Go(func() {
+			for i := range next {
+				if ctx.Err() != nil {
+					return
+				}
+				res, err := judge(ctx, m, groups[i], byID)
+				mu.Lock()
+				if err == nil {
+					err = save(i, res)
+				}
+				if err != nil && first == nil {
+					first = err
+					stop()
+				}
+				mu.Unlock()
+			}
+		})
+	}
+	wg.Wait()
+	return first
 }
 
 // verdict asks the model for an answer of type A and checks it.

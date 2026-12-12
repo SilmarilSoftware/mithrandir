@@ -8,6 +8,7 @@
     "modelList": "openai",
     "keyRequired": true,
     "supported": true,
+    "parallelCalls": 4,
     "capabilities": {
       "tools": true,
       "jsonSchema": true,
@@ -24,6 +25,7 @@
     "modelList": "openai",
     "keyRequired": true,
     "supported": true,
+    "parallelCalls": 4,
     "capabilities": {
       "tools": true,
       "jsonSchema": false,
@@ -41,6 +43,7 @@
     "modelList": "anthropic",
     "keyRequired": true,
     "supported": true,
+    "parallelCalls": 4,
     "capabilities": {
       "tools": true,
       "jsonSchema": true,
@@ -85,6 +88,7 @@
     "modelList": "google",
     "keyRequired": true,
     "supported": true,
+    "parallelCalls": 4,
     "capabilities": {
       "tools": true,
       "jsonSchema": true,

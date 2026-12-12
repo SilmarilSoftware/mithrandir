@@ -235,7 +235,10 @@ title and exactly its items.
   names one group per call with structured output and no tools, may only
   remove films, and is validated, retried once, then dropped. A run judges at
   most "Collections per run" groups, strongest first, and remembers verdicts
-  so no group is judged twice unless it gained a film. A series whose films
+  so no group is judged twice unless it gained a film. A run sends a cloud
+  preset's host (OpenAI, OpenRouter, Anthropic, Google) up to 4 calls at once
+  (`parallelCalls` in `internal/ai/presets.json`); Ollama and any host filled
+  in by hand get one at a time. A series whose films
   are mostly in a collection Mithrandir manages is never a new collection:
   the model is asked whether the films that collection lacks belong in it,
   and a yes stages a proposal to add them. Nothing categorizes on
@@ -335,5 +338,7 @@ fakellm with a temporary database.
 GoReleaser builds Linux and macOS binaries (amd64, arm64) with the UI
 embedded, plus one archive of the builtin model. The release workflow builds
 the multi-arch image: version tags and `latest` on a `v*` tag, `edge` on every
-push to main. The image is distroless, runs as user 65532, listens on 8080 and
-keeps its data in `/config`.
+push to main. The image is distroless, listens on 8080 and keeps its data in
+`/config`. It starts as root only so the binary can give `/config` to
+`PUID`:`PGID` (default 65532) and switch to that user before anything else
+runs (`cmd/mithrandir/user.go`); with `--user` it starts as that user.

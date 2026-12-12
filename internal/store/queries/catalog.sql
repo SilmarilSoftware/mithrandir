@@ -27,13 +27,13 @@ JOIN tenant_users t ON t.id = l.user_id
 WHERE l.user_id = @user_id AND l.gone_at IS NULL
 ORDER BY l.title, l.id;
 
--- name: ConnectionHasLibraries :one
--- Whether any sync of the connection has recorded a library, gone or not.
-SELECT EXISTS (
-    SELECT 1 FROM libraries l
-    JOIN tenant_users t ON t.id = l.user_id
-    WHERE l.connection_id = @connection_id AND l.user_id = @user_id
-) AS has_libraries;
+-- name: TurnOnMemberLibraries :exec
+-- Turns on every library of a member's connection. A member cannot turn
+-- libraries on or off, so none of theirs stays off. An admin's are left as
+-- they are.
+UPDATE libraries SET enabled = 1, updated_at = @now
+WHERE libraries.connection_id = @connection_id AND libraries.user_id = @user_id AND libraries.enabled = 0
+    AND EXISTS (SELECT 1 FROM tenant_users m WHERE m.id = @user_id AND m.role = 'member');
 
 -- name: AdminSetLibraryEnabled :execrows
 -- Turns one of the acting admin's own libraries on or off. A gone library,

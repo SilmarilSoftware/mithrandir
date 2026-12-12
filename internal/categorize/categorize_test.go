@@ -183,9 +183,20 @@ func (e *env) sync(t *testing.T) {
 	e.drain(t)
 }
 
+// drain queues the recounts Status asked for, as RunRecounts would, then
+// runs every queued job.
 func (e *env) drain(t *testing.T) {
 	t.Helper()
+	e.queueRecounts(t)
 	if _, err := e.runner.Drain(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// queueRecounts queues the recounts Status asked for, as RunRecounts would.
+func (e *env) queueRecounts(t *testing.T) {
+	t.Helper()
+	if err := e.svc.QueueAskedRecounts(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -963,8 +974,9 @@ func TestStatusCostsAFixedNumberOfQueries(t *testing.T) {
 	}
 }
 
-// A stale status answers at once and queues one recount however often it is
-// asked; once the recount runs, status matches what the library holds.
+// A stale status answers at once and asks for a recount without writing:
+// the recount is queued in the background, once however often status is
+// asked (issue #508). Once it runs, status matches what the library holds.
 func TestAStaleStatusQueuesOneRecount(t *testing.T) {
 	ctx := context.Background()
 	e := setup(t, store.PlexRoleOwner)
@@ -976,6 +988,14 @@ func TestAStaleStatusQueuesOneRecount(t *testing.T) {
 		if err != nil || !st.Stale || st.Remaining != 0 {
 			t.Fatalf("Status before a count = %+v, %v; want stale with nothing counted", st, err)
 		}
+		if i == 0 {
+			// Status queued nothing itself: queueing is a write, which waits
+			// behind a sync's writes on a large library.
+			if run, err := e.tn.ActiveJobRun(ctx, SummaryJobType, []byte(lib.ID)); !errors.Is(err, store.ErrNotFound) {
+				t.Fatalf("Status queued recount %+v, %v itself; want it left to RunRecounts", run, err)
+			}
+		}
+		e.queueRecounts(t)
 		run, err := e.tn.ActiveJobRun(ctx, SummaryJobType, []byte(lib.ID))
 		if err != nil {
 			t.Fatalf("no recount queued: %v", err)
@@ -1089,4 +1109,48 @@ func (e *env) libraryIDs(t *testing.T) []string {
 		}
 	}
 	return ids
+}
+
+// RunRecounts queues the recount a stale status asked for, and returns once
+// its context ends.
+func TestRunRecountsQueuesWhatStatusAsks(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, store.PlexRoleOwner)
+	e.sync(t)
+	lib := e.library(t)
+	woke := make(chan struct{}, 1)
+	e.svc.Wake = func() { woke <- struct{}{} }
+	runCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() { defer close(done); e.svc.RunRecounts(runCtx, func(err error) { t.Error(err) }) }()
+
+	if st, err := e.svc.Status(ctx, e.tn, lib.ID); err != nil || !st.Stale {
+		t.Fatalf("Status = %+v, %v; want stale", st, err)
+	}
+	<-woke
+	if _, err := e.tn.ActiveJobRun(ctx, SummaryJobType, []byte(lib.ID)); err != nil {
+		t.Errorf("no recount queued: %v", err)
+	}
+	cancel()
+	<-done
+}
+
+// A recount for a user who is gone queues nothing and is not a failure.
+func TestQueueRecountForAGoneUser(t *testing.T) {
+	e := setup(t, store.PlexRoleOwner)
+	if err := e.svc.queueRecount(context.Background(), recount{userID: "gone", libraryID: "lib"}); err != nil {
+		t.Errorf("queueRecount = %v, want nil", err)
+	}
+}
+
+// A full recount queue drops a request rather than hold Status up; the next
+// status of that still-stale library asks again.
+func TestAFullRecountQueueDropsTheRequest(t *testing.T) {
+	var q recountQueue
+	for i := range maxRecounts + 1 {
+		q.ask(recount{userID: "u", libraryID: fmt.Sprint(i)})
+	}
+	if got := len(q.c()); got != maxRecounts {
+		t.Errorf("queued %d recounts, want %d", got, maxRecounts)
+	}
 }

@@ -21,6 +21,15 @@ export const connectTimeout = 10_000;
 /** Says that a job was not started because the event stream never connected. */
 export const notConnected = 'Live updates did not connect, so nothing changed. Try again.';
 
+/**
+ * The waits between reads of a job back after the stream reconnects, when a
+ * read fails: one read, then one more after each wait.
+ */
+export const readBackDelays = [1_000, 3_000];
+
+/** Says that the job could not be read back, so how it ended is unknown. */
+export const lostTrack = 'Lost track of the job. Reload the page to see how it went.';
+
 const finished = (job: Job) => job.status === 'succeeded' || job.status === 'failed';
 
 /**
@@ -29,7 +38,8 @@ const finished = (job: Job) => job.status === 'succeeded' || job.status === 'fai
  * starting the job (a job that ends before the stream listens would end
  * unseen), then hands the job to `follow()`. After the stream reconnects it
  * reads the job back from the API, since events sent while it was down are
- * lost. `onjob` sees each state of that job until `stop()`.
+ * lost. If every read-back fails, `onlost` gets lostTrack, since the job may
+ * have ended unseen. `onjob` sees each state of that job until `stop()`.
  */
 export class JobFollower {
 	private close: (() => void) | undefined;
@@ -41,8 +51,13 @@ export class JobFollower {
 	private missed = false;
 	private ready = false;
 	private stopped = false;
+	// An event for the job arrived since the last reconnect.
+	private heard = false;
 
-	constructor(private onjob: (job: Job) => void) {}
+	constructor(
+		private onjob: (job: Job) => void,
+		private onlost: (message: string) => void = () => {}
+	) {}
 
 	/** Opens the stream; false, with it closed, if it did not connect within connectTimeout. */
 	connect(): Promise<boolean> {
@@ -87,13 +102,39 @@ export class JobFollower {
 
 	private onevent(job: Job) {
 		if (!this.id) this.early[job.id] = job;
-		else if (job.id === this.id) this.deliver(job);
+		else if (job.id === this.id) {
+			this.heard = true;
+			this.deliver(job);
+		}
 	}
 
+	// Reads the job back, retrying a failed read after each of
+	// readBackDelays. It stops once the job is read, an event for it arrives
+	// (the stream works again) or the follower stops.
 	private async refresh() {
 		const id = this.id!;
-		const { data } = await api.GET('/api/v1/jobs/{id}', { params: { path: { id } } });
-		if (data && data.job.id === id) this.deliver(data.job);
+		this.heard = false;
+		for (let attempt = 0; ; attempt++) {
+			const job = await this.read(id);
+			if (this.stopped || this.heard) return;
+			if (job) {
+				this.deliver(job);
+				return;
+			}
+			if (attempt === readBackDelays.length) break;
+			await new Promise((resolve) => setTimeout(resolve, readBackDelays[attempt]));
+			if (this.stopped || this.heard) return;
+		}
+		this.onlost(lostTrack);
+	}
+
+	private async read(id: string): Promise<Job | undefined> {
+		try {
+			const { data } = await api.GET('/api/v1/jobs/{id}', { params: { path: { id } } });
+			return data && data.job.id === id ? data.job : undefined;
+		} catch {
+			return undefined; // The network is down.
+		}
 	}
 
 	private deliver(job: Job) {

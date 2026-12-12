@@ -39,9 +39,13 @@ func TestCategorizeRoutes(t *testing.T) {
 	if status != http.StatusOK || body["available"] != true || body["unavailable"] != nil {
 		t.Errorf("GET with a model = %d %v", status, body)
 	}
-	// The first status has no summary yet: it says so and queues a recount.
+	// The first status has no summary yet: it says so and asks for a
+	// recount, which the background queues.
 	if body["stale"] != true {
 		t.Errorf("GET before any summary = %v, want stale", body)
+	}
+	if err := e.categorize.QueueAskedRecounts(ctx); err != nil {
+		t.Fatal(err)
 	}
 	runner := jobs.New(e.st, jobs.Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), MaxAttempts: 1})
 	runner.Register(categorize.SummaryJobType, e.categorize.Summarize)

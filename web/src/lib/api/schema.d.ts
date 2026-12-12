@@ -960,6 +960,23 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/licences/{file}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Mithrandir's licence, notice or third-party notices, as plain text */
+		get: operations['getLicence'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/outputs': {
 		parameters: {
 			query?: never;
@@ -7490,6 +7507,40 @@ export interface operations {
 			};
 			/** @description Bad Gateway */
 			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	getLicence: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				/** @description Mithrandir's licence, its notice, or the third-party notices */
+				file: 'LICENSE' | 'NOTICE' | 'THIRD_PARTY_NOTICES';
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description The file's text */
+			200: {
+				headers: {
+					'Cache-Control'?: string;
+					'Content-Type'?: string;
+					[name: string]: unknown;
+				};
+				content: {
+					'text/plain': unknown;
+				};
+			};
+			/** @description Error */
+			default: {
 				headers: {
 					[name: string]: unknown;
 				};

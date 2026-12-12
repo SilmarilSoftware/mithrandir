@@ -361,11 +361,27 @@ func TestLibraryEnabledFlag(t *testing.T) {
 	if again, err := admin.SaveLibrary(ctx, conn.ID, "1", "Films", "movie", true); err != nil || again.Enabled {
 		t.Errorf("SaveLibrary again = %+v, %v, want it still off", again, err)
 	}
-	if has, err := admin.ConnectionHasLibraries(ctx, conn.ID); err != nil || !has {
-		t.Errorf("ConnectionHasLibraries = %v, %v, want true", has, err)
+
+	// Turning on a member's libraries turns on only a member's own: an
+	// admin's stay as the admin left them, whoever asks.
+	memberConn := mustConnection(t, member, "conn-m")
+	memberOff, err := member.SaveLibrary(ctx, memberConn.ID, "1", "Movies", "movie", false)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if has, err := member.ConnectionHasLibraries(ctx, conn.ID); err != nil || has {
-		t.Errorf("another user's ConnectionHasLibraries = %v, %v, want false", has, err)
+	for _, tn := range []*Tenant{admin, member} {
+		if err := tn.TurnOnMemberLibraries(ctx, conn.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, _ := admin.Library(ctx, off.ID); got.Enabled {
+		t.Errorf("admin's library after TurnOnMemberLibraries = %+v, want still off", got)
+	}
+	if err := member.TurnOnMemberLibraries(ctx, memberConn.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := member.Library(ctx, memberOff.ID); err != nil || !got.Enabled {
+		t.Errorf("member's library after TurnOnMemberLibraries = %+v, %v, want on", got, err)
 	}
 
 	a, err := admin.Admin(ctx)

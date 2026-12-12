@@ -21,10 +21,17 @@ const ResyncJobType = "output.resync"
 // the output is queued or running. The caller has checked that the user may
 // see the output; the job checks again before it writes.
 func (s *Service) StartResync(ctx context.Context, tn *store.Tenant, outputID string) (run store.JobRun, started bool, err error) {
-	if err := s.idle(ctx, tn, outputID); err != nil {
-		return store.JobRun{}, false, err
+	// The update and delete checks and the enqueue share one transaction,
+	// so a delete queued at the same moment cannot slip in between them and
+	// leave a re-sync queued behind it.
+	run, started, err = tn.EnqueueJobOnceUnless(ctx, ResyncJobType, []byte(outputID), UpdateJobType, DeleteJobType)
+	var blocked *store.JobBlockedError
+	if errors.As(err, &blocked) {
+		if blocked.Type == DeleteJobType {
+			return store.JobRun{}, false, ErrDeleteRunning
+		}
+		return store.JobRun{}, false, ErrUpdateRunning
 	}
-	run, started, err = tn.EnqueueJobOnce(ctx, ResyncJobType, []byte(outputID))
 	if err != nil {
 		return store.JobRun{}, false, fmt.Errorf("start re-sync: %w", err)
 	}

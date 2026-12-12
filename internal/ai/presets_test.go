@@ -82,6 +82,27 @@ func TestPresetFor(t *testing.T) {
 	}
 }
 
+func TestParallelCalls(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		p    store.AIProvider
+		want int
+	}{
+		{"anthropic preset", store.AIProvider{Type: TypeAnthropic, BaseURL: "https://api.anthropic.com/"}, 4},
+		{"openrouter preset", store.AIProvider{Type: TypeOpenAICompatible, BaseURL: "https://openrouter.ai/api/v1"}, 4},
+		{"google preset", store.AIProvider{Type: TypeGoogle, BaseURL: "https://generativelanguage.googleapis.com"}, 4},
+		{"ollama preset", store.AIProvider{Type: TypeOllama, BaseURL: "http://localhost:11434"}, 1},
+		{"ollama elsewhere", store.AIProvider{Type: TypeOllama, BaseURL: "http://ollama:11434"}, 1},
+		{"server filled in by hand", store.AIProvider{Type: TypeOpenAICompatible, BaseURL: "http://localhost:1234/v1"}, 1},
+		{"ollama at a cloud preset's URL", store.AIProvider{Type: TypeOllama, BaseURL: "https://openrouter.ai/api/v1"}, 1},
+	} {
+		if got := ParallelCalls(tc.p); got != tc.want {
+			t.Errorf("%s: ParallelCalls = %d, want %d", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestServesRole(t *testing.T) {
 	t.Parallel()
 	claude := store.AIProvider{Type: TypeAnthropic}

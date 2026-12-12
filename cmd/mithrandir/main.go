@@ -18,10 +18,27 @@ import (
 )
 
 func main() {
+	if code := startAsUser(os.LookupEnv, os.Getuid(), os.Getgid(), osUserSys(), os.Stderr); code != 0 {
+		os.Exit(code)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	code := run(ctx, os.Args[1:], os.LookupEnv, os.Stdout, os.Stderr, app.Options{})
 	stop()
 	os.Exit(code)
+}
+
+// startAsUser applies PUID, PGID and UMASK before anything else runs, and
+// returns a non-zero exit code when it cannot.
+func startAsUser(lookupEnv func(string) (string, bool), uid, gid int, sys userSys, stderr io.Writer) int {
+	p, err := planUser(lookupEnv, uid, gid)
+	if err == nil {
+		err = applyUser(p, sys, slog.New(slog.NewJSONHandler(stderr, nil)))
+	}
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "mithrandir: %v\n", err)
+		return 1
+	}
+	return 0
 }
 
 // run is the testable entry point. It serves until ctx is done and returns

@@ -611,6 +611,11 @@ test('the top bar has no library picker, old links still work, and the version i
 	await page.goto(`/libraries/${movies}/outputs`);
 	await expect(page).toHaveURL(new RegExp(`/collections\\?library=${movies}$`));
 	await expect(page.getByRole('heading', { name: 'Collections', exact: true })).toBeVisible();
+	// A hand-typed old chat link with a malformed escape names no library,
+	// but still lands on Chat rather than a blank page (#232).
+	await page.goto('/libraries/%E0/chat');
+	await expect(page).toHaveURL(/\/chat$/);
+	await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
 
 	// The server version moved from the footer to Settings › About.
 	const { version } = (await (await request.get('/api/v1/version')).json()) as { version: string };
@@ -621,6 +626,11 @@ test('the top bar has no library picker, old links still work, and the version i
 		.click();
 	await expect(page.getByTestId('server-version')).toContainText(version);
 	await expect(page.getByRole('contentinfo')).toHaveCount(0);
+	// About also links the licences Mithrandir ships with.
+	await expect(page.getByRole('link', { name: 'Third-party licences' })).toHaveAttribute(
+		'href',
+		'/api/v1/licences/THIRD_PARTY_NOTICES'
+	);
 
 	// On a phone the places move to a tab bar; the logo stays on top.
 	await page.setViewportSize({ width: 390, height: 844 });
