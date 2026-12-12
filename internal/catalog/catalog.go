@@ -143,13 +143,10 @@ func (s *Service) StartLibrarySync(ctx context.Context, tn *store.Tenant, librar
 		return store.JobRun{}, false, err
 	}
 	run, started, err = tn.EnqueueScheduledJobOnce(ctx, SyncLibraryJobType, []byte(libraryID))
-	if err != nil {
-		return store.JobRun{}, false, fmt.Errorf("start library sync: %w", err)
-	}
 	if started && s.Wake != nil {
 		s.Wake()
 	}
-	return run, started, nil
+	return run, started, err
 }
 
 // connect opens a client to the user's connection with its server token.

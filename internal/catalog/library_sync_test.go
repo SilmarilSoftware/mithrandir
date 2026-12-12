@@ -2,6 +2,9 @@ package catalog
 
 import (
 	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
 
@@ -129,7 +132,57 @@ func TestALibrarySyncReadsOnlyItsLibrary(t *testing.T) {
 
 func TestALibrarySyncOfAForeignLibraryIsNotFound(t *testing.T) {
 	e := setup(t)
-	if _, _, err := e.svc.StartLibrarySync(context.Background(), e.tn, "no-such-library"); err == nil {
+	ctx := context.Background()
+	if _, _, err := e.svc.StartLibrarySync(ctx, e.tn, "no-such-library"); err == nil {
 		t.Error("StartLibrarySync of an unknown library queued a sync")
+	}
+	// A job for a library that is gone fails at once.
+	run, err := e.tn.EnqueueJob(ctx, SyncLibraryJobType, []byte("no-such-library"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.runner.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if run, _ = e.tn.JobRun(ctx, run.ID); run.Status != store.JobFailed {
+		t.Errorf("sync of a library that is gone = %+v, want failed", run)
+	}
+}
+
+func TestALibrarySyncThatCannotReachPlexFails(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	e.sync(t)
+	lib, _ := e.library(t)
+	woke := 0
+	e.svc.Wake = func() { woke++ }
+
+	for _, tc := range []struct {
+		name    string
+		breakIt func()
+	}{
+		{"plex is down", func() {
+			down := httptest.NewServer(http.NotFoundHandler())
+			down.Close()
+			e.plexURL = down.URL
+		}},
+		{"no client", func() {
+			e.svc.NewPMS = func(string, string) (PMS, error) { return nil, errors.New("bad address") }
+		}},
+		{"the token cannot be opened", func() {
+			conn := e.conn
+			conn.ServerTokenSealed = []byte("not sealed")
+			if _, err := e.tn.SavePlexConnection(ctx, conn); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		tc.breakIt()
+		if run := e.syncLibrary(t, lib.ID); run.Status != store.JobFailed || run.Error == "" {
+			t.Errorf("%s: library sync = %+v, want failed with a reason", tc.name, run)
+		}
+	}
+	if woke != 3 {
+		t.Errorf("woke the runner %d times, want once per sync queued", woke)
 	}
 }
