@@ -1125,3 +1125,15 @@ func TestQueueRecountForAGoneUser(t *testing.T) {
 		t.Errorf("queueRecount = %v, want nil", err)
 	}
 }
+
+// A full recount queue drops a request rather than hold Status up; the next
+// status of that still-stale library asks again.
+func TestAFullRecountQueueDropsTheRequest(t *testing.T) {
+	var q recountQueue
+	for i := range maxRecounts + 1 {
+		q.ask(recount{userID: "u", libraryID: fmt.Sprint(i)})
+	}
+	if got := len(q.c()); got != maxRecounts {
+		t.Errorf("queued %d recounts, want %d", got, maxRecounts)
+	}
+}
