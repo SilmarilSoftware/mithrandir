@@ -44,7 +44,7 @@ type WebhookEvent struct {
 }
 
 // Webhook keeps the instance's Plex webhook secret and turns library.new
-// events into syncs of the library's server, as the secret's admin.
+// events into syncs of the library they name, as the secret's admin.
 type Webhook struct {
 	Store   *store.Store
 	Sealer  *seal.Sealer
@@ -116,8 +116,8 @@ func (w *Webhook) Check(ctx context.Context, secret string) (*store.Tenant, erro
 }
 
 // Receive records that an event arrived and, for library.new on an enabled
-// library of one of the admin's connections, queues a sync of its server
-// unless a webhook queued one for that library within WebhookDebounce. It
+// library of one of the admin's connections, queues a sync of that library
+// alone unless a webhook queued one for that library within WebhookDebounce. It
 // reports whether it queued one. Any other event, server or library is
 // ignored.
 func (w *Webhook) Receive(ctx context.Context, tn *store.Tenant, ev WebhookEvent) (bool, error) {
@@ -134,7 +134,7 @@ func (w *Webhook) Receive(ctx context.Context, tn *store.Tenant, ev WebhookEvent
 	if !w.due(lib.ID) {
 		return false, nil
 	}
-	_, started, err := w.Catalog.StartScheduledSync(ctx, tn, lib.ConnectionID)
+	_, started, err := w.Catalog.StartLibrarySync(ctx, tn, lib.ID)
 	if err != nil {
 		return false, err
 	}

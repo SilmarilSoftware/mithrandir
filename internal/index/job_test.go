@@ -571,7 +571,7 @@ func TestASyncQueuesAnIndexBehindARunningOne(t *testing.T) {
 	if run, ok, err := e.st.ReceiveJobFrom(ctx, store.JobQueue(JobType)); err != nil || !ok || run.ID != first.ID {
 		t.Fatalf("ReceiveJobFrom = %+v, %v, %v; want the index running", run, ok, err)
 	}
-	if err := e.svc.AfterSync(ctx, e.tn, e.conn.ID); err != nil {
+	if err := e.svc.AfterSync(ctx, e.tn, e.conn.ID, e.libraryIDs(t)); err != nil {
 		t.Fatal(err)
 	}
 	queued := 0
@@ -584,7 +584,7 @@ func TestASyncQueuesAnIndexBehindARunningOne(t *testing.T) {
 		t.Fatalf("%d indexes wait behind the running one after a sync, want 1", queued)
 	}
 	// A second sync finds that one still waiting and queues no third.
-	if err := e.svc.AfterSync(ctx, e.tn, e.conn.ID); err != nil {
+	if err := e.svc.AfterSync(ctx, e.tn, e.conn.ID, e.libraryIDs(t)); err != nil {
 		t.Fatal(err)
 	}
 	if runs := e.indexRuns(t); len(runs) != 3 {
@@ -594,4 +594,21 @@ func TestASyncQueuesAnIndexBehindARunningOne(t *testing.T) {
 	if again, started, err := e.svc.Start(ctx, e.tn, lib.ID); err != nil || started || again.ID != first.ID {
 		t.Errorf("Start while one runs = %+v, %v, %v; want the running one", again, started, err)
 	}
+}
+
+// libraryIDs returns the IDs of the connection's libraries, as a sync of
+// the whole server hands them to AfterSync.
+func (e *env) libraryIDs(t *testing.T) []string {
+	t.Helper()
+	libs, err := e.tn.Libraries(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, l := range libs {
+		if l.ConnectionID == e.conn.ID {
+			ids = append(ids, l.ID)
+		}
+	}
+	return ids
 }

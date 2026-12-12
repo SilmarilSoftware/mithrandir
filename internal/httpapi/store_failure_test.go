@@ -95,6 +95,7 @@ func TestJobsRecordStoreFailures(t *testing.T) {
 			}
 			for _, j := range []struct{ jobType, payload string }{
 				{catalog.SyncJobType, ids.byPath["connections"]},
+				{catalog.SyncLibraryJobType, r.libraryID},
 				{outputs.ResyncJobType, ids.byPath["outputs"]},
 				{outputs.NewMediaJobType, string(newMedia)},
 				{outputs.ApplyJobType, r.playlist},
@@ -107,6 +108,7 @@ func TestJobsRecordStoreFailures(t *testing.T) {
 			}
 			runner := e.outputRunner(1)
 			runner.Register(catalog.SyncJobType, e.catalog.Sync)
+			runner.Register(catalog.SyncLibraryJobType, e.catalog.SyncLibrary)
 			restore := storetest.BreakTable(t, e.st, table)
 			if _, err := runner.Drain(ctx); err != nil {
 				t.Fatalf("drain with %s broken: %v", table, err)

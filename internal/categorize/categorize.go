@@ -390,8 +390,8 @@ func itemsByID(in candidates.Library) map[string]candidates.Item {
 	return items
 }
 
-// AfterSync queues a categorization of each synced library of a connection
-// that just synced, when an admin turned on categorizing after each sync,
+// AfterSync queues a categorization of each library of libraryIDs that a
+// sync of the connection just read, when an admin turned on categorizing after each sync,
 // Plex reports the user as its owner and a categorize model is picked.
 // Otherwise it does nothing: by default nothing categorizes on its own. A library with proposals from
 // an earlier run still waiting for review is left alone, so syncs do not
@@ -399,7 +399,7 @@ func itemsByID(in candidates.Library) map[string]candidates.Item {
 // user's to ask for. Once the semantic index exists (an embed model is
 // picked), a library with no ready index waits for its first one:
 // AfterIndex queues it then.
-func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID string) error {
+func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID string, libraryIDs []string) error {
 	if on, err := s.Store.CategorizeAfterSync(ctx); err != nil || !on {
 		return err
 	}
@@ -420,7 +420,7 @@ func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID 
 		return err
 	}
 	for _, l := range libs {
-		if l.ConnectionID != connectionID || l.SyncedAt.IsZero() || !l.Enabled {
+		if !slices.Contains(libraryIDs, l.ID) || l.SyncedAt.IsZero() || !l.Enabled {
 			continue
 		}
 		if indexed {

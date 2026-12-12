@@ -49,7 +49,7 @@ func (e *authEnv) syncThenAfterSync(t *testing.T, r reviewer) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.outputs.AfterSync(context.Background(), r.tn, lib.ConnectionID); err != nil {
+	if err := e.outputs.AfterSync(context.Background(), r.tn, lib.ConnectionID, []string{lib.ID}); err != nil {
 		t.Fatal(err)
 	}
 }

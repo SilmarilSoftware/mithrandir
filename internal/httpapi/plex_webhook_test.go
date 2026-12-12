@@ -66,7 +66,7 @@ func payloadForm(t *testing.T, payload string) (string, string) {
 	return mw.FormDataContentType(), b.String()
 }
 
-// queuedSyncs counts the user's sync runs waiting to run.
+// queuedSyncs counts the user's library sync runs waiting to run.
 func queuedSyncs(t *testing.T, tn *store.Tenant) []store.JobRun {
 	t.Helper()
 	all, err := tn.JobRuns(context.Background(), 100)
@@ -75,7 +75,7 @@ func queuedSyncs(t *testing.T, tn *store.Tenant) []store.JobRun {
 	}
 	var out []store.JobRun
 	for _, r := range all {
-		if r.Type == catalog.SyncJobType && r.Status == store.JobQueued {
+		if r.Type == catalog.SyncLibraryJobType && r.Status == store.JobQueued {
 			out = append(out, r)
 		}
 	}
@@ -87,6 +87,7 @@ func (e *authEnv) drainSyncs(t *testing.T) {
 	t.Helper()
 	runner := jobs.New(e.st, jobs.Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), MaxAttempts: 1})
 	runner.Register(catalog.SyncJobType, e.catalog.Sync)
+	runner.Register(catalog.SyncLibraryJobType, e.catalog.SyncLibrary)
 	runner.Register(outputs.NewMediaJobType, e.outputs.NewMedia)
 	if _, err := runner.Drain(context.Background()); err != nil {
 		t.Fatal(err)
@@ -103,9 +104,8 @@ func TestPlexWebhookQueuesOneSyncOfTheLibraryAMinute(t *testing.T) {
 		t.Fatalf("library.new = %d, want 200", status)
 	}
 	runs := queuedSyncs(t, admin.tn)
-	lib, _ := admin.tn.Library(context.Background(), admin.libraryID)
-	if len(runs) != 1 || string(runs[0].Payload) != lib.ConnectionID || !runs[0].Scheduled {
-		t.Fatalf("queued syncs = %+v, want one automatic sync of the library's server", runs)
+	if len(runs) != 1 || string(runs[0].Payload) != admin.libraryID || !runs[0].Scheduled {
+		t.Fatalf("queued syncs = %+v, want one automatic sync of the library alone", runs)
 	}
 	_, body := e.review(t, admin.s, "GET", "/api/v1/admin/plex-webhook", nil)
 	if body["path"] != path || body["lastEventAt"] != t0.Format(time.RFC3339) {

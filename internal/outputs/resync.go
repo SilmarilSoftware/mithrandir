@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
 	"github.com/SilmarilSoftware/mithrandir/internal/proposals"
@@ -126,15 +127,15 @@ func (s *Service) Resync(ctx context.Context, j *jobs.Job) error {
 	return nil
 }
 
-// AfterSync queues a re-sync of each managed output of a connection's
-// synced libraries whose items the sync found changed in Plex: Plex holds
+// AfterSync queues a re-sync of each managed output of the libraries
+// libraryIDs that a sync of the connection just read, whose items the sync found changed in Plex: Plex holds
 // items Mithrandir did not record, or lacks some it did. An output the sync
 // did not find, one with an update or delete in flight, and collections of a
 // user Plex does not report as the server owner are left alone. A
 // collection found changed or missing has its auto-apply rule turned off.
 // An output or library whose check fails is logged and skipped, so it does
 // not hold up the rest or the sync's other after-sync steps.
-func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID string) error {
+func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID string, libraryIDs []string) error {
 	conn, err := tn.PlexConnection(ctx, connectionID)
 	if err != nil {
 		return err
@@ -144,7 +145,7 @@ func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID 
 		return err
 	}
 	for _, lib := range libs {
-		if lib.ConnectionID != connectionID || lib.SyncedAt.IsZero() || !lib.Enabled {
+		if !slices.Contains(libraryIDs, lib.ID) || lib.SyncedAt.IsZero() || !lib.Enabled {
 			continue
 		}
 		outs, err := tn.LibraryManagedOutputs(ctx, lib.ID)

@@ -552,20 +552,21 @@ func (w wiring) jobServices(s *services) {
 	s.runner.Register(outputs.DeleteJobType, s.outputs.Delete)
 	s.runner.Register(outputs.ResyncJobType, s.outputs.Resync)
 	s.runner.Register(outputs.NewMediaJobType, s.outputs.NewMedia)
-	afterSync := func(ctx context.Context, tn *store.Tenant, connectionID string) error {
-		if err := s.outputs.AfterSync(ctx, tn, connectionID); err != nil {
+	afterSync := func(ctx context.Context, tn *store.Tenant, connectionID string, libraryIDs []string) error {
+		if err := s.outputs.AfterSync(ctx, tn, connectionID, libraryIDs); err != nil {
 			return err
 		}
-		if err := s.indexer.AfterSync(ctx, tn, connectionID); err != nil {
+		if err := s.indexer.AfterSync(ctx, tn, connectionID, libraryIDs); err != nil {
 			return err
 		}
-		return s.categorizer.AfterSync(ctx, tn, connectionID)
+		return s.categorizer.AfterSync(ctx, tn, connectionID, libraryIDs)
 	}
 	s.catalog = &catalog.Service{
 		Store: st, Sealer: w.sealer, NewPMS: catalog.Client(s.newPMS), Wake: s.runner.Wake, AfterSync: afterSync,
 		AfterNewItems: s.outputs.QueueNewMedia, Observe: s.metrics.ObserveSync,
 	}
 	s.runner.Register(catalog.SyncJobType, s.catalog.Sync)
+	s.runner.Register(catalog.SyncLibraryJobType, s.catalog.SyncLibrary)
 	// A failed compaction left the database as it was; an admin starts
 	// another once there is room on the disk.
 	s.runner.Register(store.CompactJobType, func(ctx context.Context, _ *jobs.Job) error { return jobs.Permanent(st.Compact(ctx)) })

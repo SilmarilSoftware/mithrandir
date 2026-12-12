@@ -95,6 +95,7 @@ func setupAs(t *testing.T, role store.Role, pick bool) *env {
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), MaxAttempts: 1,
 	})
 	e.runner.Register(SyncJobType, e.svc.Sync)
+	e.runner.Register(SyncLibraryJobType, e.svc.SyncLibrary)
 	return e
 }
 
@@ -847,6 +848,7 @@ func TestARetriedSyncStillHandsOnItsNewItems(t *testing.T) {
 		Backoff: func(int) time.Duration { return 0 },
 	})
 	e.runner.Register(SyncJobType, e.svc.Sync)
+	e.runner.Register(SyncLibraryJobType, e.svc.SyncLibrary)
 	var handed [][]string // the titles of each AfterNewItems call
 	failNext := false
 	e.svc.AfterNewItems = func(ctx context.Context, tn *store.Tenant, libraryID string, ids []string) error {
