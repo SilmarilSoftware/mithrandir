@@ -161,3 +161,44 @@ func TestOSUserSys(t *testing.T) {
 		t.Errorf("umask round trip = %o, want 027", got)
 	}
 }
+
+// A database directly under / (or in a system directory) must not give the
+// whole filesystem to PUID:PGID.
+func TestApplyUserRefusesSystemDirectories(t *testing.T) {
+	link := filepath.Join(t.TempDir(), "config")
+	if err := os.Symlink("/", link); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{"/", "/usr", "/etc/", link} {
+		t.Run(dir, func(t *testing.T) {
+			var f fakeSys
+			p := userPlan{switchUser: true, uid: 99, gid: 100, dataDir: dir}
+			err := applyUser(p, f.sys(), slog.New(slog.DiscardHandler))
+			if err == nil || !strings.Contains(err.Error(), "a directory of its own") || len(f.calls) != 0 {
+				t.Errorf("applyUser(%s) = %v, calls %v; want a refusal before any syscall", dir, err, f.calls)
+			}
+		})
+	}
+}
+
+// A data directory that is a link to another folder has that folder's
+// contents chowned.
+func TestApplyUserFollowsALinkedDataDirectory(t *testing.T) {
+	target := t.TempDir()
+	if err := os.WriteFile(filepath.Join(target, "mithrandir.db"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "config")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	var f fakeSys
+	p := userPlan{switchUser: true, uid: os.Getuid() + 1, gid: os.Getgid(), dataDir: link}
+	if err := applyUser(p, f.sys(), slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	resolved, _ := filepath.EvalSymlinks(target)
+	if want := []string{resolved, filepath.Join(resolved, "mithrandir.db")}; !slices.Equal(f.chowned, want) {
+		t.Errorf("chowned %v, want %v", f.chowned, want)
+	}
+}
