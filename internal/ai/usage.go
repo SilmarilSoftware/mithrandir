@@ -43,7 +43,7 @@ func (s *Settings) RoleModel(ctx context.Context, role string) (Model, error) {
 	if err != nil {
 		return nil, err
 	}
-	caps := Capabilities{Tools: p.Tools, JSONSchema: p.JSONSchema, Streaming: p.Streaming, ContextTokens: p.ContextTokens}
+	caps := Capabilities{Tools: p.Tools, JSONSchema: p.JSONSchema, Streaming: p.Streaming, ContextTokens: p.ContextTokens, ParallelCalls: ParallelCalls(p)}
 	return s.Metered(host.Model(name, caps), p, role, name), nil
 }
 

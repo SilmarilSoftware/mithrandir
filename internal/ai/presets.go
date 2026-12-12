@@ -33,6 +33,9 @@ type Preset struct {
 	KeyRequired bool   `json:"keyRequired"`
 	// Supported is false for a host Mithrandir cannot call yet.
 	Supported bool `json:"supported"`
+	// ParallelCalls is how many calls at once a job may send a cloud host.
+	// A preset without one, such as Ollama's, takes one at a time.
+	ParallelCalls int `json:"parallelCalls,omitempty"`
 	// Capabilities are what the host's current models typically support,
 	// filled into a new provider's flags. Zero context means it varies by
 	// model.
@@ -78,6 +81,17 @@ func PresetFor(p store.AIProvider) (Preset, bool) {
 		}
 	}
 	return Preset{}, false
+}
+
+// ParallelCalls is how many calls at once a job may send p: its preset's
+// number when p was made from a cloud host's preset, and one for any other
+// host, such as Ollama or a server filled in by hand, so a small local model
+// is never sent more than one call at a time.
+func ParallelCalls(p store.AIProvider) int {
+	if x, ok := PresetFor(p); ok && x.ParallelCalls > 1 {
+		return x.ParallelCalls
+	}
+	return 1
 }
 
 // ServesRole reports whether p can be picked for role: Anthropic has no

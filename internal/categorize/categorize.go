@@ -501,27 +501,26 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 	if err := j.Progress(ctx, int64(judged), total); err != nil {
 		return err
 	}
-	items := itemsByID(in)
-	var model ai.Model
-	for i, g := range groups {
-		if !batch[i] {
-			continue
-		}
-		if model == nil {
-			if model, err = s.model(ctx); err != nil {
-				return err
+	if len(batch) > 0 {
+		order := make([]int, 0, len(batch))
+		for i := range groups {
+			if batch[i] {
+				order = append(order, i)
 			}
 		}
-		res, err := judge(ctx, model, g, items)
+		model, err := s.model(ctx)
 		if err != nil {
 			return err
 		}
-		res.JobID, res.LibraryID, res.Position = j.ID, libraryID, i
-		if err := tn.SaveCategorizeResult(ctx, res); err != nil {
-			return err
-		}
-		judged++
-		if err := j.Progress(ctx, int64(judged), total); err != nil {
+		err = judgeAll(ctx, model, groups, order, itemsByID(in), func(i int, res store.CategorizeResult) error {
+			res.JobID, res.LibraryID, res.Position = j.ID, libraryID, i
+			if err := tn.SaveCategorizeResult(ctx, res); err != nil {
+				return err
+			}
+			judged++
+			return j.Progress(ctx, int64(judged), total)
+		})
+		if err != nil {
 			return err
 		}
 	}
@@ -851,6 +850,48 @@ func judge(ctx context.Context, m ai.Model, g candidates.Group, byID map[string]
 	}
 	res.Reason = invalid.Error()
 	return res, nil
+}
+
+// judgeAll judges the groups at order, in that order, sending up to the
+// model's ParallelCalls at a time: several to a cloud host, one at a time to
+// a local model. It hands each result to save as it arrives, one at a time.
+// The first failed call or save stops the calls not yet sent and is returned
+// once the calls in flight end. Every result that arrived is saved, so a
+// rerun takes them over.
+func judgeAll(ctx context.Context, m ai.Model, groups []candidates.Group, order []int, byID map[string]candidates.Item, save func(int, store.CategorizeResult) error) error {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	next := make(chan int, len(order))
+	for _, i := range order {
+		next <- i
+	}
+	close(next)
+	var (
+		wg    sync.WaitGroup
+		mu    sync.Mutex
+		first error
+	)
+	for range min(max(1, m.Capabilities().ParallelCalls), len(order)) {
+		wg.Go(func() {
+			for i := range next {
+				if ctx.Err() != nil {
+					return
+				}
+				res, err := judge(ctx, m, groups[i], byID)
+				mu.Lock()
+				if err == nil {
+					err = save(i, res)
+				}
+				if err != nil && first == nil {
+					first = err
+					stop()
+				}
+				mu.Unlock()
+			}
+		})
+	}
+	wg.Wait()
+	return first
 }
 
 // verdict asks the model for an answer of type A and checks it.

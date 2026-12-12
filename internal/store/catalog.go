@@ -165,14 +165,15 @@ func (t *Tenant) SaveLibrary(ctx context.Context, connectionID, sectionKey, titl
 	return libraryFromRow(row), nil
 }
 
-// ConnectionHasLibraries reports whether a sync of the user's connection has
-// recorded any library, gone or not. Another user's connection has none.
-func (t *Tenant) ConnectionHasLibraries(ctx context.Context, connectionID string) (bool, error) {
-	has, err := t.s.q.ConnectionHasLibraries(ctx, db.ConnectionHasLibrariesParams{ConnectionID: connectionID, UserID: t.userID})
+// TurnOnMemberLibraries turns on every library a member's connection has
+// recorded. A member cannot turn libraries on, so an off one would never be
+// read. It does nothing for an admin, whose libraries are their own choice.
+func (t *Tenant) TurnOnMemberLibraries(ctx context.Context, connectionID string) error {
+	err := t.s.q.TurnOnMemberLibraries(ctx, db.TurnOnMemberLibrariesParams{Now: t.s.nowMillis(), ConnectionID: connectionID, UserID: t.userID})
 	if err != nil {
-		return false, fmt.Errorf("connection has libraries: %w", err)
+		return fmt.Errorf("turn on member libraries: %w", err)
 	}
-	return has, nil
+	return nil
 }
 
 // SetLibraryEnabled turns one of the admin's own libraries on or off. A
