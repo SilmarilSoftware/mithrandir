@@ -197,8 +197,9 @@ random ID by hand) and deleted when the test ends, also when a check fails.
 `harness.yml` runs the Plex checks on the test harness (`docs/testing.md`,
 "Real Plex and the test harness") nightly, on demand (Actions, harness, Run
 workflow), and on pull requests that change the Plex code, the seed, the
-journey's spec or the harness. It is never a required check, and runs queue
-(`concurrency: plex-test`) because they share one server. GitHub holds only
+journey's spec or the harness. It is never a required check. The run service takes one suite
+at a time and the others wait their turn (`scripts/harness.sh` retries while
+it answers 409); a new push replaces only that pull request's waiting run, never a running one. GitHub holds only
 `HARNESS_KEY`, in the `mithrandir / plex-test` environment; the test tokens
 live on the `mithrandirtest` service.
 
