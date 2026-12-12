@@ -28,13 +28,17 @@ flowchart LR
     end
     subgraph N [Nightly]
         n1[Every harness suite]
+        n2["Load test, 50k films (planned)"]
+    end
+    subgraph Wk [Weekly]
+        w1["Load test, 200k films (planned)"]
     end
     subgraph H [By hand]
         h1[Load test]
         h2[Live provider contracts]
         h3[Embedding eval]
     end
-    C --> P --> M --> N --> H
+    C --> P --> M --> N --> Wk --> H
 ```
 
 - **While you code:** `make check` runs the same format, lint, generated-code
@@ -45,9 +49,11 @@ flowchart LR
 - **Every push to main:** the image is built, smoke-tested and scanned, and
   every release archive is built without publishing.
 - **Nightly:** every harness suite runs against real Plex and real models. A
-  failure opens or updates one issue.
-- **By hand:** the slow measurements: the load test, the live provider APIs
-  and the embedding eval.
+  failure opens or updates one issue. Planned: a `perf` harness suite that
+  runs the load test at 50,000 films nightly and 200,000 weekly, so real
+  timings are tracked without anyone starting them.
+- **By hand:** until `perf` lands, the load test, and also the live provider
+  APIs and the embedding eval.
 
 ### What a pull request proves
 
@@ -238,8 +244,9 @@ The runbook for the servers is in `docs/factory.md`.
 ## Load test
 
 `make loadtest` times sync, indexing, categorizing and API latency against
-generated libraries, with memory and disk use. It is a manual step, never CI;
-200,000 films takes most of an hour.
+generated libraries, with memory and disk use. It runs by hand today and is
+never part of required CI; the planned `perf` harness suite will run it on a
+schedule. 200,000 films takes most of an hour.
 
 ```sh
 make loadtest                          # 5,000 films, fake embedder
