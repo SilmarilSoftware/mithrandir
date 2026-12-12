@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { api, problemDetail } from '$lib/api/client';
-	import CategorizeAfterSync from '$lib/components/library/CategorizeAfterSync.svelte';
-	import CategorizeBatchSize from '$lib/components/library/CategorizeBatchSize.svelte';
-	import LibrarySwitches from '$lib/components/library/LibrarySwitches.svelte';
-	import SyncSchedule from '$lib/components/library/SyncSchedule.svelte';
-	import EmptyState from '$lib/components/shell/EmptyState.svelte';
-	import ErrorState from '$lib/components/shell/ErrorState.svelte';
-	import PageHeader from '$lib/components/shell/PageHeader.svelte';
+	import { api, problemDetail } from '#lib/api/client.ts';
+	import CategorizeAfterSync from '#lib/components/library/CategorizeAfterSync.svelte';
+	import CategorizeBatchSize from '#lib/components/library/CategorizeBatchSize.svelte';
+	import LibrarySwitches from '#lib/components/library/LibrarySwitches.svelte';
+	import SyncSchedule from '#lib/components/library/SyncSchedule.svelte';
+	import EmptyState from '#lib/components/shell/EmptyState.svelte';
+	import ErrorState from '#lib/components/shell/ErrorState.svelte';
+	import PageHeader from '#lib/components/shell/PageHeader.svelte';
 
 	let { data } = $props();
 
@@ -34,7 +34,7 @@
 	<ErrorState message={data.failure} />
 {:else if libraries.length === 0}
 	<EmptyState title="No libraries yet">
-		Connect a server in <a class="underline" href={resolve('/settings/servers')}>Plex servers</a>,
+		Connect a server in <a class="underline" href={resolve('settings/servers')}>Plex servers</a>,
 		and its movie libraries show here.
 	</EmptyState>
 {:else}

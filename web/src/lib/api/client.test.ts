@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
-import { api } from '$lib/api/client';
-import { session, setSession } from '$lib/session.svelte';
-import { stubApi } from '$lib/testing/fetch';
+import { api } from '#lib/api/client.ts';
+import { session, setSession } from '#lib/session.svelte.ts';
+import { stubApi } from '#lib/testing/fetch.ts';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
@@ -22,7 +22,7 @@ describe('a 401 under a signed-in page', () => {
 		expect(response.status).toBe(401);
 		expect(session.user).toBeNull();
 		expect(goto).toHaveBeenCalledWith('/signin?returnTo=%2Fservers%3Fx%3D1', {
-			invalidateAll: true
+			refreshAll: true
 		});
 	});
 

@@ -1,4 +1,4 @@
-import { api, problemDetail } from '$lib/api/client';
+import { api, problemDetail } from '#lib/api/client.ts';
 import type { PageLoad } from './$types';
 
 // /chat starts a new chat, in the library a ?library= link names or the

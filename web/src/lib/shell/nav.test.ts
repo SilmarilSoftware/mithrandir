@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { stubApi } from '$lib/testing/fetch';
+import { stubApi } from '#lib/testing/fetch.ts';
 import * as navModule from './nav.svelte';
 
 const { defaultLibrary, nav, offeredLibraries, refreshNav, rememberLibrary, storedLibrary } =

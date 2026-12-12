@@ -1,4 +1,4 @@
-import { api, problemDetail } from '$lib/api/client';
+import { api, problemDetail } from '#lib/api/client.ts';
 import type { PageLoad } from './$types';
 
 // First-time setup reads the servers from plex.tv, the libraries, their

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { stubApi } from '$lib/testing/fetch';
+import { stubApi } from '#lib/testing/fetch.ts';
 import TrustedProxies from './TrustedProxies.svelte';
 
 afterEach(() => vi.unstubAllGlobals());

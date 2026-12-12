@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { components } from '$lib/api/schema';
-	import { session } from '$lib/session.svelte';
+	import type { components } from '#lib/api/schema.js';
+	import { session } from '#lib/session.svelte.ts';
 	import DraftCard from './DraftCard.svelte';
 	import Markdown from './Markdown.svelte';
 	import type { ChatDraft } from './draft';
@@ -54,7 +54,7 @@
 				class="max-w-[80%] self-end rounded-2xl rounded-br-sm bg-raised px-4 py-2.5 whitespace-pre-wrap"
 			>
 				{#each splitMentions(t.user.text) as part, j (j)}{#if 'mention' in part}<a
-							href={resolve(`/collections/${part.mention.id}`)}
+							href={resolve(`collections/${part.mention.id}`)}
 							class="rounded-sm font-medium text-accent underline-offset-2 hover:underline"
 						>
 							@{part.mention.title}
@@ -70,7 +70,7 @@
 				{/each}
 				{#if debuggable(t)}
 					<a
-						href={resolve(`/settings/debug/turns/${t.user!.id}`)}
+						href={resolve(`settings/debug/turns/${t.user!.id}`)}
 						class="self-start text-xs text-muted-fg underline hover:text-fg"
 					>
 						Debug this turn

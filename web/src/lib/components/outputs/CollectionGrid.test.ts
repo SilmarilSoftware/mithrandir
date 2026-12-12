@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
-import type { CollectionRow } from '$lib/outputs/collections';
+import type { CollectionRow } from '#lib/outputs/collections.ts';
 import CollectionGrid from './CollectionGrid.svelte';
 
 const row = (

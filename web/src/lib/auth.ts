@@ -1,9 +1,9 @@
 import { error, redirect } from '@sveltejs/kit';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
-import { api } from '$lib/api/client';
-import { setSession, type SessionUser } from '$lib/session.svelte';
-import { signInPath } from '$lib/signin';
+import { api } from '#lib/api/client.ts';
+import { setSession, type SessionUser } from '#lib/session.svelte.ts';
+import { signInPath } from '#lib/signin.ts';
 
 // requireSession loads the signed-in user for a page under the app frame. A
 // signed-out person is redirected to sign-in, and comes back to url after.
@@ -22,5 +22,5 @@ export async function requireSession(url: URL): Promise<SessionUser> {
 export async function signOut(): Promise<void> {
 	await api.POST('/api/v1/auth/logout');
 	setSession(null);
-	await goto(resolve('/signin'), { invalidateAll: true });
+	await goto(resolve('signin'), { refreshAll: true });
 }

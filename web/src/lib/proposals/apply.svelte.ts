@@ -1,6 +1,6 @@
-import { api, problemDetail } from '$lib/api/client';
-import { toast } from '$lib/components/ui/toast.svelte';
-import { subscribeJobs, type Job } from '$lib/events';
+import { api, problemDetail } from '#lib/api/client.ts';
+import { toast } from '#lib/components/ui/toast.svelte.ts';
+import { subscribeJobs, type Job } from '#lib/events.ts';
 import type { ProposalEditor } from './editor.svelte';
 
 export const applyJobType = 'output.apply';

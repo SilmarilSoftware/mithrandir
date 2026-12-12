@@ -13,11 +13,11 @@ import { resolve } from '$app/paths';
  */
 export function mainPlaces(staged: number) {
 	return [
-		{ href: resolve('/'), label: 'Home' },
-		{ href: resolve('/chat'), label: 'Chat' },
-		{ href: resolve('/review'), label: 'Review', badge: staged },
-		{ href: resolve('/collections'), label: 'Collections', also: ['/libraries'] },
-		{ href: resolve('/settings'), label: 'Settings', desktopOnly: true }
+		{ href: resolve(''), label: 'Home' },
+		{ href: resolve('chat'), label: 'Chat' },
+		{ href: resolve('review'), label: 'Review', badge: staged },
+		{ href: resolve('collections'), label: 'Collections', also: ['/libraries'] },
+		{ href: resolve('settings'), label: 'Settings', desktopOnly: true }
 	];
 }
 

@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Job } from '$lib/events';
-import { FakeEventSource } from '$lib/testing/eventsource';
+import type { Job } from '#lib/events.ts';
+import { FakeEventSource } from '#lib/testing/eventsource.ts';
 import { toasts } from '../ui/toast.svelte';
-import { stubApi, type Reply } from '$lib/testing/fetch';
+import { stubApi, type Reply } from '#lib/testing/fetch.ts';
 import ProposalView from './ProposalView.svelte';
 import { detail } from './fixtures';
 

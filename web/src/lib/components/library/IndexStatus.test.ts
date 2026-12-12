@@ -1,8 +1,8 @@
 import { render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { setSession } from '$lib/session.svelte';
-import { FakeEventSource } from '$lib/testing/eventsource';
-import { stubApi } from '$lib/testing/fetch';
+import { setSession } from '#lib/session.svelte.ts';
+import { FakeEventSource } from '#lib/testing/eventsource.ts';
+import { stubApi } from '#lib/testing/fetch.ts';
 import IndexStatus from './IndexStatus.svelte';
 
 const path = '/api/v1/libraries/l1/index';

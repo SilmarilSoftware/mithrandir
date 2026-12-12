@@ -1,5 +1,5 @@
-import { api, problemDetail } from '$lib/api/client';
-import { toast } from '$lib/components/ui/toast.svelte';
+import { api, problemDetail } from '#lib/api/client.ts';
+import { toast } from '#lib/components/ui/toast.svelte.ts';
 import type { ProposalDetail } from './states';
 
 type Item = ProposalDetail['items'] extends (infer T)[] | null ? T : never;

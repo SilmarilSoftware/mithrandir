@@ -1,6 +1,6 @@
-import { api, problemDetail } from '$lib/api/client';
-import { parseBrowse } from '$lib/library/browse';
-import { rememberLibrary } from '$lib/shell/nav.svelte';
+import { api, problemDetail } from '#lib/api/client.ts';
+import { parseBrowse } from '#lib/library/browse.ts';
+import { rememberLibrary } from '#lib/shell/nav.svelte.ts';
 import type { PageLoad } from './$types';
 
 const pageSize = 60;

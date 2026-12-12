@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { components } from '$lib/api/schema';
+	import type { components } from '#lib/api/schema.js';
 	import { buttonVariants } from '../ui/button';
 	import Button from '../ui/Button.svelte';
 	import { groupConversations, libraryLabels } from './conversations';
@@ -30,7 +30,7 @@
 </script>
 
 <nav aria-label="Conversations" class="flex flex-col gap-4">
-	<a href={resolve('/chat')} class={buttonVariants({ variant: 'outline' })}>New chat</a>
+	<a href={resolve('chat')} class={buttonVariants({ variant: 'outline' })}>New chat</a>
 	{#each groups as g (g.label)}
 		<section class="flex flex-col gap-1" aria-labelledby={`conversations-${g.label}`}>
 			<h3 id={`conversations-${g.label}`} class="px-3 text-xs font-medium text-muted-fg uppercase">
@@ -44,7 +44,7 @@
 					>
 						<div class="flex min-w-0 flex-1 flex-col px-3 py-2">
 							<a
-								href={resolve(`/chat/${c.id}`)}
+								href={resolve(`chat/${c.id}`)}
 								aria-current={c.id === current ? 'page' : undefined}
 								class="truncate text-sm after:absolute after:inset-0 after:rounded-xl aria-[current=page]:font-semibold"
 							>

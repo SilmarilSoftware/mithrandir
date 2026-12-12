@@ -17,6 +17,6 @@
 		<p class="text-fg">{help}</p>
 	</div>
 	{#if signInLink}
-		<a href={resolve('/signin')} class={buttonVariants({ variant: 'outline' })}>Go to sign in</a>
+		<a href={resolve('signin')} class={buttonVariants({ variant: 'outline' })}>Go to sign in</a>
 	{/if}
 </div>

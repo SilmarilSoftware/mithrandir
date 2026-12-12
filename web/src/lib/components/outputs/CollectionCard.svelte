@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { collectionMeta, type CollectionRow } from '$lib/outputs/collections';
+	import { collectionMeta, type CollectionRow } from '#lib/outputs/collections.ts';
 	import PosterStack from '../poster/PosterStack.svelte';
 	import Badge from '../ui/Badge.svelte';
 
@@ -16,7 +16,7 @@
 </script>
 
 <a
-	href={resolve(`/collections/${output.id}`)}
+	href={resolve(`collections/${output.id}`)}
 	aria-label={output.title}
 	aria-describedby={output.autoApply ? `${id} ${id}-auto` : id}
 	class="group flex flex-col overflow-hidden rounded-lg border bg-surface transition hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-2 focus-visible:outline-ring"

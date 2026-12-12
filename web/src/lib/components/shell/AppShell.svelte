@@ -67,7 +67,7 @@
 	<header class="sticky top-0 z-30 border-b bg-bg/95 backdrop-blur">
 		<div class="mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-4 md:gap-6 md:px-6">
 			<a
-				href={resolve('/')}
+				href={resolve('')}
 				class="flex shrink-0 items-center gap-1.5 font-display text-lg font-semibold tracking-tight lowercase"
 			>
 				<Rune class="size-7 text-accent" />

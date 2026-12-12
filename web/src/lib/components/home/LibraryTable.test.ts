@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
-import type { HomeLibrary } from '$lib/home/home';
+import type { HomeLibrary } from '#lib/home/home.ts';
 import LibraryTable from './LibraryTable.svelte';
 
 const now = () => new Date('2026-11-29T12:00:00Z');

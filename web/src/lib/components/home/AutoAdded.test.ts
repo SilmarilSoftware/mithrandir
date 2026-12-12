@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { stubApi } from '$lib/testing/fetch';
+import { stubApi } from '#lib/testing/fetch.ts';
 import AutoAdded from './AutoAdded.svelte';
 
 const addition = {

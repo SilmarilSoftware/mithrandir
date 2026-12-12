@@ -1,6 +1,6 @@
 import { redirect } from '@sveltejs/kit';
-import { api, problemDetail } from '$lib/api/client';
-import { needsSetup } from '$lib/onboarding/status';
+import { api, problemDetail } from '#lib/api/client.ts';
+import { needsSetup } from '#lib/onboarding/status.ts';
 import type { PageLoad } from './$types';
 
 // Home is first-time setup until the user has a server (and, for an admin,

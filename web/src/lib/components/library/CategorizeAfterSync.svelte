@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { api, problemDetail } from '$lib/api/client';
+	import { api, problemDetail } from '#lib/api/client.ts';
 	import { toast } from '../ui/toast.svelte';
 	import Card from '../ui/Card.svelte';
 	import Switch from '../ui/Switch.svelte';

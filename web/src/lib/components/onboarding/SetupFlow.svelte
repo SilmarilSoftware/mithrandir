@@ -1,13 +1,13 @@
 <script lang="ts">
-	import type { components } from '$lib/api/schema';
-	import { SetupFlow } from '$lib/onboarding/flow.svelte';
+	import type { components } from '#lib/api/schema.js';
+	import { SetupFlow } from '#lib/onboarding/flow.svelte.ts';
 	import {
 		countDone,
 		firstUndone,
 		hasNext,
 		openAfter,
 		type SetupPress
-	} from '$lib/onboarding/steps';
+	} from '#lib/onboarding/steps.ts';
 	import Button from '../ui/Button.svelte';
 	import Progress from '../ui/Progress.svelte';
 	import AdoptStep from './AdoptStep.svelte';

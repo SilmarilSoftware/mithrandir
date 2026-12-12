@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import type { OutputDetail } from '$lib/outputs/drift';
+	import type { OutputDetail } from '#lib/outputs/drift.ts';
 	import OutputDrift from './OutputDrift.svelte';
 	import OutputFilms from './OutputFilms.svelte';
 	import OutputHero from './OutputHero.svelte';
@@ -11,8 +11,8 @@
 	let {
 		output,
 		now = () => new Date(),
-		onsaved = () => invalidateAll(),
-		ondeleted = () => goto(resolve('/collections'))
+		onsaved = () => refreshAll(),
+		ondeleted = () => goto(resolve('collections'))
 	}: {
 		output: OutputDetail;
 		now?: () => Date;

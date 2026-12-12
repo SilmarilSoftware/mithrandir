@@ -1,11 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
-import { ModelSettings, type Provider, type Role } from '$lib/components/models/settings.svelte';
-import { SetupFlow } from '$lib/onboarding/flow.svelte';
-import { setSession } from '$lib/session.svelte';
-import { FakeEventSource } from '$lib/testing/eventsource';
-import { stubApi, type Reply } from '$lib/testing/fetch';
+import { ModelSettings, type Provider, type Role } from '#lib/components/models/settings.svelte.ts';
+import { SetupFlow } from '#lib/onboarding/flow.svelte.ts';
+import { setSession } from '#lib/session.svelte.ts';
+import { FakeEventSource } from '#lib/testing/eventsource.ts';
+import { stubApi, type Reply } from '#lib/testing/fetch.ts';
 import { toasts } from '../ui/toast.svelte';
 import SetupFlowView from './SetupFlow.svelte';
 

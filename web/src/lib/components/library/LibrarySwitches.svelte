@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { components } from '$lib/api/schema';
+	import type { components } from '#lib/api/schema.js';
 	import { toast } from '../ui/toast.svelte';
 	import List from '../ui/List.svelte';
 	import ListItem from '../ui/ListItem.svelte';

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Badge from '../ui/Badge.svelte';
-	import { stateLabel, stateTone, type ProposalState } from '$lib/proposals/states';
+	import { stateLabel, stateTone, type ProposalState } from '#lib/proposals/states.ts';
 
 	let { state }: { state: ProposalState } = $props();
 </script>

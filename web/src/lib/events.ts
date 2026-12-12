@@ -1,5 +1,5 @@
-import { api } from '$lib/api/client';
-import type { components } from '$lib/api/schema';
+import { api } from '#lib/api/client.ts';
+import type { components } from '#lib/api/schema.js';
 
 export type Job = components['schemas']['Job'];
 

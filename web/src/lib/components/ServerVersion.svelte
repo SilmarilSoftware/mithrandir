@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { api } from '$lib/api/client';
+	import { api } from '#lib/api/client.ts';
 
 	let version = $state('');
 	let failed = $state(false);

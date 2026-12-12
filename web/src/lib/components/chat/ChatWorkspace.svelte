@@ -2,15 +2,15 @@
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { api, problemDetail } from '$lib/api/client';
-	import type { components } from '$lib/api/schema';
-	import { subscribeChat, type ChatEvent, type Job } from '$lib/events';
+	import { api, problemDetail } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/schema.js';
+	import { subscribeChat, type ChatEvent, type Job } from '#lib/events.ts';
 	import {
 		defaultLibrary,
 		offeredLibraries,
 		rememberLibrary,
 		storedLibrary
-	} from '$lib/shell/nav.svelte';
+	} from '#lib/shell/nav.svelte.ts';
 	import Poster from '../poster/Poster.svelte';
 	import EmptyState from '../shell/EmptyState.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
@@ -19,7 +19,7 @@
 	import LibraryPicker from '../ui/LibraryPicker.svelte';
 	import Sheet from '../ui/Sheet.svelte';
 	import ConversationList from './ConversationList.svelte';
-	import { libraryNames } from '$lib/library/names';
+	import { libraryNames } from '#lib/library/names.ts';
 	import { libraryLine } from './conversations';
 	import type { ChatDraft } from './draft';
 	import IndexNotice from './IndexNotice.svelte';
@@ -176,7 +176,7 @@
 		const switching = current && id !== libraryId;
 		picked = id;
 		rememberLibrary(id);
-		if (switching) void goto(resolve('/chat'));
+		if (switching) void goto(resolve('chat'));
 	}
 
 	async function send(e: Event) {
@@ -201,7 +201,7 @@
 				[started, ...conversations.filter((c) => c.id !== data.id)]
 			];
 			// The address follows the new chat; the page stays mounted.
-			void goto(resolve(`/chat/${data.id}`), { keepFocus: true, noScroll: true });
+			void goto(resolve(`chat/${data.id}`), { reset: false });
 		}
 		const { data, error, response } = await api.POST('/api/v1/conversations/{id}/messages', {
 			params: { path: { id: current } },
@@ -269,7 +269,7 @@
 		conversations = conversations.filter((x) => x.id !== c.id);
 		if (c.id === current) {
 			startNew();
-			void goto(resolve('/chat'));
+			void goto(resolve('chat'));
 		}
 	}
 
@@ -361,7 +361,7 @@
 			{#if current && opened.seed}
 				{@const seed = opened.seed}
 				<a
-					href={resolve(`/libraries/${libraryId}/items/${seed.id}`)}
+					href={resolve(`libraries/${libraryId}/items/${seed.id}`)}
 					aria-label={`Started from ${seed.title}`}
 					class="flex max-w-[40%] shrink-0 items-center gap-2 rounded-md p-1 text-sm hover:bg-raised"
 				>
@@ -371,7 +371,7 @@
 			{:else if current && opened.seedOutput}
 				{@const seed = opened.seedOutput}
 				<a
-					href={resolve(`/collections/${seed.id}`)}
+					href={resolve(`collections/${seed.id}`)}
 					aria-label={`Started from ${seed.title}`}
 					class="max-w-[40%] shrink-0 truncate rounded-md p-1 text-sm hover:bg-raised"
 				>
@@ -379,7 +379,7 @@
 				</a>
 			{/if}
 			<a
-				href={resolve('/chat')}
+				href={resolve('chat')}
 				aria-label="New chat"
 				class="-mr-2 flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-raised md:hidden"
 			>

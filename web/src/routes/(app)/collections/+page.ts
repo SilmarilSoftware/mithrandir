@@ -1,6 +1,6 @@
-import { api, problemDetail } from '$lib/api/client';
-import { filterCollections, pickedLibrary } from '$lib/outputs/collections';
-import { offeredLibraries } from '$lib/shell/nav.svelte';
+import { api, problemDetail } from '#lib/api/client.ts';
+import { filterCollections, pickedLibrary } from '#lib/outputs/collections.ts';
+import { offeredLibraries } from '#lib/shell/nav.svelte.ts';
 import type { PageLoad } from './$types';
 
 // The Collections tab: every collection and playlist Mithrandir manages for

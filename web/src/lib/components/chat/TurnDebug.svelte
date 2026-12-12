@@ -1,7 +1,7 @@
 <script lang="ts">
-	import type { components } from '$lib/api/schema';
-	import Badge from '$lib/components/ui/Badge.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
+	import type { components } from '#lib/api/schema.js';
+	import Badge from '#lib/components/ui/Badge.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
 
 	type Debug = components['schemas']['ChatTurnDebugOutputBody'];
 	type Message = components['schemas']['ChatTurnMessage'];

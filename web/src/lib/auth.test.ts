@@ -1,9 +1,9 @@
 import { isRedirect } from '@sveltejs/kit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
-import { requireSession, signOut } from '$lib/auth';
-import { session, setSession } from '$lib/session.svelte';
-import { stubApi } from '$lib/testing/fetch';
+import { requireSession, signOut } from '#lib/auth.ts';
+import { session, setSession } from '#lib/session.svelte.ts';
+import { stubApi } from '#lib/testing/fetch.ts';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
@@ -50,6 +50,6 @@ describe('signOut', () => {
 		await signOut();
 		expect(seen[0].headers.get('X-CSRF-Token')).toBe('tok');
 		expect(session.user).toBeNull();
-		expect(goto).toHaveBeenCalledWith('/signin', { invalidateAll: true });
+		expect(goto).toHaveBeenCalledWith('/signin', { refreshAll: true });
 	});
 });

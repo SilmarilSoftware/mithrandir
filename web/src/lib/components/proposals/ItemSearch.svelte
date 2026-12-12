@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { api, problemDetail } from '$lib/api/client';
-	import type { components } from '$lib/api/schema';
-	import { cn } from '$lib/utils';
+	import { api, problemDetail } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/schema.js';
+	import { cn } from '#lib/utils.ts';
 	import Input from '../ui/Input.svelte';
 	import Poster from '../poster/Poster.svelte';
 

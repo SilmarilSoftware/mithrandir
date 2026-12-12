@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AdoptableRow } from '$lib/outputs/collections';
-import { stubApi } from '$lib/testing/fetch';
+import type { AdoptableRow } from '#lib/outputs/collections.ts';
+import { stubApi } from '#lib/testing/fetch.ts';
 import OutputAdopt from './OutputAdopt.svelte';
 
 const post = 'POST /api/v1/libraries/l2/outputs';

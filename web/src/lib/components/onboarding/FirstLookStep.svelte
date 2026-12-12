@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { api } from '$lib/api/client';
-	import type { components } from '$lib/api/schema';
-	import { costText, lookFooter, lookGroups } from '$lib/onboarding/firstlook';
-	import type { SetupFlow } from '$lib/onboarding/flow.svelte';
-	import { cn } from '$lib/utils';
+	import { api } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/schema.js';
+	import { costText, lookFooter, lookGroups } from '#lib/onboarding/firstlook.ts';
+	import type { SetupFlow } from '#lib/onboarding/flow.svelte.ts';
+	import { cn } from '#lib/utils.ts';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import Button from '../ui/Button.svelte';
 	import Progress from '../ui/Progress.svelte';

@@ -7,9 +7,9 @@
 		kindOptions,
 		type CollectionRow,
 		type KindFilter
-	} from '$lib/outputs/collections';
-	import { libraryNames } from '$lib/library/names';
-	import { cn } from '$lib/utils';
+	} from '#lib/outputs/collections.ts';
+	import { libraryNames } from '#lib/library/names.ts';
+	import { cn } from '#lib/utils.ts';
 	import FilterChips from '../library/FilterChips.svelte';
 	import EmptyState from '../shell/EmptyState.svelte';
 	import Input from '../ui/Input.svelte';
@@ -33,7 +33,7 @@
 	let kind = $state<KindFilter>('');
 	let q = $state('');
 
-	const base = resolve('/collections');
+	const base = resolve('collections');
 	// With libraries on two or more servers a name says the server too.
 	const names = $derived(libraryNames(libraries));
 	const chips = $derived([
@@ -56,8 +56,8 @@
 {#if outputs.length === 0}
 	<EmptyState title="Nothing in Plex yet">
 		Collections and playlists you add to Plex from
-		<a href={resolve('/review')} class="underline">Review</a> appear here.
-		<a href={resolve('/chat')} class="underline">Ask in Chat</a> for a new one.
+		<a href={resolve('review')} class="underline">Review</a> appear here.
+		<a href={resolve('chat')} class="underline">Ask in Chat</a> for a new one.
 	</EmptyState>
 {:else}
 	<div class="flex flex-col gap-4">

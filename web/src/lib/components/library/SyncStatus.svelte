@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { components } from '$lib/api/schema';
+	import type { components } from '#lib/api/schema.js';
 	import Progress from '../ui/Progress.svelte';
 
 	let { job }: { job: components['schemas']['Job'] } = $props();

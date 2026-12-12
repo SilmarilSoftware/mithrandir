@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { api } from '$lib/api/client';
-	import type { SignInKind } from '$lib/signin';
+	import { api } from '#lib/api/client.ts';
+	import type { SignInKind } from '#lib/signin.ts';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import Button from '../ui/Button.svelte';
 	import Card from '../ui/Card.svelte';
@@ -84,7 +84,7 @@
 				popup?.close();
 				// returnTo is a path on this site, checked by safeReturnTo and the server.
 				// eslint-disable-next-line svelte/no-navigation-without-resolve
-				await goto(polled.data.returnTo || returnTo, { invalidateAll: true });
+				await goto(polled.data.returnTo || returnTo, { refreshAll: true });
 				return;
 			}
 			if (!polled.data) {

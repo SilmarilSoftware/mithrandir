@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { SetupFlow } from '$lib/onboarding/flow.svelte';
+	import type { SetupFlow } from '#lib/onboarding/flow.svelte.ts';
 	import ServerList from '../library/ServerList.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
 

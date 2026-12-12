@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { api, problemDetail } from '$lib/api/client';
-	import { jobLine, serverLine, type ServerGroup } from '$lib/home/home';
+	import { api, problemDetail } from '#lib/api/client.ts';
+	import { jobLine, serverLine, type ServerGroup } from '#lib/home/home.ts';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import Progress from '../ui/Progress.svelte';
 	import LibraryRow from './LibraryRow.svelte';

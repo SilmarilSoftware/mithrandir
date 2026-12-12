@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { driftNote, type OutputDetail } from '$lib/outputs/drift';
+	import { driftNote, type OutputDetail } from '#lib/outputs/drift.ts';
 	import PosterGrid from '../poster/PosterGrid.svelte';
 	import RelativeTime from '../poster/RelativeTime.svelte';
 
@@ -12,7 +12,7 @@
 	const note = $derived(driftNote(output.drift, output.kind));
 	const inPlexOnly = $derived(output.drift.inPlexOnly ?? []);
 	const notInPlex = $derived(output.drift.notInPlex ?? []);
-	const filmHref = (f: { id: string }) => resolve(`/libraries/${output.libraryId}/items/${f.id}`);
+	const filmHref = (f: { id: string }) => resolve(`libraries/${output.libraryId}/items/${f.id}`);
 </script>
 
 <section

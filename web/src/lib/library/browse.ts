@@ -1,4 +1,4 @@
-import type { components } from '$lib/api/schema';
+import type { components } from '#lib/api/schema.js';
 
 /** What a library page shows: a title search and at most one filter chip. */
 export type BrowseQuery = {

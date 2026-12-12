@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { components } from '$lib/api/schema';
-	import { proposalKind } from '$lib/home/home';
-	import { films } from '$lib/outputs/drift';
+	import type { components } from '#lib/api/schema.js';
+	import { proposalKind } from '#lib/home/home.ts';
+	import { films } from '#lib/outputs/drift.ts';
 	import PosterStack from '../poster/PosterStack.svelte';
 	import Button from '../ui/Button.svelte';
 
@@ -39,7 +39,7 @@
 		<div class="mt-auto flex flex-wrap gap-2 pt-2">
 			<Button onclick={onapprove} disabled={busy}>Approve</Button>
 			<a
-				href={resolve(`/review/${proposal.id}`)}
+				href={resolve(`review/${proposal.id}`)}
 				class="inline-flex h-9 items-center rounded-md bg-raised px-4 text-sm font-medium hover:bg-muted"
 			>
 				Look closer

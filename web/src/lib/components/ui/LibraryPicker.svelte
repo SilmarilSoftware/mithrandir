@@ -1,6 +1,6 @@
 <script lang="ts" generics="L extends { id: string; title: string; serverName?: string }">
-	import { byServer, libraryNames, manyServers } from '$lib/library/names';
-	import { cn } from '$lib/utils';
+	import { byServer, libraryNames, manyServers } from '#lib/library/names.ts';
+	import { cn } from '#lib/utils.ts';
 
 	// The library a question is about, inside an ask box or the chat composer,
 	// or a filter of libraries: a dropdown when there is a choice, the

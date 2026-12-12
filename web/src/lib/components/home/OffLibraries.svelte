@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { api, problemDetail } from '$lib/api/client';
-	import type { HomeLibrary } from '$lib/home/home';
+	import { api, problemDetail } from '#lib/api/client.ts';
+	import type { HomeLibrary } from '#lib/home/home.ts';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import Switch from '../ui/Switch.svelte';
 

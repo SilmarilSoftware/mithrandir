@@ -1,5 +1,5 @@
-import type { components } from '$lib/api/schema';
-import { libraryNames } from '$lib/library/names';
+import type { components } from '#lib/api/schema.js';
+import { libraryNames } from '#lib/library/names.ts';
 
 type Conversation = components['schemas']['ConversationInLibrary'];
 type Library = components['schemas']['Library'];

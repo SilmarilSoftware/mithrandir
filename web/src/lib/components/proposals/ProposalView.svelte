@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { ApplyTracker } from '$lib/proposals/apply.svelte';
-	import { ProposalEditor } from '$lib/proposals/editor.svelte';
-	import { kindLabel, type ProposalDetail } from '$lib/proposals/states';
-	import { whyLines } from '$lib/proposals/why';
+	import { ApplyTracker } from '#lib/proposals/apply.svelte.ts';
+	import { ProposalEditor } from '#lib/proposals/editor.svelte.ts';
+	import { kindLabel, type ProposalDetail } from '#lib/proposals/states.ts';
+	import { whyLines } from '#lib/proposals/why.ts';
 	import RelativeTime from '../poster/RelativeTime.svelte';
 	import Dialog from '../ui/Dialog.svelte';
 	import InlineEdit from '../ui/InlineEdit.svelte';
@@ -59,7 +59,7 @@
 				{#if p.outputId}
 					Adds to
 					{#if p.outputTitle}
-						<a class="underline" href={resolve(`/collections/${p.outputId}`)}>{p.outputTitle}</a>
+						<a class="underline" href={resolve(`collections/${p.outputId}`)}>{p.outputTitle}</a>
 					{:else}
 						a collection
 					{/if}

@@ -1,12 +1,12 @@
 <script lang="ts">
-	import Button from '$lib/components/ui/Button.svelte';
-	import Dialog from '$lib/components/ui/Dialog.svelte';
-	import List from '$lib/components/ui/List.svelte';
-	import ListItem from '$lib/components/ui/ListItem.svelte';
-	import RelativeTime from '$lib/components/poster/RelativeTime.svelte';
-	import { toast } from '$lib/components/ui/toast.svelte';
-	import EmptyState from '$lib/components/shell/EmptyState.svelte';
-	import ErrorState from '$lib/components/shell/ErrorState.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
+	import Dialog from '#lib/components/ui/Dialog.svelte';
+	import List from '#lib/components/ui/List.svelte';
+	import ListItem from '#lib/components/ui/ListItem.svelte';
+	import RelativeTime from '#lib/components/poster/RelativeTime.svelte';
+	import { toast } from '#lib/components/ui/toast.svelte.ts';
+	import EmptyState from '#lib/components/shell/EmptyState.svelte';
+	import ErrorState from '#lib/components/shell/ErrorState.svelte';
 	import InviteLink from './InviteLink.svelte';
 	import UserRow from './UserRow.svelte';
 	import { UserDirectory, userName, type Invitation, type User } from './directory.svelte';

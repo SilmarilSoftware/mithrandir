@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { stubApi, type Reply } from '$lib/testing/fetch';
+import { stubApi, type Reply } from '#lib/testing/fetch.ts';
 import ItemSearch from './ItemSearch.svelte';
 
 const route = 'GET /api/v1/libraries/l1/items';

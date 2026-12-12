@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { SetupFlow } from '$lib/onboarding/flow.svelte';
+	import type { SetupFlow } from '#lib/onboarding/flow.svelte.ts';
 	import LibrarySwitches from '../library/LibrarySwitches.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import Button from '../ui/Button.svelte';

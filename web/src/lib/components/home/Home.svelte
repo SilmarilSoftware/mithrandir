@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { api, problemDetail } from '$lib/api/client';
-	import type { components } from '$lib/api/schema';
-	import { subscribeJobs, type Job } from '$lib/events';
-	import { greeting, librariesLine, waitingLine, type HomeLibrary } from '$lib/home/home';
-	import { libraryNames } from '$lib/library/names';
-	import { refreshNav, offeredLibraries } from '$lib/shell/nav.svelte';
+	import { api, problemDetail } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/schema.js';
+	import { subscribeJobs, type Job } from '#lib/events.ts';
+	import { greeting, librariesLine, waitingLine, type HomeLibrary } from '#lib/home/home.ts';
+	import { libraryNames } from '#lib/library/names.ts';
+	import { refreshNav, offeredLibraries } from '#lib/shell/nav.svelte.ts';
 	import EmptyState from '../shell/EmptyState.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import AskBox from './AskBox.svelte';
@@ -130,7 +130,7 @@
 					<p class="text-sm text-muted-fg">{waitingLine(libs)}</p>
 				</div>
 				<div class="flex items-center gap-4">
-					<a href={resolve('/review')} class="text-sm text-muted-fg hover:text-fg">All proposals</a>
+					<a href={resolve('review')} class="text-sm text-muted-fg hover:text-fg">All proposals</a>
 				</div>
 			</div>
 			{#if added.length}
@@ -158,7 +158,7 @@
 				{#if libs.length}<p class="text-sm text-muted-fg">{librariesLine(libs)}</p>{/if}
 			</div>
 			{#if admin}
-				<a href={resolve('/settings/libraries')} class="text-sm text-muted-fg hover:text-fg">
+				<a href={resolve('settings/libraries')} class="text-sm text-muted-fg hover:text-fg">
 					Manage in Settings
 				</a>
 			{/if}
@@ -167,7 +167,7 @@
 			<LibraryTable {libs} {admin} {now} onchanged={() => void reload()} />
 		{:else}
 			<EmptyState title="No libraries yet">
-				<a href={resolve('/settings/servers')} class="underline">Connect a Plex server</a> to sync its
+				<a href={resolve('settings/servers')} class="underline">Connect a Plex server</a> to sync its
 				movies.
 			</EmptyState>
 		{/if}

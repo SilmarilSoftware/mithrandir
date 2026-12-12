@@ -1,9 +1,15 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { untrack } from 'svelte';
-	import type { components } from '$lib/api/schema';
-	import type { SetupFlow } from '$lib/onboarding/flow.svelte';
-	import { adoptGroups, adoptKey as key, kinds, pickedText, things } from '$lib/onboarding/adopt';
+	import type { components } from '#lib/api/schema.js';
+	import type { SetupFlow } from '#lib/onboarding/flow.svelte.ts';
+	import {
+		adoptGroups,
+		adoptKey as key,
+		kinds,
+		pickedText,
+		things
+	} from '#lib/onboarding/adopt.ts';
 	import PosterStack from '../poster/PosterStack.svelte';
 	import Badge from '../ui/Badge.svelte';
 	import Button from '../ui/Button.svelte';
@@ -298,6 +304,6 @@
 	{/if}
 	<p class="text-sm text-muted-fg">
 		You can adopt them later under
-		<a href={resolve('/collections')} class="underline">Collections › Made in Plex</a>.
+		<a href={resolve('collections')} class="underline">Collections › Made in Plex</a>.
 	</p>
 </div>

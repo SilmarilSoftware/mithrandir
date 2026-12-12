@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { setSession } from '$lib/session.svelte';
-import { stubApi } from '$lib/testing/fetch';
+import { setSession } from '#lib/session.svelte.ts';
+import { stubApi } from '#lib/testing/fetch.ts';
 import PlexWebhook from './PlexWebhook.svelte';
 
 const now = () => new Date('2026-11-29T12:00:00Z');

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
-import { stubApi } from '$lib/testing/fetch';
+import { stubApi } from '#lib/testing/fetch.ts';
 import SignIn from './SignIn.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -44,7 +44,7 @@ describe('SignIn', () => {
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Sign in with Plex' }));
 
-		await waitFor(() => expect(goto).toHaveBeenCalledWith('/servers', { invalidateAll: true }));
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/servers', { refreshAll: true }));
 		expect(await startBody(seen)).toEqual({ kind: 'login', returnTo: '/servers' });
 		expect(popup.location.href).toBe('https://app.plex.tv/auth#?code=abc');
 		expect(popup.close).toHaveBeenCalled();
@@ -82,7 +82,7 @@ describe('SignIn', () => {
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Sign in with Plex' }));
 
-		await waitFor(() => expect(goto).toHaveBeenCalledWith('/', { invalidateAll: true }));
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/', { refreshAll: true }));
 		expect(await startBody(seen)).toEqual({ kind: 'login', returnTo: '/' });
 	});
 

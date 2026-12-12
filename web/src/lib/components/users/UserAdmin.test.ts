@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { setSession } from '$lib/session.svelte';
-import { stubApi } from '$lib/testing/fetch';
+import { setSession } from '#lib/session.svelte.ts';
+import { stubApi } from '#lib/testing/fetch.ts';
 import UserAdmin from './UserAdmin.svelte';
 
 const users = [

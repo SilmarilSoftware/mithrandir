@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
-import { FakeEventSource } from '$lib/testing/eventsource';
-import { stubApi, type Reply } from '$lib/testing/fetch';
+import { FakeEventSource } from '#lib/testing/eventsource.ts';
+import { stubApi, type Reply } from '#lib/testing/fetch.ts';
 import ChatWorkspace from './ChatWorkspace.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
@@ -146,7 +146,7 @@ describe('ChatWorkspace', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 		expect(await screen.findByText('Something cosy')).toBeInTheDocument();
 		expect(screen.getByText('Thinking…')).toBeInTheDocument();
-		expect(goto).toHaveBeenCalledWith('/chat/c1', { keepFocus: true, noScroll: true });
+		expect(goto).toHaveBeenCalledWith('/chat/c1', { reset: false });
 
 		stream.send('chat', chat('tool_started', { tool: 'search_library', summary: 'query: cosy' }));
 		stream.send('chat', chat('tool_finished', { tool: 'search_library', summary: '12 items' }));

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { api, problemDetail } from '$lib/api/client';
-	import type { components } from '$lib/api/schema';
+	import { api, problemDetail } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/schema.js';
 	import RelativeTime from '../poster/RelativeTime.svelte';
 	import Button from '../ui/Button.svelte';
 	import Card from '../ui/Card.svelte';

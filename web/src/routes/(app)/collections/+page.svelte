@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import LibraryList from '$lib/components/library/LibraryList.svelte';
-	import CollectionGrid from '$lib/components/outputs/CollectionGrid.svelte';
-	import OutputAdopt from '$lib/components/outputs/OutputAdopt.svelte';
-	import ErrorState from '$lib/components/shell/ErrorState.svelte';
-	import PageHeader from '$lib/components/shell/PageHeader.svelte';
-	import { buttonVariants } from '$lib/components/ui/button';
-	import { collectionsHref } from '$lib/outputs/collections';
+	import LibraryList from '#lib/components/library/LibraryList.svelte';
+	import CollectionGrid from '#lib/components/outputs/CollectionGrid.svelte';
+	import OutputAdopt from '#lib/components/outputs/OutputAdopt.svelte';
+	import ErrorState from '#lib/components/shell/ErrorState.svelte';
+	import PageHeader from '#lib/components/shell/PageHeader.svelte';
+	import { buttonVariants } from '#lib/components/ui/button.ts';
+	import { collectionsHref } from '#lib/outputs/collections.ts';
 
 	let { data } = $props();
 </script>
@@ -17,7 +17,7 @@
 >
 	{#snippet actions()}
 		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- builds on a resolved path -->
-		<a href={collectionsHref(resolve('/chat'), data.library)} class={buttonVariants()}>
+		<a href={collectionsHref(resolve('chat'), data.library)} class={buttonVariants()}>
 			Ask for a new collection
 		</a>
 	{/snippet}

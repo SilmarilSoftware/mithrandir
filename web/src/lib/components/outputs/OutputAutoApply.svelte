@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { api, problemDetail } from '$lib/api/client';
-	import type { OutputDetail } from '$lib/outputs/drift';
+	import { api, problemDetail } from '#lib/api/client.ts';
+	import type { OutputDetail } from '#lib/outputs/drift.ts';
 	import RelativeTime from '../poster/RelativeTime.svelte';
 	import Switch from '../ui/Switch.svelte';
 

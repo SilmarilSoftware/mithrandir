@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { cn } from '$lib/utils';
+	import { cn } from '#lib/utils.ts';
 
 	// An item's poster, served by Mithrandir from the user's Plex server so
 	// no Plex URL or token reaches the browser. While it loads, or if it

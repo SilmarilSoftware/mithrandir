@@ -1,5 +1,5 @@
-import { api } from '$lib/api/client';
-import type { SessionUser } from '$lib/session.svelte';
+import { api } from '#lib/api/client.ts';
+import type { SessionUser } from '#lib/session.svelte.ts';
 import { modelsReady } from './steps';
 
 // needsSetup reports whether the home page should send the user to the

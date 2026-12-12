@@ -1,9 +1,9 @@
 import { render, screen } from '@testing-library/svelte';
 import { createRawSnippet, flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { row } from '$lib/components/proposals/fixtures';
-import { FakeEventSource } from '$lib/testing/eventsource';
-import { stubApi } from '$lib/testing/fetch';
+import { row } from '#lib/components/proposals/fixtures.ts';
+import { FakeEventSource } from '#lib/testing/eventsource.ts';
+import { stubApi } from '#lib/testing/fetch.ts';
 import Layout from './+layout.svelte';
 
 type Navigated = (nav: { to: { url: URL } | null }) => void;

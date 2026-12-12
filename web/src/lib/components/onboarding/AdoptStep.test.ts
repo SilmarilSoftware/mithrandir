@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { components } from '$lib/api/schema';
-import { SetupFlow } from '$lib/onboarding/flow.svelte';
-import { stubApi, type Reply } from '$lib/testing/fetch';
+import type { components } from '#lib/api/schema.js';
+import { SetupFlow } from '#lib/onboarding/flow.svelte.ts';
+import { stubApi, type Reply } from '#lib/testing/fetch.ts';
 import AdoptStep from './AdoptStep.svelte';
 
 type Adoptable = components['schemas']['LibraryAdoptable'];

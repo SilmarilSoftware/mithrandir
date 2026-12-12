@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { afterNavigate } from '$app/navigation';
 	import { navigating, page } from '$app/state';
-	import { signOut } from '$lib/auth';
-	import AccountMenu from '$lib/components/shell/AccountMenu.svelte';
-	import AppShell from '$lib/components/shell/AppShell.svelte';
-	import Toaster from '$lib/components/ui/Toaster.svelte';
-	import { nav, refreshNav } from '$lib/shell/nav.svelte';
-	import { mainPlaces } from '$lib/shell/routes';
+	import { signOut } from '#lib/auth.ts';
+	import AccountMenu from '#lib/components/shell/AccountMenu.svelte';
+	import AppShell from '#lib/components/shell/AppShell.svelte';
+	import Toaster from '#lib/components/ui/Toaster.svelte';
+	import { nav, refreshNav } from '#lib/shell/nav.svelte.ts';
+	import { mainPlaces } from '#lib/shell/routes.ts';
 
 	let { data, children } = $props();
 

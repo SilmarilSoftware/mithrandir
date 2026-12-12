@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { api, problemDetail } from '$lib/api/client';
-	import type { OutputDetail } from '$lib/outputs/drift';
+	import { api, problemDetail } from '#lib/api/client.ts';
+	import type { OutputDetail } from '#lib/outputs/drift.ts';
 	import Button from '../ui/Button.svelte';
 
 	// Chat about a collection or playlist: a new chat in its library, seeded
@@ -24,7 +24,7 @@
 			return;
 		}
 		const prompt = `More films that fit “${output.title}”`;
-		await goto(resolve(`/chat/${data.id}?prompt=${encodeURIComponent(prompt)}`));
+		await goto(resolve(`chat/${data.id}?prompt=${encodeURIComponent(prompt)}`));
 	}
 </script>
 

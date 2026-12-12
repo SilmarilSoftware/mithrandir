@@ -1,4 +1,4 @@
-import type { components } from '$lib/api/schema';
+import type { components } from '#lib/api/schema.js';
 import { savedSteps, type Step } from './steps';
 
 type Message = components['schemas']['ChatMessageJSON'];

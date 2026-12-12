@@ -1,6 +1,6 @@
-import { api, problemDetail } from '$lib/api/client';
-import type { components } from '$lib/api/schema';
-import { roughDuration } from '$lib/time';
+import { api, problemDetail } from '#lib/api/client.ts';
+import type { components } from '#lib/api/schema.js';
+import { roughDuration } from '#lib/time.ts';
 
 export type Provider = components['schemas']['ModelProvider'];
 export type ProviderBody = components['schemas']['ModelProviderBody'];

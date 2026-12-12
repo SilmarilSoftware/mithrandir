@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { ModelSettings } from '$lib/components/models/settings.svelte';
-	import SetupFlowView from '$lib/components/onboarding/SetupFlow.svelte';
-	import ErrorState from '$lib/components/shell/ErrorState.svelte';
-	import PageHeader from '$lib/components/shell/PageHeader.svelte';
-	import { SetupFlow } from '$lib/onboarding/flow.svelte';
+	import { ModelSettings } from '#lib/components/models/settings.svelte.ts';
+	import SetupFlowView from '#lib/components/onboarding/SetupFlow.svelte';
+	import ErrorState from '#lib/components/shell/ErrorState.svelte';
+	import PageHeader from '#lib/components/shell/PageHeader.svelte';
+	import { SetupFlow } from '#lib/onboarding/flow.svelte.ts';
 
 	let { data } = $props();
 

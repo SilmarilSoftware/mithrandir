@@ -1,6 +1,6 @@
 <script lang="ts">
-	import ServerVersion from '$lib/components/ServerVersion.svelte';
-	import PageHeader from '$lib/components/shell/PageHeader.svelte';
+	import ServerVersion from '#lib/components/ServerVersion.svelte';
+	import PageHeader from '#lib/components/shell/PageHeader.svelte';
 </script>
 
 <PageHeader

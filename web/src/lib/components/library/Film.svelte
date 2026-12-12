@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { api, problemDetail } from '$lib/api/client';
-	import type { components } from '$lib/api/schema';
+	import { api, problemDetail } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/schema.js';
 	import Poster from '../poster/Poster.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import Button from '../ui/Button.svelte';
@@ -31,7 +31,7 @@
 			[starting, failure] = [false, problemDetail(error, 'Could not start a chat.')];
 			return;
 		}
-		await goto(resolve(`/chat/${data.id}?prompt=${encodeURIComponent(suggestion)}`));
+		await goto(resolve(`chat/${data.id}?prompt=${encodeURIComponent(suggestion)}`));
 	}
 </script>
 

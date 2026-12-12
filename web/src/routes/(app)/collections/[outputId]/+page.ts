@@ -1,5 +1,5 @@
-import { api, problemDetail } from '$lib/api/client';
-import { libraryNames } from '$lib/library/names';
+import { api, problemDetail } from '#lib/api/client.ts';
+import { libraryNames } from '#lib/library/names.ts';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ params }) => {

@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
-import { legacyPath } from '$lib/shell/routes';
+import { legacyPath } from '#lib/shell/routes.ts';
 import type { PageLoad } from './$types';
 
 // A route from before the redesign: send the bookmark to its new place.

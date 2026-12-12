@@ -38,7 +38,7 @@ managed outputs that can be updated, re-synced and deleted.
 | Jobs | goqite queue in SQLite with Mithrandir's own runner | Persistent retries and recovery without a second service |
 | Live updates | Server-Sent Events, one stream per session | Works through reverse proxies, needs no library, no polling |
 | API | Huma operations on chi, emitting OpenAPI 3.1; generated TypeScript client | The browser and server types cannot drift. oapi-codegen is the fallback if Huma goes stale |
-| Frontend | SvelteKit 2, Svelte 5, Tailwind v4, source-owned shadcn-svelte, static build embedded in the binary | Small, fast, no Node at runtime |
+| Frontend | SvelteKit 3, Svelte 5, Tailwind v4, source-owned shadcn-svelte, static build embedded in the binary | Small, fast, no Node at runtime |
 | AI | Genkit Go behind Mithrandir's own `ai` interface | One way to reach Ollama, OpenAI-compatible hosts, Anthropic and Google with native tools and structured output |
 | Embeddings | Builtin `granite-embedding-small-english-r2` in pure Go (hugot) by default | Search works with no model server and no data leaves the box; Apache 2.0 |
 | Vector search | Exact cosine scan in Go over float32 vectors | The pure-Go driver cannot load `sqlite-vec`; exact is fast enough at homelab sizes |
@@ -282,7 +282,7 @@ title and exactly its items.
   admin routes.
 - Security headers on every response (`nosniff`, `Referrer-Policy:
   same-origin`, frame denial, HSTS on HTTPS addresses). The app shell's CSP is
-  SvelteKit's hash-based `kit.csp`.
+  SvelteKit's hash-based `csp`, set in `web/vite.config.ts`.
 - Public routes are rate limited per client address. The client address is
   the peer's unless the peer is a trusted proxy (Settings > Network).
 - Metrics labels come only from small sets the code controls, never from

@@ -1,5 +1,5 @@
-import type { components } from '$lib/api/schema';
-import { jobs, type ModelSettings } from '$lib/components/models/settings.svelte';
+import type { components } from '#lib/api/schema.js';
+import { jobs, type ModelSettings } from '#lib/components/models/settings.svelte.ts';
 
 type Library = components['schemas']['Library'];
 type HomeLibrary = components['schemas']['HomeLibrary'];

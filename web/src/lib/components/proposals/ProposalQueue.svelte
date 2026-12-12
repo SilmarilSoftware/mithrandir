@@ -1,15 +1,15 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { subscribeJobs, type Job } from '$lib/events';
-	import { libraryNames } from '$lib/library/names';
-	import type { ReviewQueue } from '$lib/proposals/queue.svelte';
+	import { subscribeJobs, type Job } from '#lib/events.ts';
+	import { libraryNames } from '#lib/library/names.ts';
+	import type { ReviewQueue } from '#lib/proposals/queue.svelte.ts';
 	import {
 		reviewTabs,
 		sourceLabel,
 		stateLabel,
 		type ProposalState,
 		type ReviewTab
-	} from '$lib/proposals/states';
+	} from '#lib/proposals/states.ts';
 	import PosterStack from '../poster/PosterStack.svelte';
 	import Button from '../ui/Button.svelte';
 	import Dialog from '../ui/Dialog.svelte';
@@ -150,7 +150,7 @@
 			{#each shown as p (p.id)}
 				<li aria-label={p.title}>
 					<a
-						href={resolve(`/review/${p.id}`)}
+						href={resolve(`review/${p.id}`)}
 						aria-current={p.id === currentId ? 'page' : undefined}
 						aria-label={p.title}
 						aria-describedby={`row-${p.id}`}
