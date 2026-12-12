@@ -229,6 +229,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 		Summary:     "The server's version and commit",
 		Tags:        []string{"meta"},
 	}, d.getVersion)
+	registerLicences(api)
 	registerSession(g.signedIn, d)
 	registerEvents(g.signedIn, d)
 	registerJobs(g.signedIn, d)
