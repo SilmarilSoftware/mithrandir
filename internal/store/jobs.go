@@ -146,7 +146,7 @@ func (t *Tenant) activeJobRun(ctx context.Context, jobType string, payload []byt
 				return "", err
 			}
 			if id != "" {
-				return "", fmt.Errorf("%w: %s", ErrJobBlocked, typ)
+				return "", &JobBlockedError{Type: typ}
 			}
 		}
 		return find(q, jobType)

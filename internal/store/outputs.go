@@ -185,6 +185,15 @@ var ErrJobActive = errors.New("store: a job for this is already queued or runnin
 // output an update would write, is queued or running for the same thing.
 var ErrJobBlocked = errors.New("store: a conflicting job for this is queued or running")
 
+// JobBlockedError is the ErrJobBlocked a check returns, with the type of
+// the job that blocked it, for a caller that names more than one blocker.
+type JobBlockedError struct{ Type string }
+
+func (e *JobBlockedError) Error() string { return fmt.Sprintf("%v: %s", ErrJobBlocked, e.Type) }
+
+// Unwrap makes errors.Is(err, ErrJobBlocked) hold.
+func (e *JobBlockedError) Unwrap() error { return ErrJobBlocked }
+
 // StartOutputEdit saves the items an edit of one of the user's outputs asks
 // for, in order, and queues jobType with the output ID as its payload, in
 // one write transaction. If such a job is already queued or running it

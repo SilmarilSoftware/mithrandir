@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -48,8 +49,14 @@ func TestOutputJobsBlockEachOther(t *testing.T) {
 		if _, err := update(tn, o.ID); err != nil {
 			t.Fatal(err)
 		}
-		if created, err := del(tn, o.ID); !errors.Is(err, ErrJobBlocked) || created {
+		created, err := del(tn, o.ID)
+		if !errors.Is(err, ErrJobBlocked) || created {
 			t.Errorf("delete = %v, %v, want ErrJobBlocked", created, err)
+		}
+		// The error names the job that blocked it.
+		var blocked *JobBlockedError
+		if !errors.As(err, &blocked) || blocked.Type != testUpdateJob || !strings.HasSuffix(err.Error(), testUpdateJob) {
+			t.Errorf("delete error = %v, want it to name %s", err, testUpdateJob)
 		}
 		// Another user's jobs are their own.
 		if _, created, err := other.EnqueueJobOnceUnless(ctx, testDeleteJob, []byte(o.ID), testUpdateJob); err != nil || !created {
