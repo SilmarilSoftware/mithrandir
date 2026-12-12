@@ -3,28 +3,53 @@
 **Every pull request proves itself.** It shows that the change works, stays
 fast and stays secure, with the evidence on the pull request instead of a
 reviewer's trust. Real Plex and real models are tested too, on a private test
-harness that never blocks a merge.
+harness.
 
 The design is in [architecture.md](architecture.md). Commands are in
 `AGENTS.md`.
 
-## Principles
+## Checks at each stage
 
-1. **Fakes on the merge path, real servers beside it.** Required tests talk only
-   to `fakeplex` and `fakellm`. Real Plex and real models run on the harness,
-   which reports drift but never blocks a merge.
-2. **Test at the lowest layer that proves the behaviour.** A browser test is
-   only for a user journey.
-3. **No luck.** No wall-clock sleeps: inject the clock, IDs and randomness, and
-   drain the job queue on demand. Performance checks count queries instead of
-   timing them.
-4. **Never skip, delete or weaken a test to get green.** Fix the code, or stop
-   and ask.
-5. **Show the proof.** Every pull request gets one evidence comment with each
-   check's result, time and coverage. A ci job adds its own proof by uploading
-   a short Markdown file as an `evidence-<name>` artifact.
+```mermaid
+flowchart LR
+    subgraph C [While you code]
+        c1[make check]
+    end
+    subgraph P [Every pull request]
+        p1[Required CI]
+        p2[Harness suites its files touch]
+        p3[AI review]
+        p4[Evidence comment]
+    end
+    subgraph M [Every push to main]
+        m1[Required CI]
+        m2[Image build, smoke, Grype scan]
+        m3[Release dry run]
+    end
+    subgraph N [Nightly]
+        n1[Every harness suite]
+    end
+    subgraph H [By hand]
+        h1[Load test]
+        h2[Live provider contracts]
+        h3[Embedding eval]
+    end
+    C --> P --> M --> N --> H
+```
 
-## What every pull request proves
+- **While you code:** `make check` runs the same format, lint, generated-code
+  and test steps as CI, against the fakes only.
+- **Every pull request:** required CI proves the change works, stays fast and
+  stays secure (below). The harness runs the real-server suites the change
+  touches. The AI review reads the diff against `docs/architecture.md`.
+- **Every push to main:** the image is built, smoke-tested and scanned, and
+  every release archive is built without publishing.
+- **Nightly:** every harness suite runs against real Plex and real models. A
+  failure opens or updates one issue.
+- **By hand:** the slow measurements: the load test, the live provider APIs
+  and the embedding eval.
+
+### What a pull request proves
 
 ```mermaid
 flowchart LR
@@ -59,14 +84,20 @@ should finish in about ten minutes. Required checks: lint, generated, go-test,
 coverage, migrations, image, e2e, provider-contract, security, ai-review.
 `image` runs on main pushes only, and a skipped job counts as passing.
 
+**The proof** is one evidence comment on the pull request, updated on every
+push: each check's result and time, and the coverage of the changed lines. A
+ci job adds its own proof by uploading a short Markdown file as an
+`evidence-<name>` artifact.
+
 ## The layers
 
 ```mermaid
 flowchart LR
     U["Unit and store<br/>Go, real SQLite"] --> A["API and workflow<br/>in-process, fakes"] --> B["Browser<br/>Playwright, demo mode"] --> H["Real servers<br/>harness, load test"]
     many([many, fast, every PR]) -.- U
-    H -.- few([few, slow, never block a merge])
+    H -.- few([few, slow])
 ```
+
 | Layer | Covers | Runs against | Command |
 | --- | --- | --- | --- |
 | Unit | Candidate engine, budgets, state machines, drift | Plain Go | `make test` |
@@ -77,32 +108,6 @@ flowchart LR
 | Browser | One journey per feature, desktop and a 390px phone | Built binary, fakes, Playwright | `make e2e` |
 | Image smoke | The image starts, migrates `/config`, passes `/readyz` | Built image | `make image-smoke` (main) |
 | Contracts | fakeplex matches real Plex; providers match their recordings | Fixtures; real servers on the harness | `make contract-plex`, `make contract-providers` |
-
-## When things run
-
-```mermaid
-flowchart LR
-    subgraph P [Every pull request]
-        p1[Required CI]
-        p2[Harness suites its files touch]
-    end
-    subgraph M [Every push to main]
-        m1[Required CI]
-        m2[Image build, smoke, Grype scan]
-        m3[Release dry run]
-    end
-    subgraph N [Nightly]
-        n1[Every harness suite]
-    end
-    subgraph H [By hand]
-        h1[Load test]
-        h2[Live provider contracts]
-        h3[Embedding eval]
-    end
-    P --> M --> N --> H
-```
-
-A failed nightly harness run opens or updates one issue.
 
 ## The fakes
 
@@ -125,6 +130,13 @@ A failed nightly harness run opens or updates one issue.
 
 ## Writing tests
 
+- Required tests talk only to the fakes: never a real Plex or a real model.
+- Test at the lowest layer that proves the behaviour; a browser test is only
+  for a user journey.
+- No wall-clock sleeps: inject the clock, IDs and randomness, and drain the
+  job queue on demand.
+- Never skip, delete or weaken a test to get green. Fix the code, or stop and
+  ask.
 - Go tests are table-driven and run with `-race`. Store tests copy a database
   migrated once (`openTest`, or `storetest.Open` elsewhere) and run with
   `t.Parallel()`; never migrate per test. Size a batch with a field the test
