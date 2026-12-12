@@ -33,14 +33,6 @@ const provider = {
 	chat: process.env.PLEX_REAL_CHAT_MODEL ?? '',
 	embed: process.env.PLEX_REAL_EMBED_MODEL ?? ''
 };
-// The seed's Keaton films (testdata/plex-seed/manifest.json).
-const keatonFilms = [
-	'Our Hospitality',
-	'Sherlock Jr.',
-	'The Navigator',
-	'The General',
-	'Steamboat Bill, Jr.'
-];
 
 const plexTV = 'https://plex.tv';
 // Who approves the PIN, to plex.tv. plex.tv links a PIN only for Plex Web: as
@@ -242,13 +234,16 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 		.click();
 	await expect(page.getByText('This collection is in Plex.')).toBeVisible({ timeout: 60_000 });
 
-	// The real server holds it, with the three films.
+	// The real server holds it, with the films the proposal showed.
 	const inPlex = await journeyCollections();
 	expect(inPlex.map((c) => c.title)).toEqual([collectionTitle]);
 	expect([...inPlex[0].items].sort()).toEqual([...films].sort());
 
-	// Chat answers from the library through the real model: it searches the
-	// index and names a Keaton film the server holds.
+	// Chat answers from the library through the real model: the model calls
+	// the library search, which the real index answers with films. What it
+	// then says varies from run to run (one run named a film, another asked
+	// whether to stage a collection or a playlist), so the check is what the
+	// turn did, not its wording.
 	await page.goto('/chat');
 	await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
 	await page
@@ -262,9 +257,5 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 	await expect(answer.getByRole('link', { name: 'Debug this turn' })).toBeVisible({
 		timeout: modelWait
 	});
-	await expect(answer).toContainText(new RegExp(keatonFilms.map(escapeRegExp).join('|')));
+	await expect(answer).toContainText(/Looked through Films for .+ · [1-9]\d* films?/);
 });
-
-function escapeRegExp(s: string): string {
-	return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
