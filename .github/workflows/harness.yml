@@ -14,7 +14,7 @@ on:
       suite:
         description: Suite to run
         type: choice
-        options: [plex, model]
+        options: [plex, model, plex-journey]
         default: plex
   # Never pull_request_target: fork pull requests must not get the key.
   pull_request:
@@ -28,6 +28,7 @@ on:
       - deploy/plex-test/**
       - deploy/harness/**
       - testdata/plex-seed/**
+      - web/e2e/plex-real.spec.ts
       - scripts/plex-test-health.sh
       - scripts/harness.sh
       - scripts/harness-suite.sh
@@ -59,8 +60,8 @@ jobs:
           # The merge commit and its base, to see what a pull request changed.
           fetch-depth: 2
       # By hand: the chosen suite. Nightly: every suite. A pull request runs
-      # only the suites its changes touch, and both when it changes the
-      # harness itself.
+      # only the suites its changes touch, and all of them when it changes
+      # the harness itself.
       - name: Pick suites
         env:
           EVENT: ${{ github.event_name }}
@@ -69,7 +70,7 @@ jobs:
           if [ -n "$INPUT_SUITE" ]; then
             suites=$INPUT_SUITE
           elif [ "$EVENT" != pull_request ]; then
-            suites="plex model"
+            suites="plex model plex-journey"
           else
             changed=$(git diff --name-only HEAD^1 HEAD)
             suites=""
@@ -78,6 +79,7 @@ jobs:
               suites=plex
             fi
             if grep -qE "$harness|^internal/ai/" <<<"$changed"; then suites="$suites model"; fi
+            if grep -qE "$harness|^web/e2e/plex-real\.spec\.ts" <<<"$changed"; then suites="$suites plex-journey"; fi
           fi
           echo "SUITES=$suites" >> "$GITHUB_ENV"
       - name: Run suites
