@@ -2,10 +2,13 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"testing"
+
+	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
@@ -44,5 +47,19 @@ func TestAdminCompactsTheDatabase(t *testing.T) {
 	if _, after := e.review(t, admin, "GET", "/api/v1/admin/database", nil); after["freeBytes"] != float64(0) ||
 		after["fileBytes"].(float64) > before["fileBytes"].(float64)-before["freeBytes"].(float64) {
 		t.Errorf("GET database after compacting = %v, want no free pages and a smaller file than %v", after, before)
+	}
+}
+
+func TestDatabaseRoutesNeedASignedInAdmin(t *testing.T) {
+	t.Parallel()
+	// The admin route group answers first; the handlers check again.
+	d := Deps{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	_, getErr := d.getDatabaseSpace(context.Background(), nil)
+	_, postErr := d.compactDatabase(context.Background(), nil)
+	for name, err := range map[string]error{"getDatabaseSpace": getErr, "compactDatabase": postErr} {
+		var se huma.StatusError
+		if !errors.As(err, &se) || se.GetStatus() != http.StatusUnauthorized {
+			t.Errorf("%s with no one signed in = %v, want 401", name, err)
+		}
 	}
 }

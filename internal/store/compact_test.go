@@ -75,3 +75,23 @@ func TestOnlyOneCompactIsQueuedAtATime(t *testing.T) {
 		t.Errorf("StartCompact again = %+v, %v, %v; want the first run", again, created, err)
 	}
 }
+
+func TestCompactAndSpaceReportAClosedDatabase(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	a, err := tn.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.DatabaseSpace(ctx); err == nil {
+		t.Error("DatabaseSpace on a closed database = nil error")
+	}
+	if err := s.Compact(ctx); err == nil {
+		t.Error("Compact on a closed database = nil error")
+	}
+}

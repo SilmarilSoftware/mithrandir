@@ -47,10 +47,9 @@ func (s *Store) Compact(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, "VACUUM"); err != nil {
 		return fmt.Errorf("compact database: %w", err)
 	}
-	// A reader that holds the log only delays the shrink: a later commit's
-	// checkpoint finishes it.
-	if _, err := s.Checkpoint(ctx); err != nil {
-		return fmt.Errorf("compact database: %w", err)
-	}
+	// The file is compact once VACUUM commits. A checkpoint that a reader
+	// holds up, or that fails, only delays moving it out of the log: a
+	// later commit's checkpoint finishes that.
+	_, _ = s.Checkpoint(ctx)
 	return nil
 }
