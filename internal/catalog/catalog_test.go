@@ -931,3 +931,38 @@ func pickLibraries(t *testing.T, tn *store.Tenant, connectionID string, fx fakep
 		}
 	}
 }
+
+// TestAMembersLaterLibrariesAreReadToo checks that a member, who cannot turn
+// libraries on, gets every library of their server read: one a later sync
+// finds, and one an older version left off for an admin who could never turn
+// it on (issue #227).
+func TestAMembersLaterLibrariesAreReadToo(t *testing.T) {
+	ctx := context.Background()
+	e := setupAs(t, store.RoleMember, false)
+	if run := e.sync(t); run.Status != store.JobSucceeded || run.ProgressTotal != 125 {
+		t.Fatalf("first sync = %+v, want succeeded reading 125 movies", run)
+	}
+	lib, _ := e.library(t)
+	// A library an older version recorded off: before this fix, a section
+	// found after the first sync started off and stayed off.
+	stuck, err := e.tn.SaveLibrary(ctx, lib.ConnectionID, "3", "Silents", "movie", false)
+	if err != nil || stuck.Enabled {
+		t.Fatalf("SaveLibrary off = %+v, %v", stuck, err)
+	}
+	e.serve(t, withSection(withSection(e.fx, "3", "Silents", 2, 9000), "4", "Later", 1, 9100))
+	if run := e.sync(t); run.Status != store.JobSucceeded || run.ProgressTotal != 128 {
+		t.Fatalf("second sync = %+v, want succeeded reading 128 movies", run)
+	}
+	libs, err := e.tn.Libraries(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range libs {
+		if !l.Enabled || l.SyncedAt.IsZero() {
+			t.Errorf("%s = %+v, want on and synced", l.Title, l)
+		}
+	}
+	if len(libs) != 3 {
+		t.Errorf("libraries = %d, want 3", len(libs))
+	}
+}

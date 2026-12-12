@@ -62,27 +62,6 @@ func (q *Queries) ClearLibraryGone(ctx context.Context, arg ClearLibraryGonePara
 	return result.RowsAffected()
 }
 
-const connectionHasLibraries = `-- name: ConnectionHasLibraries :one
-SELECT EXISTS (
-    SELECT 1 FROM libraries l
-    JOIN tenant_users t ON t.id = l.user_id
-    WHERE l.connection_id = ?1 AND l.user_id = ?2
-) AS has_libraries
-`
-
-type ConnectionHasLibrariesParams struct {
-	ConnectionID string
-	UserID       string
-}
-
-// Whether any sync of the connection has recorded a library, gone or not.
-func (q *Queries) ConnectionHasLibraries(ctx context.Context, arg ConnectionHasLibrariesParams) (bool, error) {
-	row := q.db.QueryRowContext(ctx, connectionHasLibraries, arg.ConnectionID, arg.UserID)
-	var has_libraries bool
-	err := row.Scan(&has_libraries)
-	return has_libraries, err
-}
-
 const countLibraryDecades = `-- name: CountLibraryDecades :many
 SELECT CAST(i.year / 10 * 10 AS INTEGER) AS decade, count(*) AS items
 FROM library_items i
@@ -2218,6 +2197,26 @@ func (q *Queries) TouchPlexPlaylist(ctx context.Context, arg TouchPlexPlaylistPa
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const turnOnMemberLibraries = `-- name: TurnOnMemberLibraries :exec
+UPDATE libraries SET enabled = 1, updated_at = ?1
+WHERE libraries.connection_id = ?2 AND libraries.user_id = ?3 AND libraries.enabled = 0
+    AND EXISTS (SELECT 1 FROM tenant_users m WHERE m.id = ?3 AND m.role = 'member')
+`
+
+type TurnOnMemberLibrariesParams struct {
+	Now          int64
+	ConnectionID string
+	UserID       string
+}
+
+// Turns on every library of a member's connection. A member cannot turn
+// libraries on or off, so none of theirs stays off. An admin's are left as
+// they are.
+func (q *Queries) TurnOnMemberLibraries(ctx context.Context, arg TurnOnMemberLibrariesParams) error {
+	_, err := q.db.ExecContext(ctx, turnOnMemberLibraries, arg.Now, arg.ConnectionID, arg.UserID)
+	return err
 }
 
 const upsertLibrary = `-- name: UpsertLibrary :execrows
