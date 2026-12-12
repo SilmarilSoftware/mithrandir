@@ -2,6 +2,7 @@
   "GET /api/v1/admin/addresses": 4,
   "GET /api/v1/admin/categorize-settings": 6,
   "GET /api/v1/admin/chat-turns/{id}/debug": 5,
+  "GET /api/v1/admin/database": 4,
   "GET /api/v1/admin/invitations": 5,
   "GET /api/v1/admin/libraries": 7,
   "GET /api/v1/admin/metrics-settings": 5,

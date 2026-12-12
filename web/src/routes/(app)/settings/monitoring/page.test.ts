@@ -6,7 +6,7 @@ import Page from './+page.svelte';
 afterEach(() => vi.unstubAllGlobals());
 
 const page = (settings: unknown, failure = '') =>
-	render(Page, { data: { settings, failure } as never });
+	render(Page, { data: { settings, failure, database: null } as never });
 const token = 'tok-' + 'x'.repeat(39);
 
 describe('Settings > Monitoring', () => {
