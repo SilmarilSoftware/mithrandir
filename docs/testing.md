@@ -30,15 +30,12 @@ flowchart LR
         n1[Every harness suite]
         n2["Load test, 50k films (planned)"]
     end
-    subgraph Wk [Weekly]
-        w1["Load test, 200k films (planned)"]
-    end
     subgraph H [By hand]
         h1[Load test]
         h2[Live provider contracts]
         h3[Embedding eval]
     end
-    C --> P --> M --> N --> Wk --> H
+    C --> P --> M --> N --> H
 ```
 
 - **While you code:** `make check` runs the same format, lint, generated-code
@@ -50,10 +47,10 @@ flowchart LR
   every release archive is built without publishing.
 - **Nightly:** every harness suite runs against real Plex and real models. A
   failure opens or updates one issue. Planned: a `perf` harness suite that
-  runs the load test at 50,000 films nightly and 200,000 weekly, so real
-  timings are tracked without anyone starting them.
-- **By hand:** until `perf` lands, the load test, and also the live provider
-  APIs and the embedding eval.
+  runs the load test at 50,000 films nightly, so real timings are tracked
+  without anyone starting them.
+- **By hand:** the load test at other sizes (such as 200,000 films), the live
+  provider APIs and the embedding eval.
 
 ### What a pull request proves
 
