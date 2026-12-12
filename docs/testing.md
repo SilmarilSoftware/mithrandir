@@ -84,7 +84,8 @@ flowchart LR
 
 A pull request runs only the jobs its files touch (the `changes` job), and
 should finish in about ten minutes. Required checks: lint, generated, go-test,
-coverage, migrations, image, e2e, provider-contract, security, ai-review.
+coverage, migrations, image, e2e, provider-contract, security, harness,
+ai-review. `harness` runs only the real-server suites the change touches.
 `image` runs on main pushes only, and a skipped job counts as passing.
 
 **The proof** is one evidence comment on the pull request, updated on every

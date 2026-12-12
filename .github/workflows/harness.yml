@@ -3,9 +3,10 @@ name: harness
 # Runs a suite on the Railway test harness (docs/testing.md, "Test
 # harness"): `make harness` uploads this checkout to the mithrandirtest
 # service, which runs the suite beside the test Plex and streams the log back.
-# GitHub holds only the service's key; the test tokens live on Railway. It is
-# never a required check: an outside server going down must not block a
-# merge. The test servers are private: only the run service has a public
+# GitHub holds only the service's key; the test tokens live on Railway. The
+# `harness` job is a required check, so a pull request that breaks real Plex
+# or a real model cannot merge. If Railway or plex.tv is down, Mike can
+# bypass it. The test servers are private: only the run service has a public
 # address.
 on:
   schedule:
@@ -18,22 +19,9 @@ on:
         options: [plex, model, plex-journey, perf]
         default: plex
   # Never pull_request_target: fork pull requests must not get the key.
+  # Every pull request runs this workflow, so `harness` can be a required
+  # check: a pull request that touches no suite passes it at once.
   pull_request:
-    paths:
-      - internal/plex/**
-      - internal/fakeplex/**
-      - internal/connections/**
-      - cmd/plexseed/**
-      - internal/ai/**
-      - cmd/mithrandirtest/**
-      - deploy/plex-test/**
-      - deploy/harness/**
-      - testdata/plex-seed/**
-      - web/e2e/plex-real.spec.ts
-      - scripts/plex-test-health.sh
-      - scripts/harness.sh
-      - scripts/harness-suite.sh
-      - .github/workflows/harness.yml
 
 permissions:
   contents: read
@@ -49,25 +37,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  suite:
-    # Same-repository pull requests only; the job runs nothing but curl, so
-    # GitHub's runners are enough.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    environment: "mithrandir / plex-test"
-    timeout-minutes: 95
-    env:
-      HARNESS_URL: ${{ vars.HARNESS_URL || 'https://mithrandirtest-production.up.railway.app' }}
-      HARNESS_KEY: ${{ secrets.HARNESS_KEY }}
+  # Picks the suites without the key, on the same runners as ci.yml. By hand:
+  # the chosen suite. Nightly: every suite. A pull request runs only the
+  # suites its changes touch, and all of them when it changes the harness.
+  pick:
+    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    outputs:
+      suites: ${{ steps.pick.outputs.suites }}
     steps:
       - uses: actions/checkout@v7
         with:
           # The merge commit and its base, to see what a pull request changed.
           fetch-depth: 2
-      # By hand: the chosen suite. Nightly: every suite. A pull request runs
-      # only the suites its changes touch, and all of them when it changes
-      # the harness itself.
-      - name: Pick suites
+      - id: pick
         env:
           EVENT: ${{ github.event_name }}
           INPUT_SUITE: ${{ inputs.suite }}
@@ -86,7 +69,25 @@ jobs:
             if grep -qE "$harness|^internal/ai/" <<<"$changed"; then suites="$suites model"; fi
             if grep -qE "$harness|^web/e2e/plex-real\.spec\.ts" <<<"$changed"; then suites="$suites plex-journey"; fi
           fi
-          echo "SUITES=$suites" >> "$GITHUB_ENV"
+          suites=$(echo $suites)
+          echo "suites: ${suites:-none}"
+          echo "suites=$suites" >> "$GITHUB_OUTPUT"
+
+  # The required check. Skipped, which counts as passing, when no suite is
+  # picked or the pull request comes from a fork (forks never get the key).
+  # It runs nothing but curl, so GitHub's runners are enough.
+  harness:
+    needs: pick
+    if: needs.pick.outputs.suites != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    environment: "mithrandir / plex-test"
+    timeout-minutes: 95
+    env:
+      HARNESS_URL: ${{ vars.HARNESS_URL || 'https://mithrandirtest-production.up.railway.app' }}
+      HARNESS_KEY: ${{ secrets.HARNESS_KEY }}
+      SUITES: ${{ needs.pick.outputs.suites }}
+    steps:
+      - uses: actions/checkout@v7
       - name: Run suites
         run: |
           set -o pipefail
@@ -129,7 +130,7 @@ jobs:
           key: perf-history-${{ github.run_id }}
 
   report:
-    needs: suite
+    needs: harness
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 5
