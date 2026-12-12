@@ -1,246 +1,249 @@
 # Testing
 
-How Mithrandir is tested, and the rules every test follows. The design is in
-[architecture.md](architecture.md). Commands are in `AGENTS.md`.
+**Every pull request proves itself.** It shows that the change works, stays
+fast and stays secure, with the evidence on the pull request instead of a
+reviewer's trust. Real Plex and real models are tested too, on a private test
+harness.
 
-## Rules
+The design is in [architecture.md](architecture.md). Commands are in
+`AGENTS.md`.
 
-- **No network but the owned fakes.** Tests never call a real Plex or a real
-  model. They talk to `fakeplex` and `fakellm`, in process or as binaries.
-  The only exceptions are the opt-in suites below that need a key or the
-  Railway Plex server, and they never run in required CI.
-- **No wall-clock sleeps.** Inject the clock, IDs and randomness; drain the
-  job queue on demand.
-- **Never skip, delete or weaken a test to get green.** Fix the code, or stop
-  and ask.
-- **Test at the lowest layer that proves the behaviour**, and add a browser
-  test only for a user journey.
-- **Table-driven Go tests**, a real temporary SQLite database for anything
-  that touches the store, and `-race` always.
+## Checks at each stage
+
+```mermaid
+flowchart LR
+    subgraph C [While you code]
+        c1[make check]
+    end
+    subgraph P [Every pull request]
+        p1[Required CI]
+        p2[Harness suites its files touch]
+        p3[AI review]
+        p4[Evidence comment]
+    end
+    subgraph M [Every push to main]
+        m1[Required CI]
+        m2[Image build, smoke, Grype scan]
+        m3[Release dry run]
+    end
+    subgraph N [Nightly]
+        n1[Every harness suite]
+        n2["Load test, 50k films (planned)"]
+    end
+    subgraph H [By hand]
+        h1[Load test]
+        h2[Live provider contracts]
+        h3[Embedding eval]
+    end
+    C --> P --> M --> N --> H
+```
+
+- **While you code:** `make check` runs the same format, lint, generated-code
+  and test steps as CI, against the fakes only.
+- **Every pull request:** required CI proves the change works, stays fast and
+  stays secure (below). The harness runs the real-server suites the change
+  touches. The AI review reads the diff against `docs/architecture.md`.
+- **Every push to main:** the image is built, smoke-tested and scanned, and
+  every release archive is built without publishing.
+- **Nightly:** every harness suite runs against real Plex and real models. A
+  failure opens or updates one issue. Planned: a `perf` harness suite that
+  runs the load test at 50,000 films nightly, so real timings are tracked
+  without anyone starting them.
+- **By hand:** the load test at other sizes (such as 200,000 films), the live
+  provider APIs and the embedding eval.
+
+### What a pull request proves
+
+```mermaid
+flowchart LR
+    PR([Pull request]) --> W & F & S
+    subgraph W [It works]
+        direction TB
+        w1[Go tests, race detector on]
+        w2[Coverage: 90% of changed lines]
+        w3[Browser journeys, desktop and phone]
+        w4[Migrations down and up]
+        w5[Generated code matches its source]
+        w6[Providers match their recordings]
+    end
+    subgraph F [It stays fast]
+        direction TB
+        f1[Query budget for every read]
+        f2[Every item query uses an index]
+    end
+    subgraph S [It stays secure]
+        direction TB
+        s1[gosec, gitleaks]
+        s2[govulncheck, pnpm audit]
+        s3[Access rule for every route]
+    end
+    PR --> R[AI review against the rules]
+    W & F & S --> E([Evidence comment])
+    E & R --> M([Merge])
+```
+
+A pull request runs only the jobs its files touch (the `changes` job), and
+should finish in about ten minutes. Required checks: lint, generated, go-test,
+coverage, migrations, image, e2e, provider-contract, security, ai-review.
+`image` runs on main pushes only, and a skipped job counts as passing.
+
+**The proof** is one evidence comment on the pull request, updated on every
+push: each check's result and time, and the coverage of the changed lines. A
+ci job adds its own proof by uploading a short Markdown file as an
+`evidence-<name>` artifact.
+
+## The layers
+
+```mermaid
+flowchart LR
+    U["Unit and store<br/>Go, real SQLite"] --> A["API and workflow<br/>in-process, fakes"] --> B["Browser<br/>Playwright, demo mode"] --> H["Real servers<br/>harness, load test"]
+    many([many, fast, every PR]) -.- U
+    H -.- few([few, slow])
+```
+
+| Layer | Covers | Runs against | Command |
+| --- | --- | --- | --- |
+| Unit | Candidate engine, budgets, state machines, drift | Plain Go | `make test` |
+| Store | Every query, tenancy, query plans, migrations | Real temporary SQLite | `make test`, `make migrate-check` |
+| API | Each endpoint: auth, CSRF, owner or shared user, 404 for foreign IDs | In-process server, fakes | `make test` |
+| Workflow | Sync, index, categorize, review, apply, chat, playlists, failed applies | Same wiring, queue drained | `make test` |
+| Web unit | Components and stores | Vitest, jsdom | `make web-check` |
+| Browser | One journey per feature, desktop and a 390px phone | Built binary, fakes, Playwright | `make e2e` |
+| Image smoke | The image starts, migrates `/config`, passes `/readyz` | Built image | `make image-smoke` (main) |
+| Contracts | fakeplex matches real Plex; providers match their recordings | Fixtures; real servers on the harness | `make contract-plex`, `make contract-providers` |
 
 ## The fakes
 
-- **fakeplex** (`internal/fakeplex`, `cmd/fakeplex`) serves plex.tv (PIN,
-  user, resources) and a Plex Media Server (`/identity`, sections, paged
-  movies, TV, collections, playlists, posters) from JSON fixtures in
-  `testdata/fakeplex`. It records every write and can inject failures
-  (timeouts after a write, 401, 503) to test apply recovery. It implements
-  every call the Plex client makes, and `fakeplex.Generate` makes libraries of
-  any size for the load test.
-- **fakellm** (`internal/fakellm`, `cmd/fakellm`) speaks the
-  OpenAI-compatible API and Ollama's native API. Chat replies follow a
-  per-test script in `testdata/fakellm` ("call `search_library` with X, then
-  `draft_proposal` with Y"); embeddings are deterministic, so search results
-  are stable.
-- **Demo mode** (`mithrandir --demo`) runs the whole app on the same fakes,
-  and the browser tests use it.
-- When a real chat goes wrong, save its requests and replies as a fakellm
-  script and add it as a regression test.
+- **fakeplex** (`internal/fakeplex`, `cmd/fakeplex`) serves plex.tv and a Plex
+  server from `testdata/fakeplex`, implements every call the Plex client
+  makes, records every write, and can fail on purpose (timeouts after a
+  write, 401, 503). `fakeplex.Generate` makes libraries of any size.
+- **fakellm** (`internal/fakellm`, `cmd/fakellm`) speaks the OpenAI and Ollama
+  APIs. Chat follows a per-test script in `testdata/fakellm`; embeddings are
+  deterministic.
+- **Demo mode** (`mithrandir --demo`) runs the whole app on the fakes. The
+  browser tests use it.
+- When a real chat goes wrong, save it as a fakellm script and add it as a
+  regression test.
+- **Provider recordings** (`testdata/providers`) stand in for each hosted
+  model API. With a key set (such as `MITHRANDIR_CONTRACT_ANTHROPIC_KEY`)
+  `make contract-providers` calls the live API instead, and with
+  `MITHRANDIR_CONTRACT_RECORD=1` it rewrites the recordings, never with
+  headers or keys.
 
-## Layers
+## Writing tests
 
-| Layer | Covers | Runs against | When |
-| --- | --- | --- | --- |
-| Unit | Candidate engine, budgets, state machines, schema builders, drift | Plain Go | Every PR (`make test`) |
-| Store | Every query, tenancy isolation, query plans, migrations | Real temporary SQLite | Every PR (`make test`, `make migrate-check`) |
-| API | Each endpoint: auth, CSRF, owner vs shared user, 404 for foreign IDs | In-process server, fakeplex, fakellm | Every PR (`make test`) |
-| Workflow | Sync, index, categorize, review, apply; chat, draft, stage; shared user playlists; failures during apply | Same wiring, queue drained | Every PR (`make test`) |
-| Web unit | Components and stores | Vitest, Testing Library, jsdom, `fetch` stubbed | Every PR (`make web-check`) |
-| End to end | One browser journey per feature, no API mocking, desktop and a 390px phone | Built binary, fakes, Playwright | Every PR (`make e2e`) |
-| Image smoke | The image starts, migrates `/config`, passes `/readyz`, syncs once | Built image, fakes | Every push to main (`make image-smoke`) |
-| Plex contract | fakeplex still matches real Plex: reads, plus collection and playlist writes | fakeplex on every PR; the Railway Plex test server nightly | `make contract-plex`; `harness.yml` (never required) |
-| Provider contract | Each model provider against recorded responses | Recordings in `testdata/providers`; live APIs when a key is set | Every PR (recordings), nightly (live) |
-| Embedding eval | Recall@10 and speed of embedding models | `testdata/evals/embeddings`, builtin model, optional Ollama | By hand (`make eval-embeddings`) |
-| Load test | Sync, index, categorize and API latency at 5k to 200k+ films | Built binary, generated fakeplex library | By hand (`make loadtest`) |
-
-Store tests each get their own database, copied from one the package
-migrated once (`openTest`), so they run with `t.Parallel()`. Tests in other
-packages get the same with `storetest.Open`; never migrate per test. A migration
-test migrates its copy down and up again. Size a batch with a field the test
-can shrink, not with thousands of rows.
-
-Required PR checks are lint, generated, go-test, coverage, migrations,
-image, e2e, provider-contract, security and ai-review. `image` runs on main
-pushes only and is skipped, so passing, on a pull request. The security
-checks are listed under "Security checks" below. PR CI should stay under about ten
-minutes. Anything that reaches a system Mithrandir does not control reports
-drift but never blocks a merge.
+- Required tests talk only to the fakes: never a real Plex or a real model.
+- Test at the lowest layer that proves the behaviour; a browser test is only
+  for a user journey.
+- No wall-clock sleeps: inject the clock, IDs and randomness, and drain the
+  job queue on demand.
+- Never skip, delete or weaken a test to get green. Fix the code, or stop and
+  ask.
+- Go tests are table-driven and run with `-race`. Store tests copy a database
+  migrated once (`openTest`, or `storetest.Open` elsewhere) and run with
+  `t.Parallel()`; never migrate per test. Size a batch with a field the test
+  can shrink, not thousands of rows.
+- Browser tests live in `web/e2e`. Each spec starts its own binary with a fresh
+  database and the real API. Find elements by role and name, never by class.
+  Before moving on, wait for what an action shows when it is done (a
+  Connected badge, a closed step). Import `test` and `expect` from
+  `web/e2e/fixtures.ts`, which prints each open page's accessibility tree when
+  a test fails. In a cloud container run
+  `PLAYWRIGHT_CHROMIUM_PATH=/opt/pw-browsers/chromium make e2e`.
+- A new page joins `journey.spec.ts`, which also runs at 390px.
 
 ### Coverage
 
-`make coverage` runs the Go tests with `-coverpkg=./...`, so code tested
-through the API counts, and fails unless:
-
-- at least 90% of the statement lines a change adds or edits in product code
-  run in some test; the summary lists the lines that don't. Code that only
-  moved, in a renamed file or a block git finds moved (even re-indented),
-  is not counted as added; a line edited on the way is. And
-- product coverage stays at `COVERAGE_FLOOR` in the Makefile (90%). Raise it
-  as coverage grows; never lower it to get a change through.
-
-Product code is `cmd/mithrandir` and `internal/...`, without the fakes, the
-load test, build tools, test helpers and generated sqlc code. CI's
-`coverage` job runs it on every change to Go code.
+`make coverage` counts code reached from any package's tests, and fails
+unless 90% of the statement lines a change adds or edits in product code
+run in a test, and product coverage stays at `COVERAGE_FLOOR` in the Makefile
+(90%). Moved code is not counted as added. Raise the floor as coverage grows;
+never lower it to get a change through. Product code is `cmd/mithrandir` and
+`internal/...` without the fakes, tools, test helpers and generated code.
 
 Error paths are covered by store-failure walks: `storetest.BreakTable`
-renames a table away, and the walk breaks each table in turn under every API
-operation (`internal/httpapi/store_failure_test.go`) and under each kind of
-job (sync and outputs there, and in `index`, `chat` and `categorize`). A
-failure must never reach the browser as anything but a bare 500, and a job
-must end recorded with a reason, never in a panic. They check error paths,
-not concurrency, so they carry `//go:build !race`: `make coverage` runs them,
-`make test` does not.
+breaks each table in turn under every API operation and every kind of job. A
+failure must reach the browser as a bare 500 and end a job with a recorded
+reason, never a panic. These carry `//go:build !race`, so `make coverage`
+runs them and `make test` does not.
+
+### Performance budgets
+
+`TestReadsStayInTheirQueryBudget` calls every read the API serves and counts
+its store statements against `testdata/budgets/queries.json`. More is a
+regression; fewer means the budget comes down. The count must not grow with a
+library twice the size, which catches a query per film. A new route needs a
+budget; `make budgets` rewrites the file. Real timings are the load test's job.
 
 ### Tests that guard the design
 
-Some rules in [architecture.md](architecture.md) are enforced by tests. Keep them passing
-rather than working around them:
+- Every API operation has a row in `accessRules` (public, signed in, admin)
+  and is checked against it (`internal/httpapi/access_rules_test.go`).
+- Only `internal/ai` imports Genkit, and pinned tools stay pinned
+  (`internal/buildtools`).
+- Shared item details are read through the tenant's own items, and every
+  item query uses an index (`internal/store`).
+- Theme colours keep their contrast in both palettes and every linked brand
+  icon ships (`web/src/app.css.test.ts`).
+- Generated code matches its source (`make gen-check`).
 
-- Every API operation has a row in `accessRules` saying who may call it
-  (public, signed in, admin only), and is checked against it: signed out gets
-  401, an unsafe method without the CSRF token 403, a member on an admin route
-  404, and an ID no row has 404 (`internal/httpapi/access_rules_test.go`). A
-  new route without a row fails.
-- Only `internal/ai` imports Genkit (`internal/buildtools`).
-- Pinned tools stay pinned and run through `go tool` (`internal/buildtools`).
-- Every query that reads shared item details joins from the tenant's own
-  items, and every query that filters by item uses an item index
-  (`internal/store`).
-- Theme colours and contrast pairs hold in both palettes
-  (`web/src/app.css.test.ts`), and every linked brand icon ships.
-- Every page fits a 390px phone (`web/e2e/journey.spec.ts`, `phone` project).
-- Generated code (sqlc, `api/openapi.json`, the web client,
-  `THIRD_PARTY_NOTICES`) matches its source (`make gen-check`).
+### Security checks
 
-## Browser tests
-
-Playwright tests live in `web/e2e`. Each spec starts its own built binary in
-demo mode with a fresh database, signs in through the fake Plex page and uses
-the real API. `journey.spec.ts` runs the whole product path in the `chromium`
-project and again in the `phone` project at 390px. Find elements by role and
-accessible name, never by class. A new page joins the journey, or at least its
-Settings loop.
-
-Specs import `test` and `expect` from `web/e2e/fixtures.ts`, which prints every
-open page's URL and accessibility tree to the log when a test fails, since CI's
-trace artifacts can't always be downloaded. Before leaving a page or toggling
-something an action changes, wait for what the action shows when it is done
-(a Connected badge, a closed step): CI runners are shared and slow down.
-
-In a cloud container, run them with
-`PLAYWRIGHT_CHROMIUM_PATH=/opt/pw-browsers/chromium make e2e`.
+- **gosec** in `make lint`. Keep a finding only with
+  `//nolint:gosec // <rule>: <why it is safe>`.
+- **gitleaks** (`make secrets`) over every commit behind the checked-out one.
+- **govulncheck** and **pnpm audit** (`make web-audit`) for known
+  vulnerabilities.
+- **Grype** (`make image-scan`, main only) fails on a fixable high or critical
+  vulnerability in the image. Trivy is not used: its releases were
+  compromised in March 2026.
 
 ## Real Plex and the test harness
 
-The suites that need real servers run on the Railway test harness, never in
-required CI. Three services sit in Railway's `production` environment:
-`plex-test`, a claimed `plexinc/pms-docker` server (`deploy/plex-test`)
-seeded by `cmd/plexseed` from `testdata/plex-seed`; `ollama-test`, an
-Ollama that sleeps when idle; and `mithrandirtest` (`cmd/mithrandirtest`,
-`deploy/harness`), the run service. Only the run service has a public
-address, and it needs `HARNESS_KEY`. Plex and Ollama are reached on
-Railway's private network, and Mithrandir reaches Plex the way it does in
-a home: through the connections plex.tv lists for the server.
+```mermaid
+flowchart LR
+    CI[GitHub Actions] -- "make harness SUITE=…<br/>uploads the tree, streams the log" --> T
+    Dev[A laptop] -- same command --> T
+    subgraph R [Railway: only mithrandirtest is public]
+        T["mithrandirtest<br/>needs HARNESS_KEY"]
+        T --> MT["real-mode Mithrandir<br/>started for this run"]
+        T --> P[(plex-test)]
+        T --> O[(ollama-test)]
+        MT --> P
+        MT --> O
+    end
+```
 
-`make harness SUITE=plex` uploads the working tree to the run service and
-streams the suite's log. The same command runs on a laptop and in CI, and
-it needs only `HARNESS_URL` and `HARNESS_KEY`. The service runs `make
-harness-suite` with the test tokens (`PLEX_TEST_OWNER_TOKEN`,
-`PLEX_TEST_SHARED_TOKEN`) kept on Railway, one suite at a time: while it is busy it answers 409 and
-`make harness` waits its turn (up to `HARNESS_WAIT` seconds, 45 minutes by
-default).
-`harness.yml` runs every suite nightly, one by hand, and on a pull request
-the suites its changes touch (`plex` for Plex code, `model` for
-`internal/ai`, `plex-journey` for its spec, all of them for the harness
-itself), with the key in the `mithrandir / plex-test` GitHub environment. A
-failed nightly run opens or updates one issue.
+`make harness` needs only `HARNESS_URL` and `HARNESS_KEY`; the test tokens
+stay on Railway. The run service takes one suite at a time. While it is busy
+it answers 409 and the caller waits its turn (up to `HARNESS_WAIT`, 45
+minutes). Each pull request has its own queue in `harness.yml`: a newer push
+replaces its waiting run, and a running suite always finishes.
 
-- `plex`: health (the server answers, the token is valid, plex.tv lists the
-  server and one of its connections answers from inside Railway), seed,
-  then the Plex contract suite. Writes run only with
-  `MITHRANDIR_CONTRACT_PLEX_WRITES=disposable`, which only this suite sets.
-- `model`: pulls the suggested small models (`qwen3:1.7b`,
-  `embeddinggemma`, `qwen3-embedding:0.6b`), then runs
-  `TestContractOllama*`: chat, streaming, tools, structured output asked for
-  in the prompt, and embeddings that rank a matching film first. Those tests
-  skip without `MITHRANDIR_CONTRACT_OLLAMA_URL`. The suite runs copies of
-  the models with `num_thread` set to the container's CPU limit, because
-  llama.cpp counts the host's cores instead.
-- `plex-journey`: the owner's browser journey (`plex-real.spec.ts`) with
-  nothing fake. The run builds Mithrandir from the uploaded tree and starts
-  it in real mode for that run only. The owner signs in, connects the test
-  server, syncs, auto-categorizes, adds the first proposed collection to
-  Plex, then asks chat which Keaton films the library holds. The image
-  holds Node, a warm pnpm store and Chromium for it.
+| Suite | Proves | Runs on a pull request that changes | Time |
+| --- | --- | --- | --- |
+| `plex` | Health, seed, then the Plex contract suite with real reads and writes | Plex code, the seed, the harness | about 1 min |
+| `model` | Small Ollama models (`qwen3:1.7b`, `embeddinggemma`, `qwen3-embedding:0.6b`): chat, tools, streaming, embeddings | `internal/ai`, the harness | about 2.5 min |
+| `plex-journey` | The owner's whole journey in a browser with nothing fake: sign in, connect, sync, categorize, add a collection to Plex, chat | its spec, the harness | 2 to 5 min |
 
-- The accounts are throwaway plex.tv accounts that own nothing but the test
-  server.
+- The plex.tv accounts are throwaway and own nothing but the test server.
 - Write tests name what they create `mithrandir-test-<run id>-…` and delete
-  it; the seed step also removes leftovers older than a day.
-- The journey approves the plex.tv PIN by presenting as Plex Web with the
-  test owner's token. Sign-in code has no test-only path.
-- One run streams over one request, which Railway's edge ends after 15
-  minutes, so a suite must fit in that; longer suites (`perf`) need the run
-  service to keep the log and let the caller poll it. Next: `perf` and the
-  live `providers` contracts.
+  it; the seed removes leftovers older than a day.
+- Mithrandir reaches Plex as it would in a home, through the connections
+  plex.tv lists. The journey approves the plex.tv PIN as Plex Web with the
+  test owner's token; sign-in has no test-only path.
+- Railway ends a stream after 15 minutes, so a suite must fit in that. Next:
+  `perf` (log kept on the service, caller polls) and live `providers`.
 
 The runbook for the servers is in `docs/factory.md`.
 
-## Security checks
-
-Every pull request runs these, and each fails its job (Grype on main only):
-
-- **gosec**, inside `make lint`. Fix a finding, or keep it with
-  `//nolint:gosec // <rule>: <why it is safe>` on that line. Test files are
-  exempt.
-- **gitleaks** (`make secrets`) scans every commit behind the checked-out
-  commit for tokens and keys. Other branches are left to their own check, so
-  one branch never fails another's.
-- **govulncheck** and **pnpm audit** (`make web-audit`) for known
-  vulnerabilities in Go modules and shipped web packages.
-- **Grype** (`make image-scan`) scans the built image and fails on a high or
-  critical vulnerability that has a fix. Trivy is not used: its releases were
-  compromised in March 2026.
-
-## Evidence on each pull request
-
-When ci finishes, the `evidence` workflow keeps one comment on the pull
-request up to date: every job's result and time for the latest push, then any
-Markdown a ci job uploaded as an `evidence-<name>` artifact. To add proof from
-a job, write a short `.md` file and upload it under that name. Fork pull
-requests get no comment.
-
-## Model providers
-
-`make contract-providers` replays the recordings in `testdata/providers`.
-With a provider key set (for Anthropic,
-`MITHRANDIR_CONTRACT_ANTHROPIC_KEY`) it calls the live API instead, and with
-`MITHRANDIR_CONTRACT_RECORD=1` it rewrites the recordings. Recordings never
-store headers or keys. The nightly workflow runs the live suites and opens an
-issue on drift.
-
-## Performance budgets
-
-Every pull request checks performance with counts, not timings,
-so the result never depends on how busy the runner is:
-
-- **Queries per read.** `TestReadsStayInTheirQueryBudget` calls every read
-  the API serves, as an admin with a row behind every ID, and counts the
-  store statements each runs. Each must equal its budget in
-  `testdata/budgets/queries.json`: more is a regression; fewer means the
-  budget comes down. A read must also run the same count for a library twice
-  the size, which catches a query per film. A new route needs a budget.
-  `make budgets` rewrites the file; the diff shows the reviewer what changed.
-
-Plan tests (every item query uses an index) are under "Tests that guard the
-design". Real timings are the load test's job.
-
 ## Load test
 
-`make loadtest` measures Mithrandir against very large synthetic libraries:
-how long sync, indexing and categorizing take, the memory and disk they use,
-and whether the API stays responsive meanwhile. It is a manual step, never
-CI; a 200,000-film run takes most of an hour.
+`make loadtest` times sync, indexing, categorizing and API latency against
+generated libraries, with memory and disk use. It runs by hand today and is
+never part of required CI; the planned `perf` harness suite will run it on a
+schedule. 200,000 films takes most of an hour.
 
 ```sh
 make loadtest                          # 5,000 films, fake embedder
@@ -250,10 +253,5 @@ make loadtest SIZES=50k EMBED=builtin  # index with the real builtin model
 make loadtest SIZES=200k USERS=2       # then a second user of the same server
 ```
 
-The report goes to `bin/loadtest/<time>/report.md`, with `report.json` and
-each run's app log beside it. `internal/loadtest` generates the library,
-serves it from fakeplex with fakellm on loopback, runs the built binary as its
-own process, and times the phases (sync, index, idle, categorize, resync,
-reindex, and a second user's sync and index) while probes call the API as a
-browser would, reporting p50, p95 and max per phase. Compare runs on the same
-machine; the generator shares it with the app.
+The report goes to `bin/loadtest/<time>/report.md`. Compare runs on the same
+machine.
