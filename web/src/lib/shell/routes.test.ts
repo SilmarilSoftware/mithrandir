@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adminOnlySettings, legacyPath, mainPlaces } from './routes';
+import { adminOnlySettings, legacyPath, mainPlaces, routablePath } from './routes';
 
 describe('legacyPath', () => {
 	it.each([
@@ -16,7 +16,12 @@ describe('legacyPath', () => {
 		['/admin/users', '', '/settings/people'],
 		['/admin/models', '', '/settings/models'],
 		['/admin/chat-turns/m1', '', '/settings/debug/turns/m1'],
-		['/admin/whatever', '', '/settings']
+		['/admin/whatever', '', '/settings'],
+		// A malformed escape names no library: go to the page without one.
+		['/libraries/%E0/chat', '', '/chat'],
+		['/libraries/%E0/chat', '?q=1', '/chat?q=1'],
+		['/libraries/%E0/outputs', '', '/collections'],
+		['/libraries/a%20b/chat', '', '/chat?library=a+b']
 	])('sends %s%s to %s', (path, search, want) => {
 		expect(legacyPath(path, search)).toBe(want);
 	});
@@ -32,6 +37,18 @@ describe('legacyPath', () => {
 		'/settings/servers'
 	])('leaves the current route %s alone', (path) => {
 		expect(legacyPath(path)).toBeNull();
+	});
+});
+
+describe('routablePath', () => {
+	it('escapes every % of a path with a malformed escape', () => {
+		expect(routablePath('/libraries/%E0/chat')).toBe('/libraries/%25E0/chat');
+		expect(routablePath('/collections/%E0%20x')).toBe('/collections/%25E0%2520x');
+	});
+
+	it('leaves a path that decodes to route as it is', () => {
+		expect(routablePath('/libraries/a%20b/chat')).toBeUndefined();
+		expect(routablePath('/chat')).toBeUndefined();
 	});
 });
 
