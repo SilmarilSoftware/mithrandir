@@ -28,7 +28,7 @@ flowchart LR
     end
     subgraph N [Nightly]
         n1[Every harness suite]
-        n2["Load test, 50k films (planned)"]
+        n2["Load test, 50k films"]
     end
     subgraph H [By hand]
         h1[Load test]
@@ -46,8 +46,8 @@ flowchart LR
 - **Every push to main:** the image is built, smoke-tested and scanned, and
   every release archive is built without publishing.
 - **Nightly:** every harness suite runs against real Plex and real models. A
-  failure opens or updates one issue. Planned: a `perf` harness suite that
-  runs the load test at 50,000 films nightly, so real timings are tracked
+  failure opens or updates one issue. The `perf` suite runs the load test
+  at 50,000 films and fails on a slowdown, so real timings are tracked
   without anyone starting them.
 - **By hand:** the load test at other sizes (such as 200,000 films), the live
   provider APIs and the embedding eval.
@@ -226,6 +226,14 @@ replaces its waiting run, and a running suite always finishes.
 | `plex` | Health, seed, then the Plex contract suite with real reads and writes | Plex code, the seed, the harness | about 1 min |
 | `model` | Small Ollama models (`qwen3:1.7b`, `embeddinggemma`, `qwen3-embedding:0.6b`): chat, tools, streaming, embeddings | `internal/ai`, the harness | about 2.5 min |
 | `plex-journey` | The owner's whole journey in a browser with nothing fake: sign in, connect, sync, categorize, add a collection to Plex, chat | its spec, the harness | 2 to 5 min |
+| `perf` | The load test at 50,000 films (`PERF_SIZES`), fake embedder and model, on the same machine every night | never: nightly and by hand | about 8 min |
+
+`harness.yml` compares each `perf` phase and each probe's p95 with the
+median of the last 14 nights (`internal/loadtest/cmd/perfcheck`, history kept
+30 days in the Actions cache). One more than 15% slower, and past a floor of
+2 seconds for a phase or 50 ms for a probe, fails the night. Railway's run
+service is several times slower than a laptop, so compare its numbers only
+with its own.
 
 - The plex.tv accounts are throwaway and own nothing but the test server.
 - Write tests name what they create `mithrandir-test-<run id>-…` and delete
@@ -234,16 +242,16 @@ replaces its waiting run, and a running suite always finishes.
   plex.tv lists. The journey approves the plex.tv PIN as Plex Web with the
   test owner's token; sign-in has no test-only path.
 - Railway ends a stream after 15 minutes, so a suite must fit in that. Next:
-  `perf` (log kept on the service, caller polls) and live `providers`.
+  the live `providers` contracts.
 
 The runbook for the servers is in `docs/factory.md`.
 
 ## Load test
 
 `make loadtest` times sync, indexing, categorizing and API latency against
-generated libraries, with memory and disk use. It runs by hand today and is
-never part of required CI; the planned `perf` harness suite will run it on a
-schedule. 200,000 films takes most of an hour.
+generated libraries, with memory and disk use. It is never part of required
+CI: the `perf` harness suite runs it at 50,000 films nightly, and any other
+size runs by hand. 200,000 films takes most of an hour.
 
 ```sh
 make loadtest                          # 5,000 films, fake embedder

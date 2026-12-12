@@ -15,7 +15,7 @@ on:
       suite:
         description: Suite to run
         type: choice
-        options: [plex, model, plex-journey]
+        options: [plex, model, plex-journey, perf]
         default: plex
   # Never pull_request_target: fork pull requests must not get the key.
   pull_request:
@@ -75,7 +75,7 @@ jobs:
           if [ -n "$INPUT_SUITE" ]; then
             suites=$INPUT_SUITE
           elif [ "$EVENT" != pull_request ]; then
-            suites="plex model plex-journey"
+            suites="plex model plex-journey perf"
           else
             changed=$(git diff --name-only HEAD^1 HEAD)
             suites=""
@@ -89,11 +89,44 @@ jobs:
           echo "SUITES=$suites" >> "$GITHUB_ENV"
       - name: Run suites
         run: |
+          set -o pipefail
           failed=0
           for s in $SUITES; do
-            make harness SUITE="$s" || failed=1
+            make harness SUITE="$s" | tee "harness-$s.log" || failed=1
           done
           exit $failed
+      # The perf suite's numbers against the earlier nights, kept for 30
+      # days in the Actions cache: a phase or a probe's p95 more than 15%
+      # over the median of the last 14 fails the job.
+      - name: Restore perf history
+        id: perf-history
+        if: ${{ !cancelled() && contains(env.SUITES, 'perf') }}
+        uses: actions/cache/restore@v5
+        with:
+          path: perf-history
+          key: perf-history-${{ github.run_id }}
+          restore-keys: perf-history-
+      - uses: ./.github/actions/setup-go
+        if: ${{ !cancelled() && contains(env.SUITES, 'perf') }}
+      - name: Compare perf with earlier nights
+        if: ${{ !cancelled() && contains(env.SUITES, 'perf') }}
+        run: |
+          set -o pipefail
+          # A perf run that failed has no report to compare or save.
+          if ! grep -qx 'harness: report.json ends' harness-perf.log; then
+            echo "The perf suite printed no report; nothing to compare."
+            exit 0
+          fi
+          sed -n '/^harness: report.json begins$/,/^harness: report.json ends$/p' harness-perf.log |
+            sed '1d;$d' > perf-report.json
+          go run ./internal/loadtest/cmd/perfcheck -report perf-report.json -history perf-history |
+            tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Save perf history
+        if: ${{ !cancelled() && contains(env.SUITES, 'perf') && github.event_name != 'pull_request' }}
+        uses: actions/cache/save@v5
+        with:
+          path: perf-history
+          key: perf-history-${{ github.run_id }}
 
   report:
     needs: suite

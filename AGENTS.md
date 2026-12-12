@@ -89,7 +89,7 @@ Follow `.claude/skills/implement-issue/SKILL.md`. In short:
 | `cmd/plexseed` | Seeds the real-Plex test server from `testdata/plex-seed/` |
 | `cmd/mithrandirtest` | The Railway test harness's run service |
 | `internal/<package>` | App packages, as listed under Architecture in `docs/architecture.md` |
-| `internal/<package>/cmd/<tool>` | A tool `make` runs to build, generate or measure, beside the package it serves (`openapi`, `notices`, `coverage`, `fetchmodel`, `embedeval`, `loadtest`) |
+| `internal/<package>/cmd/<tool>` | A tool `make` runs to build, generate or measure, beside the package it serves (`openapi`, `notices`, `coverage`, `fetchmodel`, `embedeval`, `loadtest`, `perfcheck`) |
 | `internal/store/migrations` | Goose migrations from `0001` |
 | `web/` | SvelteKit app, generated API client, Playwright tests |
 | `testdata/` | Fixture libraries, fakellm scripts, recorded sessions, eval sets |
