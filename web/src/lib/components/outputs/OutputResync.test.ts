@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Job } from '#lib/events.ts';
+import { lostTrack, readBackDelays, type Job } from '#lib/events.ts';
 import type { OutputDetail } from '#lib/outputs/drift.ts';
 import { FakeEventSource } from '#lib/testing/eventsource.ts';
 import { stubApi } from '#lib/testing/fetch.ts';
@@ -28,7 +28,10 @@ beforeEach(() => {
 	FakeEventSource.last = undefined;
 	vi.stubGlobal('EventSource', FakeEventSource);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllGlobals();
+});
 
 describe('OutputResync', () => {
 	it('re-syncs, follows the job and reloads when it succeeds', async () => {
@@ -67,6 +70,28 @@ describe('OutputResync', () => {
 		FakeEventSource.last!.send('ready', {});
 		await vi.waitFor(() => expect(onsynced).toHaveBeenCalledOnce());
 		expect(FakeEventSource.last!.closed).toBe(true);
+	});
+
+	it('says it lost track when the job cannot be read back after a reconnect', async () => {
+		stubApi({
+			[post]: { status: 202, body: { job: job(), started: true } },
+			'GET /api/v1/jobs/j1': { status: 503 }
+		});
+		const onsynced = vi.fn();
+		render(OutputResync, { output, onsynced });
+		await fireEvent.click(screen.getByRole('button', { name: 'Re-sync' }));
+		await FakeEventSource.connect();
+		await vi.waitFor(() =>
+			expect(screen.getByText('Waiting to re-sync it in Plex…')).toBeInTheDocument()
+		);
+		vi.useFakeTimers();
+		FakeEventSource.last!.send('ready', {});
+		await vi.advanceTimersByTimeAsync(readBackDelays.reduce((a, b) => a + b, 0));
+		expect(await screen.findByRole('alert')).toHaveTextContent(lostTrack);
+		// The control is free again rather than stuck on "Waiting…".
+		expect(screen.getByRole('button', { name: 'Re-sync' })).toBeEnabled();
+		expect(FakeEventSource.last!.closed).toBe(true);
+		expect(onsynced).not.toHaveBeenCalled();
 	});
 
 	it('says why when the re-sync fails', async () => {

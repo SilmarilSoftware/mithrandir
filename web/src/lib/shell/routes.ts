@@ -41,6 +41,22 @@ export function adminOnlySettings(pathname: string): boolean {
 }
 
 /**
+ * The path to route a URL by when its own cannot be decoded, for the
+ * `reroute` hook: a malformed escape such as `/libraries/%E0/chat` makes the
+ * router throw and leaves a blank page. Escaping every `%` lets it match a
+ * route, whose page then sees the raw segment. Undefined for a path that
+ * decodes, which routes as it is.
+ */
+export function routablePath(pathname: string): string | undefined {
+	try {
+		decodeURI(pathname);
+		return undefined;
+	} catch {
+		return pathname.replaceAll('%', '%25');
+	}
+}
+
+/**
  * The new place for a path from before the redesign, keeping its query, or
  * null when the path is not an old route.
  */
@@ -52,17 +68,22 @@ export function legacyPath(pathname: string, search = ''): string | null {
 		return q ? `${to}?${q}` : to;
 	};
 
+	// A hand-typed or corrupted link can hold a malformed escape, which names
+	// no library: the redirect then leaves the library out.
+	const withLibrary = (segment: string, to: string) => {
+		try {
+			query.set('library', decodeURIComponent(segment));
+		} catch {
+			// URIError: keep the rest of the query.
+		}
+		return withQuery(to);
+	};
+
 	const chat = path.match(/^\/libraries\/([^/]+)\/chat$/);
-	if (chat) {
-		query.set('library', decodeURIComponent(chat[1]));
-		return withQuery('/chat');
-	}
+	if (chat) return withLibrary(chat[1], '/chat');
 	if (path === '/libraries') return withQuery('/collections');
 	const outputs = path.match(/^\/libraries\/([^/]+)\/outputs$/);
-	if (outputs) {
-		query.set('library', decodeURIComponent(outputs[1]));
-		return withQuery('/collections');
-	}
+	if (outputs) return withLibrary(outputs[1], '/collections');
 	const output = path.match(/^\/libraries\/[^/]+\/outputs\/([^/]+)$/);
 	if (output) return withQuery(`/collections/${output[1]}`);
 	if (path === '/proposals') return withQuery('/review');

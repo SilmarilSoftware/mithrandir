@@ -47,7 +47,7 @@
 		phase = 'starting';
 		failure = '';
 		follower?.stop();
-		follower = new JobFollower(track);
+		follower = new JobFollower(track, lost);
 		if (!(await follower.connect())) {
 			end();
 			failure = notConnected;
@@ -75,6 +75,11 @@
 			end();
 			failure = `The ${noun} was not deleted: ${j.error ?? 'the delete failed'}.`;
 		}
+	}
+
+	function lost(message: string) {
+		end();
+		failure = message;
 	}
 
 	function end() {
