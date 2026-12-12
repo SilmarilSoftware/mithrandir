@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Starts the image in demo mode with a fresh /config volume and fails unless
 # /readyz answers 200 within 30 seconds, the UI is served, the database was
-# created at /config/mithrandir.db, the container runs as non-root, it
+# created at /config/mithrandir.db, the server runs as non-root, it
 # listens on $PORT, the binary was built with GOEXPERIMENT=simd and the
 # licence notices are in /usr/share/doc/mithrandir. Then it
 # starts the real setup with only a /config volume and no deployment key, and
 # fails unless it turns ready and wrote /config/deployment.key (mode 600).
+# Last it starts Unraid-style with PUID, PGID and UMASK on a root-owned
+# /config and fails unless the server runs as that user and owns /config.
 # Until #419 lands the public URL is the one variable it still needs.
 set -euo pipefail
 
@@ -15,21 +17,29 @@ name="mithrandir-smoke-$$"
 volume="mithrandir-smoke-$$"
 real="mithrandir-smoke-real-$$"
 realvol="mithrandir-smoke-real-$$"
+puid="mithrandir-smoke-puid-$$"
+puidvol="mithrandir-smoke-puid-$$"
 
 cleanup() {
   status=$?
   if [ "$status" -ne 0 ]; then docker logs "$name" >&2 2>/dev/null || true; fi
   if [ "$status" -ne 0 ]; then docker logs "$real" >&2 2>/dev/null || true; fi
-  docker rm -f "$name" "$real" >/dev/null 2>&1 || true
-  docker volume rm "$volume" "$realvol" >/dev/null 2>&1 || true
+  if [ "$status" -ne 0 ]; then docker logs "$puid" >&2 2>/dev/null || true; fi
+  docker rm -f "$name" "$real" "$puid" >/dev/null 2>&1 || true
+  docker volume rm "$volume" "$realvol" "$puidvol" >/dev/null 2>&1 || true
   exit "$status"
 }
 trap cleanup EXIT
 
-user="$(docker image inspect --format '{{.Config.User}}' "$image")"
-case "$user" in
-  "" | 0 | 0:* | root | root:*) echo "image runs as root (User=\"$user\")" >&2; exit 1 ;;
-esac
+# The image starts as root so it can give /config to PUID:PGID, then switches
+# to that user; its own default is 65532.
+env_puid="$(docker image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$image" | sed -n 's/^PUID=//p')"
+[ "$env_puid" = 65532 ] || { echo "image sets PUID=\"$env_puid\", want 65532" >&2; exit 1; }
+
+# server_user prints the uid:gid the server in container $1 runs as.
+server_user() {
+  docker top "$1" -o pid,uid,gid,comm | awk '$4 == "mithrandir" { print $2 ":" $3 }'
+}
 
 # The builtin embedder is several times faster with Go's SIMD experiment.
 # The Go build info inside the binary records the setting.
@@ -68,6 +78,8 @@ curl -fsS "http://127.0.0.1:$port/api/v1/version" | grep -q '"version"' || { ech
 
 docker run --rm -v "$volume:/config" --entrypoint "" busybox:1.37 test -s /config/mithrandir.db \
   || { echo "/config/mithrandir.db was not created" >&2; exit 1; }
+user="$(server_user "$name")"
+[ "$user" = 65532:65532 ] || { echo "server runs as \"$user\", want 65532:65532" >&2; exit 1; }
 
 # The real setup with no deployment key generates one in /config.
 realport=$((port + 1))
@@ -80,4 +92,21 @@ mode="$(docker run --rm -v "$realvol:/config" --entrypoint "" busybox:1.37 stat 
   || { echo "/config/deployment.key was not created" >&2; exit 1; }
 [ "$mode" = 600 ] || { echo "/config/deployment.key has mode $mode, want 600" >&2; exit 1; }
 
-echo "image smoke passed: $image ready, UI served, /config/mithrandir.db created, user $user, SIMD build, notices shipped, deployment.key generated"
+# Unraid-style: PUID, PGID and UMASK on a /config that root owns, as a host
+# folder Docker created would be.
+puidport=$((port + 2))
+docker volume create "$puidvol" >/dev/null
+docker run --rm -v "$puidvol:/config" --entrypoint "" busybox:1.37 chown -R 0:0 /config
+docker run -d --name "$puid" -p "127.0.0.1:$puidport:8080" \
+  -e PUID=99 -e PGID=100 -e UMASK=027 -e MITHRANDIR_DEMO=true \
+  -v "$puidvol:/config" "$image" >/dev/null
+wait_ready "$puidport"
+got="$(server_user "$puid")"
+[ "$got" = 99:100 ] || { echo "with PUID=99 PGID=100 the server runs as \"$got\"" >&2; exit 1; }
+# SQLite creates the database 644, so UMASK=027 shows as 640.
+owners="$(docker run --rm -v "$puidvol:/config" --entrypoint "" busybox:1.37 stat -c '%u:%g' /config) $(
+  docker run --rm -v "$puidvol:/config" --entrypoint "" busybox:1.37 stat -c '%u:%g %a' /config/mithrandir.db)"
+[ "$owners" = "99:100 99:100 640" ] \
+  || { echo "with PUID=99 PGID=100 UMASK=027, /config and its database are: $owners" >&2; exit 1; }
+
+echo "image smoke passed: $image ready, UI served, /config/mithrandir.db created, runs as 65532 or PUID:PGID, SIMD build, notices shipped, deployment.key generated"

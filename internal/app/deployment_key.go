@@ -44,7 +44,7 @@ func checkDataDir(dir string) error {
 		}
 	}
 	if err != nil {
-		return fmt.Errorf("the data directory %s is not writable by user ID %d: chown it to that user, or run the container with --user set to its owner: %w",
+		return fmt.Errorf("the data directory %s is not writable by user ID %d: chown it to that user, or set PUID and PGID (or --user) to its owner: %w",
 			dir, os.Getuid(), err)
 	}
 	return nil

@@ -139,8 +139,8 @@ There is no config file. You set Mithrandir up in the app, and everything it
 keeps, the database and the key that encrypts your Plex tokens and API keys,
 lives in the `/config` volume. Back that up.
 
-On Unraid, add it under **Docker › Add Container** with `--user 99:100` and
-`/config` mapped to `/mnt/user/appdata/mithrandir`;
+On Unraid, add it under **Docker › Add Container** with `PUID=99`,
+`PGID=100` and `/config` mapped to `/mnt/user/appdata/mithrandir`;
 [the install guide](docs/install.md#on-unraid) has the details.
 
 ### Learn more
