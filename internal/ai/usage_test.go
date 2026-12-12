@@ -17,6 +17,8 @@ import (
 )
 
 type fakeUsage struct {
+	// picked is the provider every role has picked, if set.
+	picked  *store.AIProvider
 	budget  store.AITokenBudget
 	since   time.Time
 	records []store.AIUsage
@@ -33,6 +35,9 @@ func (f *fakeUsage) AITokenBudget(_ context.Context, _ string, since time.Time) 
 }
 
 func (f *fakeUsage) AIRoleProvider(context.Context, string) (store.AIProvider, string, error) {
+	if f.picked != nil {
+		return *f.picked, "m", nil
+	}
 	return store.AIProvider{}, "", store.ErrNotFound
 }
 
@@ -157,6 +162,26 @@ func TestRoleModelWithNothingPicked(t *testing.T) {
 	}
 	if _, err := s.RoleEmbedder(context.Background()); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("RoleEmbedder = %v, want store.ErrNotFound", err)
+	}
+}
+
+func TestRoleModelSendsParallelCallsOnlyToACloudPreset(t *testing.T) {
+	for _, tc := range []struct {
+		p    store.AIProvider
+		want int
+	}{
+		{store.AIProvider{ID: "p", Type: TypeOpenAICompatible, BaseURL: "https://api.openai.com/v1"}, 4},
+		{store.AIProvider{ID: "p", Type: TypeOllama, BaseURL: "http://localhost:11434"}, 1},
+		{store.AIProvider{ID: "p", Type: TypeOpenAICompatible, BaseURL: "http://10.0.0.5:8080/v1"}, 1},
+	} {
+		s := &Settings{Usage: &fakeUsage{picked: &tc.p}}
+		m, err := s.RoleModel(context.Background(), ModelRoleCategorize)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := m.Capabilities().ParallelCalls; got != tc.want {
+			t.Errorf("%s %s: ParallelCalls = %d, want %d", tc.p.Type, tc.p.BaseURL, got, tc.want)
+		}
 	}
 }
 
