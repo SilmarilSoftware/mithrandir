@@ -555,12 +555,7 @@ func (w wiring) jobServices(s *services) {
 	s.runner.Register(catalog.SyncJobType, s.catalog.Sync)
 	// A failed compaction left the database as it was; an admin starts
 	// another once there is room on the disk.
-	s.runner.Register(store.CompactJobType, func(ctx context.Context, _ *jobs.Job) error {
-		if err := st.Compact(ctx); err != nil {
-			return jobs.Permanent(err)
-		}
-		return nil
-	})
+	s.runner.Register(store.CompactJobType, func(ctx context.Context, _ *jobs.Job) error { return jobs.Permanent(st.Compact(ctx)) })
 	// Demo mode keeps the schedule off: its fake library never changes.
 	// Otherwise it reads the interval from Settings > Libraries each tick.
 	if !w.cfg.Demo {
