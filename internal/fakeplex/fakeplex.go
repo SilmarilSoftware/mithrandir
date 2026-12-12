@@ -34,6 +34,9 @@ const (
 	// every later page with no items while still reporting the full total,
 	// as a server whose listing breaks off mid-read would.
 	EndPagingEarly
+	// Forbidden answers 403 without doing anything, as Plex does when a
+	// user who is not the server owner writes a collection.
+	Forbidden
 )
 
 // Request is a recorded write request.
@@ -209,6 +212,9 @@ func (f *Fake) wrap(pattern string, h http.HandlerFunc) http.Handler {
 			return
 		case Unavailable:
 			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+			return
+		case Forbidden:
+			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
 		var req *Request
