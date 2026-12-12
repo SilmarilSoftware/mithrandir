@@ -1,0 +1,117 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/responses",
+        "body": {
+          "store": false,
+          "input": [
+            {
+              "content": "Give the title and release year of the 1999 film The Matrix.",
+              "role": "user"
+            }
+          ],
+          "model": "gpt-6.3-astra",
+          "text": {
+            "format": {
+              "name": "output",
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "year": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "title",
+                  "year"
+                ],
+                "type": "object"
+              },
+              "strict": true,
+              "type": "json_schema"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "resp_05struct",
+          "object": "response",
+          "created_at": 1765581300,
+          "status": "completed",
+          "background": false,
+          "error": null,
+          "incomplete_details": null,
+          "instructions": null,
+          "max_output_tokens": null,
+          "max_tool_calls": null,
+          "model": "gpt-6.3-astra",
+          "output": [
+            {
+              "id": "rs_05struct",
+              "type": "reasoning",
+              "summary": []
+            },
+            {
+              "id": "msg_05struct",
+              "type": "message",
+              "status": "completed",
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "output_text",
+                  "annotations": [],
+                  "logprobs": [],
+                  "text": "{\"title\":\"The Matrix\",\"year\":1999}"
+                }
+              ]
+            }
+          ],
+          "parallel_tool_calls": true,
+          "previous_response_id": null,
+          "reasoning": {
+            "effort": "medium",
+            "summary": null
+          },
+          "service_tier": "default",
+          "store": false,
+          "temperature": 1.0,
+          "text": {
+            "format": {
+              "type": "json_schema",
+              "name": "output",
+              "schema": {
+                "type": "object"
+              },
+              "strict": true
+            },
+            "verbosity": "medium"
+          },
+          "tool_choice": "auto",
+          "tools": [],
+          "top_p": 1.0,
+          "truncation": "disabled",
+          "usage": {
+            "input_tokens": 58,
+            "input_tokens_details": {
+              "cached_tokens": 0
+            },
+            "output_tokens": 44,
+            "output_tokens_details": {
+              "reasoning_tokens": 30
+            },
+            "total_tokens": 102
+          },
+          "user": null,
+          "metadata": {}
+        }
+      }
+    }
+  ]
+}
