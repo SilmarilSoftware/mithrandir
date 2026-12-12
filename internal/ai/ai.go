@@ -59,6 +59,9 @@ type Capabilities struct {
 	Streaming  bool
 	// ContextTokens is the model's context window, or zero if unknown.
 	ContextTokens int
+	// ParallelCalls is how many calls at once a job may send the model's
+	// host (see ParallelCalls); zero or one means one at a time.
+	ParallelCalls int
 }
 
 // Request is one chat call.

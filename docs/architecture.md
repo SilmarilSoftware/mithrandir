@@ -235,7 +235,10 @@ title and exactly its items.
   names one group per call with structured output and no tools, may only
   remove films, and is validated, retried once, then dropped. A run judges at
   most "Collections per run" groups, strongest first, and remembers verdicts
-  so no group is judged twice unless it gained a film. A series whose films
+  so no group is judged twice unless it gained a film. A run sends a cloud
+  preset's host (OpenAI, OpenRouter, Anthropic, Google) up to 4 calls at once
+  (`parallelCalls` in `internal/ai/presets.json`); Ollama and any host filled
+  in by hand get one at a time. A series whose films
   are mostly in a collection Mithrandir manages is never a new collection:
   the model is asked whether the films that collection lacks belong in it,
   and a yes stages a proposal to add them. Nothing categorizes on
