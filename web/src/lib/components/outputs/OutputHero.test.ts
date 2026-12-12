@@ -1,10 +1,10 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
-import type { Job } from '$lib/events';
-import type { OutputDetail } from '$lib/outputs/drift';
-import { FakeEventSource } from '$lib/testing/eventsource';
-import { stubApi } from '$lib/testing/fetch';
+import type { Job } from '#lib/events.ts';
+import type { OutputDetail } from '#lib/outputs/drift.ts';
+import { FakeEventSource } from '#lib/testing/eventsource.ts';
+import { stubApi } from '#lib/testing/fetch.ts';
 import OutputHero from './OutputHero.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));

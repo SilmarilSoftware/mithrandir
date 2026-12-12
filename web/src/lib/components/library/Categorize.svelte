@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { api, problemDetail } from '$lib/api/client';
-	import type { components } from '$lib/api/schema';
-	import { subscribeJobs, type Job } from '$lib/events';
+	import { api, problemDetail } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/schema.js';
+	import { subscribeJobs, type Job } from '#lib/events.ts';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import Button from '../ui/Button.svelte';
 	import Card from '../ui/Card.svelte';
@@ -76,7 +76,7 @@
 	// Earlier runs judged some groups and others are left: the next run is
 	// the next batch.
 	const more = $derived(!!status && status.judgedBefore > 0 && status.remaining > 0);
-	const reviewHref = $derived(`${resolve('/review')}?library=${encodeURIComponent(libraryId)}`);
+	const reviewHref = $derived(`${resolve('review')}?library=${encodeURIComponent(libraryId)}`);
 
 	const count = (n: number) => n.toLocaleString('en-US');
 	const dollars = (n: number) =>

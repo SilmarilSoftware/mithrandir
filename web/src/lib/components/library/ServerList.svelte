@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { api, problemDetail } from '$lib/api/client';
-	import type { components } from '$lib/api/schema';
+	import { api, problemDetail } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/schema.js';
 	import EmptyState from '../shell/EmptyState.svelte';
 	import Badge from '../ui/Badge.svelte';
 	import Button from '../ui/Button.svelte';

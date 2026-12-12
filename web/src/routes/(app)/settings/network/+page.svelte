@@ -1,8 +1,8 @@
 <script lang="ts">
-	import Addresses from '$lib/components/network/Addresses.svelte';
-	import TrustedProxies from '$lib/components/network/TrustedProxies.svelte';
-	import ErrorState from '$lib/components/shell/ErrorState.svelte';
-	import PageHeader from '$lib/components/shell/PageHeader.svelte';
+	import Addresses from '#lib/components/network/Addresses.svelte';
+	import TrustedProxies from '#lib/components/network/TrustedProxies.svelte';
+	import ErrorState from '#lib/components/shell/ErrorState.svelte';
+	import PageHeader from '#lib/components/shell/PageHeader.svelte';
 
 	let { data } = $props();
 </script>

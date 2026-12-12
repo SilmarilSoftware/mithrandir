@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { components } from '$lib/api/schema';
-	import { browseHref, filterChips, type BrowseQuery } from '$lib/library/browse';
+	import type { components } from '#lib/api/schema.js';
+	import { browseHref, filterChips, type BrowseQuery } from '#lib/library/browse.ts';
 	import PosterGrid from '../poster/PosterGrid.svelte';
 	import EmptyState from '../shell/EmptyState.svelte';
 	import Button from '../ui/Button.svelte';
@@ -15,7 +15,7 @@
 	// an "In a proposal" badge, a page at a time.
 	let { libraryId, query, page }: { libraryId: string; query: BrowseQuery; page: Page } = $props();
 
-	const base = $derived(resolve(`/libraries/${libraryId}`));
+	const base = $derived(resolve(`libraries/${libraryId}`));
 	const items = $derived(page.items ?? []);
 	const chips = $derived(filterChips(base, query, page.filters ?? { decades: [], genres: [] }));
 	const filtered = $derived(Boolean(query.q || query.decade || query.genre || query.collection));
@@ -54,7 +54,7 @@
 		<PosterGrid
 			{items}
 			label="Movies"
-			href={(film) => resolve(`/libraries/${libraryId}/items/${film.id}`)}
+			href={(film) => resolve(`libraries/${libraryId}/items/${film.id}`)}
 		>
 			{#snippet badge(film)}
 				{#if film.inProposal}

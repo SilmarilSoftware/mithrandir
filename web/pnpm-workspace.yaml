@@ -6,14 +6,4 @@
 # reason it does not apply and what removes it. Add one only when the
 # vulnerable code cannot run in what Mithrandir ships.
 auditConfig:
-  ignoreGhsas:
-    # Server runtime not shipped. All five are in SvelteKit's server runtime,
-    # or its `cookie` dependency. Mithrandir builds a static single-page app
-    # with adapter-static and serves it from Go, so no SvelteKit server code
-    # runs in the release (they do apply to `vite dev`). The SvelteKit 3
-    # upgrade, #350, fixes them; remove these entries then.
-    - GHSA-3r8g-jcqq-3p5j # high: DoS parsing remote function form data (fixed in kit 3.1.1)
-    - GHSA-6cf5-gc4q-fm3x # moderate: query.batch function collision (fixed in kit 3.1.1)
-    - GHSA-pfhg-q3qv-9q6r # low: redirect via enhanced form submission (fixed in kit 3.0.0)
-    - GHSA-27mw-82g8-phjj # low: XSS via cache-control in prerendered page (fixed in kit 3.0.0)
-    - GHSA-pxg6-pf52-xh8x # low: cookie out-of-bounds characters (fixed in cookie 0.7.0)
+  ignoreGhsas: []

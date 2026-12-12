@@ -1,4 +1,4 @@
-import { api } from '$lib/api/client';
+import { api } from '#lib/api/client.ts';
 
 // The top bar's state, shared by every page: how many proposals wait for
 // review. The app layout refreshes it on every navigation.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { components } from '$lib/api/schema';
+import type { components } from '#lib/api/schema.js';
 import { costText, lookFooter, lookGroups, lookRow } from './firstlook';
 
 type HomeLibrary = components['schemas']['HomeLibrary'];

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { api, problemDetail } from '$lib/api/client';
+	import { api, problemDetail } from '#lib/api/client.ts';
 	import Poster from '../poster/Poster.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import Button from '../ui/Button.svelte';
@@ -40,7 +40,7 @@
 			return;
 		}
 		onstaged(data.id);
-		if (open) void goto(resolve(`/review/${data.id}`));
+		if (open) void goto(resolve(`review/${data.id}`));
 	}
 </script>
 
@@ -62,7 +62,7 @@
 		<div class="flex w-full gap-2 sm:w-auto">
 			{#if draft.proposalId}
 				<span class="text-sm text-muted-fg">In review</span>
-				<a href={resolve(`/review/${draft.proposalId}`)} class="text-sm underline">
+				<a href={resolve(`review/${draft.proposalId}`)} class="text-sm underline">
 					Open in Review
 				</a>
 			{:else if draft.replaced}

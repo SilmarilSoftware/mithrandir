@@ -1,4 +1,4 @@
-import type { SignInKind } from '$lib/signin';
+import type { SignInKind } from '#lib/signin.ts';
 
 // The words each kind of sign-in page uses, kept apart from the page logic so
 // they are easy to change.

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { setSession } from '$lib/session.svelte';
-import { stubApi } from '$lib/testing/fetch';
+import { setSession } from '#lib/session.svelte.ts';
+import { stubApi } from '#lib/testing/fetch.ts';
 import ModelAdmin from './ModelAdmin.svelte';
 import { cloudEmbedCost, type Provider, type Role } from './settings.svelte';
 

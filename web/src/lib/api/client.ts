@@ -1,7 +1,7 @@
 import createClient from 'openapi-fetch';
 import { goto } from '$app/navigation';
-import { csrfToken, session, setSession } from '$lib/session.svelte';
-import { signInPath } from '$lib/signin';
+import { csrfToken, session, setSession } from '#lib/session.svelte.ts';
+import { signInPath } from '#lib/signin.ts';
 import type { paths } from './schema';
 
 const unsafe = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -36,7 +36,7 @@ api.use({
 		const here = globalThis.location;
 		// signInPath keeps only a path on this site as the returnTo.
 		// eslint-disable-next-line svelte/no-navigation-without-resolve
-		void goto(signInPath(here.pathname + here.search), { invalidateAll: true });
+		void goto(signInPath(here.pathname + here.search), { refreshAll: true });
 	}
 });
 

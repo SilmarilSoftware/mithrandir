@@ -1,7 +1,7 @@
 <script lang="ts">
-	import ModelAdmin from '$lib/components/models/ModelAdmin.svelte';
-	import ErrorState from '$lib/components/shell/ErrorState.svelte';
-	import PageHeader from '$lib/components/shell/PageHeader.svelte';
+	import ModelAdmin from '#lib/components/models/ModelAdmin.svelte';
+	import ErrorState from '#lib/components/shell/ErrorState.svelte';
+	import PageHeader from '#lib/components/shell/PageHeader.svelte';
 
 	let { data } = $props();
 </script>

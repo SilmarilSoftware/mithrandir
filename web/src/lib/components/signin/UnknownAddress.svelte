@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { api } from '$lib/api/client';
+	import { api } from '#lib/api/client.ts';
 
 	// Sign-in works only at the instance's addresses. The server checks this
 	// page's own origin, which a proxy that rewrites Host does not change.

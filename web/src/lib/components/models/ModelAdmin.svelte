@@ -1,11 +1,11 @@
 <script lang="ts">
-	import Badge from '$lib/components/ui/Badge.svelte';
-	import Button from '$lib/components/ui/Button.svelte';
-	import Dialog from '$lib/components/ui/Dialog.svelte';
-	import List from '$lib/components/ui/List.svelte';
-	import ListItem from '$lib/components/ui/ListItem.svelte';
-	import { toast } from '$lib/components/ui/toast.svelte';
-	import EmptyState from '$lib/components/shell/EmptyState.svelte';
+	import Badge from '#lib/components/ui/Badge.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
+	import Dialog from '#lib/components/ui/Dialog.svelte';
+	import List from '#lib/components/ui/List.svelte';
+	import ListItem from '#lib/components/ui/ListItem.svelte';
+	import { toast } from '#lib/components/ui/toast.svelte.ts';
+	import EmptyState from '#lib/components/shell/EmptyState.svelte';
 	import ProviderForm from './ProviderForm.svelte';
 	import ProviderTest from './ProviderTest.svelte';
 	import JobList from './JobList.svelte';

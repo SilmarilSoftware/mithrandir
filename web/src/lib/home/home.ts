@@ -1,5 +1,5 @@
-import type { components } from '$lib/api/schema';
-import { relativeTime } from '$lib/time';
+import type { components } from '#lib/api/schema.js';
+import { relativeTime } from '#lib/time.ts';
 
 // The words on Home, as plain functions over the home summary, so the page
 // components only lay them out.

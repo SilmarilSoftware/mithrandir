@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { api } from '$lib/api/client';
-	import type { components } from '$lib/api/schema';
-	import { cn } from '$lib/utils';
+	import { api } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/schema.js';
+	import { cn } from '#lib/utils.ts';
 	import Poster from '../poster/Poster.svelte';
 	import {
 		insertMention,

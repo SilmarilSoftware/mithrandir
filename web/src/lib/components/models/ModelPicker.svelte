@@ -1,7 +1,7 @@
 <script lang="ts">
-	import Field from '$lib/components/ui/Field.svelte';
-	import Input from '$lib/components/ui/Input.svelte';
-	import Select from '$lib/components/ui/Select.svelte';
+	import Field from '#lib/components/ui/Field.svelte';
+	import Input from '#lib/components/ui/Input.svelte';
+	import Select from '#lib/components/ui/Select.svelte';
 	import {
 		capabilitySummary,
 		isEmbedding,

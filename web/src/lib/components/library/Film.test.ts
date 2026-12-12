@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
-import { stubApi } from '$lib/testing/fetch';
+import { stubApi } from '#lib/testing/fetch.ts';
 import Film from './Film.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));

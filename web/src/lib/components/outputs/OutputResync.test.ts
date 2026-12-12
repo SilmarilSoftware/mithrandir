@@ -1,9 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { lostTrack, readBackDelays, type Job } from '$lib/events';
-import type { OutputDetail } from '$lib/outputs/drift';
-import { FakeEventSource } from '$lib/testing/eventsource';
-import { stubApi } from '$lib/testing/fetch';
+import { lostTrack, readBackDelays, type Job } from '#lib/events.ts';
+import type { OutputDetail } from '#lib/outputs/drift.ts';
+import { FakeEventSource } from '#lib/testing/eventsource.ts';
+import { stubApi } from '#lib/testing/fetch.ts';
 import OutputResync from './OutputResync.svelte';
 
 const post = 'POST /api/v1/outputs/o1/resync';

@@ -1,4 +1,4 @@
-import type { ChatEvent } from '$lib/events';
+import type { ChatEvent } from '#lib/events.ts';
 
 /**
  * A tool call the running turn made, as the stream reported it: its

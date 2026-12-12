@@ -1,4 +1,4 @@
-import type { ProposalDetail, ProposalRow, ProposalSummary } from '$lib/proposals/states';
+import type { ProposalDetail, ProposalRow, ProposalSummary } from '#lib/proposals/states.ts';
 
 export const summary = (over: Partial<ProposalSummary> = {}): ProposalSummary => ({
 	id: 'p1',

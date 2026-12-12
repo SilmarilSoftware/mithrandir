@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { components } from '$lib/api/schema';
+	import type { components } from '#lib/api/schema.js';
 	import Poster from '../poster/Poster.svelte';
 
 	type Item = components['schemas']['ItemSummary'];

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import PageHeader from '$lib/components/shell/PageHeader.svelte';
+	import PageHeader from '#lib/components/shell/PageHeader.svelte';
 </script>
 
 <PageHeader

@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
-import type { OutputDetail } from '$lib/outputs/drift';
+import type { OutputDetail } from '#lib/outputs/drift.ts';
 import OutputView from './OutputView.svelte';
 
 const now = () => new Date('2026-11-27T12:00:00Z');

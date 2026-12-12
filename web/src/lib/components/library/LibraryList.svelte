@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { components } from '$lib/api/schema';
-	import { relativeTime } from '$lib/time';
+	import type { components } from '#lib/api/schema.js';
+	import { relativeTime } from '#lib/time.ts';
 	import { librarySize } from '../chat/conversations';
 	import EmptyState from '../shell/EmptyState.svelte';
 
@@ -23,7 +23,7 @@
 
 {#if libraries.length === 0}
 	<EmptyState title="No libraries yet">
-		<a href={resolve('/settings/servers')} class="underline">Connect a Plex server</a> and sync a library
+		<a href={resolve('settings/servers')} class="underline">Connect a Plex server</a> and sync a library
 		first.
 	</EmptyState>
 {:else}
@@ -31,7 +31,7 @@
 		{#each libraries as l (l.id)}
 			<li class="flex min-w-0 flex-col *:flex-1">
 				<a
-					href={resolve(`/libraries/${l.id}`)}
+					href={resolve(`libraries/${l.id}`)}
 					aria-label={l.title}
 					aria-describedby={`library-${l.id}`}
 					class="flex items-center gap-3 rounded-lg border bg-surface px-4 py-3.5 hover:bg-raised"

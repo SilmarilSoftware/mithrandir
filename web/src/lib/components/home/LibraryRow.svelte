@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { api, problemDetail } from '$lib/api/client';
+	import { api, problemDetail } from '#lib/api/client.ts';
 	import {
 		categorizing,
 		jobLine,
@@ -8,8 +8,8 @@
 		readyForChat,
 		type HomeLibrary,
 		type Job
-	} from '$lib/home/home';
-	import { cn } from '$lib/utils';
+	} from '#lib/home/home.ts';
+	import { cn } from '#lib/utils.ts';
 	import OutputMore from '../outputs/OutputMore.svelte';
 	import RelativeTime from '../poster/RelativeTime.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
@@ -73,7 +73,7 @@
 	class="libraries-grid flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-4 py-3 text-sm last:border-b-0 md:grid md:px-5"
 >
 	<a
-		href={resolve(`/libraries/${lib.id}`)}
+		href={resolve(`libraries/${lib.id}`)}
 		aria-label={`Browse ${name}`}
 		class="group flex min-w-0 flex-1 items-center gap-1 font-semibold"
 	>
@@ -122,7 +122,7 @@
 	<span class={lib.stagedProposals ? '' : 'hidden md:block'}>
 		{#if lib.stagedProposals}
 			<a
-				href={`${resolve('/review')}?library=${encodeURIComponent(lib.id)}`}
+				href={`${resolve('review')}?library=${encodeURIComponent(lib.id)}`}
 				class="font-medium whitespace-nowrap text-accent hover:underline"
 			>
 				{lib.stagedProposals} to review
@@ -131,7 +131,7 @@
 	</span>
 	<div class="flex items-center justify-end gap-1">
 		<a
-			href={`${resolve('/chat')}?library=${encodeURIComponent(lib.id)}`}
+			href={`${resolve('chat')}?library=${encodeURIComponent(lib.id)}`}
 			class="inline-flex h-9 items-center rounded-md bg-raised px-3 hover:bg-muted"
 		>
 			Chat

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { components } from '$lib/api/schema';
-	import { stateLabel, stateTone } from '$lib/proposals/states';
+	import type { components } from '#lib/api/schema.js';
+	import { stateLabel, stateTone } from '#lib/proposals/states.ts';
 	import Badge from '../ui/Badge.svelte';
 
 	let { item }: { item: components['schemas']['ItemDetail'] } = $props();
@@ -29,7 +29,7 @@
 				<ul aria-label="Proposals" class="flex flex-col gap-1.5">
 					{#each proposals as p (p.id)}
 						<li class="flex flex-wrap items-center gap-2">
-							<a href={resolve(`/review/${p.id}`)} class="hover:underline">{p.title}</a>
+							<a href={resolve(`review/${p.id}`)} class="hover:underline">{p.title}</a>
 							<Badge tone={stateTone[p.state]}>{stateLabel[p.state]}</Badge>
 						</li>
 					{/each}

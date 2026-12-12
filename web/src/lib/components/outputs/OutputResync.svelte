@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { api, problemDetail } from '$lib/api/client';
-	import { JobFollower, notConnected, type Job } from '$lib/events';
-	import type { OutputDetail } from '$lib/outputs/drift';
+	import { api, problemDetail } from '#lib/api/client.ts';
+	import { JobFollower, notConnected, type Job } from '#lib/events.ts';
+	import type { OutputDetail } from '#lib/outputs/drift.ts';
 	import Button from '../ui/Button.svelte';
 	import { toast } from '../ui/toast.svelte';
 

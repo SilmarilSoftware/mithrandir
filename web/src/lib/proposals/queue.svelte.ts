@@ -1,5 +1,5 @@
-import { api, problemDetail } from '$lib/api/client';
-import { toast } from '$lib/components/ui/toast.svelte';
+import { api, problemDetail } from '#lib/api/client.ts';
+import { toast } from '#lib/components/ui/toast.svelte.ts';
 import { reviewTabs, tabOf, type ProposalDetail, type ProposalRow, type ReviewTab } from './states';
 
 const pageSize = 200;

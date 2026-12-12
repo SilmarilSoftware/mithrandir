@@ -1,7 +1,7 @@
 <script lang="ts">
-	import TurnDebug from '$lib/components/chat/TurnDebug.svelte';
-	import ErrorState from '$lib/components/shell/ErrorState.svelte';
-	import PageHeader from '$lib/components/shell/PageHeader.svelte';
+	import TurnDebug from '#lib/components/chat/TurnDebug.svelte';
+	import ErrorState from '#lib/components/shell/ErrorState.svelte';
+	import PageHeader from '#lib/components/shell/PageHeader.svelte';
 
 	let { data } = $props();
 </script>

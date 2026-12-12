@@ -1,7 +1,7 @@
 <script lang="ts">
-	import ServerVersion from '$lib/components/ServerVersion.svelte';
-	import PageHeader from '$lib/components/shell/PageHeader.svelte';
-	import Card from '$lib/components/ui/Card.svelte';
+	import ServerVersion from '#lib/components/ServerVersion.svelte';
+	import PageHeader from '#lib/components/shell/PageHeader.svelte';
+	import Card from '#lib/components/ui/Card.svelte';
 
 	// Plain-text files the server embeds; they open in a new tab.
 	const licences = [

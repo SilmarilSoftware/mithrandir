@@ -149,8 +149,8 @@ flowchart LR
   database and the real API. Find elements by role and name, never by class.
   Before moving on, wait for what an action shows when it is done (a
   Connected badge, a closed step). Import `test` and `expect` from
-  `web/e2e/fixtures.ts`, which prints each open page's accessibility tree when
-  a test fails. In a cloud container run
+  `web/e2e/fixtures.ts`, which fails a test on any Content Security Policy
+  violation and prints each open page's accessibility tree when a test fails. In a cloud container run
   `PLAYWRIGHT_CHROMIUM_PATH=/opt/pw-browsers/chromium make e2e`.
 - A new page joins `journey.spec.ts`, which also runs at 390px.
 

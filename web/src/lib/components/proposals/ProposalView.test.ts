@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FakeEventSource } from '$lib/testing/eventsource';
-import { stubApi, type Reply } from '$lib/testing/fetch';
+import { FakeEventSource } from '#lib/testing/eventsource.ts';
+import { stubApi, type Reply } from '#lib/testing/fetch.ts';
 import ProposalView from './ProposalView.svelte';
-import { ReviewQueue } from '$lib/proposals/queue.svelte';
+import { ReviewQueue } from '#lib/proposals/queue.svelte.ts';
 import { detail, row } from './fixtures';
 
 const patch = 'PATCH /api/v1/proposals/p1';

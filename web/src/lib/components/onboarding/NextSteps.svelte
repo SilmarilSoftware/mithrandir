@@ -6,19 +6,19 @@
 
 	const links = $derived([
 		{
-			href: resolve('/'),
+			href: resolve(''),
 			title: 'Browse your movies',
 			text: 'Search your synced libraries and see what Mithrandir knows about each film.'
 		},
 		{
-			href: resolve('/review'),
+			href: resolve('review'),
 			title: 'Review collection ideas',
 			text: 'Suggested collections wait here. Nothing reaches Plex until you approve it.'
 		},
 		...(admin
 			? [
 					{
-						href: resolve('/settings/people'),
+						href: resolve('settings/people'),
 						title: 'Invite the people you share Plex with',
 						text: 'They sign in with Plex and build playlists of their own.'
 					}

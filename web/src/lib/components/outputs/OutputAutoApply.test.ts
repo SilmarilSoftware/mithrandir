@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { OutputDetail } from '$lib/outputs/drift';
-import { stubApi } from '$lib/testing/fetch';
+import type { OutputDetail } from '#lib/outputs/drift.ts';
+import { stubApi } from '#lib/testing/fetch.ts';
 import OutputAutoApply from './OutputAutoApply.svelte';
 
 const put = 'PUT /api/v1/libraries/l1/outputs/o1/auto-apply';

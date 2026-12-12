@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
-import type { HomeLibrary } from '$lib/home/home';
-import { FakeEventSource } from '$lib/testing/eventsource';
-import { stubApi, type Reply } from '$lib/testing/fetch';
+import type { HomeLibrary } from '#lib/home/home.ts';
+import { FakeEventSource } from '#lib/testing/eventsource.ts';
+import { stubApi, type Reply } from '#lib/testing/fetch.ts';
 import Home from './Home.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));

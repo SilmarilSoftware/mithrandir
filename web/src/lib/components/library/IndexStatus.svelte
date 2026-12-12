@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { api, problemDetail } from '$lib/api/client';
-	import type { components } from '$lib/api/schema';
-	import { subscribeJobs, type Job } from '$lib/events';
-	import { session } from '$lib/session.svelte';
-	import { timeLeft } from '$lib/time';
+	import { api, problemDetail } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/schema.js';
+	import { subscribeJobs, type Job } from '#lib/events.ts';
+	import { session } from '#lib/session.svelte.ts';
+	import { timeLeft } from '#lib/time.ts';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import Card from '../ui/Card.svelte';
 	import Progress from '../ui/Progress.svelte';
@@ -60,7 +60,7 @@
 		<p class="text-sm text-muted-fg">
 			{status.unavailable}.
 			{#if admin}
-				<a href={resolve('/settings/models')} class="underline">Pick an embedding model</a>
+				<a href={resolve('settings/models')} class="underline">Pick an embedding model</a>
 			{:else}
 				Ask an admin to pick one.
 			{/if}

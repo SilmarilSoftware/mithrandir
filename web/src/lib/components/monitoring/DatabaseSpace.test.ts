@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Job } from '$lib/events';
-import { FakeEventSource } from '$lib/testing/eventsource';
-import { stubApi } from '$lib/testing/fetch';
+import type { Job } from '#lib/events.ts';
+import { FakeEventSource } from '#lib/testing/eventsource.ts';
+import { stubApi } from '#lib/testing/fetch.ts';
 import DatabaseSpace from './DatabaseSpace.svelte';
 
 const post = 'POST /api/v1/admin/database/compact';

@@ -1,8 +1,8 @@
 <script lang="ts">
-	import PlexWebhook from '$lib/components/library/PlexWebhook.svelte';
-	import ServerList from '$lib/components/library/ServerList.svelte';
-	import ErrorState from '$lib/components/shell/ErrorState.svelte';
-	import PageHeader from '$lib/components/shell/PageHeader.svelte';
+	import PlexWebhook from '#lib/components/library/PlexWebhook.svelte';
+	import ServerList from '#lib/components/library/ServerList.svelte';
+	import ErrorState from '#lib/components/shell/ErrorState.svelte';
+	import PageHeader from '#lib/components/shell/PageHeader.svelte';
 
 	let { data } = $props();
 </script>

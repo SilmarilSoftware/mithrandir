@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { api, problemDetail } from '$lib/api/client';
-	import { suggestions } from '$lib/home/home';
-	import { libraryNames } from '$lib/library/names';
-	import { defaultLibrary, rememberLibrary, storedLibrary } from '$lib/shell/nav.svelte';
+	import { api, problemDetail } from '#lib/api/client.ts';
+	import { suggestions } from '#lib/home/home.ts';
+	import { libraryNames } from '#lib/library/names.ts';
+	import { defaultLibrary, rememberLibrary, storedLibrary } from '#lib/shell/nav.svelte.ts';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import Button from '../ui/Button.svelte';
 	import LibraryPicker from '../ui/LibraryPicker.svelte';
@@ -55,7 +55,7 @@
 			failure = problemDetail(sent.error, 'Could not send your question.');
 			return;
 		}
-		await goto(resolve(`/chat/${id}`));
+		await goto(resolve(`chat/${id}`));
 	}
 
 	function suggest(s: string) {

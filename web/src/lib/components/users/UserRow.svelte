@@ -1,9 +1,9 @@
 <script lang="ts">
-	import Badge from '$lib/components/ui/Badge.svelte';
-	import Button from '$lib/components/ui/Button.svelte';
-	import ListItem from '$lib/components/ui/ListItem.svelte';
-	import RelativeTime from '$lib/components/poster/RelativeTime.svelte';
-	import { session } from '$lib/session.svelte';
+	import Badge from '#lib/components/ui/Badge.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
+	import ListItem from '#lib/components/ui/ListItem.svelte';
+	import RelativeTime from '#lib/components/poster/RelativeTime.svelte';
+	import { session } from '#lib/session.svelte.ts';
 	import { userName, type User } from './directory.svelte';
 
 	let { user, ondisable, onremove }: { user: User; ondisable: () => void; onremove: () => void } =

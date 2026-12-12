@@ -1,4 +1,4 @@
-import type { components } from '$lib/api/schema';
+import type { components } from '#lib/api/schema.js';
 
 type Adoptable = components['schemas']['LibraryAdoptable'];
 type Server = components['schemas']['Server'];

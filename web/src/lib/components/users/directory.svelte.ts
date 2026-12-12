@@ -1,5 +1,5 @@
-import { api, problemDetail } from '$lib/api/client';
-import type { components } from '$lib/api/schema';
+import { api, problemDetail } from '#lib/api/client.ts';
+import type { components } from '#lib/api/schema.js';
 
 export type User = components['schemas']['AdminUser'];
 export type Invitation = components['schemas']['Invitation'];

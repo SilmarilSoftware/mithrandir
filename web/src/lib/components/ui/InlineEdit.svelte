@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { cn } from '$lib/utils';
+	import { cn } from '#lib/utils.ts';
 
 	// Text that reads as plain text and edits in place: Enter or leaving the
 	// field saves a change, Escape puts the old text back. A refused save

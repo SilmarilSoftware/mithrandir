@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { components } from '$lib/api/schema';
+	import type { components } from '#lib/api/schema.js';
 
 	type Status = components['schemas']['IndexStatusOutputBody'];
 
@@ -18,6 +18,6 @@
 			This library has no semantic index yet, so search by meaning is unavailable.
 		{/if}
 		Chat can still filter by title, year, genre and people.
-		<a href={resolve(`/libraries/${libraryId}`)} class="underline">See the index state</a>
+		<a href={resolve(`libraries/${libraryId}`)} class="underline">See the index state</a>
 	</p>
 {/if}

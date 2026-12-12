@@ -1,4 +1,4 @@
-import type { components } from '$lib/api/schema';
+import type { components } from '#lib/api/schema.js';
 import { films, kindLabel, type OutputKind } from './drift';
 
 // The Collections tab's filters, as plain functions over the rows the page

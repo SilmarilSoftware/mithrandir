@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { chooseTheme, theme, themeChoices } from '$lib/shell/theme.svelte';
+	import { chooseTheme, theme, themeChoices } from '#lib/shell/theme.svelte.ts';
 
 	let {
 		name,
@@ -67,7 +67,7 @@
 				{/each}
 			</div>
 			<a
-				href={resolve('/settings')}
+				href={resolve('settings')}
 				class="rounded-md px-3 py-2 text-sm hover:bg-raised"
 				onclick={() => (open = false)}
 			>

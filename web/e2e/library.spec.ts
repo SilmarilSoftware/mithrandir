@@ -434,15 +434,22 @@ test('settings lead with what each job uses, and the owner cannot disable themse
 	}).toPass();
 
 	// Demo mode picks its bundled model for every job and indexes the library.
+	// Turning Movies on again re-indexes it, and the page shows the index as it
+	// was when it loaded, so reload until the rebuild is done.
 	await menu.getByRole('link', { name: 'AI models' }).click();
+	await expect(page).toHaveURL(/\/settings\/models$/);
+	await expect(async () => {
+		await page.reload();
+		await expect(page.getByRole('status', { name: 'Search index health' })).toHaveText(
+			'38 of 38 films indexed',
+			{ timeout: 2000 }
+		);
+	}).toPass();
 	const chat = page.getByRole('form', { name: 'Chat job' });
 	await expect(chat.getByRole('combobox', { name: 'Model' })).toHaveValue('demo-chat');
 	await expect(page.getByRole('status', { name: 'Chat health' })).toHaveText('Not checked yet');
 	await chat.getByRole('button', { name: 'Check' }).click();
 	await expect(page.getByRole('status', { name: 'Chat health' })).toHaveText('Working');
-	await expect(page.getByRole('status', { name: 'Search index health' })).toHaveText(
-		'38 of 38 films indexed'
-	);
 	await expect(page.getByRole('listitem', { name: 'Demo model' })).toBeVisible();
 
 	// Everyone else can be disabled or removed; the owner's own row has no such buttons.

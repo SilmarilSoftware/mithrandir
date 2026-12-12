@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it } from 'vitest';
-import { setSession } from '$lib/session.svelte';
+import { setSession } from '#lib/session.svelte.ts';
 import MessageView from './MessageView.svelte';
 
 const message = (id: string, role: 'user' | 'assistant', text: string) => ({

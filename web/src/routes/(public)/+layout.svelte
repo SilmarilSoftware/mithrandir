@@ -1,6 +1,6 @@
 <script lang="ts">
-	import ServerVersion from '$lib/components/ServerVersion.svelte';
-	import AuthLayout from '$lib/components/shell/AuthLayout.svelte';
+	import ServerVersion from '#lib/components/ServerVersion.svelte';
+	import AuthLayout from '#lib/components/shell/AuthLayout.svelte';
 
 	let { children } = $props();
 </script>

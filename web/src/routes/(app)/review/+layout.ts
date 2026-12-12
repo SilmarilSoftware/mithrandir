@@ -1,6 +1,6 @@
-import { api, problemDetail } from '$lib/api/client';
-import { libraryFilter } from '$lib/proposals/queue.svelte';
-import { states, tabOf, type ProposalState } from '$lib/proposals/states';
+import { api, problemDetail } from '#lib/api/client.ts';
+import { libraryFilter } from '#lib/proposals/queue.svelte.ts';
+import { states, tabOf, type ProposalState } from '#lib/proposals/states.ts';
 import type { LayoutLoad } from './$types';
 
 // Review shows every library's queue, narrowed to the one a ?library= link

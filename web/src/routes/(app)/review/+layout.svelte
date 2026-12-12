@@ -3,12 +3,12 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import ProposalQueue from '$lib/components/proposals/ProposalQueue.svelte';
-	import EmptyState from '$lib/components/shell/EmptyState.svelte';
-	import ErrorState from '$lib/components/shell/ErrorState.svelte';
-	import { libraryFilter, ReviewQueue } from '$lib/proposals/queue.svelte';
-	import { tabOf, type ProposalDetail, type ReviewTab } from '$lib/proposals/states';
-	import { refreshNav } from '$lib/shell/nav.svelte';
+	import ProposalQueue from '#lib/components/proposals/ProposalQueue.svelte';
+	import EmptyState from '#lib/components/shell/EmptyState.svelte';
+	import ErrorState from '#lib/components/shell/ErrorState.svelte';
+	import { libraryFilter, ReviewQueue } from '#lib/proposals/queue.svelte.ts';
+	import { tabOf, type ProposalDetail, type ReviewTab } from '#lib/proposals/states.ts';
+	import { refreshNav } from '#lib/shell/nav.svelte.ts';
 
 	let { data, children } = $props();
 
@@ -46,12 +46,12 @@
 	// (or none, on the last).
 	setContext('review:deleted', (id: string) => {
 		const next = queue.remove(id, tab);
-		void goto(next ? resolve(`/review/${next.id}`) : resolve('/review'));
+		void goto(next ? resolve(`review/${next.id}`) : resolve('review'));
 	});
 
 	// Deleting every rejected proposal closes the open one if it was among them.
 	function removed(ids: string[]) {
-		if (ids.includes(openId)) void goto(resolve('/review'));
+		if (ids.includes(openId)) void goto(resolve('review'));
 	}
 </script>
 
@@ -71,8 +71,8 @@
 			<ErrorState message={data.failure} />
 		{:else if !data.libraries.length}
 			<EmptyState title="No libraries yet">
-				<a href={resolve('/settings/servers')} class="underline">Connect a Plex server</a> and sync a
-				library first.
+				<a href={resolve('settings/servers')} class="underline">Connect a Plex server</a> and sync a library
+				first.
 			</EmptyState>
 		{:else}
 			<ProposalQueue

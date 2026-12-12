@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
-import { fullTime } from '$lib/time';
+import { fullTime } from '#lib/time.ts';
 import RelativeTime from './RelativeTime.svelte';
 
 describe('RelativeTime', () => {

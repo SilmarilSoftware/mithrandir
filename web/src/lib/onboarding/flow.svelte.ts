@@ -1,6 +1,6 @@
-import { api, problemDetail } from '$lib/api/client';
-import type { components } from '$lib/api/schema';
-import type { ModelSettings } from '$lib/components/models/settings.svelte';
+import { api, problemDetail } from '#lib/api/client.ts';
+import type { components } from '#lib/api/schema.js';
+import type { ModelSettings } from '#lib/components/models/settings.svelte.ts';
 import { librariesSynced, setupSteps, type SetupFacts, type Step } from './steps';
 
 type Server = components['schemas']['Server'];

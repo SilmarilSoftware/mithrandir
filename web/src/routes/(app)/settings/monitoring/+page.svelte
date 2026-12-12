@@ -1,8 +1,8 @@
 <script lang="ts">
-	import DatabaseSpace from '$lib/components/monitoring/DatabaseSpace.svelte';
-	import MetricsSettings from '$lib/components/monitoring/MetricsSettings.svelte';
-	import ErrorState from '$lib/components/shell/ErrorState.svelte';
-	import PageHeader from '$lib/components/shell/PageHeader.svelte';
+	import DatabaseSpace from '#lib/components/monitoring/DatabaseSpace.svelte';
+	import MetricsSettings from '#lib/components/monitoring/MetricsSettings.svelte';
+	import ErrorState from '#lib/components/shell/ErrorState.svelte';
+	import PageHeader from '#lib/components/shell/PageHeader.svelte';
 
 	let { data } = $props();
 </script>

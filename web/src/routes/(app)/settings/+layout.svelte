@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { settingsPages } from '$lib/shell/routes';
+	import { settingsPages } from '#lib/shell/routes.ts';
 
 	let { data, children } = $props();
 

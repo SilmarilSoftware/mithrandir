@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { api } from '$lib/api/client';
-	import { subscribeJobs, type Job } from '$lib/events';
-	import { indexPhrase, type IndexStatus } from '$lib/library/status';
+	import { api } from '#lib/api/client.ts';
+	import { subscribeJobs, type Job } from '#lib/events.ts';
+	import { indexPhrase, type IndexStatus } from '#lib/library/status.ts';
 	import RelativeTime from '../poster/RelativeTime.svelte';
 
 	// One quiet line under a library: when it last synced, how much of it chat
@@ -39,5 +39,5 @@
 <p role="status" class="text-sm text-muted-fg">
 	{#if syncedAt}Synced <RelativeTime at={syncedAt} />{:else}Not synced yet{/if}
 	{#if index}· {indexPhrase(index)}{/if}
-	· <a href={resolve('/settings/servers')} class="underline hover:text-fg">Library settings</a>
+	· <a href={resolve('settings/servers')} class="underline hover:text-fg">Library settings</a>
 </p>

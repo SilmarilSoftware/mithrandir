@@ -1,6 +1,6 @@
 <script lang="ts">
-	import Badge from '$lib/components/ui/Badge.svelte';
-	import Button from '$lib/components/ui/Button.svelte';
+	import Badge from '#lib/components/ui/Badge.svelte';
+	import Button from '#lib/components/ui/Button.svelte';
 	import ModelPicker from './ModelPicker.svelte';
 	import type { ModelSettings, Provider, TestResult } from './settings.svelte';
 

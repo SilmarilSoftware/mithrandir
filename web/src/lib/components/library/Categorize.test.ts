@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FakeEventSource } from '$lib/testing/eventsource';
-import { stubApi } from '$lib/testing/fetch';
+import { FakeEventSource } from '#lib/testing/eventsource.ts';
+import { stubApi } from '#lib/testing/fetch.ts';
 import Categorize from './Categorize.svelte';
 
 const path = '/api/v1/libraries/l1/categorize';

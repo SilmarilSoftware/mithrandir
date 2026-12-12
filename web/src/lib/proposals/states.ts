@@ -1,4 +1,4 @@
-import type { components } from '$lib/api/schema';
+import type { components } from '#lib/api/schema.js';
 
 export type ProposalSummary = components['schemas']['ProposalSummary'];
 /** A row of the review queue: a summary with its library, source and poster stack. */

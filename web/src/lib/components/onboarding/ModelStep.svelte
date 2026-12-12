@@ -82,7 +82,7 @@
 
 <p class="text-sm text-muted-fg">
 	Each job's model is checked as soon as it is picked. To change these later, open
-	<a href={resolve('/settings/models')} class="underline">Settings › AI models</a>.
+	<a href={resolve('settings/models')} class="underline">Settings › AI models</a>.
 </p>
 
 <Dialog bind:open={adding} title="Add provider">

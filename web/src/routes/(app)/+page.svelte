@@ -1,6 +1,6 @@
 <script lang="ts">
-	import Home from '$lib/components/home/Home.svelte';
-	import ErrorState from '$lib/components/shell/ErrorState.svelte';
+	import Home from '#lib/components/home/Home.svelte';
+	import ErrorState from '#lib/components/shell/ErrorState.svelte';
 
 	let { data } = $props();
 </script>

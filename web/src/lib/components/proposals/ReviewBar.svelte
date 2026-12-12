@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { ApplyTracker } from '$lib/proposals/apply.svelte';
-	import type { ProposalEditor } from '$lib/proposals/editor.svelte';
+	import type { ApplyTracker } from '#lib/proposals/apply.svelte.ts';
+	import type { ProposalEditor } from '#lib/proposals/editor.svelte.ts';
 	import Button from '../ui/Button.svelte';
 	import { buttonVariants } from '../ui/button';
 	import Dialog from '../ui/Dialog.svelte';

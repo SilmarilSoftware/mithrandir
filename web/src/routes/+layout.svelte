@@ -1,6 +1,6 @@
 <script lang="ts">
 	import '../app.css';
-	import { followSystemTheme } from '$lib/shell/theme.svelte';
+	import { followSystemTheme } from '#lib/shell/theme.svelte.ts';
 
 	let { children } = $props();
 

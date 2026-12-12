@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { untrack } from 'svelte';
-	import type { SetupFlow } from '$lib/onboarding/flow.svelte';
+	import type { SetupFlow } from '#lib/onboarding/flow.svelte.ts';
 	import WebhookUrl from '../library/WebhookUrl.svelte';
 	import Button from '../ui/Button.svelte';
 
@@ -32,7 +32,7 @@
 	});
 
 	// Skipping and finishing both end setup: the step never holds it up.
-	const finish = () => void goto(resolve('/'));
+	const finish = () => void goto(resolve(''));
 </script>
 
 <p class="text-sm">
@@ -68,6 +68,6 @@
 	{/if}
 	<p class="text-sm text-muted-fg">
 		You can set this up later in
-		<a href={resolve('/settings/servers')} class="underline">Settings › Plex servers</a>.
+		<a href={resolve('settings/servers')} class="underline">Settings › Plex servers</a>.
 	</p>
 </div>

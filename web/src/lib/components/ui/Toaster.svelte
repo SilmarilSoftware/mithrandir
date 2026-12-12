@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { cn } from '$lib/utils';
+	import { cn } from '#lib/utils.ts';
 	import { dismiss, toasts } from './toast.svelte';
 
 	const tones = { info: 'border', success: 'border-success', danger: 'border-danger' };

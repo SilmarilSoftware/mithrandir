@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
-import { mainPlaces } from '$lib/shell/routes';
-import { html } from '$lib/testing/snippet';
+import { mainPlaces } from '#lib/shell/routes.ts';
+import { html } from '#lib/testing/snippet.ts';
 import AccountMenu from './AccountMenu.svelte';
 import AppShell from './AppShell.svelte';
 import AuthLayout from './AuthLayout.svelte';

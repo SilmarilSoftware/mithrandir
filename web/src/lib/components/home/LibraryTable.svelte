@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { serverGroups, type HomeLibrary } from '$lib/home/home';
-	import { byServer, libraryNames } from '$lib/library/names';
+	import { serverGroups, type HomeLibrary } from '#lib/home/home.ts';
+	import { byServer, libraryNames } from '#lib/library/names.ts';
 	import OffLibraries from './OffLibraries.svelte';
 	import ServerRows from './ServerRows.svelte';
 

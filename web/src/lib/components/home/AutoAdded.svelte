@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { api, problemDetail } from '$lib/api/client';
-	import type { components } from '$lib/api/schema';
+	import { api, problemDetail } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/schema.js';
 	import Button from '../ui/Button.svelte';
 	import { toast } from '../ui/toast.svelte';
 
@@ -39,10 +39,7 @@
 				<span class="min-w-0 truncate">
 					<span class="font-medium">{a.itemTitle}</span>
 					<span class="text-muted-fg">joined</span>
-					<a
-						class="underline-offset-2 hover:underline"
-						href={resolve(`/collections/${a.outputId}`)}
-					>
+					<a class="underline-offset-2 hover:underline" href={resolve(`collections/${a.outputId}`)}>
 						{a.outputTitle}
 					</a>
 				</span>

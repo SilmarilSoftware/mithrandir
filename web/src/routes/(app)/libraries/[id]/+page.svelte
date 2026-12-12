@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import ItemList from '$lib/components/library/ItemList.svelte';
-	import LibraryStatus from '$lib/components/library/LibraryStatus.svelte';
-	import ErrorState from '$lib/components/shell/ErrorState.svelte';
-	import PageHeader from '$lib/components/shell/PageHeader.svelte';
-	import { collectionsHref } from '$lib/outputs/collections';
+	import ItemList from '#lib/components/library/ItemList.svelte';
+	import LibraryStatus from '#lib/components/library/LibraryStatus.svelte';
+	import ErrorState from '#lib/components/shell/ErrorState.svelte';
+	import PageHeader from '#lib/components/shell/PageHeader.svelte';
+	import { collectionsHref } from '#lib/outputs/collections.ts';
 
 	let { data } = $props();
 
@@ -24,7 +24,7 @@
 	{#snippet actions()}
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- builds on a resolved path -->
 		<a
-			href={collectionsHref(resolve('/collections'), data.id)}
+			href={collectionsHref(resolve('collections'), data.id)}
 			class="inline-flex h-9 items-center rounded-md border bg-surface px-3 text-sm font-medium hover:bg-raised"
 		>
 			Collections and playlists

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { Chip } from '$lib/library/browse';
-	import { cn } from '$lib/utils';
+	import type { Chip } from '#lib/library/browse.ts';
+	import { cn } from '#lib/utils.ts';
 
 	// A row of pill links that filter a page; the current one is filled. On a
 	// phone the row scrolls sideways instead of wrapping.

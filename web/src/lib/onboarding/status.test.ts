@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stubApi } from '$lib/testing/fetch';
+import { stubApi } from '#lib/testing/fetch.ts';
 import { needsSetup } from './status';
 
 const admin = { id: 'u1', username: 'mike', displayName: 'Mike', role: 'admin' as const };

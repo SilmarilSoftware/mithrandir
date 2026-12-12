@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { api, problemDetail } from '$lib/api/client';
-	import type { components } from '$lib/api/schema';
-	import { JobFollower, notConnected, type Job } from '$lib/events';
-	import { films, type OutputDetail } from '$lib/outputs/drift';
+	import { api, problemDetail } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/schema.js';
+	import { JobFollower, notConnected, type Job } from '#lib/events.ts';
+	import { films, type OutputDetail } from '#lib/outputs/drift.ts';
 	import PosterGrid from '../poster/PosterGrid.svelte';
 	import ItemGrid from '../proposals/ItemGrid.svelte';
 	import ItemSearch from '../proposals/ItemSearch.svelte';
@@ -31,7 +31,7 @@
 	const ids = $derived(draft.map((i) => i.id));
 	const changed = $derived(ids.join() !== items.map((i) => i.id).join());
 	const busy = $derived(phase !== 'idle');
-	const filmHref = (f: { id: string }) => resolve(`/libraries/${output.libraryId}/items/${f.id}`);
+	const filmHref = (f: { id: string }) => resolve(`libraries/${output.libraryId}/items/${f.id}`);
 
 	$effect(() => () => follower?.stop());
 

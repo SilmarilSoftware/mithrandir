@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
-import { adminOnlySettings } from '$lib/shell/routes';
+import { adminOnlySettings } from '#lib/shell/routes.ts';
 import type { LayoutLoad } from './$types';
 
 // Members see the settings they can use; an admin page sends them to the first.

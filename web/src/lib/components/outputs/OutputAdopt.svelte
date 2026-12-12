@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
-	import { api, problemDetail } from '$lib/api/client';
-	import { collectionMeta, type AdoptableRow } from '$lib/outputs/collections';
+	import { refreshAll } from '$app/navigation';
+	import { api, problemDetail } from '#lib/api/client.ts';
+	import { collectionMeta, type AdoptableRow } from '#lib/outputs/collections.ts';
 	import PosterStack from '../poster/PosterStack.svelte';
 	import Button from '../ui/Button.svelte';
 	import { toast } from '../ui/toast.svelte';
@@ -13,7 +13,7 @@
 	let {
 		adoptable,
 		showLibrary = false,
-		onadopted = () => invalidateAll()
+		onadopted = () => refreshAll()
 	}: {
 		adoptable: AdoptableRow[];
 		/** Name each one's library, for a page that shows every library. */

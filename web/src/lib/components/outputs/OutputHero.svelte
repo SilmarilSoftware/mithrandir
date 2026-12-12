@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { driftNote, films, kindLabel, type OutputDetail } from '$lib/outputs/drift';
+	import { driftNote, films, kindLabel, type OutputDetail } from '#lib/outputs/drift.ts';
 	import PosterStack from '../poster/PosterStack.svelte';
 	import RelativeTime from '../poster/RelativeTime.svelte';
 	import { buttonVariants } from '../ui/button';

@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { api, problemDetail } from '$lib/api/client';
-	import type { components } from '$lib/api/schema';
-	import { JobFollower, notConnected, type Job } from '$lib/events';
+	import { api, problemDetail } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/schema.js';
+	import { JobFollower, notConnected, type Job } from '#lib/events.ts';
 	import Button from '../ui/Button.svelte';
 	import Card from '../ui/Card.svelte';
 	import { toast } from '../ui/toast.svelte';

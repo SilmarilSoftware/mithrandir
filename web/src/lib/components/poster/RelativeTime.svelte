@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { fullTime, relativeTime } from '$lib/time';
+	import { fullTime, relativeTime } from '#lib/time.ts';
 
 	// A time as "2 minutes ago", with the full date and time on hover. `now`
 	// is the clock; tests pass a fixed one.

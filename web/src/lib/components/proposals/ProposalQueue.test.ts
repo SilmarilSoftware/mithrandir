@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { libraryFilter, ReviewQueue } from '$lib/proposals/queue.svelte';
-import { FakeEventSource } from '$lib/testing/eventsource';
-import { stubApi } from '$lib/testing/fetch';
+import { libraryFilter, ReviewQueue } from '#lib/proposals/queue.svelte.ts';
+import { FakeEventSource } from '#lib/testing/eventsource.ts';
+import { stubApi } from '#lib/testing/fetch.ts';
 import ProposalQueue from './ProposalQueue.svelte';
 import { detail, row } from './fixtures';
 
