@@ -1,0 +1,31 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/responses",
+        "body": {
+          "store": false,
+          "input": [
+            {
+              "content": "Hello",
+              "role": "user"
+            }
+          ],
+          "model": "gpt-6.3-astra"
+        }
+      },
+      "response": {
+        "status": 401,
+        "body": {
+          "error": {
+            "message": "Incorrect API key provided: sk-not-a***-key. You can find your API key at https://platform.openai.com/account/api-keys.",
+            "type": "invalid_request_error",
+            "param": null,
+            "code": "invalid_api_key"
+          }
+        }
+      }
+    }
+  ]
+}

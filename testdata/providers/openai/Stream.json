@@ -1,0 +1,307 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/responses",
+        "body": {
+          "store": false,
+          "input": [
+            {
+              "content": "Count from 1 to 5, separated by spaces, and nothing else.",
+              "role": "user"
+            }
+          ],
+          "model": "gpt-6.3-astra",
+          "stream": true
+        }
+      },
+      "response": {
+        "status": 200,
+        "events": [
+          {
+            "type": "response.created",
+            "response": {
+              "id": "resp_02stream",
+              "object": "response",
+              "created_at": 1765581300,
+              "status": "in_progress",
+              "background": false,
+              "error": null,
+              "incomplete_details": null,
+              "instructions": null,
+              "max_output_tokens": null,
+              "max_tool_calls": null,
+              "model": "gpt-6.3-astra",
+              "output": [],
+              "parallel_tool_calls": true,
+              "previous_response_id": null,
+              "reasoning": {
+                "effort": "medium",
+                "summary": null
+              },
+              "service_tier": "default",
+              "store": false,
+              "temperature": 1.0,
+              "text": {
+                "format": {
+                  "type": "text"
+                },
+                "verbosity": "medium"
+              },
+              "tool_choice": "auto",
+              "tools": [],
+              "top_p": 1.0,
+              "truncation": "disabled",
+              "usage": null,
+              "user": null,
+              "metadata": {}
+            },
+            "sequence_number": 0
+          },
+          {
+            "type": "response.in_progress",
+            "response": {
+              "id": "resp_02stream",
+              "object": "response",
+              "created_at": 1765581300,
+              "status": "in_progress",
+              "background": false,
+              "error": null,
+              "incomplete_details": null,
+              "instructions": null,
+              "max_output_tokens": null,
+              "max_tool_calls": null,
+              "model": "gpt-6.3-astra",
+              "output": [],
+              "parallel_tool_calls": true,
+              "previous_response_id": null,
+              "reasoning": {
+                "effort": "medium",
+                "summary": null
+              },
+              "service_tier": "default",
+              "store": false,
+              "temperature": 1.0,
+              "text": {
+                "format": {
+                  "type": "text"
+                },
+                "verbosity": "medium"
+              },
+              "tool_choice": "auto",
+              "tools": [],
+              "top_p": 1.0,
+              "truncation": "disabled",
+              "usage": null,
+              "user": null,
+              "metadata": {}
+            },
+            "sequence_number": 1
+          },
+          {
+            "type": "response.output_item.added",
+            "output_index": 0,
+            "item": {
+              "id": "rs_02stream",
+              "type": "reasoning",
+              "summary": []
+            },
+            "sequence_number": 2
+          },
+          {
+            "type": "response.output_item.done",
+            "output_index": 0,
+            "item": {
+              "id": "rs_02stream",
+              "type": "reasoning",
+              "summary": []
+            },
+            "sequence_number": 3
+          },
+          {
+            "type": "response.output_item.added",
+            "output_index": 1,
+            "item": {
+              "id": "msg_02stream",
+              "type": "message",
+              "status": "in_progress",
+              "role": "assistant",
+              "content": []
+            },
+            "sequence_number": 4
+          },
+          {
+            "type": "response.content_part.added",
+            "item_id": "msg_02stream",
+            "output_index": 1,
+            "content_index": 0,
+            "part": {
+              "type": "output_text",
+              "annotations": [],
+              "logprobs": [],
+              "text": ""
+            },
+            "sequence_number": 5
+          },
+          {
+            "type": "response.output_text.delta",
+            "item_id": "msg_02stream",
+            "output_index": 1,
+            "content_index": 0,
+            "delta": "1",
+            "logprobs": [],
+            "sequence_number": 6
+          },
+          {
+            "type": "response.output_text.delta",
+            "item_id": "msg_02stream",
+            "output_index": 1,
+            "content_index": 0,
+            "delta": " 2",
+            "logprobs": [],
+            "sequence_number": 7
+          },
+          {
+            "type": "response.output_text.delta",
+            "item_id": "msg_02stream",
+            "output_index": 1,
+            "content_index": 0,
+            "delta": " 3",
+            "logprobs": [],
+            "sequence_number": 8
+          },
+          {
+            "type": "response.output_text.delta",
+            "item_id": "msg_02stream",
+            "output_index": 1,
+            "content_index": 0,
+            "delta": " 4",
+            "logprobs": [],
+            "sequence_number": 9
+          },
+          {
+            "type": "response.output_text.delta",
+            "item_id": "msg_02stream",
+            "output_index": 1,
+            "content_index": 0,
+            "delta": " 5",
+            "logprobs": [],
+            "sequence_number": 10
+          },
+          {
+            "type": "response.output_text.done",
+            "item_id": "msg_02stream",
+            "output_index": 1,
+            "content_index": 0,
+            "text": "1 2 3 4 5",
+            "logprobs": [],
+            "sequence_number": 11
+          },
+          {
+            "type": "response.content_part.done",
+            "item_id": "msg_02stream",
+            "output_index": 1,
+            "content_index": 0,
+            "part": {
+              "type": "output_text",
+              "annotations": [],
+              "logprobs": [],
+              "text": "1 2 3 4 5"
+            },
+            "sequence_number": 12
+          },
+          {
+            "type": "response.output_item.done",
+            "output_index": 1,
+            "item": {
+              "id": "msg_02stream",
+              "type": "message",
+              "status": "completed",
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "output_text",
+                  "annotations": [],
+                  "logprobs": [],
+                  "text": "1 2 3 4 5"
+                }
+              ]
+            },
+            "sequence_number": 13
+          },
+          {
+            "type": "response.completed",
+            "response": {
+              "id": "resp_02stream",
+              "object": "response",
+              "created_at": 1765581300,
+              "status": "completed",
+              "background": false,
+              "error": null,
+              "incomplete_details": null,
+              "instructions": null,
+              "max_output_tokens": null,
+              "max_tool_calls": null,
+              "model": "gpt-6.3-astra",
+              "output": [
+                {
+                  "id": "rs_02stream",
+                  "type": "reasoning",
+                  "summary": []
+                },
+                {
+                  "id": "msg_02stream",
+                  "type": "message",
+                  "status": "completed",
+                  "role": "assistant",
+                  "content": [
+                    {
+                      "type": "output_text",
+                      "annotations": [],
+                      "logprobs": [],
+                      "text": "1 2 3 4 5"
+                    }
+                  ]
+                }
+              ],
+              "parallel_tool_calls": true,
+              "previous_response_id": null,
+              "reasoning": {
+                "effort": "medium",
+                "summary": null
+              },
+              "service_tier": "default",
+              "store": false,
+              "temperature": 1.0,
+              "text": {
+                "format": {
+                  "type": "text"
+                },
+                "verbosity": "medium"
+              },
+              "tool_choice": "auto",
+              "tools": [],
+              "top_p": 1.0,
+              "truncation": "disabled",
+              "usage": {
+                "input_tokens": 22,
+                "input_tokens_details": {
+                  "cached_tokens": 0
+                },
+                "output_tokens": 41,
+                "output_tokens_details": {
+                  "reasoning_tokens": 32
+                },
+                "total_tokens": 63
+              },
+              "user": null,
+              "metadata": {}
+            },
+            "sequence_number": 14
+          }
+        ]
+      }
+    }
+  ]
+}

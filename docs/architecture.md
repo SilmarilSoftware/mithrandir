@@ -217,7 +217,10 @@ title and exactly its items.
   optional structured output; embed; capability flags. Genkit Go implements
   it, pinned and upgraded on purpose. Provider types: OpenAI-compatible
   (covers OpenAI, OpenRouter and most hosts), Ollama, Anthropic, Google (Gemini API, with
-  a key) and `builtin`. A tool call carries an opaque `signature`, because
+  a key) and `builtin`. Chat with OpenAI's own API (`api.openai.com`) uses
+  the Responses API, stateless (`store: false`), because its reasoning models
+  refuse function tools on chat completions; every other OpenAI-compatible
+  host keeps chat completions. A tool call carries an opaque `signature`, because
   Gemini refuses a function call sent back without the thought signature it
   came with. Thinking tokens count as output. Gemini embeddings are asked
   for at 768 dimensions.

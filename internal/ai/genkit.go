@@ -18,12 +18,15 @@ import (
 	"github.com/firebase/genkit/go/genkit"
 	"github.com/firebase/genkit/go/plugins/compat_oai"
 	"github.com/firebase/genkit/go/plugins/middleware"
+	"github.com/openai/openai-go"
 	"github.com/openai/openai-go/option"
 )
 
 // OpenAICompatibleConfig points at any host that speaks the OpenAI chat
 // completions and embeddings API: OpenAI, OpenRouter, llama.cpp, LM Studio,
-// vLLM, Ollama's /v1 and others (docs/architecture.md, AI).
+// vLLM, Ollama's /v1 and others (docs/architecture.md, AI). Chat with
+// OpenAI's own API goes through its Responses API instead (see
+// usesResponsesAPI).
 type OpenAICompatibleConfig struct {
 	// Name identifies the provider, lowercase, such as "openrouter".
 	Name    string
@@ -90,11 +93,20 @@ func NewOpenAICompatible(ctx context.Context, cfg OpenAICompatibleConfig) (*Prov
 		plugin.Opts = append(plugin.Opts, option.WithHTTPClient(cfg.HTTPClient))
 	}
 	p := newProvider(initGenkit(ctx, plugin))
+	// Init folded the base URL, key and HTTP client into plugin.Opts, after
+	// the options that keep OPENAI_* environment variables out.
+	responsesClient := openai.NewClient(plugin.Opts...)
+	responsesAPI := usesResponsesAPI(cfg.BaseURL)
 	p.defineModel = func(name string, caps Capabilities) *gai.ModelAction {
-		m := plugin.NewModel(name, gai.ModelOptions{
-			Label:    plugin.Provider + " " + name,
-			Supports: modelSupports(caps),
-		})
+		var m *gai.ModelAction
+		if responsesAPI {
+			m = newResponsesModel(&responsesClient, plugin.Provider, name, caps)
+		} else {
+			m = plugin.NewModel(name, gai.ModelOptions{
+				Label:    plugin.Provider + " " + name,
+				Supports: modelSupports(caps),
+			})
+		}
 		genkit.RegisterAction(p.g, m)
 		return m
 	}
