@@ -53,7 +53,8 @@ RUN CGO_ENABLED=0 GOEXPERIMENT=simd GOOS=$TARGETOS GOARCH=$TARGETARCH go build -
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/mithrandir /usr/local/bin/mithrandir
-# /config is owned by the nonroot user (65532) so a fresh volume is writable.
+# /config is owned by the nonroot user (65532) so a fresh volume is writable,
+# also when the container is started with --user 65532.
 COPY --from=build --chown=65532:65532 /out/config /config
 COPY --from=model /out/model /usr/share/mithrandir/models/granite-embedding-small-english-r2
 # Mithrandir's licence and notice, and the licences of everything compiled
@@ -63,7 +64,13 @@ COPY LICENSE NOTICE THIRD_PARTY_NOTICES /usr/share/doc/mithrandir/
 # The server listens on :8080 by default, or on $PORT when a platform sets it.
 ENV MITHRANDIR_DATABASE_PATH=/config/mithrandir.db
 ENV MITHRANDIR_MODELS_BUILTIN_DIR=/usr/share/mithrandir/models/granite-embedding-small-english-r2
-USER 65532:65532
+# PUID, PGID and UMASK work as in Unraid and linuxserver.io images. The
+# container starts as root only so the binary can give /config to PUID:PGID;
+# it then switches to that user before it reads its settings or opens a file
+# or a port, so it never serves as root. With --user it starts as that user
+# and leaves /config alone.
+ENV PUID=65532 PGID=65532
+USER 0:0
 # No VOLUME instruction: Railway rejects it, and homelab users mount /config
 # themselves (docker run -v ...:/config).
 EXPOSE 8080

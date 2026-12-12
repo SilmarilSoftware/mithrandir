@@ -35,11 +35,10 @@ do not improvise around a failure.
    Mithrandir finds it through the person's Plex account, so you need no Plex
    address or token.
 
-3. **Prepare the config folder.** With a named volume, skip this. With a
-   host folder, create it and give it to the container's user:
-   `mkdir -p <folder> && chown 65532:65532 <folder>`, or on Unraid
-   `chown 99:100 /mnt/user/appdata/mithrandir` and run the container with
-   `--user 99:100`.
+3. **Pick the config folder's owner.** With a named volume, skip this. With
+   a host folder, set `PUID` and `PGID` to the user and group that should
+   own it (`id -u` and `id -g` of the person; on Unraid `99` and `100`), and
+   the container makes the folder theirs on start.
 
 4. **Start the container** as in [Start the container](#1-start-the-container)
    or [On Unraid](#on-unraid), with the inputs from step 1. Set no
@@ -52,7 +51,9 @@ do not improvise around a failure.
      `docker logs mithrandir`) show a `"msg":"serving"` line and, on a fresh
      install, a warning that starts `no users yet`.
    - A log line saying `the data directory /config is not writable` means
-     step 3 was wrong: fix the folder's owner and restart.
+     the container was started with `--user` as someone who cannot write
+     the folder: drop `--user` and set `PUID` and `PGID`, or fix the
+     folder's owner, and restart.
 
 6. **Hand over to the person.** The rest needs a human with a browser and
    their Plex account; an agent cannot sign in for them. Tell them to open
@@ -118,36 +119,42 @@ docker run -d --name mithrandir --restart unless-stopped \
   ghcr.io/silmarilsoftware/mithrandir:latest
 ```
 
-The image runs as the non-root user 65532 and keeps everything in `/config`:
-the database and `deployment.key`, which Mithrandir generates on the first
-start and which encrypts the Plex tokens and API keys it stores.
-A named volume just works. To bind-mount a host folder instead, make it
-writable by that user (`sudo chown 65532:65532 /path/to/config`), or run the
-container as the folder's owner with `user: "1000:1000"` in Compose or
-`--user 1000:1000` with Docker.
+Mithrandir keeps everything in `/config`: the database and
+`deployment.key`, which it generates on the first start and which encrypts
+the Plex tokens and API keys it stores. A named volume just works.
+
+To bind-mount a host folder instead, set `PUID` and `PGID` to the IDs that
+should own it, such as `-e PUID=1000 -e PGID=1000`, as in other Unraid and
+linuxserver.io images. The container starts as root only long enough to
+give `/config` and everything in it to that user, then runs as them; it
+never serves as root. Without them it runs as user 65532. `UMASK`, such as
+`002`, sets the permissions of the files it creates. If you prefer to keep
+root out entirely, start the container as the folder's owner with
+`user: "1000:1000"` in Compose or `--user 1000:1000` with Docker: then
+`PUID` and `PGID` are ignored and Mithrandir leaves the folder's owner
+alone. Kubernetes with `runAsNonRoot` needs `runAsUser: 65532` for the same
+reason.
 
 The image is built for `linux/amd64` and `linux/arm64`.
 
 #### On Unraid
 
-Until Mithrandir is in Community Applications, add it by hand. Create its
-folder first so the container's user can write to it, from the Unraid
-terminal:
-
-```sh
-mkdir -p /mnt/user/appdata/mithrandir
-chown 99:100 /mnt/user/appdata/mithrandir
-```
-
-Then, under **Docker › Add Container**:
+Until Mithrandir is in Community Applications, add it by hand under
+**Docker › Add Container**:
 
 | Field | Value |
 | --- | --- |
 | Name | `mithrandir` |
 | Repository | `ghcr.io/silmarilsoftware/mithrandir:latest` |
-| Extra Parameters | `--user 99:100` (Unraid's `nobody:users`, which owns appdata) |
 | Port | Container port `8080`, host port of your choice, such as `8484` |
 | Path | Container path `/config`, host path `/mnt/user/appdata/mithrandir` |
+| Variable `PUID` | `99` (Unraid's `nobody`, which owns appdata) |
+| Variable `PGID` | `100` (`users`) |
+| Variable `UMASK` | `022`, or `002` if other containers in `users` write the folder |
+
+Mithrandir makes the appdata folder `nobody:users` on each start, so there
+is nothing to chown first. Earlier guides used `--user 99:100` in Extra
+Parameters; that still works, and you can swap it for the variables.
 
 Apply, then open `http://<Unraid IP>:<host port>`, such as
 `http://192.168.1.10:8484`, and carry on with the next step. Back up
@@ -201,6 +208,8 @@ what has to be known before the database opens. None is required.
 | `MITHRANDIR_DATABASE_PATH` | `/config/mithrandir.db` in Docker | The SQLite file. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | none | Send traces, metrics and logs over OTLP/HTTP to this base URL, such as `http://otel-collector:4318`. The other standard `OTEL_EXPORTER_OTLP_*` variables apply too. |
 | `MITHRANDIR_DEMO` | `false` | Run the demo against the bundled fakes. |
+| `PUID`, `PGID` | `65532` in Docker | The user and group Mithrandir runs as and gives `/config` to. Apply only when the container starts as root, so not with `--user`. |
+| `UMASK` | Docker's `022` | The permission mask, in octal, for the files Mithrandir creates. |
 
 There is no config file: everything else is set in the app. Startup fails
 with a message naming every bad variable, and a variable Mithrandir no
