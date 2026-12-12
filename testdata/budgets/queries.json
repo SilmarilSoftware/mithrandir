@@ -32,6 +32,7 @@
   "GET /api/v1/libraries/{id}/outputs": 7,
   "GET /api/v1/libraries/{id}/outputs/adoptable": 7,
   "GET /api/v1/libraries/{id}/proposals": 7,
+  "GET /api/v1/licences/{file}": 0,
   "GET /api/v1/outputs": 7,
   "GET /api/v1/outputs/adoptable": 7,
   "GET /api/v1/outputs/{id}": 9,

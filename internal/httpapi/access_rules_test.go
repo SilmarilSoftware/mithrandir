@@ -32,6 +32,7 @@ var accessRules = map[string]access{
 	"GET /healthz":                        public,
 	"GET /readyz":                         public,
 	"GET /api/v1/version":                 public,
+	"GET /api/v1/licences/{file}":         public,
 	"GET /api/v1/setup":                   public,
 	"GET /api/v1/auth/address":            public,
 	"GET /api/v1/auth/session":            public,
