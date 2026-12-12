@@ -111,3 +111,16 @@ func TestResyncNeverQueuesBehindADelete(t *testing.T) {
 		}
 	}
 }
+
+// TestOutputJobsShareOneQueue guards what lets an update or delete be queued
+// while a re-sync of the same output is queued or running: every output job
+// waits on one queue, so the runner runs them one at a time, in the order
+// queued, and they never write to Plex side by side (#439, #499).
+func TestOutputJobsShareOneQueue(t *testing.T) {
+	want := store.JobQueue(ResyncJobType)
+	for _, typ := range []string{UpdateJobType, DeleteJobType, ApplyJobType} {
+		if got := store.JobQueue(typ); got != want {
+			t.Errorf("%s waits on queue %q, want %q with the re-sync", typ, got, want)
+		}
+	}
+}
