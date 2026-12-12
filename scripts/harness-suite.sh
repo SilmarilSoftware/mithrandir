@@ -51,8 +51,18 @@ start_ticker() {
 	trap 'kill $ticker 2>/dev/null' EXIT
 }
 
+# The test server has no public address and advertises none of its own:
+# Mithrandir reaches it as it reaches a home server behind NAT, through the
+# connections plex.tv lists. Plex keeps a custom address in its preferences
+# on the volume, so clear it here rather than trust the service's variables.
+private_plex() {
+	curl -fsS --max-time 30 -X PUT -H @- "$PLEX_TEST_URL/:/prefs?customConnections=" \
+		<<<"X-Plex-Token: $PLEX_TEST_OWNER_TOKEN" >/dev/null
+}
+
 case "${1:?usage: make harness-suite SUITE=<suite>}" in
 plex)
+	private_plex
 	scripts/plex-test-health.sh
 	go run ./cmd/plexseed -server "$PLEX_TEST_URL"
 	# The disposable write suites create and delete mithrandir-test-* items on
@@ -75,6 +85,7 @@ plex-journey)
 	# fake: Mithrandir built from the uploaded tree, not in demo mode and
 	# started by Playwright for this run only, the test Plex and the private
 	# Ollama.
+	private_plex
 	scripts/plex-test-health.sh
 	go run ./cmd/plexseed -server "$PLEX_TEST_URL"
 	prepare_models
