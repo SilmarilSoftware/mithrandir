@@ -130,3 +130,26 @@ func Tables(t testing.TB, st *store.Store) []string {
 	}
 	return out
 }
+
+// LeaveFreePages writes about n bytes to a new table and drops it, so the
+// database file keeps that much as free pages, as a large delete or an
+// upgrade that moved data leaves it. It works through a connection of its
+// own.
+func LeaveFreePages(t testing.TB, st *store.Store, n int) {
+	t.Helper()
+	conn, err := sql.Open("sqlite", "file:"+st.Path()+"?_pragma=busy_timeout(10000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	for _, q := range []string{
+		"CREATE TABLE scratch_free_pages (b BLOB)",
+		fmt.Sprintf("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < %d) "+
+			"INSERT INTO scratch_free_pages SELECT randomblob(4096) FROM n", max(1, n/4096)),
+		"DROP TABLE scratch_free_pages",
+	} {
+		if _, err := conn.ExecContext(context.Background(), q); err != nil {
+			t.Fatalf("leave free pages: %v", err)
+		}
+	}
+}

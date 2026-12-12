@@ -67,6 +67,43 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/admin/database': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The database file's size and how much of it is free */
+		get: operations['getDatabaseSpace'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/admin/database/compact': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Queue the job that gives the database's free pages back to the disk
+		 * @description The job rewrites the database file (VACUUM). It needs free disk space about the size of the data, and other writes wait while it runs. A compaction already queued or running is returned instead of a new one.
+		 */
+		post: operations['compactDatabase'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/admin/invitations': {
 		parameters: {
 			query?: never;
@@ -1725,6 +1762,16 @@ export interface components {
 			/** @description The answers to the reply's tool calls, as the next round sent them */
 			results: components['schemas']['ToolResult'][] | null;
 		};
+		CompactDatabaseOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/CompactDatabaseOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description The database.compact job, or the one already queued or running */
+			job: components['schemas']['Job'];
+		};
 		Connection: {
 			/**
 			 * Format: uri
@@ -1836,6 +1883,24 @@ export interface components {
 			seedOutputId?: string;
 			/** @description Optional; left empty for an automatic title later */
 			title?: string;
+		};
+		DatabaseSpace: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/DatabaseSpace.json
+			 */
+			readonly $schema?: string;
+			/**
+			 * Format: int64
+			 * @description The database file's size in bytes, without its write-ahead log
+			 */
+			fileBytes: number;
+			/**
+			 * Format: int64
+			 * @description Bytes of the file that are free pages: kept for later writes until a compaction gives them back to the disk
+			 */
+			freeBytes: number;
 		};
 		DeleteOutputOutputBody: {
 			/**
@@ -3658,6 +3723,118 @@ export interface operations {
 			};
 			/** @description Unprocessable Entity */
 			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	getDatabaseSpace: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['DatabaseSpace'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	compactDatabase: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Accepted */
+			202: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['CompactDatabaseOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
 				headers: {
 					[name: string]: unknown;
 				};
