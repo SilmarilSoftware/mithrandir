@@ -2,9 +2,8 @@
 
 **Every pull request proves itself.** It shows that the change works, stays
 fast and stays secure, with the evidence on the pull request instead of a
-reviewer's trust. Required CI uses only things we own, so it is quick and never
-flaky because of someone else's server. Real Plex and real models are tested
-too, on a private test harness that never blocks a merge.
+reviewer's trust. Real Plex and real models are tested too, on a private test
+harness that never blocks a merge.
 
 The design is in [architecture.md](architecture.md). Commands are in
 `AGENTS.md`.
