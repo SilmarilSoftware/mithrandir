@@ -40,11 +40,13 @@ permissions:
 
 # The run service takes one suite at a time and the others wait their turn
 # (scripts/harness.sh), so runs never interleave writes on the one test
-# server. A new push to a pull request cancels only that pull request's
-# older run; nightly and manual runs are never cancelled.
+# server. Each pull request has its own group: a running suite always
+# finishes (stopping it would cut its writes to Plex short), and a newer push
+# replaces only that pull request's waiting run. Nightly and manual runs
+# never replace one another.
 concurrency:
   group: harness-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   suite:
