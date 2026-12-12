@@ -172,6 +172,12 @@ failed nightly run opens or updates one issue.
   server, syncs, auto-categorizes, adds the first proposed collection to
   Plex, then asks chat which Keaton films the library holds. The image
   holds Node, a warm pnpm store and Chromium for it.
+- `perf`: nightly only. The load test at 50,000 films (`PERF_SIZES`) on
+  the run service, which keeps the machine the same from night to night.
+  `harness.yml` compares each phase and each probe's p95 with the median
+  of the last 14 nights (`internal/loadtest/cmd/perfcheck`, history kept 30
+  days in the Actions cache), and fails on one more than 15% slower, past
+  a floor of 2 seconds for a phase and 50 ms for a probe.
 
 - The accounts are throwaway plex.tv accounts that own nothing but the test
   server.
@@ -180,9 +186,8 @@ failed nightly run opens or updates one issue.
 - The journey approves the plex.tv PIN by presenting as Plex Web with the
   test owner's token. Sign-in code has no test-only path.
 - One run streams over one request, which Railway's edge ends after 15
-  minutes, so a suite must fit in that; longer suites (`perf`) need the run
-  service to keep the log and let the caller poll it. Next: `perf` and the
-  live `providers` contracts.
+  minutes, so a suite must fit in that (`perf` at 50,000 films takes about
+  5). Next: the live `providers` contracts.
 
 The runbook for the servers is in `docs/factory.md`.
 

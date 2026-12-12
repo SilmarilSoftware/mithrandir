@@ -100,7 +100,19 @@ plex-journey)
 		PLEX_REAL_RUN_ID="harness$(date +%s)" \
 		CI=1 make e2e-plex-real
 	;;
-perf | providers)
+perf)
+	# The load test at one size on this fixed-size service. The report's raw
+	# numbers follow the Markdown between two marker lines, so harness.yml can
+	# compare them with earlier nights (internal/loadtest/cmd/perfcheck).
+	out=bin/loadtest/harness
+	make loadtest SIZES="${PERF_SIZES:-50k}" LOADTEST_OUT="$out"
+	cat "$out/report.md"
+	echo "harness: report.json begins"
+	cat "$out/report.json"
+	echo
+	echo "harness: report.json ends"
+	;;
+providers)
 	echo "harness: the $1 suite is not built yet" >&2
 	exit 2
 	;;

@@ -94,13 +94,13 @@ harness:
 harness-suite:
 	scripts/harness-suite.sh $(SUITE)
 
-## loadtest: time sync, indexing, search and the API against generated libraries (not in CI); SIZES=5k,50k,200k or 20k+3k (movies+shows), EMBED=fake|builtin, USERS=1|2
+## loadtest: time sync, indexing, search and the API against generated libraries (not in CI); SIZES=5k,50k,200k or 20k+3k (movies+shows), EMBED=fake|builtin, USERS=1|2, LOADTEST_OUT=<dir>
 SIZES ?= 5k
 EMBED ?= fake
 USERS ?= 1
 loadtest: model
 	CGO_ENABLED=0 GOEXPERIMENT=simd go build -trimpath -o bin/loadtest/mithrandir ./cmd/mithrandir
-	CGO_ENABLED=0 GOEXPERIMENT=simd go run ./internal/loadtest/cmd/loadtest -binary bin/loadtest/mithrandir -sizes $(SIZES) -embed $(EMBED) -users $(USERS) -model-dir $(MODEL_DIR)
+	CGO_ENABLED=0 GOEXPERIMENT=simd go run ./internal/loadtest/cmd/loadtest -binary bin/loadtest/mithrandir -sizes $(SIZES) -embed $(EMBED) -users $(USERS) -model-dir $(MODEL_DIR) $(if $(LOADTEST_OUT),-out $(LOADTEST_OUT))
 
 ## gen: regenerate generated code, tidy modules and refresh THIRD_PARTY_NOTICES (tools pinned in go.mod)
 gen:
