@@ -75,10 +75,11 @@ jobs:
 
   # The required check. Skipped, which counts as passing, when no suite is
   # picked or the pull request comes from a fork (forks never get the key).
+  # If `pick` itself fails it runs and fails, so a broken pick never passes.
   # It runs nothing but curl, so GitHub's runners are enough.
   harness:
     needs: pick
-    if: needs.pick.outputs.suites != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    if: ${{ !cancelled() && (needs.pick.result != 'success' || needs.pick.outputs.suites != '') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     environment: "mithrandir / plex-test"
     timeout-minutes: 95
@@ -87,6 +88,11 @@ jobs:
       HARNESS_KEY: ${{ secrets.HARNESS_KEY }}
       SUITES: ${{ needs.pick.outputs.suites }}
     steps:
+      - name: Check the suites were picked
+        if: needs.pick.result != 'success'
+        run: |
+          echo "::error::The pick job ${{ needs.pick.result }}; no suite ran."
+          exit 1
       - uses: actions/checkout@v7
       - name: Run suites
         run: |
