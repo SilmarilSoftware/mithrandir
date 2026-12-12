@@ -263,6 +263,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	registerAdminCategorize(g.admin, d)
 	registerAdminSync(g.admin, d)
 	registerAdminMetrics(g.admin, d)
+	registerAdminDatabase(g.admin, d)
 	registerAdminTrustedProxies(g.admin, d)
 	registerAdminChat(g.admin, d)
 	registerAdminPlexWebhook(g.admin, d)

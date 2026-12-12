@@ -183,6 +183,10 @@ abandoned apply claims to `apply_uncertain`, starts schedules, then serves.
 - **SQLite** through pure-Go `modernc.org/sqlite`, WAL, CGO off. One write
   connection (`_txlock=immediate`) so writes queue in `database/sql` instead
   of failing with `SQLITE_BUSY`, and a separate read-only pool.
+- **Free pages stay in the file** (no `auto_vacuum`): SQLite reuses them.
+  An admin gives them back with Compact in Settings › Monitoring, a
+  `database.compact` job that runs `VACUUM` on the write connection. It never
+  runs on its own: it needs free disk about the data's size and holds writes.
 - **Queries** are sqlc. **Migrations** are Goose, numbered from `0001`; a
   shipped migration is never edited.
 - Text UUID primary keys, UTC Unix milliseconds in `INTEGER` columns, sealed
