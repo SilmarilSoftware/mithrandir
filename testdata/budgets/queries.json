@@ -24,7 +24,7 @@
   "GET /api/v1/items/{id}/poster": 5,
   "GET /api/v1/jobs/{id}": 4,
   "GET /api/v1/libraries": 6,
-  "GET /api/v1/libraries/{id}/categorize": 14,
+  "GET /api/v1/libraries/{id}/categorize": 13,
   "GET /api/v1/libraries/{id}/conversations": 6,
   "GET /api/v1/libraries/{id}/index": 10,
   "GET /api/v1/libraries/{id}/items": 10,

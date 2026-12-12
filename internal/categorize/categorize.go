@@ -60,6 +60,7 @@ type Service struct {
 	BatchSize int
 
 	estimates estimateCache
+	recounts  recountQueue
 }
 
 // estimateKey names an estimate of the next run: it changes when the
@@ -178,11 +179,12 @@ func (s *Service) Status(ctx context.Context, tn *store.Tenant, libraryID string
 	}
 	// A summary counted before an admin raised the batch size keeps too
 	// few groups to estimate the next run: count again.
+	// The recount is queued in the background (RunRecounts): queueing it is
+	// a write, and on a large library a sync's writes would hold this read
+	// up behind them.
 	if sum.Stale || len(next) < min(sum.Unjudged, 2*size) {
 		st.Stale = true
-		if _, _, err := s.enqueueSummary(ctx, tn, libraryID); err != nil {
-			return st, err
-		}
+		s.recounts.ask(recount{userID: tn.UserID(), libraryID: libraryID})
 	}
 	// A stopped run's groups are judged but not remembered until it stages.
 	left := sum.Unjudged - int(st.Judged)
@@ -219,6 +221,83 @@ func (s *Service) Status(ctx context.Context, tn *store.Tenant, libraryID string
 // as its categorize summary, which Status reads. Its payload is the library
 // ID.
 const SummaryJobType = "summary.categorize"
+
+// recount names a library whose summary Status found stale.
+type recount struct{ userID, libraryID string }
+
+// recountQueue carries recounts from Status to RunRecounts. It is bounded:
+// when it is full a request is dropped, and the next Status of that library,
+// still stale, asks again. The zero value is ready.
+type recountQueue struct {
+	once sync.Once
+	ch   chan recount
+}
+
+// maxRecounts bounds recountQueue.
+const maxRecounts = 64
+
+func (q *recountQueue) c() chan recount {
+	q.once.Do(func() { q.ch = make(chan recount, maxRecounts) })
+	return q.ch
+}
+
+func (q *recountQueue) ask(r recount) {
+	select {
+	case q.c() <- r:
+	default:
+	}
+}
+
+// RunRecounts queues the recounts Status asks for until ctx is done. A
+// failure is passed to onError, if set, and the next request goes on.
+func (s *Service) RunRecounts(ctx context.Context, onError func(error)) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case r := <-s.recounts.c():
+			if err := s.queueRecount(ctx, r); err != nil && onError != nil && ctx.Err() == nil {
+				onError(err)
+			}
+		}
+	}
+}
+
+// QueueAskedRecounts queues, on the calling goroutine, the recounts Status
+// has asked for that RunRecounts has not taken yet. Tests call it in place
+// of running RunRecounts.
+func (s *Service) QueueAskedRecounts(ctx context.Context) error {
+	for {
+		select {
+		case r := <-s.recounts.c():
+			if err := s.queueRecount(ctx, r); err != nil {
+				return err
+			}
+		default:
+			return nil
+		}
+	}
+}
+
+// queueRecount queues a recount of the library unless one is queued or
+// running. It looks first, so a page polling a stale status does not take
+// a write each time.
+func (s *Service) queueRecount(ctx context.Context, r recount) error {
+	tn, err := s.Store.Tenant(ctx, r.userID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil // The user is gone.
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tn.ActiveJobRun(ctx, SummaryJobType, []byte(r.libraryID)); err == nil {
+		return nil
+	} else if !errors.Is(err, store.ErrNotFound) {
+		return err
+	}
+	_, _, err = s.enqueueSummary(ctx, tn, r.libraryID)
+	return err
+}
 
 // enqueueSummary queues a count of the library's groups, unless one is
 // already queued or running.
