@@ -6,8 +6,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/SilmarilSoftware/mithrandir/internal/plex"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
@@ -161,6 +163,13 @@ func TestALibrarySyncThatCannotReachPlexFails(t *testing.T) {
 		name    string
 		breakIt func()
 	}{
+		{"playlists fail", func() {
+			newPMS := e.svc.NewPMS
+			e.svc.NewPMS = func(baseURL, token string) (PMS, error) {
+				pms, err := newPMS(baseURL, token)
+				return failingPlaylists{pms}, err
+			}
+		}},
 		{"plex is down", func() {
 			down := httptest.NewServer(http.NotFoundHandler())
 			down.Close()
@@ -178,11 +187,19 @@ func TestALibrarySyncThatCannotReachPlexFails(t *testing.T) {
 		}},
 	} {
 		tc.breakIt()
-		if run := e.syncLibrary(t, lib.ID); run.Status != store.JobFailed || run.Error == "" {
+		if run := e.syncLibrary(t, lib.ID); run.Status != store.JobFailed || run.Error == "" ||
+			(tc.name == "playlists fail" && !strings.Contains(run.Error, "playlists unavailable")) {
 			t.Errorf("%s: library sync = %+v, want failed with a reason", tc.name, run)
 		}
 	}
-	if woke != 3 {
+	if woke != 4 {
 		t.Errorf("woke the runner %d times, want once per sync queued", woke)
 	}
+}
+
+// failingPlaylists is a PMS whose playlist list fails.
+type failingPlaylists struct{ PMS }
+
+func (failingPlaylists) Playlists(context.Context) ([]plex.Playlist, error) {
+	return nil, errors.New("playlists unavailable")
 }
