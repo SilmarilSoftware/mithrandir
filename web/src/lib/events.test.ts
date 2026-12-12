@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { connectTimeout, JobFollower, type Job } from './events';
+import { connectTimeout, JobFollower, lostTrack, readBackDelays, type Job } from './events';
 import { FakeEventSource } from './testing/eventsource';
 import { stubApi } from './testing/fetch';
 
@@ -94,6 +94,81 @@ describe('JobFollower', () => {
 		FakeEventSource.last!.send('job', job({ status: 'succeeded' }));
 		await Promise.resolve();
 		expect(updates.map((j) => j.status)).toEqual(['queued']);
+	});
+
+	// Connects a follower, follows the job, then has the stream reconnect, as
+	// when the network blipped: the follower reads the job back.
+	async function reconnected(onjob: (j: Job) => void, onlost: (m: string) => void) {
+		const f = new JobFollower(onjob, onlost);
+		const connected = f.connect();
+		await FakeEventSource.connect();
+		await connected;
+		f.follow(job());
+		FakeEventSource.last!.send('ready', {});
+		return f;
+	}
+	const totalDelay = readBackDelays.reduce((a, b) => a + b, 0);
+
+	it('retries a failed read-back, then passes on the job', async () => {
+		vi.useFakeTimers();
+		const seen = stubApi({
+			[get]: [{ status: 503 }, { status: 200, body: { job: job({ status: 'succeeded' }) } }]
+		});
+		const updates: Job[] = [];
+		const lost = vi.fn();
+		await reconnected((j) => updates.push(j), lost);
+		await vi.advanceTimersByTimeAsync(readBackDelays[0]);
+		expect(updates.map((j) => j.status)).toEqual(['queued', 'succeeded']);
+		expect(seen).toHaveLength(2);
+		await vi.advanceTimersByTimeAsync(totalDelay);
+		expect(lost).not.toHaveBeenCalled();
+		expect(seen).toHaveLength(2);
+	});
+
+	it.each([
+		['the server fails', () => ({ status: 500 })],
+		[
+			'the network is down',
+			() => {
+				throw new TypeError('Failed to fetch');
+			}
+		]
+	])('says it lost track of the job when every read-back fails because %s', async (_, reply) => {
+		vi.useFakeTimers();
+		const seen = stubApi({ [get]: reply });
+		const updates: Job[] = [];
+		const lost = vi.fn();
+		await reconnected((j) => updates.push(j), lost);
+		await vi.advanceTimersByTimeAsync(totalDelay);
+		expect(seen).toHaveLength(readBackDelays.length + 1);
+		expect(lost).toHaveBeenCalledExactlyOnceWith(lostTrack);
+		expect(updates.map((j) => j.status)).toEqual(['queued']);
+	});
+
+	it('stops reading back once an event for the job arrives', async () => {
+		vi.useFakeTimers();
+		const seen = stubApi({ [get]: { status: 500 } });
+		const updates: Job[] = [];
+		const lost = vi.fn();
+		await reconnected((j) => updates.push(j), lost);
+		await vi.advanceTimersByTimeAsync(0);
+		FakeEventSource.last!.send('job', job({ status: 'running' }));
+		await vi.advanceTimersByTimeAsync(totalDelay);
+		expect(seen).toHaveLength(1);
+		expect(lost).not.toHaveBeenCalled();
+		expect(updates.map((j) => j.status)).toEqual(['queued', 'running']);
+	});
+
+	it('stops reading back once stopped', async () => {
+		vi.useFakeTimers();
+		const seen = stubApi({ [get]: { status: 500 } });
+		const lost = vi.fn();
+		const f = await reconnected(() => {}, lost);
+		await vi.advanceTimersByTimeAsync(0);
+		f.stop();
+		await vi.advanceTimersByTimeAsync(totalDelay);
+		expect(seen).toHaveLength(1);
+		expect(lost).not.toHaveBeenCalled();
 	});
 
 	it('gives up when the stream does not connect in time', async () => {

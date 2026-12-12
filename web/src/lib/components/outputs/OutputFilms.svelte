@@ -45,7 +45,7 @@
 		phase = 'starting';
 		failure = '';
 		follower?.stop();
-		follower = new JobFollower(track);
+		follower = new JobFollower(track, lost);
 		if (!(await follower.connect())) {
 			end();
 			failure = notConnected;
@@ -75,6 +75,11 @@
 			end();
 			failure = `Plex was not updated as asked: ${j.error ?? 'the update failed'}. The recorded films are unchanged; save again to retry.`;
 		}
+	}
+
+	function lost(message: string) {
+		end();
+		failure = message;
 	}
 
 	function end() {
