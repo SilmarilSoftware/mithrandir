@@ -20,7 +20,26 @@ git ls-files -z --cached --others --exclude-standard |
 	tar --null -T - -czf "$work/bundle.tgz"
 echo "harness: uploading $(du -h "$work/bundle.tgz" | cut -f1) to run the $suite suite"
 
-curl -sS -N --fail-with-body -H @"$work/auth" -H 'Content-Type: application/gzip' \
-	--data-binary @"$work/bundle.tgz" "$HARNESS_URL/runs?suite=$suite" | tee "$work/log"
+# The service runs one suite at a time and answers 409 while it is busy, so
+# wait for a turn: every run gets its result, even when several start at once.
+wait=${HARNESS_WAIT:-2700}
+deadline=$((SECONDS + wait))
+while :; do
+	status=0
+	curl -sS -N --fail-with-body -D "$work/headers" -H @"$work/auth" \
+		-H 'Content-Type: application/gzip' \
+		--data-binary @"$work/bundle.tgz" "$HARNESS_URL/runs?suite=$suite" |
+		tee "$work/log" || status=$?
+	if [ "$status" -ne 0 ] && grep -q '^HTTP/[0-9.]* 409' "$work/headers" 2>/dev/null; then
+		if [ "$SECONDS" -ge "$deadline" ]; then
+			echo "harness: the service stayed busy for ${wait}s; giving up" >&2
+			exit 1
+		fi
+		echo "harness: another suite is running; trying again in 30s"
+		sleep 30
+		continue
+	fi
+	break
+done
 code=$(tail -n 1 "$work/log" | sed -n 's/^harness: exit \([0-9][0-9]*\)$/\1/p')
 exit "${code:-1}"

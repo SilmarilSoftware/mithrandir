@@ -146,7 +146,9 @@ a home: through the connections plex.tv lists for the server.
 streams the suite's log. The same command runs on a laptop and in CI, and
 it needs only `HARNESS_URL` and `HARNESS_KEY`. The service runs `make
 harness-suite` with the test tokens (`PLEX_TEST_OWNER_TOKEN`,
-`PLEX_TEST_SHARED_TOKEN`) kept on Railway, one suite at a time.
+`PLEX_TEST_SHARED_TOKEN`) kept on Railway, one suite at a time: while it is busy it answers 409 and
+`make harness` waits its turn (up to `HARNESS_WAIT` seconds, 45 minutes by
+default).
 `harness.yml` runs every suite nightly, one by hand, and on a pull request
 the suites its changes touch (`plex` for Plex code, `model` for
 `internal/ai`, `plex-journey` for its spec, all of them for the harness
