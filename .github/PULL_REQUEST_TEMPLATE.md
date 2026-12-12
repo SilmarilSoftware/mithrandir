@@ -16,7 +16,7 @@ Or "No new decisions". -->
 
 ## Preview
 
-<!-- For UI changes: a screenshot or the Railway preview link. Otherwise "n/a". -->
+<!-- For UI changes: a screenshot from `make dev-demo`. Otherwise "n/a". -->
 
 ## Checklist
 

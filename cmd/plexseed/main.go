@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -64,7 +65,15 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 	}
 	s := &seeder{
 		manifest: m, tv: tv, serverURL: *serverURL, token: token, id: id,
-		hc:    plex.NewGuardedHTTPClient(&plex.Guard{}),
+		// The operator picks -server, not Plex, so the guard for
+		// Plex-advertised addresses does not apply; it would refuse the test
+		// server's private Railway address, which the harness seeds through.
+		// connect checks the server's identity before anything else, and the
+		// client never follows a redirect, so the token goes nowhere else.
+		hc: &http.Client{
+			Timeout:       time.Minute,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
 		clock: realClock{}, log: log, redact: r,
 		timeout: *timeout, poll: 5 * time.Second,
 	}

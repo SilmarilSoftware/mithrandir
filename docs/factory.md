@@ -169,10 +169,10 @@ GitHub auto-merge (squash) when both of these hold:
 
 - Claude sessions run in the `mithrandir` environment, prepared by
   `scripts/setup-env.sh`. It holds no secrets.
-- Railway runs the app in demo mode: one environment per open pull request and
-  one that tracks `main`. It is for looking, not for pass or fail.
-- The real-Plex workflow runs on GitHub-hosted runners against the Plex test
-  server; the AI eval job runs on the homelab runner. Neither blocks a merge.
+- There is no hosted demo and no preview per pull request. To look at a
+  change, run `make dev-demo` locally or try it on the homelab.
+- The test harness on Railway runs the real-Plex and real-model suites; the
+  AI eval job runs on the homelab runner. Neither blocks a merge.
 
 ### Plex contract suite
 
@@ -192,55 +192,33 @@ collection and playlist the writes create is named
 `mithrandir-test-<run id>-...` (the GitHub Actions run and attempt, or a
 random ID by hand) and deleted when the test ends, also when a check fails.
 
-### Real-Plex workflow
+### Real-Plex suites
 
-`.github/workflows/plex-real.yml` runs the Plex checks against the Plex test
-server (see "Plex test server") nightly, on demand (Actions, plex-real, Run
-workflow), and on pull requests that change `internal/plex/`,
-`internal/fakeplex/`, `internal/connections/`, `cmd/plexseed/`,
-`deploy/plex-test/`, `testdata/plex-seed/` or the workflow itself. It is
-never a required check, and runs queue (`concurrency: plex-test`) because
-they share one server. It runs on GitHub-hosted runners, never the homelab
-ones, since only it gets the test tokens.
+`harness.yml` runs the Plex checks on the test harness (`docs/testing.md`,
+"Real Plex and the test harness") nightly, on demand (Actions, harness, Run
+workflow), and on pull requests that change the Plex code, the seed, the
+journey's spec or the harness. It is never a required check, and runs queue
+(`concurrency: plex-test`) because they share one server. GitHub holds only
+`HARNESS_KEY`, in the `mithrandir / plex-test` environment; the test tokens
+live on the `mithrandirtest` service.
 
-1. `plex-health-and-seed`: `scripts/plex-test-health.sh` checks that the
-   server answers `/identity`, that the owner token is valid, and that
-   plex.tv lists the server for the owner at the test URL. Each failure says
-   what broke. With `PLEX_TEST_SHARED_TOKEN` set it checks the shared account
-   too; without it those checks are skipped, not failed (#273). Then
-   `cmd/plexseed` makes the server match the manifest.
-2. `plex-contract`: `make contract-plex` with the owner token and
-   `MITHRANDIR_CONTRACT_PLEX_WRITES=disposable`, so the read suite and the
-   write suites run against the test server.
-3. `plex-journey`, on schedule and on demand only (about ten minutes):
-   `make e2e-plex-real` starts the built binary, not in demo mode, with
-   fakellm, and Playwright (`web/e2e/plex-real.spec.ts`) signs in as the test
-   owner, who owns the test server and so becomes the admin, approving the
-   plex.tv PIN with the owner's token, connects the server, waits for the first sync, runs auto-categorize,
-   adds the Keaton collection to Plex, checks the server holds it, then
-   deletes it. It runs with `--trace off` and uploads only failure
-   screenshots.
-4. On a failed scheduled run, `report` opens one issue titled "Real-Plex
-   tests failed", labelled `plex-contract`, or comments on the one already
-   open, with what the health step found.
+1. `plex`: `scripts/plex-test-health.sh` checks that the server answers
+   `/identity` at its private address, that the owner token is valid, and
+   that plex.tv lists the server with a connection that answers from inside
+   Railway. Each failure says what broke. With `PLEX_TEST_SHARED_TOKEN` set
+   it checks the shared account too; without it those checks are skipped
+   (#273). Then `cmd/plexseed` makes the server match the manifest, and
+   `make contract-plex` runs the read and disposable write suites.
+2. `plex-journey`: the owner's browser journey with real-mode Mithrandir and
+   a real model (`web/e2e/plex-real.spec.ts`).
+3. On a failed nightly run, `report` opens one issue titled "Harness suite
+   failed", or comments on the one already open.
 
-Setup (Mike, done 2026-11-27): the GitHub environment is named
-`mithrandir / plex-test` (Settings, Environments), and the workflow's jobs
-name it exactly so. It holds the secret `PLEX_TEST_OWNER_TOKEN` (the test
-owner's plex.tv token, #272) and `PLEX_TEST_SERVER` (`mithrandir-test`), which
-the workflow reads as a variable or, as now, a secret. Its deployment
-branches stay unrestricted, or pull request runs cannot read the secret. A job
-that names an environment that does not exist makes an empty one, so a run
-that sees no token usually means the name in the workflow is off.
-Optional: `PLEX_TEST_URL` if the server's Railway domain changes (default
-https://plex-test-production.up.railway.app), and later
-`PLEX_TEST_SHARED_TOKEN` (#273). No other workflow names the environment.
-
-When the failure issue opens: a token that is "not valid" means its account
-signed out everywhere or changed its password, so replace the secret; "down"
-or "lists no server" means the `plex-test` service on Railway needs a look
-(see "If a deploy fails" and "If the volume is lost" below); otherwise a suite
-failed, and Plex or our client changed.
+When the issue opens: a token that is "not valid" means its account signed
+out everywhere or changed its password, so replace the variable on the
+`mithrandirtest` service; "down" or "lists no server" means the `plex-test`
+service needs a look (see "If a deploy fails" and "If the volume is lost"
+below); otherwise a suite failed, and Plex or our client changed.
 
 To run the suite by hand against a server you own:
 
@@ -302,48 +280,30 @@ EMBED_MODELS=builtin,qwen3-embedding:0.6b,embeddinggemma make eval-embeddings
 
 ### Railway
 
-`.railway/railway.ts` declares the Railway project in Railway's Infrastructure
-as Code format, so both environments run the same thing. (Railway's older
-`railway.json` Config as Code stops working on 2026-12-01 and cannot be used
-by new services.) Railway builds the repository's `Dockerfile`, starts
-`mithrandir --demo` (the start command replaces the image's entrypoint), and
-waits for `/readyz` to answer 200 before it sends traffic. The app listens on
-`PORT`, which the service pins to 8080 so its domain always targets that
-port. Demo mode uses the built-in fakes, so the service needs no secrets or
-volume, and its database is thrown away on every deploy. Run one replica only.
-`.railway/railway.ts` has not been through `railway config plan` yet; run it
-once from a machine with the Railway CLI linked to the project.
-
-The Railway project `mithrandir` has the demo service, `mithrandir`, linked to
-this repository, and the real-Plex test server, `plex-test` (see "Plex test
-server" below):
-
-- The `production` environment deploys `main` on every push. This is the
-  `main` demo, at https://mithrandir-production-3a8b5f63.up.railway.app.
-- PR environments are turned on for the project. Railway creates an
-  environment for each pull request from `production`, deploys the PR's head
-  on every push, posts the preview link on the pull request, and deletes the
-  environment when the pull request closes.
-
-To change the service, edit `.railway/railway.ts`, then run
-`railway config plan` and `railway config apply` from a machine linked to the
-project. Mike approves creating the project and changing its settings. Agents
-only edit the file.
+`.railway/railway.ts` declares the Railway project `mithrandir` in Railway's
+Infrastructure as Code format: the test harness's three services in the
+`production` environment (`plex-test`, `ollama-test` and `mithrandirtest`).
+Only `mithrandirtest` has a public domain; the others are on Railway's
+private network only. There is no demo service, and PR environments are
+off for the project. To change a service, edit the file, then run
+`railway config plan` and `railway config apply` from a machine linked to
+the project. Mike approves creating the project and changing its settings.
+Agents only edit the file.
 
 ### Plex test server
 
 `plex-test` is a real Plex Media Server for the real-Plex checks
 (`docs/testing.md`, "Real Plex"). Railway builds
 `deploy/plex-test/Dockerfile`: a pinned `plexinc/pms-docker` with the seed
-library from `testdata/plex-seed/` baked in at `/media`. Its 1 GB volume at
+library from `testdata/plex-seed/` baked in at `/media`. It has no public
+domain: the harness reaches it at `http://plex-test.railway.internal:32400`,
+and Mithrandir through the connections plex.tv lists for it. Its 1 GB volume at
 `/config` holds Plex's database, its identity and its claim, so the volume is
 the only state that matters. `.railway/railway.ts` declares the service, the
-volume, `ADVERTISE_IP` and one replica. Three settings live on the service
-instead, because the file does not declare them:
+volume and one replica. Two settings live on the service instead, because
+the file does not declare them:
 
-- watch paths `deploy/plex-test/**` only, so Focused PR Environments (turned
-  on for the project) deploy it only on a pull request that changes it;
-- a generated `*.up.railway.app` domain targeting port 32400;
+- watch paths `deploy/plex-test/**` only;
 - `PLEX_CLAIM`, only for the first start.
 
 **Seed media.** `scripts/plex-seed-media.sh` reads
@@ -363,11 +323,12 @@ the manifest disagree. The tests read titles from the manifest.
    variable; delete it in the dashboard if you like) and redeploys.
 4. Set the server's friendly name to match `PLEX_TEST_SERVER`
    (`mithrandir-test`): in Plex Web as the owner, Settings, General, Friendly
-   name. With the owner token it is also
-   `curl -X PUT -H "X-Plex-Token: <owner token>" "https://<domain>/:/prefs?FriendlyName=mithrandir-test"`.
+   name. The server is private, so if Plex Web cannot reach it, run
+   `curl -X PUT -H "X-Plex-Token: <owner token>" "$PLEX_TEST_URL/:/prefs?FriendlyName=mithrandir-test"`
+   from a harness suite.
 
-The service was claimed on 2026-11-27 and serves
-https://plex-test-production.up.railway.app.
+The service was claimed on 2026-11-27. Its public domain was removed on
+2026-12-12; it is reached only on the private network.
 
 **Seed the library.** `cmd/plexseed` makes the server match the manifest:
 it creates missing sections, scans any section that lacks a manifest title,
@@ -377,18 +338,8 @@ item. It also deletes collections and playlists named `mithrandir-test-*`
 that are more than a day old, which crashed write tests leave behind. It
 finds the server on plex.tv by the manifest's name, checks that the URL
 answers as that server, and logs whether plex.tv advertises the URL. Every
-token is redacted from its log.
-
-```sh
-PLEX_TEST_OWNER_TOKEN=<owner token> go run ./cmd/plexseed \
-  -server https://plex-test-production.up.railway.app
-```
-
-To check the server by hand the way the workflow's first step does:
-
-```sh
-PLEX_TEST_OWNER_TOKEN=<owner token> scripts/plex-test-health.sh
-```
+token is redacted from its log. The server is private, so the seeder and
+the health check run inside Railway: `make harness SUITE=plex` runs both.
 
 **If the volume is lost** (deleted, or the service recreated), the server
 starts unclaimed with a new identity. Signed in to plex.tv as the test owner,

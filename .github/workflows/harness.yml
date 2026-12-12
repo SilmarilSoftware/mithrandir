@@ -5,7 +5,8 @@ name: harness
 # service, which runs the suite beside the test Plex and streams the log back.
 # GitHub holds only the service's key; the test tokens live on Railway. It is
 # never a required check: an outside server going down must not block a
-# merge. It replaces plex-real.yml once its first nightly run is green.
+# merge. The test servers are private: only the run service has a public
+# address.
 on:
   schedule:
     - cron: "41 9 * * *"
@@ -37,8 +38,8 @@ on:
 permissions:
   contents: read
 
-# Shares plex-real.yml's group: every run uses the one test server, so runs
-# queue instead of interleaving writes.
+# Every run uses the one test server, so runs queue instead of interleaving
+# writes.
 concurrency:
   group: plex-test
   cancel-in-progress: false

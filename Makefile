@@ -173,9 +173,8 @@ e2e: build
 	go build -o bin/fakeplex ./cmd/fakeplex
 	cd web && pnpm exec playwright test
 
-## e2e-plex-real: the owner's browser journey against the real Plex test server (plex-real.yml; needs PLEX_TEST_OWNER_TOKEN)
+## e2e-plex-real: the owner's browser journey against the real Plex test server and a real model (the harness's plex-journey suite)
 e2e-plex-real: build
-	go build -o bin/fakellm ./cmd/fakellm
 	cd web && PLEX_REAL=1 pnpm exec playwright test --trace off
 
 clean:

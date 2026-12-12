@@ -1,15 +1,14 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { fakellmURL } from '../playwright.config';
 
-// The owner's journey against the real Plex test server on Railway
-// (docs/testing.md, "Real Plex"): the built binary, not in demo mode. The
-// owner, who owns the test server, signs in first and so sets Mithrandir up,
+// The owner's journey with nothing fake (docs/testing.md, "Real Plex"): the
+// built binary, not in demo mode, the real Plex test server and a real model
+// on the private Ollama (PLEX_REAL_OLLAMA_URL), all inside Railway. The owner,
+// who owns the test server, signs in first and so sets Mithrandir up,
 // connects the test server, which syncs, runs auto-categorize, adds a
-// proposed collection to Plex, and Plex holds it. Only `make e2e-plex-real`
-// runs it: plex-real.yml with fakellm as the model, and the harness's
-// plex-journey suite with a real model on its private Ollama
-// (PLEX_REAL_OLLAMA_URL), where the owner also asks chat about the library.
+// proposed collection to Plex, and Plex holds it; then asks chat about the
+// library. Only the harness's plex-journey suite runs it (`make
+// e2e-plex-real`).
 //
 // The owner's plex.tv token comes from the environment. It goes only to
 // plex.tv and the test server from this process: never into the page, a log
@@ -17,28 +16,23 @@ import { fakellmURL } from '../playwright.config';
 
 const ownerToken = process.env.PLEX_TEST_OWNER_TOKEN ?? '';
 const serverName = process.env.PLEX_TEST_SERVER || 'mithrandir-test';
-const plexURL = (
-	process.env.PLEX_TEST_URL || 'https://plex-test-production.up.railway.app'
-).replace(/\/$/, '');
+// The test server's private address, for the journey's own checks.
+const plexURL = (process.env.PLEX_TEST_URL ?? '').replace(/\/$/, '');
 // Everything the journey makes in Plex carries this prefix, so the seeder's
 // stale cleanup removes it if a run dies before its own cleanup. "journey"
 // keeps it apart from the contract suites, which run alongside it.
 const runID = process.env.PLEX_REAL_RUN_ID || process.env.GITHUB_RUN_ID || 'local';
 const runPrefix = `mithrandir-test-${runID}-journey-`;
-const collectionTitle = `${runPrefix}keaton`;
+const collectionTitle = `${runPrefix}collection`;
 
-// The model every job uses: fakellm, scripted to propose only the Keaton
-// films, or a real Ollama, whose proposals the journey cannot know ahead.
-const ollamaURL = process.env.PLEX_REAL_OLLAMA_URL ?? '';
-const realModel = ollamaURL !== '';
-const provider = realModel
-	? {
-			name: 'ollama-test',
-			url: ollamaURL,
-			chat: process.env.PLEX_REAL_CHAT_MODEL ?? '',
-			embed: process.env.PLEX_REAL_EMBED_MODEL ?? ''
-		}
-	: { name: 'fakellm', url: fakellmURL, chat: 'fake-chat', embed: 'fake-embed' };
+// The models every job uses, on the private Ollama. Which collections a real
+// model proposes cannot be known ahead, so the journey takes the first.
+const provider = {
+	name: 'ollama-test',
+	url: process.env.PLEX_REAL_OLLAMA_URL ?? '',
+	chat: process.env.PLEX_REAL_CHAT_MODEL ?? '',
+	embed: process.env.PLEX_REAL_EMBED_MODEL ?? ''
+};
 // The seed's Keaton films (testdata/plex-seed/manifest.json).
 const keatonFilms = [
 	'Our Hospitality',
@@ -145,10 +139,10 @@ async function signInAsOwner(page: Page) {
 
 test.beforeAll(() => {
 	expect(ownerToken, 'PLEX_TEST_OWNER_TOKEN is set').not.toBe('');
-	if (realModel) {
-		expect(provider.chat, 'PLEX_REAL_CHAT_MODEL is set').not.toBe('');
-		expect(provider.embed, 'PLEX_REAL_EMBED_MODEL is set').not.toBe('');
-	}
+	expect(plexURL, 'PLEX_TEST_URL is set').not.toBe('');
+	expect(provider.url, 'PLEX_REAL_OLLAMA_URL is set').not.toBe('');
+	expect(provider.chat, 'PLEX_REAL_CHAT_MODEL is set').not.toBe('');
+	expect(provider.embed, 'PLEX_REAL_EMBED_MODEL is set').not.toBe('');
 });
 
 // Whatever happens, the run leaves nothing behind in Plex.
@@ -161,11 +155,10 @@ test.afterAll(async () => {
 test('the owner signs in, syncs and categorizes the real server, and adds a collection to Plex', async ({
 	page
 }) => {
-	// Reaching the server tries its unreachable Railway-internal address
-	// before the public one, and a real sync and scan take a while. A small
-	// model on a CPU takes minutes more to categorize and answer.
-	test.setTimeout((realModel ? 11 : 8) * 60_000);
-	const modelWait = (realModel ? 6 : 3) * 60_000;
+	// A real sync and scan take a while, and a small model on a CPU takes
+	// minutes to categorize and answer.
+	test.setTimeout(11 * 60_000);
+	const modelWait = 6 * 60_000;
 
 	// The first sign-in, the PIN approved as the test owner, who owns the
 	// server, sets Mithrandir up.
@@ -216,9 +209,8 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 	await expect(pick).toContainText('Organising Films', { timeout: 3 * 60_000 });
 
 	// Nothing categorizes on its own: once Films synced and indexed, the owner
-	// runs auto-categorize from its card on Home. fakellm answers with the
-	// Keaton films (testdata/fakellm/plex-real-categorize.json); a real model
-	// proposes what it judges fits.
+	// runs auto-categorize from its card on Home, and the model proposes what
+	// it judges fits.
 	await page.goto('/');
 	await expect(page).toHaveURL(/\/$/);
 	const filmsCard = page.getByRole('article', { name: 'Films' });
@@ -230,22 +222,15 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 	await page.goto('/review');
 	const queue = page.getByRole('list', { name: 'Proposals' }).getByRole('listitem');
 	// The queue reloads itself when the run finishes.
-	const proposal = realModel
-		? queue.getByRole('link').first()
-		: queue.getByRole('link', { name: 'Buster Keaton Comedies' });
+	const proposal = queue.getByRole('link').first();
 	await expect(proposal).toBeVisible({ timeout: modelWait });
 	await proposal.click();
 
 	// Name it for this run, then add it to Plex.
 	const title = page.getByRole('textbox', { name: 'Title' });
 	const titles = page.getByRole('list', { name: 'Titles' }).getByRole('listitem');
-	if (realModel) {
-		await expect(title).not.toHaveValue('');
-		await expect(titles.first()).toBeVisible();
-	} else {
-		await expect(title).toHaveValue('Buster Keaton Comedies');
-		await expect(titles).toHaveCount(3);
-	}
+	await expect(title).not.toHaveValue('');
+	await expect(titles.first()).toBeVisible();
 	const films = await titles.evaluateAll((items) => items.map((i) => i.getAttribute('aria-label')));
 	await title.fill(collectionTitle);
 	await title.press('Enter');
@@ -262,7 +247,6 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 	expect(inPlex.map((c) => c.title)).toEqual([collectionTitle]);
 	expect([...inPlex[0].items].sort()).toEqual([...films].sort());
 
-	if (!realModel) return;
 	// Chat answers from the library through the real model: it searches the
 	// index and names a Keaton film the server holds.
 	await page.goto('/chat');
