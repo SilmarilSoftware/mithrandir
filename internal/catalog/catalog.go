@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
@@ -21,6 +22,11 @@ import (
 
 // SyncJobType is the job type of a sync. Its payload is the connection ID.
 const SyncJobType = "plex.sync"
+
+// SyncLibraryJobType is the job type of a sync of one library, which a Plex
+// webhook queues. Its payload is the library ID. It shares SyncJobType's
+// queue, so it never runs beside a sync of the library's server.
+const SyncLibraryJobType = "plex.sync_library"
 
 // DefaultPageSize is how many movies a sync asks Plex for at a time. Each
 // page is saved in one transaction.
@@ -68,9 +74,11 @@ type Service struct {
 	Wake func()
 	// PageSize is the movies read per request. Zero means DefaultPageSize.
 	PageSize int
-	// AfterSync, if set, runs once every section of a connection synced,
-	// such as queueing auto-categorization. Its error fails the attempt.
-	AfterSync func(ctx context.Context, tn *store.Tenant, connectionID string) error
+	// AfterSync, if set, runs once a sync read every library it reads,
+	// such as queueing auto-categorization, with the IDs of those libraries:
+	// every enabled library of the connection, or the one library a
+	// library sync read. Its error fails the attempt.
+	AfterSync func(ctx context.Context, tn *store.Tenant, connectionID string, libraryIDs []string) error
 	// AfterNewItems, if set, runs after AfterSync once for each library the
 	// sync added items to, with the IDs of the items first seen in this
 	// sync, including those an earlier failed attempt of it saved; an item a
@@ -126,6 +134,84 @@ func (s *Service) enqueueSync(ctx context.Context, tn *store.Tenant, connectionI
 	return run, started, nil
 }
 
+// StartLibrarySync queues a sync of one of the user's libraries, as a Plex
+// webhook does; the run records that Mithrandir queued it. If one of the
+// library is already queued or running, it returns that run and started is
+// false. A foreign or unknown library is store.ErrNotFound.
+func (s *Service) StartLibrarySync(ctx context.Context, tn *store.Tenant, libraryID string) (run store.JobRun, started bool, err error) {
+	if _, err := tn.Library(ctx, libraryID); err != nil {
+		return store.JobRun{}, false, err
+	}
+	run, started, err = tn.EnqueueScheduledJobOnce(ctx, SyncLibraryJobType, []byte(libraryID))
+	if err != nil {
+		return store.JobRun{}, false, fmt.Errorf("start library sync: %w", err)
+	}
+	if started && s.Wake != nil {
+		s.Wake()
+	}
+	return run, started, nil
+}
+
+// connect opens a client to the user's connection with its server token.
+func (s *Service) connect(ctx context.Context, tn *store.Tenant, connectionID string) (store.PlexConnection, PMS, error) {
+	conn, err := tn.PlexConnection(ctx, connectionID)
+	if err != nil {
+		return conn, nil, permanentIfNotFound("sync connection", err)
+	}
+	token, err := s.Sealer.Open(conn.ServerTokenSealed, connections.ServerTokenAD(conn.ID))
+	if err != nil {
+		return conn, nil, jobs.Permanent(fmt.Errorf("open server token: %w", err))
+	}
+	pms, err := s.NewPMS(conn.BaseURL, string(token))
+	if err != nil {
+		return conn, nil, jobs.Permanent(fmt.Errorf("plex client: %w", err))
+	}
+	return conn, pms, nil
+}
+
+// SyncLibrary is the job handler for SyncLibraryJobType: Sync for one
+// library. It reads that library's movies and collections and the user's
+// playlists, and runs AfterSync and AfterNewItems for it alone. It leaves
+// the server's other libraries as they are, so only a sync of the whole
+// server finds libraries turned on, removed or added in Plex. A library
+// turned off, or whose section Plex no longer lists, is left to that sync.
+func (s *Service) SyncLibrary(ctx context.Context, j *jobs.Job) error {
+	tn, err := s.Store.Tenant(ctx, j.UserID)
+	if err != nil {
+		return permanentIfNotFound("sync owner", err)
+	}
+	lib, err := tn.Library(ctx, string(j.Payload))
+	if err != nil {
+		return permanentIfNotFound("sync library", err)
+	}
+	if !lib.Enabled {
+		return nil
+	}
+	conn, pms, err := s.connect(ctx, tn, lib.ConnectionID)
+	if err != nil {
+		return err
+	}
+	sections, err := pms.Sections(ctx)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(sections, func(sec plex.Section) bool { return sec.Type == mediaMovie && sec.Key == lib.SectionKey })
+	if i < 0 {
+		return nil
+	}
+	if lib, err = tn.SaveLibrary(ctx, conn.ID, lib.SectionKey, sections[i].Title, mediaMovie, false); err != nil {
+		return err
+	}
+	pls, err := readPlaylists(ctx, pms)
+	if err != nil {
+		return err
+	}
+	if err := s.syncLibrary(ctx, tn, pms, lib, pls, j, &progress{j: j}); err != nil {
+		return fmt.Errorf("sync section %s: %w", lib.SectionKey, err)
+	}
+	return s.after(ctx, tn, j, conn.ID, []string{lib.ID})
+}
+
 // Sync is the job handler for SyncJobType. Progress counts movies read out
 // of the movies in the sections read so far.
 func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
@@ -133,17 +219,9 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 	if err != nil {
 		return permanentIfNotFound("sync owner", err)
 	}
-	conn, err := tn.PlexConnection(ctx, string(j.Payload))
+	conn, pms, err := s.connect(ctx, tn, string(j.Payload))
 	if err != nil {
-		return permanentIfNotFound("sync connection", err)
-	}
-	token, err := s.Sealer.Open(conn.ServerTokenSealed, connections.ServerTokenAD(conn.ID))
-	if err != nil {
-		return jobs.Permanent(fmt.Errorf("open server token: %w", err))
-	}
-	pms, err := s.NewPMS(conn.BaseURL, string(token))
-	if err != nil {
-		return jobs.Permanent(fmt.Errorf("plex client: %w", err))
+		return err
 	}
 	sections, err := pms.Sections(ctx)
 	if err != nil {
@@ -220,8 +298,14 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 	if s.Observe != nil {
 		s.Observe(p.added, p.changed, p.removed)
 	}
+	return s.after(ctx, tn, j, conn.ID, order)
+}
+
+// after runs AfterSync for the libraries a sync read, in order, then
+// AfterNewItems for each that it added items to.
+func (s *Service) after(ctx context.Context, tn *store.Tenant, j *jobs.Job, connectionID string, order []string) error {
 	if s.AfterSync != nil {
-		if err := s.AfterSync(ctx, tn, conn.ID); err != nil {
+		if err := s.AfterSync(ctx, tn, connectionID, order); err != nil {
 			return fmt.Errorf("after sync: %w", err)
 		}
 	}

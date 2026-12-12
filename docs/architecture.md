@@ -268,8 +268,13 @@ title and exactly its items.
   `DELETE /library/collections/{id}`. Before deleting, the client reads the
   item and refuses anything but a collection or playlist, because the general
   metadata delete removes a film and its files.
-- Freshness: a scheduled sync (default every 6 hours) plus an optional Plex
-  webhook (`POST /api/v1/webhooks/plex/{secret}`, needs Plex Pass).
+- Freshness: a scheduled sync of each server (default every 6 hours) plus an
+  optional Plex webhook (`POST /api/v1/webhooks/plex/{secret}`, needs Plex
+  Pass). Its `library.new` re-reads only the library it names
+  (`plex.sync_library`, at most once a minute per library), since the new
+  film's details must come from Plex before new-media handling or
+  categorizing can judge it. Only a server sync finds libraries added,
+  removed or turned on.
 - Entitlements are revalidated every 15 minutes and fail closed. A Plex 401
   revokes the credential and its sessions.
 
@@ -310,7 +315,7 @@ fakellm with a temporary database.
 - **Jobs** run on a goqite queue in SQLite with Mithrandir's own runner;
   `job_runs` holds what people see. Each kind of job has its own queue (the
   type up to its first dot), one at a time in order, so a chat reply never
-  waits behind a sync. Job types: `plex.sync`, `index.library`,
+  waits behind a sync. Job types: `plex.sync`, `plex.sync_library`, `index.library`,
   `proposals.categorize`, `chat.turn`, `output.*`, `outputs.new_media`.
 - **Live updates**: one SSE stream per session (`GET /api/v1/events`) for job
   progress and chat tokens. No polling.

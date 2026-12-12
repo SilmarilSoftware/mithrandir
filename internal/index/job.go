@@ -53,9 +53,9 @@ func Enabled(ctx context.Context, st *store.Store) (bool, error) {
 	return err == nil, err
 }
 
-// AfterSync queues an index of each synced, enabled library of a connection
-// that just synced, when an embed model is picked. Otherwise it does nothing.
-func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID string) error {
+// AfterSync queues an index of each enabled library of libraryIDs that a
+// sync of the connection just read, when an embed model is picked. Otherwise it does nothing.
+func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, _ string, libraryIDs []string) error {
 	on, err := Enabled(ctx, s.Store)
 	if err != nil || !on {
 		return err
@@ -65,7 +65,7 @@ func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID 
 		return err
 	}
 	for _, l := range libs {
-		if l.ConnectionID != connectionID || l.SyncedAt.IsZero() || !l.Enabled {
+		if !slices.Contains(libraryIDs, l.ID) || l.SyncedAt.IsZero() || !l.Enabled {
 			continue
 		}
 		// An index already running may have read the library before this

@@ -715,7 +715,7 @@ func TestNothingCategorizesOnItsOwnByDefault(t *testing.T) {
 	if err := e.svc.AfterIndex(ctx, e.tn, lib.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.AfterSync(ctx, e.tn, e.conn.ID); err != nil {
+	if err := e.svc.AfterSync(ctx, e.tn, e.conn.ID, e.libraryIDs(t)); err != nil {
 		t.Fatal(err)
 	}
 	if runs := e.categorizeRuns(t); len(runs) != 0 {
@@ -724,7 +724,7 @@ func TestNothingCategorizesOnItsOwnByDefault(t *testing.T) {
 
 	// Turned on, the next sync queues one run.
 	setAfterSync(t, e.tn, true)
-	if err := e.svc.AfterSync(ctx, e.tn, e.conn.ID); err != nil {
+	if err := e.svc.AfterSync(ctx, e.tn, e.conn.ID, e.libraryIDs(t)); err != nil {
 		t.Fatal(err)
 	}
 	if runs := e.categorizeRuns(t); len(runs) != 1 || !runs[0].Scheduled {
@@ -763,7 +763,7 @@ func TestSyncWaitsForTheFirstReadyIndexOnceTheIndexExists(t *testing.T) {
 	e.drain(t)
 
 	// With a ready index, a later sync queues the next run directly.
-	if err := e.svc.AfterSync(ctx, e.tn, e.conn.ID); err != nil {
+	if err := e.svc.AfterSync(ctx, e.tn, e.conn.ID, e.libraryIDs(t)); err != nil {
 		t.Fatal(err)
 	}
 	if again := e.categorizeRuns(t); len(again) != 2 || again[1].Status != store.JobQueued || !again[1].Scheduled {
@@ -796,7 +796,7 @@ func TestADisabledLibraryIsNotCategorized(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := e.svc.AfterSync(ctx, e.tn, e.conn.ID); err != nil {
+	if err := e.svc.AfterSync(ctx, e.tn, e.conn.ID, e.libraryIDs(t)); err != nil {
 		t.Fatal(err)
 	}
 	if runs := e.categorizeRuns(t); len(runs) != 0 {
@@ -822,7 +822,7 @@ func TestADisabledLibraryIsNotCategorized(t *testing.T) {
 	if err := a.SetLibraryEnabled(ctx, lib.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.AfterSync(ctx, e.tn, e.conn.ID); err != nil {
+	if err := e.svc.AfterSync(ctx, e.tn, e.conn.ID, e.libraryIDs(t)); err != nil {
 		t.Fatal(err)
 	}
 	if runs := e.categorizeRuns(t); len(runs) != 2 || runs[1].Status != store.JobQueued {
@@ -1072,4 +1072,21 @@ func TestASeriesMostlyInAnAdoptedCollectionIsProposedAsAnAddition(t *testing.T) 
 	if err := e.llm.AssertDone(); err != nil {
 		t.Error(err)
 	}
+}
+
+// libraryIDs returns the IDs of the connection's libraries, as a sync of
+// the whole server hands them to AfterSync.
+func (e *env) libraryIDs(t *testing.T) []string {
+	t.Helper()
+	libs, err := e.tn.Libraries(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, l := range libs {
+		if l.ConnectionID == e.conn.ID {
+			ids = append(ids, l.ID)
+		}
+	}
+	return ids
 }

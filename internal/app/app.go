@@ -539,20 +539,21 @@ func (w wiring) jobServices(s *services) {
 	s.runner.Register(outputs.DeleteJobType, s.outputs.Delete)
 	s.runner.Register(outputs.ResyncJobType, s.outputs.Resync)
 	s.runner.Register(outputs.NewMediaJobType, s.outputs.NewMedia)
-	afterSync := func(ctx context.Context, tn *store.Tenant, connectionID string) error {
-		if err := s.outputs.AfterSync(ctx, tn, connectionID); err != nil {
+	afterSync := func(ctx context.Context, tn *store.Tenant, connectionID string, libraryIDs []string) error {
+		if err := s.outputs.AfterSync(ctx, tn, connectionID, libraryIDs); err != nil {
 			return err
 		}
-		if err := s.indexer.AfterSync(ctx, tn, connectionID); err != nil {
+		if err := s.indexer.AfterSync(ctx, tn, connectionID, libraryIDs); err != nil {
 			return err
 		}
-		return s.categorizer.AfterSync(ctx, tn, connectionID)
+		return s.categorizer.AfterSync(ctx, tn, connectionID, libraryIDs)
 	}
 	s.catalog = &catalog.Service{
 		Store: st, Sealer: w.sealer, NewPMS: catalog.Client(s.newPMS), Wake: s.runner.Wake, AfterSync: afterSync,
 		AfterNewItems: s.outputs.QueueNewMedia, Observe: s.metrics.ObserveSync,
 	}
 	s.runner.Register(catalog.SyncJobType, s.catalog.Sync)
+	s.runner.Register(catalog.SyncLibraryJobType, s.catalog.SyncLibrary)
 	// Demo mode keeps the schedule off: its fake library never changes.
 	// Otherwise it reads the interval from Settings > Libraries each tick.
 	if !w.cfg.Demo {
