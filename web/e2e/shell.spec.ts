@@ -19,3 +19,10 @@ test('a deep link is served the app shell, which routes it in the browser', asyn
 	// No page exists at this path yet, so the client router shows its 404.
 	await expect(page.getByRole('heading', { name: '404' })).toBeVisible();
 });
+
+test('the server serves the licence notices it ships with as text', async ({ request }) => {
+	const res = await request.get('/api/v1/licences/THIRD_PARTY_NOTICES');
+	expect(res.ok()).toBe(true);
+	expect(res.headers()['content-type']).toBe('text/plain; charset=utf-8');
+	expect(await res.text()).toContain('Third-party notices for Mithrandir');
+});

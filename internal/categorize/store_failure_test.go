@@ -58,3 +58,44 @@ func TestRunsRecordStoreFailures(t *testing.T) {
 		})
 	}
 }
+
+// TestRecountsReportStoreFailures checks that a recount Status asked for
+// reports a store failure, from QueueAskedRecounts and through RunRecounts'
+// onError, rather than dropping it silently.
+func TestRecountsReportStoreFailures(t *testing.T) {
+	t.Parallel()
+	for _, table := range []string{"users", "job_runs"} {
+		t.Run(table, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			e := setup(t, store.PlexRoleOwner)
+			e.sync(t)
+			lib := e.library(t)
+			ask := func() {
+				t.Helper()
+				if st, err := e.svc.Status(ctx, e.tn, lib.ID); err != nil || !st.Stale {
+					t.Fatalf("Status = %+v, %v; want stale", st, err)
+				}
+			}
+			ask()
+			restore := storetest.BreakTable(t, e.st, table)
+			defer func() { restore() }()
+			if err := e.svc.QueueAskedRecounts(ctx); err == nil {
+				t.Errorf("QueueAskedRecounts with %s broken = nil, want an error", table)
+			}
+
+			restore()
+			ask()
+			restore = storetest.BreakTable(t, e.st, table)
+			failed := make(chan error, 1)
+			runCtx, cancel := context.WithCancel(ctx)
+			done := make(chan struct{})
+			go func() { defer close(done); e.svc.RunRecounts(runCtx, func(err error) { failed <- err }) }()
+			if err := <-failed; err == nil {
+				t.Error("onError got nil")
+			}
+			cancel()
+			<-done
+		})
+	}
+}

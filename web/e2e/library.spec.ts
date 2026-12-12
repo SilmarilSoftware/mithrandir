@@ -633,6 +633,11 @@ test('the top bar has no library picker, old links still work, and the version i
 		.click();
 	await expect(page.getByTestId('server-version')).toContainText(version);
 	await expect(page.getByRole('contentinfo')).toHaveCount(0);
+	// About also links the licences Mithrandir ships with.
+	await expect(page.getByRole('link', { name: 'Third-party licences' })).toHaveAttribute(
+		'href',
+		'/api/v1/licences/THIRD_PARTY_NOTICES'
+	);
 
 	// On a phone the places move to a tab bar; the logo stays on top.
 	await page.setViewportSize({ width: 390, height: 844 });
