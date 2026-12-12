@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -67,18 +66,14 @@ func applyUser(p userPlan, sys userSys, log *slog.Logger) error {
 func chownTree(dir string, uid, gid int, lchown func(string, int, int) error) (int, error) {
 	changed := 0
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		var info fs.FileInfo
+		if err == nil {
+			info, err = d.Info()
+		}
 		if err != nil {
 			return err
 		}
-		info, err := d.Info()
-		if err != nil {
-			return err
-		}
-		st, ok := info.Sys().(*syscall.Stat_t)
-		if !ok {
-			return errors.New("no owner information for " + path)
-		}
-		if int(st.Uid) == uid && int(st.Gid) == gid {
+		if st, ok := info.Sys().(*syscall.Stat_t); ok && int(st.Uid) == uid && int(st.Gid) == gid {
 			return nil
 		}
 		if err := lchown(path, uid, gid); err != nil {

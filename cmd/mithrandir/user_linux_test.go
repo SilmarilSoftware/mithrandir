@@ -128,3 +128,36 @@ func TestStartAsUser(t *testing.T) {
 		t.Errorf("setuid refused: code %d, stderr %q", code, stderr.String())
 	}
 }
+
+func TestApplyUserCannotCreateTheDataDirectory(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var f fakeSys
+	p := userPlan{switchUser: true, uid: 99, gid: 100, dataDir: filepath.Join(file, "config")}
+	err := applyUser(p, f.sys(), slog.New(slog.DiscardHandler))
+	if err == nil || !strings.Contains(err.Error(), "create the data directory") || len(f.calls) != 0 {
+		t.Errorf("applyUser() = %v, calls %v; want it to stop before any syscall", err, f.calls)
+	}
+}
+
+func TestChownTreeMissingDirectory(t *testing.T) {
+	lchown := func(string, int, int) error { t.Error("lchown called"); return nil }
+	if n, err := chownTree(filepath.Join(t.TempDir(), "gone"), 99, 100, lchown); err == nil || n != 0 {
+		t.Errorf("chownTree(missing) = %d, %v; want an error", n, err)
+	}
+}
+
+// The real system calls are wired up; calling them would change this
+// process's user, so only the umask, which is restored, is called.
+func TestOSUserSys(t *testing.T) {
+	sys := osUserSys()
+	if sys.lchown == nil || sys.setgroups == nil || sys.setgid == nil || sys.setuid == nil {
+		t.Fatalf("osUserSys() = %+v, want every call set", sys)
+	}
+	old := sys.umask(0o027)
+	if got := sys.umask(old); got != 0o027 {
+		t.Errorf("umask round trip = %o, want 027", got)
+	}
+}
