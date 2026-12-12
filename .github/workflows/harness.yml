@@ -89,6 +89,7 @@ jobs:
           echo "SUITES=$suites" >> "$GITHUB_ENV"
       - name: Run suites
         run: |
+          set -o pipefail
           failed=0
           for s in $SUITES; do
             make harness SUITE="$s" | tee "harness-$s.log" || failed=1
@@ -110,6 +111,12 @@ jobs:
       - name: Compare perf with earlier nights
         if: ${{ !cancelled() && contains(env.SUITES, 'perf') }}
         run: |
+          set -o pipefail
+          # A perf run that failed has no report to compare or save.
+          if ! grep -qx 'harness: report.json ends' harness-perf.log; then
+            echo "The perf suite printed no report; nothing to compare."
+            exit 0
+          fi
           sed -n '/^harness: report.json begins$/,/^harness: report.json ends$/p' harness-perf.log |
             sed '1d;$d' > perf-report.json
           go run ./internal/loadtest/cmd/perfcheck -report perf-report.json -history perf-history |

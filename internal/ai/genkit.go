@@ -156,6 +156,8 @@ type genkitModel struct {
 	g     *genkit.Genkit
 	model gai.Model
 	caps  Capabilities
+	// config, when set, is the provider config of every request.
+	config any
 }
 
 func (m *genkitModel) Capabilities() Capabilities { return m.caps }
@@ -172,6 +174,9 @@ func (m *genkitModel) Chat(ctx context.Context, req Request) (*Response, error) 
 		return nil, err
 	}
 	opts := []gai.GenerateOption{gai.WithModel(m.model), gai.WithMessages(msgs...)}
+	if m.config != nil {
+		opts = append(opts, gai.WithConfig(m.config))
+	}
 	if req.System != "" {
 		opts = append(opts, gai.WithSystem("%s", req.System))
 	}

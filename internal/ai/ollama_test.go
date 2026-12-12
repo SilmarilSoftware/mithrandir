@@ -117,6 +117,50 @@ func TestOllamaStructuredOutputIsAskedForInThePrompt(t *testing.T) {
 	}
 }
 
+// Ollama runs a model at its own default window (4k under 24 GiB of VRAM)
+// and silently cuts a longer prompt, so every request sets num_ctx to the
+// window the prompts were sized for.
+func TestOllamaSendsTheContextWindow(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		window int
+		want   any // options.num_ctx in the request, nil for none
+	}{
+		{"configured window", 16384, float64(16384)},
+		{"unknown window leaves Ollama's default", 0, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, rec := newOllama(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{
+				step("silent comedies", fakellm.Reply{ToolCalls: []fakellm.ToolCall{
+					{Name: "search_library", Arguments: json.RawMessage(`{"query":"silent comedy","limit":3}`)},
+				}}),
+				step("", fakellm.Reply{Text: "Found The General."}),
+			}})
+			search := ai.NewTool("search_library", "Search the library", func(context.Context, searchInput) (any, error) {
+				return map[string]any{"items": []string{"The General"}}, nil
+			})
+			caps := allCaps
+			caps.ContextTokens = tc.window
+			if _, err := p.Model("fake-chat", caps).Chat(context.Background(), ai.Request{
+				Messages: []ai.Message{{Role: ai.RoleUser, Text: "Find silent comedies"}},
+				Tools:    []ai.Tool{search},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			chats := rec.chats()
+			if len(chats) != 2 {
+				t.Fatalf("chat requests = %d, want 2", len(chats))
+			}
+			for i, body := range chats {
+				opts, _ := body["options"].(map[string]any)
+				if got := opts["num_ctx"]; got != tc.want {
+					t.Errorf("request %d options.num_ctx = %v, want %v (body %s)", i, got, tc.want, mustJSON(t, body))
+				}
+			}
+		})
+	}
+}
+
 func TestOllamaRefusesToolsWithStructuredOutput(t *testing.T) {
 	p, _ := newOllama(t, fakellm.Script{Models: []string{"fake-chat"}})
 	tool := ai.NewTool("search_library", "Search", func(context.Context, searchInput) (any, error) { return nil, nil })
