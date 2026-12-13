@@ -237,18 +237,13 @@ func (t *Turn) Run(ctx context.Context, history []ai.Message) error {
 			return nil
 		}
 		results := ai.Message{Role: ai.RoleTool}
-		if err := t.Budget.CheckToolCalls(reply.ToolCalls); err != nil {
-			// Every call still gets an answer, so the saved history stays
-			// valid for the next turn.
-			out := errorJSON(err.Error())
-			for _, c := range reply.ToolCalls {
-				results.ToolResults = append(results.ToolResults, ai.ToolResult{ID: c.ID, Name: c.Name, Output: out})
-			}
-			t.Debug.results(results.ToolResults)
-			_, saveErr := t.Save(ctx, results, ai.Usage{})
-			return errors.Join(err, saveErr)
-		}
 		for _, c := range reply.ToolCalls {
+			// A call the budget refuses still gets an answer, so the model
+			// can go on and the saved history stays valid.
+			if out := t.Budget.ToolCallError(c); out != nil {
+				results.ToolResults = append(results.ToolResults, ai.ToolResult{ID: c.ID, Name: c.Name, Output: out})
+				continue
+			}
 			t.emit(events.Chat{Kind: events.ChatToolStarted, Tool: c.Name, Summary: inputSummary(c.Input)})
 			out, draftErr := t.call(ctx, c)
 			t.emit(events.Chat{Kind: events.ChatToolFinished, Tool: c.Name, Summary: resultSummary(out)})
@@ -260,6 +255,7 @@ func (t *Turn) Run(ctx context.Context, history []ai.Message) error {
 				failed = nil // the retry worked; a later draft gets its own
 			}
 		}
+		results.ToolResults = t.Budget.FitToolResults(msgs, results.ToolResults)
 		t.Debug.results(results.ToolResults)
 		if _, err := t.Save(ctx, results, ai.Usage{}); err != nil {
 			return err
