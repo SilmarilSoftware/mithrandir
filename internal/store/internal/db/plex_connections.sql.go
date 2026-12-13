@@ -9,6 +9,56 @@ import (
 	"context"
 )
 
+const deleteConnectionItems = `-- name: DeleteConnectionItems :execrows
+DELETE FROM library_items
+WHERE id IN (
+    SELECT i.id
+    FROM libraries l
+    JOIN tenant_users t ON t.id = l.user_id
+    JOIN library_items i ON i.library_id = l.id AND +i.user_id = l.user_id
+    WHERE l.connection_id = ?1 AND l.user_id = ?2
+    LIMIT ?3)
+`
+
+type DeleteConnectionItemsParams struct {
+	ConnectionID string
+	UserID       string
+	Lim          int64
+}
+
+// Deletes up to @lim items of the user's libraries on one connection, with
+// everything that hangs off each item, so a disconnect can empty a large
+// library a batch per transaction before it deletes the connection.
+func (q *Queries) DeleteConnectionItems(ctx context.Context, arg DeleteConnectionItemsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteConnectionItems, arg.ConnectionID, arg.UserID, arg.Lim)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deletePlexConnection = `-- name: DeletePlexConnection :execrows
+DELETE FROM plex_connections
+WHERE plex_connections.id = ?1 AND plex_connections.user_id = ?2
+  AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = ?2)
+`
+
+type DeletePlexConnectionParams struct {
+	ID     string
+	UserID string
+}
+
+// Deletes the user's connection and, through ON DELETE CASCADE, its
+// libraries and everything under them: proposals, chats, managed outputs,
+// indexes, playlists and collections as Mithrandir recorded them.
+func (q *Queries) DeletePlexConnection(ctx context.Context, arg DeletePlexConnectionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deletePlexConnection, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getPlexConnection = `-- name: GetPlexConnection :one
 SELECT c.id, c.user_id, c.machine_identifier, c.name, c.role, c.base_url, c.endpoint_kind, c.server_token_sealed, c.verified_at, c.created_at, c.updated_at
 FROM plex_connections c

@@ -52,7 +52,15 @@ const off = library('l3', 'Off', false);
 function renderStep(adoptable: Adoptable[] | null, synced = true) {
 	const libs = [movies, anime, off].map((l) => (synced ? l : { ...l, syncedAt: null }));
 	const flow = new SetupFlow({
-		servers: [{ machineIdentifier: 'pms-1', name: 'Basement', role: 'owner', connectionId: 'c1' }],
+		servers: [
+			{
+				machineIdentifier: 'pms-1',
+				name: 'Basement',
+				role: 'owner',
+				connectionId: 'c1',
+				listed: true
+			}
+		],
 		serverFailure: '',
 		libraries: libs,
 		syncs: [],
@@ -325,8 +333,20 @@ describe('AdoptStep', () => {
 		];
 		const flow = new SetupFlow({
 			servers: [
-				{ machineIdentifier: 'pms-2', name: 'JVision', role: 'shared', connectionId: 'c2' },
-				{ machineIdentifier: 'pms-1', name: 'Basement', role: 'owner', connectionId: 'c1' }
+				{
+					machineIdentifier: 'pms-2',
+					name: 'JVision',
+					role: 'shared',
+					connectionId: 'c2',
+					listed: true
+				},
+				{
+					machineIdentifier: 'pms-1',
+					name: 'Basement',
+					role: 'owner',
+					connectionId: 'c1',
+					listed: true
+				}
 			],
 			serverFailure: '',
 			libraries: libs,

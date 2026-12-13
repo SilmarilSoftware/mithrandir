@@ -651,7 +651,11 @@ export interface paths {
 		get: operations['getConnection'];
 		put?: never;
 		post?: never;
-		delete?: never;
+		/**
+		 * Disconnect a Plex server and delete what Mithrandir keeps for it
+		 * @description Deletes the user's connection with its libraries, films, indexes, proposals, chats and managed outputs. Nothing changes in Plex, and other users' connections to the server stay. The server can be connected again; it starts from a fresh sync.
+		 */
+		delete: operations['disconnectConnection'];
 		options?: never;
 		head?: never;
 		patch?: never;
@@ -3070,6 +3074,8 @@ export interface components {
 		Server: {
 			/** @description The user's connection to this server, or null if not connected */
 			connectionId: string | null;
+			/** @description False for a connected server plex.tv no longer lists for the user: it can only be disconnected */
+			listed: boolean;
 			/** @description Plex machine identifier */
 			machineIdentifier: string;
 			name: string;
@@ -6172,6 +6178,62 @@ export interface operations {
 			};
 			/** @description Bad Gateway */
 			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	disconnectConnection: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description No Content */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
 				headers: {
 					[name: string]: unknown;
 				};

@@ -27,7 +27,8 @@ const server = (name: string, connectionId: string, role: 'owner' | 'shared') =>
 	machineIdentifier: name,
 	name,
 	role,
-	connectionId
+	connectionId,
+	listed: true
 });
 
 describe('adoptGroups', () => {

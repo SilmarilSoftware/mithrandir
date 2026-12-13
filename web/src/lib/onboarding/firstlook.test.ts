@@ -84,7 +84,8 @@ describe('lookGroups', () => {
 		machineIdentifier: name,
 		name,
 		role,
-		connectionId
+		connectionId,
+		listed: true
 	});
 	it('puts the servers the user owns first, then by name', () => {
 		const libs = [
