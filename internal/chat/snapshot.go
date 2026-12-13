@@ -42,29 +42,18 @@ var ErrTurnNotRecorded = errors.New("chat: this turn's debug is no longer kept")
 // SaveSnapshot saves a snapshot of the admin's conversation up to the user
 // message messageID. It returns store.ErrNotFound unless the message is one
 // of the admin's own, and ErrTurnNotRecorded when its turn's debug is gone.
-func SaveSnapshot(ctx context.Context, tn *store.Tenant, a *store.Admin, messageID string) (store.ChatDebugSnapshot, error) {
+func SaveSnapshot(ctx context.Context, a *store.Admin, messageID string) (store.ChatDebugSnapshot, error) {
 	records, err := a.ChatDebugTurns(ctx, messageID)
 	if err != nil {
 		return store.ChatDebugSnapshot{}, err
 	}
-	conv, err := tn.Conversation(ctx, records[0].ConversationID)
+	snap, err := NewSnapshot(cmp.Or(records[0].Title, "Untitled chat"), chatModel(ctx, a), records)
 	if err != nil {
 		return store.ChatDebugSnapshot{}, err
 	}
-	model, err := chatModel(ctx, a)
-	if err != nil {
-		return store.ChatDebugSnapshot{}, err
-	}
-	snap, err := NewSnapshot(cmp.Or(conv.Title, "Untitled chat"), model, records)
-	if err != nil {
-		return store.ChatDebugSnapshot{}, err
-	}
-	raw, err := json.Marshal(snap)
-	if err != nil {
-		return store.ChatDebugSnapshot{}, fmt.Errorf("encode chat debug snapshot: %w", err)
-	}
+	raw, _ := json.Marshal(snap) // plain strings, slices and structs: it cannot fail
 	return a.SaveChatDebugSnapshot(ctx, store.ChatDebugSnapshot{
-		ConversationID: conv.ID, MessageID: messageID, Title: snap.Title, Turns: len(snap.Turns), Snapshot: raw,
+		ConversationID: records[0].ConversationID, MessageID: messageID, Title: snap.Title, Turns: len(snap.Turns), Snapshot: raw,
 	})
 }
 
@@ -90,24 +79,18 @@ func NewSnapshot(title, model string, records []store.ChatTurnRecord) (Snapshot,
 }
 
 // chatModel names the admin's chat model by its provider's type, never by
-// anything secret.
-func chatModel(ctx context.Context, a *store.Admin) (string, error) {
-	roles, err := a.AIRoleModels(ctx)
-	if err != nil {
-		return "", err
-	}
+// anything secret. It is a hint for whoever reads the snapshot, so it is ""
+// when the model cannot be read.
+func chatModel(ctx context.Context, a *store.Admin) string {
+	roles, _ := a.AIRoleModels(ctx)
 	i := slices.IndexFunc(roles, func(r store.AIRoleModel) bool { return r.Role == ai.ModelRoleChat })
 	if i < 0 {
-		return "", nil
+		return ""
 	}
-	p, err := a.AIProvider(ctx, roles[i].ProviderID)
-	if errors.Is(err, store.ErrNotFound) {
-		return roles[i].Model, nil
+	if p, err := a.AIProvider(ctx, roles[i].ProviderID); err == nil {
+		return p.Type + " " + roles[i].Model
 	}
-	if err != nil {
-		return "", err
-	}
-	return p.Type + " " + roles[i].Model, nil
+	return roles[i].Model
 }
 
 // Text writes the snapshot as plain text, ready to paste into a bug report

@@ -49,7 +49,8 @@ func (a *Admin) SetChatDebugEnabled(ctx context.Context, enabled bool) error {
 // ChatTurnRecord is one user message of a conversation and, when it is
 // still kept, the debug of the turn that answered it.
 type ChatTurnRecord struct {
-	MessageID, ConversationID, Text string
+	// Title is the conversation's title.
+	MessageID, ConversationID, Title, Text string
 	// Debug is the JSON object internal/chat recorded, or nil when the turn's
 	// debug was pruned or never saved.
 	Debug json.RawMessage
@@ -69,7 +70,7 @@ func (a *Admin) ChatDebugTurns(ctx context.Context, messageID string) ([]ChatTur
 	}
 	out := make([]ChatTurnRecord, 0, len(rows))
 	for _, r := range rows {
-		rec := ChatTurnRecord{MessageID: r.ID, ConversationID: r.ConversationID, Text: r.Text}
+		rec := ChatTurnRecord{MessageID: r.ID, ConversationID: r.ConversationID, Title: r.Title, Text: r.Text}
 		if r.Debug.Valid {
 			rec.Debug = json.RawMessage(r.Debug.String)
 		}

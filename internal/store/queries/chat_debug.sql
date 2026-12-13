@@ -18,10 +18,11 @@ ON CONFLICT (user_id) DO UPDATE SET enabled = excluded.enabled, updated_at = exc
 -- name: AdminChatDebugTurns :many
 -- The user messages of the admin's conversation up to and including
 -- @message_id, oldest first, each with the debug of the turn that answered
--- it when one is still kept.
-SELECT m.id, m.conversation_id, m.text, d.debug
+-- it when one is still kept, and the conversation's title.
+SELECT m.id, m.conversation_id, m.text, d.debug, c.title
 FROM chat_messages last
 JOIN tenant_users t ON t.id = last.user_id AND t.role = 'admin'
+JOIN chat_conversations c ON c.id = last.conversation_id AND c.user_id = last.user_id
 JOIN chat_messages m ON m.conversation_id = last.conversation_id AND m.user_id = last.user_id
     AND m.role = 'user' AND m.position <= last.position
 LEFT JOIN chat_turn_debug d ON d.message_id = m.id AND d.user_id = m.user_id

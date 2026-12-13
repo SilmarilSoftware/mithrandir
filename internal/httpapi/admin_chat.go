@@ -11,7 +11,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/ai"
-	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 	"github.com/SilmarilSoftware/mithrandir/internal/chat"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
@@ -186,8 +185,7 @@ func (d Deps) createChatDebugSnapshot(ctx context.Context, in *createChatDebugSn
 	if err != nil {
 		return nil, scopeError(ctx, d, err)
 	}
-	p, _ := auth.PrincipalFrom(ctx)
-	saved, err := chat.SaveSnapshot(ctx, p.Tenant, a, in.Body.MessageID)
+	saved, err := chat.SaveSnapshot(ctx, a, in.Body.MessageID)
 	if errors.Is(err, chat.ErrTurnNotRecorded) {
 		return nil, huma.Error409Conflict("this turn's debug is no longer kept")
 	}
