@@ -189,7 +189,7 @@ require (
 	github.com/gomlx/go-xla v0.4.41 // indirect
 	github.com/gomlx/gomlx v0.28.47 // indirect
 	github.com/gomlx/onnx-gomlx v0.5.36 // indirect
-	github.com/google/cel-go v0.28.0 // indirect
+	github.com/google/cel-go v0.29.0 // indirect
 	github.com/google/dotprompt/go v0.0.0-20260708220100-73beb993ac95 // indirect
 	github.com/google/go-cmp v0.7.0 // indirect
 	github.com/google/s2a-go v0.1.11 // indirect
