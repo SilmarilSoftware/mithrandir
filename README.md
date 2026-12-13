@@ -37,6 +37,16 @@ turn the answer into a draft collection or playlist in one step.
 
 ![Asking for Christmas movies, getting a draft collection, sending it to review and adding it to Plex](docs/media/chat.gif)
 
+### Add to the collections you already have
+
+Type **@** in chat to name one of your collections, then say what belongs in
+it: "@Alien Anthology add the prequels and Romulus". Mithrandir finds the
+films, leaves out the ones already there and drafts an addition. Review shows
+which collection it adds to, and Plex changes only when you press
+**Add to collection**.
+
+![Mentioning the Alien Anthology collection in chat, getting a draft that adds three films, and adding them in Review](docs/media/mention.gif)
+
 ### Suggestions you approve
 
 Ask Mithrandir to take a first look at a library and it proposes collections:

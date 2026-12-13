@@ -68,6 +68,26 @@
       "reply": {"text": "I drafted More Like This with the film you started from and the four closest to it. Send it to review if it looks right."}
     },
     {
+      "expect": {"model": "demo-chat", "lastUserContains": "Message: @Alien Anthology add the prequels"},
+      "reply": {"text": "Alien prequels and Romulus"}
+    },
+    {
+      "expect": {"model": "demo-chat", "lastUserContains": "add the prequels and Romulus"},
+      "reply": {"toolCalls": [{"name": "filter_library", "arguments": {"director": "Ridley Scott"}}]}
+    },
+    {
+      "expect": {"model": "demo-chat", "lastUserContains": "add the prequels and Romulus"},
+      "reply": {"toolCalls": [{"name": "filter_library", "arguments": {"studio": "20th Century Studios"}}]}
+    },
+    {
+      "expect": {"model": "demo-chat", "lastUserContains": "add the prequels and Romulus"},
+      "reply": {"toolCalls": [{"name": "draft_addition", "arguments": {"collection": "Alien Anthology", "items": [1, 2, 3, 4], "explanation": "The two prequels, Prometheus and Alien: Covenant, and Alien: Romulus complete the series."}}]}
+    },
+    {
+      "expect": {"model": "demo-chat", "lastUserContains": "add the prequels and Romulus"},
+      "reply": {"text": "I drafted adding Prometheus, Alien: Covenant and Alien: Romulus to Alien Anthology. Send it to review if it looks right."}
+    },
+    {
       "expect": {"model": "demo-chat", "lastUserContains": "Write a title"},
       "reply": {"text": "Christmas movies"}
     },
