@@ -303,7 +303,8 @@ JOIN tenant_users t ON t.id = i.user_id
 WHERE i.user_id = @user_id AND i.library_id = @library_id AND i.deleted_at IS NULL
     AND (CAST(@query AS TEXT) = '' OR instr(i.search_title, @query) > 0)
     AND (CAST(@decade AS INTEGER) = 0 OR (i.year >= @decade AND i.year < @decade + 10))
-    AND (CAST(@genre_key AS TEXT) = '' OR instr(i.genre_keys, @genre_key) > 0)
+    AND (CAST(@genre_key AS TEXT) = '' OR instr(CASE WHEN instr(@genre_key, '&') > 0
+        THEN replace(replace(i.genre_keys, ' &', '&'), '& ', '&') ELSE i.genre_keys END, @genre_key) > 0)
     AND (CAST(@collection AS TEXT) = ''
         OR (@collection = 'in') = EXISTS (SELECT 1 FROM plex_collection_items m
             WHERE m.item_id = i.id AND m.user_id = i.user_id));
@@ -319,7 +320,8 @@ FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.user_id = @user_id AND i.library_id = @library_id AND i.deleted_at IS NULL
     AND (CAST(@decade AS INTEGER) = 0 OR (i.year >= @decade AND i.year < @decade + 10))
-    AND (CAST(@genre_key AS TEXT) = '' OR instr(i.genre_keys, @genre_key) > 0)
+    AND (CAST(@genre_key AS TEXT) = '' OR instr(CASE WHEN instr(@genre_key, '&') > 0
+        THEN replace(replace(i.genre_keys, ' &', '&'), '& ', '&') ELSE i.genre_keys END, @genre_key) > 0)
     AND (CAST(@collection AS TEXT) = ''
         OR (@collection = 'in') = EXISTS (SELECT 1 FROM plex_collection_items m
             WHERE m.item_id = i.id AND m.user_id = i.user_id))
@@ -339,7 +341,8 @@ FROM (
     WHERE j.user_id = @user_id AND j.library_id = @library_id AND j.deleted_at IS NULL
         AND instr(j.search_title, @query) > 0
         AND (CAST(@decade AS INTEGER) = 0 OR (j.year >= @decade AND j.year < @decade + 10))
-        AND (CAST(@genre_key AS TEXT) = '' OR instr(j.genre_keys, @genre_key) > 0)
+        AND (CAST(@genre_key AS TEXT) = '' OR instr(CASE WHEN instr(@genre_key, '&') > 0
+            THEN replace(replace(j.genre_keys, ' &', '&'), '& ', '&') ELSE j.genre_keys END, @genre_key) > 0)
         AND (CAST(@collection AS TEXT) = ''
             OR (@collection = 'in') = EXISTS (SELECT 1 FROM plex_collection_items m
                 WHERE m.item_id = j.id AND m.user_id = j.user_id))

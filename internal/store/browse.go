@@ -81,7 +81,7 @@ type ItemQuery struct {
 	Text string
 	// Decade, such as 1920, keeps the items from 1920 to 1929.
 	Decade int
-	// Genre matches a genre exactly, ignoring ASCII case.
+	// Genre ignores ASCII case and an optional space on either side of &.
 	Genre string
 	// Collection is InCollection, NotInCollection or empty.
 	Collection string
@@ -107,16 +107,22 @@ type LibraryFilters struct {
 	Genres  []string
 }
 
+// Fold the same spaces as the browse queries, leaving Plex's tags intact.
+func browseGenre(genre string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(genre, " &", "&"), "& ", "&")
+}
+
 // BrowseItems returns a page of a library's live items that match q,
 // titles that start with q.Text first and then by title, with their
 // directors and whether each is in a staged proposal. A foreign library has no items.
 //
 // The total comes from the library's saved filter counts when q sets at
-// most one of decade, genre and collection and no text, and the library has
+// most one of decade, genre (without &) and collection and no text, and the library has
 // finished a sync; from the page itself when it is the last one; otherwise
 // it is counted.
 func (t *Tenant) BrowseItems(ctx context.Context, libraryID string, q ItemQuery, offset, limit int) (BrowsePage, error) {
 	key := searchKey(q.Text)
+	q.Genre = browseGenre(q.Genre)
 	total, ok, err := t.savedTotal(ctx, libraryID, q, key)
 	if err != nil {
 		return BrowsePage{}, err
@@ -193,7 +199,8 @@ const (
 // filter counts, when q is one they hold. ok is false when it is not, or
 // the library has not finished a sync since it was added.
 func (t *Tenant) savedTotal(ctx context.Context, libraryID string, q ItemQuery, key string) (total int64, ok bool, err error) {
-	if key != "" {
+	// A film can carry both spellings, so adding their saved counts is unsafe.
+	if key != "" || strings.Contains(q.Genre, "&") {
 		return 0, false, nil
 	}
 	kind, value, set := filterAll, "", 0
@@ -233,6 +240,7 @@ func (t *Tenant) LibraryFilters(ctx context.Context, libraryID string) (LibraryF
 		return LibraryFilters{}, fmt.Errorf("list library filters: %w", err)
 	}
 	f := LibraryFilters{Decades: []int{}, Genres: []string{}}
+	seen := map[string]bool{}
 	for _, r := range rows {
 		switch r.Kind {
 		case filterDecade:
@@ -240,7 +248,11 @@ func (t *Tenant) LibraryFilters(ctx context.Context, libraryID string) (LibraryF
 				f.Decades = append(f.Decades, d)
 			}
 		case filterGenre:
-			f.Genres = append(f.Genres, r.Value)
+			g := browseGenre(r.Value)
+			if key := asciiLower(g); !seen[key] {
+				seen[key] = true
+				f.Genres = append(f.Genres, strings.ReplaceAll(g, "&", " & "))
+			}
 		}
 	}
 	slices.Sort(f.Decades)

@@ -124,6 +124,32 @@ func TestLibraryFiltersAreSavedWhenASyncEnds(t *testing.T) {
 	}
 }
 
+func TestBrowseGenreSpacing(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, a := mustUser(t, s, "plex-a", RoleAdmin)
+	lib, _ := mustLibraryItems(t, a, "conn-a", "Film A")
+	const genre = "Action & Adventure"
+	filterFixture(t, a, lib.ID, "sync-2", []CatalogItem{
+		{RatingKey: "a", MediaType: "movie", Title: "Film A", Genres: []string{"Action &Adventure"}},
+		{RatingKey: "b", MediaType: "movie", Title: "Film B", Genres: []string{"action& Adventure"}},
+		{RatingKey: "c", MediaType: "movie", Title: "Film C", Genres: []string{"Action&Adventure", genre}},
+		{RatingKey: "d", MediaType: "movie", Title: "Film D", Genres: []string{"Act ion & Adventure"}},
+	})
+	if _, err := a.FinishLibrarySync(ctx, lib.ID, "sync-2", time.Time{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := a.LibraryFilters(ctx, lib.ID); err != nil || len(f.Genres) != 2 || !slices.Contains(f.Genres, genre) {
+		t.Errorf("genre filters = %v, %v", f.Genres, err)
+	}
+	for _, q := range []ItemQuery{{Genre: genre}, {Genre: "action&adventure", Text: "film"}} {
+		if got := browseAll(t, a, lib.ID, q); !slices.Equal(got, []string{"Film A/0", "Film B/0", "Film C/0"}) {
+			t.Errorf("%+v matched %v", q, got)
+		}
+	}
+}
+
 // Paging through a library, its search or a filter visits every match once,
 // in order, however many share a title.
 func TestBrowsePagesHaveNoGapsOrRepeats(t *testing.T) {
