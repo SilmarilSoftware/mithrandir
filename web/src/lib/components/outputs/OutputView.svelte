@@ -20,13 +20,14 @@
 		ondeleted?: () => Promise<void> | void;
 	} = $props();
 
+	let hero: OutputHero;
 	const drifted = $derived(output.drift.status === 'drifted' || output.drift.status === 'missing');
 </script>
 
 <div class="flex flex-col gap-8">
-	<OutputHero {output} {now} {onsaved} {ondeleted} />
+	<OutputHero bind:this={hero} {output} {now} {onsaved} {ondeleted} />
 	{#if drifted}
-		<OutputDrift {output} {now} />
+		<OutputDrift {output} {now} onsync={(direction) => hero.sync(direction)} />
 	{/if}
 	<OutputFilms {output} {onsaved} />
 </div>

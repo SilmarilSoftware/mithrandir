@@ -776,6 +776,7 @@ func TestEachKindOfJobHasItsQueue(t *testing.T) {
 		outputs.UpdateJobType:     "output",
 		outputs.DeleteJobType:     "output",
 		outputs.ResyncJobType:     "output",
+		outputs.PullJobType:       "output",
 		outputs.NewMediaJobType:   "outputs",
 	}
 	queues := map[string]bool{}

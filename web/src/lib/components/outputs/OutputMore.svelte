@@ -6,9 +6,17 @@
 	// The menu is fixed to the viewport, under the button and lined up with
 	// its right edge, so a rounded card that clips its overflow cannot cut it
 	// off. It opens upward when there is no room below, and stays on screen.
-	type Action = { label: string; onselect: () => void; disabled?: boolean; danger?: boolean };
+	// A hint is a short line under the label that says what it does.
+	type Action = {
+		label: string;
+		onselect: () => void;
+		hint?: string;
+		disabled?: boolean;
+		danger?: boolean;
+	};
 
 	let { actions, label = 'More actions' }: { actions: Action[]; label?: string } = $props();
+	const hinted = $derived(actions.some((a) => a.hint));
 
 	let open = $state(false);
 	let at = $state({ top: 0, left: 0 });
@@ -80,7 +88,10 @@
 			aria-label={label}
 			style:top={`${at.top}px`}
 			style:left={`${at.left}px`}
-			class="fixed z-40 flex w-48 flex-col gap-1 rounded-lg border bg-surface p-2 shadow-lg"
+			class={[
+				'fixed z-40 flex flex-col gap-1 rounded-lg border bg-surface p-2 shadow-lg',
+				hinted ? 'w-64' : 'w-48'
+			]}
 		>
 			{#each actions as action (action.label)}
 				<button
@@ -96,6 +107,9 @@
 					}}
 				>
 					{action.label}
+					{#if action.hint}
+						<span class="block text-xs text-muted-fg">{action.hint}</span>
+					{/if}
 				</button>
 			{/each}
 		</div>

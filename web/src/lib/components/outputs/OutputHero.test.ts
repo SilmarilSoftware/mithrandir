@@ -141,7 +141,35 @@ describe('OutputHero', () => {
 		expect(goto).not.toHaveBeenCalled();
 	});
 
-	it('re-syncs from the More menu and follows the job', async () => {
+	it('syncs from Plex from the More menu at once', async () => {
+		const seen = stubApi({
+			'POST /api/v1/outputs/o1/pull': {
+				status: 202,
+				body: { job: job('output.pull'), started: true }
+			}
+		});
+		const p = props();
+		render(OutputHero, p);
+		const menu = await more();
+		expect(menu.getByRole('button', { name: /^Sync from Plex/ })).toHaveTextContent(
+			'Keep the films the collection has in Plex now'
+		);
+		await fireEvent.click(menu.getByRole('button', { name: /^Sync from Plex/ }));
+		expect(screen.queryByRole('group', { name: 'More actions' })).not.toBeInTheDocument();
+		await FakeEventSource.connect();
+		await vi.waitFor(() => expect(seen.filter((r) => r.method === 'POST')).toHaveLength(1));
+		await vi.waitFor(() =>
+			expect(screen.getByText('Waiting to sync from Plex…')).toBeInTheDocument()
+		);
+		// Neither direction starts while one runs.
+		const again = await more();
+		expect(again.getByRole('button', { name: /^Sync from Plex/ })).toBeDisabled();
+		expect(again.getByRole('button', { name: /^Sync to Plex/ })).toBeDisabled();
+		FakeEventSource.last!.send('job', job('output.pull', { status: 'succeeded' }));
+		await vi.waitFor(() => expect(p.onsaved).toHaveBeenCalledOnce());
+	});
+
+	it('syncs to Plex from the More menu after the confirm dialog', async () => {
 		const seen = stubApi({
 			'POST /api/v1/outputs/o1/resync': {
 				status: 202,
@@ -151,14 +179,15 @@ describe('OutputHero', () => {
 		const p = props();
 		render(OutputHero, p);
 		const menu = await more();
-		await fireEvent.click(menu.getByRole('button', { name: 'Re-sync' }));
-		expect(screen.queryByRole('group', { name: 'More actions' })).not.toBeInTheDocument();
+		expect(menu.getByRole('button', { name: /^Sync to Plex/ })).toHaveTextContent(
+			"Make Plex match Mithrandir's films"
+		);
+		await fireEvent.click(menu.getByRole('button', { name: /^Sync to Plex/ }));
+		const dialog = within(await screen.findByRole('dialog'));
+		expect(seen).toHaveLength(0);
+		await fireEvent.click(dialog.getByRole('button', { name: 'Sync to Plex' }));
 		await FakeEventSource.connect();
 		await vi.waitFor(() => expect(seen.filter((r) => r.method === 'POST')).toHaveLength(1));
-		await vi.waitFor(() =>
-			expect(screen.getByText('Waiting to re-sync it in Plex…')).toBeInTheDocument()
-		);
-		expect((await more()).getByRole('button', { name: 'Re-sync' })).toBeDisabled();
 		FakeEventSource.last!.send('job', job('output.resync', { status: 'succeeded' }));
 		await vi.waitFor(() => expect(p.onsaved).toHaveBeenCalledOnce());
 	});

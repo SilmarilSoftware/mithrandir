@@ -236,46 +236,74 @@ func (d Deps) deleteOutput(ctx context.Context, in *outputIDInput) (*deleteOutpu
 	return out, nil
 }
 
-type resyncOutputOutput struct {
+type syncOutputOutput struct {
 	Body struct {
 		Job     events.Job `json:"job"`
-		Started bool       `json:"started" doc:"False when a re-sync of this output was already queued or running; job is that one"`
+		Started bool       `json:"started" doc:"False when a sync of this output in the same direction was already queued or running; job is that one"`
 	}
 }
 
-// registerOutputResync adds re-syncing a managed output: the route queues
-// the output.resync job, which makes Plex match the recorded films.
+// registerOutputResync adds Sync to Plex for a managed output: the route
+// queues the output.resync job, which makes Plex match the recorded films.
 func registerOutputResync(api huma.API, d Deps) {
 	huma.Register(api, huma.Operation{
 		OperationID:   "resyncOutput",
 		Method:        http.MethodPost,
 		Path:          "/api/v1/outputs/{id}/resync",
-		Summary:       "Put a managed collection or playlist back in line with its recorded films: queue the job that adds and removes the difference in Plex",
-		Description:   "409 while an update or delete of the output is queued or running.",
+		Summary:       "Sync to Plex: queue the job that adds and removes films in Plex until the collection or playlist matches Mithrandir's",
+		Description:   "409 while an update, delete or sync from Plex of the output is queued or running.",
 		Tags:          []string{"outputs"},
 		DefaultStatus: http.StatusAccepted,
 		Errors: []int{
 			http.StatusUnauthorized, http.StatusNotFound, http.StatusConflict, http.StatusBadGateway,
 		},
-	}, d.resyncOutput)
+	}, func(ctx context.Context, in *outputIDInput) (*syncOutputOutput, error) {
+		return d.syncOutput(ctx, in, "start output re-sync", d.Outputs.StartResync)
+	})
 }
 
-// resyncOutput serves POST /api/v1/outputs/{id}/resync.
-func (d Deps) resyncOutput(ctx context.Context, in *outputIDInput) (*resyncOutputOutput, error) {
+// registerOutputPull adds Sync from Plex for a managed output: the route
+// queues the output.pull job, which records the films Plex holds in it now.
+func registerOutputPull(api huma.API, d Deps) {
+	huma.Register(api, huma.Operation{
+		OperationID:   "pullOutput",
+		Method:        http.MethodPost,
+		Path:          "/api/v1/outputs/{id}/pull",
+		Summary:       "Sync from Plex: queue the job that records the films the collection or playlist holds in Plex now as Mithrandir's",
+		Description:   "Nothing is written to Plex. 409 while an update, delete or sync to Plex of the output is queued or running.",
+		Tags:          []string{"outputs"},
+		DefaultStatus: http.StatusAccepted,
+		Errors: []int{
+			http.StatusUnauthorized, http.StatusNotFound, http.StatusConflict, http.StatusBadGateway,
+		},
+	}, func(ctx context.Context, in *outputIDInput) (*syncOutputOutput, error) {
+		return d.syncOutput(ctx, in, "start output sync from Plex", d.Outputs.StartPull)
+	})
+}
+
+// syncOutput serves POST /api/v1/outputs/{id}/resync and /pull: start
+// queues the job for one direction.
+func (d Deps) syncOutput(ctx context.Context, in *outputIDInput, what string,
+	start func(context.Context, *store.Tenant, string) (store.JobRun, bool, error),
+) (*syncOutputOutput, error) {
 	p, o, _, err := outputAccess(ctx, d, in.ID)
 	if err != nil {
 		return nil, err
 	}
-	run, started, err := d.Outputs.StartResync(ctx, p.Tenant, o.ID)
+	run, started, err := start(ctx, p.Tenant, o.ID)
 	switch {
 	case errors.Is(err, outputs.ErrUpdateRunning):
 		return nil, huma.Error409Conflict("an update of this collection or playlist is running; wait for it to finish")
 	case errors.Is(err, outputs.ErrDeleteRunning):
 		return nil, huma.Error409Conflict("this collection or playlist is being deleted")
+	case errors.Is(err, outputs.ErrResyncRunning):
+		return nil, huma.Error409Conflict("a sync to Plex of this collection or playlist is running; wait for it to finish")
+	case errors.Is(err, outputs.ErrPullRunning):
+		return nil, huma.Error409Conflict("a sync from Plex of this collection or playlist is running; wait for it to finish")
 	case err != nil:
-		return nil, internalError(ctx, d, "start output re-sync", err)
+		return nil, internalError(ctx, d, what, err)
 	}
-	out := &resyncOutputOutput{}
+	out := &syncOutputOutput{}
 	out.Body.Job, out.Body.Started = jobJSON(run), started
 	return out, nil
 }

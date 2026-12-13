@@ -15,25 +15,19 @@ import (
 // line with its recorded items. Its payload is the output ID.
 const ResyncJobType = "output.resync"
 
-// StartResync queues a re-sync of one of the user's outputs. If one is
-// already queued or running, it returns that run and started is false. It
-// returns ErrUpdateRunning or ErrDeleteRunning while an update or delete of
-// the output is queued or running. The caller has checked that the user may
-// see the output; the job checks again before it writes.
+// StartResync queues a re-sync (Sync to Plex) of one of the user's
+// outputs. If one is already queued or running, it returns that run and
+// started is false. It returns ErrUpdateRunning, ErrDeleteRunning or
+// ErrPullRunning while an update, delete or sync from Plex of the output is
+// queued or running. The caller has checked that the user may see the
+// output; the job checks again before it writes.
 func (s *Service) StartResync(ctx context.Context, tn *store.Tenant, outputID string) (run store.JobRun, started bool, err error) {
-	// The update and delete checks and the enqueue share one transaction,
-	// so a delete queued at the same moment cannot slip in between them and
-	// leave a re-sync queued behind it.
-	run, started, err = tn.EnqueueJobOnceUnless(ctx, ResyncJobType, []byte(outputID), UpdateJobType, DeleteJobType)
-	var blocked *store.JobBlockedError
-	if errors.As(err, &blocked) {
-		if blocked.Type == DeleteJobType {
-			return store.JobRun{}, false, ErrDeleteRunning
-		}
-		return store.JobRun{}, false, ErrUpdateRunning
-	}
+	// The update, delete and pull checks and the enqueue share one
+	// transaction, so a delete queued at the same moment cannot slip in
+	// between them and leave a re-sync queued behind it.
+	run, started, err = tn.EnqueueJobOnceUnless(ctx, ResyncJobType, []byte(outputID), UpdateJobType, DeleteJobType, PullJobType)
 	if err != nil {
-		return store.JobRun{}, false, fmt.Errorf("start re-sync: %w", err)
+		return store.JobRun{}, false, startError("start re-sync", err)
 	}
 	if started && s.Wake != nil {
 		s.Wake()
@@ -127,14 +121,14 @@ func (s *Service) Resync(ctx context.Context, j *jobs.Job) error {
 	return nil
 }
 
-// AfterSync queues a re-sync of each managed output of the libraries
-// libraryIDs that a sync of the connection just read, whose items the sync found changed in Plex: Plex holds
-// items Mithrandir did not record, or lacks some it did. An output the sync
-// did not find, one with an update or delete in flight, and collections of a
-// user Plex does not report as the server owner are left alone. A
-// collection found changed or missing has its auto-apply rule turned off.
-// An output or library whose check fails is logged and skipped, so it does
-// not hold up the rest or the sync's other after-sync steps.
+// AfterSync checks each managed output of the libraries libraryIDs that a
+// sync of the connection just read. A collection the sync found changed or
+// missing in Plex has its auto-apply rule turned off. Nothing is written to
+// Plex: the output's page shows what changed, and the user picks Sync from
+// Plex (keep Plex's films) or Sync to Plex (put Mithrandir's back).
+// Collections of a user Plex does not report as the server owner are left
+// alone. An output or library whose check fails is logged and skipped, so
+// it does not hold up the rest or the sync's other after-sync steps.
 func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID string, libraryIDs []string) error {
 	conn, err := tn.PlexConnection(ctx, connectionID)
 	if err != nil {
@@ -175,11 +169,11 @@ func (s *Service) eachOutput(ctx context.Context, outs []store.ManagedOutput, st
 	}
 }
 
-// afterSyncOutput compares one output with what the sync saw, turns its
-// auto-apply rule off if it drifted or went missing, and queues a re-sync
-// if it changed. It waits for its turn and reads the output only then, so a
-// write that was under way has finished and stamped the output: drift then
-// knows the sync may not have seen it. An output deleted meanwhile is left.
+// afterSyncOutput compares one output with what the sync saw and turns its
+// auto-apply rule off if it drifted or went missing. It waits for its turn
+// and reads the output only then, so a write that was under way has
+// finished and stamped the output: drift then knows the sync may not have
+// seen it. An output deleted meanwhile is left.
 func (s *Service) afterSyncOutput(ctx context.Context, tn *store.Tenant, lib store.Library, outputID string) error {
 	release, err := s.writes.take(ctx)
 	if err != nil {
@@ -193,21 +187,15 @@ func (s *Service) afterSyncOutput(ctx context.Context, tn *store.Tenant, lib sto
 	if err != nil {
 		return err
 	}
+	if !o.AutoApply {
+		return nil
+	}
 	status, err := driftAfterSync(ctx, tn, lib, o)
 	if err != nil {
 		return err
 	}
-	if reason := autoApplyOff[status]; o.AutoApply && reason != "" {
-		if err := tn.TurnOffAutoApply(ctx, o.ID, reason); err != nil {
-			return err
-		}
-	}
-	if status != DriftChanged {
-		return nil
-	}
-	_, _, err = s.StartResync(ctx, tn, o.ID)
-	if err != nil && !errors.Is(err, ErrUpdateRunning) && !errors.Is(err, ErrDeleteRunning) {
-		return err
+	if reason := autoApplyOff[status]; reason != "" {
+		return tn.TurnOffAutoApply(ctx, o.ID, reason)
 	}
 	return nil
 }

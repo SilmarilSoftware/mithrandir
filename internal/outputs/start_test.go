@@ -118,7 +118,7 @@ func TestResyncNeverQueuesBehindADelete(t *testing.T) {
 // queued, and they never write to Plex side by side (#439, #499).
 func TestOutputJobsShareOneQueue(t *testing.T) {
 	want := store.JobQueue(ResyncJobType)
-	for _, typ := range []string{UpdateJobType, DeleteJobType, ApplyJobType} {
+	for _, typ := range []string{UpdateJobType, DeleteJobType, ApplyJobType, PullJobType} {
 		if got := store.JobQueue(typ); got != want {
 			t.Errorf("%s waits on queue %q, want %q with the re-sync", typ, got, want)
 		}

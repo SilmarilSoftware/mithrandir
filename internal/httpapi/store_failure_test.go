@@ -96,6 +96,7 @@ func TestJobsRecordStoreFailures(t *testing.T) {
 			for _, j := range []struct{ jobType, payload string }{
 				{catalog.SyncJobType, ids.byPath["connections"]},
 				{catalog.SyncLibraryJobType, r.libraryID},
+				{outputs.PullJobType, ids.byPath["outputs"]},
 				{outputs.ResyncJobType, ids.byPath["outputs"]},
 				{outputs.NewMediaJobType, string(newMedia)},
 				{outputs.ApplyJobType, r.playlist},
