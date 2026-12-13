@@ -28,7 +28,7 @@ const linen: Record<string, string> = {
 
 /** The custom properties declared in the first block for selector. */
 function rootTokens(source: string, selector = ':root'): Map<string, string> {
-	const escaped = selector.replace(/[[\]]/g, '\\$&');
+	const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 	const block = source.match(new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
 	const tokens = new Map<string, string>();
 	for (const [, name, value] of block.matchAll(/--([\w-]+)\s*:\s*([^;]+);/g)) {
