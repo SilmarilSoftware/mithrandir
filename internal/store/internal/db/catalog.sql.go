@@ -154,7 +154,8 @@ JOIN tenant_users t ON t.id = i.user_id
 WHERE i.user_id = ?1 AND i.library_id = ?2 AND i.deleted_at IS NULL
     AND (CAST(?3 AS TEXT) = '' OR instr(i.search_title, ?3) > 0)
     AND (CAST(?4 AS INTEGER) = 0 OR (i.year >= ?4 AND i.year < ?4 + 10))
-    AND (CAST(?5 AS TEXT) = '' OR instr(i.genre_keys, ?5) > 0)
+    AND (CAST(?5 AS TEXT) = '' OR instr(CASE WHEN instr(?5, '&') > 0
+        THEN replace(replace(i.genre_keys, ' &', '&'), '& ', '&') ELSE i.genre_keys END, ?5) > 0)
     AND (CAST(?6 AS TEXT) = ''
         OR (?6 = 'in') = EXISTS (SELECT 1 FROM plex_collection_items m
             WHERE m.item_id = i.id AND m.user_id = i.user_id))
@@ -1682,7 +1683,8 @@ FROM library_items i
 JOIN tenant_users t ON t.id = i.user_id
 WHERE i.user_id = ?1 AND i.library_id = ?2 AND i.deleted_at IS NULL
     AND (CAST(?3 AS INTEGER) = 0 OR (i.year >= ?3 AND i.year < ?3 + 10))
-    AND (CAST(?4 AS TEXT) = '' OR instr(i.genre_keys, ?4) > 0)
+    AND (CAST(?4 AS TEXT) = '' OR instr(CASE WHEN instr(?4, '&') > 0
+        THEN replace(replace(i.genre_keys, ' &', '&'), '& ', '&') ELSE i.genre_keys END, ?4) > 0)
     AND (CAST(?5 AS TEXT) = ''
         OR (?5 = 'in') = EXISTS (SELECT 1 FROM plex_collection_items m
             WHERE m.item_id = i.id AND m.user_id = i.user_id))
@@ -2030,7 +2032,8 @@ FROM (
     WHERE j.user_id = ?2 AND j.library_id = ?3 AND j.deleted_at IS NULL
         AND instr(j.search_title, ?1) > 0
         AND (CAST(?4 AS INTEGER) = 0 OR (j.year >= ?4 AND j.year < ?4 + 10))
-        AND (CAST(?5 AS TEXT) = '' OR instr(j.genre_keys, ?5) > 0)
+        AND (CAST(?5 AS TEXT) = '' OR instr(CASE WHEN instr(?5, '&') > 0
+            THEN replace(replace(j.genre_keys, ' &', '&'), '& ', '&') ELSE j.genre_keys END, ?5) > 0)
         AND (CAST(?6 AS TEXT) = ''
             OR (?6 = 'in') = EXISTS (SELECT 1 FROM plex_collection_items m
                 WHERE m.item_id = j.id AND m.user_id = j.user_id))

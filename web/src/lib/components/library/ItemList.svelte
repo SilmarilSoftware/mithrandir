@@ -6,7 +6,11 @@
 	import EmptyState from '../shell/EmptyState.svelte';
 	import Button from '../ui/Button.svelte';
 	import Input from '../ui/Input.svelte';
-	import FilterChips from './FilterChips.svelte';
+	import Field from '../ui/Field.svelte';
+	import Select from '../ui/Select.svelte';
+	import Sheet from '../ui/Sheet.svelte';
+	import { buttonVariants } from '../ui/button.ts';
+	import { cn } from '#lib/utils.ts';
 	import Pager from './Pager.svelte';
 
 	type Page = components['schemas']['ItemsOutputBody'];
@@ -17,15 +21,18 @@
 
 	const base = $derived(resolve(`libraries/${libraryId}`));
 	const items = $derived(page.items ?? []);
-	const chips = $derived(filterChips(base, query, page.filters ?? { decades: [], genres: [] }));
-	const filtered = $derived(Boolean(query.q || query.decade || query.genre || query.collection));
+	let open = $state(false);
+	let draft = $state<Partial<BrowseQuery>>({});
+	const chips = $derived(filterChips(base, query));
+	const count = $derived(chips.filter((c) => c.current).length);
 	const first = $derived(page.total === 0 ? 0 : page.offset + 1);
 	const last = $derived(page.offset + items.length);
 	const at = (offset: number) => browseHref(base, { ...query, offset: Math.max(0, offset) });
 </script>
 
-<div class="flex flex-col gap-6">
-	<form method="GET" action={base} role="search" class="flex max-w-md gap-2">
+<!-- eslint-disable svelte/no-navigation-without-resolve -- links built from the resolved library path -->
+<div class="mb-4 flex flex-wrap items-center gap-3">
+	<form method="GET" action={base} role="search" class="flex w-full max-w-md gap-2">
 		<Input
 			type="search"
 			name="q"
@@ -40,13 +47,95 @@
 		<Button type="submit" variant="outline" class="h-11">Search</Button>
 	</form>
 
-	<FilterChips {chips} />
+	<nav aria-label="Filters" class="flex flex-wrap items-center gap-2 text-sm">
+		<Button
+			variant="outline"
+			class="h-10 rounded-full"
+			aria-haspopup="dialog"
+			onclick={() => {
+				draft = { ...query, offset: 0 };
+				open = true;
+			}}
+		>
+			<svg aria-hidden="true" class="size-4 fill-none stroke-current stroke-2" viewBox="0 0 20 20">
+				<path d="M2 6h3m4 0h9M2 14h9m4 0h3" />
+				<circle cx="7" cy="6" r="2" /><circle cx="13" cy="14" r="2" />
+			</svg>
+			{count ? `Filters (${count})` : 'Filters'}
+		</Button>
+		{#each chips as chip (chip.href)}
+			<a
+				href={chip.href}
+				aria-label={chip.current ? `Remove ${chip.label}` : undefined}
+				aria-current={chip.current ? 'true' : undefined}
+				class="inline-flex min-h-10 items-center gap-2 rounded-full border px-3 wrap-anywhere hover:bg-raised aria-[current]:bg-fg aria-[current]:font-medium aria-[current]:text-bg"
+			>
+				{chip.label}
+				{#if chip.current}<span aria-hidden="true" class="text-lg">×</span>{/if}
+			</a>
+		{/each}
+		{#if count}
+			<a href={browseHref(base, { q: query.q })} class="px-1 py-2 underline">Clear filters</a>
+		{/if}
+	</nav>
+</div>
+
+<Sheet bind:open title="Filter films">
+	<Field label="Collection status">
+		<Select bind:value={draft.collection} class="h-11">
+			<option value="">All films</option>
+			<option value="in">In a collection</option>
+			<option value="none">Not in a collection</option>
+		</Select>
+	</Field>
+	<Field label="Decade">
+		<Select bind:value={draft.decade} class="h-11">
+			<option value={0}>All decades</option>
+			{#each page.filters?.decades ?? [] as d (d)}<option value={d}>{d}s</option>{/each}
+		</Select>
+	</Field>
+	<Field label="Genre">
+		<Select bind:value={draft.genre} class="h-11">
+			<option value="">All genres</option>
+			{#each page.filters?.genres ?? [] as g (g)}<option value={g}>{g}</option>{/each}
+		</Select>
+	</Field>
+	<div class="mt-2 flex gap-2">
+		<Button
+			class="h-11"
+			variant="outline"
+			onclick={() => (draft = { q: query.q, collection: '', decade: 0, genre: '' })}
+		>
+			Reset
+		</Button>
+		<a
+			class={cn(buttonVariants(), 'h-11 flex-1')}
+			href={browseHref(base, draft)}
+			onclick={() => (open = false)}
+		>
+			Apply filters
+		</a>
+	</div>
+</Sheet>
+
+<div class="flex flex-col gap-4">
+	<div class="flex flex-wrap items-center gap-3 text-sm has-[p:empty]:hidden">
+		<p role="status" aria-label="Results" class="font-medium wrap-anywhere">
+			{#if query.q || count}
+				{page.total} {page.total === 1 ? 'film' : 'films'}{query.q ? ` matching “${query.q}”` : ''}
+			{/if}
+		</p>
+		{#if query.q}
+			<a href={browseHref(base, { ...query, q: '', offset: 0 })} class="underline">Clear search</a>
+		{/if}
+	</div>
+	<!-- eslint-enable svelte/no-navigation-without-resolve -->
 
 	{#if items.length === 0}
 		<EmptyState
 			title={query.q
 				? `No titles match “${query.q}”.`
-				: filtered
+				: count
 					? 'No films match this filter.'
 					: 'This library has no movies yet.'}
 		/>

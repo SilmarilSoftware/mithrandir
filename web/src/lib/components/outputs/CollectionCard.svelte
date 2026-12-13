@@ -37,7 +37,9 @@
 		{/if}
 	</span>
 	<span class="flex min-w-0 flex-col gap-0.5 px-3 pt-2.5 pb-3 sm:px-4 sm:pt-3.5 sm:pb-4">
-		<span class="truncate text-sm font-semibold sm:text-base">{output.title}</span>
+		<span class="line-clamp-2 text-sm font-semibold wrap-anywhere sm:text-base">
+			{output.title}
+		</span>
 		<span {id} class="text-xs text-muted-fg sm:text-sm">{collectionMeta(output, showLibrary)}</span>
 	</span>
 </a>

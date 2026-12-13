@@ -93,6 +93,10 @@ in `web/static/brand` are the rune on a linen tile in both themes.
   data, then its Continue button turns on, or stays off with a one-line
   reason. Optional steps say so and are left out of the count.
 - **Times** are relative ("2 minutes ago") with the full time on hover.
+- **Browsing films.** Keep “Not in a collection” beside Filters. Collection
+  status, decade and genre combine with the title search. Each choice can
+  be cleared on its own. On Collections, the library, kind and title apply
+  to both managed titles and those made in Plex.
 - **Review** keeps an open proposal when it matches the chosen library and
   tab. Changing either filter closes a proposal it excludes. After a decision,
   the result stays visible even if its row moves to another tab.

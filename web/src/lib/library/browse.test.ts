@@ -30,32 +30,26 @@ describe('browseHref', () => {
 });
 
 describe('filterChips', () => {
-	const filters = { decades: [1920, 1960], genres: ['Comedy', 'Horror'] };
-	const base = { q: '', decade: 0, genre: '', collection: '', offset: 0 } as const;
+	const base = { q: 'the', decade: 1920, genre: 'Horror', collection: 'none', offset: 50 } as const;
 
-	it('offers every decade and genre between Collections and Not in a collection', () => {
-		const chips = filterChips('/libraries/l1', base, filters);
-		expect(chips.map((c) => c.label)).toEqual([
-			'All films',
-			'Collections',
-			'1920s',
-			'1960s',
-			'Comedy',
-			'Horror',
-			'Not in a collection'
+	it('removes one choice at a time and keeps the search but not the page', () => {
+		const chips = filterChips('/films', base);
+		expect(chips.map((c) => c.href)).toEqual([
+			'/films?q=the&decade=1920&genre=Horror',
+			'/films?q=the&genre=Horror&collection=none',
+			'/films?q=the&decade=1920&collection=none'
 		]);
-		expect(chips.filter((c) => c.current).map((c) => c.label)).toEqual(['All films']);
-		expect(chips[1].href).toBe('/libraries/l1?collection=in');
 	});
 
-	it('marks the picked chip and keeps the search but not the page', () => {
-		const chips = filterChips(
-			'/libraries/l1',
-			{ ...base, q: 'the', genre: 'Horror', offset: 50 },
-			filters
-		);
-		expect(chips.filter((c) => c.current).map((c) => c.label)).toEqual(['Horror']);
-		expect(chips.find((c) => c.label === '1960s')?.href).toBe('/libraries/l1?q=the&decade=1960');
-		expect(chips[0].href).toBe('/libraries/l1?q=the');
+	it('distinguishes both collection choices and offers uncollected films by default', () => {
+		const first = (collection: '' | 'in' | 'none') =>
+			filterChips('/films', { ...base, collection })[0];
+		expect(first('in').label).toBe('In a collection');
+		expect(first('none').current).toBe(true);
+		expect(first('')).toEqual({
+			label: 'Not in a collection',
+			href: '/films?q=the&decade=1920&genre=Horror&collection=none',
+			current: false
+		});
 	});
 });

@@ -48,8 +48,8 @@
 		<div class="flex flex-col gap-1">
 			<h2 id="adopt-heading" class="text-lg font-semibold">Made in Plex</h2>
 			<p class="text-sm text-muted-fg">
-				Adopt one to manage it here. Adopting changes nothing in Plex; from then on, a sync puts
-				back changes made to it in Plex.
+				Adopt one to manage it here without changing Plex. If you remove a film in Plex later,
+				choosing Re-sync here puts it back.
 			</p>
 		</div>
 		{#if failure}
@@ -68,7 +68,7 @@
 						<PosterStack items={a.posters ?? []} total={a.itemCount} max={3} size="sm" />
 					</span>
 					<span class="flex min-w-0 flex-1 flex-col gap-0.5">
-						<span class="truncate text-sm font-medium">{a.title}</span>
+						<span class="line-clamp-2 text-sm font-medium wrap-anywhere">{a.title}</span>
 						<span class="text-xs text-muted-fg">
 							{collectionMeta(a, showLibrary)}
 						</span>
