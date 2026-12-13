@@ -2686,7 +2686,7 @@
             "type": "string"
           },
           "outputs": {
-            "description": "Newest first, from every library",
+            "description": "By title as Plex sorts it (case and a leading The, A or An ignored), from every library",
             "items": {
               "$ref": "#/components/schemas/LibraryOutputSummary"
             },
@@ -2790,7 +2790,7 @@
             "type": "string"
           },
           "outputs": {
-            "description": "Newest first",
+            "description": "By title as Plex sorts it (case and a leading The, A or An ignored)",
             "items": {
               "$ref": "#/components/schemas/OutputSummary"
             },

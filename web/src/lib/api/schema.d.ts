@@ -2456,7 +2456,7 @@ export interface components {
 			 * @example https://example.com/api/v1/schemas/ListAllOutputsOutputBody.json
 			 */
 			readonly $schema?: string;
-			/** @description Newest first, from every library */
+			/** @description By title as Plex sorts it (case and a leading The, A or An ignored), from every library */
 			outputs: components['schemas']['LibraryOutputSummary'][] | null;
 		};
 		ListAllProposalsOutputBody: {
@@ -2494,7 +2494,7 @@ export interface components {
 			 * @example https://example.com/api/v1/schemas/ListOutputsOutputBody.json
 			 */
 			readonly $schema?: string;
-			/** @description Newest first */
+			/** @description By title as Plex sorts it (case and a leading The, A or An ignored) */
 			outputs: components['schemas']['OutputSummary'][] | null;
 		};
 		ListProposalsOutputBody: {

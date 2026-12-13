@@ -201,8 +201,8 @@ func TestOutputsFollowTheUsersRoleAndTenancy(t *testing.T) {
 	pl := recordPlaylist(t, r, "playlist-1")
 	listPath := "/api/v1/libraries/" + r.libraryID + "/outputs"
 
-	if _, list := e.review(t, r.s, "GET", listPath, nil); !slices.Equal(outputIDs(list), []string{pl.ID, col.ID}) {
-		t.Errorf("owner list = %v, want the playlist then the collection", list)
+	if _, list := e.review(t, r.s, "GET", listPath, nil); !slices.Equal(outputIDs(list), []string{col.ID, pl.ID}) {
+		t.Errorf("owner list = %v, want \"A collection\" then \"A playlist\", by title", list)
 	}
 	status, body := e.review(t, r.s, "GET", "/api/v1/outputs/"+pl.ID, nil)
 	if status != http.StatusOK || body["kind"] != "playlist" || body["drift"].(map[string]any)["status"] != "unknown" {
