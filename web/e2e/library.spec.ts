@@ -185,7 +185,9 @@ test('categorization stages proposals; the owner edits one and adds it to Plex',
 	// The proposal opens beside the queue and says why it was suggested.
 	const title = page.getByRole('textbox', { name: 'Title' });
 	await expect(title).toHaveValue('The Lord of the Rings');
-	await expect(page.getByText(/Collection · series · suggested by auto-categorize/)).toBeVisible();
+	await expect(
+		page.getByText(/New collection · series · suggested by auto-categorize/)
+	).toBeVisible();
 	await expect(page.getByRole('region', { name: 'Why Mithrandir suggested this' })).toContainText(
 		'Auto-categorize found 3 films that belong together.'
 	);

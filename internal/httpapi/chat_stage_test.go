@@ -159,7 +159,13 @@ func TestStageChatAdditionDraft(t *testing.T) {
 	ctx := context.Background()
 	e := newAuthEnv(t, testOrigin)
 	r := e.newReviewer(t, "plex-a", fakeAccountToken)
-	col, err := r.tn.AdoptOutput(ctx, store.Adoption{LibraryID: r.libraryID, Kind: "collection", RatingKey: "70", Title: "Heists"})
+	stored, err := r.tn.LibraryItems(ctx, r.libraryID)
+	if err != nil || len(stored) < 3 {
+		t.Fatalf("LibraryItems = %v %v", stored, err)
+	}
+	col, err := r.tn.AdoptOutput(ctx, store.Adoption{
+		LibraryID: r.libraryID, Kind: "collection", RatingKey: "70", Title: "Heists", ItemRatingKeys: []string{stored[2].RatingKey},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,6 +180,25 @@ func TestStageChatAdditionDraft(t *testing.T) {
 		staged["type"] != "plex_collection" || staged["title"] != "Add 2 films to Heists" || staged["itemCount"] != 2.0 {
 		t.Fatalf("stage addition = %d %v, want an add proposal for %s", status, staged, col.ID)
 	}
+	// The review page shows what the collection holds now beside the films to add.
+	held, _ := staged["outputPosters"].([]any)
+	if staged["outputItemCount"] != 1.0 || len(held) != 1 || held[0].(map[string]any)["id"] != stored[2].ID {
+		t.Errorf("staged addition's collection = %v %v, want its one film %s", staged["outputItemCount"], held, stored[2].ID)
+	}
+	// So does its row in the review list, by name.
+	rowTitle := func() any {
+		_, list := e.review(t, r.s, "GET", "/api/v1/proposals?limit=200", nil)
+		rows, _ := list["proposals"].([]any)
+		for _, row := range rows {
+			if m := row.(map[string]any); m["id"] == staged["id"] {
+				return m["outputTitle"]
+			}
+		}
+		return "missing"
+	}
+	if got := rowTitle(); got != "Heists" {
+		t.Errorf("addition row outputTitle = %v, want Heists", got)
+	}
 
 	// A collection that is no longer managed is 422 and stages nothing.
 	gone, _ := r.saveDraft(t, addition)
@@ -182,6 +207,9 @@ func TestStageChatAdditionDraft(t *testing.T) {
 	}
 	if status, body := e.review(t, r.s, "POST", stagePath(gone), nil); status != http.StatusUnprocessableEntity {
 		t.Errorf("stage an addition to a deleted collection = %d %v, want 422", status, body)
+	}
+	if got := rowTitle(); got != nil {
+		t.Errorf("addition row outputTitle after the collection went = %v, want none", got)
 	}
 	if d, _, err := r.tn.ChatDraft(ctx, gone); err != nil || d.ProposalID != "" {
 		t.Errorf("refused draft = %+v %v, want it unstaged", d, err)

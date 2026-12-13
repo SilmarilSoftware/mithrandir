@@ -16,6 +16,7 @@
 	import LibraryPicker from '../ui/LibraryPicker.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import LoadingState from '../shell/LoadingState.svelte';
+	import AdditionTag from './AdditionTag.svelte';
 	import StateBadge from './StateBadge.svelte';
 
 	// The Review page's left pane: the proposals of every library under three
@@ -153,14 +154,32 @@
 						href={resolve(`review/${p.id}`)}
 						aria-current={p.id === currentId ? 'page' : undefined}
 						aria-label={p.title}
-						aria-describedby={`row-${p.id}`}
+						aria-describedby={p.outputId ? `adds-${p.id} row-${p.id}` : `row-${p.id}`}
 						class="flex items-center gap-3 rounded-md p-2.5 hover:bg-raised/60 aria-[current=page]:bg-raised"
 					>
-						<span aria-hidden="true" class="flex w-16 shrink-0">
+						<span aria-hidden="true" class="relative flex w-16 shrink-0">
 							<PosterStack items={p.posters ?? []} total={p.itemCount} max={3} size="sm" />
+							{#if p.outputId}
+								<!-- A plus on the first poster's corner: these films join a collection. -->
+								<span
+									class="absolute bottom-0 left-6 z-10 grid size-5 place-items-center rounded-full bg-accent text-accent-fg ring-2 ring-bg"
+								>
+									<svg viewBox="0 0 24 24" class="size-3">
+										<path
+											d="M12 5v14M5 12h14"
+											stroke="currentColor"
+											stroke-width="3.5"
+											stroke-linecap="round"
+										/>
+									</svg>
+								</span>
+							{/if}
 						</span>
-						<span class="flex min-w-0 flex-1 flex-col gap-0.5">
-							<span class="truncate text-sm font-medium">{p.title}</span>
+						<span class="flex min-w-0 flex-1 flex-col items-start gap-0.5">
+							<span class="max-w-full truncate text-sm font-medium">{p.title}</span>
+							{#if p.outputId}
+								<AdditionTag id={`adds-${p.id}`} title={p.outputTitle} />
+							{/if}
 							<span id={`row-${p.id}`} class="text-xs text-muted-fg">
 								{#if named}{`${names.get(p.libraryId) ?? p.libraryTitle} · `}{/if}{sourceLabel[
 									p.source

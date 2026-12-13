@@ -95,6 +95,25 @@ describe('ProposalQueue', () => {
 		expect(link.querySelectorAll('img')).toHaveLength(2);
 	});
 
+	it('marks an addition with the collection it adds to, and a new collection not at all', async () => {
+		stubApi({
+			[route]: list(
+				row(),
+				row({ id: 'p2', title: 'Add Moon to Space', outputId: 'o1', outputTitle: 'Space' }),
+				row({ id: 'p3', title: 'Add Up to Pixar', outputId: 'o2' })
+			)
+		});
+		render(ProposalQueue, { queue: new ReviewQueue() });
+		const addition = await screen.findByRole('link', { name: 'Add Moon to Space' });
+		expect(addition).toHaveTextContent('Adds to Space');
+		expect(addition).toHaveAccessibleDescription('Adds to Space Auto-categorize · 2 films');
+		// A collection Mithrandir no longer manages still reads as an addition.
+		expect(screen.getByRole('link', { name: 'Add Up to Pixar' })).toHaveTextContent(
+			'Adds to a collection'
+		);
+		expect(screen.getByRole('link', { name: 'Alien' })).not.toHaveTextContent('Adds to');
+	});
+
 	it('follows a change from the proposal pane without a reload', async () => {
 		const seen = stubApi({ [route]: list(row()) });
 		const queue = new ReviewQueue();

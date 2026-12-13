@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
-	import { resolve } from '$app/paths';
 	import { ApplyTracker } from '#lib/proposals/apply.svelte.ts';
 	import { ProposalEditor } from '#lib/proposals/editor.svelte.ts';
 	import { kindLabel, type ProposalDetail } from '#lib/proposals/states.ts';
@@ -8,6 +7,7 @@
 	import RelativeTime from '../poster/RelativeTime.svelte';
 	import Dialog from '../ui/Dialog.svelte';
 	import InlineEdit from '../ui/InlineEdit.svelte';
+	import AdditionTarget from './AdditionTarget.svelte';
 	import ItemGrid from './ItemGrid.svelte';
 	import ItemSearch from './ItemSearch.svelte';
 	import ReviewBar from './ReviewBar.svelte';
@@ -57,14 +57,20 @@
 		<p class="flex flex-wrap items-center gap-2 text-xs tracking-wider text-muted-fg uppercase">
 			<span>
 				{#if p.outputId}
-					Adds to
-					{#if p.outputTitle}
-						<a class="underline" href={resolve(`collections/${p.outputId}`)}>{p.outputTitle}</a>
-					{:else}
-						a collection
-					{/if}
+					<svg
+						viewBox="0 0 24 24"
+						class="-mt-0.5 mr-1 inline size-3.5 text-accent"
+						aria-hidden="true"
+					>
+						<path
+							d="M12 5v14M5 12h14"
+							stroke="currentColor"
+							stroke-width="3"
+							stroke-linecap="round"
+						/>
+					</svg>Adds to an existing collection
 				{:else}
-					{target} · {kindLabel(p.type)}
+					New {target.toLowerCase()} · {kindLabel(p.type)}
 				{/if}
 				· suggested by {source}
 				<RelativeTime at={p.createdAt} />
@@ -109,6 +115,17 @@
 		{/if}
 	</header>
 
+	{#if p.outputId && p.outputTitle}
+		<AdditionTarget
+			id={p.outputId}
+			title={p.outputTitle}
+			posters={p.outputPosters ?? []}
+			count={p.outputItemCount ?? 0}
+			adding={editor.items}
+			pending={p.editable}
+		/>
+	{/if}
+
 	<section
 		aria-labelledby="why-heading"
 		class="flex max-w-3xl flex-col gap-3 rounded-lg border bg-surface px-5 py-4"
@@ -128,7 +145,7 @@
 
 	<section aria-labelledby="films-heading" class="flex flex-col gap-4">
 		<h3 id="films-heading" class="text-lg">
-			{p.itemCount === 1 ? '1 film' : `${p.itemCount} films`}
+			{p.itemCount === 1 ? '1 film' : `${p.itemCount} films`}{addsTo && p.editable ? ' to add' : ''}
 		</h3>
 		{#if !p.editable}
 			<p class="text-sm text-muted-fg">This proposal can no longer be edited.</p>

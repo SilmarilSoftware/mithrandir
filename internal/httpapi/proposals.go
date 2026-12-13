@@ -38,6 +38,8 @@ type ProposalListItem struct {
 	ProposalSummary
 	Source  string       `json:"source" enum:"auto,chat" doc:"Auto-categorization or a chat draft"`
 	Posters []posterItem `json:"posters" doc:"Its first four films, in order, for a poster stack"`
+	// OutputTitle names the collection an addition adds to.
+	OutputTitle string `json:"outputTitle,omitempty" doc:"For a proposal to add films to an existing managed collection, that collection's title while Mithrandir manages it"`
 }
 
 type posterItem struct {
@@ -50,8 +52,11 @@ type proposalDetail struct {
 	Items   []itemSummary `json:"items" doc:"The proposal's items, in order"`
 	PlexURL string        `json:"plexUrl,omitempty" format:"uri" doc:"Where to open the collection or playlist in Plex Web, once applied"`
 	Why     proposalWhy   `json:"why" doc:"Why Mithrandir suggested this, from what the proposal holds"`
-	// OutputTitle names the collection an add proposal adds to.
-	OutputTitle string `json:"outputTitle,omitempty" doc:"For a proposal to add films to an existing managed collection, that collection's title while Mithrandir manages it"`
+	// OutputTitle names the collection an add proposal adds to, and
+	// OutputItemCount and OutputPosters show what it holds now.
+	OutputTitle     string       `json:"outputTitle,omitempty" doc:"For a proposal to add films to an existing managed collection, that collection's title while Mithrandir manages it"`
+	OutputItemCount int          `json:"outputItemCount,omitempty" doc:"How many films that collection holds now, as Mithrandir last recorded"`
+	OutputPosters   []posterItem `json:"outputPosters,omitempty" doc:"That collection's first four films, in order, for a poster stack"`
 }
 
 // proposalWhy is the evidence behind a proposal, for the review page's
@@ -424,11 +429,20 @@ func proposalDetailOutput(ctx context.Context, d Deps, tn *store.Tenant, pr stor
 		return nil, internalError(ctx, d, "proposal why", err)
 	}
 	if pr.OutputID != "" {
+		// A collection Mithrandir no longer manages has no title or films to show.
+		var held []store.ProposalItem
 		o, err := tn.ManagedOutput(ctx, pr.OutputID)
+		if err == nil {
+			held, err = tn.ManagedOutputItems(ctx, o.ID)
+		}
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return nil, internalError(ctx, d, "proposal output", err)
 		}
 		out.Body.OutputTitle = o.Title
+		out.Body.OutputItemCount = len(held)
+		for _, it := range held[:min(len(held), 4)] {
+			out.Body.OutputPosters = append(out.Body.OutputPosters, posterItem{ID: it.ID, Title: it.Title})
+		}
 	}
 	if pr.State == string(proposals.Applied) {
 		u, err := appliedURL(ctx, tn, pr, libraryID)
@@ -533,6 +547,7 @@ func toProposalListItem(s store.ProposalSummary, libraryID string) ProposalListI
 		ProposalSummary: toProposalJSON(s.Proposal, libraryID, s.ItemCount),
 		Source:          s.Source,
 		Posters:         make([]posterItem, 0, len(s.Posters)),
+		OutputTitle:     s.OutputTitle,
 	}
 	for _, p := range s.Posters {
 		row.Posters = append(row.Posters, posterItem{ID: p.ID, Title: p.Title})
