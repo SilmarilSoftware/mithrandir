@@ -196,8 +196,11 @@ jobs:
         run: go tool govulncheck ./...
       # pnpm audit of web/'s shipped dependencies. Accepted advisories, each
       # with its reason, are in web/pnpm-workspace.yaml.
+      # pnpm audit reads only the lockfile, so there is no store to cache.
       - if: needs.changes.outputs.web != 'false'
         uses: ./.github/actions/setup-web
+        with:
+          cache: "false"
       - if: needs.changes.outputs.web != 'false'
         run: make web-audit
 
