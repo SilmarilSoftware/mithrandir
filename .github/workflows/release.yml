@@ -58,12 +58,11 @@ jobs:
             ghcr.io/silmarilsoftware/mithrandir:latest
 
   # ghcr.io/silmarilsoftware/mithrandir:edge, rebuilt from every main push.
-  # It runs where ci.yml runs: main is trusted code, and the image
-  # stage cross-compiles, so no emulation is needed. A newer push cancels an
+  # The image stage cross-compiles, so no emulation is needed. A newer push cancels an
   # older one still building, so edge only ever moves forward.
   edge:
     if: github.ref == 'refs/heads/main'
-    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write

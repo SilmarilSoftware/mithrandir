@@ -4,10 +4,9 @@ name: evidence
 # run proved: every job's result and time, then any `evidence-*` artifact a
 # ci job uploaded (a Markdown file, such as the coverage summary).
 #
-# It runs after ci finishes, on GitHub's runners, never on the homelab ones.
-# A `workflow_run` job runs the workflow file from main with a token that can
-# write to pull requests, so it never checks out or runs pull request code.
-# It reads the artifacts as text only. Pull requests from forks get no
+# It runs after ci finishes. A `workflow_run` job runs the workflow file from
+# main with a token that can write to pull requests, so it never checks out
+# or runs pull request code. It reads the artifacts as text only. Pull requests from forks get no
 # comment, because their artifacts are written by code nobody has reviewed.
 on:
   workflow_run:

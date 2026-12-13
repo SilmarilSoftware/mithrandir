@@ -20,14 +20,6 @@ runs:
         go-version-file: go.mod
         cache: false
 
-    # Cache paths are stored relative to the workspace, which is
-    # /home/runner/work/... on GitHub's runners and /_work/... on the homelab
-    # runners. A cache saved on one cannot be restored on the other,
-    # so homelab caches get their own keys.
-    - id: key
-      shell: bash
-      run: echo "prefix=${{ runner.environment == 'self-hosted' && 'homelab-' || '' }}" >> "$GITHUB_OUTPUT"
-
     # Both keys change only with the Go version or go.sum. Only runs on main
     # save them. Pull requests only read them: a cache a pull request saves is
     # visible to that pull request alone, so it would spend space nothing else
@@ -37,17 +29,17 @@ runs:
       uses: actions/cache@v5
       with:
         path: ~/go/pkg/mod
-        key: ${{ steps.key.outputs.prefix }}gomod-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+        key: gomod-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
         restore-keys: |
-          ${{ steps.key.outputs.prefix }}gomod-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
+          gomod-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
     - id: mod-restore
       if: github.ref != 'refs/heads/main'
       uses: actions/cache/restore@v5
       with:
         path: ~/go/pkg/mod
-        key: ${{ steps.key.outputs.prefix }}gomod-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+        key: gomod-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
         restore-keys: |
-          ${{ steps.key.outputs.prefix }}gomod-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
+          gomod-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
     # Go downloads modules lazily, so each job on its own would fetch only what
     # it builds, and the shared cache would hold whatever the first job to
     # finish happened to need. On a miss on main, download every module so the
@@ -63,15 +55,15 @@ runs:
         path: |
           ~/.cache/go-build
           ${{ inputs.extra-paths }}
-        key: ${{ steps.key.outputs.prefix }}gobuild-${{ runner.os }}-${{ github.job }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+        key: gobuild-${{ runner.os }}-${{ github.job }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
         restore-keys: |
-          ${{ steps.key.outputs.prefix }}gobuild-${{ runner.os }}-${{ github.job }}-${{ steps.go.outputs.go-version }}-
+          gobuild-${{ runner.os }}-${{ github.job }}-${{ steps.go.outputs.go-version }}-
     - if: github.ref != 'refs/heads/main'
       uses: actions/cache/restore@v5
       with:
         path: |
           ~/.cache/go-build
           ${{ inputs.extra-paths }}
-        key: ${{ steps.key.outputs.prefix }}gobuild-${{ runner.os }}-${{ github.job }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+        key: gobuild-${{ runner.os }}-${{ github.job }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
         restore-keys: |
-          ${{ steps.key.outputs.prefix }}gobuild-${{ runner.os }}-${{ github.job }}-${{ steps.go.outputs.go-version }}-
+          gobuild-${{ runner.os }}-${{ github.job }}-${{ steps.go.outputs.go-version }}-

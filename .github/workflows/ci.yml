@@ -15,13 +15,9 @@ concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || 'pr' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Where the jobs run. The repository variable CI_RUNNER picks the
-# machine for every job below: `homelab` sends them to the self-hosted runners
-# labelled `homelab` on Mike's server; anything else, or no variable, uses
-# GitHub's runners. GitHub never falls back on its own: a job for an offline
-# self-hosted runner waits in the queue, so set CI_RUNNER to `github` when the
-# server is down. These jobs get no secrets, and must keep it that way, because
-# the homelab runners execute pull request code.
+# Every job runs on GitHub's hosted runners, which are free for public
+# repositories. These jobs get no secrets, and must keep it that way, because
+# they run pull request code, from forks too.
 jobs:
   # Decides which jobs below this run needs, from the files a pull request
   # changes against its base. Pushes to main run everything. The required
@@ -30,7 +26,7 @@ jobs:
   # outputs are empty, every `!= 'false'` test below is true, and every job
   # runs.
   changes:
-    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     outputs:
       go: ${{ steps.decide.outputs.go }}
       web: ${{ steps.decide.outputs.web }}
@@ -62,7 +58,7 @@ jobs:
   lint:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
-    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - if: needs.changes.outputs.go != 'false'
@@ -83,7 +79,7 @@ jobs:
   generated:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
-    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-go
@@ -93,7 +89,7 @@ jobs:
   go-test:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.go != 'false' }}
-    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-go
@@ -106,7 +102,7 @@ jobs:
   coverage:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.go != 'false' }}
-    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
@@ -130,7 +126,7 @@ jobs:
   image:
     needs: changes
     if: ${{ !cancelled() && github.event_name == 'push' }}
-    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     env:
       # Layers come from and go to the Actions cache; release.yml reads it too.
       BUILDX_FLAGS: >-
@@ -166,16 +162,16 @@ jobs:
   release-dry-run:
     needs: changes
     if: ${{ !cancelled() && github.event_name == 'push' }}
-    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup-go
       - uses: ./.github/actions/setup-web
-      # Two builds at once, not one per CPU: a homelab runner has 8 GB, and
-      # since anthropic-sdk-go v1.84 one compile of that package needs about
-      # 2.3 GB, so four parallel cross-compiles got the compiler OOM-killed.
+      # Two builds at once, not one per CPU: since anthropic-sdk-go v1.84 one
+      # compile of that package needs about 2.3 GB, and four parallel
+      # cross-compiles got the compiler OOM-killed on an 8 GB runner.
       - uses: goreleaser/goreleaser-action@v7
         with:
           version: "~> v2"
@@ -186,7 +182,7 @@ jobs:
   security:
     needs: changes
     if: ${{ !cancelled() }}
-    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     steps:
       # The whole history, so gitleaks scans every commit.
       - uses: actions/checkout@v7
@@ -210,7 +206,7 @@ jobs:
   migrations:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.migrations != 'false' }}
-    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-go
@@ -219,7 +215,7 @@ jobs:
   e2e:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
-    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-go
@@ -240,7 +236,7 @@ jobs:
   provider-contract:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.go != 'false' }}
-    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-go

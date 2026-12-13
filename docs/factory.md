@@ -114,13 +114,9 @@ GitHub auto-merge (squash) when both of these hold:
 
 ## CI speed
 
-- The `ci.yml` jobs run on Mike's homelab runners when the repository
-  variable `CI_RUNNER` is `homelab`, and on GitHub's runners otherwise. If homelab jobs sit queued, the server is down: set `CI_RUNNER` to
-  `github`, then cancel and re-run the stuck runs. `ci.yml` jobs must never get
-  a secret, because the homelab runners run pull request code. Homelab jobs
-  keep their own Go caches (keys start with `homelab-`) and skip the pnpm
-  Actions cache, because cached paths are relative to the workspace, which
-  differs between the two kinds of runner. Web jobs set up Node and pnpm with
+- Every workflow runs on GitHub's hosted runners, which are free for public
+  repositories. `ci.yml` jobs must never get a secret, because they run pull
+  request code, from forks too. Web jobs set up Node and pnpm with
   `.github/actions/setup-web`.
 - Go jobs use `.github/actions/setup-go`: one module cache shared by every
   job and one build cache per job, both keyed on the Go version and `go.sum`.
@@ -170,9 +166,9 @@ GitHub auto-merge (squash) when both of these hold:
 - Claude sessions run in the `mithrandir` environment, prepared by
   `scripts/setup-env.sh`. It holds no secrets.
 - There is no hosted demo and no preview per pull request. To look at a
-  change, run `make dev-demo` locally or try it on the homelab.
-- The test harness on Railway runs the real-Plex and real-model suites; the
-  AI eval job runs on the homelab runner. Neither blocks a merge.
+  change, run `make dev-demo` locally.
+- The test harness on Railway runs the real-Plex and real-model suites
+  (`docs/testing.md`).
 
 ### Plex contract suite
 
@@ -263,8 +259,7 @@ Actions):
 
 On failure it opens one issue titled "Nightly provider contract failed",
 labelled `provider-contract`, or comments on the one already open. The
-nightly schedule is off until the homelab runner is registered, so start it
-from the Actions tab (Run workflow) in the meantime.
+nightly schedule is off, so start it from the Actions tab (Run workflow).
 
 ### Embedding eval
 
