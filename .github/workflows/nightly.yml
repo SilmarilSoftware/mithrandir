@@ -1,9 +1,9 @@
 name: nightly
 
 # Drift checks against systems Mithrandir does not control. They never block a
-# merge. The eval job needs the homelab runner (label: homelab-gpu), so the
-# schedule stays off until that runner is registered. Until then, run it by
-# hand. The real-Plex checks run in railway-test-harness.yml.
+# merge. The schedule is off, so run it by hand (Actions, nightly, Run
+# workflow). The real-Plex and real-model checks run in
+# railway-test-harness.yml.
 on:
   workflow_dispatch:
   # schedule:
@@ -57,8 +57,3 @@ jobs:
                 body: `The nightly provider contract suites failed against the live APIs: ${run}\n\nA provider API or the Genkit plugin may have drifted from the recordings in testdata/providers. Close this issue once it passes again.`,
               });
             }
-
-  ai-eval:
-    runs-on: [self-hosted, homelab-gpu]
-    steps:
-      - run: echo "Not built yet. Will measure proposal precision and recall on the fixture libraries with pinned Ollama models."

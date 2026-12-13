@@ -41,7 +41,7 @@ jobs:
   # the chosen suite. Nightly: every suite. A pull request runs only the
   # suites its changes touch, and all of them when it changes the harness.
   pick:
-    runs-on: ${{ vars.CI_RUNNER == 'homelab' && fromJSON('["self-hosted", "homelab"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       suites: ${{ steps.pick.outputs.suites }}

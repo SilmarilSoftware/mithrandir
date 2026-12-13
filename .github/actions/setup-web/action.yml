@@ -1,12 +1,14 @@
 name: Set up Node and pnpm for web/
 description: >-
-  Installs Node 22 and the pnpm version pinned in web/package.json. Node comes
-  first because pnpm/action-setup installs pnpm with npm, which GitHub's
-  runners have preinstalled and the homelab runners do not. On
-  GitHub's runners the pnpm store is restored from the Actions cache. The
-  homelab runners skip that cache: its paths are relative to the workspace,
-  which differs between the two, and the homelab runners already share a
-  local pnpm store.
+  Installs Node 22 and the pnpm version pinned in web/package.json, and
+  restores the pnpm store from the Actions cache.
+inputs:
+  cache:
+    description: >-
+      Restore and save the pnpm store. Turn it off in jobs that install no
+      packages: setup-node fails its post step when the store path does not
+      exist.
+    default: "true"
 runs:
   using: composite
   steps:
@@ -18,7 +20,7 @@ runs:
         package_json_file: web/package.json
     # setup-node's pnpm cache needs pnpm on the PATH, so it runs a second time
     # now. Node itself is already in the tool cache.
-    - if: runner.environment == 'github-hosted'
+    - if: inputs.cache == 'true'
       uses: actions/setup-node@v7
       with:
         node-version: 22
