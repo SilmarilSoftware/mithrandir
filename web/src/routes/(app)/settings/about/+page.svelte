@@ -11,10 +11,12 @@
 	];
 </script>
 
-<!-- The wizard over the name, like a new chat's welcome. -->
+<!-- The wizard over the name, like a new chat's welcome. The heading stays
+     "About", like every settings page's menu name, for screen readers. -->
 <header class="mb-8 flex flex-col items-center gap-2 pt-2 text-center">
+	<h2 class="sr-only">About</h2>
 	<Wizard class="mb-2 w-20 text-accent sm:w-24" />
-	<h2 class="text-2xl font-semibold tracking-tight sm:text-3xl">Mithrandir</h2>
+	<p class="text-2xl font-semibold tracking-tight sm:text-3xl">Mithrandir</p>
 	<p class="text-muted-fg">Your personal AI film curator for Plex.</p>
 	<ServerVersion />
 </header>
