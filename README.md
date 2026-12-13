@@ -69,13 +69,29 @@ Server owners and admins manage collections. Friends you share a library with
 sign in with their own Plex account and build their own playlists, and only
 see the libraries Plex lets them see.
 
-### Any model, including your own
+### Runs on a small model in your homelab
 
-Use Ollama or any OpenAI-compatible server on your own network, or an API key
-for Anthropic, OpenAI or OpenRouter. Chat and auto-categorize can use
-different models, and Mithrandir suggests one that fits your hardware. Search
-uses a small embedding model built into Mithrandir, so finding films by what
-they are about works without sending your library anywhere.
+Mithrandir is built for small local models. It never sends your whole
+library in one prompt: auto-categorize asks about one possible collection at
+a time, and chat looks films up with tools, so every request fits in a
+4k-token context window. Our real-model tests run the whole journey (sign in,
+sync, auto-categorize, add a collection to Plex, chat) on qwen3:1.7b in
+Ollama, on a CPU with 8 GB of RAM.
+
+Tell Mithrandir what your Ollama machine has and it suggests a model and sets
+the context window to match:
+
+| Your hardware | Suggested model | Context |
+| --- | --- | --- |
+| A CPU or a 4 GB GPU | qwen3:1.7b | 4k |
+| An 8 GB GPU | qwen3:4b | 8k |
+| A 16 GB GPU or more | qwen3:8b | 16k |
+
+Bigger models pick better names and sharper sets. Ollama, any
+OpenAI-compatible server, Anthropic, OpenAI, Gemini and OpenRouter all work.
+Chat and auto-categorize can use different models, and search uses a small
+embedding model built into Mithrandir, so finding films by what they are
+about works without sending your library anywhere.
 
 ### Light and dark
 
@@ -113,7 +129,7 @@ Open http://localhost:8080 and sign in as **Demo Owner**.
 ### Install with Docker Compose
 
 You need a Plex Media Server, the Plex account that owns it, and a model:
-Ollama on your network, or an API key from Anthropic, OpenAI or OpenRouter.
+Ollama on your network, or an API key from Anthropic, OpenAI, Gemini or OpenRouter.
 
 ```yaml
 services:
