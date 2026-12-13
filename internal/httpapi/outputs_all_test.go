@@ -90,13 +90,13 @@ func TestListOutputsAcrossLibraries(t *testing.T) {
 	owner := reviewer{s: s, tn: tn}
 	friends := e.sharedLibrary(t, owner)
 
-	moviesCol := e.recordOutput(t, tn, movies, "collection", "Movies collection", libraryItemIDs(t, tn, movies, 3))
-	shortsList := e.recordOutput(t, tn, shorts, "playlist", "Shorts playlist", libraryItemIDs(t, tn, shorts, 2))
+	moviesCol := e.recordOutput(t, tn, movies, "collection", "Westerns", libraryItemIDs(t, tn, movies, 3))
+	shortsList := e.recordOutput(t, tn, shorts, "playlist", "the Animated shorts", libraryItemIDs(t, tn, shorts, 2))
 	// Plex reports the friend's server as shared, so a collection there does
 	// not exist for this user.
 	e.recordOutput(t, tn, friends.ID, "collection", "Friend's collection", libraryItemIDs(t, tn, friends.ID, 2))
-	friendsList := e.recordOutput(t, tn, friends.ID, "playlist", "Friend's playlist", libraryItemIDs(t, tn, friends.ID, 3))
-	moviesList := e.recordOutput(t, tn, movies, "playlist", "Movies playlist", libraryItemIDs(t, tn, movies, 1))
+	friendsList := e.recordOutput(t, tn, friends.ID, "playlist", "Borrowed picks", libraryItemIDs(t, tn, friends.ID, 3))
+	moviesList := e.recordOutput(t, tn, movies, "playlist", "A Cozy night", libraryItemIDs(t, tn, movies, 1))
 
 	libOf := map[string]string{moviesCol: movies, shortsList: shorts, friendsList: friends.ID, moviesList: movies}
 	titleOf := map[string]string{movies: "Movies", shorts: "Shorts", friends.ID: "Friend's Films"}
@@ -106,9 +106,11 @@ func TestListOutputsAcrossLibraries(t *testing.T) {
 		name, query string
 		want        []string
 	}{
-		{"every library, newest first", "", []string{moviesList, friendsList, shortsList, moviesCol}},
+		// By title as Plex sorts it: case and a leading article ignored, not
+		// in the order they were made.
+		{"every library, by title", "", []string{shortsList, friendsList, moviesList, moviesCol}},
 		{"collections only", "?kind=collection", []string{moviesCol}},
-		{"playlists only", "?kind=playlist", []string{moviesList, friendsList, shortsList}},
+		{"playlists only", "?kind=playlist", []string{shortsList, friendsList, moviesList}},
 		{"one library", "?library=" + movies, []string{moviesList, moviesCol}},
 		{"one library, one kind", "?library=" + movies + "&kind=playlist", []string{moviesList}},
 		{"the shared library", "?library=" + friends.ID, []string{friendsList}},

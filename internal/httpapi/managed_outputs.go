@@ -1,9 +1,11 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -57,7 +59,7 @@ type outputDrift struct {
 
 type listOutputsOutput struct {
 	Body struct {
-		Outputs []OutputSummary `json:"outputs" doc:"Newest first"`
+		Outputs []OutputSummary `json:"outputs" doc:"By title as Plex sorts it (case and a leading The, A or An ignored)"`
 	}
 }
 
@@ -116,6 +118,9 @@ func (d Deps) listLibraryOutputs(ctx context.Context, in *libraryIDInput) (*list
 		}
 		out.Body.Outputs = append(out.Body.Outputs, toOutputSummary(o, conn, items))
 	}
+	slices.SortFunc(out.Body.Outputs, func(a, b OutputSummary) int {
+		return cmp.Or(compareTitles(a.Title, b.Title), cmp.Compare(a.ID, b.ID))
+	})
 	return out, nil
 }
 

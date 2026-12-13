@@ -26,7 +26,7 @@ type LibraryOutputSummary struct {
 
 type listAllOutputsOutput struct {
 	Body struct {
-		Outputs []LibraryOutputSummary `json:"outputs" doc:"Newest first, from every library"`
+		Outputs []LibraryOutputSummary `json:"outputs" doc:"By title as Plex sorts it (case and a leading The, A or An ignored), from every library"`
 	}
 }
 
@@ -150,9 +150,9 @@ func (d Deps) listAllOutputs(ctx context.Context, in *listAllOutputsInput) (*lis
 			})
 		}
 	}
-	// Newest first, as each library's own list is.
-	slices.SortStableFunc(out.Body.Outputs, func(a, b LibraryOutputSummary) int {
-		return cmp.Or(b.CreatedAt.Compare(a.CreatedAt), cmp.Compare(a.ID, b.ID))
+	// By title, as each library's own list is.
+	slices.SortFunc(out.Body.Outputs, func(a, b LibraryOutputSummary) int {
+		return cmp.Or(compareTitles(a.Title, b.Title), cmp.Compare(a.ID, b.ID))
 	})
 	return out, nil
 }
