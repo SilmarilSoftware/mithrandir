@@ -13,6 +13,7 @@
 		libraries,
 		value,
 		label,
+		detail = '',
 		onpick,
 		all = '',
 		class: className = ''
@@ -22,6 +23,8 @@
 		value: string;
 		/** The dropdown's accessible name. */
 		label: string;
+		/** Optional detail beside the chosen library, such as its film count. */
+		detail?: string;
 		onpick: (id: string) => void;
 		/** An option for every library, with the value ''; none when empty. */
 		all?: string;
@@ -29,9 +32,11 @@
 		class?: string;
 	} = $props();
 
+	const detailId = $props.id();
 	const names = $derived(libraryNames(libraries));
 	const groups = $derived(manyServers(libraries) ? byServer(libraries) : []);
-	const shown = $derived(names.get(value) ?? (all || names.get(libraries[0]?.id ?? '') || ''));
+	const title = $derived(names.get(value) ?? (all || names.get(libraries[0]?.id ?? '') || ''));
+	const shown = $derived(detail ? `${title} · ${detail}` : title);
 
 	const pill = $derived(
 		cn(
@@ -44,6 +49,7 @@
 {#if libraries.length > 1}
 	<span class={cn('relative focus-within:outline-2 focus-within:outline-ring', pill)}>
 		<span aria-hidden="true" class="truncate">{shown}</span>
+		{#if detail}<span class="sr-only" id={detailId}>{detail}</span>{/if}
 		<svg
 			aria-hidden="true"
 			class="ml-auto size-3.5 shrink-0 text-muted-fg"
@@ -58,6 +64,7 @@
 		</svg>
 		<select
 			aria-label={label}
+			aria-describedby={detail ? detailId : undefined}
 			class="absolute inset-0 size-full cursor-pointer opacity-0"
 			{value}
 			onchange={(e) => onpick(e.currentTarget.value)}

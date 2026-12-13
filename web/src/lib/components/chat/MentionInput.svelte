@@ -28,6 +28,7 @@
 		element = $bindable(),
 		libraryId,
 		library = 'this library',
+		welcome = false,
 		placeholder = '',
 		onsubmit
 	}: {
@@ -37,6 +38,8 @@
 		libraryId: string;
 		/** The library's title, for the list's empty state. */
 		library?: string;
+		/** In an empty chat the composer sits halfway down the screen. */
+		welcome?: boolean;
 		placeholder?: string;
 		onsubmit: (e: Event) => void;
 	} = $props();
@@ -148,8 +151,10 @@
 	aria-activedescendant={showing && options.length > 0 ? optionId(active) : undefined}
 	{placeholder}
 	rows="1"
-	class="field-sizing-content max-h-40 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 placeholder:text-muted-fg focus:outline-none"
-></textarea>
+	class={[
+		'field-sizing-content max-h-40 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 placeholder:text-muted-fg focus:outline-none',
+		welcome && 'col-span-full w-full'
+	]}></textarea>
 
 <!-- Above the whole composer, which is the positioned parent. -->
 {#if showing}
@@ -165,7 +170,12 @@
 				Collections and playlists in {library}
 			{/if}
 		</p>
-		<ul id={listId} role="listbox" aria-label="Mention" class="max-h-72 overflow-y-auto py-1">
+		<ul
+			id={listId}
+			role="listbox"
+			aria-label="Mention"
+			class={['overflow-y-auto py-1', welcome ? 'max-h-[min(20dvh,14rem)]' : 'max-h-72']}
+		>
 			{#each options as o, i (o.id)}
 				<!-- The text box owns the keyboard (aria-activedescendant), so an
 			     option only needs a pointer handler. -->

@@ -11,8 +11,10 @@ page in the same pull request. Architecture is in
 The app should feel like a screening room, not an admin console for its own
 plumbing. That means:
 
-- **Chat is the main feature.** The ask box sits front and centre on Home and
-  every page that needs a library offers its own picker.
+- **Chat is the main feature.** Home and a new chat put the ask box and
+  editable suggestions together. Chat keeps the wizard and composer centred
+  until the first send, then keeps the composer below the conversation.
+  Every page that needs a library offers its own picker.
 - **Posters carry the colour.** Groups of films show as posters. The
   overlapping poster stack is the preview for any group (a proposal, a
   collection, a chat draft). A tile with the title's initials stands in while

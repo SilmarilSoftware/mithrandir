@@ -356,7 +356,9 @@ test('a shared user joins through an invitation, sees no collection proposals an
 	// Chat drafts a playlist for them, and Add to Plex makes it in their own
 	// Plex account, not the owner's.
 	await mainNav(friend).getByRole('link', { name: 'Chat' }).click();
-	await expect(friend.getByRole('heading', { name: 'New chat' })).toBeVisible();
+	await expect(
+		friend.getByRole('heading', { name: 'What would you like to watch?' })
+	).toBeVisible();
 	await friend.getByRole('textbox', { name: 'Message' }).fill('Make me a playlist for movie night');
 	await friend.getByRole('button', { name: 'Send' }).click();
 	// The turn takes four model calls; wait for each thing it shows in turn,
@@ -498,7 +500,7 @@ test('the owner asks chat for Christmas movies and stages the draft into the rev
 	// with the semantic index ready.
 	await expect(page.getByText(/38 of 38 films ready for chat/)).toBeVisible();
 	await mainNav(page).getByRole('link', { name: 'Chat' }).click();
-	await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'What would you like to watch?' })).toBeVisible();
 	await expect(page.getByText('Movies · 38 films')).toBeVisible();
 	// With one library the composer names it instead of offering a choice.
 	await expect(page.getByRole('combobox', { name: 'Chat about' })).toHaveCount(0);
@@ -601,7 +603,7 @@ test('the top bar has no library picker, old links still work, and the version i
 	await expect(topBar.getByRole('combobox')).toHaveCount(0);
 	const movies = new URL(page.url()).pathname.split('/').pop();
 	await mainNav(page).getByRole('link', { name: 'Chat' }).click();
-	await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'What would you like to watch?' })).toBeVisible();
 	await expect(page.getByText(/^Movies · \d+ films$/)).toBeVisible();
 	await expect(topBar.getByRole('combobox')).toHaveCount(0);
 
@@ -629,7 +631,7 @@ test('the top bar has no library picker, old links still work, and the version i
 	// but still lands on Chat rather than a blank page (#232).
 	await page.goto('/libraries/%E0/chat');
 	await expect(page).toHaveURL(/\/chat$/);
-	await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'What would you like to watch?' })).toBeVisible();
 
 	// The server version moved from the footer to Settings › About.
 	const { version } = (await (await request.get('/api/v1/version')).json()) as { version: string };

@@ -84,6 +84,47 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('ChatWorkspace', () => {
+	it('keeps a prefilled new chat ready to edit in the chosen library', () => {
+		render(ChatWorkspace, {
+			conversationId: '',
+			wanted: 'l2',
+			prompt: 'Make a playlist',
+			libraries
+		});
+		expect(screen.getByRole('heading', { name: 'What would you like to watch?' })).toBeVisible();
+		expect(screen.getByRole('combobox', { name: 'Chat about' })).toHaveAccessibleDescription(
+			'9 films'
+		);
+		const message = screen.getByRole('textbox', { name: 'Message' });
+		expect(message).toHaveFocus();
+		expect(message).toHaveValue('Make a playlist');
+	});
+
+	it('leaves out the history controls until there is a conversation to reopen', async () => {
+		routes({ 'GET /api/v1/conversations': list() });
+		await start();
+		expect(screen.queryByRole('navigation', { name: 'Conversations' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Conversations' })).not.toBeInTheDocument();
+		expect(screen.getByRole('textbox', { name: 'Message' })).toBeVisible();
+	});
+
+	it('offers three editable suggestions in a new chat without creating a conversation', async () => {
+		const seen = routes();
+		await start();
+		const suggestions = screen.getByRole('group', { name: 'Suggestions' });
+		expect(within(suggestions).getAllByRole('button')).toHaveLength(3);
+		const idea = within(suggestions).getByRole('button', { name: 'A thriller for tonight' });
+		await fireEvent.click(idea);
+		const message = screen.getByRole('textbox', { name: 'Message' });
+		expect(message).toHaveValue('A thriller for tonight');
+		expect(message).toHaveFocus();
+		await fireEvent.input(message, {
+			target: { value: 'A thriller for tonight under 90 minutes' }
+		});
+		expect(suggestions).toBeInTheDocument();
+		expect(seen.some((r) => r.method === 'POST')).toBe(false);
+	});
+
 	it('opens a conversation with its messages and one quiet line for the tool calls', async () => {
 		routes({
 			'GET /api/v1/conversations/c1': detail('c1', [
@@ -139,12 +180,16 @@ describe('ChatWorkspace', () => {
 			])
 		});
 		const { stream } = await start();
-		expect(screen.getByRole('heading', { name: 'New chat' })).toBeInTheDocument();
+		const welcome = screen.getByRole('heading', { name: 'What would you like to watch?' });
 		await fireEvent.input(screen.getByRole('textbox', { name: 'Message' }), {
 			target: { value: 'Something cosy' }
 		});
+		expect(welcome).toBeInTheDocument();
 		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 		expect(await screen.findByText('Something cosy')).toBeInTheDocument();
+		expect(welcome).not.toBeInTheDocument();
+		expect(screen.queryByRole('group', { name: 'Suggestions' })).not.toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: 'New chat' })).toBeInTheDocument();
 		expect(screen.getByText('Thinking…')).toBeInTheDocument();
 		expect(goto).toHaveBeenCalledWith('/chat/c1', { reset: false });
 
@@ -297,7 +342,7 @@ describe('ChatWorkspace', () => {
 			)
 		});
 		await start();
-		const side = screen.getByRole('navigation', { name: 'Conversations' });
+		const side = await screen.findByRole('navigation', { name: 'Conversations' });
 		expect(within(side).getByRole('link', { name: 'New chat' })).toHaveAttribute('href', '/chat');
 		const today = await within(side).findByRole('region', { name: 'Today' });
 		const earlier = within(side).getByRole('region', { name: 'Earlier' });

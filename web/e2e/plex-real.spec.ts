@@ -246,7 +246,7 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 	// another asked whether to stage a collection or a playlist), so the
 	// check is what the turn did, not its wording.
 	await page.goto('/chat');
-	await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'What would you like to watch?' })).toBeVisible();
 	await page
 		.getByRole('textbox', { name: 'Message' })
 		.fill('Which Buster Keaton films are in my library?');
