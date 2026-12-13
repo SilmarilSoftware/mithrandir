@@ -5,6 +5,7 @@ import {
 	fitsTheScreen,
 	friendServerToken,
 	ownerServerToken,
+	plexCollections,
 	plexPlaylists,
 	signInWithPlex
 } from './demo';
@@ -24,7 +25,7 @@ test.use({ baseURL: async ({}, use, info) => use(url(server(info.project.name).p
 const places = (page: Page, isMobile: boolean) =>
 	page.getByRole('navigation', { name: isMobile ? 'Tabs' : 'Main' });
 
-test('a shared user drafts a playlist in chat, adds it to their Plex, edits and deletes it, and cannot touch collections', async ({
+test('a shared user drafts a playlist in chat, adds it to their Plex, edits and deletes it, cannot touch collections, and disconnects the server', async ({
 	page,
 	browser,
 	baseURL,
@@ -206,4 +207,25 @@ test('a shared user drafts a playlist in chat, adds it to their Plex, edits and 
 	await expect(page.getByText('Nothing in Plex yet')).toBeVisible();
 	await fitsTheScreen(page);
 	expect(await plexPlaylists(request, log, friendServerToken)).toEqual([]);
+
+	// Disconnect the server: one confirmation names what goes and what
+	// stays, and the friend's libraries go while the owner's collection
+	// stays in Plex. The server is offered to connect again, not connected.
+	const collectionsBefore = await plexCollections(request, log);
+	await page.goto('/settings/servers');
+	await shared.getByRole('button', { name: 'Disconnect' }).click();
+	const disconnect = page.getByRole('dialog', { name: 'Disconnect “Demo Plex Server”?' });
+	await expect(disconnect).toContainText('Its libraries and films in Mithrandir');
+	await expect(disconnect).toContainText('Nothing changes in Plex');
+	await fitsTheScreen(page);
+	await disconnect.getByRole('button', { name: 'Disconnect and delete' }).click();
+	await expect(page.getByText('Disconnected “Demo Plex Server”.')).toBeVisible();
+	await expect(shared.getByRole('button', { name: 'Connect', exact: true })).toBeVisible();
+	await expect(shared).not.toContainText('Connected');
+	const after = (await (await page.request.get('/api/v1/libraries')).json()) as {
+		libraries: unknown[];
+	};
+	expect(after.libraries).toEqual([]);
+	expect(await plexCollections(request, log)).toEqual(collectionsBefore);
+	expect(collectionsBefore.map((c) => c.title)).toContain('The Lord of the Rings');
 });

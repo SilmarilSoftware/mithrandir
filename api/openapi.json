@@ -4286,6 +4286,10 @@
               "null"
             ]
           },
+          "listed": {
+            "description": "False for a connected server plex.tv no longer lists for the user: it can only be disconnected",
+            "type": "boolean"
+          },
           "machineIdentifier": {
             "description": "Plex machine identifier",
             "type": "string"
@@ -4306,7 +4310,8 @@
           "machineIdentifier",
           "name",
           "role",
-          "connectionId"
+          "connectionId",
+          "listed"
         ],
         "type": "object"
       },
@@ -8191,6 +8196,70 @@
       }
     },
     "/api/v1/connections/{id}": {
+      "delete": {
+        "description": "Deletes the user's connection with its libraries, films, indexes, proposals, chats and managed outputs. Nothing changes in Plex, and other users' connections to the server stay. The server can be connected again; it starts from a fresh sync.",
+        "operationId": "disconnectConnection",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Disconnect a Plex server and delete what Mithrandir keeps for it",
+        "tags": [
+          "connections"
+        ]
+      },
       "get": {
         "description": "Checks the user's access with Plex again if the last check is 15 minutes old or more.",
         "operationId": "getConnection",

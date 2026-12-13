@@ -57,12 +57,15 @@ type Service struct {
 }
 
 // Server is a Plex server plex.tv lists for the user. ConnectionID is set
-// once the user has connected it.
+// once the user has connected it. Unlisted marks a server the user is
+// connected to that plex.tv no longer lists, which they can only
+// disconnect.
 type Server struct {
 	MachineIdentifier string
 	Name              string
 	Role              store.PlexRole
 	ConnectionID      string
+	Unlisted          bool
 }
 
 // Endpoint is one advertised address, with its kind.
@@ -71,7 +74,8 @@ type Endpoint struct {
 	Kind string
 }
 
-// Servers lists the servers the user owns or has been shared. Like every
+// Servers lists the servers the user owns or has been shared, then any
+// server they are connected to that plex.tv no longer lists. Like every
 // plex.tv call here, a refused account token is ErrRevoked.
 func (s *Service) Servers(ctx context.Context, tn *store.Tenant) ([]Server, error) {
 	servers, err := s.resources(ctx, tn)
@@ -87,11 +91,21 @@ func (s *Service) Servers(ctx context.Context, tn *store.Tenant) ([]Server, erro
 		connected[c.MachineIdentifier] = c.ID
 	}
 	out := make([]Server, 0, len(servers))
+	listed := make(map[string]bool, len(servers))
 	for _, sv := range servers {
+		listed[sv.ClientIdentifier] = true
 		out = append(out, Server{
 			MachineIdentifier: sv.ClientIdentifier, Name: sv.Name, Role: role(sv),
 			ConnectionID: connected[sv.ClientIdentifier],
 		})
+	}
+	for _, c := range conns {
+		if !listed[c.MachineIdentifier] {
+			out = append(out, Server{
+				MachineIdentifier: c.MachineIdentifier, Name: c.Name, Role: c.Role,
+				ConnectionID: c.ID, Unlisted: true,
+			})
+		}
 	}
 	return out, nil
 }

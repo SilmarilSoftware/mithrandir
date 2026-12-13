@@ -45,6 +45,7 @@ var accessRules = map[string]access{
 	"POST /api/v1/chat-drafts/{id}/stage":                      signedIn,
 	"GET /api/v1/connections":                                  signedIn,
 	"GET /api/v1/connections/{id}":                             signedIn,
+	"DELETE /api/v1/connections/{id}":                          signedIn,
 	"POST /api/v1/connections/{id}/sync":                       signedIn,
 	"GET /api/v1/conversations":                                signedIn,
 	"DELETE /api/v1/conversations/{id}":                        signedIn,

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
@@ -69,6 +70,44 @@ func (t *Tenant) SavePlexConnection(ctx context.Context, c PlexConnection) (Plex
 		return PlexConnection{}, err
 	}
 	return t.PlexConnection(ctx, c.ID)
+}
+
+// DisconnectPlexConnection deletes the user's connection to a server and
+// everything Mithrandir keeps for it: its libraries and their films,
+// indexes, proposals, chats, managed outputs and the collections and
+// playlists it recorded. Plex is not touched. Other users' connections to
+// the same server are their own and stay; shared details rows no item
+// links to any more are cleaned up after. Items go first, a batch per
+// transaction, so a large library does not hold up every other write; a
+// sync that adds items meanwhile only adds rows the last step deletes. A
+// connection the user does not have is ErrNotFound.
+func (t *Tenant) DisconnectPlexConnection(ctx context.Context, id string) error {
+	if _, err := t.PlexConnection(ctx, id); err != nil {
+		return err
+	}
+	for {
+		var n int64
+		err := t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) (err error) {
+			n, err = q.DeleteConnectionItems(ctx, db.DeleteConnectionItemsParams{
+				ConnectionID: id, UserID: t.userID, Lim: int64(t.s.unlinkedBatch),
+			})
+			return err
+		})
+		if err != nil {
+			return fmt.Errorf("delete connection items: %w", err)
+		}
+		if n < int64(t.s.unlinkedBatch) {
+			break
+		}
+	}
+	err := t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		n, err := q.DeletePlexConnection(ctx, db.DeletePlexConnectionParams{ID: id, UserID: t.userID})
+		return rowsOrNotFound("delete plex connection", n, err)
+	})
+	if err != nil {
+		return err
+	}
+	return t.s.dropUnlinkedItemDetails(ctx)
 }
 
 // PlexConnection returns one of the user's connections.

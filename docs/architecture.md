@@ -198,6 +198,11 @@ abandoned apply claims to `apply_uncertain`, starts schedules, then serves.
   `item_details` row keyed by a hash of the shared details, so two users of
   one server store and embed them once. They are only ever read by joining
   from the tenant's own items, and a test over every query enforces it.
+- **Disconnecting a server** deletes the user's connection, and through
+  `ON DELETE CASCADE` everything under it, items first a batch per
+  transaction. Every table that hangs off a library or item cascades, and a
+  store test checks no row of the server is left. Plex is never touched, and
+  other users' connections to the server stay.
 - Tables that reference items have an `(item_id, user_id)` index, and a plan
   test fails when a query that filters by item scans by user.
 - Re-syncs skip unchanged items by a per-item details hash.

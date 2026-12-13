@@ -19,7 +19,8 @@ const server = {
 	machineIdentifier: 'pms-1',
 	name: 'Basement',
 	role: 'owner' as const,
-	connectionId: null as string | null
+	connectionId: null as string | null,
+	listed: true
 };
 const library = {
 	id: 'l1',

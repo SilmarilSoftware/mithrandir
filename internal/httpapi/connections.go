@@ -19,6 +19,7 @@ type server struct {
 	Name              string  `json:"name"`
 	Role              string  `json:"role" enum:"owner,shared" doc:"The user's role on this server, as Plex reports it"`
 	ConnectionID      *string `json:"connectionId" doc:"The user's connection to this server, or null if not connected"`
+	Listed            bool    `json:"listed" doc:"False for a connected server plex.tv no longer lists for the user: it can only be disconnected"`
 }
 
 type serversOutput struct {
@@ -120,6 +121,19 @@ func registerConnections(api huma.API, d Deps) {
 		Tags:        tags,
 		Errors:      []int{http.StatusUnauthorized, http.StatusNotFound, http.StatusBadGateway},
 	}, d.getConnection)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "disconnectConnection",
+		Method:      http.MethodDelete,
+		Path:        "/api/v1/connections/{id}",
+		Summary:     "Disconnect a Plex server and delete what Mithrandir keeps for it",
+		Description: "Deletes the user's connection with its libraries, films, indexes, proposals, chats and " +
+			"managed outputs. Nothing changes in Plex, and other users' connections to the server stay. " +
+			"The server can be connected again; it starts from a fresh sync.",
+		Tags:          tags,
+		DefaultStatus: http.StatusNoContent,
+		Errors:        []int{http.StatusUnauthorized, http.StatusNotFound},
+	}, d.disconnectConnection)
 }
 
 // listServers serves GET /api/v1/servers.
@@ -139,7 +153,7 @@ func (d Deps) listServers(ctx context.Context, _ *struct{}) (*serversOutput, err
 	out := &serversOutput{}
 	out.Body.Servers = make([]server, 0, len(servers))
 	for _, s := range servers {
-		sv := server{MachineIdentifier: s.MachineIdentifier, Name: s.Name, Role: string(s.Role)}
+		sv := server{MachineIdentifier: s.MachineIdentifier, Name: s.Name, Role: string(s.Role), Listed: !s.Unlisted}
 		if s.ConnectionID != "" {
 			sv.ConnectionID = &s.ConnectionID
 		}
@@ -222,6 +236,26 @@ func (d Deps) getConnection(ctx context.Context, in *connectionInput) (*connecti
 		return nil, err
 	}
 	return &connectionOutput{Body: connectionJSON(c)}, nil
+}
+
+// disconnectConnection serves DELETE /api/v1/connections/{id}. It needs no
+// check with Plex: a user may always drop their own connection, even to a
+// server they have lost access to.
+func (d Deps) disconnectConnection(ctx context.Context, in *connectionInput) (*struct{}, error) {
+	p, ok := auth.PrincipalFrom(ctx)
+	if !ok {
+		return nil, huma.Error401Unauthorized("sign in to continue")
+	}
+	// The delete runs to its end if the browser goes away, so a large
+	// server is never left half removed.
+	switch err := p.Tenant.DisconnectPlexConnection(context.WithoutCancel(ctx), in.ID); {
+	case errors.Is(err, store.ErrNotFound):
+		return nil, huma.Error404NotFound("no such connection")
+	case err != nil:
+		return nil, internalError(ctx, d, "disconnect plex server", err)
+	}
+	d.Logger.InfoContext(ctx, "disconnected plex server", "connection", in.ID)
+	return nil, nil
 }
 
 func jobJSON(run store.JobRun) events.Job {

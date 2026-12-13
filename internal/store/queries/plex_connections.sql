@@ -36,3 +36,24 @@ FROM plex_connections c
 JOIN tenant_users t ON t.id = c.user_id
 WHERE c.user_id = @user_id
 ORDER BY c.name, c.id;
+
+-- name: DeleteConnectionItems :execrows
+-- Deletes up to @lim items of the user's libraries on one connection, with
+-- everything that hangs off each item, so a disconnect can empty a large
+-- library a batch per transaction before it deletes the connection.
+DELETE FROM library_items
+WHERE id IN (
+    SELECT i.id
+    FROM libraries l
+    JOIN tenant_users t ON t.id = l.user_id
+    JOIN library_items i ON i.library_id = l.id AND +i.user_id = l.user_id
+    WHERE l.connection_id = @connection_id AND l.user_id = @user_id
+    LIMIT @lim);
+
+-- name: DeletePlexConnection :execrows
+-- Deletes the user's connection and, through ON DELETE CASCADE, its
+-- libraries and everything under them: proposals, chats, managed outputs,
+-- indexes, playlists and collections as Mithrandir recorded them.
+DELETE FROM plex_connections
+WHERE plex_connections.id = @id AND plex_connections.user_id = @user_id
+  AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = @user_id);
