@@ -1,6 +1,6 @@
 name: Work item
 description: One piece of work an agent can finish in one pull request
-labels: ["draft"]
+labels: ["triage"]
 body:
   - type: input
     id: goal

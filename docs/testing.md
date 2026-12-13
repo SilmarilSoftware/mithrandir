@@ -18,7 +18,7 @@ flowchart LR
     subgraph P [Every pull request]
         p1[Required CI]
         p2[Harness suites its files touch]
-        p3[AI review]
+        p3[Codex review]
         p4[Evidence comment]
     end
     subgraph M [Every push to main]
@@ -42,7 +42,7 @@ flowchart LR
   and test steps as CI, against the fakes only.
 - **Every pull request:** required CI proves the change works, stays fast and
   stays secure (below). The harness runs the real-server suites the change
-  touches. The AI review reads the diff against `docs/architecture.md`.
+  touches. Codex reviews the diff against the rules in `AGENTS.md`.
 - **Every push to main:** the image is built, smoke-tested and scanned, and
   every release archive is built without publishing.
 - **Nightly:** every harness suite runs against real Plex and real models. A
@@ -77,15 +77,15 @@ flowchart LR
         s2[govulncheck, pnpm audit]
         s3[Access rule for every route]
     end
-    PR --> R[AI review against the rules]
+    PR --> R[Codex review against the rules]
     W & F & S --> E([Evidence comment])
     E & R --> M([Merge])
 ```
 
 A pull request runs only the jobs its files touch (the `changes` job), and
 should finish in about ten minutes. Required checks: lint, generated, go-test,
-coverage, migrations, image, e2e, provider-contract, security, harness,
-ai-review. `harness` runs only the real-server suites the change touches.
+coverage, migrations, image, e2e, provider-contract, security, harness.
+Every Codex review thread must be resolved too. `harness` runs only the real-server suites the change touches.
 `image` runs on main pushes only, and a skipped job counts as passing.
 
 **The proof** is one evidence comment on the pull request, updated on every

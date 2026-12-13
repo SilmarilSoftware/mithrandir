@@ -38,14 +38,13 @@ else
         go=true ;;
       web/*)
         web=true ;;
-      # Nothing in ci.yml reads these on a pull request. ai-review still runs
-      # on every pull request from its own workflow. The image and release
-      # files are checked on main.
+      # Nothing in ci.yml reads these on a pull request. Codex still reviews
+      # every pull request. The image and release files are checked on main.
       Dockerfile | .dockerignore | scripts/image-smoke.sh | scripts/image-scan.sh | \
         .goreleaser.yaml | .github/workflows/release.yml | scripts/release-smoke.sh)
         ;;
       docs/* | *.md | .claude/* | .github/ISSUE_TEMPLATE/* | .github/CODEOWNERS | \
-        .github/dependabot.yml | .github/workflows/ai-review.yml | \
+        .github/dependabot.yml | .github/MAINTAINERS | \
         .github/workflows/nightly.yml | .railway/* | deploy/* | scripts/dev.sh | scripts/setup-env.sh | \
         scripts/plex-seed-media.sh)
         ;;
