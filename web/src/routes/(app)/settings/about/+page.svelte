@@ -1,6 +1,6 @@
 <script lang="ts">
 	import ServerVersion from '#lib/components/ServerVersion.svelte';
-	import PageHeader from '#lib/components/shell/PageHeader.svelte';
+	import Wizard from '#lib/components/shell/Wizard.svelte';
 	import Card from '#lib/components/ui/Card.svelte';
 
 	// Plain-text files the server embeds; they open in a new tab.
@@ -11,11 +11,13 @@
 	];
 </script>
 
-<PageHeader
-	title="About"
-	description="Mithrandir is a self-hosted assistant for your Plex libraries."
-/>
-<ServerVersion />
+<!-- The wizard over the name, like a new chat's welcome. -->
+<header class="mb-8 flex flex-col items-center gap-2 pt-2 text-center">
+	<Wizard class="mb-2 w-20 text-accent sm:w-24" />
+	<h2 class="text-2xl font-semibold tracking-tight sm:text-3xl">Mithrandir</h2>
+	<p class="text-muted-fg">Your personal AI film curator for Plex.</p>
+	<ServerVersion />
+</header>
 <Card
 	title="Licences"
 	description="Mithrandir is open source under the Apache License 2.0. It is built on open-source software from many people, whose licences and notices ship with every copy."
