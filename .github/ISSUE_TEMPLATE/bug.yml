@@ -1,0 +1,37 @@
+name: Bug report
+description: Something in Mithrandir does not work as it should
+labels: ["triage", "type/bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. For a security problem, do not open an issue: follow SECURITY.md instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: From Settings › About, or the image tag you run.
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: Setup
+      description: How you run it (Docker, Unraid, binary), your Plex server version, and the AI provider and model.
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Anything relevant from the container log. Remove tokens and keys first.
+      render: text
+    validations:
+      required: false

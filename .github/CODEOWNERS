@@ -1,1 +1,12 @@
-* @mikecutalo
+# Pull requests that touch these paths wait for Mike's review: the `main`
+# ruleset requires a code owner's review. Everything else merges on green
+# checks and a dealt-with Codex review (docs/factory.md). Keep this list in
+# step with "Protected paths" in AGENTS.md. Migrations are not listed, because
+# agents add new ones; Codex flags an edited shipped migration.
+/.github/           @mikecutalo
+/.claude/           @mikecutalo
+/internal/auth/     @mikecutalo
+/Dockerfile         @mikecutalo
+/.goreleaser.yaml   @mikecutalo
+/AGENTS.md          @mikecutalo
+/CLAUDE.md          @mikecutalo
