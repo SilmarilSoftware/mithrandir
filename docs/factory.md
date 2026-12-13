@@ -127,7 +127,11 @@ the implementing session holds the merge until the review is in:
      auto-merge could merge a failing pull request, so the agent leaves it
      off and says so on the pull request.
 
-A push after the review starts a new Codex review; wait for it again.
+A push after the review starts a new Codex review; wait for it again. If
+auto-merge is already on, the session turns it off before that push and back
+on after the new review, because GitHub keeps auto-merge on through a
+maintainer's push and the pull request could otherwise merge on green CI
+before Codex sees the new commits.
 
 ## CI speed
 

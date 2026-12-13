@@ -72,7 +72,11 @@ Watch the pull request until it merges.
 2. For each Codex comment, fix the cause or reply with why not, then resolve
    its thread (`gh api -X POST repos/SilmarilSoftware/mithrandir/pulls/<PR>/ccr/comments/<comment_id>/resolve`).
    Do the same for a failing check. A new push starts a new Codex review, so
-   wait again.
+   wait again. If auto-merge is already on, turn it off before you push
+   (`gh api -X DELETE repos/SilmarilSoftware/mithrandir/pulls/<PR>/ccr/auto_merge`)
+   and turn it back on only after that push's review is done: a maintainer's
+   push keeps auto-merge on, and nothing else would stop the pull request
+   merging on green CI before Codex reviews the new commits.
 3. When Codex is done and every thread is resolved, and the diff touches no
    protected path, turn on auto-merge. First check that the `main` ruleset
    requires all ten checks listed in `docs/factory.md`:
