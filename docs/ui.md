@@ -28,6 +28,10 @@ plumbing. That means:
   "Add to Plex" approves and applies in one step after one confirmation.
   "Nothing changes in Plex until you add it" stays visible wherever a
   proposal can be applied.
+- **An addition never reads as a new collection.** A proposal that adds
+  films to an existing collection carries a coral plus and an "Adds to …"
+  tag in lists, and its page shows that collection as it is now beside the
+  films it gains.
 - **Never look like Plex.** No gold on charcoal.
 
 ## Visual system

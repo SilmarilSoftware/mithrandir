@@ -283,6 +283,9 @@ type ProposalSummary struct {
 	Source    string
 	ItemCount int64
 	Posters   []ProposalPoster
+	// OutputTitle names the managed collection an addition adds to, while
+	// Mithrandir manages it; it is empty otherwise.
+	OutputTitle string
 }
 
 // ProposalPoster is one of the first items of a proposal, for its poster
@@ -320,7 +323,7 @@ func (t *Tenant) LibraryProposals(ctx context.Context, libraryID string, f Propo
 	out := make([]ProposalSummary, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, ProposalSummary{
-			Source: r.Source, ItemCount: r.ItemCount, Posters: posters[r.ID],
+			Source: r.Source, ItemCount: r.ItemCount, Posters: posters[r.ID], OutputTitle: r.OutputTitle,
 			Proposal: proposalFromRow(db.Proposal{
 				ID: r.ID, UserID: r.UserID, RunID: r.RunID, Type: r.Type, Title: r.Title, Explanation: r.Explanation,
 				Target: r.Target, State: r.State, OutputID: r.OutputID, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
@@ -370,7 +373,7 @@ func (t *Tenant) AllProposals(ctx context.Context, libraryID string, f ProposalF
 		out = append(out, LibraryProposal{
 			LibraryID: r.LibraryID, LibraryTitle: r.LibraryTitle,
 			ProposalSummary: ProposalSummary{
-				Source: r.Source, ItemCount: r.ItemCount, Posters: posters[r.ID],
+				Source: r.Source, ItemCount: r.ItemCount, Posters: posters[r.ID], OutputTitle: r.OutputTitle,
 				Proposal: proposalFromRow(db.Proposal{
 					ID: r.ID, UserID: r.UserID, RunID: r.RunID, Type: r.Type, Title: r.Title, Explanation: r.Explanation,
 					Target: r.Target, State: r.State, OutputID: r.OutputID, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,

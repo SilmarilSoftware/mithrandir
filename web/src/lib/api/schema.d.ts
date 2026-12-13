@@ -2390,6 +2390,8 @@ export interface components {
 			libraryTitle: string;
 			/** @description For a proposal to add films to an existing managed collection, that collection; absent for one that creates a new collection or playlist */
 			outputId?: string;
+			/** @description For a proposal to add films to an existing managed collection, that collection's title while Mithrandir manages it */
+			outputTitle?: string;
 			/** @description Its first four films, in order, for a poster stack */
 			posters: components['schemas']['PosterItem'][] | null;
 			runId: string;
@@ -2849,6 +2851,13 @@ export interface components {
 			libraryId: string;
 			/** @description For a proposal to add films to an existing managed collection, that collection; absent for one that creates a new collection or playlist */
 			outputId?: string;
+			/**
+			 * Format: int64
+			 * @description How many films that collection holds now, as Mithrandir last recorded
+			 */
+			outputItemCount?: number;
+			/** @description That collection's first four films, in order, for a poster stack */
+			outputPosters?: components['schemas']['PosterItem'][] | null;
 			/** @description For a proposal to add films to an existing managed collection, that collection's title while Mithrandir manages it */
 			outputTitle?: string;
 			/**
@@ -2888,6 +2897,8 @@ export interface components {
 			libraryId: string;
 			/** @description For a proposal to add films to an existing managed collection, that collection; absent for one that creates a new collection or playlist */
 			outputId?: string;
+			/** @description For a proposal to add films to an existing managed collection, that collection's title while Mithrandir manages it */
+			outputTitle?: string;
 			/** @description Its first four films, in order, for a poster stack */
 			posters: components['schemas']['PosterItem'][] | null;
 			runId: string;

@@ -90,12 +90,15 @@ WHERE proposals.id = @id AND proposals.user_id = @user_id AND proposals.state IN
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = proposals.user_id);
 
 -- name: ListLibraryProposals :many
--- A library's proposals, newest first, with their item counts. An empty
+-- A library's proposals, newest first, with their item counts and the
+-- title of the managed collection an addition adds to. An empty
 -- @state, @target or @run_id matches every value.
-SELECT p.*, r.source, (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count
+SELECT p.*, r.source, (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count,
+    CAST(COALESCE(o.title, '') AS TEXT) AS output_title
 FROM proposals p
 JOIN tenant_users t ON t.id = p.user_id
 JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
+LEFT JOIN managed_outputs o ON o.id = p.output_id AND o.user_id = p.user_id AND o.deleted_at IS NULL
 WHERE r.library_id = @library_id AND p.user_id = @user_id
     AND (CAST(@state AS TEXT) = '' OR p.state = @state)
     AND (CAST(@target AS TEXT) = '' OR p.target = @target)
@@ -104,15 +107,17 @@ ORDER BY p.created_at DESC, p.id
 LIMIT @lim OFFSET @off;
 
 -- name: ListTenantProposals :many
--- Proposals of every live library, newest first, with their library's title
--- and item counts. A collection proposal is listed only on a server Plex
+-- Proposals of every live library, newest first, with their library's title,
+-- item counts and the title of the managed collection an addition adds to. A collection proposal is listed only on a server Plex
 -- last reported the user owns, as CountStagedProposalsByLibrary counts them.
 -- An empty @library_id, @state, @target or @run_id matches every value.
 SELECT p.*, r.source, r.library_id, l.title AS library_title,
-    (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count
+    (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count,
+    CAST(COALESCE(o.title, '') AS TEXT) AS output_title
 FROM proposals p
 JOIN tenant_users t ON t.id = p.user_id
 JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
+LEFT JOIN managed_outputs o ON o.id = p.output_id AND o.user_id = p.user_id AND o.deleted_at IS NULL
 JOIN libraries l ON l.id = r.library_id AND l.user_id = r.user_id
 JOIN plex_connections c ON c.id = l.connection_id AND c.user_id = l.user_id
 WHERE p.user_id = @user_id AND l.gone_at IS NULL

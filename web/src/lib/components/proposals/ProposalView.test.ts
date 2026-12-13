@@ -27,7 +27,7 @@ describe('ProposalView', () => {
 			})
 		});
 		expect(
-			screen.getByText(/Collection · by director · suggested by auto-categorize/)
+			screen.getByText(/New collection · by director · suggested by auto-categorize/)
 		).toBeInTheDocument();
 		expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('Alien');
 		expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue('The Alien films.');
@@ -49,17 +49,60 @@ describe('ProposalView', () => {
 				title: 'Add 2 films to Space',
 				outputId: 'o1',
 				outputTitle: 'Space',
+				outputItemCount: 5,
+				outputPosters: [
+					{ id: 'c1', title: 'Gravity' },
+					{ id: 'c2', title: 'Moon' }
+				],
 				why: { ...detail().why, source: 'chat' }
 			})
 		});
-		expect(screen.getByText(/Adds to/)).toHaveTextContent('Adds to Space · suggested by chat');
-		expect(screen.getByRole('link', { name: 'Space' })).toHaveAttribute('href', '/collections/o1');
+		expect(screen.getByText(/Adds to an existing collection/)).toHaveTextContent(
+			'Adds to an existing collection · suggested by chat'
+		);
+		// The collection as it is now, beside the films it gains.
+		const target = screen.getByRole('region', { name: 'Existing collection' });
+		expect(within(target).getByRole('link', { name: 'Space' })).toHaveAttribute(
+			'href',
+			'/collections/o1'
+		);
+		expect(
+			within(target).getByRole('img', { name: 'Gravity, Moon and 3 more' })
+		).toBeInTheDocument();
+		expect(within(target).getByRole('img', { name: 'Alien and Aliens' })).toBeInTheDocument();
+		expect(target).toHaveTextContent('5 films now, 7 films once you add these');
 		expect(screen.queryByRole('textbox', { name: 'Title' })).not.toBeInTheDocument();
 		expect(screen.getByRole('heading', { name: 'Add 2 films to Space' })).toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: '2 films to add' })).toBeInTheDocument();
 		expect(screen.getByRole('textbox', { name: 'Description' })).toBeInTheDocument();
 		const why = screen.getByRole('region', { name: 'Why Mithrandir suggested this' });
 		expect(why).toHaveTextContent('Drafted in chat, to add 2 films to Space.');
 		expect(screen.getByRole('button', { name: 'Add a film' })).toBeInTheDocument();
+	});
+
+	it('shows an applied addition with its collection as it is, and a gone one without it', () => {
+		stubApi({});
+		const addition = { outputId: 'o1', title: 'Add Moon to Space', itemCount: 1 };
+		const { unmount } = render(ProposalView, {
+			proposal: detail({
+				...addition,
+				items: [{ id: 'i1', title: 'Moon', year: 2009 }],
+				outputTitle: 'Space',
+				outputItemCount: 6,
+				outputPosters: [{ id: 'c1', title: 'Gravity' }],
+				state: 'applied',
+				editable: false
+			})
+		});
+		const target = screen.getByRole('region', { name: 'Existing collection' });
+		expect(target).toHaveTextContent(/6 films$/);
+		expect(screen.getByRole('heading', { name: '1 film' })).toBeInTheDocument();
+		unmount();
+
+		// A collection Mithrandir no longer manages has no name or posters to show.
+		render(ProposalView, { proposal: detail(addition) });
+		expect(screen.getByText(/Adds to an existing collection/)).toBeInTheDocument();
+		expect(screen.queryByRole('region', { name: 'Existing collection' })).not.toBeInTheDocument();
 	});
 
 	it('removes a film by saving the remaining list, and tells the queue', async () => {

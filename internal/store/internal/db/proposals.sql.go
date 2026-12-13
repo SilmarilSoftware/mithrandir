@@ -388,10 +388,12 @@ func (q *Queries) ListLibraryProposalPosters(ctx context.Context, arg ListLibrar
 }
 
 const listLibraryProposals = `-- name: ListLibraryProposals :many
-SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, p.output_id, r.source, (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count
+SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, p.output_id, r.source, (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count,
+    CAST(COALESCE(o.title, '') AS TEXT) AS output_title
 FROM proposals p
 JOIN tenant_users t ON t.id = p.user_id
 JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
+LEFT JOIN managed_outputs o ON o.id = p.output_id AND o.user_id = p.user_id AND o.deleted_at IS NULL
 WHERE r.library_id = ?1 AND p.user_id = ?2
     AND (CAST(?3 AS TEXT) = '' OR p.state = ?3)
     AND (CAST(?4 AS TEXT) = '' OR p.target = ?4)
@@ -424,9 +426,11 @@ type ListLibraryProposalsRow struct {
 	OutputID    sql.NullString
 	Source      string
 	ItemCount   int64
+	OutputTitle string
 }
 
-// A library's proposals, newest first, with their item counts. An empty
+// A library's proposals, newest first, with their item counts and the
+// title of the managed collection an addition adds to. An empty
 // @state, @target or @run_id matches every value.
 func (q *Queries) ListLibraryProposals(ctx context.Context, arg ListLibraryProposalsParams) ([]ListLibraryProposalsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listLibraryProposals,
@@ -459,6 +463,7 @@ func (q *Queries) ListLibraryProposals(ctx context.Context, arg ListLibraryPropo
 			&i.OutputID,
 			&i.Source,
 			&i.ItemCount,
+			&i.OutputTitle,
 		); err != nil {
 			return nil, err
 		}
@@ -808,10 +813,12 @@ func (q *Queries) ListRejectedProposalIDs(ctx context.Context, arg ListRejectedP
 
 const listTenantProposals = `-- name: ListTenantProposals :many
 SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, p.output_id, r.source, r.library_id, l.title AS library_title,
-    (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count
+    (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count,
+    CAST(COALESCE(o.title, '') AS TEXT) AS output_title
 FROM proposals p
 JOIN tenant_users t ON t.id = p.user_id
 JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
+LEFT JOIN managed_outputs o ON o.id = p.output_id AND o.user_id = p.user_id AND o.deleted_at IS NULL
 JOIN libraries l ON l.id = r.library_id AND l.user_id = r.user_id
 JOIN plex_connections c ON c.id = l.connection_id AND c.user_id = l.user_id
 WHERE p.user_id = ?1 AND l.gone_at IS NULL
@@ -850,10 +857,11 @@ type ListTenantProposalsRow struct {
 	LibraryID    string
 	LibraryTitle string
 	ItemCount    int64
+	OutputTitle  string
 }
 
-// Proposals of every live library, newest first, with their library's title
-// and item counts. A collection proposal is listed only on a server Plex
+// Proposals of every live library, newest first, with their library's title,
+// item counts and the title of the managed collection an addition adds to. A collection proposal is listed only on a server Plex
 // last reported the user owns, as CountStagedProposalsByLibrary counts them.
 // An empty @library_id, @state, @target or @run_id matches every value.
 func (q *Queries) ListTenantProposals(ctx context.Context, arg ListTenantProposalsParams) ([]ListTenantProposalsRow, error) {
@@ -889,6 +897,7 @@ func (q *Queries) ListTenantProposals(ctx context.Context, arg ListTenantProposa
 			&i.LibraryID,
 			&i.LibraryTitle,
 			&i.ItemCount,
+			&i.OutputTitle,
 		); err != nil {
 			return nil, err
 		}
