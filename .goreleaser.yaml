@@ -42,7 +42,11 @@ checksum:
   extra_files:
     - glob: bin/release/mithrandir-model-*.tar.gz
 
+# A tag makes a draft release. The maintainer reads it, edits the notes and
+# presses Publish, which also publishes the image (release.yml).
 release:
+  draft: true
+  replace_existing_draft: true
   extra_files:
     - glob: bin/release/mithrandir-model-*.tar.gz
 

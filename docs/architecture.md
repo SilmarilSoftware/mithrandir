@@ -349,9 +349,9 @@ fakellm with a temporary database.
 ## Releases
 
 GoReleaser builds Linux and macOS binaries (amd64, arm64) with the UI
-embedded, plus one archive of the builtin model. The release workflow builds
-the multi-arch image: version tags and `latest` on a `v*` tag, `edge` on every
-push to main. The image is distroless, listens on 8080 and keeps its data in
+embedded, plus one archive of the builtin model, into a draft GitHub release
+when a `v*` tag is pushed. Publishing the draft by hand builds the multi-arch
+image's version tag and `latest`; every push to main builds `edge`. The image is distroless, listens on 8080 and keeps its data in
 `/config`. It starts as root only so the binary can give `/config` to
 `PUID`:`PGID` (default 65532) and switch to that user before anything else
 runs (`cmd/mithrandir/user.go`); with `--user` it starts as that user.
