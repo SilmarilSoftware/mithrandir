@@ -5,6 +5,7 @@
 	import { api, problemDetail } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.js';
 	import { subscribeChat, type ChatEvent, type Job } from '#lib/events.ts';
+	import { suggestions } from '#lib/home/home.ts';
 	import {
 		defaultLibrary,
 		offeredLibraries,
@@ -14,13 +15,14 @@
 	import Poster from '../poster/Poster.svelte';
 	import EmptyState from '../shell/EmptyState.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
+	import Wizard from '../shell/Wizard.svelte';
 	import Button from '../ui/Button.svelte';
 	import Dialog from '../ui/Dialog.svelte';
 	import LibraryPicker from '../ui/LibraryPicker.svelte';
 	import Sheet from '../ui/Sheet.svelte';
 	import ConversationList from './ConversationList.svelte';
 	import { libraryNames } from '#lib/library/names.ts';
-	import { libraryLine } from './conversations';
+	import { libraryLine, librarySize } from './conversations';
 	import type { ChatDraft } from './draft';
 	import IndexNotice from './IndexNotice.svelte';
 	import MentionInput from './MentionInput.svelte';
@@ -94,6 +96,9 @@
 	const listed = $derived(conversations.find((c) => c.id === current));
 	const libraryId = $derived(current ? (listed?.libraryId ?? opened.libraryId) : picked);
 	const library = $derived(libraries.find((l) => l.id === libraryId));
+	// Starting a conversation moves the composer. Typing or prefilling it does not.
+	const welcome = $derived(!current && !conversationId);
+	const showHistory = $derived(!welcome || conversations.length > 0);
 	const title = $derived(current ? listed?.title || opened.title || 'New chat' : 'New chat');
 	// The picker offers the libraries the switcher does, and the open
 	// conversation's even when it is turned off.
@@ -177,6 +182,12 @@
 		picked = id;
 		rememberLibrary(id);
 		if (switching) void goto(resolve('chat'));
+	}
+
+	function suggest(idea: string) {
+		text = idea;
+		mentions = [];
+		composer?.focus();
 	}
 
 	async function send(e: Event) {
@@ -313,6 +324,17 @@
 	/>
 {/snippet}
 
+{#snippet picker()}
+	<LibraryPicker
+		libraries={choices}
+		value={libraryId}
+		label="Chat about"
+		detail={welcome && library ? librarySize(library) : ''}
+		class={welcome ? 'max-w-full justify-self-start rounded-full' : ''}
+		onpick={pickLibrary}
+	/>
+{/snippet}
+
 {#snippet icon(d: string)}
 	<svg
 		aria-hidden="true"
@@ -328,70 +350,91 @@
 	</svg>
 {/snippet}
 
-<div class="grid gap-8 md:grid-cols-[15rem_minmax(0,1fr)]">
-	<aside
-		class="hidden md:sticky md:top-20 md:block md:max-h-[calc(100dvh-6rem)] md:self-start md:overflow-y-auto"
-	>
-		{@render list()}
-	</aside>
+<div class={showHistory ? 'grid gap-8 md:grid-cols-[15rem_minmax(0,1fr)]' : ''}>
+	{#if showHistory}
+		<aside
+			class="hidden md:sticky md:top-20 md:block md:max-h-[calc(100dvh-6rem)] md:self-start md:overflow-y-auto"
+		>
+			{@render list()}
+		</aside>
+	{/if}
 
 	<section
 		aria-label="Chat"
 		class="flex min-h-[calc(100dvh-12rem)] min-w-0 flex-col md:min-h-[calc(100dvh-7.5rem)]"
 	>
-		<header class="-mt-2 flex items-center gap-2 border-b pb-3 md:mt-0 md:gap-3">
-			<button
-				type="button"
-				aria-label="Conversations"
-				class="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-raised md:hidden"
-				onclick={() => (drawer = true)}
+		{#if showHistory}
+			<header
+				class={welcome
+					? '-mt-2 md:hidden'
+					: '-mt-2 flex items-center gap-2 border-b pb-3 md:mt-0 md:gap-3'}
 			>
-				{@render icon('M4 7h16M4 12h16M4 17h10')}
-			</button>
-			<div class="flex min-w-0 flex-1 flex-col gap-1 md:flex-row md:items-center md:gap-3">
-				<h2 class="truncate font-display text-base font-semibold md:text-lg">{title}</h2>
-				<p
-					class="truncate text-xs text-muted-fg md:rounded-full md:border md:bg-surface md:px-2.5 md:py-1"
+				<button
+					type="button"
+					aria-label="Conversations"
+					class="-ml-2 flex h-11 shrink-0 items-center gap-2 rounded-md px-3 text-sm hover:bg-raised md:hidden"
+					onclick={() => (drawer = true)}
 				>
-					{library
-						? libraryLine(library, libraryNames(libraries).get(library.id))
-						: listed?.libraryTitle}
-				</p>
-			</div>
-			{#if current && opened.seed}
-				{@const seed = opened.seed}
-				<a
-					href={resolve(`libraries/${libraryId}/items/${seed.id}`)}
-					aria-label={`Started from ${seed.title}`}
-					class="flex max-w-[40%] shrink-0 items-center gap-2 rounded-md p-1 text-sm hover:bg-raised"
-				>
-					<Poster itemId={seed.id} title={seed.title} sizes="1.75rem" class="w-7 rounded-sm" />
-					<span class="hidden truncate sm:inline">{seed.title}</span>
-				</a>
-			{:else if current && opened.seedOutput}
-				{@const seed = opened.seedOutput}
-				<a
-					href={resolve(`collections/${seed.id}`)}
-					aria-label={`Started from ${seed.title}`}
-					class="max-w-[40%] shrink-0 truncate rounded-md p-1 text-sm hover:bg-raised"
-				>
-					{seed.title}
-				</a>
-			{/if}
-			<a
-				href={resolve('chat')}
-				aria-label="New chat"
-				class="-mr-2 flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-raised md:hidden"
-			>
-				{@render icon('M12 5v14M5 12h14')}
-			</a>
-		</header>
+					{@render icon('M4 7h16M4 12h16M4 17h10')}
+					{#if welcome}Conversations{/if}
+				</button>
+				{#if !welcome}
+					<div class="flex min-w-0 flex-1 flex-col gap-1 md:flex-row md:items-center md:gap-3">
+						<h2 class="truncate font-display text-base font-semibold md:text-lg">{title}</h2>
+						<p
+							class="truncate text-xs text-muted-fg md:rounded-full md:border md:bg-surface md:px-2.5 md:py-1"
+						>
+							{library
+								? libraryLine(library, libraryNames(libraries).get(library.id))
+								: listed?.libraryTitle}
+						</p>
+					</div>
+					{#if current && opened.seed}
+						{@const seed = opened.seed}
+						<a
+							href={resolve(`libraries/${libraryId}/items/${seed.id}`)}
+							aria-label={`Started from ${seed.title}`}
+							class="flex max-w-[40%] shrink-0 items-center gap-2 rounded-md p-1 text-sm hover:bg-raised"
+						>
+							<Poster itemId={seed.id} title={seed.title} sizes="1.75rem" class="w-7 rounded-sm" />
+							<span class="hidden truncate sm:inline">{seed.title}</span>
+						</a>
+					{:else if current && opened.seedOutput}
+						{@const seed = opened.seedOutput}
+						<a
+							href={resolve(`collections/${seed.id}`)}
+							aria-label={`Started from ${seed.title}`}
+							class="max-w-[40%] shrink-0 truncate rounded-md p-1 text-sm hover:bg-raised"
+						>
+							{seed.title}
+						</a>
+					{/if}
+					<a
+						href={resolve('chat')}
+						aria-label="New chat"
+						class="-mr-2 flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-raised md:hidden"
+					>
+						{@render icon('M12 5v14M5 12h14')}
+					</a>
+				{/if}
+			</header>
+		{/if}
 
-		<div class="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 py-6">
+		<div
+			class={[
+				'mx-auto flex w-full flex-col gap-4',
+				welcome ? 'mt-auto max-w-2xl py-6' : 'max-w-3xl flex-1 py-6'
+			]}
+		>
 			{#if index && libraryId}<IndexNotice {libraryId} status={index} />{/if}
 			{#if failure}<ErrorState message={failure} onretry={() => ((failure = ''), onready())} />{/if}
 
-			{#if messages.length || turn}
+			{#if welcome}
+				<Wizard class="mx-auto w-20 text-accent sm:w-24" />
+				<h2 class="text-center text-2xl font-semibold tracking-tight text-balance sm:text-4xl">
+					What would you like to watch?
+				</h2>
+			{:else if messages.length || turn}
 				<MessageView
 					{messages}
 					{drafts}
@@ -410,29 +453,39 @@
 			{#if sendError}<ErrorState message={sendError} />{/if}
 		</div>
 
-		<!-- The composer stays at the bottom of the screen, above the phone tabs. -->
 		<form
 			onsubmit={send}
-			class="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] mx-auto w-full max-w-3xl bg-bg pt-2 pb-3 md:bottom-0 md:pb-6"
+			class={[
+				'mx-auto w-full',
+				welcome
+					? 'mb-auto max-w-2xl pb-12'
+					: 'sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] max-w-3xl bg-bg pt-2 pb-3 md:bottom-0 md:pb-6'
+			]}
 		>
-			<div class="relative flex items-end gap-2 rounded-2xl border bg-surface p-2">
-				<LibraryPicker
-					libraries={choices}
-					value={libraryId}
-					label="Chat about"
-					onpick={pickLibrary}
-				/>
+			<div
+				class={[
+					'relative gap-2 rounded-2xl border bg-surface has-[textarea:focus]:border-ring',
+					welcome
+						? 'grid grid-cols-[minmax(0,1fr)_auto] items-center p-3 shadow-sm'
+						: 'flex items-end p-2'
+				]}
+			>
+				{#if !welcome}{@render picker()}{/if}
 				<MentionInput
 					bind:element={composer}
 					bind:value={text}
 					bind:mentions
+					{welcome}
 					{libraryId}
 					library={library?.title}
 					onsubmit={send}
-					placeholder={messages.length
-						? 'Reply, or ask for changes…'
-						: `Ask about ${library?.title ?? 'this library'}`}
+					placeholder={welcome
+						? 'Ask about a mood, genre or actor…'
+						: messages.length
+							? 'Reply, or ask for changes…'
+							: `Ask about ${library?.title ?? 'this library'}`}
 				/>
+				{#if welcome}{@render picker()}{/if}
 				<Button
 					type="submit"
 					size="icon"
@@ -443,10 +496,28 @@
 					{@render icon('M12 19V5M5 12l7-7 7 7')}
 				</Button>
 			</div>
-			<p class="mt-2 hidden px-1 text-xs text-muted-fg md:block">
-				Each chat talks to one library. Picking another library starts a new chat. Type @ to name
-				one of its collections or playlists.
-			</p>
+			{#if welcome}
+				<div class="mt-4 flex flex-wrap justify-center gap-2" role="group" aria-label="Suggestions">
+					{#each suggestions.slice(0, 3) as idea (idea)}
+						<button
+							type="button"
+							class="min-h-10 rounded-full border px-3.5 text-sm text-muted-fg hover:bg-raised hover:text-fg"
+							disabled={sending}
+							onclick={() => suggest(idea)}
+						>
+							{idea}
+						</button>
+					{/each}
+				</div>
+				<p class="mt-4 text-center text-xs text-muted-fg">
+					Type @ to mention a collection or playlist.
+				</p>
+			{:else}
+				<p class="mt-2 hidden px-1 text-xs text-muted-fg md:block">
+					Each chat talks to one library. Picking another library starts a new chat. Type @ to name
+					one of its collections or playlists.
+				</p>
+			{/if}
 		</form>
 	</section>
 </div>

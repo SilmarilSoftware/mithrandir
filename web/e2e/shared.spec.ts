@@ -122,9 +122,19 @@ test('a shared user drafts a playlist in chat, adds it to their Plex, edits and 
 	// Chat drafts a playlist, and Add to Plex makes it in the friend's own
 	// Plex account, not the owner's.
 	await places(page, isMobile).getByRole('link', { name: 'Chat' }).click();
-	await expect(page.getByRole('heading', { name: 'New chat' })).toBeVisible();
+	const welcome = page.getByRole('heading', { name: 'What would you like to watch?' });
+	await expect(welcome).toBeInViewport();
+	await fitsTheScreen(page);
+	const idea = page.getByRole('button', { name: 'A thriller for tonight' });
+	await expect(idea).toBeInViewport();
+	await idea.click();
+	await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue(
+		'A thriller for tonight'
+	);
 	await page.getByRole('textbox', { name: 'Message' }).fill('Make me a playlist for movie night');
+	await expect(welcome).toBeVisible();
 	await page.getByRole('button', { name: 'Send' }).click();
+	await expect(welcome).toHaveCount(0);
 	// The turn takes four model calls; wait for each thing it shows in turn,
 	// as the Christmas chat does, rather than for the finished draft at once.
 	const answer = page
