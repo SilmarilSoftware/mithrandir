@@ -139,7 +139,12 @@ The image is built for `linux/amd64` and `linux/arm64`.
 
 #### On Unraid
 
-Until Mithrandir is in Community Applications, add it by hand under
+In the **Apps** tab (Community Applications), search for **Mithrandir** and
+install it. The template fills in everything below; change the host port if
+8484 is taken, then **Apply**. **Show more settings** holds `PUID`, `PGID`,
+`UMASK` and two optional variables from [Configuration](#configuration).
+
+If Mithrandir is not listed yet, add it by hand under
 **Docker › Add Container**:
 
 | Field | Value |

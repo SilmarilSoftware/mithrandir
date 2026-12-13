@@ -1,0 +1,52 @@
+<?xml version="1.0"?>
+<!--
+  Mithrandir's Unraid template, listed in Community Applications from this
+  repository together with ca_profile.xml at its root. CA reads both from
+  main, so a change here reaches Unraid users soon after it merges.
+  icon.png is web/static/brand/favicon.svg rendered at 512 by 512 pixels.
+  unraid_test.go at the repository root checks the links and variables.
+-->
+<Container version="2">
+  <Name>mithrandir</Name>
+  <Repository>ghcr.io/silmarilsoftware/mithrandir:latest</Repository>
+  <Registry>https://github.com/SilmarilSoftware/mithrandir/pkgs/container/mithrandir</Registry>
+  <Network>bridge</Network>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/SilmarilSoftware/mithrandir/issues</Support>
+  <Project>https://github.com/SilmarilSoftware/mithrandir</Project>
+  <ReadMe>https://github.com/SilmarilSoftware/mithrandir/blob/main/docs/install.md#on-unraid</ReadMe>
+  <TemplateURL>https://raw.githubusercontent.com/SilmarilSoftware/mithrandir/main/deploy/unraid/mithrandir.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/SilmarilSoftware/mithrandir/main/deploy/unraid/icon.png</Icon>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <Overview>Your personal AI film curator for Plex. Mithrandir reads your Plex film libraries and uses an AI model you choose to suggest collections and playlists, keep them up to date as new films arrive, and chat with you about what to watch. Nothing changes in Plex until you approve it.
+
+Use Ollama or another OpenAI-compatible server on your network, or an API key for Anthropic, OpenAI, Google Gemini or OpenRouter. A small model in your homelab is enough, and search uses an embedding model built into the image.
+
+After the container starts, open the WebUI at your server's IP address and sign in with the Plex account that owns your Plex server. That account becomes the admin, and the rest of the setup happens in the app.</Overview>
+  <Category>MediaApp:Video AI:</Category>
+  <ExtraSearchTerms>plex collections playlists movies films ai llm ollama curator recommendations</ExtraSearchTerms>
+  <Requires>A Plex Media Server and the Plex account that owns it. A model to talk to: Ollama or another OpenAI-compatible server on your network, or an API key for Anthropic, OpenAI, Google Gemini or OpenRouter.</Requires>
+  <License>Apache-2.0</License>
+  <Changes>
+### 2026-12-13
+- First listing in Community Applications, for Mithrandir 1.0.0.
+- Release notes: https://github.com/SilmarilSoftware/mithrandir/releases
+  </Changes>
+  <Date>2026-12-13</Date>
+  <DefaultTagDescription>Latest release</DefaultTagDescription>
+  <Branch>
+    <Tag>edge</Tag>
+    <TagDescription>Newest build of main, before it is released. Expect rough edges.</TagDescription>
+  </Branch>
+  <Screenshot>https://raw.githubusercontent.com/SilmarilSoftware/mithrandir/main/docs/media/hero.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/SilmarilSoftware/mithrandir/main/docs/media/chat-light.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/SilmarilSoftware/mithrandir/main/docs/media/review-dark.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/SilmarilSoftware/mithrandir/main/docs/media/collection-dark.png</Screenshot>
+  <Config Name="WebUI" Target="8080" Default="8484" Mode="tcp" Description="Port for the web interface. 8080 is busy on many Unraid servers, so the host side defaults to 8484." Type="Port" Display="always" Required="true" Mask="false">8484</Config>
+  <Config Name="Appdata" Target="/config" Default="/mnt/user/appdata/mithrandir" Mode="rw" Description="The database and deployment.key, the key that encrypts Plex tokens and API keys. Back this folder up; one is no use without the other." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/mithrandir</Config>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User Mithrandir runs as and gives the appdata folder to. 99 is Unraid's nobody." Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Group Mithrandir runs as. 100 is Unraid's users." Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+  <Config Name="UMASK" Target="UMASK" Default="022" Mode="" Description="Permission mask for the files Mithrandir creates. Use 002 if other containers in the users group write the folder." Type="Variable" Display="advanced" Required="false" Mask="false">022</Config>
+  <Config Name="Public URL" Target="MITHRANDIR_SERVER_PUBLIC_URL" Default="" Mode="" Description="Leave empty: Mithrandir learns its address when you set it up. Set it only to get back in after locking yourself out of Settings › Network, then empty it again." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="Deployment key" Target="MITHRANDIR_DEPLOYMENT_KEY" Default="" Mode="" Description="Leave empty to keep the key in deployment.key in appdata. To keep it out of appdata backups instead, set base64 of 32 random bytes (openssl rand -base64 32) before the first start and store it safely." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+</Container>

@@ -355,3 +355,7 @@ image's version tag and `latest`; every push to main builds `edge`. The image is
 `/config`. It starts as root only so the binary can give `/config` to
 `PUID`:`PGID` (default 65532) and switch to that user before anything else
 runs (`cmd/mithrandir/user.go`); with `--user` it starts as that user.
+The Unraid Community Applications listing is `deploy/unraid/mithrandir.xml`
+plus `ca_profile.xml` at the root. CA reads both from main, so a merge
+updates the listing; `unraid_test.go` checks them against the image, the
+release tags and the install guide.

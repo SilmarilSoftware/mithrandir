@@ -164,7 +164,7 @@ before Codex sees the new commits.
 
   | Changed | Jobs that run |
   | --- | --- |
-  | Go code, `internal/`, `cmd/`, `testdata/`, `api/` | `lint` (Go half), `generated`, `go-test`, `security`, `provider-contract`, `e2e` |
+  | Go code, `internal/`, `cmd/`, `testdata/`, `api/`, `deploy/unraid/`, `ca_profile.xml` | `lint` (Go half), `generated`, `go-test`, `security`, `provider-contract`, `e2e` |
   | `web/` | `lint` (web half), `generated`, `security` (web half), `e2e` |
   | `internal/store/migrations/` | the Go jobs and `migrations` |
   | `ci.yml`, `.github/actions/`, `Makefile`, `go.mod`, `go.sum`, or any file the script does not know | everything but `image` and `release-dry-run` |
