@@ -34,7 +34,9 @@ else
       # The OpenAPI document is generated from Go and generates the web client.
       api/*)
         go=true web=true ;;
-      *.go | cmd/* | internal/* | testdata/* | sqlc.yaml | .golangci.yml)
+      # unraid_test.go checks the Unraid template and the CA profile.
+      *.go | cmd/* | internal/* | testdata/* | sqlc.yaml | .golangci.yml | \
+        deploy/unraid/* | ca_profile.xml)
         go=true ;;
       web/*)
         web=true ;;
