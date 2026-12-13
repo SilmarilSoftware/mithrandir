@@ -102,7 +102,7 @@ plex-journey)
 	;;
 perf)
 	# The load test at one size on this fixed-size service. The report's raw
-	# numbers follow the Markdown between two marker lines, so harness.yml can
+	# numbers follow the Markdown between two marker lines, so railway-test-harness.yml can
 	# compare them with earlier nights (internal/loadtest/cmd/perfcheck).
 	out=bin/loadtest/harness
 	make loadtest SIZES="${PERF_SIZES:-50k}" LOADTEST_OUT="$out"

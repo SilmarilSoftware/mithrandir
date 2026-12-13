@@ -1,7 +1,7 @@
 // Command perfcheck compares a load test's report.json with the earlier
 // runs kept in a history directory, saves it there, drops runs older than
 // the keep window, and exits 1 when a phase or a probe's p95 got slower than
-// the trend allows. harness.yml runs it on the nightly perf suite's report
+// the trend allows. railway-test-harness.yml runs it on the nightly perf suite's report
 // (docs/testing.md, "Real Plex and the test harness").
 package main
 

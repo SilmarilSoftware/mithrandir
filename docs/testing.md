@@ -219,7 +219,7 @@ flowchart LR
 `make harness` needs only `HARNESS_URL` and `HARNESS_KEY`; the test tokens
 stay on Railway. The run service takes one suite at a time. While it is busy
 it answers 409 and the caller waits its turn (up to `HARNESS_WAIT`, 45
-minutes). Each pull request has its own queue in `harness.yml`: a newer push
+minutes). Each pull request has its own queue in `railway-test-harness.yml`: a newer push
 replaces its waiting run, and a running suite always finishes.
 
 | Suite | Proves | Runs on a pull request that changes | Time |
@@ -229,7 +229,7 @@ replaces its waiting run, and a running suite always finishes.
 | `plex-journey` | The owner's whole journey in a browser with nothing fake: sign in, connect, sync, categorize, add a collection to Plex, chat | its spec, the harness | 2 to 5 min |
 | `perf` | The load test at 50,000 films (`PERF_SIZES`), fake embedder and model, on the same machine every night | never: nightly and by hand | about 8 min |
 
-`harness.yml` compares each `perf` phase and each probe's p95 with the
+`railway-test-harness.yml` compares each `perf` phase and each probe's p95 with the
 median of the last 14 nights (`internal/loadtest/cmd/perfcheck`, history kept
 30 days in the Actions cache). One more than 15% slower, and past a floor of
 2 seconds for a phase or 50 ms for a probe, fails the night. Railway's run
