@@ -252,3 +252,26 @@ func TestPullFollowsTheUsersRole(t *testing.T) {
 		t.Error("the output went missing")
 	}
 }
+
+// A collection deleted in Plex cannot be read, so the pull fails for good
+// and records nothing.
+func TestPullOfACollectionGoneFromPlex(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newAuthEnv(t, testOrigin)
+	r := e.newReviewer(t, "plex-a", fakeAccountToken)
+	o := e.applyCollection(t, r)
+	if err := e.plexWriter(t, r).DeleteCollection(ctx, o.RatingKey); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := e.review(t, r.s, "POST", "/api/v1/outputs/"+o.ID+"/pull", nil); status != http.StatusAccepted {
+		t.Fatal("POST pull")
+	}
+	e.drainPulls(t)
+	if run := e.pullJob(t, r, o.ID); run.Status != "failed" || !strings.Contains(run.Error, "no longer in Plex") {
+		t.Errorf("pull job = %+v, want failed: no longer in Plex", run)
+	}
+	if _, body := e.review(t, r.s, "GET", "/api/v1/outputs/"+o.ID, nil); len(idsOf(body["items"])) != 2 {
+		t.Errorf("recorded items = %v, want the two still recorded", idsOf(body["items"]))
+	}
+}

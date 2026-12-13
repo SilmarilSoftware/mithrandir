@@ -124,3 +124,46 @@ func TestOutputJobsShareOneQueue(t *testing.T) {
 		}
 	}
 }
+
+// TestPullWaitsForEveryOtherJobOfTheOutput checks which error a sync from
+// Plex gets while each kind of job is active for the same output, and that
+// a pull it can start wakes the runner.
+func TestPullWaitsForEveryOtherJobOfTheOutput(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, tn := startEnv(t)
+	woken := 0
+	s.Wake = func() { woken++ }
+	tests := []struct {
+		active, payload string
+		want            error
+	}{
+		{UpdateJobType, "o1", ErrUpdateRunning},
+		{DeleteJobType, "o2", ErrDeleteRunning},
+		{ResyncJobType, "o3", ErrResyncRunning},
+	}
+	for _, tt := range tests {
+		if _, err := tn.EnqueueJob(ctx, tt.active, []byte(tt.payload)); err != nil {
+			t.Fatal(err)
+		}
+		if _, started, err := s.StartPull(ctx, tn, tt.payload); !errors.Is(err, tt.want) || started {
+			t.Errorf("StartPull during %s = %v, %v; want %v", tt.active, started, err, tt.want)
+		}
+	}
+	if woken != 0 {
+		t.Errorf("woke the runner %d times for refused pulls", woken)
+	}
+	if _, started, err := s.StartPull(ctx, tn, "o4"); err != nil || !started || woken != 1 {
+		t.Fatalf("StartPull = %v, %v, woke %d; want started and one wake", started, err, woken)
+	}
+	if _, _, err := s.StartResync(ctx, tn, "o4"); !errors.Is(err, ErrPullRunning) {
+		t.Errorf("StartResync during a pull = %v, want ErrPullRunning", err)
+	}
+}
+
+func TestStartErrorWrapsAnythingElse(t *testing.T) {
+	boom := errors.New("boom")
+	if err := startError("start sync from Plex", boom); !errors.Is(err, boom) || err.Error() != "start sync from Plex: boom" {
+		t.Errorf("startError = %v", err)
+	}
+}
