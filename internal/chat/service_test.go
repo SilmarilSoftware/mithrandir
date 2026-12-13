@@ -428,6 +428,32 @@ func TestManyToolCallsAtOnceDoNotFailTheTurn(t *testing.T) {
 	}
 }
 
+// A tool input over the argument budget gets an error for that call only;
+// the other calls run and the turn goes on.
+func TestOversizedToolInputFailsOnlyItsCall(t *testing.T) {
+	// The fake chat model's window is unknown, so its turn gets the 4k
+	// budget; 1000 is the turn's fixed estimate.
+	big := `{"query":"` + strings.Repeat("x", chat.NewBudget(0, 1000).ToolArgument*3+30) + `"}`
+	e := setupTurn(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{
+		{Reply: fakellm.Reply{ToolCalls: []fakellm.ToolCall{
+			{Name: "search_library", Arguments: json.RawMessage(big)},
+			{Name: "filter_library", Arguments: json.RawMessage(`{"genre":"Comedy"}`)},
+		}}},
+		{Reply: fakellm.Reply{Text: "Here are some comedies."}},
+	}}, store.AIProvider{})
+	if run := e.send(t, "Comedies"); run.Status != store.JobSucceeded {
+		t.Fatalf("turn = %s %q, want it to succeed", run.Status, run.Error)
+	}
+	msgs := e.messages(t)
+	if got := roles(msgs); got != "user,assistant,tool,assistant" {
+		t.Fatalf("roles = %s", got)
+	}
+	results := msgs[2].ToolResults
+	if len(results) != 2 || !strings.Contains(string(results[0].Output), "input too large") || strings.Contains(string(results[1].Output), `"error"`) {
+		t.Errorf("results = %+v, want only the first refused", results)
+	}
+}
+
 func TestDraftChecksItemsAndTarget(t *testing.T) {
 	ctx := context.Background()
 	tests := []struct {

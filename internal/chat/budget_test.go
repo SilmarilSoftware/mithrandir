@@ -138,6 +138,16 @@ func TestFitToolResults(t *testing.T) {
 		{"largest replaced first", []ai.ToolResult{result(0, 3000), result(1, 3300), result(2, 3000)}, []int{1}},
 		{"several replaced", []ai.ToolResult{result(0, 3400), result(1, 3300), result(2, 3200)}, []int{0, 1}},
 	}
+	// Results already as short as the note are kept, even when the prompt
+	// is over without them: CheckPrompt then ends the turn.
+	t.Run("nothing left to replace", func(t *testing.T) {
+		over := append(slices.Clone(msgs), user(strings.Repeat("y", small.Prompt*3)))
+		in := []ai.ToolResult{result(0, 10), result(1, 10)}
+		got := small.FitToolResults(over, in)
+		if !slices.EqualFunc(got, in, func(a, b ai.ToolResult) bool { return string(a.Output) == string(b.Output) }) {
+			t.Errorf("results = %+v, want them unchanged", got)
+		}
+	})
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := small.FitToolResults(msgs, tt.results)
