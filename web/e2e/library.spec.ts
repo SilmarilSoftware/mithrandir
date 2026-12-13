@@ -104,14 +104,16 @@ test('the owner sets Mithrandir up, is guided through connecting, picking librar
 	await expect(library).toContainText('38 films');
 	await expect(library).toContainText('not auto-categorized yet');
 
-	// The library is a poster grid with filter chips from what it holds.
+	// The library offers filters based on the films it holds.
 	await library.getByRole('link', { name: 'Browse' }).click();
 	await expect(page.getByText('38 films · Demo Plex Server')).toBeVisible();
 	const grid = page.getByRole('list', { name: 'Movies' }).getByRole('listitem');
 	await expect(grid).toHaveCount(38);
 	const filters = page.getByRole('navigation', { name: 'Filters' });
-	await filters.getByRole('link', { name: '1940s' }).click();
-	await expect(filters.getByRole('link', { name: '1940s' })).toHaveAttribute(
+	await filters.getByRole('button', { name: 'Filters' }).click();
+	await page.getByRole('combobox', { name: 'Decade' }).selectOption({ label: '1940s' });
+	await page.getByRole('link', { name: 'Apply filters' }).click();
+	await expect(filters.getByRole('link', { name: 'Remove 1940s' })).toHaveAttribute(
 		'aria-current',
 		'true'
 	);
@@ -119,12 +121,15 @@ test('the owner sets Mithrandir up, is guided through connecting, picking librar
 		/It's a Wonderful Life.*1946 · Frank Capra/,
 		/Miracle on 34th Street/
 	]);
-	await filters.getByRole('link', { name: 'All films' }).click();
+	await filters.getByRole('link', { name: 'Clear filters' }).click();
 	await expect(grid).toHaveCount(38);
 
 	await page.getByRole('searchbox', { name: 'Search titles' }).fill('romulus');
 	await page.getByRole('button', { name: 'Search' }).click();
 	await expect(grid).toHaveCount(1);
+	await expect(page.getByRole('status', { name: 'Results' })).toHaveText(
+		'1 film matching “romulus”'
+	);
 	await grid.getByRole('link', { name: /Alien: Romulus/ }).click();
 	const film = page.getByRole('article', { name: 'Alien: Romulus' });
 	await expect(film).toContainText('2024');
@@ -274,10 +279,10 @@ test('categorization stages proposals; the owner edits one and adds it to Plex',
 	// Browse films opens the library, where the films still waiting for
 	// review carry a badge, and a film's page links to its proposal.
 	await page.getByRole('list', { name: 'Libraries' }).getByRole('link', { name: 'Movies' }).click();
-	await page
-		.getByRole('navigation', { name: 'Filters' })
-		.getByRole('link', { name: 'Family' })
-		.click();
+	await page.getByRole('button', { name: 'Filters' }).click();
+	await page.getByRole('combobox', { name: 'Genre' }).selectOption({ label: 'Family' });
+	await page.getByRole('link', { name: 'Apply filters' }).click();
+	await expect(page.getByRole('link', { name: 'Remove Family' })).toBeVisible();
 	const waiting = page
 		.getByRole('list', { name: 'Movies' })
 		.getByRole('listitem')

@@ -1,5 +1,5 @@
 import { api, problemDetail } from '#lib/api/client.ts';
-import { filterCollections, pickedLibrary } from '#lib/outputs/collections.ts';
+import { pickedLibrary } from '#lib/outputs/collections.ts';
 import { offeredLibraries } from '#lib/shell/nav.svelte.ts';
 import type { PageLoad } from './$types';
 
@@ -18,7 +18,7 @@ export const load: PageLoad = async ({ url }) => {
 		libraries: offered,
 		library,
 		outputs: outputs.data?.outputs ?? [],
-		adoptable: filterCollections(adoptable.data?.adoptable ?? [], { library, kind: '', q: '' }),
+		adoptable: adoptable.data?.adoptable ?? [],
 		failure: outputs.data
 			? ''
 			: problemDetail(outputs.error, 'Could not load your collections and playlists.')

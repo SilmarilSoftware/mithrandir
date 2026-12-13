@@ -1,6 +1,4 @@
-import type { components } from '#lib/api/schema.js';
-
-/** What a library page shows: a title search and at most one filter chip. */
+/** What a library page shows: a title search and any combination of filters. */
 export type BrowseQuery = {
 	q: string;
 	decade: number;
@@ -8,8 +6,6 @@ export type BrowseQuery = {
 	collection: '' | 'in' | 'none';
 	offset: number;
 };
-
-export type LibraryFilters = components['schemas']['LibraryFilters'];
 
 export type Chip = { label: string; href: string; current: boolean };
 
@@ -38,25 +34,19 @@ export function browseHref(base: string, query: Partial<BrowseQuery>): string {
 	return search ? `${base}?${search}` : base;
 }
 
-/**
- * The filter chips for a library: All films, Collections, each decade and
- * genre the library has, and Not in a collection. Picking one keeps the
- * title search and starts again at the first page.
- */
-export function filterChips(base: string, query: BrowseQuery, filters: LibraryFilters): Chip[] {
-	const chip = (label: string, pick: Partial<BrowseQuery>): Chip => ({
-		label,
-		href: browseHref(base, { q: query.q, ...pick }),
-		current:
-			(pick.decade ?? 0) === query.decade &&
-			(pick.genre ?? '') === query.genre &&
-			(pick.collection ?? '') === query.collection
-	});
-	return [
-		chip('All films', {}),
-		chip('Collections', { collection: 'in' }),
-		...(filters.decades ?? []).map((decade) => chip(`${decade}s`, { decade })),
-		...(filters.genres ?? []).map((genre) => chip(genre, { genre })),
-		chip('Not in a collection', { collection: 'none' })
+/** Keep the shortcut to uncollected films visible. Each active chip
+ * removes only its own filter, starting again on the first page. */
+export function filterChips(base: string, query: BrowseQuery): Chip[] {
+	const { collection, decade, genre } = query;
+	const link = (pick: Partial<BrowseQuery>) => browseHref(base, { ...query, ...pick, offset: 0 });
+	const chips = [
+		{
+			label: collection === 'in' ? 'In a collection' : 'Not in a collection',
+			href: link({ collection: collection ? '' : 'none' }),
+			current: Boolean(collection)
+		}
 	];
+	if (decade) chips.push({ label: `${decade}s`, href: link({ decade: 0 }), current: true });
+	if (genre) chips.push({ label: genre, href: link({ genre: '' }), current: true });
+	return chips;
 }

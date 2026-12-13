@@ -1,10 +1,12 @@
 <script lang="ts">
+	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import {
 		collectionsHref,
 		countLine,
 		filterCollections,
 		kindOptions,
+		type AdoptableRow,
 		type CollectionRow,
 		type KindFilter
 	} from '#lib/outputs/collections.ts';
@@ -12,18 +14,21 @@
 	import { cn } from '#lib/utils.ts';
 	import FilterChips from '../library/FilterChips.svelte';
 	import EmptyState from '../shell/EmptyState.svelte';
+	import PageHeader from '../shell/PageHeader.svelte';
+	import { buttonVariants } from '../ui/button.ts';
 	import Input from '../ui/Input.svelte';
 	import CollectionCard from './CollectionCard.svelte';
+	import OutputAdopt from './OutputAdopt.svelte';
 
-	// The Collections tab's grid: library chips (links, so ?library= keeps the
-	// choice), a Collections / Playlists / All switch and a title search over
-	// every managed output the page loaded, then one card each.
+	// One set of filters for the managed cards and those made in Plex.
 	let {
 		outputs,
+		adoptable = [],
 		libraries,
 		library = ''
 	}: {
 		outputs: CollectionRow[];
+		adoptable?: AdoptableRow[];
 		/** The libraries the chips offer; with one or none the chips are hidden. */
 		libraries: { id: string; title: string; serverName?: string }[];
 		/** The library the page shows, or '' for every library. */
@@ -33,6 +38,14 @@
 	let kind = $state<KindFilter>('');
 	let q = $state('');
 
+	const search = $derived(kind ? `Find a ${kind}` : 'Search collections and playlists');
+	const chatQuery = $derived.by(() => {
+		const params = new SvelteURLSearchParams();
+		if (library) params.set('library', library);
+		if (kind) params.set('prompt', `Make a ${kind} of `);
+		return params.toString();
+	});
+	const browse = $derived(library || (libraries.length === 1 && libraries[0].id));
 	const base = resolve('collections');
 	// With libraries on two or more servers a name says the server too.
 	const names = $derived(libraryNames(libraries));
@@ -44,30 +57,45 @@
 			current: l.id === library
 		}))
 	]);
-	const shown = $derived(
-		filterCollections(outputs, { library, kind, q }).map((o) => ({
-			...o,
-			libraryTitle: names.get(o.libraryId) ?? o.libraryTitle
-		}))
-	);
+	const filter = $derived({ library, kind, q });
+	const named = <T extends CollectionRow | AdoptableRow>(o: T) => ({
+		...o,
+		libraryTitle: names.get(o.libraryId) ?? o.libraryTitle
+	});
+	const shown = $derived(filterCollections(outputs, filter).map(named));
+	const made = $derived(filterCollections(adoptable, filter).map(named));
 	const showLibrary = $derived(library === '' && libraries.length > 1);
 </script>
 
-{#if outputs.length === 0}
+<PageHeader title="Collections">
+	{#snippet actions()}
+		{#if libraries.length}
+			<a
+				href={browse ? resolve(`libraries/${browse}`) : '#browse-heading'}
+				class={buttonVariants({ variant: 'outline' })}
+			>
+				Browse films
+			</a>
+		{/if}
+		<a href={resolve(chatQuery ? `chat?${chatQuery}` : 'chat')} class={buttonVariants()}>
+			{kind ? `Ask for a ${kind}` : 'Ask in Chat'}
+		</a>
+	{/snippet}
+</PageHeader>
+{#if !outputs.length && !adoptable.length}
 	<EmptyState title="Nothing in Plex yet">
 		Collections and playlists you add to Plex from
 		<a href={resolve('review')} class="underline">Review</a> appear here.
-		<a href={resolve('chat')} class="underline">Ask in Chat</a> for a new one.
 	</EmptyState>
 {:else}
 	<div class="flex flex-col gap-4">
-		<div class="flex flex-col gap-3 md:flex-row md:items-center">
+		<div class="flex flex-col gap-3 lg:flex-row lg:items-center">
 			{#if libraries.length > 1}
-				<div class="min-w-0 md:flex-1">
+				<div class="min-w-0 lg:flex-1">
 					<FilterChips {chips} label="Libraries" />
 				</div>
 			{/if}
-			<div class="flex flex-wrap items-center gap-3 md:ml-auto md:flex-nowrap">
+			<div class="flex flex-wrap items-center gap-3 lg:ml-auto lg:flex-nowrap">
 				<div
 					role="group"
 					aria-label="Kind"
@@ -92,16 +120,26 @@
 				<Input
 					type="search"
 					bind:value={q}
-					aria-label="Find a collection"
-					placeholder="Find a collection"
-					class="h-10 min-w-48 flex-1 md:w-56 md:flex-none"
+					aria-label={search}
+					placeholder={search}
+					class="h-10 min-w-64 flex-1 lg:w-72 lg:flex-none"
 				/>
 			</div>
 		</div>
-		<p class="text-sm text-muted-fg" aria-live="polite">{countLine(shown, kind)}</p>
-		{#if shown.length === 0}
+		<p class="text-sm text-muted-fg" aria-live="polite">
+			{#if library}{names.get(library)} ·
+			{/if}
+			{#if shown.length || !made.length}
+				<span>{countLine(shown, kind)}</span>
+				{#if made.length}
+					managed ·
+				{/if}
+			{/if}
+			{#if made.length}{made.length} made in Plex{/if}
+		</p>
+		{#if !shown.length && !made.length}
 			<EmptyState title="Nothing matches">Try another library, kind or title.</EmptyState>
-		{:else}
+		{:else if shown.length}
 			<ul
 				aria-label="Collections and playlists"
 				class="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] sm:gap-5"
@@ -113,5 +151,6 @@
 				{/each}
 			</ul>
 		{/if}
+		<OutputAdopt adoptable={made} {showLibrary} />
 	</div>
 {/if}

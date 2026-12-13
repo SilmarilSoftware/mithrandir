@@ -76,6 +76,10 @@ describe('CollectionGrid', () => {
 			['Anime', '/collections?library=anime']
 		]);
 		expect(chips.getByRole('link', { name: 'Anime' })).toHaveAttribute('aria-current', 'true');
+		expect(screen.getByRole('link', { name: 'Browse films' })).toHaveAttribute(
+			'href',
+			'/libraries/anime'
+		);
 		expect(cards()).toEqual(['Studio Ghibli']);
 		// One library is showing, so the cards leave its name out.
 		expect(grid().getByRole('link', { name: 'Studio Ghibli' })).toHaveAccessibleDescription(
@@ -119,7 +123,7 @@ describe('CollectionGrid', () => {
 
 	it('searches titles, and says when nothing matches', async () => {
 		render(CollectionGrid, { outputs, libraries });
-		const search = screen.getByRole('searchbox', { name: 'Find a collection' });
+		const search = screen.getByRole('searchbox', { name: 'Search collections and playlists' });
 		await fireEvent.input(search, { target: { value: 'star' } });
 		expect(cards()).toEqual(['Star Trek']);
 		await fireEvent.input(search, { target: { value: 'zzz' } });
@@ -127,6 +131,41 @@ describe('CollectionGrid', () => {
 			screen.queryByRole('list', { name: 'Collections and playlists' })
 		).not.toBeInTheDocument();
 		expect(screen.getByText('Nothing matches')).toBeInTheDocument();
+	});
+
+	it('matches the search and editable Chat prompt to the chosen kind and library', async () => {
+		render(CollectionGrid, { outputs, libraries, library: 'movies' });
+		expect(screen.getByRole('link', { name: 'Ask in Chat' })).toHaveAttribute(
+			'href',
+			'/chat?library=movies'
+		);
+		for (const kind of ['playlist', 'collection']) {
+			await fireEvent.click(screen.getByRole('button', { name: new RegExp(kind, 'i') }));
+			expect(screen.getByRole('searchbox', { name: `Find a ${kind}` })).toHaveAttribute(
+				'placeholder',
+				`Find a ${kind}`
+			);
+			const ask = screen.getByRole('link', { name: `Ask for a ${kind}` });
+			const params = new URL((ask as HTMLAnchorElement).href).searchParams;
+			expect(params.get('library')).toBe('movies');
+			expect(params.get('prompt')).toBe(`Make a ${kind} of `);
+		}
+	});
+
+	it('searches managed and Plex titles together, including Plex-only matches', async () => {
+		const adoptable = [{ ...outputs[2], ratingKey: '1', title: 'Alien Night' }];
+		render(CollectionGrid, { outputs, libraries, adoptable });
+		const search = screen.getByRole('searchbox');
+		await fireEvent.input(search, { target: { value: 'star' } });
+		expect(cards()).toEqual(['Star Trek']);
+		expect(screen.queryByRole('list', { name: 'Made in Plex' })).not.toBeInTheDocument();
+		await fireEvent.input(search, { target: { value: 'alien' } });
+		expect(screen.getByText('1 made in Plex')).toBeVisible();
+		expect(screen.getByRole('button', { name: 'Adopt Alien Night' })).toBeVisible();
+		expect(screen.queryByText('Nothing matches')).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Collections' }));
+		expect(screen.queryByRole('list', { name: 'Made in Plex' })).not.toBeInTheDocument();
+		expect(screen.getByText('Nothing matches')).toBeVisible();
 	});
 
 	it('hides the library chips and names no library with only one library', () => {

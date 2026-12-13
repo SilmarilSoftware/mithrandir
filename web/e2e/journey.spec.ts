@@ -121,10 +121,24 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 			.getByRole('link', { name: 'Christmas Classics' })
 	).toBeVisible();
 	await fitsTheScreen(page);
+	await page.getByRole('button', { name: 'Playlists' }).click();
+	await page.getByRole('link', { name: 'Ask for a playlist' }).click();
+	await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue('Make a playlist of ');
+	await page.goBack();
 	await page.getByRole('list', { name: 'Libraries' }).getByRole('link', { name: 'Movies' }).click();
 	const grid = page.getByRole('list', { name: 'Movies' }).getByRole('listitem');
 	await expect(grid).toHaveCount(38);
 	await fitsTheScreen(page);
+	await page.getByRole('link', { name: 'Not in a collection' }).click();
+	await page.getByRole('button', { name: 'Filters (1)' }).click();
+	await page.getByRole('combobox', { name: 'Decade' }).selectOption({ label: '1990s' });
+	await fitsTheScreen(page);
+	await page.getByRole('link', { name: 'Apply filters' }).click();
+	await expect(page.getByRole('button', { name: 'Filters (2)' })).toBeInViewport();
+	await expect(page).toHaveURL(/decade=1990&collection=none/);
+	await fitsTheScreen(page);
+	await page.getByRole('link', { name: 'Clear filters' }).click();
+	await expect(grid).toHaveCount(38);
 	await grid.getByRole('link', { name: /^Elf\b/ }).click();
 	await expect(page.getByRole('article', { name: 'Elf' })).toContainText('Jon Favreau');
 	await fitsTheScreen(page);
