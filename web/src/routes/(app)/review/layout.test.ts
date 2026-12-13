@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import { createRawSnippet, flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { row } from '#lib/components/proposals/fixtures.ts';
@@ -44,6 +44,24 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('the Review layout', () => {
+	it('only prompts for a selection when the filtered queue has proposals', async () => {
+		render(Layout, {
+			data: {
+				user: { id: 'u1', username: 'owner', displayName: 'Owner', role: 'admin' },
+				libraries,
+				library: '',
+				tab: undefined,
+				failure: ''
+			},
+			children
+		});
+		await screen.findByRole('button', { name: 'Waiting 2' });
+		expect(screen.getByText('pane')).toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'In Plex 0' }));
+		expect(screen.getByText('Nothing has been added to Plex yet.')).toBeInTheDocument();
+		expect(screen.queryByText('pane')).not.toBeInTheDocument();
+	});
+
 	it('narrows the queue to the library a ?library= link names every time it is followed', async () => {
 		render(Layout, {
 			data: {

@@ -29,12 +29,14 @@
 		libraries = [],
 		currentId = '',
 		tab = $bindable('waiting'),
+		onfilteredout,
 		onremoved
 	}: {
 		queue: ReviewQueue;
 		libraries?: { id: string; title: string; serverName?: string }[];
 		currentId?: string;
 		tab?: ReviewTab;
+		onfilteredout?: () => void;
 		onremoved?: (ids: string[]) => void;
 	} = $props();
 
@@ -58,6 +60,14 @@
 	const names = $derived(libraryNames(libraries));
 
 	const shown = $derived(queue.inTab(tab));
+	// Only a deliberate filter change closes a proposal. Applying or rejecting
+	// one moves its row to another tab but keeps the outcome open.
+	function filter(next: ReviewTab, library = queue.library) {
+		tab = next;
+		queue.library = library;
+		if (currentId && !shown.some((p) => p.id === currentId)) onfilteredout?.();
+	}
+
 	// Rows say their state only where the tab does not: approved among the
 	// waiting ones, and an apply still running or unconfirmed.
 	const badged = (s: ProposalState) => s !== 'staged' && s !== 'applied' && s !== 'rejected';
@@ -106,7 +116,7 @@
 			label="Library"
 			all="All libraries"
 			class="h-10 w-full max-w-none shrink-0"
-			onpick={(id) => (queue.library = id)}
+			onpick={(id) => filter(tab, id)}
 		/>
 	{/if}
 
@@ -116,7 +126,7 @@
 				type="button"
 				aria-pressed={tab === t.id}
 				class="rounded-full border px-3 py-1 text-sm text-muted-fg hover:text-fg aria-pressed:border-fg aria-pressed:bg-fg aria-pressed:font-semibold aria-pressed:text-bg"
-				onclick={() => (tab = t.id)}
+				onclick={() => filter(t.id)}
 			>
 				{t.label} <span class="tabular-nums">{queue.counts[t.id]}</span>
 			</button>

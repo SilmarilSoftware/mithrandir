@@ -129,6 +129,25 @@ describe('ProposalQueue', () => {
 		expect(seen).toHaveLength(1);
 	});
 
+	it('keeps a decision open until a filter excludes its updated row', async () => {
+		stubApi({ [route]: mixed() });
+		const queue = new ReviewQueue('l1');
+		const onfilteredout = vi.fn();
+		render(ProposalQueue, { queue, libraries, currentId: 'p1', onfilteredout });
+		await screen.findByRole('link', { name: 'Alien' });
+
+		queue.update(detail({ state: 'applied', editable: false }));
+		await fireEvent.click(await screen.findByRole('button', { name: 'In Plex 2' }));
+		await fireEvent.change(screen.getByRole('combobox', { name: 'Library' }), {
+			target: { value: '' }
+		});
+		expect(onfilteredout).not.toHaveBeenCalled();
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Waiting 1' }));
+		expect(screen.getByRole('link', { name: 'Akira' })).toBeInTheDocument();
+		expect(onfilteredout).toHaveBeenCalledOnce();
+	});
+
 	it('loads new proposals when the stream is ready, a categorize job succeeds or the stream reconnects', async () => {
 		const seen = stubApi({
 			[route]: [

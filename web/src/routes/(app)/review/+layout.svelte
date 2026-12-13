@@ -24,6 +24,8 @@
 	afterNavigate(({ to }) => {
 		const want = libraryFilter(data.libraries, to?.url.searchParams.get('library') ?? null);
 		if (want) queue.library = want;
+		// Back can reopen a proposal from before a library change.
+		if (open && queue.library && queue.library !== open.libraryId) queue.library = open.libraryId;
 	});
 
 	// The tab opens on the open proposal's (or a ?state= link's), then is the
@@ -79,12 +81,15 @@
 				{queue}
 				libraries={data.libraries}
 				currentId={openId}
+				onfilteredout={() => void goto(resolve('review'), { reset: false })}
 				onremoved={removed}
 				bind:tab
 			/>
 		{/if}
 	</aside>
 	<div class={['min-w-0', !openId && 'hidden lg:block']}>
-		{@render children()}
+		{#if openId || queue.counts[tab] > 0}
+			{@render children()}
+		{/if}
 	</div>
 </div>

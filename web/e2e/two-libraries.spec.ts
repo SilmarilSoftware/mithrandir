@@ -55,6 +55,44 @@ test('Auto-categorize on one library leaves the other library alone', async ({ p
 	// Shorts ran nothing.
 	await expect(shorts).toContainText('not auto-categorized yet');
 	await expect(shorts.getByRole('status')).toHaveCount(0);
+
+	// A filter can keep an open proposal, but must never leave another
+	// library's or tab's actions beside the filtered queue.
+	await page
+		.getByRole('navigation', { name: 'Main' })
+		.getByRole('link', { name: /^Review/ })
+		.click();
+	const library = page.getByRole('combobox', { name: 'Library' });
+	const proposal = page.getByRole('link', { name: 'The Lord of the Rings' });
+	const add = page.getByRole('button', { name: 'Add to Plex' });
+	await proposal.click();
+	await expect(add).toBeVisible();
+	await library.selectOption({ label: 'Movies' });
+	await expect(proposal).toHaveAttribute('aria-current', 'page');
+	await expect(add).toBeVisible();
+
+	const inPlex = page.getByRole('button', { name: 'In Plex 0' });
+	await inPlex.click();
+	await expect(add).toHaveCount(0);
+	await expect(page).toHaveURL(/\/review$/);
+	await expect(inPlex).toHaveAttribute('aria-pressed', 'true');
+	await expect(inPlex).toBeFocused();
+
+	await page.getByRole('button', { name: 'Waiting 2' }).click();
+	await proposal.click();
+	await expect(add).toBeVisible();
+	await library.focus();
+	await library.selectOption({ label: 'Shorts' });
+	await expect(page.getByRole('button', { name: 'Waiting 0' })).toBeVisible();
+	await expect(add).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Reject', exact: true })).toHaveCount(0);
+	await expect(page).toHaveURL(/\/review$/);
+	await expect(library).toBeFocused();
+
+	// Back restores a matching queue alongside the reopened proposal.
+	await page.goBack();
+	await expect(proposal).toHaveAttribute('aria-current', 'page');
+	await expect(add).toBeVisible();
 });
 
 /** Whether nothing covers or clips the bottom edge of the element. */
