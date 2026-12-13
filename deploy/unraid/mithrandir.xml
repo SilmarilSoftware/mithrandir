@@ -17,6 +17,7 @@
   <ReadMe>https://github.com/SilmarilSoftware/mithrandir/blob/main/docs/install.md#on-unraid</ReadMe>
   <TemplateURL>https://raw.githubusercontent.com/SilmarilSoftware/mithrandir/main/deploy/unraid/mithrandir.xml</TemplateURL>
   <Icon>https://raw.githubusercontent.com/SilmarilSoftware/mithrandir/main/deploy/unraid/icon.png</Icon>
+  <!-- [PORT:8080] names the container port; Unraid opens the host port mapped to it (8484 by default). -->
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <Overview>Your personal AI film curator for Plex. Mithrandir reads your Plex film libraries and uses an AI model you choose to suggest collections and playlists, keep them up to date as new films arrive, and chat with you about what to watch. Nothing changes in Plex until you approve it.
 
