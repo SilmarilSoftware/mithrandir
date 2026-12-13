@@ -3,7 +3,7 @@
   Mithrandir's Unraid template, listed in Community Applications from this
   repository together with ca_profile.xml at its root. CA reads both from
   main, so a change here reaches Unraid users soon after it merges.
-  icon.png is web/static/brand/favicon.svg rendered at 512 by 512 pixels.
+  icon.png is docs/media/wizard.svg, the app icon, rendered at 512 by 512 pixels.
   unraid_test.go at the repository root checks the links and variables.
 -->
 <Container version="2">
