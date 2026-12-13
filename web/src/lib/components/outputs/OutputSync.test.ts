@@ -64,6 +64,25 @@ describe('OutputSync from Plex', () => {
 		expect(FakeEventSource.last!.closed).toBe(true);
 	});
 
+	it('catches up after the stream reconnects mid-job', async () => {
+		stubApi({
+			[pull]: { status: 202, body: { job: job('output.pull'), started: true } },
+			'GET /api/v1/jobs/j1': {
+				status: 200,
+				body: { job: job('output.pull', { status: 'succeeded' }) }
+			}
+		});
+		const onsynced = vi.fn();
+		const { component } = render(OutputSync, { output: detail(), direction: 'from', onsynced });
+		component.start();
+		await FakeEventSource.connect();
+		await vi.waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Waiting'));
+		// The job ended while the stream was down, so its event never came.
+		FakeEventSource.last!.send('ready', {});
+		await vi.waitFor(() => expect(onsynced).toHaveBeenCalledOnce());
+		expect(FakeEventSource.last!.closed).toBe(true);
+	});
+
 	it('says why when it fails', async () => {
 		stubApi({ [pull]: { status: 202, body: { job: job('output.pull'), started: true } } });
 		const onsynced = vi.fn();
