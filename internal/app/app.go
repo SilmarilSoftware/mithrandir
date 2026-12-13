@@ -551,6 +551,7 @@ func (w wiring) jobServices(s *services) {
 	s.runner.Register(outputs.UpdateJobType, s.outputs.Update)
 	s.runner.Register(outputs.DeleteJobType, s.outputs.Delete)
 	s.runner.Register(outputs.ResyncJobType, s.outputs.Resync)
+	s.runner.Register(outputs.PullJobType, s.outputs.Pull)
 	s.runner.Register(outputs.NewMediaJobType, s.outputs.NewMedia)
 	afterSync := func(ctx context.Context, tn *store.Tenant, connectionID string, libraryIDs []string) error {
 		if err := s.outputs.AfterSync(ctx, tn, connectionID, libraryIDs); err != nil {

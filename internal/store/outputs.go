@@ -314,6 +314,57 @@ func (t *Tenant) FinishOutputResync(ctx context.Context, id string, wrote bool) 
 	})
 }
 
+// ReplaceOutputItems records the films with ratingKeys, in order and once
+// each, as one of the user's outputs' items, in one transaction: what Plex
+// holds in it now, read by Sync from Plex. changed reports whether they
+// differ from the recorded items. It returns
+// ErrUnknownItem, and records nothing, if a key is not a live item of the
+// output's library, and ErrNotFound for a foreign output.
+func (t *Tenant) ReplaceOutputItems(ctx context.Context, id string, ratingKeys []string) (changed bool, err error) {
+	if _, err := t.ManagedOutput(ctx, id); err != nil {
+		return false, err
+	}
+	keys := make([]string, 0, len(ratingKeys))
+	for _, k := range ratingKeys {
+		if !slices.Contains(keys, k) {
+			keys = append(keys, k)
+		}
+	}
+	err = t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		rows, err := q.ListManagedOutputItems(ctx, db.ListManagedOutputItemsParams{ID: id, UserID: t.userID})
+		if err != nil {
+			return fmt.Errorf("list managed output items: %w", err)
+		}
+		recorded := make([]string, 0, len(rows))
+		for _, r := range rows {
+			recorded = append(recorded, r.RatingKey)
+		}
+		if slices.Equal(recorded, keys) {
+			return nil
+		}
+		changed = true
+		if err := q.DeleteManagedOutputItems(ctx, db.DeleteManagedOutputItemsParams{OutputID: id, UserID: t.userID}); err != nil {
+			return fmt.Errorf("clear managed output items: %w", err)
+		}
+		for i, key := range keys {
+			n, err := q.InsertManagedOutputItemByKey(ctx, db.InsertManagedOutputItemByKeyParams{
+				Position: int64(i), OutputID: id, UserID: t.userID, RatingKey: key,
+			})
+			if err != nil {
+				return fmt.Errorf("record managed output item: %w", err)
+			}
+			if n == 0 {
+				return ErrUnknownItem
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	return changed, nil
+}
+
 // MirroredCollectionItems returns the live items the last sync saw in the
 // library's Plex collection with ratingKey, in Plex's order. found is false
 // when the last sync did not see that collection.

@@ -1,6 +1,7 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import type { OutputDetail } from '#lib/outputs/drift.ts';
+import { stubApi } from '#lib/testing/fetch.ts';
 import OutputView from './OutputView.svelte';
 
 const now = () => new Date('2026-11-27T12:00:00Z');
@@ -73,7 +74,7 @@ describe('OutputView', () => {
 			compared.getByText('Someone changed this collection in Plex since Mithrandir added it.')
 		).toBeInTheDocument();
 		expect(screen.getByRole('region', { name: 'Compared with Plex' })).toHaveTextContent(
-			/Plex last read 5 minutes ago\./
+			/Plex last read 5 minutes ago\. Keep the changes made in Plex, or put Mithrandir's films back\./
 		);
 		expect(
 			within(compared.getByRole('list', { name: 'In Plex only' })).getByRole('listitem', {
@@ -85,6 +86,31 @@ describe('OutputView', () => {
 				name: 'The General'
 			})
 		).toBeInTheDocument();
+	});
+
+	it('offers both directions when Plex changed', async () => {
+		const seen = stubApi({});
+		render(OutputView, {
+			output: detail({
+				drift: {
+					status: 'drifted',
+					checkedAt: '2026-11-27T11:55:00Z',
+					inPlexOnly: [film('i3', 'Seven Chances')],
+					notInPlex: []
+				}
+			}),
+			now
+		});
+		const compared = within(screen.getByRole('region', { name: 'Compared with Plex' }));
+		await fireEvent.click(compared.getByRole('button', { name: 'Sync to Plex…' }));
+		const dialog = within(await screen.findByRole('dialog'));
+		expect(
+			dialog.getByText(
+				'As of the last sync, this takes out 1 film added in Plex. Films stay in your library.'
+			)
+		).toBeInTheDocument();
+		expect(seen).toHaveLength(0);
+		expect(compared.getByRole('button', { name: 'Sync from Plex' })).toBeInTheDocument();
 	});
 
 	it('says when Plex no longer has it', () => {
@@ -105,6 +131,8 @@ describe('OutputView', () => {
 				'The last sync did not find this collection in Plex.'
 			)
 		).toBeInTheDocument();
+		// Neither direction can work on a collection Plex no longer has.
+		expect(screen.queryByRole('button', { name: 'Sync from Plex' })).not.toBeInTheDocument();
 	});
 
 	it('says a playlist is not checked yet, as a collection', () => {

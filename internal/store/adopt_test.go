@@ -120,3 +120,64 @@ func TestAdoptRecordsAnExistingCollectionOrPlaylist(t *testing.T) {
 		t.Errorf("AdoptOutput into a gone library = %v, want ErrNotFound", err)
 	}
 }
+
+func TestReplaceOutputItemsRecordsWhatPlexHolds(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	_, other := mustUser(t, s, "plex-b", RoleMember)
+	conn := mustConnection(t, tn, "conn-a")
+	lib, err := tn.SaveLibrary(ctx, conn.ID, "1", "Movies", "movie", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := []CatalogItem{
+		{RatingKey: "10", MediaType: "movie", Title: "Alpha"},
+		{RatingKey: "11", MediaType: "movie", Title: "Beta"},
+		{RatingKey: "12", MediaType: "movie", Title: "Gamma"},
+	}
+	if _, err := tn.SaveLibraryItems(ctx, lib.ID, "sync-1", items); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tn.FinishLibrarySync(ctx, lib.ID, "sync-1", time.Time{}, []CatalogCollection{{RatingKey: "70", Title: "Westerns", ItemRatingKeys: []string{"10", "11"}}}); err != nil {
+		t.Fatal(err)
+	}
+	o, err := tn.AdoptOutput(ctx, Adoption{LibraryID: lib.ID, Kind: "collection", RatingKey: "70", Title: "Westerns", ItemRatingKeys: []string{"10", "11"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := func() []string {
+		recorded, _, err := tn.OutputEdit(ctx, o.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, it := range recorded {
+			out = append(out, it.RatingKey)
+		}
+		return out
+	}
+
+	if changed, err := tn.ReplaceOutputItems(ctx, o.ID, []string{"10", "11"}); err != nil || changed {
+		t.Errorf("same films = %v, %v; want unchanged", changed, err)
+	}
+	if changed, err := tn.ReplaceOutputItems(ctx, o.ID, []string{"12", "10", "12"}); err != nil || !changed {
+		t.Fatalf("new films = %v, %v; want changed", changed, err)
+	}
+	if got := keys(); len(got) != 2 || got[0] != "12" || got[1] != "10" {
+		t.Errorf("recorded = %v, want 12 then 10 once each", got)
+	}
+	if after, _ := tn.ManagedOutput(ctx, o.ID); !after.LastSyncedAt.IsZero() {
+		t.Errorf("lastSyncedAt = %v, want none: nothing was written to Plex", after.LastSyncedAt)
+	}
+	if _, err := tn.ReplaceOutputItems(ctx, o.ID, []string{"10", "99"}); !errors.Is(err, ErrUnknownItem) {
+		t.Errorf("an unknown film = %v, want ErrUnknownItem", err)
+	}
+	if got := keys(); len(got) != 2 || got[0] != "12" {
+		t.Errorf("recorded after a refused replace = %v, want unchanged", got)
+	}
+	if _, err := other.ReplaceOutputItems(ctx, o.ID, []string{"10"}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("another user = %v, want ErrNotFound", err)
+	}
+}

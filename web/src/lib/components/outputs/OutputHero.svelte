@@ -7,12 +7,12 @@
 	import OutputChat from './OutputChat.svelte';
 	import OutputDelete from './OutputDelete.svelte';
 	import OutputMore from './OutputMore.svelte';
-	import OutputResync from './OutputResync.svelte';
+	import OutputSync from './OutputSync.svelte';
 
 	// The top of a collection or playlist page: a fan of its first posters
 	// beside "Collection · Movies", the title, "13 films · added to Plex 2
 	// days ago · in step with Plex", then Open in Plex, Chat about it and a
-	// More menu holding Re-sync and Delete. A collection's auto-apply switch
+	// More menu holding Sync from Plex, Sync to Plex and Delete. A collection's auto-apply switch
 	// is a row underneath. On a phone the posters sit above the text.
 	let {
 		output,
@@ -34,10 +34,17 @@
 	// Up to four posters, and no empty slots, so the fan sits in the middle.
 	const fan = $derived(Math.min(4, Math.max(1, output.posters?.length ?? 0)));
 
-	let resyncer: OutputResync;
+	let fromPlex: OutputSync;
+	let toPlex: OutputSync;
 	let deleter: OutputDelete;
-	let resyncing = $state(false);
+	let pulling = $state(false);
+	let pushing = $state(false);
 	let deleting = $state(false);
+
+	/** Sync from or to Plex, as the More menu does. */
+	export function sync(direction: 'from' | 'to') {
+		(direction === 'from' ? fromPlex : toPlex).start();
+	}
 </script>
 
 <section
@@ -71,7 +78,18 @@
 			<OutputChat {output} />
 			<OutputMore
 				actions={[
-					{ label: 'Re-sync', disabled: resyncing, onselect: () => resyncer.resync() },
+					{
+						label: 'Sync from Plex',
+						hint: `Keep the films the ${noun} has in Plex now`,
+						disabled: pulling || pushing,
+						onselect: () => sync('from')
+					},
+					{
+						label: 'Sync to Plex…',
+						hint: `Make Plex match Mithrandir's films`,
+						disabled: pulling || pushing,
+						onselect: () => sync('to')
+					},
 					{
 						label: `Delete ${noun}`,
 						danger: true,
@@ -81,7 +99,14 @@
 				]}
 			/>
 		</div>
-		<OutputResync bind:this={resyncer} bind:busy={resyncing} menu {output} onsynced={onsaved} />
+		<OutputSync
+			bind:this={fromPlex}
+			bind:busy={pulling}
+			direction="from"
+			{output}
+			onsynced={onsaved}
+		/>
+		<OutputSync bind:this={toPlex} bind:busy={pushing} direction="to" {output} onsynced={onsaved} />
 		<OutputDelete bind:this={deleter} bind:busy={deleting} menu {output} {ondeleted} />
 		{#if output.kind === 'collection'}
 			<OutputAutoApply {output} {onsaved} {now} />

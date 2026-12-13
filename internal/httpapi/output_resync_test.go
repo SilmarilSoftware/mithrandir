@@ -134,30 +134,35 @@ func TestResyncPutsACollectionBackInLine(t *testing.T) {
 	}
 }
 
-func TestSyncQueuesAResyncOnlyWhenAnOutputChanged(t *testing.T) {
+// A sync that finds an output changed in Plex says so and writes nothing:
+// the user picks Sync from Plex or Sync to Plex.
+func TestSyncShowsAChangeButNeverWritesIt(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	e := newAuthEnv(t, testOrigin)
 	r := e.newReviewer(t, "plex-a", fakeAccountToken)
 	o := e.applyCollection(t, r)
 
-	e.syncThenAfterSync(t, r)
-	if run, ok := e.resyncJob(t, r, o.ID); ok {
-		t.Fatalf("re-sync after a sync with no change = %+v, want none", run)
-	}
-
 	// Someone removes a film in Plex; the next sync sees it.
 	keys := ratingKeys(t, r, r.items[0])
 	if err := e.plexWriter(t, r).RemoveFromCollection(ctx, o.RatingKey, keys[0]); err != nil {
 		t.Fatal(err)
 	}
+	before := len(e.plex.Writes())
 	e.syncThenAfterSync(t, r)
-	if run, ok := e.resyncJob(t, r, o.ID); !ok || run.Status != store.JobQueued {
-		t.Fatalf("re-sync after Plex changed = %+v (%v), want queued", run, ok)
+	if run, ok := e.resyncJob(t, r, o.ID); ok {
+		t.Errorf("re-sync after Plex changed = %+v, want none", run)
 	}
-	// A re-sync asked for while it is queued returns the queued one.
-	if status, body := e.review(t, r.s, "POST", "/api/v1/outputs/"+o.ID+"/resync", nil); status != http.StatusAccepted || body["started"] != false {
-		t.Errorf("POST resync while queued = %d %v", status, body)
+	if got := e.writesSince(before); len(got) != 0 {
+		t.Errorf("Plex writes after the sync = %v, want none", got)
+	}
+	if _, body := e.review(t, r.s, "GET", "/api/v1/outputs/"+o.ID, nil); body["drift"].(map[string]any)["status"] != "drifted" {
+		t.Errorf("drift = %v, want drifted", body["drift"])
+	}
+
+	// Sync to Plex puts the film back.
+	if status, _ := e.review(t, r.s, "POST", "/api/v1/outputs/"+o.ID+"/resync", nil); status != http.StatusAccepted {
+		t.Fatal("POST resync")
 	}
 	e.drainResyncs(t)
 	if got, want := collectionKeys(t, e, r, o.RatingKey), slices.Sorted(slices.Values(ratingKeys(t, r, r.items[:2]...))); !slices.Equal(got, want) {
@@ -235,13 +240,12 @@ func TestResyncPlaylistUsesTheUsersOwnPlaylist(t *testing.T) {
 	}
 	o := recordPlaylist(t, r, pl.RatingKey)
 
-	// Someone adds a film to the playlist in Plex; the next sync sees it.
+	// Someone adds a film to the playlist in Plex.
 	if err := pw.AddToPlaylist(ctx, pl.RatingKey, keys[2:3]); err != nil {
 		t.Fatal(err)
 	}
-	e.syncThenAfterSync(t, r)
-	if run, ok := e.resyncJob(t, r, o.ID); !ok || run.Status != store.JobQueued {
-		t.Fatalf("re-sync after the playlist changed = %+v (%v), want queued", run, ok)
+	if status, _ := e.review(t, r.s, "POST", "/api/v1/outputs/"+o.ID+"/resync", nil); status != http.StatusAccepted {
+		t.Fatal("POST resync")
 	}
 	e.drainResyncs(t)
 	entries, err := pw.PlaylistItems(ctx, pl.RatingKey)

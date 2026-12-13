@@ -74,6 +74,7 @@ var accessRules = map[string]access{
 	"GET /api/v1/outputs/{id}":                                 signedIn,
 	"PUT /api/v1/outputs/{id}/items":                           signedIn,
 	"POST /api/v1/outputs/{id}/resync":                         signedIn,
+	"POST /api/v1/outputs/{id}/pull":                           signedIn,
 	"GET /api/v1/proposal-runs/{id}":                           signedIn,
 	"DELETE /api/v1/proposals":                                 signedIn,
 	"GET /api/v1/proposals":                                    signedIn,

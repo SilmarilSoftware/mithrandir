@@ -22,6 +22,7 @@ func (e *authEnv) outputRunner(maxAttempts int) *jobs.Runner {
 	runner.Register(outputs.ApplyJobType, e.outputs.Apply)
 	runner.Register(outputs.ReconcileJobType, e.outputs.Reconcile)
 	runner.Register(outputs.ResyncJobType, e.outputs.Resync)
+	runner.Register(outputs.PullJobType, e.outputs.Pull)
 	runner.Register(outputs.UpdateJobType, e.outputs.Update)
 	runner.Register(outputs.DeleteJobType, e.outputs.Delete)
 	runner.Register(outputs.NewMediaJobType, e.outputs.NewMedia)
@@ -60,6 +61,7 @@ func TestOutputJobsGiveUpOnWhatIsGone(t *testing.T) {
 		{"apply of an unknown proposal", outputs.ApplyJobType, "no-such-proposal", "apply proposal"},
 		{"reconcile of an unknown proposal", outputs.ReconcileJobType, "no-such-proposal", "reconcile proposal"},
 		{"re-sync of an unknown output", outputs.ResyncJobType, "no-such-output", "managed output"},
+		{"sync from Plex of an unknown output", outputs.PullJobType, "no-such-output", "managed output"},
 		{"update of an unknown output", outputs.UpdateJobType, "no-such-output", "managed output"},
 		{"delete of an unknown output", outputs.DeleteJobType, "no-such-output", "managed output"},
 		{"new media that cannot be read", outputs.NewMediaJobType, "not json", "new media payload"},

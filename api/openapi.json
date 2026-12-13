@@ -4199,32 +4199,6 @@
         "additionalProperties": false,
         "type": "object"
       },
-      "ResyncOutputOutputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "https://example.com/api/v1/schemas/ResyncOutputOutputBody.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "job": {
-            "$ref": "#/components/schemas/Job"
-          },
-          "started": {
-            "description": "False when a re-sync of this output was already queued or running; job is that one",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "job",
-          "started"
-        ],
-        "type": "object"
-      },
       "SeedOutputJSON": {
         "additionalProperties": false,
         "properties": {
@@ -4660,6 +4634,32 @@
           },
           "started": {
             "description": "False when a sync of this connection was already queued or running",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "job",
+          "started"
+        ],
+        "type": "object"
+      },
+      "SyncOutputOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/SyncOutputOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "job": {
+            "$ref": "#/components/schemas/Job"
+          },
+          "started": {
+            "description": "False when a sync of this output in the same direction was already queued or running; job is that one",
             "type": "boolean"
           }
         },
@@ -10989,10 +10989,10 @@
         ]
       }
     },
-    "/api/v1/outputs/{id}/resync": {
+    "/api/v1/outputs/{id}/pull": {
       "post": {
-        "description": "409 while an update or delete of the output is queued or running.",
-        "operationId": "resyncOutput",
+        "description": "Nothing is written to Plex. 409 while an update, delete or sync to Plex of the output is queued or running.",
+        "operationId": "pullOutput",
         "parameters": [
           {
             "in": "path",
@@ -11009,7 +11009,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ResyncOutputOutputBody"
+                  "$ref": "#/components/schemas/SyncOutputOutputBody"
                 }
               }
             },
@@ -11076,7 +11076,100 @@
             "description": "Bad Gateway"
           }
         },
-        "summary": "Put a managed collection or playlist back in line with its recorded films: queue the job that adds and removes the difference in Plex",
+        "summary": "Sync from Plex: queue the job that records the films the collection or playlist holds in Plex now as Mithrandir's",
+        "tags": [
+          "outputs"
+        ]
+      }
+    },
+    "/api/v1/outputs/{id}/resync": {
+      "post": {
+        "description": "409 while an update, delete or sync from Plex of the output is queued or running.",
+        "operationId": "resyncOutput",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncOutputOutputBody"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        },
+        "summary": "Sync to Plex: queue the job that adds and removes films in Plex until the collection or playlist matches Mithrandir's",
         "tags": [
           "outputs"
         ]

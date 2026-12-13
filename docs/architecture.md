@@ -26,7 +26,10 @@ Two features share one engine:
 
 Both stage proposals into the same review queue, and an approved proposal is
 applied to Plex by a job. Applied or adopted collections and playlists become
-managed outputs that can be updated, re-synced and deleted.
+managed outputs that can be updated and deleted. When a sync finds one
+changed in Plex, it says so and writes nothing: the user picks Sync from
+Plex (`output.pull` records what Plex holds) or Sync to Plex
+(`output.resync` puts Mithrandir's films back).
 
 ## Technology choices
 
@@ -60,15 +63,13 @@ purpose, and change this list in the same pull request.
 
 1. **The AI proposes and a person approves.** Nothing writes to Plex without
    an explicit user action, and only for a user Plex currently allows to write
-   that target. Two standing exceptions exist:
-   - Re-sync: when a sync finds that an output the user applied or adopted
-     changed in Plex, `output.resync` puts it back to what the user approved.
-   - The **collection auto-apply rule**. Turning it on is the explicit
-     action. Only a user Plex currently reports as the server owner can turn
-     it on, it covers adding single new films to that one collection, it is
-     off by default, it can be turned off at any time, and it turns itself off
-     when the collection is deleted, drifts or goes missing in Plex, or the
-     user loses write access. Playlists never have one.
+   that target. One standing exception exists, the **collection auto-apply
+   rule**. Turning it on is the explicit action. Only a user Plex currently
+   reports as the server owner can turn it on, it covers adding single new
+   films to that one collection, it is off by default, it can be turned off at
+   any time, and it turns itself off when the collection is deleted, drifts or
+   goes missing in Plex, or the user loses write access. Playlists never have
+   one.
 2. **Roles come from Plex.** A server owner gets collections (library-wide).
    A shared user gets their own playlists, written with their own token.
    Every collection write checks a fresh entitlement first
