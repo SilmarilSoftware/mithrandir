@@ -285,10 +285,11 @@ func turnDebug(t *testing.T, e *turnEnv, messageID string) chat.TurnDebug {
 	if err != nil {
 		t.Fatal(err)
 	}
-	row, err := a.ChatTurnDebug(context.Background(), messageID)
+	turns, err := a.ChatDebugTurns(context.Background(), messageID)
 	if err != nil {
 		t.Fatal(err)
 	}
+	row := turns[len(turns)-1]
 	var d chat.TurnDebug
 	if err := json.Unmarshal(row.Debug, &d); err != nil {
 		t.Fatal(err)

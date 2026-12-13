@@ -144,7 +144,9 @@ func TestFailedChatTurnHidesTheHostsError(t *testing.T) {
 	if run.Status != store.JobFailed || strings.Contains(run.Error, host.URL) || !strings.HasPrefix(run.Error, "the model did not answer: ") {
 		t.Errorf("job = %s %q, want a failure with a short reason and no host URL", run.Status, run.Error)
 	}
-	_, debug := e.review(t, admin.s, "GET", "/api/v1/admin/chat-turns/"+turn+"/debug", nil)
+	_, created := e.review(t, admin.s, "POST", "/api/v1/admin/chat-debug/snapshots", map[string]any{"messageId": turn})
+	_, snap := e.review(t, admin.s, "GET", "/api/v1/admin/chat-debug/snapshots/"+created["id"].(string), nil)
+	debug := snap["turns"].([]any)[0].(map[string]any)["debug"].(map[string]any)
 	if msg, _ := debug["error"].(string); !strings.Contains(msg, host.URL) || !strings.Contains(msg, "401") {
 		t.Errorf("debug error = %q, want the host's full error", msg)
 	}

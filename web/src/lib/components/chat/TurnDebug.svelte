@@ -3,10 +3,20 @@
 	import Badge from '#lib/components/ui/Badge.svelte';
 	import Card from '#lib/components/ui/Card.svelte';
 
-	type Debug = components['schemas']['ChatTurnDebugOutputBody'];
+	type Debug = components['schemas']['ChatTurnDebugJSON'];
 	type Message = components['schemas']['ChatTurnMessage'];
 
-	let { debug }: { debug: Debug } = $props();
+	let {
+		debug,
+		full = true
+	}: {
+		debug: Debug;
+		/**
+		 * Shows the prompt, tools and conversation open. A snapshot's earlier
+		 * turns fold them, since the last turn sent them again.
+		 */
+		full?: boolean;
+	} = $props();
 
 	const rounds = $derived(debug.rounds ?? []);
 	const input = $derived(rounds.reduce((n, r) => n + r.inputTokens, 0));
@@ -43,17 +53,29 @@
 	{#if debug.error}
 		<p class="rounded-md bg-danger-soft p-3 text-sm text-danger" role="alert">{debug.error}</p>
 	{/if}
-	<Card title="System prompt">
-		<pre class="text-xs whitespace-pre-wrap">{debug.system}</pre>
-	</Card>
-	<Card title="Tools">
-		<ul class="flex flex-wrap gap-2" aria-label="Tools">
-			{#each debug.tools ?? [] as name (name)}<li><Badge>{name}</Badge></li>{/each}
-		</ul>
-	</Card>
-	<Card title="Conversation sent" description="After budgeting, as the first call sent it.">
-		{#each debug.messages ?? [] as m, i (i)}{@render message(m)}{/each}
-	</Card>
+	{#snippet prompt()}
+		<Card title="System prompt">
+			<pre class="text-xs whitespace-pre-wrap">{debug.system}</pre>
+		</Card>
+		<Card title="Tools">
+			<ul class="flex flex-wrap gap-2" aria-label="Tools">
+				{#each debug.tools ?? [] as name (name)}<li><Badge>{name}</Badge></li>{/each}
+			</ul>
+		</Card>
+		<Card title="Conversation sent" description="After budgeting, as the first call sent it.">
+			{#each debug.messages ?? [] as m, i (i)}{@render message(m)}{/each}
+		</Card>
+	{/snippet}
+	{#if full}
+		{@render prompt()}
+	{:else}
+		<details class="flex flex-col gap-4">
+			<summary class="cursor-pointer text-sm text-muted-fg hover:text-fg">
+				Prompt, tools and conversation sent
+			</summary>
+			<div class="mt-4 flex flex-col gap-4">{@render prompt()}</div>
+		</details>
+	{/if}
 	{#each rounds as r, i (i)}
 		<Card
 			title="Call {i + 1}"

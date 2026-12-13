@@ -2,11 +2,12 @@ package chat
 
 import "github.com/SilmarilSoftware/mithrandir/internal/ai"
 
-// KeepDebugTurns is how many of a user's most recent turns keep their debug.
-const KeepDebugTurns = 20
+// KeepDebugTurns is how many of a user's most recent turns keep their debug,
+// from which a Debug snapshot copies the turns of one conversation.
+const KeepDebugTurns = 50
 
-// TurnDebug is what one turn sent to the model, for the admin's prompt debug
-// view. Every round with tools sent System, the tools named in Tools, and
+// TurnDebug is what one turn sent to the model, for the admin's Debug
+// snapshots. Every round with tools sent System, the tools named in Tools, and
 // Messages followed by the replies and results of the rounds before it, so
 // the conversation is stored once rather than once per round.
 type TurnDebug struct {

@@ -22,5 +22,6 @@
 		libraries={data.libraries}
 		wanted={data.wanted}
 		prompt={data.prompt}
+		debug={data.debug}
 	/>
 {/if}

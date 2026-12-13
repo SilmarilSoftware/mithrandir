@@ -47,21 +47,59 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
-	'/api/v1/admin/chat-turns/{id}/debug': {
+	'/api/v1/admin/chat-debug': {
 		parameters: {
 			query?: never;
 			header?: never;
 			path?: never;
 			cookie?: never;
 		};
-		/**
-		 * What one of the admin's chat turns sent to the model
-		 * @description The turn is named by the user message it answered. Each round with tools sent the system prompt, the named tools, and messages followed by the replies and results of the rounds before it. Only the admin's last 20 turns are kept; older ones, and anyone else's, are 404.
-		 */
-		get: operations['getChatTurnDebug'];
-		put?: never;
+		/** Whether the admin's chat turns show a Debug button */
+		get: operations['getChatDebugSettings'];
+		/** Turn the Debug button on the admin's chat turns on or off */
+		put: operations['setChatDebugSettings'];
 		post?: never;
 		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/admin/chat-debug/snapshots': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The admin's saved chat debug snapshots */
+		get: operations['listChatDebugSnapshots'];
+		put?: never;
+		/**
+		 * Save what a chat sent to the model, up to one turn
+		 * @description Copies what each turn of the admin's chat sent to the model, from the first user message to the one named. Only the admin's last 50 turns keep their debug; a turn whose debug is gone is 409, and anyone else's message is 404.
+		 */
+		post: operations['createChatDebugSnapshot'];
+		/** Delete every chat debug snapshot of the admin's */
+		delete: operations['deleteChatDebugSnapshots'];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/admin/chat-debug/snapshots/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** One saved chat debug snapshot */
+		get: operations['getChatDebugSnapshot'];
+		put?: never;
+		post?: never;
+		/** Delete one chat debug snapshot */
+		delete: operations['deleteChatDebugSnapshot'];
 		options?: never;
 		head?: never;
 		patch?: never;
@@ -1714,6 +1752,82 @@ export interface components {
 			/** @description tool_started, tool_finished: the tool's name */
 			tool?: string;
 		};
+		ChatDebugSettingsBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ChatDebugSettingsBody.json
+			 */
+			readonly $schema?: string;
+			/** @description Whether the admin's chat turns show a Debug button */
+			enabled: boolean;
+		};
+		ChatDebugSnapshotOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ChatDebugSnapshotOutputBody.json
+			 */
+			readonly $schema?: string;
+			conversationId: string;
+			/** Format: date-time */
+			createdAt: string;
+			id: string;
+			/** @description The user message Debug was pressed on */
+			messageId: string;
+			/** @description The chat model when the snapshot was saved */
+			model?: string;
+			/** @description The whole snapshot as plain text, to copy into a bug report */
+			text: string;
+			/** @description The chat's title when the snapshot was saved */
+			title: string;
+			/**
+			 * Format: int64
+			 * @description How many turns the snapshot covers
+			 */
+			turnCount: number;
+			/** @description The chat's turns, oldest first */
+			turns: components['schemas']['ChatDebugSnapshotTurn'][] | null;
+		};
+		ChatDebugSnapshotSummary: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ChatDebugSnapshotSummary.json
+			 */
+			readonly $schema?: string;
+			conversationId: string;
+			/** Format: date-time */
+			createdAt: string;
+			id: string;
+			/** @description The user message Debug was pressed on */
+			messageId: string;
+			/** @description The chat's title when the snapshot was saved */
+			title: string;
+			/**
+			 * Format: int64
+			 * @description How many turns the snapshot covers
+			 */
+			turnCount: number;
+		};
+		ChatDebugSnapshotTurn: {
+			/** @description The user message's text */
+			asked: string;
+			/** @description Missing when the turn's debug was no longer kept */
+			debug?: components['schemas']['ChatTurnDebugJSON'];
+			/** @description The user message the turn answered */
+			messageId: string;
+		};
+		ChatDebugSnapshotsOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ChatDebugSnapshotsOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description Newest first */
+			snapshots: components['schemas']['ChatDebugSnapshotSummary'][] | null;
+		};
 		ChatDraftJSON: {
 			/** Format: date-time */
 			createdAt: string;
@@ -1747,23 +1861,9 @@ export interface components {
 			/** @description The results a tool message carries */
 			toolResults: components['schemas']['ToolResult'][] | null;
 		};
-		ChatTurnDebugOutputBody: {
-			/**
-			 * Format: uri
-			 * @description A URL to the JSON Schema for this object.
-			 * @example https://example.com/api/v1/schemas/ChatTurnDebugOutputBody.json
-			 */
-			readonly $schema?: string;
-			conversationId: string;
-			/**
-			 * Format: date-time
-			 * @description When the turn ended
-			 */
-			createdAt: string;
+		ChatTurnDebugJSON: {
 			/** @description Why the turn failed, if it did */
 			error?: string;
-			/** @description The user message the turn answered */
-			messageId: string;
 			/** @description The conversation after budgeting, as the first round sent it */
 			messages: components['schemas']['ChatTurnMessage'][] | null;
 			/** @description The model calls, in order */
@@ -1910,6 +2010,16 @@ export interface components {
 			 * @description When the conversation was created or last got a message
 			 */
 			updatedAt: string;
+		};
+		CreateChatDebugSnapshotInputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/CreateChatDebugSnapshotInputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description The user message of the turn Debug was pressed on */
+			messageId: string;
 		};
 		CreateConversationInputBody: {
 			/**
@@ -3737,7 +3847,275 @@ export interface operations {
 			};
 		};
 	};
-	getChatTurnDebug: {
+	getChatDebugSettings: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ChatDebugSettingsBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	setChatDebugSettings: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['ChatDebugSettingsBody'];
+			};
+		};
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ChatDebugSettingsBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	listChatDebugSnapshots: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ChatDebugSnapshotsOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	createChatDebugSnapshot: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['CreateChatDebugSnapshotInputBody'];
+			};
+		};
+		responses: {
+			/** @description Created */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ChatDebugSnapshotSummary'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	deleteChatDebugSnapshots: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description No Content */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	getChatDebugSnapshot: {
 		parameters: {
 			query?: never;
 			header?: never;
@@ -3754,8 +4132,64 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					'application/json': components['schemas']['ChatTurnDebugOutputBody'];
+					'application/json': components['schemas']['ChatDebugSnapshotOutputBody'];
 				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	deleteChatDebugSnapshot: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description No Content */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
 			};
 			/** @description Unauthorized */
 			401: {

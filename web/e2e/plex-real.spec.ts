@@ -254,9 +254,7 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 	const answer = page
 		.getByRole('list', { name: 'Messages' })
 		.getByRole('listitem', { name: 'Mithrandir' });
-	// The debug link shows once the turn has finished.
-	await expect(answer.getByRole('link', { name: 'Debug this turn' })).toBeVisible({
+	await expect(answer).toContainText(/(Looked through|Searched) Films for .+ · [1-9]\d* films?/, {
 		timeout: modelWait
 	});
-	await expect(answer).toContainText(/(Looked through|Searched) Films for .+ · [1-9]\d* films?/);
 });

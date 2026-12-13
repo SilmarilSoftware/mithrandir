@@ -92,8 +92,8 @@ export function legacyPath(pathname: string, search = ''): string | null {
 	if (path === '/servers') return '/settings/servers';
 	if (path === '/admin/users') return '/settings/people';
 	if (path === '/admin/models') return '/settings/models';
-	const turn = path.match(/^\/admin\/chat-turns\/([^/]+)$/);
-	if (turn) return `/settings/debug/turns/${turn[1]}`;
+	// The per-turn debug page became saved snapshots.
+	if (path.startsWith('/admin/chat-turns/')) return '/settings/debug';
 	if (path === '/admin' || path.startsWith('/admin/')) return '/settings';
 	return null;
 }

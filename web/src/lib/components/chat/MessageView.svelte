@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { api, problemDetail } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.js';
-	import { session } from '#lib/session.svelte.ts';
 	import DraftCard from './DraftCard.svelte';
 	import Markdown from './Markdown.svelte';
 	import type { ChatDraft } from './draft';
@@ -18,6 +18,7 @@
 		drafts = [],
 		turn,
 		library = 'the library',
+		debug = false,
 		onstaged = () => {}
 	}: {
 		messages: Message[];
@@ -25,6 +26,12 @@
 		turn: Turn | null;
 		/** The chat's library, for the words of each turn's line. */
 		library?: string;
+		/**
+		 * Whether each finished turn offers Debug, which saves a snapshot of
+		 * what the chat sent the model so far. Only for an admin who turned it
+		 * on in Settings › Debug.
+		 */
+		debug?: boolean;
 		onstaged?: (draftId: string, proposalId: string) => void;
 	} = $props();
 
@@ -35,9 +42,20 @@
 	// A draft whose message is not loaded goes last.
 	const orphans = $derived(drafts.filter((d) => !messages.some((m) => m.id === d.messageId)));
 	const live = $derived(turn && !turn.done ? turn : null);
-	// Admins can open what each turn sent to the model, from the answer.
-	const admin = $derived(session.user?.role === 'admin');
-	const debuggable = (t: ChatTurn) => admin && t.user !== null && t.user.id !== live?.messageId;
+	const debuggable = (t: ChatTurn) => debug && t.user !== null && t.user.id !== live?.messageId;
+	// Per turn, by its user message: saving, the saved snapshot's ID, or why
+	// saving failed.
+	let snapshots = $state<Record<string, { busy?: boolean; id?: string; failure?: string }>>({});
+
+	async function snapshot(messageId: string) {
+		snapshots[messageId] = { busy: true };
+		const { data, error } = await api.POST('/api/v1/admin/chat-debug/snapshots', {
+			body: { messageId }
+		});
+		snapshots[messageId] = data
+			? { id: data.id }
+			: { failure: problemDetail(error, 'Could not save a debug snapshot.') };
+	}
 	const answered = (t: ChatTurn) =>
 		t.steps.length > 0 || t.replies.length > 0 || draftsOf(t).length > 0;
 </script>
@@ -69,12 +87,29 @@
 					<Markdown text={r.text} />
 				{/each}
 				{#if debuggable(t)}
-					<a
-						href={resolve(`settings/debug/turns/${t.user!.id}`)}
-						class="self-start text-xs text-muted-fg underline hover:text-fg"
-					>
-						Debug this turn
-					</a>
+					{@const id = t.user!.id}
+					{@const snap = snapshots[id]}
+					<p class="flex flex-wrap items-center gap-2 text-xs text-muted-fg">
+						{#if snap?.id}
+							<span role="status">Debug snapshot saved.</span>
+							<a
+								href={resolve(`settings/debug/snapshots/${snap.id}`)}
+								class="underline hover:text-fg"
+							>
+								Open it
+							</a>
+						{:else}
+							<button
+								type="button"
+								class="underline hover:text-fg disabled:no-underline"
+								disabled={snap?.busy}
+								onclick={() => snapshot(id)}
+							>
+								{snap?.busy ? 'Saving…' : 'Debug'}
+							</button>
+							{#if snap?.failure}<span role="alert" class="text-danger">{snap.failure}</span>{/if}
+						{/if}
+					</p>
 				{/if}
 			</li>
 		{/if}

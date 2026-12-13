@@ -524,7 +524,8 @@ test('the owner asks chat for Christmas movies and stages the draft into the rev
 	await expect(answer).toContainText(
 		'I drafted Christmas Classics with the seven Christmas films in your library.'
 	);
-	await expect(answer.getByRole('link', { name: 'Debug this turn' })).toBeVisible();
+	// Debug is off until the owner turns it on in Settings.
+	await expect(answer.getByRole('button', { name: 'Debug' })).toHaveCount(0);
 	await expect(messages.getByRole('listitem', { name: 'You' }).getByRole('link')).toHaveCount(0);
 	const draft = answer.getByRole('article', { name: 'Draft: Christmas Classics' });
 	const items = draft.getByRole('list', { name: 'Items' }).getByRole('listitem');
@@ -568,6 +569,56 @@ test('the owner asks chat for Christmas movies and stages the draft into the rev
 	await expect(
 		page.getByRole('list', { name: 'Proposals' }).getByRole('link', { name: 'Christmas Classics' })
 	).toBeVisible();
+});
+
+test('the owner turns Debug on, saves a snapshot of a chat, copies it and deletes it', async ({
+	page,
+	context
+}) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+	await page.goto('/signin');
+	await signInWithPlex(page, 'Demo Owner');
+	await expect(page).toHaveURL(/:\d+\/$/);
+
+	await page.goto('/settings/debug');
+	const toggle = page.getByRole('switch', { name: 'Debug button in chat' });
+	await expect(toggle).toHaveAttribute('aria-checked', 'false');
+	await toggle.click();
+	await expect(toggle).toHaveAttribute('aria-checked', 'true');
+
+	// The chat from the test before now offers Debug under its answer.
+	await page.goto('/chat');
+	await page
+		.getByRole('navigation', { name: 'Conversations' })
+		.getByRole('link', { name: 'Christmas movies', exact: true })
+		.click();
+	const answer = page
+		.getByRole('list', { name: 'Messages' })
+		.getByRole('listitem', { name: 'Mithrandir' });
+	await answer.getByRole('button', { name: 'Debug' }).click();
+	await expect(answer.getByRole('status')).toHaveText('Debug snapshot saved.');
+	await answer.getByRole('link', { name: 'Open it' }).click();
+
+	await expect(page).toHaveURL(/\/settings\/debug\/snapshots\/[^/]+$/);
+	await expect(page.getByRole('heading', { name: 'Christmas movies', exact: true })).toBeVisible();
+	const turn = page.getByRole('list', { name: 'Turns' }).getByRole('listitem', { name: 'Turn 1' });
+	await expect(turn).toContainText('Find me some Christmas movies');
+	await expect(turn.getByRole('list', { name: 'Tools' })).toContainText('filter_library');
+	await page.getByRole('button', { name: 'Copy all as text' }).click();
+	await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+	const copied = await page.evaluate(() => navigator.clipboard.readText());
+	expect(copied).toContain('Chat: Christmas movies');
+	expect(copied).toContain('call filter_library');
+	expect(copied).not.toContain(ownerServerToken);
+
+	// Settings › Debug lists it; Delete all asks once, then clears the list.
+	await page.getByRole('link', { name: 'Debug', exact: true }).first().click();
+	await expect(page.getByRole('list', { name: 'Snapshots' }).getByRole('listitem')).toHaveCount(1);
+	await page.getByRole('button', { name: 'Delete all' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: 'Delete all' }).click();
+	await expect(page.getByText('No snapshots yet')).toBeVisible();
+	await toggle.click();
+	await expect(toggle).toHaveAttribute('aria-checked', 'false');
 });
 
 test('the top bar has no library picker, old links still work, and the version is in About', async ({

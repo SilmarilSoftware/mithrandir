@@ -129,6 +129,23 @@ type ChatConversation struct {
 	SeedOutputID sql.NullString
 }
 
+type ChatDebugSetting struct {
+	UserID    string
+	Enabled   int64
+	UpdatedAt int64
+}
+
+type ChatDebugSnapshot struct {
+	ID             string
+	UserID         string
+	ConversationID string
+	MessageID      string
+	Title          string
+	Turns          int64
+	Snapshot       string
+	CreatedAt      int64
+}
+
 type ChatMessage struct {
 	ID             string
 	UserID         string
