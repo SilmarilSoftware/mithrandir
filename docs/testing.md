@@ -1,8 +1,8 @@
 # Testing
 
 **Every pull request proves itself.** It shows that the change works, stays
-fast and stays secure, with the evidence on the pull request instead of a
-reviewer's trust. Real Plex and real models are tested too, on a private test
+fast and stays secure, with its checks as the proof instead of a reviewer's
+trust. Real Plex and real models are tested too, on a private test
 harness.
 
 The design is in [architecture.md](architecture.md). Commands are in
@@ -19,7 +19,6 @@ flowchart LR
         p1[Required CI]
         p2[Harness suites its files touch]
         p3[Codex review]
-        p4[Evidence comment]
     end
     subgraph M [Every push to main]
         m1[Required CI]
@@ -78,8 +77,7 @@ flowchart LR
         s3[Access rule for every route]
     end
     PR --> R[Codex review against the rules]
-    W & F & S --> E([Evidence comment])
-    E & R --> M([Merge])
+    W & F & S & R --> M([Merge])
 ```
 
 A pull request runs only the jobs its files touch (the `changes` job), and
@@ -88,10 +86,9 @@ coverage, migrations, image, e2e, provider-contract, security, harness.
 Every Codex review thread must be resolved too. `harness` runs only the real-server suites the change touches.
 `image` runs on main pushes only, and a skipped job counts as passing.
 
-**The proof** is one evidence comment on the pull request, updated on every
-push: each check's result and time, and the coverage of the changed lines. A
-ci job adds its own proof by uploading a short Markdown file as an
-`evidence-<name>` artifact.
+**The proof** is the checks list on the pull request. The `coverage` job's
+summary page shows the changed lines' coverage and any changed line no test
+runs.
 
 ## The layers
 

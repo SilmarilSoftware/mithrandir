@@ -109,14 +109,11 @@ jobs:
           fetch-depth: 2
       - uses: ./.github/actions/setup-go
       - run: make coverage COVERAGE_BASE=HEAD^1
-      # The evidence workflow adds this report to the pull request's comment.
-      - if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: evidence-coverage
-          path: bin/coverage.md
-          if-no-files-found: ignore
-          retention-days: 7
+      # The report, with the changed lines no test runs, goes on the job's
+      # summary page, one click from the check.
+      - name: Coverage report
+        if: ${{ !cancelled() && hashFiles('bin/coverage.md') != '' }}
+        run: cat bin/coverage.md >> "$GITHUB_STEP_SUMMARY"
 
   # Builds, smoke-tests and scans the image on main pushes only. On a pull
   # request the job is skipped, which the `image` required check counts as

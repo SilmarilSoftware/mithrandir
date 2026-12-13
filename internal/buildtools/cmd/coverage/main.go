@@ -305,7 +305,7 @@ func run() int {
 	base := flag.String("base", "", "commit to diff against; empty checks only the floor")
 	minChanged := flag.Float64("min-changed", 90, "minimum percent of changed statement lines covered")
 	floor := flag.Float64("floor", 0, "minimum percent of product statements covered")
-	markdown := flag.String("markdown", "", "also write the report to this file, for the pull request's evidence comment")
+	markdown := flag.String("markdown", "", "also write the report to this file, for the ci job's summary page")
 	flag.Parse()
 
 	f, err := os.Open(*profilePath)
