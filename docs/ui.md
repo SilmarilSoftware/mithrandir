@@ -76,9 +76,11 @@ Tailwind's default scale.
 **Brand.** The mark is a carved rune; the mascot is a one-colour wizard
 silhouette. `Rune` and `Wizard` in `web/src/lib/components/shell` draw them
 inline in `currentColor`. The logo is the rune in the accent colour beside the
-name in lowercase. The wizard heads the signed-out pages and is for large
-places only; below about 48px use the rune. The favicon and home-screen icons
-in `web/static/brand` are the rune on a linen tile in both themes.
+name in lowercase. The wizard heads the signed-out pages, a new chat and
+Settings › About, and is for large places only; below about 48px use the rune.
+The tagline is "Your personal AI film curator for Plex." The favicon and
+home-screen icons in `web/static/brand` are the rune on a linen tile in both
+themes.
 
 ## Layout
 

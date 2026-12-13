@@ -15,7 +15,7 @@
 			<h1 class="flex items-center gap-1 text-2xl font-semibold tracking-tight lowercase">
 				<Rune class="size-8 text-accent" />Mithrandir
 			</h1>
-			<p class="text-sm text-muted-fg">Collections and playlists for your Plex server</p>
+			<p class="text-sm text-muted-fg">Your personal AI film curator for Plex.</p>
 		</div>
 	</header>
 	<main class="w-full max-w-sm">{@render children()}</main>
