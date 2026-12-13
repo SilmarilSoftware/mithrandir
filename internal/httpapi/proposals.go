@@ -429,20 +429,19 @@ func proposalDetailOutput(ctx context.Context, d Deps, tn *store.Tenant, pr stor
 		return nil, internalError(ctx, d, "proposal why", err)
 	}
 	if pr.OutputID != "" {
+		// A collection Mithrandir no longer manages has no title or films to show.
+		var held []store.ProposalItem
 		o, err := tn.ManagedOutput(ctx, pr.OutputID)
+		if err == nil {
+			held, err = tn.ManagedOutputItems(ctx, o.ID)
+		}
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return nil, internalError(ctx, d, "proposal output", err)
 		}
 		out.Body.OutputTitle = o.Title
-		if o.ID != "" {
-			held, err := tn.ManagedOutputItems(ctx, o.ID)
-			if err != nil {
-				return nil, internalError(ctx, d, "proposal output items", err)
-			}
-			out.Body.OutputItemCount = len(held)
-			for _, it := range held[:min(len(held), 4)] {
-				out.Body.OutputPosters = append(out.Body.OutputPosters, posterItem{ID: it.ID, Title: it.Title})
-			}
+		out.Body.OutputItemCount = len(held)
+		for _, it := range held[:min(len(held), 4)] {
+			out.Body.OutputPosters = append(out.Body.OutputPosters, posterItem{ID: it.ID, Title: it.Title})
 		}
 	}
 	if pr.State == string(proposals.Applied) {
