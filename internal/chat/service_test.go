@@ -379,20 +379,78 @@ func TestSendChecksTheModelAndTheMessage(t *testing.T) {
 	}
 }
 
-func TestTooManyToolCallsEndTheTurnWithAnswers(t *testing.T) {
-	var calls []fakellm.ToolCall
-	for range 5 {
-		calls = append(calls, fakellm.ToolCall{Name: "filter_library", Arguments: json.RawMessage(`{"genre":"Comedy"}`)})
+// TestManyToolCallsAtOnceDoNotFailTheTurn replays a GPT-6 round that looked
+// up five known films by director and year at once, which the old cap of 4
+// tool calls per reply failed, and a larger one: every call runs.
+func TestManyToolCallsAtOnceDoNotFailTheTurn(t *testing.T) {
+	lookups := []string{
+		`{"director":"Garry Marshall","year":2011}`, `{"director":"Rob Reiner","year":1989}`,
+		`{"director":"Billy Wilder","year":1960}`, `{"director":"Nancy Meyers","year":2006}`,
+		`{"director":"John Landis","year":1983}`, `{"director":"Frank Capra","year":1946}`,
+		`{"director":"Bob Clark","year":1983}`, `{"director":"Jon Favreau","year":2003}`,
+		`{"director":"Chris Columbus","year":1990}`, `{"director":"Richard Curtis","year":2003}`,
 	}
-	e := setupTurn(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{{Reply: fakellm.Reply{ToolCalls: calls}}}}, store.AIProvider{})
-	run := e.send(t, "Comedies")
-	if run.Status != store.JobFailed || !strings.Contains(run.Error, "asked for 5 tools at once") {
-		t.Fatalf("turn = %s %q, want the tool call budget error", run.Status, run.Error)
+	tests := []struct {
+		name  string
+		calls int
+	}{
+		{"five at once", 5},
+		{"ten at once", 10},
 	}
-	// Each call is answered, so the next turn's history is valid.
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var calls []fakellm.ToolCall
+			for _, args := range lookups[:tt.calls] {
+				calls = append(calls, fakellm.ToolCall{Name: "filter_library", Arguments: json.RawMessage(args)})
+			}
+			e := setupTurn(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{
+				{Reply: fakellm.Reply{ToolCalls: calls}},
+				{Reply: fakellm.Reply{Text: "Here are your holiday films."}},
+			}}, store.AIProvider{})
+			if run := e.send(t, "Lets make a collection for Holliday movies think Christmas and new years"); run.Status != store.JobSucceeded {
+				t.Fatalf("turn = %s %q, want it to succeed", run.Status, run.Error)
+			}
+			msgs := e.messages(t)
+			if got := roles(msgs); got != "user,assistant,tool,assistant" {
+				t.Fatalf("roles = %s", got)
+			}
+			results := msgs[2].ToolResults
+			if len(results) != tt.calls {
+				t.Fatalf("%d results for %d calls", len(results), tt.calls)
+			}
+			for i, r := range results {
+				var out struct{ Error string }
+				if err := json.Unmarshal(r.Output, &out); err != nil || out.Error != "" {
+					t.Errorf("result %d = %s, want it run", i, r.Output)
+				}
+			}
+		})
+	}
+}
+
+// A tool input over the argument budget gets an error for that call only;
+// the other calls run and the turn goes on.
+func TestOversizedToolInputFailsOnlyItsCall(t *testing.T) {
+	// The fake chat model's window is unknown, so its turn gets the 4k
+	// budget; 1000 is the turn's fixed estimate.
+	big := `{"query":"` + strings.Repeat("x", chat.NewBudget(0, 1000).ToolArgument*3+30) + `"}`
+	e := setupTurn(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{
+		{Reply: fakellm.Reply{ToolCalls: []fakellm.ToolCall{
+			{Name: "search_library", Arguments: json.RawMessage(big)},
+			{Name: "filter_library", Arguments: json.RawMessage(`{"genre":"Comedy"}`)},
+		}}},
+		{Reply: fakellm.Reply{Text: "Here are some comedies."}},
+	}}, store.AIProvider{})
+	if run := e.send(t, "Comedies"); run.Status != store.JobSucceeded {
+		t.Fatalf("turn = %s %q, want it to succeed", run.Status, run.Error)
+	}
 	msgs := e.messages(t)
-	if got := roles(msgs); got != "user,assistant,tool" || len(msgs[2].ToolResults) != 5 {
-		t.Errorf("messages = %s with %d results", got, len(msgs[len(msgs)-1].ToolResults))
+	if got := roles(msgs); got != "user,assistant,tool,assistant" {
+		t.Fatalf("roles = %s", got)
+	}
+	results := msgs[2].ToolResults
+	if len(results) != 2 || !strings.Contains(string(results[0].Output), "input too large") || strings.Contains(string(results[1].Output), `"error"`) {
+		t.Errorf("results = %+v, want only the first refused", results)
 	}
 }
 

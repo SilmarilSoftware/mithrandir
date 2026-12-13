@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -25,8 +26,11 @@ const (
 	pocHistory      = 64 * 1024 / 3 // 64 KiB of earlier messages
 	pocPrompt       = 80 * 1024 / 3 // 80 KiB for the whole prompt
 
-	// These are counts, so they do not scale with the window.
-	pocToolCalls       = 4  // tool calls in one model response
+	// A count, so it does not scale with the window. The POC also capped
+	// tool calls per model response at 4; that cap is gone, because GPT-6
+	// models pass it looking up a handful of films at once and the prompt
+	// is what needs bounding: FitToolResults keeps a round's results within
+	// it, and MaxRounds bounds the turn.
 	pocHistoryMessages = 48 // messages sent, the last user message included
 )
 
@@ -41,7 +45,6 @@ type Budget struct {
 	Prompt int
 
 	UserMessage  int // one user message
-	ToolCalls    int // tool calls in one model response
 	ToolArgument int // one tool call's input
 	ToolResult   int // one tool result
 	// History is the room for messages before the last user message. It is
@@ -66,7 +69,6 @@ func NewBudget(window, fixed int) Budget {
 		Fixed:           fixed,
 		Prompt:          prompt,
 		UserMessage:     scale(pocUserMessage),
-		ToolCalls:       pocToolCalls,
 		ToolArgument:    scale(pocToolArgument),
 		ToolResult:      scale(pocToolResult),
 		HistoryMessages: pocHistoryMessages,
@@ -85,8 +87,8 @@ var ErrEmptyMessage = errors.New("type a message first")
 // OverBudgetError says what part of a turn went over its budget. Its message
 // is written for the user and can be shown in the UI as is.
 type OverBudgetError struct {
-	What   string // "message", "tool calls", "tool argument" or "prompt"
-	Tokens int    // the estimate, or the number of calls for "tool calls"
+	What   string // "message" or "prompt"
+	Tokens int    // the estimate
 	Limit  int
 	Chars  int // the user's message length, for "message"
 }
@@ -97,11 +99,6 @@ func (e *OverBudgetError) Error() string {
 	case "message":
 		return fmt.Sprintf("Your message is %s characters, and this model takes at most %s. Shorten it, %s",
 			thousands(e.Chars), thousands(e.Limit*3), hint)
-	case "tool calls":
-		return fmt.Sprintf("The model asked for %d tools at once, and the limit is %d. Try asking for less in one message.", e.Tokens, e.Limit)
-	case "tool argument":
-		return fmt.Sprintf("The model sent a tool request of about %s characters, and the limit is %s. Try a simpler question, %s",
-			thousands(e.Tokens*3), thousands(e.Limit*3), hint)
 	default:
 		return "This conversation no longer fits the model's context window. Start a new conversation, " + hint
 	}
@@ -121,16 +118,13 @@ func (b Budget) CheckUserMessage(text string) error {
 	return nil
 }
 
-// CheckToolCalls checks the tool calls in one model response: how many there
-// are and the size of each input.
-func (b Budget) CheckToolCalls(calls []ai.ToolCall) error {
-	if len(calls) > b.ToolCalls {
-		return &OverBudgetError{What: "tool calls", Tokens: len(calls), Limit: b.ToolCalls}
-	}
-	for _, c := range calls {
-		if n := candidates.EstimateTokens(string(c.Input)); n > b.ToolArgument {
-			return &OverBudgetError{What: "tool argument", Tokens: n, Limit: b.ToolArgument}
-		}
+// ToolCallError returns nil when a tool call may run, or else the
+// {"error": ...} result the model reads in its place: an input over
+// ToolArgument is refused. It does not end the turn; the model reads the
+// result and can try again.
+func (b Budget) ToolCallError(c ai.ToolCall) json.RawMessage {
+	if n := candidates.EstimateTokens(string(c.Input)); n > b.ToolArgument {
+		return errorJSON(fmt.Sprintf("input too large: about %d tokens, limit %d; send a shorter input", n, b.ToolArgument))
 	}
 	return nil
 }
@@ -145,6 +139,30 @@ func (b Budget) FitToolResult(out json.RawMessage) json.RawMessage {
 	}
 	msg := fmt.Sprintf("result too large: about %d tokens, limit %d; narrow the filters or ask for fewer items", n, b.ToolResult)
 	return errorJSON(msg)
+}
+
+// FitToolResults returns the results of one round, with the largest ones
+// replaced by a short error until msgs, which end with the calls, and the
+// results fit Prompt. Each result already fits ToolResult, but several can
+// still fill a small window together; a result that does not fit tells the
+// model to ask again for less, instead of the turn failing on the next
+// CheckPrompt.
+func (b Budget) FitToolResults(msgs []ai.Message, results []ai.ToolResult) []ai.ToolResult {
+	noRoom := errorJSON("no room left for this result in this reply; ask again for fewer items, or answer with what you have")
+	results = slices.Clone(results)
+	for b.CheckPrompt(append(slices.Clip(msgs), ai.Message{Role: ai.RoleTool, ToolResults: results})) != nil {
+		largest := -1
+		for i, r := range results {
+			if len(r.Output) > len(noRoom) && (largest < 0 || len(r.Output) > len(results[largest].Output)) {
+				largest = i
+			}
+		}
+		if largest < 0 {
+			break // CheckPrompt before the next call ends the turn
+		}
+		results[largest].Output = noRoom
+	}
+	return results
 }
 
 // FitHistory returns the messages to send for a turn: the last user message

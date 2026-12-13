@@ -17,13 +17,13 @@ func TestNewBudget(t *testing.T) {
 		want          Budget
 	}{
 		// Unknown windows are 4,096 tokens, as for categorize.
-		{0, 600, Budget{Window: 4096, Fixed: 600, Prompt: 2868, UserMessage: 286, ToolCalls: 4, ToolArgument: 573, ToolResult: 1147, History: 835, HistoryMessages: 48}},
-		{4096, 600, Budget{Window: 4096, Fixed: 600, Prompt: 2868, UserMessage: 286, ToolCalls: 4, ToolArgument: 573, ToolResult: 1147, History: 835, HistoryMessages: 48}},
-		{32768, 1500, Budget{Window: 32768, Fixed: 1500, Prompt: 22939, UserMessage: 2293, ToolCalls: 4, ToolArgument: 4587, ToolResult: 9175, History: 9971, HistoryMessages: 48}},
+		{0, 600, Budget{Window: 4096, Fixed: 600, Prompt: 2868, UserMessage: 286, ToolArgument: 573, ToolResult: 1147, History: 835, HistoryMessages: 48}},
+		{4096, 600, Budget{Window: 4096, Fixed: 600, Prompt: 2868, UserMessage: 286, ToolArgument: 573, ToolResult: 1147, History: 835, HistoryMessages: 48}},
+		{32768, 1500, Budget{Window: 32768, Fixed: 1500, Prompt: 22939, UserMessage: 2293, ToolArgument: 4587, ToolResult: 9175, History: 9971, HistoryMessages: 48}},
 		// Large windows keep the POC's values.
-		{131072, 1500, Budget{Window: 131072, Fixed: 1500, Prompt: 27306, UserMessage: 2730, ToolCalls: 4, ToolArgument: 5461, ToolResult: 10922, History: 12154, HistoryMessages: 48}},
+		{131072, 1500, Budget{Window: 131072, Fixed: 1500, Prompt: 27306, UserMessage: 2730, ToolArgument: 5461, ToolResult: 10922, History: 12154, HistoryMessages: 48}},
 		// A fixed prompt larger than the window leaves no history, never a negative one.
-		{2048, 5000, Budget{Window: 2048, Fixed: 5000, Prompt: 1332, UserMessage: 133, ToolCalls: 4, ToolArgument: 266, ToolResult: 532, History: 0, HistoryMessages: 48}},
+		{2048, 5000, Budget{Window: 2048, Fixed: 5000, Prompt: 1332, UserMessage: 133, ToolArgument: 266, ToolResult: 532, History: 0, HistoryMessages: 48}},
 	}
 	for _, tt := range tests {
 		if got := NewBudget(tt.window, tt.fixed); got != tt.want {
@@ -90,30 +90,84 @@ func calls(n, inputChars int) []ai.ToolCall {
 	return out
 }
 
-func TestCheckToolCalls(t *testing.T) {
+func TestToolCallError(t *testing.T) {
 	small, large := NewBudget(4096, 600), NewBudget(131072, 1500)
 	tests := []struct {
 		name   string
 		budget Budget
-		calls  []ai.ToolCall
+		call   ai.ToolCall
 		ok     bool
 	}{
-		{"none", small, nil, true},
-		{"four small calls", small, calls(4, 100), true},
-		{"five calls", large, calls(5, 100), false},
-		{"argument at the 4k limit", small, calls(1, 573*3), true},
-		{"argument over the 4k limit", small, calls(1, 573*3+1), false},
-		{"same argument on a large window", large, calls(1, 573*3+1), true},
-		{"argument over the POC limit", large, calls(1, 5461*3+1), false},
+		{"empty input", small, toolCall(0, `{}`), true},
+		{"argument at the 4k limit", small, calls(1, 573*3)[0], true},
+		{"argument over the 4k limit", small, calls(1, 573*3+1)[0], false},
+		{"same argument on a large window", large, calls(1, 573*3+1)[0], true},
+		{"argument over the POC limit", large, calls(1, 5461*3+1)[0], false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := tt.budget.CheckToolCalls(tt.calls)
-			if (err == nil) != tt.ok {
-				t.Fatalf("CheckToolCalls = %v, want ok=%v", err, tt.ok)
+			got := tt.budget.ToolCallError(tt.call)
+			if tt.ok {
+				if got != nil {
+					t.Fatalf("ToolCallError = %s, want the call to run", got)
+				}
+				return
 			}
-			if err != nil && !errors.Is(err, ErrOverBudget) {
-				t.Fatalf("error %v is not ErrOverBudget", err)
+			var tool struct{ Error string }
+			if err := json.Unmarshal(got, &tool); err != nil || !strings.Contains(tool.Error, "input too large") {
+				t.Fatalf("ToolCallError = %s, want an input too large error", got)
+			}
+		})
+	}
+}
+
+func TestFitToolResults(t *testing.T) {
+	small := NewBudget(4096, 600) // Prompt 2868, ToolResult 1147
+	result := func(i, chars int) ai.ToolResult {
+		return ai.ToolResult{ID: fmt.Sprint("c", i), Name: "filter_library", Output: json.RawMessage(`"` + strings.Repeat("x", chars) + `"`)}
+	}
+	msgs := []ai.Message{user("Holiday films"), {Role: ai.RoleAssistant, ToolCalls: calls(3, 20)}}
+	tests := []struct {
+		name     string
+		results  []ai.ToolResult
+		replaced []int
+	}{
+		{"all fit", []ai.ToolResult{result(0, 300), result(1, 300), result(2, 300)}, nil},
+		// Each fits ToolResult, but the three together are over Prompt:
+		// the largest goes first, and only as many as needed.
+		{"largest replaced first", []ai.ToolResult{result(0, 3000), result(1, 3300), result(2, 3000)}, []int{1}},
+		{"several replaced", []ai.ToolResult{result(0, 3400), result(1, 3300), result(2, 3200)}, []int{0, 1}},
+	}
+	// Results already as short as the note are kept, even when the prompt
+	// is over without them: CheckPrompt then ends the turn.
+	t.Run("nothing left to replace", func(t *testing.T) {
+		over := append(slices.Clone(msgs), user(strings.Repeat("y", small.Prompt*3)))
+		in := []ai.ToolResult{result(0, 10), result(1, 10)}
+		got := small.FitToolResults(over, in)
+		if !slices.EqualFunc(got, in, func(a, b ai.ToolResult) bool { return string(a.Output) == string(b.Output) }) {
+			t.Errorf("results = %+v, want them unchanged", got)
+		}
+	})
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := small.FitToolResults(msgs, tt.results)
+			if err := small.CheckPrompt(append(slices.Clone(msgs), ai.Message{Role: ai.RoleTool, ToolResults: got})); err != nil {
+				t.Fatalf("results still over the prompt: %v", err)
+			}
+			for i, r := range got {
+				if r.ID != tt.results[i].ID {
+					t.Fatalf("result %d has ID %s, want %s", i, r.ID, tt.results[i].ID)
+				}
+				replaced := slices.Contains(tt.replaced, i)
+				if replaced != strings.Contains(string(r.Output), "no room left") {
+					t.Errorf("result %d = %.60s, replaced want %v", i, r.Output, replaced)
+				}
+				if !replaced && string(r.Output) != string(tt.results[i].Output) {
+					t.Errorf("result %d changed", i)
+				}
+			}
+			if string(tt.results[0].Output) != string(result(0, len(tt.results[0].Output)-2).Output) {
+				t.Error("FitToolResults changed its argument")
 			}
 		})
 	}
