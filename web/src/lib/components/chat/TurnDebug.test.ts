@@ -3,9 +3,6 @@ import { describe, expect, it } from 'vitest';
 import TurnDebug from './TurnDebug.svelte';
 
 const debug = {
-	messageId: 'm1',
-	conversationId: 'c1',
-	createdAt: '2026-11-26T10:00:00Z',
 	system: 'You help the user build collections.',
 	tools: ['filter_library', 'draft_proposal'],
 	messages: [{ role: 'user' as const, text: 'Comedies?', toolCalls: [], toolResults: [] }],
@@ -100,5 +97,14 @@ describe('TurnDebug', () => {
 				'420 input, 6 output tokens, of the input 280 read from the prompt cache and 30 written to it'
 			)
 		).toBeInTheDocument();
+	});
+
+	it('folds the prompt, tools and conversation of an earlier turn', () => {
+		render(TurnDebug, { debug, full: false });
+
+		const fold = screen.getByText('Prompt, tools and conversation sent').closest('details')!;
+		expect(fold).not.toHaveAttribute('open');
+		expect(within(fold).getByText('You help the user build collections.')).toBeInTheDocument();
+		expect(screen.getByText('Two comedies.').closest('details')).toBeNull();
 	});
 });

@@ -42,6 +42,7 @@
 		libraries,
 		wanted = '',
 		prompt = '',
+		debug = false,
 		now = () => new Date()
 	}: {
 		/** The conversation the URL opens, or '' for a new chat. */
@@ -52,6 +53,8 @@
 		wanted?: string;
 		/** Text a ?prompt= link puts in the composer, ready to send or edit. */
 		prompt?: string;
+		/** Whether each turn offers a Debug button, for an admin who turned it on. */
+		debug?: boolean;
 		now?: () => Date;
 	} = $props();
 
@@ -439,6 +442,7 @@
 					{messages}
 					{drafts}
 					{turn}
+					{debug}
 					library={library?.title ?? listed?.libraryTitle}
 					onstaged={(id, proposalId) =>
 						(drafts = drafts.map((d) => (d.id === id ? { ...d, proposalId } : d)))}

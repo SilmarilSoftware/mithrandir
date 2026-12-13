@@ -15,7 +15,7 @@ describe('legacyPath', () => {
 		['/admin', '', '/settings'],
 		['/admin/users', '', '/settings/people'],
 		['/admin/models', '', '/settings/models'],
-		['/admin/chat-turns/m1', '', '/settings/debug/turns/m1'],
+		['/admin/chat-turns/m1', '', '/settings/debug'],
 		['/admin/whatever', '', '/settings'],
 		// A malformed escape names no library: go to the page without one.
 		['/libraries/%E0/chat', '', '/chat'],
@@ -74,7 +74,7 @@ describe('adminOnlySettings', () => {
 		['/settings/models', true],
 		['/settings/people', true],
 		['/settings/debug', true],
-		['/settings/debug/turns/m1', true],
+		['/settings/debug/snapshots/s1', true],
 		['/settings/servers', false],
 		['/settings/about', false],
 		['/settings/modelsx', false]

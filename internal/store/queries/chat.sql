@@ -122,13 +122,6 @@ WHERE chat_turn_debug.user_id = @user_id AND chat_turn_debug.message_id NOT IN (
     LIMIT @keep
 );
 
--- name: AdminGetChatTurnDebug :one
--- One of the admin's own turns; only an active admin gets it.
-SELECT d.*
-FROM chat_turn_debug d
-JOIN tenant_users t ON t.id = d.user_id
-WHERE d.message_id = @message_id AND d.user_id = @admin_id AND t.role = 'admin';
-
 -- name: TitleChatConversation :execrows
 -- Only an untitled conversation takes a title.
 UPDATE chat_conversations SET title = @title

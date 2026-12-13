@@ -24,8 +24,10 @@ plumbing. That means:
   Settings, not beside daily pages.
 - **Hide the machinery.** No raw tool names, token counts, IDs or debug links
   in a person's way. Tool calls collapse to one quiet line per turn ("Looked
-  through Movies for comedies before 1930 · 7 films"). Admin-only debug is a
-  link on the assistant's message, never inside the user's.
+  through Movies for comedies before 1930 · 7 films"). Debug is off until an admin
+  turns it on for themselves in Settings › Debug. Then a quiet Debug button
+  sits on the assistant's message, never inside the user's, and saves a
+  snapshot to read and copy from Settings.
 - **Say why, then act.** A proposal says why Mithrandir suggested it, and
   "Add to Plex" approves and applies in one step after one confirmation.
   "Nothing changes in Plex until you add it" stays visible wherever a

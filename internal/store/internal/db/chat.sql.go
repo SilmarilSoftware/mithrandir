@@ -10,32 +10,6 @@ import (
 	"database/sql"
 )
 
-const adminGetChatTurnDebug = `-- name: AdminGetChatTurnDebug :one
-SELECT d.message_id, d.user_id, d.conversation_id, d.debug, d.created_at
-FROM chat_turn_debug d
-JOIN tenant_users t ON t.id = d.user_id
-WHERE d.message_id = ?1 AND d.user_id = ?2 AND t.role = 'admin'
-`
-
-type AdminGetChatTurnDebugParams struct {
-	MessageID string
-	AdminID   string
-}
-
-// One of the admin's own turns; only an active admin gets it.
-func (q *Queries) AdminGetChatTurnDebug(ctx context.Context, arg AdminGetChatTurnDebugParams) (ChatTurnDebug, error) {
-	row := q.db.QueryRowContext(ctx, adminGetChatTurnDebug, arg.MessageID, arg.AdminID)
-	var i ChatTurnDebug
-	err := row.Scan(
-		&i.MessageID,
-		&i.UserID,
-		&i.ConversationID,
-		&i.Debug,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
 const appendChatMessage = `-- name: AppendChatMessage :one
 INSERT INTO chat_messages (
     id, user_id, conversation_id, position, role, text, tool_calls, tool_results,

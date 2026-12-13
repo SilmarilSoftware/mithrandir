@@ -1,6 +1,6 @@
-import { render, screen, within } from '@testing-library/svelte';
-import { afterEach, describe, expect, it } from 'vitest';
-import { setSession } from '#lib/session.svelte.ts';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { stubApi } from '#lib/testing/fetch.ts';
 import MessageView from './MessageView.svelte';
 
 const message = (id: string, role: 'user' | 'assistant', text: string) => ({
@@ -15,30 +15,52 @@ const message = (id: string, role: 'user' | 'assistant', text: string) => ({
 });
 const messages = [message('m1', 'user', 'Find heist films'), message('m2', 'assistant', 'Here.')];
 
-afterEach(() => setSession(null));
+afterEach(() => vi.unstubAllGlobals());
 
 describe('MessageView', () => {
-	it('links each of an admin’s turns to its prompt debug page from the answer', () => {
-		setSession({ id: 'u1', username: 'mike', displayName: 'Mike', role: 'admin' }, 'tok');
-		render(MessageView, { messages, turn: null });
+	it('offers Debug on each finished turn and saves a snapshot of the chat', async () => {
+		const seen = stubApi({
+			'POST /api/v1/admin/chat-debug/snapshots': {
+				status: 201,
+				body: { id: 's1', conversationId: 'c1', messageId: 'm1', title: 'Heist', turnCount: 1 }
+			}
+		});
+		render(MessageView, { messages, turn: null, debug: true });
 
-		const links = screen.getAllByRole('link', { name: 'Debug this turn' });
-		expect(links).toHaveLength(1);
-		expect(links[0]).toHaveAttribute('href', '/settings/debug/turns/m1');
-		expect(within(screen.getByRole('listitem', { name: 'Mithrandir' })).getByRole('link')).toBe(
-			links[0]
-		);
+		const answer = within(screen.getByRole('listitem', { name: 'Mithrandir' }));
 		expect(
-			within(screen.getByRole('listitem', { name: 'You' })).queryByRole('link')
+			within(screen.getByRole('listitem', { name: 'You' })).queryByRole('button', { name: 'Debug' })
 		).not.toBeInTheDocument();
+		await fireEvent.click(answer.getByRole('button', { name: 'Debug' }));
+
+		await waitFor(() => expect(answer.getByRole('link', { name: 'Open it' })).toBeInTheDocument());
+		expect(answer.getByRole('link', { name: 'Open it' })).toHaveAttribute(
+			'href',
+			'/settings/debug/snapshots/s1'
+		);
+		expect(answer.getByRole('status')).toHaveTextContent('Debug snapshot saved.');
+		expect(await seen[0].json()).toEqual({ messageId: 'm1' });
 	});
 
-	it('keeps the debug link off a turn that is still running', () => {
-		setSession({ id: 'u1', username: 'mike', displayName: 'Mike', role: 'admin' }, 'tok');
-		const turn = { messageId: 'm1', text: '', tools: [], error: '', done: false };
-		render(MessageView, { messages: messages.slice(0, 1), turn });
+	it('says why a snapshot could not be saved', async () => {
+		stubApi({
+			'POST /api/v1/admin/chat-debug/snapshots': {
+				status: 409,
+				body: { detail: 'this turn’s debug is no longer kept' }
+			}
+		});
+		render(MessageView, { messages, turn: null, debug: true });
+		await fireEvent.click(screen.getByRole('button', { name: 'Debug' }));
+		await waitFor(() =>
+			expect(screen.getByRole('alert')).toHaveTextContent('this turn’s debug is no longer kept')
+		);
+	});
 
-		expect(screen.queryByRole('link', { name: 'Debug this turn' })).not.toBeInTheDocument();
+	it('keeps Debug off a turn that is still running', () => {
+		const turn = { messageId: 'm1', text: '', tools: [], error: '', done: false };
+		render(MessageView, { messages: messages.slice(0, 1), turn, debug: true });
+
+		expect(screen.queryByRole('button', { name: 'Debug' })).not.toBeInTheDocument();
 		expect(screen.getByRole('listitem', { name: 'Reply in progress' })).toHaveTextContent(
 			'Thinking…'
 		);
@@ -81,11 +103,10 @@ describe('MessageView', () => {
 		]);
 	});
 
-	it('shows no debug link to a member', () => {
-		setSession({ id: 'u2', username: 'sam', displayName: '', role: 'member' }, 'tok');
+	it('shows no Debug button unless Debug is on', () => {
 		render(MessageView, { messages, turn: null });
 
-		expect(screen.queryByRole('link', { name: 'Debug' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Debug' })).not.toBeInTheDocument();
 	});
 
 	it('renders Markdown in replies, saved and streaming, and keeps the user’s words plain', () => {
