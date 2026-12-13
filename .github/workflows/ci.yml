@@ -173,10 +173,13 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/setup-go
       - uses: ./.github/actions/setup-web
+      # Two builds at once, not one per CPU: a homelab runner has 8 GB, and
+      # since anthropic-sdk-go v1.84 one compile of that package needs about
+      # 2.3 GB, so four parallel cross-compiles got the compiler OOM-killed.
       - uses: goreleaser/goreleaser-action@v7
         with:
           version: "~> v2"
-          args: release --snapshot --clean
+          args: release --snapshot --clean --parallelism 2
       - run: make release-smoke
 
   # Runs on every change, docs included, because a token can leak anywhere.
