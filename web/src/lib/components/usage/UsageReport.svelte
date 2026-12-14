@@ -26,8 +26,18 @@
 		{ name: 'From a film', values: report.chats.fromFilm ?? [] }
 	]);
 	const messages = $derived([{ name: 'Messages', values: report.chats.messages ?? [] }]);
+	// A model two providers serve is named with its provider, so each
+	// series keeps its own name.
 	const tokens = $derived(
-		foldSeries(models.map((m) => ({ name: m.model, values: m.tokens ?? [] })))
+		foldSeries(
+			models.map((m) => ({
+				name:
+					models.filter((o) => o.model === m.model).length > 1
+						? `${m.model} (${m.provider})`
+						: m.model,
+				values: m.tokens ?? []
+			}))
+		)
 	);
 	const tokenTotal = $derived(models.reduce((n, m) => n + m.inputTokens + m.outputTokens, 0));
 	const v = $derived(report.vectors);

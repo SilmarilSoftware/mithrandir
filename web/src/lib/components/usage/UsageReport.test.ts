@@ -117,6 +117,27 @@ describe('UsageReport', () => {
 		expect(cells(people[2])).toEqual(['Sam Disabled', '1 shared', '1', '1,200', '11', '0', '3']);
 	});
 
+	it('names a model two providers serve with its provider', () => {
+		const qwen = (provider: string, tokens: number[]) => ({
+			provider,
+			model: 'qwen3:1.7b',
+			tokens,
+			calls: 1,
+			failedCalls: 0,
+			inputTokens: tokens.reduce((a, b) => a + b, 0),
+			outputTokens: 0,
+			cacheReadTokens: 0
+		});
+		render(UsageReport, {
+			report: report({ models: [qwen('Ollama', [5, 0, 0]), qwen('Ollama GPU', [0, 0, 7])] })
+		});
+		const legend = screen.getByRole('list', { name: 'Model tokens legend' });
+		expect([...legend.querySelectorAll('li')].map((li) => li.textContent?.trim())).toEqual([
+			'qwen3:1.7b (Ollama)',
+			'qwen3:1.7b (Ollama GPU)'
+		]);
+	});
+
 	it('says when nothing happened and no vectors are stored', () => {
 		render(UsageReport, {
 			report: report({
