@@ -180,10 +180,8 @@ type change struct {
 // record saves c for one of the user's outputs, with the output's library,
 // kind and title as they are now.
 func (t *Tenant) record(ctx context.Context, q *db.Queries, outputID string, c change) error {
-	films, err := json.Marshal(FilmChange{Added: firstFilms(c.films.Added), Removed: firstFilms(c.films.Removed)})
-	if err != nil {
-		return fmt.Errorf("record activity: %w", err)
-	}
+	// A FilmChange always marshals.
+	films, _ := json.Marshal(FilmChange{Added: firstFilms(c.films.Added), Removed: firstFilms(c.films.Removed)})
 	automatic := int64(0)
 	if c.automatic {
 		automatic = 1

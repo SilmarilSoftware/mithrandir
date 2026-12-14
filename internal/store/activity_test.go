@@ -390,6 +390,12 @@ func TestActivityKeepsAResyncsFilmsUntilItFinishes(t *testing.T) {
 	if err := other.PlanOutputResync(ctx, o.ID, FilmChange{Added: film("Beta")}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("another user's plan = %v, want ErrNotFound", err)
 	}
+	if _, err := s.db.Exec(`UPDATE managed_outputs SET resync_films = '{"added": "Beta"}'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := tn.PlanOutputResync(ctx, o.ID, FilmChange{Added: film("Beta")}); err == nil {
+		t.Error("a plan over unreadable waiting films succeeded, want an error")
+	}
 }
 
 // A change whose entry cannot be saved does not happen: the change and its
