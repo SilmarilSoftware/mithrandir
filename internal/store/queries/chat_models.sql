@@ -56,3 +56,45 @@ ON CONFLICT (role) DO UPDATE SET
     provider_id = excluded.provider_id,
     model = excluded.model,
     updated_at = excluded.updated_at;
+
+-- The rest serve chat. A person (@user_id, active) sees the offered models,
+-- picks one, and their messages go to their pick, else the default.
+
+-- name: ListChatModelChoices :many
+SELECT m.id, m.name, m.note, p.name AS provider_name, p.type AS provider_type, p.base_url AS provider_base_url,
+    CAST(r.role IS NOT NULL AS INTEGER) AS is_default,
+    CAST(k.user_id IS NOT NULL AS INTEGER) AS is_picked
+FROM chat_models m
+JOIN ai_providers p ON p.id = m.provider_id
+JOIN tenant_users t ON t.id = @user_id
+LEFT JOIN ai_role_models r ON r.role = 'chat' AND r.provider_id = m.provider_id AND r.model = m.model
+LEFT JOIN chat_model_picks k ON k.user_id = t.id AND k.chat_model_id = m.id
+ORDER BY m.name COLLATE NOCASE, m.id;
+
+-- name: PickChatModel :execrows
+INSERT INTO chat_model_picks (user_id, chat_model_id, updated_at)
+SELECT t.id, m.id, @now
+FROM chat_models m
+JOIN tenant_users t ON t.id = @user_id
+WHERE m.id = @id
+ON CONFLICT (user_id) DO UPDATE SET
+    chat_model_id = excluded.chat_model_id,
+    updated_at = excluded.updated_at;
+
+-- name: GetChatModelForUser :one
+-- The person's pick, else the default.
+SELECT m.provider_id, m.model, m.name
+FROM chat_models m
+JOIN tenant_users t ON t.id = @user_id
+LEFT JOIN chat_model_picks k ON k.user_id = t.id AND k.chat_model_id = m.id
+LEFT JOIN ai_role_models r ON r.role = 'chat' AND r.provider_id = m.provider_id AND r.model = m.model
+WHERE k.user_id IS NOT NULL OR r.role IS NOT NULL
+ORDER BY k.user_id IS NULL
+LIMIT 1;
+
+-- name: GetOfferedChatProvider :one
+-- The provider of a model still offered for chat, for a chat turn.
+SELECT p.*
+FROM ai_providers p
+JOIN chat_models m ON m.provider_id = p.id
+WHERE p.id = @provider_id AND m.model = @model;

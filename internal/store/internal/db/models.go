@@ -178,6 +178,9 @@ type ChatMessage struct {
 	InputTokens    int64
 	OutputTokens   int64
 	CreatedAt      int64
+	ChatProviderID string
+	ChatModel      string
+	ChatModelName  string
 }
 
 type ChatModel struct {
@@ -188,6 +191,12 @@ type ChatModel struct {
 	Note       string
 	CreatedAt  int64
 	UpdatedAt  int64
+}
+
+type ChatModelPick struct {
+	UserID      string
+	ChatModelID int64
+	UpdatedAt   int64
 }
 
 type ChatProposal struct {

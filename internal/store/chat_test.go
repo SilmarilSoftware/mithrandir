@@ -208,14 +208,14 @@ func TestStartChatTurnAllowsOneAIRequestPerUser(t *testing.T) {
 	first, _ := tn.CreateConversation(ctx, lib.ID, "")
 	second, _ := tn.CreateConversation(ctx, lib.ID, "")
 
-	msg, run, err := tn.StartChatTurn(ctx, first.ID, "Heist films?", "chat.turn")
+	msg, run, err := tn.StartChatTurn(ctx, first.ID, "Heist films?", ChatPick{}, "chat.turn")
 	if err != nil || msg.Role != "user" || msg.Text != "Heist films?" || run.Type != "chat.turn" ||
 		string(run.Payload) != first.ID || run.Status != "queued" {
 		t.Fatalf("StartChatTurn = %+v, %+v, %v", msg, run, err)
 	}
 	// While that turn is queued, no other conversation of the user starts one,
 	// and the refused message is not saved.
-	if _, busy, err := tn.StartChatTurn(ctx, second.ID, "And capers?", "chat.turn"); !errors.Is(err, ErrBusy) || busy.ID != run.ID {
+	if _, busy, err := tn.StartChatTurn(ctx, second.ID, "And capers?", ChatPick{}, "chat.turn"); !errors.Is(err, ErrBusy) || busy.ID != run.ID {
 		t.Fatalf("second StartChatTurn = %+v, %v, want ErrBusy with the running job", busy, err)
 	}
 	if msgs, _ := tn.ChatMessages(ctx, second.ID); len(msgs) != 0 {
@@ -225,11 +225,11 @@ func TestStartChatTurnAllowsOneAIRequestPerUser(t *testing.T) {
 	_, other := mustUser(t, s, "plex-b", RoleMember)
 	otherLib, _ := mustLibraryItems(t, other, "conn-b", "Beta")
 	theirs, _ := other.CreateConversation(ctx, otherLib.ID, "")
-	if _, _, err := other.StartChatTurn(ctx, theirs.ID, "Hi", "chat.turn"); err != nil {
+	if _, _, err := other.StartChatTurn(ctx, theirs.ID, "Hi", ChatPick{}, "chat.turn"); err != nil {
 		t.Errorf("another user's StartChatTurn = %v", err)
 	}
 	// A foreign conversation is not found, and queues nothing.
-	if _, _, err := other.StartChatTurn(ctx, first.ID, "Hi", "other.type"); !errors.Is(err, ErrNotFound) {
+	if _, _, err := other.StartChatTurn(ctx, first.ID, "Hi", ChatPick{}, "other.type"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("StartChatTurn on a foreign conversation = %v, want ErrNotFound", err)
 	}
 	if _, err := other.ActiveJobRun(ctx, "other.type", []byte(first.ID)); !errors.Is(err, ErrNotFound) {

@@ -23,9 +23,14 @@ var ErrNoModel = errors.New("no model is picked for chat; pick one in the model 
 // Service takes the user's chat messages and runs each turn as a job.
 type Service struct {
 	Store *store.Store
-	// Model returns the chat role's model, metered. It returns
+	// Model returns the chat role's model, the default, metered. It returns
 	// store.ErrNotFound when no model is picked.
 	Model func(ctx context.Context) (ai.Model, error)
+	// PickedModel returns the offered chat model a person sent their message
+	// to, metered. It returns store.ErrNotFound once that model is no longer
+	// offered, and the default answers instead. Nil answers every message
+	// with the default.
+	PickedModel func(ctx context.Context, pick store.ChatPick) (ai.Model, error)
 	// Embed returns the embed role's model, for search_library. It returns
 	// store.ErrNotFound when no model is picked.
 	Embed func(ctx context.Context) (ai.EmbedModel, error)
@@ -58,12 +63,17 @@ func (s *Service) WarmSearch(ctx context.Context, tn *store.Tenant, libraryID st
 }
 
 // Send saves the user's message to one of their conversations and queues a
-// turn to answer it. While the user has a turn queued or running, in any
-// conversation, it saves nothing and returns that run with store.ErrBusy.
-// A message the chat model cannot take is ErrEmptyMessage or an
-// *OverBudgetError, and no model is ErrNoModel.
+// turn to answer it, with the chat model the user picked, else the default.
+// While the user has a turn queued or running, in any conversation, it
+// saves nothing and returns that run with store.ErrBusy. A message the chat
+// model cannot take is ErrEmptyMessage or an *OverBudgetError, and no model
+// is ErrNoModel.
 func (s *Service) Send(ctx context.Context, tn *store.Tenant, conversationID, text string) (store.ChatMessage, store.JobRun, error) {
-	p, _, err := s.Store.AIRoleProvider(ctx, ai.ModelRoleChat)
+	pick, err := tn.ChatModelPick(ctx)
+	var p store.AIProvider
+	if err == nil {
+		p, err = s.Store.OfferedChatProvider(ctx, pick.ProviderID, pick.Model)
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		return store.ChatMessage{}, store.JobRun{}, ErrNoModel
 	}
@@ -73,7 +83,7 @@ func (s *Service) Send(ctx context.Context, tn *store.Tenant, conversationID, te
 	if err := NewBudget(p.ContextTokens, fixedTokens).CheckUserMessage(text); err != nil {
 		return store.ChatMessage{}, store.JobRun{}, err
 	}
-	msg, run, err := tn.StartChatTurn(ctx, conversationID, text, JobType)
+	msg, run, err := tn.StartChatTurn(ctx, conversationID, text, pick, JobType)
 	if err == nil && s.Wake != nil {
 		s.Wake()
 	}
@@ -98,12 +108,13 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 	if stored, err = dropCutOffRound(ctx, tn, conv.ID, stored); err != nil {
 		return jobs.Permanent(err)
 	}
-	var first, last string // the conversation's first user message and the one this turn answers
+	var first, last string  // the conversation's first user message and the one this turn answers
+	var pick store.ChatPick // the chat model the last one was sent to
 	history := make([]ai.Message, 0, len(stored))
 	for _, m := range stored {
 		history = append(history, aiMessage(m))
 		if m.Role == string(ai.RoleUser) {
-			last = m.ID
+			last, pick = m.ID, m.Model
 			if first == "" {
 				first = PlainMentions(m.Text)
 			}
@@ -113,11 +124,11 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 		ev.ConversationID, ev.MessageID = conv.ID, last
 		s.Events.Publish(j.UserID, ev)
 	}
-	runErr := s.runTurn(ctx, tn, conv, last, history, emit)
+	runErr := s.runTurn(ctx, tn, conv, pick, last, history, emit)
 	if conv.Title == "" {
 		// A title that cannot be saved does not undo the turn: the
 		// conversation stays untitled and the next turn tries again.
-		if err := s.title(ctx, tn, conv.ID, first, runErr == nil, emit); err != nil {
+		if err := s.title(ctx, tn, conv.ID, pick, first, runErr == nil, emit); err != nil {
 			s.warn(ctx, "save chat title", conv.ID, err)
 		}
 	}
@@ -151,8 +162,8 @@ func dropCutOffRound(ctx context.Context, tn *store.Tenant, conversationID strin
 // runTurn sets up the agent loop and answers the conversation's last
 // message, the user message messageID, under which it saves the turn's
 // debug, failed turns included.
-func (s *Service) runTurn(ctx context.Context, tn *store.Tenant, conv store.Conversation, messageID string, history []ai.Message, emit func(events.Chat)) error {
-	turn, err := s.turn(ctx, tn, conv)
+func (s *Service) runTurn(ctx context.Context, tn *store.Tenant, conv store.Conversation, pick store.ChatPick, messageID string, history []ai.Message, emit func(events.Chat)) error {
+	turn, err := s.turn(ctx, tn, conv, pick)
 	if err != nil {
 		return err
 	}
@@ -204,10 +215,10 @@ func saveDebug(ctx context.Context, tn *store.Tenant, conversationID, messageID 
 // title names an untitled conversation after its first turn. The chat
 // model names it after a turn that worked; after a failed one, or when the
 // model gives no usable title, the first message's words stand in.
-func (s *Service) title(ctx context.Context, tn *store.Tenant, conversationID, first string, ask bool, emit func(events.Chat)) error {
+func (s *Service) title(ctx context.Context, tn *store.Tenant, conversationID string, pick store.ChatPick, first string, ask bool, emit func(events.Chat)) error {
 	var model ai.Model
 	if ask {
-		model, _ = s.Model(ctx) // without a model the fallback title stands in
+		model, _ = s.modelFor(ctx, pick) // without a model the fallback title stands in
 	}
 	title := Title(ctx, model, first)
 	if title == "" {
@@ -220,8 +231,22 @@ func (s *Service) title(ctx context.Context, tn *store.Tenant, conversationID, f
 	return err
 }
 
-// turn sets up the agent loop for a conversation.
-func (s *Service) turn(ctx context.Context, tn *store.Tenant, conv store.Conversation) (*Turn, error) {
+// modelFor is the model that answers a message sent to pick: the pick while
+// it is still offered, else the default. A message from before people
+// picked has no pick and gets the default.
+func (s *Service) modelFor(ctx context.Context, pick store.ChatPick) (ai.Model, error) {
+	if pick.ProviderID != "" && s.PickedModel != nil {
+		m, err := s.PickedModel(ctx, pick)
+		if !errors.Is(err, store.ErrNotFound) {
+			return m, err
+		}
+	}
+	return s.Model(ctx)
+}
+
+// turn sets up the agent loop for a conversation, answering with the chat
+// model the last message was sent to.
+func (s *Service) turn(ctx context.Context, tn *store.Tenant, conv store.Conversation, pick store.ChatPick) (*Turn, error) {
 	lib, err := tn.Library(ctx, conv.LibraryID)
 	if err != nil {
 		return nil, fmt.Errorf("chat library: %w", err)
@@ -230,7 +255,7 @@ func (s *Service) turn(ctx context.Context, tn *store.Tenant, conv store.Convers
 	if err != nil {
 		return nil, fmt.Errorf("chat connection: %w", err)
 	}
-	model, err := s.Model(ctx)
+	model, err := s.modelFor(ctx, pick)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, ErrNoModel
 	}

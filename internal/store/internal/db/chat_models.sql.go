@@ -201,3 +201,144 @@ func (q *Queries) AdminUpdateChatModel(ctx context.Context, arg AdminUpdateChatM
 	}
 	return result.RowsAffected()
 }
+
+const getChatModelForUser = `-- name: GetChatModelForUser :one
+SELECT m.provider_id, m.model, m.name
+FROM chat_models m
+JOIN tenant_users t ON t.id = ?1
+LEFT JOIN chat_model_picks k ON k.user_id = t.id AND k.chat_model_id = m.id
+LEFT JOIN ai_role_models r ON r.role = 'chat' AND r.provider_id = m.provider_id AND r.model = m.model
+WHERE k.user_id IS NOT NULL OR r.role IS NOT NULL
+ORDER BY k.user_id IS NULL
+LIMIT 1
+`
+
+type GetChatModelForUserRow struct {
+	ProviderID string
+	Model      string
+	Name       string
+}
+
+// The person's pick, else the default.
+func (q *Queries) GetChatModelForUser(ctx context.Context, userID string) (GetChatModelForUserRow, error) {
+	row := q.db.QueryRowContext(ctx, getChatModelForUser, userID)
+	var i GetChatModelForUserRow
+	err := row.Scan(&i.ProviderID, &i.Model, &i.Name)
+	return i, err
+}
+
+const getOfferedChatProvider = `-- name: GetOfferedChatProvider :one
+SELECT p.id, p.type, p.name, p.base_url, p.api_key_sealed, p.supports_tools, p.supports_json_schema, p.supports_streaming, p.context_tokens, p.created_at, p.updated_at, p.monthly_token_cap
+FROM ai_providers p
+JOIN chat_models m ON m.provider_id = p.id
+WHERE p.id = ?1 AND m.model = ?2
+`
+
+type GetOfferedChatProviderParams struct {
+	ProviderID string
+	Model      string
+}
+
+// The provider of a model still offered for chat, for a chat turn.
+func (q *Queries) GetOfferedChatProvider(ctx context.Context, arg GetOfferedChatProviderParams) (AiProvider, error) {
+	row := q.db.QueryRowContext(ctx, getOfferedChatProvider, arg.ProviderID, arg.Model)
+	var i AiProvider
+	err := row.Scan(
+		&i.ID,
+		&i.Type,
+		&i.Name,
+		&i.BaseUrl,
+		&i.ApiKeySealed,
+		&i.SupportsTools,
+		&i.SupportsJsonSchema,
+		&i.SupportsStreaming,
+		&i.ContextTokens,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.MonthlyTokenCap,
+	)
+	return i, err
+}
+
+const listChatModelChoices = `-- name: ListChatModelChoices :many
+
+SELECT m.id, m.name, m.note, p.name AS provider_name, p.type AS provider_type, p.base_url AS provider_base_url,
+    CAST(r.role IS NOT NULL AS INTEGER) AS is_default,
+    CAST(k.user_id IS NOT NULL AS INTEGER) AS is_picked
+FROM chat_models m
+JOIN ai_providers p ON p.id = m.provider_id
+JOIN tenant_users t ON t.id = ?1
+LEFT JOIN ai_role_models r ON r.role = 'chat' AND r.provider_id = m.provider_id AND r.model = m.model
+LEFT JOIN chat_model_picks k ON k.user_id = t.id AND k.chat_model_id = m.id
+ORDER BY m.name COLLATE NOCASE, m.id
+`
+
+type ListChatModelChoicesRow struct {
+	ID              int64
+	Name            string
+	Note            string
+	ProviderName    string
+	ProviderType    string
+	ProviderBaseUrl string
+	IsDefault       int64
+	IsPicked        int64
+}
+
+// The rest serve chat. A person (@user_id, active) sees the offered models,
+// picks one, and their messages go to their pick, else the default.
+func (q *Queries) ListChatModelChoices(ctx context.Context, userID string) ([]ListChatModelChoicesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listChatModelChoices, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChatModelChoicesRow
+	for rows.Next() {
+		var i ListChatModelChoicesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Note,
+			&i.ProviderName,
+			&i.ProviderType,
+			&i.ProviderBaseUrl,
+			&i.IsDefault,
+			&i.IsPicked,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pickChatModel = `-- name: PickChatModel :execrows
+INSERT INTO chat_model_picks (user_id, chat_model_id, updated_at)
+SELECT t.id, m.id, ?1
+FROM chat_models m
+JOIN tenant_users t ON t.id = ?2
+WHERE m.id = ?3
+ON CONFLICT (user_id) DO UPDATE SET
+    chat_model_id = excluded.chat_model_id,
+    updated_at = excluded.updated_at
+`
+
+type PickChatModelParams struct {
+	Now    int64
+	UserID string
+	ID     int64
+}
+
+func (q *Queries) PickChatModel(ctx context.Context, arg PickChatModelParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, pickChatModel, arg.Now, arg.UserID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}

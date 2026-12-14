@@ -118,6 +118,12 @@ func setupTurnAs(t *testing.T, role store.PlexRole, script fakellm.Script, provi
 	e.events = events.NewBroker()
 	e.svc = &chat.Service{Store: st, Wake: e.runner.Wake, Events: e.events, Embed: settings.RoleEmbedModel, Model: func(ctx context.Context) (ai.Model, error) {
 		return settings.RoleModel(ctx, ai.ModelRoleChat)
+	}, PickedModel: func(ctx context.Context, pick store.ChatPick) (ai.Model, error) {
+		p, err := st.OfferedChatProvider(ctx, pick.ProviderID, pick.Model)
+		if err != nil {
+			return nil, err
+		}
+		return settings.ProviderModel(ctx, p, pick.Model, ai.ModelRoleChat)
 	}}
 	indexer := &index.Service{Store: st, Wake: e.runner.Wake, Embedder: settings.RoleEmbedModel}
 	cat := &catalog.Service{Store: st, Sealer: sealer, AfterSync: indexer.AfterSync, NewPMS: func(_, token string) (catalog.PMS, error) {
