@@ -55,10 +55,12 @@ func (t *Tenant) SetAutoApply(ctx context.Context, id string, enabled bool) (Man
 
 // TurnOffAutoApply turns one of the user's outputs' auto-apply rule off by
 // itself, recording reason, one of the AutoApplyOff reasons, and records
-// that as activity. A rule that is
-// already off, and a foreign output, are left as they are.
+// that as activity, in one transaction. A rule that is already off, and a
+// foreign output, are left as they are.
 func (t *Tenant) TurnOffAutoApply(ctx context.Context, id, reason string) error {
-	return turnOffAutoApply(ctx, t.s.q, t, id, reason)
+	return t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		return turnOffAutoApply(ctx, q, t, id, reason)
+	})
 }
 
 func turnOffAutoApply(ctx context.Context, q *db.Queries, t *Tenant, id, reason string) error {
