@@ -1,8 +1,12 @@
 <script lang="ts" module>
-	/** One choice in a dropdown. detail is a quiet second line under the label. */
+	/**
+	 * One choice in a dropdown. tag is a quiet word beside the label, such as
+	 * Default; detail is a quiet second line under it.
+	 */
 	export type DropdownOption = {
 		value: string;
 		label: string;
+		tag?: string;
 		detail?: string;
 		disabled?: boolean;
 	};
@@ -12,6 +16,7 @@
 
 <script lang="ts">
 	import { Select } from 'bits-ui';
+	import type { Snippet } from 'svelte';
 	import { cn } from '#lib/utils.ts';
 
 	// Every dropdown in the app: a button that shows the current choice and
@@ -20,7 +25,8 @@
 	// options, or groups for headed sections. look picks the button: a form
 	// field, a pill such as the library in the chat box, or quiet text such
 	// as the chat model beside Send. shown replaces the picked option's label
-	// on the button, such as "Movies · 1036 films".
+	// on the button, such as "Movies · 1036 films". footer is a quiet note
+	// under the choices.
 	let {
 		value,
 		options = [],
@@ -33,6 +39,7 @@
 		look = 'field',
 		disabled = false,
 		align = 'start',
+		footer,
 		class: className = ''
 	}: {
 		/** The picked option's value, or '' for none. */
@@ -51,6 +58,8 @@
 		disabled?: boolean;
 		/** Which edge of the button the open list lines up with. */
 		align?: 'start' | 'end';
+		/** A quiet note under the choices, such as where they send your words. */
+		footer?: Snippet;
 		/** Classes for the button, merged over its look. */
 		class?: string;
 	} = $props();
@@ -79,7 +88,10 @@
 	>
 		{#snippet children({ selected })}
 			<span class="flex min-w-0 flex-1 flex-col gap-0.5">
-				<span class={['truncate', selected && 'font-medium']}>{o.label}</span>
+				<span class="flex min-w-0 items-baseline gap-2">
+					<span class={['truncate', selected && 'font-medium']}>{o.label}</span>
+					{#if o.tag}<span class="shrink-0 text-xs text-muted-fg">{o.tag}</span>{/if}
+				</span>
 				{#if o.detail}<span class="truncate text-xs text-muted-fg">{o.detail}</span>{/if}
 			</span>
 			<svg
@@ -148,6 +160,11 @@
 					</Select.Group>
 				{/each}
 			</Select.Viewport>
+			{#if footer}
+				<div class="mt-1 border-t px-3 pt-2.5 pb-1.5 text-xs text-muted-fg">
+					{@render footer()}
+				</div>
+			{/if}
 		</Select.Content>
 	</Select.Portal>
 </Select.Root>

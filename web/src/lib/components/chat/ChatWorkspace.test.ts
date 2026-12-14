@@ -4,7 +4,7 @@ import { goto } from '$app/navigation';
 import { FakeEventSource } from '#lib/testing/eventsource.ts';
 import { stubApi, type Reply } from '#lib/testing/fetch.ts';
 import ChatWorkspace from './ChatWorkspace.svelte';
-import { pickOption } from '#lib/testing/dropdown.ts';
+import { dropdownOptions, openDropdown, pickOption } from '#lib/testing/dropdown.ts';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
 
@@ -54,7 +54,9 @@ const list = (...cs: unknown[]) => ({
 	body: { conversations: cs, offset: 0, limit: 50 }
 });
 
-function routes(extra: Record<string, Reply | Reply[] | ((r: Request) => Reply)> = {}) {
+function routes(
+	extra: Record<string, Reply | Reply[] | ((r: Request) => Reply | Promise<Reply>)> = {}
+) {
 	return stubApi({
 		'GET /api/v1/conversations': list(conv('c1', 'Heists')),
 		'GET /api/v1/libraries/l1/index': ready,
@@ -628,5 +630,128 @@ describe('ChatWorkspace', () => {
 			'href',
 			'/collections/o1'
 		);
+	});
+
+	describe('chat model', () => {
+		const model = (id: string, name: string, more: Record<string, unknown> = {}) => ({
+			id,
+			name,
+			note: '',
+			provider: 'Anthropic',
+			local: false,
+			default: false,
+			picked: false,
+			...more
+		});
+		const models = [
+			model('1', 'Claude Sonnet', { note: 'Sharpest picks', default: true }),
+			model('2', 'Qwen3 8B', { note: 'Quick answers', provider: 'Ollama', local: true })
+		];
+		async function startWith(props: Record<string, unknown>) {
+			render(ChatWorkspace, { conversationId: '', libraries, now, ...props });
+			FakeEventSource.last!.send('ready', {});
+			await screen.findByRole('heading', { name: 'What would you like to watch?' });
+		}
+
+		it('hides the picker when an admin offers one model', async () => {
+			routes();
+			await startWith({ models: [models[0]] });
+			expect(screen.queryByRole('combobox', { name: 'Chat model' })).not.toBeInTheDocument();
+		});
+
+		it('offers each model with its note and where it runs, and saves a pick for the person', async () => {
+			const seen = routes({ 'PUT /api/v1/chat/model': { status: 204 } });
+			await startWith({ models });
+
+			const picker = screen.getByRole('combobox', { name: 'Chat model' });
+			expect(picker).toHaveTextContent('Claude Sonnet');
+			expect(await dropdownOptions(picker)).toEqual([
+				'Claude Sonnet Default Sharpest picks · Anthropic cloud',
+				'Qwen3 8B Quick answers · Runs on your network'
+			]);
+			const menu = await openDropdown(picker);
+			expect(menu.parentElement).toHaveTextContent(
+				'Cloud models send your chat to their provider. Your next reply uses the model you pick.'
+			);
+			expect(screen.queryByRole('link', { name: 'Choose the models people see' })).toBeNull();
+
+			await pickOption(picker, /Qwen3 8B/);
+			await waitFor(() => expect(picker).toHaveTextContent('Qwen3 8B'));
+			const put = seen.find((r) => r.method === 'PUT');
+			expect(await put!.json()).toEqual({ id: '2' });
+		});
+
+		it('opens on the person’s own pick and points an admin to Settings', async () => {
+			routes();
+			await startWith({
+				models: [models[0], { ...models[1], picked: true }],
+				admin: true
+			});
+			const picker = screen.getByRole('combobox', { name: 'Chat model' });
+			expect(picker).toHaveTextContent('Qwen3 8B');
+			await openDropdown(picker);
+			expect(screen.getByRole('link', { name: 'Choose the models people see' })).toHaveAttribute(
+				'href',
+				'/settings/models'
+			);
+		});
+
+		it('keeps the old pick and says why when a pick fails', async () => {
+			routes({ 'PUT /api/v1/chat/model': { status: 404, body: { detail: 'no such chat model' } } });
+			await startWith({ models });
+			const picker = screen.getByRole('combobox', { name: 'Chat model' });
+			await pickOption(picker, /Qwen3 8B/);
+			expect(await screen.findByRole('alert')).toHaveTextContent(
+				'That model is no longer offered.'
+			);
+			expect(picker).toHaveTextContent('Claude Sonnet');
+		});
+
+		it('saves one pick at a time and holds Send until it is saved', async () => {
+			let save = () => {};
+			const seen = routes({
+				'PUT /api/v1/chat/model': () =>
+					new Promise<Reply>((done) => (save = () => done({ status: 204 })))
+			});
+			await startWith({ models });
+			const picker = screen.getByRole('combobox', { name: 'Chat model' });
+			await fireEvent.input(screen.getByRole('textbox', { name: 'Message' }), {
+				target: { value: 'Something quiet' }
+			});
+			await pickOption(picker, /Qwen3 8B/);
+			await waitFor(() => expect(picker).toBeDisabled());
+			expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+			save();
+			await waitFor(() => expect(picker).toBeEnabled());
+			expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+			expect(seen.filter((r) => r.method === 'PUT')).toHaveLength(1);
+		});
+
+		it('puts the old pick back when the connection drops', async () => {
+			routes({
+				'PUT /api/v1/chat/model': () => {
+					throw new TypeError('Failed to fetch');
+				}
+			});
+			await startWith({ models });
+			const picker = screen.getByRole('combobox', { name: 'Chat model' });
+			await pickOption(picker, /Qwen3 8B/);
+			expect(await screen.findByRole('alert')).toHaveTextContent(
+				'Could not switch the chat model. Check your connection and try again.'
+			);
+			expect(picker).toHaveTextContent('Claude Sonnet');
+			expect(picker).toBeEnabled();
+		});
+
+		it('puts the message box on its own row in a chat on a phone', async () => {
+			routes({ 'GET /api/v1/conversations/c1': detail('c1', [msg('m1', 'user', 'Hi')]) });
+			render(ChatWorkspace, { conversationId: 'c1', libraries, now, models });
+			FakeEventSource.last!.send('ready', {});
+			await screen.findByText('Hi');
+			expect(screen.getByRole('textbox', { name: 'Message' })).toHaveClass(
+				'order-first',
+				'basis-full'
+			);
+		});
 	});
 });

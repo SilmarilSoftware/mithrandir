@@ -20,6 +20,7 @@
 	import Dialog from '../ui/Dialog.svelte';
 	import LibraryPicker from '../ui/LibraryPicker.svelte';
 	import Sheet from '../ui/Sheet.svelte';
+	import ChatModelPicker from './ChatModelPicker.svelte';
 	import ConversationList from './ConversationList.svelte';
 	import { libraryNames } from '#lib/library/names.ts';
 	import { libraryLine, librarySize } from './conversations';
@@ -36,6 +37,7 @@
 	type IndexStatus = components['schemas']['IndexStatusOutputBody'];
 	type Library = components['schemas']['Library'];
 	type Seed = components['schemas']['ItemSummary'];
+	type ChatModel = components['schemas']['ChatModelChoice'];
 	type SeedOutput = components['schemas']['SeedOutputJSON'];
 
 	let {
@@ -44,6 +46,8 @@
 		wanted = '',
 		prompt = '',
 		debug = false,
+		models: offered = [],
+		admin = false,
 		now = () => new Date()
 	}: {
 		/** The conversation the URL opens, or '' for a new chat. */
@@ -56,6 +60,10 @@
 		prompt?: string;
 		/** Whether each turn offers a Debug button, for an admin who turned it on. */
 		debug?: boolean;
+		/** The chat models an admin offers; with more than one, Send gets a picker. */
+		models?: ChatModel[];
+		/** Whether the user is an admin, who can change which models are offered. */
+		admin?: boolean;
 		now?: () => Date;
 	} = $props();
 
@@ -85,6 +93,22 @@
 	let mentions = $state<Mention[]>([]);
 	let composer: HTMLTextAreaElement | undefined = $state();
 	let sending = $state(false);
+	// svelte-ignore state_referenced_locally
+	let models = $state(offered);
+	// A picked model is saved before a message can go to it.
+	let picking = $state(false);
+	const choosing = $derived(models.length > 1);
+	// On a phone a new chat's library pill drops its film count when the
+	// model picker shares its row, so neither is cut short.
+	let wide = $state(true);
+	$effect(() => {
+		if (typeof matchMedia !== 'function') return;
+		const q = matchMedia('(min-width: 40rem)');
+		const update = () => (wide = q.matches);
+		update();
+		q.addEventListener('change', update);
+		return () => q.removeEventListener('change', update);
+	});
 	let deleting = $state<Conversation | null>(null);
 	let confirming = $state(false);
 	// On a phone the conversation list is a drawer opened from the header.
@@ -197,7 +221,7 @@
 	async function send(e: Event) {
 		e.preventDefault();
 		const body = text.trim();
-		if (!body || sending) return;
+		if (!body || sending || picking) return;
 		sending = true;
 		sendError = '';
 		if (!current) {
@@ -338,7 +362,7 @@
 		libraries={choices}
 		value={libraryId}
 		label="Chat about"
-		detail={welcome && library ? librarySize(library) : ''}
+		detail={welcome && library && (wide || !choosing) ? librarySize(library) : ''}
 		class={welcome ? 'max-w-full justify-self-start rounded-full' : ''}
 		onpick={pickLibrary}
 	/>
@@ -477,8 +501,12 @@
 				class={[
 					'relative gap-2 rounded-2xl border bg-surface has-[textarea:focus]:border-ring',
 					welcome
-						? 'grid grid-cols-[minmax(0,1fr)_auto] items-center p-3 shadow-sm'
-						: 'flex items-end p-2'
+						? choosing
+							? 'grid grid-cols-[minmax(0,1fr)_auto_auto] items-center p-3 shadow-sm'
+							: 'grid grid-cols-[minmax(0,1fr)_auto] items-center p-3 shadow-sm'
+						: choosing
+							? 'flex flex-wrap items-end p-2 sm:flex-nowrap'
+							: 'flex items-end p-2'
 				]}
 			>
 				{#if !welcome}{@render picker()}{/if}
@@ -490,6 +518,7 @@
 					{libraryId}
 					library={library?.title}
 					onsubmit={send}
+					class={choosing && !welcome ? 'order-first basis-full sm:order-none sm:basis-auto' : ''}
 					placeholder={welcome
 						? 'Ask about a mood, genre or actor…'
 						: messages.length
@@ -497,12 +526,18 @@
 							: `Ask about ${library?.title ?? 'this library'}`}
 				/>
 				{#if welcome}{@render picker()}{/if}
+				<ChatModelPicker
+					bind:models
+					bind:saving={picking}
+					{admin}
+					onfailure={(m) => (sendError = m)}
+				/>
 				<Button
 					type="submit"
 					size="icon"
 					aria-label="Send"
 					class="size-11 rounded-xl"
-					disabled={sending || !text.trim() || !libraryId}
+					disabled={sending || picking || !text.trim() || !libraryId}
 				>
 					{@render icon('M12 19V5M5 12l7-7 7 7')}
 				</Button>

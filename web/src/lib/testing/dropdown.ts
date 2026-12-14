@@ -22,13 +22,13 @@ export async function closeDropdown(): Promise<void> {
 	await tick();
 }
 
-/** The dropdown's option labels, in order, read from its list. */
+/** The dropdown's option texts, in order, read from its list, spaces collapsed. */
 export async function dropdownOptions(trigger: HTMLElement): Promise<string[]> {
 	const wasOpen = trigger.getAttribute('aria-expanded') === 'true';
 	const list = await openDropdown(trigger);
 	const labels = within(list)
 		.getAllByRole('option')
-		.map((o) => o.textContent?.trim() ?? '');
+		.map((o) => (o.textContent ?? '').replace(/\s+/g, ' ').trim());
 	if (!wasOpen) await closeDropdown();
 	return labels;
 }

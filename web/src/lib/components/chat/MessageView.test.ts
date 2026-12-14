@@ -135,4 +135,30 @@ describe('MessageView', () => {
 		expect(live).toHaveTextContent('Also Kiki and **Por');
 		expect(live.querySelectorAll('strong')).toHaveLength(1);
 	});
+
+	it('marks where a chat changed model with a quiet line', () => {
+		const sent = (id: string, text: string, chatModel?: string) => ({
+			...message(id, 'user', text),
+			chatModel
+		});
+		render(MessageView, {
+			messages: [
+				sent('m1', 'Before models were kept'),
+				message('m2', 'assistant', 'One.'),
+				sent('m3', 'Silent comedies', 'Claude Sonnet'),
+				message('m4', 'assistant', 'Two.'),
+				sent('m5', 'More', 'Claude Sonnet'),
+				message('m6', 'assistant', 'Three.'),
+				sent('m7', 'Any with Harold Lloyd?', 'Qwen3 8B'),
+				message('m8', 'assistant', 'Four.')
+			],
+			turn: null
+		});
+
+		const lines = screen.getAllByText(/^Switched to/);
+		expect(lines.map((l) => l.textContent?.trim())).toEqual(['Switched to Qwen3 8B']);
+		const items = screen.getAllByRole('listitem');
+		const at = items.indexOf(lines[0].closest('li')!);
+		expect(items[at + 1]).toHaveTextContent('Any with Harold Lloyd?');
+	});
 });
