@@ -4,6 +4,7 @@
   "GET /api/v1/admin/chat-debug": 5,
   "GET /api/v1/admin/chat-debug/snapshots": 5,
   "GET /api/v1/admin/chat-debug/snapshots/{id}": 5,
+  "GET /api/v1/admin/chat-models": 5,
   "GET /api/v1/admin/database": 4,
   "GET /api/v1/admin/invitations": 5,
   "GET /api/v1/admin/libraries": 7,
