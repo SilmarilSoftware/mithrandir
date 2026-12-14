@@ -61,8 +61,9 @@ func (a *Admin) SetUsageRetentionDays(ctx context.Context, days int) error {
 	return rowsOrNotFound("set usage retention", n, err)
 }
 
-// PruneUsage deletes the model calls, active hours and hourly counts older
-// than the instance's usage retention, and reports how many rows went.
+// PruneUsage deletes the model calls, active hours, hourly counts and
+// activity older than the instance's usage retention, and reports how many
+// rows went.
 func (s *Store) PruneUsage(ctx context.Context) (int64, error) {
 	days, err := s.UsageRetentionDays(ctx)
 	if err != nil || days == 0 {
@@ -78,6 +79,7 @@ func (s *Store) PruneUsage(ctx context.Context) (int64, error) {
 			{"model calls", q.PruneAIUsage},
 			{"active hours", q.PruneUserActivity},
 			{"usage counts", q.PruneUsageCounts},
+			{"activity", q.PruneActivity},
 		} {
 			n, err := del.run(ctx, before)
 			if err != nil {

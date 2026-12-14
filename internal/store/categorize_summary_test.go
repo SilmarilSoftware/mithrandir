@@ -77,7 +77,7 @@ func TestCategorizeInputsMoveWithWhatDiscoverReads(t *testing.T) {
 		out, err = tn.AdoptOutput(ctx, Adoption{LibraryID: lib.ID, Kind: "collection", RatingKey: "900", Title: "Mine", ItemRatingKeys: []string{"a", "b"}})
 		return err
 	})
-	check("recording a re-sync of it", false, func() error { return tn.FinishOutputResync(ctx, out.ID, true) })
+	check("recording a re-sync of it", false, func() error { return tn.FinishOutputResync(ctx, out.ID, true, FilmChange{}) })
 	check("deleting it", true, func() error { return tn.MarkOutputDeleted(ctx, out.ID) })
 
 	check("another library's proposal", false, func() error {

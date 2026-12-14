@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -272,6 +273,10 @@ func TestPruneUsageDeletesHistoryPastTheRetention(t *testing.T) {
 	if err := a.SetUsageRetentionDays(ctx, MinUsageRetentionDays); err != nil {
 		t.Fatal(err)
 	}
+	lib, err := owner.SaveLibrary(ctx, mustConnection(t, owner, "conn-a").ID, "1", "Movies", "movie", true)
+	if err != nil {
+		t.Fatal(err)
+	}
 	// One of each kind of history at each age, recorded at that time.
 	record := func(daysAgo int) {
 		t.Helper()
@@ -285,6 +290,9 @@ func TestPruneUsageDeletesHistoryPastTheRetention(t *testing.T) {
 		if _, err := owner.CreateSession(ctx, NewSession{
 			TokenHash: hash(now.String()), CSRFSealed: []byte("c"), IdleExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(time.Hour),
 		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := owner.AdoptOutput(ctx, Adoption{LibraryID: lib.ID, Kind: "playlist", RatingKey: fmt.Sprint(daysAgo), Title: "Old"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -301,8 +309,11 @@ func TestPruneUsageDeletesHistoryPastTheRetention(t *testing.T) {
 		return b.Used
 	}
 	n, err := s.PruneUsage(ctx)
-	if err != nil || n != 3 {
-		t.Fatalf("PruneUsage = %d, %v; want 3 rows: a model call, an active hour and a count", n, err)
+	if err != nil || n != 4 {
+		t.Fatalf("PruneUsage = %d, %v; want 4 rows: a model call, an active hour, a count and a change", n, err)
+	}
+	if got, err := owner.Activity(ctx, time.Time{}, "", 10); err != nil || len(got) != 1 || got[0].At.Before(t0.Add(-MinUsageRetentionDays*24*time.Hour)) {
+		t.Errorf("activity left = %+v, %v; want only the change inside the retention", got, err)
 	}
 	if got := tokens(); got != 10 {
 		t.Errorf("tokens left = %d, want 10 from the call inside the retention", got)

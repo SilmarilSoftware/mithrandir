@@ -88,16 +88,19 @@ func (s *Service) Resync(ctx context.Context, j *jobs.Job) error {
 
 	want := map[string]bool{}
 	var adds []string
+	var put store.FilmChange
 	for _, it := range recorded {
 		want[it.RatingKey] = true
 		if !w.live[it.RatingKey] {
 			adds = append(adds, it.RatingKey)
+			put.Added = append(put.Added, store.Film{Title: it.Title, Year: it.Year})
 		}
 	}
 	var removes []string
 	for key := range w.live {
 		if !want[key] {
 			removes = append(removes, key)
+			put.Removed = append(put.Removed, w.films[key])
 		}
 	}
 
@@ -115,7 +118,7 @@ func (s *Service) Resync(ctx context.Context, j *jobs.Job) error {
 		}
 		_ = j.Progress(ctx, total, total)
 	}
-	if err := tn.FinishOutputResync(ctx, o.ID, total > 0); err != nil {
+	if err := tn.FinishOutputResync(ctx, o.ID, total > 0, put); err != nil {
 		return fmt.Errorf("record re-sync: %w", err)
 	}
 	return nil

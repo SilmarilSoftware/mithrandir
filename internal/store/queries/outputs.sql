@@ -252,20 +252,21 @@ WHERE managed_outputs.id = @id AND managed_outputs.user_id = @user_id
     AND managed_outputs.kind = 'collection' AND managed_outputs.deleted_at IS NULL
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = managed_outputs.user_id);
 
--- name: TurnOffManagedOutputAutoApply :exec
+-- name: TurnOffManagedOutputAutoApply :execrows
 -- Turns an output's auto-apply rule off by itself, recording why. An
 -- output whose rule is off is left as it is.
 UPDATE managed_outputs SET auto_apply = 0, auto_apply_off_reason = @reason, auto_apply_off_at = @now, updated_at = @now
 WHERE managed_outputs.id = @id AND managed_outputs.user_id = @user_id AND managed_outputs.auto_apply = 1
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = managed_outputs.user_id);
 
--- name: TurnOffConnectionAutoApply :exec
+-- name: TurnOffConnectionAutoApply :many
 -- Turns off, recording why, the auto-apply rule of every output in the
--- user's libraries on a server.
+-- user's libraries on a server, and returns the outputs it turned off.
 UPDATE managed_outputs SET auto_apply = 0, auto_apply_off_reason = @reason, auto_apply_off_at = @now, updated_at = @now
 WHERE managed_outputs.user_id = @user_id AND managed_outputs.auto_apply = 1
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = managed_outputs.user_id)
     AND EXISTS (
         SELECT 1 FROM libraries l
         WHERE l.id = managed_outputs.library_id AND l.user_id = managed_outputs.user_id AND l.connection_id = @connection_id
-    );
+    )
+RETURNING id;
