@@ -3,6 +3,7 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { MediaQuery } from 'svelte/reactivity';
 	import ProposalQueue from '#lib/components/proposals/ProposalQueue.svelte';
 	import EmptyState from '#lib/components/shell/EmptyState.svelte';
 	import ErrorState from '#lib/components/shell/ErrorState.svelte';
@@ -36,6 +37,17 @@
 		untrack(() => {
 			if (want) tab = want;
 		});
+	});
+
+	// Side by side (Tailwind's lg width and up), with no proposal open, the
+	// first in the queue's tab and library opens in place of /review, so Back
+	// leaves Review rather than landing here again. On a phone the queue is
+	// the page, so nothing opens by itself.
+	const sideBySide = new MediaQuery('min-width: 64rem');
+	const firstId = $derived(queue.loading ? '' : (queue.inTab(tab)[0]?.id ?? ''));
+	$effect(() => {
+		if (openId || !firstId || !sideBySide.current) return;
+		void goto(resolve(`review/${firstId}`), { replace: true, reset: false });
 	});
 
 	// The proposal pane tells the queue and the top bar's count what changed.
@@ -88,8 +100,6 @@
 		{/if}
 	</aside>
 	<div class={['min-w-0', !openId && 'hidden lg:block']}>
-		{#if openId || queue.counts[tab] > 0}
-			{@render children()}
-		{/if}
+		{@render children()}
 	</div>
 </div>

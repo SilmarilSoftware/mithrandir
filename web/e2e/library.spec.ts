@@ -668,12 +668,13 @@ test('the top bar has no library picker, old links still work, and the version i
 	await expect(page.getByText(/^Movies · \d+ films$/)).toBeVisible();
 	await expect(topBar.getByRole('combobox')).toHaveCount(0);
 
-	// Bookmarks from before the redesign land on the new places.
+	// Bookmarks from before the redesign land on the new places. Review, side
+	// by side, then opens its first waiting proposal.
 	for (const [from, to, heading] of [
 		['/servers', /\/settings\/servers$/, 'Plex servers'],
 		['/admin/users', /\/settings\/people$/, 'People'],
 		['/admin/models', /\/settings\/models$/, 'AI models'],
-		['/proposals', /\/review$/, 'Review']
+		['/proposals', /\/review\/[^/]+$/, 'Review']
 	] as const) {
 		await page.goto(from);
 		await expect(page).toHaveURL(to);
@@ -835,12 +836,14 @@ test('the owner rejects a proposal and deletes it for good', async ({ page }) =>
 	await page.getByRole('button', { name: 'Reject', exact: true }).click();
 	await expect(page.getByRole('button', { name: 'Rejected 1' })).toBeVisible();
 
-	// Delete asks once, then the proposal leaves Rejected; nothing was left to open.
+	// Delete asks once, then the proposal leaves Rejected, and the first
+	// proposal still waiting opens in its place.
 	await page.getByRole('button', { name: 'Delete', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Delete proposal?' });
 	await expect(dialog).toContainText('Delete “Christmas Classics”? It goes away for good.');
 	await dialog.getByRole('button', { name: 'Delete' }).click();
-	await expect(page).toHaveURL(/\/review$/);
+	await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Harry Potter');
+	await expect(page).toHaveURL(/\/review\/[^/]+$/);
 	await page.getByRole('button', { name: 'Rejected 0' }).click();
 	await expect(page.getByText('Nothing has been rejected.')).toBeVisible();
 	await page.reload();
