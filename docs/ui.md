@@ -53,17 +53,17 @@ follows the device. `static/theme.js` sets the theme before the first paint
 so a light page never flashes dark. A new colour token needs a value in both
 themes, and `src/app.css.test.ts` checks the values and contrast pairs.
 
-| Token | Use |
-| --- | --- |
-| `bg`, `fg` | Page background and body text |
-| `surface` | Cards, lists, dialogs, the composer, menus |
-| `raised`, `muted` | Current navigation item, pressed filters, secondary buttons, quiet fills |
-| `muted-fg` | Secondary text, at least 4.5:1 on `bg`, `surface` and `raised` |
-| `border` | Every border |
-| `accent`, `accent-fg` | Coral: the primary action, badges, the logo, and text on it |
-| `success`, `success-soft` | Good outcomes (connected, applied, all good) |
-| `danger`, `danger-soft` | Errors and destructive actions, at least 4.5:1 on `surface` |
-| `ring` | Focus outlines (coral) |
+| Token                                 | Use                                                                                                                                    |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `bg`, `fg`                            | Page background and body text                                                                                                          |
+| `surface`                             | Cards, lists, dialogs, the composer, menus                                                                                             |
+| `raised`, `muted`                     | Current navigation item, pressed filters, secondary buttons, quiet fills                                                               |
+| `muted-fg`                            | Secondary text, at least 4.5:1 on `bg`, `surface` and `raised`                                                                         |
+| `border`                              | Every border                                                                                                                           |
+| `accent`, `accent-fg`                 | Coral: the primary action, badges, the logo, and text on it                                                                            |
+| `success`, `success-soft`             | Good outcomes (connected, applied, all good)                                                                                           |
+| `danger`, `danger-soft`               | Errors and destructive actions, at least 4.5:1 on `surface`                                                                            |
+| `ring`                                | Focus outlines (coral)                                                                                                                 |
 | `chart-1` to `chart-4`, `chart-other` | Chart series in that fixed order (coral, teal, gold, violet), then grey for "Other". Marks only, never text; at least 3:1 on `surface` |
 
 **Type.** Inter Tight (600, 700) for headings, Inter (400 to 600) for body
@@ -116,7 +116,7 @@ themes.
 - Plain, short and in the person's terms: films, collections, playlists,
   libraries. Not items, outputs, runs or jobs.
 - Say what will happen in Plex before it happens, and name the thing ("This
-  adds 3 films to the collection *Kung Fu* in Plex").
+  adds 3 films to the collection _Kung Fu_ in Plex").
 - Errors say what went wrong and what to do, in one sentence. The host's raw
   error goes to the server log, not the page.
 - Destructive actions ask once, naming what goes and what stays ("Its films
@@ -125,10 +125,17 @@ themes.
 ## Components
 
 Shared building blocks live in `web/src/lib/components`: `ui` for primitives
-(`Button`, `Input`, `Select`, `Field`, `Badge`, `Card`, `List`, `Progress`,
+(`Button`, `Input`, `Dropdown`, `Select`, `Field`, `Badge`, `Card`, `List`, `Progress`,
 `Switch`, `Dialog`, `InlineEdit`, toasts), `poster` for `Poster`,
 `PosterStack` and `PosterGrid`, `shell` for the frame and brand, and a folder
 per area for the rest. Read the component before adding a new one.
+
+**Dropdowns** are all `ui/Dropdown` (bits-ui Select), never a native
+`<select>`, so every list looks like the app's menus: a surface panel with a
+border and shadow, rows that highlight in `raised`, a coral tick on the
+current choice and an optional quiet second line. Its button comes in three
+looks: `field` in forms, `pill` for the library in the chat box and other
+pickers, and `quiet` text such as a choice beside Send.
 
 **Charts** are plain SVG in `usage/BarChart.svelte`, with no chart library:
 columns over time, stacked by series, at most four series plus "Other"
