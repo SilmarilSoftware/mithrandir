@@ -65,7 +65,8 @@ type UsageProposals struct {
 	Drafted, Approved, Rejected int64
 }
 
-// UsageReplies sums the chat replies finished in a period. Median and P90
+// UsageReplies sums the finished replies to the messages sent in a period,
+// the messages UsageReport.Messages counts. Median and P90
 // are how long half and nine in ten of the replies that worked took, from
 // sending the message to the end of the reply. ToolCalls counts the tools
 // the chat model asked to call for all of them.

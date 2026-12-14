@@ -249,6 +249,20 @@ func TestUsageReportActivityProposalsAndReplies(t *testing.T) {
 	reply(2*time.Second, 2, "")
 	reply(10*time.Second, 0, "")
 	reply(time.Minute, 1, "timed out")
+	// A message sent just before the period is in neither its messages nor
+	// its replies, though the reply finished inside it.
+	*now = r.Since().Add(-time.Second)
+	if _, err := owner.EnqueueJob(ctx, "chat.turn", nil); err != nil {
+		t.Fatal(err)
+	}
+	early, ok, err := s.ReceiveJob(ctx)
+	if err != nil || !ok {
+		t.Fatalf("ReceiveJob = %v, %v", ok, err)
+	}
+	*now = r.Since().Add(5 * time.Second)
+	if err := s.FinishJob(ctx, early.ID, ""); err != nil {
+		t.Fatal(err)
+	}
 
 	// Proposals as the triggers count them: one model's in the period, and
 	// a draft from before it.
@@ -288,6 +302,13 @@ func TestUsageReportActivityProposalsAndReplies(t *testing.T) {
 	}
 	if want := (UsageReplies{Count: 3, Failed: 1, ToolCalls: 3, Median: 2 * time.Second, P90: 10 * time.Second}); rep.Replies != want {
 		t.Errorf("Replies = %+v, want %+v", rep.Replies, want)
+	}
+	var messages int64
+	for _, n := range rep.Messages {
+		messages += n
+	}
+	if messages != rep.Replies.Count {
+		t.Errorf("%d messages sent and %d replies to them, want the same", messages, rep.Replies.Count)
 	}
 	if len(rep.Models) != 1 || rep.Models[0].FailedCalls != 1 || rep.Models[0].TimedOut != 1 {
 		t.Errorf("Models = %+v, want one failed call that timed out", rep.Models)

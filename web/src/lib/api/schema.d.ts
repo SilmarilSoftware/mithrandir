@@ -3609,7 +3609,7 @@ export interface components {
 		UsageReplies: {
 			/**
 			 * Format: int64
-			 * @description Chat replies finished in the period
+			 * @description Finished replies to the messages sent in the period
 			 */
 			count: number;
 			/**

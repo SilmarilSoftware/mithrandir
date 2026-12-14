@@ -79,7 +79,7 @@ type usageProposals struct {
 }
 
 type usageReplies struct {
-	Count     int64 `json:"count" doc:"Chat replies finished in the period"`
+	Count     int64 `json:"count" doc:"Finished replies to the messages sent in the period"`
 	Failed    int64 `json:"failed" doc:"Those that failed"`
 	ToolCalls int64 `json:"toolCalls" doc:"Tools the chat model asked to call for them"`
 	MedianMs  int64 `json:"medianMs" doc:"How long half the replies that worked took, from sending to the end of the reply"`

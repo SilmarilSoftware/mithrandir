@@ -87,9 +87,11 @@ GROUP BY bucket, u.provider_id, u.model
 ORDER BY bucket, p.name, u.model;
 
 -- name: AdminUsageChatReplies :many
--- Each finished chat turn in the period: how long the person waited from
+-- The finished reply to each message sent in the period, like the
+-- messages AdminUsageChatTurns counts: how long the person waited from
 -- sending to the end of the reply, and how many tools the chat model asked
--- to call on the way.
+-- to call on the way. Sent time, not finished time, picks them, so the
+-- (user_id, created_at) index finds them.
 SELECT CAST(j.finished_at - j.created_at AS INTEGER) AS took_ms, j.status,
     CAST(coalesce((SELECT sum(x.tool_calls) FROM ai_usage x
         WHERE x.job_run_id = j.id AND x.role = 'chat'), 0) AS INTEGER) AS tool_calls

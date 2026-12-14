@@ -5384,7 +5384,7 @@
         "additionalProperties": false,
         "properties": {
           "count": {
-            "description": "Chat replies finished in the period",
+            "description": "Finished replies to the messages sent in the period",
             "format": "int64",
             "type": "integer"
           },

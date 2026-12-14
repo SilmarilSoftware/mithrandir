@@ -81,9 +81,11 @@ type AdminUsageChatRepliesRow struct {
 	ToolCalls int64
 }
 
-// Each finished chat turn in the period: how long the person waited from
+// The finished reply to each message sent in the period, like the
+// messages AdminUsageChatTurns counts: how long the person waited from
 // sending to the end of the reply, and how many tools the chat model asked
-// to call on the way.
+// to call on the way. Sent time, not finished time, picks them, so the
+// (user_id, created_at) index finds them.
 func (q *Queries) AdminUsageChatReplies(ctx context.Context, arg AdminUsageChatRepliesParams) ([]AdminUsageChatRepliesRow, error) {
 	rows, err := q.db.QueryContext(ctx, adminUsageChatReplies, arg.Since, arg.Until, arg.AdminID)
 	if err != nil {
