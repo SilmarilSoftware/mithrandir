@@ -67,6 +67,13 @@
 				{/each}
 			</div>
 			<a
+				href={resolve('activity')}
+				class="rounded-md px-3 py-2 text-sm hover:bg-raised"
+				onclick={() => (open = false)}
+			>
+				Activity
+			</a>
+			<a
 				href={resolve('settings')}
 				class="rounded-md px-3 py-2 text-sm hover:bg-raised"
 				onclick={() => (open = false)}
