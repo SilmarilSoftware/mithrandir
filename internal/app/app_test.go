@@ -567,6 +567,7 @@ func TestStalePruningAtStartupAndOnEachTick(t *testing.T) {
 		return errors.Is(err, store.ErrNotFound)
 	}
 	before := stale("before startup")
+	oldUsage := usageAt(t, cfg.Database.Path, now.Add(-(store.DefaultUsageRetentionDays+1)*24*time.Hour))
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -596,6 +597,9 @@ func TestStalePruningAtStartupAndOnEachTick(t *testing.T) {
 	if !gone(before) {
 		t.Error("an invitation that expired two days before startup is still there")
 	}
+	if b, err := st.AITokenBudget(ctx, oldUsage, time.Time{}); err != nil || b.Used != 0 {
+		t.Errorf("a model call older than the usage retention left %d tokens (%v), want it deleted at startup", b.Used, err)
+	}
 
 	later := stale("after startup")
 	// The loop takes one tick at a time, so once it takes the second, the
@@ -616,6 +620,41 @@ func TestServerTimeouts(t *testing.T) {
 		t.Errorf("ReadHeaderTimeout %v, IdleTimeout %v, MaxHeaderBytes %d, want all set, headers under the 1 MB default",
 			srv.ReadHeaderTimeout, srv.IdleTimeout, srv.MaxHeaderBytes)
 	}
+}
+
+// usageAt records a model call of 100 tokens made at when in the database
+// at path, and returns its provider's ID.
+func usageAt(t *testing.T, path string, when time.Time) string {
+	t.Helper()
+	ctx := context.Background()
+	st, err := store.Open(ctx, path, store.Options{Clock: func() time.Time { return when }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	u, err := st.CreateUser(ctx, store.NewUser{PlexUUID: "plex-usage", Username: "usage", Role: store.RoleAdmin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tn, err := st.Tenant(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := tn.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := a.CreateAIProvider(ctx, store.AIProvider{ID: "claude", Type: "anthropic", Name: "Claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordAIUsage(ctx, store.AIUsage{ProviderID: p.ID, Role: "chat", Model: "sonnet", InputTokens: 100, OK: true}); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := st.AITokenBudget(ctx, p.ID, time.Time{}); err != nil || b.Used != 100 {
+		t.Fatalf("recorded %d tokens (%v), want 100", b.Used, err)
+	}
+	return p.ID
 }
 
 // enableMetrics turns /metrics on in the database at path, as an admin

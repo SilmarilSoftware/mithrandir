@@ -36,6 +36,9 @@ type UsageReport struct {
 	Messages []int64
 	Models   []UsageModel
 	Vectors  UsageVectors
+	// Plex counts work with Plex in each bucket: PlexWebhookEvents,
+	// PlexFilmsAdded and PlexFilmsRemoved.
+	Plex map[string][]int64
 }
 
 // Where a conversation was started.
@@ -100,6 +103,7 @@ type usageRows struct {
 	turns       []db.AdminUsageChatTurnsRow
 	calls       []db.AdminUsageModelCallsRow
 	vectors     []db.AdminUsageVectorsRow
+	plex        []db.AdminUsagePlexCountsRow
 }
 
 func readUsage(ctx context.Context, q *db.Queries, adminID string, r UsageRange) (usageRows, error) {
@@ -133,6 +137,11 @@ func readUsage(ctx context.Context, q *db.Queries, adminID string, r UsageRange)
 	if out.vectors, err = q.AdminUsageVectors(ctx, adminID); err != nil {
 		return out, fmt.Errorf("vectors: %w", err)
 	}
+	if out.plex, err = q.AdminUsagePlexCounts(ctx, db.AdminUsagePlexCountsParams{
+		Until: until, BucketMs: bucket, Since: since, AdminID: adminID,
+	}); err != nil {
+		return out, fmt.Errorf("plex counts: %w", err)
+	}
 	return out, nil
 }
 
@@ -142,6 +151,7 @@ func (u usageRows) report(r UsageRange) UsageReport {
 	out := UsageReport{
 		Chats:    map[string][]int64{ChatNew: make([]int64, r.Buckets), ChatFromCollection: make([]int64, r.Buckets), ChatFromFilm: make([]int64, r.Buckets)},
 		Messages: make([]int64, r.Buckets),
+		Plex:     map[string][]int64{},
 	}
 	u.people(&out)
 	slot := bucketSlot(r)
@@ -153,6 +163,14 @@ func (u usageRows) report(r UsageRange) UsageReport {
 	for _, t := range u.turns {
 		if s := slot(t.Bucket); s >= 0 {
 			out.Messages[s] += t.Turns
+		}
+	}
+	for _, kind := range []string{PlexWebhookEvents, PlexFilmsAdded, PlexFilmsRemoved} {
+		out.Plex[kind] = make([]int64, r.Buckets)
+	}
+	for _, c := range u.plex {
+		if s := slot(c.Bucket); s >= 0 && out.Plex[c.Kind] != nil {
+			out.Plex[c.Kind][s] += c.N
 		}
 	}
 	out.Models = u.models(r)

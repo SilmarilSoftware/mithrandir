@@ -91,3 +91,33 @@ func TestUsageReportForAdmins(t *testing.T) {
 		t.Errorf("member usage = %d %v, want 404", code, out)
 	}
 }
+
+func TestUsageSettingsKeepHistoryForAYearUntilAnAdminPicks(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnv(t, testOrigin)
+	admin := e.signIn(t, "plex-admin", store.RoleAdmin)
+	member := e.signIn(t, "plex-member", store.RoleMember)
+	const path = "/api/v1/admin/usage-settings"
+
+	if code, out := e.send(t, admin, "GET", path, ""); code != http.StatusOK || out["retentionDays"] != 365.0 {
+		t.Errorf("GET = %d %v, want a year", code, out)
+	}
+	for _, days := range []string{"90", "0"} {
+		if code, out := e.send(t, admin, "PUT", path, `{"retentionDays":`+days+`}`); code != http.StatusOK {
+			t.Errorf("PUT %s days = %d %v", days, code, out)
+		}
+	}
+	if code, out := e.send(t, admin, "GET", path, ""); code != http.StatusOK || out["retentionDays"] != 0.0 {
+		t.Errorf("GET after keeping everything = %d %v", code, out)
+	}
+	for _, days := range []string{"30", "400", "-1"} {
+		if code, out := e.send(t, admin, "PUT", path, `{"retentionDays":`+days+`}`); code != http.StatusUnprocessableEntity {
+			t.Errorf("PUT %s days = %d %v, want 422", days, code, out)
+		}
+	}
+	for _, method := range []string{"GET", "PUT"} {
+		if code, out := e.send(t, member, method, path, `{"retentionDays":90}`); code != http.StatusNotFound {
+			t.Errorf("member %s = %d %v, want 404", method, code, out)
+		}
+	}
+}

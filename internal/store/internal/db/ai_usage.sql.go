@@ -141,8 +141,8 @@ func (q *Queries) AdminAIUsageByProvider(ctx context.Context, arg AdminAIUsageBy
 
 const recordAIUsage = `-- name: RecordAIUsage :exec
 
-INSERT INTO ai_usage (provider_id, role, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, latency_ms, ok, created_at, job_run_id)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+INSERT INTO ai_usage (provider_id, role, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, latency_ms, ok, failure, tool_calls, created_at, job_run_id)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
 `
 
 type RecordAIUsageParams struct {
@@ -155,6 +155,8 @@ type RecordAIUsageParams struct {
 	CacheWriteTokens int64
 	LatencyMs        int64
 	Ok               int64
+	Failure          string
+	ToolCalls        int64
 	CreatedAt        int64
 	JobRunID         sql.NullString
 }
@@ -173,6 +175,8 @@ func (q *Queries) RecordAIUsage(ctx context.Context, arg RecordAIUsageParams) er
 		arg.CacheWriteTokens,
 		arg.LatencyMs,
 		arg.Ok,
+		arg.Failure,
+		arg.ToolCalls,
 		arg.CreatedAt,
 		arg.JobRunID,
 	)

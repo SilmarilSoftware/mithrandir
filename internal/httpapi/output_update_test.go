@@ -52,6 +52,27 @@ func (e *authEnv) writesSince(n int) []string {
 	return out
 }
 
+// plexWritesToday returns the films Mithrandir added to and removed from
+// Plex today, as Settings › Usage counts them for an admin.
+func (e *authEnv) plexWritesToday(t *testing.T) [2]int64 {
+	t.Helper()
+	ctx := context.Background()
+	s := e.signIn(t, "plex-usage-admin", store.RoleAdmin)
+	tn, err := e.st.Tenant(ctx, s.Session.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := tn.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep, err := a.Usage(ctx, store.UsageRange{Until: e.clock().Add(time.Hour), Bucket: 24 * time.Hour, Buckets: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return [2]int64{rep.Plex[store.PlexFilmsAdded][0], rep.Plex[store.PlexFilmsRemoved][0]}
+}
+
 func (e *authEnv) updateJob(t *testing.T, r reviewer, outputID string) store.JobRun {
 	t.Helper()
 	run, err := r.tn.LatestJobRun(context.Background(), outputs.UpdateJobType, []byte(outputID))
@@ -125,6 +146,11 @@ func TestUpdateOutputWritesOnlyTheDifference(t *testing.T) {
 	e.drainUpdates(t)
 	if got := e.writesSince(before); len(got) != 0 {
 		t.Errorf("Plex writes for no change = %v", got)
+	}
+	// Settings › Usage counts the films written: two when the collection
+	// was made, then one added and one removed.
+	if got, want := e.plexWritesToday(t), [2]int64{3, 1}; got != want {
+		t.Errorf("films added and removed in Plex today = %v, want %v", got, want)
 	}
 
 	// Films from elsewhere are refused.

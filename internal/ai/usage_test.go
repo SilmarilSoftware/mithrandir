@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"strings"
 	"testing"
@@ -43,11 +44,12 @@ func (f *fakeUsage) AIRoleProvider(context.Context, string) (store.AIProvider, s
 
 // slowModel advances the clock by took on every call.
 type slowModel struct {
-	now   *time.Time
-	took  time.Duration
-	usage Usage
-	err   error
-	calls int
+	now      *time.Time
+	took     time.Duration
+	usage    Usage
+	messages []Message
+	err      error
+	calls    int
 }
 
 func (m *slowModel) Capabilities() Capabilities { return Capabilities{Tools: true} }
@@ -58,7 +60,7 @@ func (m *slowModel) Chat(context.Context, Request) (*Response, error) {
 	if m.err != nil {
 		return nil, m.err
 	}
-	return &Response{Text: "ok", Usage: m.usage}, nil
+	return &Response{Text: "ok", Messages: m.messages, Usage: m.usage}, nil
 }
 
 func (m *slowModel) Embed(context.Context, []string) ([][]float32, error) {
@@ -94,12 +96,32 @@ func TestMeteredModel(t *testing.T) {
 			name:   "records a failed call",
 			budget: store.AITokenBudget{Cap: 1000, Used: 999},
 			inner:  &slowModel{took: time.Second, err: ErrHost}, wantErr: ErrHost, wantCalls: 1,
-			want: []store.AIUsage{{ProviderID: "prov-1", Role: "chat", Model: "claude-x", Latency: time.Second}},
+			want: []store.AIUsage{{ProviderID: "prov-1", Role: "chat", Model: "claude-x", Latency: time.Second, Failure: "other"}},
 		},
 		{
 			name:  "records the tokens a failed call spent",
 			inner: &slowModel{took: time.Second, err: &usageError{err: ErrInvalidOutput, usage: Usage{InputTokens: 50, OutputTokens: 5}}}, wantErr: ErrInvalidOutput, wantCalls: 1,
-			want: []store.AIUsage{{ProviderID: "prov-1", Role: "chat", Model: "claude-x", InputTokens: 50, OutputTokens: 5, Latency: time.Second}},
+			want: []store.AIUsage{{ProviderID: "prov-1", Role: "chat", Model: "claude-x", InputTokens: 50, OutputTokens: 5, Latency: time.Second, Failure: "unsupported"}},
+		},
+		{
+			name:  "records a timeout apart",
+			inner: &slowModel{took: time.Second, err: fmt.Errorf("chat: %w", context.DeadlineExceeded)}, wantErr: context.DeadlineExceeded, wantCalls: 1,
+			want: []store.AIUsage{{ProviderID: "prov-1", Role: "chat", Model: "claude-x", Latency: time.Second, Failure: "timeout"}},
+		},
+		{
+			name:  "records a cancelled call apart",
+			inner: &slowModel{took: time.Second, err: context.Canceled}, wantErr: context.Canceled, wantCalls: 1,
+			want: []store.AIUsage{{ProviderID: "prov-1", Role: "chat", Model: "claude-x", Latency: time.Second, Failure: "cancelled"}},
+		},
+		{
+			name: "records the tools a reply asked to call",
+			inner: &slowModel{took: time.Second, usage: Usage{InputTokens: 10}, messages: []Message{
+				{Role: RoleAssistant, ToolCalls: []ToolCall{{ID: "1", Name: "search"}, {ID: "2", Name: "search"}}},
+				{Role: RoleTool, ToolResults: []ToolResult{{ID: "1"}, {ID: "2"}}},
+				{Role: RoleAssistant, ToolCalls: []ToolCall{{ID: "3", Name: "details"}}},
+			}},
+			wantCalls: 1,
+			want:      []store.AIUsage{{ProviderID: "prov-1", Role: "chat", Model: "claude-x", InputTokens: 10, Latency: time.Second, OK: true, ToolCalls: 3}},
 		},
 		{
 			name:   "refuses once the cap is used",

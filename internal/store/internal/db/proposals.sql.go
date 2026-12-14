@@ -11,6 +11,40 @@ import (
 	"strings"
 )
 
+const createChatProposalRun = `-- name: CreateChatProposalRun :execrows
+INSERT INTO proposal_runs (id, user_id, library_id, source, provider, model, created_at, updated_at)
+SELECT ?1, l.user_id, l.id, 'chat', ?2, ?3, ?4, ?4
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+WHERE l.id = ?5 AND l.user_id = ?6
+`
+
+type CreateChatProposalRunParams struct {
+	ID        string
+	Provider  string
+	Model     string
+	Now       int64
+	LibraryID string
+	UserID    string
+}
+
+// The run of a staged chat draft keeps the provider name and model that
+// wrote the draft.
+func (q *Queries) CreateChatProposalRun(ctx context.Context, arg CreateChatProposalRunParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, createChatProposalRun,
+		arg.ID,
+		arg.Provider,
+		arg.Model,
+		arg.Now,
+		arg.LibraryID,
+		arg.UserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const createProposal = `-- name: CreateProposal :execrows
 INSERT INTO proposals (id, user_id, run_id, type, title, explanation, target, state, created_at, updated_at)
 SELECT ?1, r.user_id, r.id, ?2, ?3, ?4, ?5, 'staged', ?6, ?6
@@ -49,28 +83,45 @@ func (q *Queries) CreateProposal(ctx context.Context, arg CreateProposalParams) 
 
 const createProposalRun = `-- name: CreateProposalRun :execrows
 
-INSERT INTO proposal_runs (id, user_id, library_id, source, created_at, updated_at)
-SELECT ?1, l.user_id, l.id, ?2, ?3, ?3
+INSERT INTO proposal_runs (id, user_id, library_id, source, provider, model, created_at, updated_at)
+SELECT ?1, l.user_id, l.id, ?2,
+    COALESCE(called.provider, p.name, ''), COALESCE(called.model, m.model, ''), ?3, ?3
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
-WHERE l.id = ?4 AND l.user_id = ?5
+LEFT JOIN ai_role_models m ON m.role = 'categorize'
+LEFT JOIN ai_providers p ON p.id = m.provider_id
+LEFT JOIN (
+    SELECT cp.name AS provider, u.model
+    FROM ai_usage u
+    JOIN ai_providers cp ON cp.id = u.provider_id
+    WHERE u.job_run_id = ?4 AND u.role = 'categorize'
+    ORDER BY u.id DESC LIMIT 1
+) called ON TRUE
+WHERE l.id = ?5 AND l.user_id = ?6
 `
 
 type CreateProposalRunParams struct {
 	ID        string
 	Source    string
 	Now       int64
+	JobRunID  sql.NullString
 	LibraryID string
 	UserID    string
 }
 
 // Proposal queries. Every query joins tenant_users and filters by @user_id;
 // child rows reach their parent through the composite (id, user_id) keys.
+// The run keeps the provider name and model that drafted its proposals, so
+// Settings > Usage can count them by model after the role's model changes:
+// the categorize model the job run @job_run_id last called, or the
+// categorize role's model now when it called none (an earlier run judged
+// its results, or there is no job).
 func (q *Queries) CreateProposalRun(ctx context.Context, arg CreateProposalRunParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, createProposalRun,
 		arg.ID,
 		arg.Source,
 		arg.Now,
+		arg.JobRunID,
 		arg.LibraryID,
 		arg.UserID,
 	)
@@ -148,7 +199,7 @@ func (q *Queries) GetProposal(ctx context.Context, arg GetProposalParams) (Propo
 }
 
 const getProposalRun = `-- name: GetProposalRun :one
-SELECT r.id, r.user_id, r.library_id, r.source, r.created_at, r.updated_at
+SELECT r.id, r.user_id, r.library_id, r.source, r.created_at, r.updated_at, r.provider, r.model
 FROM proposal_runs r
 JOIN tenant_users t ON t.id = r.user_id
 WHERE r.id = ?1 AND r.user_id = ?2
@@ -169,6 +220,8 @@ func (q *Queries) GetProposalRun(ctx context.Context, arg GetProposalRunParams) 
 		&i.Source,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Provider,
+		&i.Model,
 	)
 	return i, err
 }
@@ -672,7 +725,7 @@ func (q *Queries) ListProposalPosters(ctx context.Context, arg ListProposalPoste
 }
 
 const listProposalRuns = `-- name: ListProposalRuns :many
-SELECT r.id, r.user_id, r.library_id, r.source, r.created_at, r.updated_at
+SELECT r.id, r.user_id, r.library_id, r.source, r.created_at, r.updated_at, r.provider, r.model
 FROM proposal_runs r
 JOIN tenant_users t ON t.id = r.user_id
 WHERE r.library_id = ?1 AND r.user_id = ?2
@@ -700,6 +753,8 @@ func (q *Queries) ListProposalRuns(ctx context.Context, arg ListProposalRunsPara
 			&i.Source,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Provider,
+			&i.Model,
 		); err != nil {
 			return nil, err
 		}

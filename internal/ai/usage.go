@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -137,10 +138,11 @@ func (m meter) span(ctx context.Context) (context.Context, trace.Span) {
 		attribute.String("gen_ai.request.model", m.model)))
 }
 
-// record ends span and stores the call even when ctx was cancelled. A
+// record ends span and stores the call, with the number of tools its reply
+// asked to call, even when ctx was cancelled. A
 // failure to record is logged rather than returned, so it never loses a
 // reply.
-func (m meter) record(ctx context.Context, span trace.Span, start time.Time, u Usage, callErr error) {
+func (m meter) record(ctx context.Context, span trace.Span, start time.Time, u Usage, toolCalls int, callErr error) {
 	span.SetAttributes(attribute.Int("gen_ai.usage.input_tokens", max(u.InputTokens, 0)),
 		attribute.Int("gen_ai.usage.output_tokens", max(u.OutputTokens, 0)),
 		attribute.Int("gen_ai.usage.cache_read.input_tokens", max(u.CacheReadTokens, 0)),
@@ -156,7 +158,7 @@ func (m meter) record(ctx context.Context, span trace.Span, start time.Time, u U
 		ProviderID: m.provider.ID, Role: m.role, Model: m.model,
 		InputTokens: max(u.InputTokens, 0), OutputTokens: max(u.OutputTokens, 0),
 		CacheReadTokens: max(u.CacheReadTokens, 0), CacheWriteTokens: max(u.CacheWriteTokens, 0),
-		Latency: max(m.now().Sub(start), 0), OK: callErr == nil,
+		Latency: max(m.now().Sub(start), 0), OK: callErr == nil, Failure: failureOf(callErr), ToolCalls: toolCalls,
 	})
 	if err != nil {
 		m.log.WarnContext(ctx, "record ai usage", "provider", m.provider.ID, "role", m.role, "error", err)
@@ -177,11 +179,14 @@ func (m *meteredModel) Chat(ctx context.Context, req Request) (*Response, error)
 	ctx, span := m.meter.span(ctx)
 	start := m.meter.now()
 	resp, err := m.inner.Chat(ctx, req)
-	u := spentUsage(err)
+	u, calls := spentUsage(err), 0
 	if resp != nil {
 		u = resp.Usage
+		for _, msg := range resp.Messages {
+			calls += len(msg.ToolCalls)
+		}
 	}
-	m.meter.record(ctx, span, start, u, err)
+	m.meter.record(ctx, span, start, u, calls, err)
 	return resp, err
 }
 
@@ -197,6 +202,21 @@ func (e *meteredEmbedder) Embed(ctx context.Context, texts []string) ([][]float3
 	ctx, span := e.meter.span(ctx)
 	start := e.meter.now()
 	out, err := e.inner.Embed(ctx, texts)
-	e.meter.record(ctx, span, start, Usage{}, err)
+	e.meter.record(ctx, span, start, Usage{}, 0, err)
 	return out, err
+}
+
+// failureOf names why a recorded call failed: a timeout or a cancelled call
+// apart, otherwise the kind Classify gives. A call that worked is "".
+func failureOf(err error) string {
+	var ne net.Error
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, context.Canceled):
+		return "cancelled"
+	case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()):
+		return "timeout"
+	}
+	return string(Classify(err))
 }
