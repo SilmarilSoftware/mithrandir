@@ -5,6 +5,13 @@
 -- name: GetUsageRetention :one
 SELECT usage_retention_days FROM instance_settings WHERE id = 1;
 
+-- name: AdminGetUsageRetention :one
+-- The retention as an admin reads it: no row unless @admin_id is still an
+-- admin, and -1 when no settings row exists yet.
+SELECT CAST(coalesce((SELECT usage_retention_days FROM instance_settings WHERE id = 1), -1) AS INTEGER) AS usage_retention_days
+FROM tenant_users a
+WHERE a.id = @admin_id AND a.role = 'admin';
+
 -- name: AdminSetUsageRetention :execrows
 INSERT INTO instance_settings (id, usage_retention_days, updated_at)
 SELECT 1, @usage_retention_days, @now

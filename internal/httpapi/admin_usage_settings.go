@@ -2,9 +2,12 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
 // UsageSettings say how long the instance keeps its usage history.
@@ -43,6 +46,9 @@ func (d Deps) getUsageSettings(ctx context.Context, _ *struct{}) (*usageSettings
 		return nil, scopeError(ctx, d, err)
 	}
 	days, err := a.UsageRetentionDays(ctx)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, huma.Error404NotFound("")
+	}
 	if err != nil {
 		return nil, internalError(ctx, d, "get usage settings", err)
 	}
@@ -55,7 +61,11 @@ func (d Deps) setUsageSettings(ctx context.Context, in *setUsageSettingsInput) (
 	if err != nil {
 		return nil, scopeError(ctx, d, err)
 	}
-	if err := a.SetUsageRetentionDays(ctx, in.Body.RetentionDays); err != nil {
+	err = a.SetUsageRetentionDays(ctx, in.Body.RetentionDays)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, huma.Error404NotFound("")
+	}
+	if err != nil {
 		return nil, internalError(ctx, d, "set usage settings", err)
 	}
 	return &usageSettingsOutput{Body: in.Body}, nil

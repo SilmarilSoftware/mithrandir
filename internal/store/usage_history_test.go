@@ -246,6 +246,18 @@ func TestUsageRetention(t *testing.T) {
 	if _, err := member.Admin(ctx); !errors.Is(err, ErrNotFound) {
 		t.Errorf("member Admin() = %v, want ErrNotFound", err)
 	}
+	// The scope of an admin since disabled neither reads nor sets it.
+	other, otherTn := mustUser(t, s, "plex-b", RoleAdmin)
+	b := mustAdmin(t, otherTn)
+	if err := a.DisableUser(ctx, other.ID); err != nil {
+		t.Fatal(err)
+	}
+	if days, err := b.UsageRetentionDays(ctx); !errors.Is(err, ErrNotFound) {
+		t.Errorf("disabled admin's retention = %d, %v; want ErrNotFound", days, err)
+	}
+	if err := b.SetUsageRetentionDays(ctx, 180); !errors.Is(err, ErrNotFound) {
+		t.Errorf("disabled admin set retention: %v, want ErrNotFound", err)
+	}
 }
 
 func TestPruneUsageDeletesHistoryPastTheRetention(t *testing.T) {

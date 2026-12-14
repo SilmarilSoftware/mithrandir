@@ -38,9 +38,17 @@ func (s *Store) UsageRetentionDays(ctx context.Context) (int, error) {
 	return int(days), nil
 }
 
-// UsageRetentionDays reports the instance's usage retention to an admin.
+// UsageRetentionDays reports the instance's usage retention to an admin. A
+// scope whose user is no longer an admin gets ErrNotFound.
 func (a *Admin) UsageRetentionDays(ctx context.Context) (int, error) {
-	return a.t.s.UsageRetentionDays(ctx)
+	days, err := a.t.s.q.AdminGetUsageRetention(ctx, a.t.userID)
+	if err != nil {
+		return 0, notFound("usage retention", err)
+	}
+	if days < 0 {
+		return DefaultUsageRetentionDays, nil
+	}
+	return int(days), nil
 }
 
 // SetUsageRetentionDays changes how long the instance keeps usage history:

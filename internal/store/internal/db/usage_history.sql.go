@@ -9,6 +9,21 @@ import (
 	"context"
 )
 
+const adminGetUsageRetention = `-- name: AdminGetUsageRetention :one
+SELECT CAST(coalesce((SELECT usage_retention_days FROM instance_settings WHERE id = 1), -1) AS INTEGER) AS usage_retention_days
+FROM tenant_users a
+WHERE a.id = ?1 AND a.role = 'admin'
+`
+
+// The retention as an admin reads it: no row unless @admin_id is still an
+// admin, and -1 when no settings row exists yet.
+func (q *Queries) AdminGetUsageRetention(ctx context.Context, adminID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, adminGetUsageRetention, adminID)
+	var usage_retention_days int64
+	err := row.Scan(&usage_retention_days)
+	return usage_retention_days, err
+}
+
 const adminSetUsageRetention = `-- name: AdminSetUsageRetention :execrows
 INSERT INTO instance_settings (id, usage_retention_days, updated_at)
 SELECT 1, ?1, ?2
