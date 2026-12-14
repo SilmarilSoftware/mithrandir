@@ -207,7 +207,7 @@ func TestChatModelsMigrationOffersTheChatRole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.DownTo(ctx, 55); err != nil {
+	if _, err := p.DownTo(ctx, 56); err != nil {
 		t.Fatal(err)
 	}
 	for _, stmt := range []string{
