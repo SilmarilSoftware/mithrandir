@@ -43,8 +43,8 @@ type homeCategorizeRun struct {
 
 type homeOutput struct {
 	Body struct {
-		Libraries       []homeLibrary  `json:"libraries" doc:"The user's synced libraries, by title"`
-		StagedProposals int64          `json:"stagedProposals" doc:"Proposals waiting for review in all libraries, for the Review badge"`
+		Libraries       []homeLibrary `json:"libraries" doc:"The user's synced libraries, by title"`
+		StagedProposals int64         `json:"stagedProposals" doc:"Proposals waiting for review in all libraries, for the Review badge"`
 	}
 }
 
