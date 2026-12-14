@@ -49,10 +49,12 @@ func (q *Queries) CreateProposal(ctx context.Context, arg CreateProposalParams) 
 
 const createProposalRun = `-- name: CreateProposalRun :execrows
 
-INSERT INTO proposal_runs (id, user_id, library_id, source, created_at, updated_at)
-SELECT ?1, l.user_id, l.id, ?2, ?3, ?3
+INSERT INTO proposal_runs (id, user_id, library_id, source, provider, model, created_at, updated_at)
+SELECT ?1, l.user_id, l.id, ?2, COALESCE(p.name, ''), COALESCE(m.model, ''), ?3, ?3
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
+LEFT JOIN ai_role_models m ON m.role = CASE WHEN ?2 = 'chat' THEN 'chat' ELSE 'categorize' END
+LEFT JOIN ai_providers p ON p.id = m.provider_id
 WHERE l.id = ?4 AND l.user_id = ?5
 `
 
@@ -66,6 +68,9 @@ type CreateProposalRunParams struct {
 
 // Proposal queries. Every query joins tenant_users and filters by @user_id;
 // child rows reach their parent through the composite (id, user_id) keys.
+// The run keeps the provider name and model its role uses now (chat for a
+// chat run, categorize otherwise), so Settings > Usage can count proposals
+// by the model that drafted them after the role's model changes.
 func (q *Queries) CreateProposalRun(ctx context.Context, arg CreateProposalRunParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, createProposalRun,
 		arg.ID,
@@ -148,7 +153,7 @@ func (q *Queries) GetProposal(ctx context.Context, arg GetProposalParams) (Propo
 }
 
 const getProposalRun = `-- name: GetProposalRun :one
-SELECT r.id, r.user_id, r.library_id, r.source, r.created_at, r.updated_at
+SELECT r.id, r.user_id, r.library_id, r.source, r.created_at, r.updated_at, r.provider, r.model
 FROM proposal_runs r
 JOIN tenant_users t ON t.id = r.user_id
 WHERE r.id = ?1 AND r.user_id = ?2
@@ -169,6 +174,8 @@ func (q *Queries) GetProposalRun(ctx context.Context, arg GetProposalRunParams) 
 		&i.Source,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Provider,
+		&i.Model,
 	)
 	return i, err
 }
@@ -672,7 +679,7 @@ func (q *Queries) ListProposalPosters(ctx context.Context, arg ListProposalPoste
 }
 
 const listProposalRuns = `-- name: ListProposalRuns :many
-SELECT r.id, r.user_id, r.library_id, r.source, r.created_at, r.updated_at
+SELECT r.id, r.user_id, r.library_id, r.source, r.created_at, r.updated_at, r.provider, r.model
 FROM proposal_runs r
 JOIN tenant_users t ON t.id = r.user_id
 WHERE r.library_id = ?1 AND r.user_id = ?2
@@ -700,6 +707,8 @@ func (q *Queries) ListProposalRuns(ctx context.Context, arg ListProposalRunsPara
 			&i.Source,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Provider,
+			&i.Model,
 		); err != nil {
 			return nil, err
 		}

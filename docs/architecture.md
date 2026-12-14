@@ -268,11 +268,17 @@ title and exactly its items.
   collections, `outputs.new_media` asks the categorize model which collection
   each new film fits. A collection with auto-apply on gets it added; others
   get a proposal.
-- **Cost and privacy.** Tokens and latency are recorded per call in
-  `ai_usage`. Settings › Usage shows admins counts read from the database
-  (people, servers, libraries, managed outputs, chats, tokens by model,
-  vectors); nothing about usage leaves the instance. Anthropic requests use prompt caching. The settings page says
-  plainly that a cloud provider receives titles, summaries and chat text.
+- **Cost and privacy.** Tokens, latency, failure kind and tool calls are
+  recorded per call in `ai_usage`. Settings › Usage shows admins counts read
+  from the database (people, servers, libraries, managed outputs, chats,
+  tokens by model, vectors); nothing about usage leaves the instance. Usage
+  history beyond the app's own rows is kept by triggers and the outputs
+  writer: the hours each person was active (`user_activity`) and hourly
+  counts of webhook events, films written to Plex and proposals by model
+  (`usage_counts`). It, and `ai_usage`, is pruned hourly past the retention
+  an admin picks (a year by default). Anthropic requests use prompt caching.
+  The settings page says plainly that a cloud provider receives titles,
+  summaries and chat text.
 
 ## Plex
 

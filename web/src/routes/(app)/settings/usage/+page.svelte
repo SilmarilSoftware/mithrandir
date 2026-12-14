@@ -3,6 +3,7 @@
 	import PageHeader from '#lib/components/shell/PageHeader.svelte';
 	import RangePicker from '#lib/components/usage/RangePicker.svelte';
 	import UsageReport from '#lib/components/usage/UsageReport.svelte';
+	import UsageRetention from '#lib/components/usage/UsageRetention.svelte';
 
 	let { data } = $props();
 </script>
@@ -13,8 +14,13 @@
 >
 	{#snippet actions()}<RangePicker days={data.days} />{/snippet}
 </PageHeader>
-{#if data.report}
-	<UsageReport report={data.report} />
-{:else}
-	<ErrorState message={data.failure} />
-{/if}
+<div class="flex flex-col gap-6">
+	{#if data.report}
+		<UsageReport report={data.report} />
+	{:else}
+		<ErrorState message={data.failure} />
+	{/if}
+	{#if data.settings}
+		<UsageRetention retentionDays={data.settings.retentionDays} />
+	{/if}
+</div>

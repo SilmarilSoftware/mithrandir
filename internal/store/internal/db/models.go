@@ -43,6 +43,8 @@ type AiUsage struct {
 	CacheReadTokens  int64
 	CacheWriteTokens int64
 	JobRunID         sql.NullString
+	Failure          string
+	ToolCalls        int64
 }
 
 type AppSetting struct {
@@ -209,6 +211,7 @@ type InstanceSetting struct {
 	MetricsEnabled      int64
 	MetricsTokenHash    []byte
 	TrustedProxies      string
+	UsageRetentionDays  int64
 }
 
 type Invitation struct {
@@ -481,11 +484,21 @@ type ProposalRun struct {
 	Source    string
 	CreatedAt int64
 	UpdatedAt int64
+	Provider  string
+	Model     string
 }
 
 type TenantUser struct {
 	ID   string
 	Role string
+}
+
+type UsageCount struct {
+	Hour     int64
+	Kind     string
+	Provider string
+	Model    string
+	N        int64
 }
 
 type User struct {
@@ -501,4 +514,9 @@ type User struct {
 	DisabledAt  sql.NullInt64
 	CreatedAt   int64
 	UpdatedAt   int64
+}
+
+type UserActivity struct {
+	UserID string
+	Hour   int64
 }

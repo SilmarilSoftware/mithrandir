@@ -3,8 +3,8 @@
 -- admins only.
 
 -- name: RecordAIUsage :exec
-INSERT INTO ai_usage (provider_id, role, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, latency_ms, ok, created_at, job_run_id)
-VALUES (@provider_id, @role, @model, @input_tokens, @output_tokens, @cache_read_tokens, @cache_write_tokens, @latency_ms, @ok, @created_at, @job_run_id);
+INSERT INTO ai_usage (provider_id, role, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, latency_ms, ok, failure, tool_calls, created_at, job_run_id)
+VALUES (@provider_id, @role, @model, @input_tokens, @output_tokens, @cache_read_tokens, @cache_write_tokens, @latency_ms, @ok, @failure, @tool_calls, @created_at, @job_run_id);
 
 -- name: AIProviderTokenBudget :one
 -- The provider's cap and the tokens it used since @since.

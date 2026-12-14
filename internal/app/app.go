@@ -126,14 +126,22 @@ func startJobs(ctx context.Context, runner *jobs.Runner) (func(), error) {
 	return func() { cancel(); <-stopped }, nil
 }
 
-// startPruning deletes stale sign-ins, sessions and invitations now, then on
-// each tick until ctx is done or the returned function is called, which
-// waits for a prune in progress. A nil ticks prunes hourly.
+// startPruning deletes stale sign-ins, sessions and invitations, and usage
+// history past its retention, now, then on each tick until ctx is done or
+// the returned function is called, which waits for a prune in progress. A
+// nil ticks prunes hourly.
 func startPruning(ctx context.Context, st *store.Store, log *slog.Logger, ticks <-chan time.Time) (func(), error) {
 	prune := func(ctx context.Context) error {
 		n, err := st.PruneAuth(ctx)
-		if err == nil && n > 0 {
+		if err != nil {
+			return err
+		}
+		if n > 0 {
 			log.InfoContext(ctx, "deleted stale sign-ins, sessions and invitations", "rows", n)
+		}
+		n, err = st.PruneUsage(ctx)
+		if err == nil && n > 0 {
+			log.InfoContext(ctx, "deleted usage history past its retention", "rows", n)
 		}
 		return err
 	}
@@ -142,7 +150,7 @@ func startPruning(ctx context.Context, st *store.Store, log *slog.Logger, ticks 
 	}
 	return every(ctx, time.Hour, ticks, func(ctx context.Context) {
 		if err := prune(ctx); err != nil && ctx.Err() == nil {
-			log.ErrorContext(ctx, "delete stale sign-ins, sessions and invitations", "err", err)
+			log.ErrorContext(ctx, "delete stale rows", "err", err)
 		}
 	}), nil
 }

@@ -22,6 +22,10 @@ type AIUsage struct {
 	CacheWriteTokens int
 	Latency          time.Duration
 	OK               bool
+	// Failure is why a failed call failed, such as "timeout" ("" when OK).
+	Failure string
+	// ToolCalls is how many tools the reply asked to call.
+	ToolCalls int
 }
 
 // AITokenBudget is a provider's monthly cap and what it used since a time.
@@ -69,8 +73,9 @@ func (s *Store) RecordAIUsage(ctx context.Context, u AIUsage) error {
 		ProviderID: u.ProviderID, Role: u.Role, Model: u.Model,
 		InputTokens: int64(u.InputTokens), OutputTokens: int64(u.OutputTokens),
 		CacheReadTokens: int64(u.CacheReadTokens), CacheWriteTokens: int64(u.CacheWriteTokens),
-		LatencyMs: u.Latency.Milliseconds(), Ok: boolInt(u.OK), CreatedAt: s.nowMillis(),
-		JobRunID: nullString(JobRunID(ctx)),
+		LatencyMs: u.Latency.Milliseconds(), Ok: boolInt(u.OK), Failure: u.Failure, ToolCalls: int64(u.ToolCalls),
+		CreatedAt: s.nowMillis(),
+		JobRunID:  nullString(JobRunID(ctx)),
 	})
 	if err != nil {
 		return fmt.Errorf("record ai usage: %w", err)

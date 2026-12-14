@@ -218,6 +218,7 @@ func (s *Service) claimAndWrite(ctx context.Context, tn *store.Tenant, pr store.
 		// The request may have reached Plex even though no answer came back.
 		return s.uncertain(ctx, tn, pr.ID, err)
 	}
+	s.countWrites(ctx, len(keys), 0)
 	if err := tn.RecordApplyResult(ctx, pr.ID, ratingKey); err != nil {
 		// Still applying with no result: a retry marks it uncertain.
 		return fmt.Errorf("record apply result: %w", err)

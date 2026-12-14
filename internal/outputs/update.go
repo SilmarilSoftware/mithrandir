@@ -125,9 +125,42 @@ func (s *Service) Update(ctx context.Context, j *jobs.Job) error {
 }
 
 // writer reads what Plex holds now for an output and returns how to change
-// it. A collection needs Plex to report the user as the server owner; a
-// playlist is changed with the user's own token.
+// it, counting the films it adds and removes. A collection needs Plex to
+// report the user as the server owner; a playlist is changed with the
+// user's own token.
 func (s *Service) writer(ctx context.Context, o store.ManagedOutput, conn store.PlexConnection, pms *plex.PMSClient) (itemWriter, error) {
+	w, err := plexWriter(ctx, o, conn, pms)
+	if err != nil {
+		return w, err
+	}
+	add, remove := w.add, w.remove
+	w.add = func(ctx context.Context, keys []string) error {
+		err := add(ctx, keys)
+		if err == nil {
+			s.countWrites(ctx, len(keys), 0)
+		}
+		return err
+	}
+	w.remove = func(ctx context.Context, key string) error {
+		err := remove(ctx, key)
+		if err == nil {
+			s.countWrites(ctx, 0, 1)
+		}
+		return err
+	}
+	return w, nil
+}
+
+// countWrites records films added to and removed from Plex for Settings ›
+// Usage. A failure is logged, never returned: the write already happened.
+func (s *Service) countWrites(ctx context.Context, added, removed int) {
+	if err := s.Store.CountPlexWrites(ctx, added, removed); err != nil {
+		s.warn(ctx, "count plex writes", "error", err)
+	}
+}
+
+// plexWriter is writer without the counting.
+func plexWriter(ctx context.Context, o store.ManagedOutput, conn store.PlexConnection, pms *plex.PMSClient) (itemWriter, error) {
 	w := itemWriter{live: map[string]bool{}}
 	if o.Kind == string(proposals.TargetCollection) {
 		if conn.Role != store.PlexRoleOwner {
