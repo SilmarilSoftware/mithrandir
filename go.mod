@@ -17,7 +17,7 @@ require (
 	github.com/danielgtaylor/huma/v2 v2.41.0
 	github.com/firebase/genkit/go v1.14.0
 	github.com/go-chi/chi/v5 v5.5.0
-	github.com/gomlx/go-huggingface v0.4.48
+	github.com/gomlx/go-huggingface v0.4.49
 	github.com/knights-analytics/hugot v0.9.0
 	github.com/openai/openai-go v1.12.0
 	github.com/pressly/goose/v3 v3.30.2
@@ -34,10 +34,10 @@ require (
 	go.opentelemetry.io/otel/sdk/log v1.48.0
 	go.opentelemetry.io/otel/sdk/metric v1.48.0
 	go.opentelemetry.io/otel/trace v1.48.0
-	go.opentelemetry.io/proto/otlp v1.11.1
-	golang.org/x/image v0.48.0
-	golang.org/x/text v0.44.0
-	google.golang.org/genai v1.81.0
+	go.opentelemetry.io/proto/otlp v1.12.0
+	golang.org/x/image v0.49.0
+	golang.org/x/text v0.45.0
+	google.golang.org/genai v1.82.0
 	google.golang.org/protobuf v1.36.12
 	maragu.dev/goqite v0.4.0
 	modernc.org/sqlite v1.64.0
@@ -187,7 +187,7 @@ require (
 	github.com/gomlx/compute-onnx v0.1.42 // indirect
 	github.com/gomlx/exceptions v0.0.3 // indirect
 	github.com/gomlx/go-xla v0.4.41 // indirect
-	github.com/gomlx/gomlx v0.28.47 // indirect
+	github.com/gomlx/gomlx v0.28.48 // indirect
 	github.com/gomlx/onnx-gomlx v0.5.36 // indirect
 	github.com/google/cel-go v0.29.0 // indirect
 	github.com/google/dotprompt/go v0.0.0-20260708220100-73beb993ac95 // indirect
@@ -389,13 +389,13 @@ require (
 	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/telemetry v0.0.0-20261116191925-e77a43154acb // indirect
 	golang.org/x/tools v0.53.0 // indirect
 	golang.org/x/vuln v1.10.0 // indirect
 	google.golang.org/api v0.317.0 // indirect
-	google.golang.org/genproto/googleapis/api v0.0.0-20261202194610-22e8acf14972 // indirect
-	google.golang.org/genproto/googleapis/rpc v0.0.0-20261202194610-22e8acf14972 // indirect
+	google.golang.org/genproto/googleapis/api v0.0.0-20261208174415-ec42e8b014cb // indirect
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect
 	google.golang.org/grpc v1.85.0 // indirect
 	gopkg.in/ini.v1 v1.67.0 // indirect
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1 // indirect
