@@ -418,6 +418,7 @@ test('settings lead with what each job uses, and the owner cannot disable themse
 		'Plex servers',
 		'Libraries',
 		'Network',
+		'Usage',
 		'Monitoring',
 		'AI models',
 		'People',
