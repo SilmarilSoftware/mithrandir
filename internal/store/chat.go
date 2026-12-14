@@ -390,8 +390,8 @@ func (t *Tenant) StageChatDraft(ctx context.Context, draftID string, np NewPropo
 			return nil
 		}
 		runID, now := t.s.newID(), t.s.nowMillis()
-		n, err := q.CreateProposalRun(ctx, db.CreateProposalRunParams{
-			ID: runID, Source: "chat", Now: now, LibraryID: draft.LibraryID, UserID: t.userID,
+		n, err := q.CreateChatProposalRun(ctx, db.CreateChatProposalRunParams{
+			ID: runID, Provider: draft.Provider, Model: draft.Model, Now: now, LibraryID: draft.LibraryID, UserID: t.userID,
 		})
 		if err := rowsOrNotFound("create proposal run", n, err); err != nil {
 			return err

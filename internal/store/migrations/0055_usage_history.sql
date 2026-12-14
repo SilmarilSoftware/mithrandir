@@ -6,8 +6,11 @@
 -- usage_counts: hourly counts with no person in them: Plex webhook events,
 --   films Mithrandir added to or removed from Plex, and proposals drafted,
 --   approved and rejected, by the provider and model that drafted them.
--- proposal_runs.provider and .model: the provider name and model the run's
---   role (chat for chat, categorize otherwise) used when the run began.
+-- chat_proposals.provider and .model: the provider name and model chat
+--   used when it wrote the draft.
+-- proposal_runs.provider and .model: the provider name and model that
+--   drafted the run's proposals: a chat run's from its draft, others the
+--   categorize role's when the run began.
 -- ai_usage.failure: why a failed model call failed ('' when it did not).
 -- ai_usage.tool_calls: how many tools the reply asked to call.
 -- instance_settings.usage_retention_days: how long ai_usage, user_activity
@@ -27,6 +30,8 @@ ALTER TABLE ai_usage
     CHECK (failure IN ('', 'timeout', 'cancelled', 'auth', 'unreachable', 'model', 'cap', 'unsupported', 'other'));
 ALTER TABLE ai_usage ADD COLUMN tool_calls INTEGER NOT NULL DEFAULT 0 CHECK (tool_calls >= 0);
 
+ALTER TABLE chat_proposals ADD COLUMN provider TEXT NOT NULL DEFAULT '';
+ALTER TABLE chat_proposals ADD COLUMN model TEXT NOT NULL DEFAULT '';
 ALTER TABLE proposal_runs ADD COLUMN provider TEXT NOT NULL DEFAULT '';
 ALTER TABLE proposal_runs ADD COLUMN model TEXT NOT NULL DEFAULT '';
 
@@ -103,6 +108,8 @@ DROP TABLE usage_counts;
 DROP TABLE user_activity;
 ALTER TABLE proposal_runs DROP COLUMN model;
 ALTER TABLE proposal_runs DROP COLUMN provider;
+ALTER TABLE chat_proposals DROP COLUMN model;
+ALTER TABLE chat_proposals DROP COLUMN provider;
 ALTER TABLE ai_usage DROP COLUMN tool_calls;
 ALTER TABLE ai_usage DROP COLUMN failure;
 ALTER TABLE instance_settings DROP COLUMN usage_retention_days;

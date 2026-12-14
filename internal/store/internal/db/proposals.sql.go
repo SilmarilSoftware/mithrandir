@@ -11,6 +11,40 @@ import (
 	"strings"
 )
 
+const createChatProposalRun = `-- name: CreateChatProposalRun :execrows
+INSERT INTO proposal_runs (id, user_id, library_id, source, provider, model, created_at, updated_at)
+SELECT ?1, l.user_id, l.id, 'chat', ?2, ?3, ?4, ?4
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+WHERE l.id = ?5 AND l.user_id = ?6
+`
+
+type CreateChatProposalRunParams struct {
+	ID        string
+	Provider  string
+	Model     string
+	Now       int64
+	LibraryID string
+	UserID    string
+}
+
+// The run of a staged chat draft keeps the provider name and model that
+// wrote the draft.
+func (q *Queries) CreateChatProposalRun(ctx context.Context, arg CreateChatProposalRunParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, createChatProposalRun,
+		arg.ID,
+		arg.Provider,
+		arg.Model,
+		arg.Now,
+		arg.LibraryID,
+		arg.UserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const createProposal = `-- name: CreateProposal :execrows
 INSERT INTO proposals (id, user_id, run_id, type, title, explanation, target, state, created_at, updated_at)
 SELECT ?1, r.user_id, r.id, ?2, ?3, ?4, ?5, 'staged', ?6, ?6
@@ -53,7 +87,7 @@ INSERT INTO proposal_runs (id, user_id, library_id, source, provider, model, cre
 SELECT ?1, l.user_id, l.id, ?2, COALESCE(p.name, ''), COALESCE(m.model, ''), ?3, ?3
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
-LEFT JOIN ai_role_models m ON m.role = CASE WHEN ?2 = 'chat' THEN 'chat' ELSE 'categorize' END
+LEFT JOIN ai_role_models m ON m.role = 'categorize'
 LEFT JOIN ai_providers p ON p.id = m.provider_id
 WHERE l.id = ?4 AND l.user_id = ?5
 `
@@ -68,9 +102,9 @@ type CreateProposalRunParams struct {
 
 // Proposal queries. Every query joins tenant_users and filters by @user_id;
 // child rows reach their parent through the composite (id, user_id) keys.
-// The run keeps the provider name and model its role uses now (chat for a
-// chat run, categorize otherwise), so Settings > Usage can count proposals
-// by the model that drafted them after the role's model changes.
+// The run keeps the provider name and model the categorize role uses now,
+// which drafted its proposals, so Settings > Usage can count them by model
+// after the role's model changes.
 func (q *Queries) CreateProposalRun(ctx context.Context, arg CreateProposalRunParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, createProposalRun,
 		arg.ID,

@@ -56,7 +56,8 @@ type Proposal struct {
 }
 
 // CreateProposalRun starts a run of the given source in one of the user's
-// libraries.
+// libraries, drafted by the categorize role's model. A chat run starts
+// when a draft is staged (StageChatDraft) and keeps the draft's model.
 func (t *Tenant) CreateProposalRun(ctx context.Context, libraryID, source string) (ProposalRun, error) {
 	id := t.s.newID()
 	n, err := t.s.q.CreateProposalRun(ctx, db.CreateProposalRunParams{

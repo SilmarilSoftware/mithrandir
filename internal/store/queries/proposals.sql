@@ -2,15 +2,24 @@
 -- child rows reach their parent through the composite (id, user_id) keys.
 
 -- name: CreateProposalRun :execrows
--- The run keeps the provider name and model its role uses now (chat for a
--- chat run, categorize otherwise), so Settings > Usage can count proposals
--- by the model that drafted them after the role's model changes.
+-- The run keeps the provider name and model the categorize role uses now,
+-- which drafted its proposals, so Settings > Usage can count them by model
+-- after the role's model changes.
 INSERT INTO proposal_runs (id, user_id, library_id, source, provider, model, created_at, updated_at)
 SELECT @id, l.user_id, l.id, @source, COALESCE(p.name, ''), COALESCE(m.model, ''), @now, @now
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
-LEFT JOIN ai_role_models m ON m.role = CASE WHEN @source = 'chat' THEN 'chat' ELSE 'categorize' END
+LEFT JOIN ai_role_models m ON m.role = 'categorize'
 LEFT JOIN ai_providers p ON p.id = m.provider_id
+WHERE l.id = @library_id AND l.user_id = @user_id;
+
+-- name: CreateChatProposalRun :execrows
+-- The run of a staged chat draft keeps the provider name and model that
+-- wrote the draft.
+INSERT INTO proposal_runs (id, user_id, library_id, source, provider, model, created_at, updated_at)
+SELECT @id, l.user_id, l.id, 'chat', @provider, @model, @now, @now
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
 WHERE l.id = @library_id AND l.user_id = @user_id;
 
 -- name: GetProposalRun :one

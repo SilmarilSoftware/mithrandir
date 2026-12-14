@@ -83,11 +83,15 @@ WHERE chat_messages.conversation_id = @conversation_id AND chat_messages.user_id
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = chat_messages.user_id);
 
 -- name: CreateChatProposal :execrows
--- The message must be in the same conversation.
-INSERT INTO chat_proposals (id, user_id, conversation_id, message_id, draft, created_at, updated_at)
-SELECT @id, m.user_id, m.conversation_id, m.id, @draft, @now, @now
+-- The message must be in the same conversation. The draft keeps the
+-- provider name and model chat uses now, which wrote it, so the proposal
+-- staged from it counts for that model in Settings > Usage.
+INSERT INTO chat_proposals (id, user_id, conversation_id, message_id, draft, provider, model, created_at, updated_at)
+SELECT @id, m.user_id, m.conversation_id, m.id, @draft, COALESCE(p.name, ''), COALESCE(r.model, ''), @now, @now
 FROM chat_messages m
 JOIN tenant_users t ON t.id = m.user_id
+LEFT JOIN ai_role_models r ON r.role = 'chat'
+LEFT JOIN ai_providers p ON p.id = r.provider_id
 WHERE m.id = @message_id AND m.conversation_id = @conversation_id AND m.user_id = @user_id;
 
 -- name: ListChatProposals :many

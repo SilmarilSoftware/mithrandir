@@ -172,6 +172,8 @@ type ChatProposal struct {
 	CreatedAt         int64
 	UpdatedAt         int64
 	ProposalDeletedAt sql.NullInt64
+	Provider          string
+	Model             string
 }
 
 type ChatTurnDebug struct {

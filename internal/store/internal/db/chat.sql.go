@@ -105,10 +105,12 @@ func (q *Queries) CreateChatConversation(ctx context.Context, arg CreateChatConv
 }
 
 const createChatProposal = `-- name: CreateChatProposal :execrows
-INSERT INTO chat_proposals (id, user_id, conversation_id, message_id, draft, created_at, updated_at)
-SELECT ?1, m.user_id, m.conversation_id, m.id, ?2, ?3, ?3
+INSERT INTO chat_proposals (id, user_id, conversation_id, message_id, draft, provider, model, created_at, updated_at)
+SELECT ?1, m.user_id, m.conversation_id, m.id, ?2, COALESCE(p.name, ''), COALESCE(r.model, ''), ?3, ?3
 FROM chat_messages m
 JOIN tenant_users t ON t.id = m.user_id
+LEFT JOIN ai_role_models r ON r.role = 'chat'
+LEFT JOIN ai_providers p ON p.id = r.provider_id
 WHERE m.id = ?4 AND m.conversation_id = ?5 AND m.user_id = ?6
 `
 
@@ -121,7 +123,9 @@ type CreateChatProposalParams struct {
 	UserID         string
 }
 
-// The message must be in the same conversation.
+// The message must be in the same conversation. The draft keeps the
+// provider name and model chat uses now, which wrote it, so the proposal
+// staged from it counts for that model in Settings > Usage.
 func (q *Queries) CreateChatProposal(ctx context.Context, arg CreateChatProposalParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, createChatProposal,
 		arg.ID,
@@ -208,7 +212,7 @@ func (q *Queries) GetChatConversation(ctx context.Context, arg GetChatConversati
 }
 
 const getChatProposal = `-- name: GetChatProposal :one
-SELECT p.id, p.user_id, p.conversation_id, p.message_id, p.draft, p.proposal_id, p.created_at, p.updated_at, p.proposal_deleted_at, c.library_id
+SELECT p.id, p.user_id, p.conversation_id, p.message_id, p.draft, p.proposal_id, p.created_at, p.updated_at, p.proposal_deleted_at, p.provider, p.model, c.library_id
 FROM chat_proposals p
 JOIN tenant_users t ON t.id = p.user_id
 JOIN chat_conversations c ON c.id = p.conversation_id AND c.user_id = p.user_id
@@ -230,6 +234,8 @@ type GetChatProposalRow struct {
 	CreatedAt         int64
 	UpdatedAt         int64
 	ProposalDeletedAt sql.NullInt64
+	Provider          string
+	Model             string
 	LibraryID         string
 }
 
@@ -247,6 +253,8 @@ func (q *Queries) GetChatProposal(ctx context.Context, arg GetChatProposalParams
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ProposalDeletedAt,
+		&i.Provider,
+		&i.Model,
 		&i.LibraryID,
 	)
 	return i, err
@@ -454,7 +462,7 @@ func (q *Queries) ListChatMessages(ctx context.Context, arg ListChatMessagesPara
 }
 
 const listChatProposals = `-- name: ListChatProposals :many
-SELECT p.id, p.user_id, p.conversation_id, p.message_id, p.draft, p.proposal_id, p.created_at, p.updated_at, p.proposal_deleted_at
+SELECT p.id, p.user_id, p.conversation_id, p.message_id, p.draft, p.proposal_id, p.created_at, p.updated_at, p.proposal_deleted_at, p.provider, p.model
 FROM chat_proposals p
 JOIN tenant_users t ON t.id = p.user_id
 WHERE p.conversation_id = ?1 AND p.user_id = ?2
@@ -485,6 +493,8 @@ func (q *Queries) ListChatProposals(ctx context.Context, arg ListChatProposalsPa
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ProposalDeletedAt,
+			&i.Provider,
+			&i.Model,
 		); err != nil {
 			return nil, err
 		}

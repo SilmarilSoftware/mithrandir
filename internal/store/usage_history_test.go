@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"testing"
@@ -106,11 +107,28 @@ func TestUsageHistoryRecordsWhatTheAppDid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	chat, err := owner.CreateProposalRun(ctx, lib.ID, "chat")
+	// A chat draft keeps the model that wrote it, even if an admin picks
+	// another before the person sends it to review.
+	conv, err := owner.CreateConversation(ctx, lib.ID, "Picks")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for id, want := range map[string][2]string{noModel.ID: {"", ""}, auto.ID: {"Claude", "haiku"}, chat.ID: {"Claude", "sonnet"}} {
+	reply, err := owner.AppendChatMessage(ctx, NewChatMessage{ConversationID: conv.ID, Role: "assistant", Text: "Here are some."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft, err := owner.SaveChatDraft(ctx, conv.ID, reply.ID, json.RawMessage(`{"title":"Picks"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetAIRoleModel(ctx, AIRoleModel{Role: "chat", ProviderID: "prov-c", Model: "opus"}); err != nil {
+		t.Fatal(err)
+	}
+	staged, _, err := owner.StageChatDraft(ctx, draft.ID, NewProposal{Type: "genre", Title: "Picks", Target: "playlist", ItemIDs: items[:1]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string][2]string{noModel.ID: {"", ""}, auto.ID: {"Claude", "haiku"}, staged.RunID: {"Claude", "sonnet"}} {
 		var got [2]string
 		if err := s.db.QueryRow(`SELECT provider, model FROM proposal_runs WHERE id = ?`, id).Scan(&got[0], &got[1]); err != nil {
 			t.Fatal(err)
@@ -160,6 +178,7 @@ func TestUsageHistoryRecordsWhatTheAppDid(t *testing.T) {
 		{next, "plex_webhook", "", "", 2},
 		{next, "proposal_approved", "Claude", "haiku", 1},
 		{next, "proposal_drafted", "Claude", "haiku", 3},
+		{next, "proposal_drafted", "Claude", "sonnet", 1},
 		{next, "proposal_rejected", "Claude", "haiku", 1},
 	}
 	if got := usageCountRows(t, s); !reflect.DeepEqual(got, want) {
