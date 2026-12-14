@@ -116,8 +116,10 @@ themes.
   be cleared on its own. On Collections, the library, kind and title apply
   to both managed titles and those made in Plex.
 - **Review** keeps an open proposal when it matches the chosen library and
-  tab. Changing either filter closes a proposal it excludes. After a decision,
-  the result stays visible even if its row moves to another tab.
+  tab. Changing either filter closes a proposal it excludes. Side by side,
+  with nothing open, the first proposal in the tab opens, replacing /review
+  in history; a phone shows the queue first. After a decision, the result
+  stays visible even if its row moves to another tab.
 - **Live state** comes from the event stream. A running job shows its
   progress where its result will appear.
 

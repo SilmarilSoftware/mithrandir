@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { createRawSnippet, flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { goto } from '$app/navigation';
 import { row } from '#lib/components/proposals/fixtures.ts';
 import { FakeEventSource } from '#lib/testing/eventsource.ts';
 import { pickOption } from '#lib/testing/dropdown.ts';
@@ -13,13 +14,30 @@ vi.mock('$app/navigation', () => ({
 	goto: vi.fn(),
 	afterNavigate: (fn: Navigated) => navigated.push(fn)
 }));
-vi.mock('$app/state', () => ({ page: { params: {}, data: {} } }));
+const state = vi.hoisted(() => ({ page: { params: {} as { id?: string }, data: {} } }));
+vi.mock('$app/state', () => state);
 
 const libraries = [
 	{ id: 'l1', title: 'Movies', serverName: 'Basement' },
 	{ id: 'l2', title: 'Anime', serverName: 'Basement' }
 ];
 const children = createRawSnippet(() => ({ render: () => '<p>pane</p>' }));
+/** Answers the layout's media query: side by side, or a phone. */
+const sideBySide = (wide: boolean) =>
+	vi.stubGlobal('matchMedia', () => ({
+		matches: wide,
+		addEventListener: () => {},
+		removeEventListener: () => {}
+	}));
+const data = (library = '') => ({
+	user: { id: 'u1', username: 'owner', displayName: 'Owner', role: 'admin' as const },
+	libraries,
+	library,
+	tab: undefined,
+	failure: ''
+});
+const opened = (id: string) =>
+	expect(goto).toHaveBeenCalledWith(`/review/${id}`, { replace: true, reset: false });
 const navigate = (path: string) =>
 	flushSync(() =>
 		navigated.forEach((fn) => fn({ to: { url: new URL(path, 'http://localhost') } }))
@@ -27,6 +45,9 @@ const navigate = (path: string) =>
 
 beforeEach(() => {
 	navigated.length = 0;
+	state.page.params = {};
+	vi.mocked(goto).mockClear();
+	sideBySide(true);
 	vi.stubGlobal('EventSource', FakeEventSource);
 	stubApi({
 		'GET /api/v1/proposals': {
@@ -45,35 +66,41 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('the Review layout', () => {
-	it('only prompts for a selection when the filtered queue has proposals', async () => {
-		render(Layout, {
-			data: {
-				user: { id: 'u1', username: 'owner', displayName: 'Owner', role: 'admin' },
-				libraries,
-				library: '',
-				tab: undefined,
-				failure: ''
-			},
-			children
-		});
+	it('opens the first proposal of the tab and library side by side, in place of /review', async () => {
+		render(Layout, { data: data(), children });
 		await screen.findByRole('button', { name: 'Waiting 2' });
-		expect(screen.getByText('pane')).toBeInTheDocument();
+		opened('p1');
+
+		// The library filter narrows what opens first.
+		await pickOption(screen.getByRole('combobox', { name: 'Library' }), 'Anime');
+		flushSync();
+		opened('p2');
+
+		// An empty tab opens nothing: the queue says why.
+		vi.mocked(goto).mockClear();
 		await fireEvent.click(screen.getByRole('button', { name: 'In Plex 0' }));
 		expect(screen.getByText('Nothing has been added to Plex yet.')).toBeInTheDocument();
-		expect(screen.queryByText('pane')).not.toBeInTheDocument();
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('opens nothing on a phone, where the queue is the page', async () => {
+		sideBySide(false);
+		render(Layout, { data: data(), children });
+		await screen.findByRole('button', { name: 'Waiting 2' });
+		expect(screen.getByRole('link', { name: 'Alien' })).toBeInTheDocument();
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('leaves an open proposal open', async () => {
+		state.page.params = { id: 'p2' };
+		render(Layout, { data: data(), children });
+		await screen.findByRole('button', { name: 'Waiting 2' });
+		expect(screen.getByText('pane')).toBeInTheDocument();
+		expect(goto).not.toHaveBeenCalled();
 	});
 
 	it('narrows the queue to the library a ?library= link names every time it is followed', async () => {
-		render(Layout, {
-			data: {
-				user: { id: 'u1', username: 'owner', displayName: 'Owner', role: 'admin' },
-				libraries,
-				library: 'l1',
-				tab: undefined,
-				failure: ''
-			},
-			children
-		});
+		render(Layout, { data: data('l1'), children });
 		navigate('/review?library=l1');
 		const filter = await screen.findByRole('combobox', { name: 'Library' });
 		expect(filter).toHaveTextContent('Movies');
