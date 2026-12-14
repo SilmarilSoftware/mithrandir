@@ -205,7 +205,10 @@ abandoned apply claims to `apply_uncertain`, starts schedules, then serves.
   to or from Plex, adopted, deleted, and its auto-apply rule turning on or
   off. A row keeps the title and up to 50 film names on each side as they
   were, so it reads right after the output is renamed or deleted. It hangs
-  off the library and is pruned with usage history.
+  off the library and is pruned with usage history. Sync to Plex saves the
+  films it is about to write on the output (`resync_films`) before writing,
+  and records them when a run finishes, so retries after a partial write
+  still record every film written.
 - **Disconnecting a server** deletes the user's connection, and through
   `ON DELETE CASCADE` everything under it, items first a batch per
   transaction. Every table that hangs off a library or item cascades, and a

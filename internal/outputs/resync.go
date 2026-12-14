@@ -104,6 +104,11 @@ func (s *Service) Resync(ctx context.Context, j *jobs.Job) error {
 		}
 	}
 
+	// Saved before writing, so a retry after a partial or unrecorded write
+	// still records what this attempt wrote.
+	if err := tn.PlanOutputResync(ctx, o.ID, put); err != nil {
+		return fmt.Errorf("plan re-sync: %w", err)
+	}
 	total, done := int64(len(removes)+min(len(adds), 1)), int64(0)
 	for _, key := range removes {
 		if err := w.remove(ctx, key); err != nil {
@@ -118,7 +123,7 @@ func (s *Service) Resync(ctx context.Context, j *jobs.Job) error {
 		}
 		_ = j.Progress(ctx, total, total)
 	}
-	if err := tn.FinishOutputResync(ctx, o.ID, total > 0, put); err != nil {
+	if err := tn.FinishOutputResync(ctx, o.ID, total > 0); err != nil {
 		return fmt.Errorf("record re-sync: %w", err)
 	}
 	return nil

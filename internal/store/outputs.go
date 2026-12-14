@@ -315,10 +315,10 @@ func (t *Tenant) MarkOutputDeleted(ctx context.Context, id string) error {
 
 // FinishOutputResync drops the recorded items of one of the user's outputs
 // that left the library and, if the re-sync wrote to Plex, stamps the
-// output as written now, in one transaction. The films Sync to Plex put
-// back in Plex (Added) and took out (Removed) are recorded as activity
-// unless there are none. A foreign output is ErrNotFound.
-func (t *Tenant) FinishOutputResync(ctx context.Context, id string, wrote bool, put FilmChange) error {
+// output as written now, in one transaction. The films PlanOutputResync
+// has waiting are recorded as one entry, unless there are none, and no
+// longer wait. A foreign output is ErrNotFound.
+func (t *Tenant) FinishOutputResync(ctx context.Context, id string, wrote bool) error {
 	if _, err := t.ManagedOutput(ctx, id); err != nil {
 		return err
 	}
@@ -332,8 +332,12 @@ func (t *Tenant) FinishOutputResync(ctx context.Context, id string, wrote bool, 
 		if err := q.DeleteGoneManagedOutputItems(ctx, db.DeleteGoneManagedOutputItemsParams{OutputID: id, UserID: t.userID}); err != nil {
 			return fmt.Errorf("drop gone managed output items: %w", err)
 		}
-		if put.Empty() {
-			return nil
+		put, err := resyncFilms(ctx, q, t, id)
+		if err != nil || put.Empty() {
+			return err
+		}
+		if err := setResyncFilms(ctx, q, t, id, FilmChange{}); err != nil {
+			return err
 		}
 		return t.record(ctx, q, id, change{kind: ActivitySyncedToPlex, films: put})
 	})
@@ -342,10 +346,11 @@ func (t *Tenant) FinishOutputResync(ctx context.Context, id string, wrote bool, 
 // ReplaceOutputItems records the films with ratingKeys, in order and once
 // each, as one of the user's outputs' items, in one transaction: what Plex
 // holds in it now, read by Sync from Plex. changed reports whether they
-// differ from the recorded items; a change is recorded as activity. It
-// returns
-// ErrUnknownItem, and records nothing, if a key is not a live item of the
-// output's library, and ErrNotFound for a foreign output.
+// differ from the recorded items; a change is recorded as activity. Films
+// an unfinished Sync to Plex has waiting no longer wait: Plex's films are
+// now the record. It returns ErrUnknownItem, and records nothing, if a key
+// is not a live item of the output's library, and ErrNotFound for a
+// foreign output.
 func (t *Tenant) ReplaceOutputItems(ctx context.Context, id string, ratingKeys []string) (changed bool, err error) {
 	if _, err := t.ManagedOutput(ctx, id); err != nil {
 		return false, err
@@ -357,6 +362,9 @@ func (t *Tenant) ReplaceOutputItems(ctx context.Context, id string, ratingKeys [
 		}
 	}
 	err = t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		if err := setResyncFilms(ctx, q, t, id, FilmChange{}); err != nil {
+			return err
+		}
 		rows, err := q.ListManagedOutputItems(ctx, db.ListManagedOutputItemsParams{ID: id, UserID: t.userID})
 		if err != nil {
 			return fmt.Errorf("list managed output items: %w", err)

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
@@ -109,5 +110,59 @@ func TestActivityListsChangesAndOffersUndo(t *testing.T) {
 	}
 	if kinds, _ := e.activityKinds(t, r); len(kinds) != 0 {
 		t.Errorf("kinds as a shared user = %v, want none", kinds)
+	}
+}
+
+// A Sync to Plex that fails part way and then succeeds records one entry
+// with the films both runs wrote, though the second found less to do.
+func TestActivityRecordsAResyncThatFailedPartWay(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newAuthEnv(t, testOrigin)
+	r := e.newReviewer(t, "plex-a", fakeAccountToken)
+	o := e.applyCollection(t, r)
+	keys := ratingKeys(t, r, r.items[0], r.items[1], r.items[2])
+	titles := titlesOf(t, r)
+	pw := e.plexWriter(t, r)
+	if err := pw.RemoveFromCollection(ctx, o.RatingKey, keys[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := pw.AddToCollection(ctx, o.RatingKey, keys[2:3]); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/v1/outputs/" + o.ID + "/resync"
+	resync := func(want store.JobStatus) {
+		t.Helper()
+		e.advance(time.Minute)
+		if status, body := e.review(t, r.s, "POST", path, nil); status != http.StatusAccepted {
+			t.Fatalf("POST resync = %d %v", status, body)
+		}
+		e.drainResyncs(t)
+		if run, _ := e.resyncJob(t, r, o.ID); run.Status != want {
+			t.Fatalf("re-sync job = %+v, want %s", run, want)
+		}
+	}
+
+	// The first run takes the extra film out, then cannot put the missing
+	// one back; the second has only that left to do.
+	e.plex.Fail("PUT /library/collections/{id}/items", fakeplex.Unavailable)
+	resync("failed")
+	e.plex.Fail("PUT /library/collections/{id}/items", fakeplex.None)
+	resync("succeeded")
+
+	kinds, entries := e.activityKinds(t, r)
+	if want := []string{"synced_to_plex", "created"}; !slices.Equal(kinds, want) {
+		t.Fatalf("kinds = %v, want %v", kinds, want)
+	}
+	title := func(films any) []string {
+		var out []string
+		for _, f := range films.([]any) {
+			out = append(out, f.(map[string]any)["title"].(string))
+		}
+		return out
+	}
+	if got := entries[0]; !slices.Equal(title(got["addedFilms"]), []string{titles[r.items[0]]}) ||
+		!slices.Equal(title(got["removedFilms"]), []string{titles[r.items[2]]}) {
+		t.Errorf("sync entry = %v, want %q back in and %q out", got, titles[r.items[0]], titles[r.items[2]])
 	}
 }

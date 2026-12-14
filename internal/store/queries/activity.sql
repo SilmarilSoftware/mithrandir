@@ -42,3 +42,15 @@ LIMIT @lim;
 -- name: PruneActivity :execrows
 -- Walks each person's changes through their index.
 DELETE FROM activity_log WHERE activity_log.user_id IN (SELECT id FROM users) AND activity_log.created_at < @before;
+
+-- name: GetManagedOutputResyncFilms :one
+-- The films a Sync to Plex of one of the user's outputs has written or is
+-- writing, not yet recorded as activity.
+SELECT m.resync_films FROM managed_outputs m
+JOIN tenant_users t ON t.id = m.user_id
+WHERE m.id = @id AND m.user_id = @user_id;
+
+-- name: SetManagedOutputResyncFilms :execrows
+UPDATE managed_outputs SET resync_films = @films
+WHERE managed_outputs.id = @id AND managed_outputs.user_id = @user_id
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = managed_outputs.user_id);
