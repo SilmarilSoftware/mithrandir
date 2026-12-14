@@ -156,8 +156,22 @@ describe('Chat models in Settings', () => {
 		expect(def.queryByRole('button', { name: 'Remove' })).toBeNull();
 		await fireEvent.click(def.getByRole('button', { name: 'Cancel' }));
 
+		// Remove asks once, naming the model and what stays.
 		await fireEvent.click(row('Quick Qwen').getByRole('button', { name: 'Edit' }));
-		await fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+		const quick = within(screen.getByRole('form', { name: 'Edit Quick Qwen' }));
+		await fireEvent.click(quick.getByRole('button', { name: 'Remove' }));
+		const ask = await screen.findByRole('dialog', { name: 'Remove Quick Qwen from chat?' });
+		expect(ask).toHaveTextContent('anyone who did goes back to Claude Sonnet');
+		expect(seen.some((r) => r.method === 'DELETE')).toBe(false);
+		await fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }));
+		expect(job().getByRole('listitem', { name: 'Quick Qwen' })).toBeInTheDocument();
+		await fireEvent.click(quick.getByRole('button', { name: 'Remove' }));
+		await fireEvent.click(
+			within(await screen.findByRole('dialog', { name: 'Remove Quick Qwen from chat?' })).getByRole(
+				'button',
+				{ name: 'Remove' }
+			)
+		);
 		await expect.poll(() => job().queryByRole('listitem', { name: 'Quick Qwen' })).toBeNull();
 		expect(seen.at(-1)?.method).toBe('DELETE');
 	});

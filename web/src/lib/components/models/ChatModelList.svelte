@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Badge from '#lib/components/ui/Badge.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
+	import Dialog from '#lib/components/ui/Dialog.svelte';
 	import Field from '#lib/components/ui/Field.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
 	import Dropdown from '#lib/components/ui/Dropdown.svelte';
@@ -57,7 +58,14 @@
 		rowFailure = await settings.updateChatModel(m.id, editName.trim(), editNote.trim());
 		if (!rowFailure) editing = '';
 	}
-	async function remove(m: ChatModel) {
+	// Removing asks once, naming the model and what stays.
+	let removing = $state<ChatModel | null>(null);
+	let confirming = $state(false);
+	const defaultName = $derived(models.find((m) => m.default)?.name ?? 'the default');
+	async function remove() {
+		const m = removing;
+		confirming = false;
+		if (!m) return;
 		rowFailure = await settings.removeChatModel(m.id);
 		if (!rowFailure) editing = '';
 	}
@@ -159,7 +167,13 @@
 											<span class="font-mono">{m.model}</span> on {providerName(m.providerId)}
 										</span>
 										{#if !m.default}
-											<Button size="sm" variant="ghost" onclick={() => remove(m)}>Remove</Button>
+											<Button
+												size="sm"
+												variant="ghost"
+												onclick={() => ([removing, confirming] = [m, true])}
+											>
+												Remove
+											</Button>
 										{/if}
 										<Button size="sm" variant="ghost" onclick={() => (editing = '')}>Cancel</Button>
 										<Button size="sm" type="submit">Save</Button>
@@ -268,3 +282,16 @@
 		</div>
 	</div>
 </section>
+
+<Dialog
+	bind:open={confirming}
+	title="Remove {removing?.name ?? ''} from chat?"
+	description="People can no longer pick it, and anyone who did goes back to {defaultName}. {removing
+		? providerName(removing.providerId)
+		: ''} and its other models stay, and past chats keep their replies."
+>
+	{#snippet footer()}
+		<Button variant="outline" onclick={() => (confirming = false)}>Cancel</Button>
+		<Button variant="danger" onclick={remove}>Remove</Button>
+	{/snippet}
+</Dialog>
