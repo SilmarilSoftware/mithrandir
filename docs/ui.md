@@ -14,7 +14,8 @@ plumbing. That means:
 - **Chat is the main feature.** Home and a new chat put the ask box and
   editable suggestions together. Chat keeps the wizard and composer centred
   until the first send, then keeps the composer below the conversation.
-  Every page that needs a library offers its own picker.
+  Opening a chat lands on its latest message, and the page follows what
+  arrives while the reader stays at the end. Every page that needs a library offers its own picker.
 - **Posters carry the colour.** Groups of films show as posters. The
   overlapping poster stack is the preview for any group (a proposal, a
   collection, a chat draft). A tile with the title's initials stands in while

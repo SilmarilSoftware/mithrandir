@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, problemDetail } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.js';
@@ -24,6 +24,7 @@
 	import { libraryNames } from '#lib/library/names.ts';
 	import { libraryLine, librarySize } from './conversations';
 	import type { ChatDraft } from './draft';
+	import { followEnd } from './follow';
 	import IndexNotice from './IndexNotice.svelte';
 	import MentionInput from './MentionInput.svelte';
 	import { encodeMentions, type Mention } from './mentions';
@@ -289,6 +290,11 @@
 
 	$effect(() => subscribeChat(onchat, onready, onjob));
 
+	// Opening a chat, from the list, a link, back or a reload, lands on its
+	// latest message, and stays there as the conversation loads and lays out.
+	const follow = followEnd();
+	afterNavigate(() => follow.jump());
+
 	// A prefilled composer gets the cursor, after its text.
 	$effect(() => {
 		if (!prompt || !composer) return;
@@ -365,6 +371,7 @@
 	<section
 		aria-label="Chat"
 		class="flex min-h-[calc(100dvh-12rem)] min-w-0 flex-col md:min-h-[calc(100dvh-7.5rem)]"
+		{@attach follow.watch}
 	>
 		{#if showHistory}
 			<header

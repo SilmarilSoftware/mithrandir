@@ -765,6 +765,53 @@ test('Home shows what waits for review and each library, and asks in a new chat'
 	);
 });
 
+test('opening a chat, from the list or a reload, lands on its latest message', async ({ page }) => {
+	await page.goto('/signin');
+	await signInWithPlex(page, 'Demo Owner');
+	await expect(page).toHaveURL(/:\d+\/$/);
+	// A short window, so the Christmas chat's draft runs past its bottom.
+	await page.setViewportSize({ width: 1280, height: 560 });
+	await mainNav(page).getByRole('link', { name: 'Chat' }).click();
+	await expect(page.getByRole('heading', { name: 'What would you like to watch?' })).toBeVisible();
+
+	// The list holds the Christmas chat and, newest first, the one Home started.
+	const today = page
+		.getByRole('navigation', { name: 'Conversations' })
+		.getByRole('region', { name: 'Today' });
+	const christmas = today.getByRole('link', { name: 'Christmas movies', exact: true });
+	const fromHome = today.getByRole('listitem').first().getByRole('link');
+	const latest = page
+		.getByRole('list', { name: 'Messages' })
+		.getByText(/^I drafted Christmas Classics/);
+
+	await christmas.click();
+	await expect(latest).toBeInViewport();
+	await expect.poll(() => scrolledToEnd(page)).toBe(true);
+
+	// Switching to the other chat and back lands on the latest again.
+	await fromHome.click();
+	await expect(christmas).not.toHaveAttribute('aria-current', 'page');
+	await christmas.click();
+	await expect(latest).toBeInViewport();
+	await expect.poll(() => scrolledToEnd(page)).toBe(true);
+
+	// So does reloading it after scrolling back to the top.
+	await page.evaluate(() => window.scrollTo(0, 0));
+	await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+	await page.reload();
+	await expect(latest).toBeInViewport();
+	await expect.poll(() => scrolledToEnd(page)).toBe(true);
+	await page.setViewportSize({ width: 1280, height: 720 });
+});
+
+/** Whether the window shows the end of a page that is longer than it. */
+function scrolledToEnd(page: Page) {
+	return page.evaluate(() => {
+		const end = document.documentElement.scrollHeight - window.innerHeight;
+		return end > 0 && Math.abs(window.scrollY - end) <= 1;
+	});
+}
+
 test('the owner rejects a proposal and deletes it for good', async ({ page }) => {
 	await page.goto('/signin');
 	await signInWithPlex(page, 'Demo Owner');

@@ -6,7 +6,7 @@ import { stubApi, type Reply } from '#lib/testing/fetch.ts';
 import ChatWorkspace from './ChatWorkspace.svelte';
 import { pickOption } from '#lib/testing/dropdown.ts';
 
-vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
 
 const at = '2026-11-26T07:00:00Z';
 // Local times, so Today and Earlier split the same in every time zone.
