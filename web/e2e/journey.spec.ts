@@ -159,10 +159,10 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 	for (const name of [
 		'Plex servers',
 		'Libraries',
-		'Usage',
-		'Monitoring',
 		'AI models',
 		'People',
+		'Usage',
+		'Monitoring',
 		'Debug',
 		'About'
 	]) {

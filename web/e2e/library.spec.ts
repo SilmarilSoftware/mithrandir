@@ -419,11 +419,11 @@ test('settings lead with what each job uses, and the owner cannot disable themse
 	await expect(menu.getByRole('link')).toHaveText([
 		'Plex servers',
 		'Libraries',
-		'Network',
-		'Usage',
-		'Monitoring',
 		'AI models',
 		'People',
+		'Usage',
+		'Monitoring',
+		'Network',
 		'Debug',
 		'About'
 	]);
