@@ -48,45 +48,62 @@
 	let replaced = 0;
 	let reloads = 0;
 
+	// A request that never reaches the server rejects instead of returning
+	// an error, so each one below also catches, and puts its button back.
 	async function more() {
 		const at = replaced;
 		loading = true;
-		const { data, error } = await api.GET('/api/v1/activity', {
-			params: { query: { cursor, limit: page } }
-		});
-		loading = false;
-		if (at !== replaced) return;
-		if (!data) {
-			toast(problemDetail(error, 'Could not load older changes.'), 'danger');
-			return;
+		try {
+			const { data, error } = await api.GET('/api/v1/activity', {
+				params: { query: { cursor, limit: page } }
+			});
+			if (at !== replaced) return;
+			if (!data) {
+				toast(problemDetail(error, 'Could not load older changes.'), 'danger');
+				return;
+			}
+			list = [...list, ...(data.entries ?? [])];
+			cursor = data.next;
+		} catch {
+			toast('Could not reach Mithrandir to load older changes.', 'danger');
+		} finally {
+			loading = false;
 		}
-		list = [...list, ...(data.entries ?? [])];
-		cursor = data.next;
 	}
 
 	// Reads the changes again, as many as are shown, so a new one appears
-	// at the top without losing the older ones the person opened.
+	// at the top without losing the older ones the person opened. One that
+	// fails leaves the list as it is; the next change refreshes it.
 	async function reload() {
 		const mine = ++reloads;
-		const { data } = await api.GET('/api/v1/activity', {
-			params: { query: { limit: Math.min(100, Math.max(page, list.length)) } }
-		});
-		if (!data || mine !== reloads) return;
-		replaced++;
-		list = data.entries ?? [];
-		cursor = data.next;
+		try {
+			const { data } = await api.GET('/api/v1/activity', {
+				params: { query: { limit: Math.min(100, Math.max(page, list.length)) } }
+			});
+			if (!data || mine !== reloads) return;
+			replaced++;
+			list = data.entries ?? [];
+			cursor = data.next;
+		} catch {
+			// Kept as it is.
+		}
 	}
 
 	async function undo(e: ActivityEntry) {
 		if (!e.autoAdditionId) return;
 		undoing = e.id;
-		const { error, response } = await api.POST('/api/v1/auto-additions/{id}/undo', {
-			params: { path: { id: e.autoAdditionId } }
-		});
-		undoing = '';
 		const film = e.addedFilms?.[0]?.title ?? 'the film';
-		if (response.ok) toast(`Taking “${film}” back out of “${e.title}”.`, 'success');
-		else toast(problemDetail(error, 'Could not undo the addition.'), 'danger');
+		try {
+			const { error, response } = await api.POST('/api/v1/auto-additions/{id}/undo', {
+				params: { path: { id: e.autoAdditionId } }
+			});
+			if (response.ok) toast(`Taking “${film}” back out of “${e.title}”.`, 'success');
+			else toast(problemDetail(error, 'Could not undo the addition.'), 'danger');
+		} catch {
+			toast('Could not reach Mithrandir to undo the addition.', 'danger');
+		} finally {
+			undoing = '';
+		}
 		void reload();
 	}
 

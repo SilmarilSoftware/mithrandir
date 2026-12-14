@@ -127,6 +127,25 @@ describe('ActivityList', () => {
 		expect(screen.queryByRole('button', { name: 'Show older changes' })).toBeNull();
 	});
 
+	it('puts its buttons back when the server cannot be reached', async () => {
+		stubApi({
+			'GET /api/v1/activity': () => {
+				throw new TypeError('Failed to fetch');
+			},
+			'POST /api/v1/auto-additions/x1/undo': () => {
+				throw new TypeError('Failed to fetch');
+			}
+		});
+		render(ActivityList, { entries: [autoAdded], next: '123.e2', libraries, now });
+		const show = screen.getByRole('button', { name: 'Show older changes' });
+		await fireEvent.click(show);
+		await waitFor(() => expect(show).toBeEnabled());
+		const undo = screen.getByRole('button', { name: 'Undo adding Prep & Landing to Christmas' });
+		await fireEvent.click(undo);
+		await waitFor(() => expect(undo).toBeEnabled());
+		expect(screen.getByText('Christmas')).toBeInTheDocument();
+	});
+
 	it('drops an older page that a refresh overtook, keeping the refreshed cursor', async () => {
 		const fresh: ActivityEntry = { ...autoAdded, id: 'e3', at: '2026-12-13T19:30:00Z' };
 		let olderPage: (r: Reply) => void = () => {};
