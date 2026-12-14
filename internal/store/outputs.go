@@ -103,7 +103,8 @@ func (t *Tenant) ApplyResult(ctx context.Context, proposalID string) (string, er
 }
 
 // FinishApply records the managed output of an apply_pending proposal from
-// its recorded result and moves the proposal to applied, in one transaction.
+// its recorded result, and its creation as activity, and moves the proposal
+// to applied, in one transaction.
 // A proposal that is no longer apply_pending is ErrStateChanged.
 func (t *Tenant) FinishApply(ctx context.Context, proposalID string) error {
 	id := t.s.newID()
@@ -117,8 +118,15 @@ func (t *Tenant) FinishApply(ctx context.Context, proposalID string) error {
 		if n == 0 {
 			return ErrStateChanged
 		}
-		if err := q.InsertManagedOutputItemsFromProposal(ctx, db.InsertManagedOutputItemsFromProposalParams{ID: id, UserID: t.userID}); err != nil {
-			return fmt.Errorf("record managed output items: %w", err)
+		err = t.recordFilms(ctx, q, id, change{kind: ActivityCreated}, func() error {
+			err := q.InsertManagedOutputItemsFromProposal(ctx, db.InsertManagedOutputItemsFromProposalParams{ID: id, UserID: t.userID})
+			if err != nil {
+				return fmt.Errorf("record managed output items: %w", err)
+			}
+			return nil
+		})
+		if err != nil {
+			return err
 		}
 		return setState(ctx, q, t, proposalID, "apply_pending", "applied")
 	})
@@ -175,7 +183,10 @@ func (t *Tenant) ManagedOutputItems(ctx context.Context, id string) ([]ProposalI
 }
 
 // OutputItem is a library item of a managed output, with its Plex rating key.
-type OutputItem struct{ ID, RatingKey string }
+type OutputItem struct {
+	ID, RatingKey, Title string
+	Year                 int
+}
 
 // ErrJobActive means a job of the same type for the same thing is already
 // queued or running.
@@ -245,7 +256,7 @@ func (t *Tenant) OutputEdit(ctx context.Context, id string) (recorded, edit []Ou
 		return nil, nil, fmt.Errorf("list managed output items: %w", err)
 	}
 	for _, r := range rows {
-		recorded = append(recorded, OutputItem{ID: r.ID, RatingKey: r.RatingKey})
+		recorded = append(recorded, OutputItem{ID: r.ID, RatingKey: r.RatingKey, Title: r.Title, Year: int(r.Year)})
 	}
 	edits, err := t.s.q.ListManagedOutputEditItems(ctx, db.ListManagedOutputEditItemsParams{OutputID: id, UserID: t.userID})
 	if err != nil {
@@ -258,18 +269,25 @@ func (t *Tenant) OutputEdit(ctx context.Context, id string) (recorded, edit []Ou
 }
 
 // FinishOutputEdit makes the saved edit of one of the user's outputs its
-// recorded items and stamps it as written now, in one transaction.
+// recorded items, stamps it as written now and records the films it added
+// and removed as activity, in one transaction.
 func (t *Tenant) FinishOutputEdit(ctx context.Context, id string) error {
 	return t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
 		n, err := q.MarkManagedOutputWritten(ctx, db.MarkManagedOutputWrittenParams{Now: t.nullNow(), ID: id, UserID: t.userID})
 		if err := rowsOrNotFound("mark managed output written", n, err); err != nil {
 			return err
 		}
-		if err := q.DeleteManagedOutputItems(ctx, db.DeleteManagedOutputItemsParams{OutputID: id, UserID: t.userID}); err != nil {
-			return fmt.Errorf("clear managed output items: %w", err)
-		}
-		if err := q.MoveManagedOutputEdit(ctx, db.MoveManagedOutputEditParams{OutputID: id, UserID: t.userID}); err != nil {
-			return fmt.Errorf("record managed output items: %w", err)
+		err = t.recordFilms(ctx, q, id, change{kind: ActivityEdited}, func() error {
+			if err := q.DeleteManagedOutputItems(ctx, db.DeleteManagedOutputItemsParams{OutputID: id, UserID: t.userID}); err != nil {
+				return fmt.Errorf("clear managed output items: %w", err)
+			}
+			if err := q.MoveManagedOutputEdit(ctx, db.MoveManagedOutputEditParams{OutputID: id, UserID: t.userID}); err != nil {
+				return fmt.Errorf("record managed output items: %w", err)
+			}
+			return nil
+		})
+		if err != nil {
+			return err
 		}
 		if err := q.DeleteManagedOutputEdit(ctx, db.DeleteManagedOutputEditParams{OutputID: id, UserID: t.userID}); err != nil {
 			return fmt.Errorf("clear output edit: %w", err)
@@ -279,7 +297,7 @@ func (t *Tenant) FinishOutputEdit(ctx context.Context, id string) error {
 }
 
 // MarkOutputDeleted records that one of the user's outputs was deleted from
-// Plex. Reads leave it out from then on. A foreign or already deleted
+// Plex, and records it as activity. Reads leave it out from then on. A foreign or already deleted
 // output is ErrNotFound.
 // Its auto-apply rule turns off, for AutoApplyOffDeleted.
 func (t *Tenant) MarkOutputDeleted(ctx context.Context, id string) error {
@@ -288,14 +306,18 @@ func (t *Tenant) MarkOutputDeleted(ctx context.Context, id string) error {
 			return err
 		}
 		n, err := q.MarkManagedOutputDeleted(ctx, db.MarkManagedOutputDeletedParams{Now: t.nullNow(), ID: id, UserID: t.userID})
-		return rowsOrNotFound("mark managed output deleted", n, err)
+		if err := rowsOrNotFound("mark managed output deleted", n, err); err != nil {
+			return err
+		}
+		return t.record(ctx, q, id, change{kind: ActivityDeleted})
 	})
 }
 
 // FinishOutputResync drops the recorded items of one of the user's outputs
 // that left the library and, if the re-sync wrote to Plex, stamps the
-// output as written now, in one transaction. A foreign output is
-// ErrNotFound.
+// output as written now, in one transaction. The films PlanOutputResync
+// has waiting no longer wait, and those that still hold are recorded as
+// one entry, unless there are none. A foreign output is ErrNotFound.
 func (t *Tenant) FinishOutputResync(ctx context.Context, id string, wrote bool) error {
 	if _, err := t.ManagedOutput(ctx, id); err != nil {
 		return err
@@ -310,16 +332,32 @@ func (t *Tenant) FinishOutputResync(ctx context.Context, id string, wrote bool) 
 		if err := q.DeleteGoneManagedOutputItems(ctx, db.DeleteGoneManagedOutputItemsParams{OutputID: id, UserID: t.userID}); err != nil {
 			return fmt.Errorf("drop gone managed output items: %w", err)
 		}
-		return nil
+		put, err := resyncFilms(ctx, q, t, id)
+		if err != nil || put.Empty() {
+			return err
+		}
+		if err := setResyncFilms(ctx, q, t, id, FilmChange{}); err != nil {
+			return err
+		}
+		items, err := outputFilms(ctx, q, t, id)
+		if err != nil {
+			return err
+		}
+		if put = settled(put, items); put.Empty() {
+			return nil
+		}
+		return t.record(ctx, q, id, change{kind: ActivitySyncedToPlex, films: put})
 	})
 }
 
 // ReplaceOutputItems records the films with ratingKeys, in order and once
 // each, as one of the user's outputs' items, in one transaction: what Plex
 // holds in it now, read by Sync from Plex. changed reports whether they
-// differ from the recorded items. It returns
-// ErrUnknownItem, and records nothing, if a key is not a live item of the
-// output's library, and ErrNotFound for a foreign output.
+// differ from the recorded items; a change is recorded as activity. Films
+// an unfinished Sync to Plex has waiting no longer wait: Plex's films are
+// now the record. It returns ErrUnknownItem, and records nothing, if a key
+// is not a live item of the output's library, and ErrNotFound for a
+// foreign output.
 func (t *Tenant) ReplaceOutputItems(ctx context.Context, id string, ratingKeys []string) (changed bool, err error) {
 	if _, err := t.ManagedOutput(ctx, id); err != nil {
 		return false, err
@@ -331,6 +369,9 @@ func (t *Tenant) ReplaceOutputItems(ctx context.Context, id string, ratingKeys [
 		}
 	}
 	err = t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		if err := setResyncFilms(ctx, q, t, id, FilmChange{}); err != nil {
+			return err
+		}
 		rows, err := q.ListManagedOutputItems(ctx, db.ListManagedOutputItemsParams{ID: id, UserID: t.userID})
 		if err != nil {
 			return fmt.Errorf("list managed output items: %w", err)
@@ -343,21 +384,23 @@ func (t *Tenant) ReplaceOutputItems(ctx context.Context, id string, ratingKeys [
 			return nil
 		}
 		changed = true
-		if err := q.DeleteManagedOutputItems(ctx, db.DeleteManagedOutputItemsParams{OutputID: id, UserID: t.userID}); err != nil {
-			return fmt.Errorf("clear managed output items: %w", err)
-		}
-		for i, key := range keys {
-			n, err := q.InsertManagedOutputItemByKey(ctx, db.InsertManagedOutputItemByKeyParams{
-				Position: int64(i), OutputID: id, UserID: t.userID, RatingKey: key,
-			})
-			if err != nil {
-				return fmt.Errorf("record managed output item: %w", err)
+		return t.recordFilms(ctx, q, id, change{kind: ActivitySyncedFromPlex}, func() error {
+			if err := q.DeleteManagedOutputItems(ctx, db.DeleteManagedOutputItemsParams{OutputID: id, UserID: t.userID}); err != nil {
+				return fmt.Errorf("clear managed output items: %w", err)
 			}
-			if n == 0 {
-				return ErrUnknownItem
+			for i, key := range keys {
+				n, err := q.InsertManagedOutputItemByKey(ctx, db.InsertManagedOutputItemByKeyParams{
+					Position: int64(i), OutputID: id, UserID: t.userID, RatingKey: key,
+				})
+				if err != nil {
+					return fmt.Errorf("record managed output item: %w", err)
+				}
+				if n == 0 {
+					return ErrUnknownItem
+				}
 			}
-		}
-		return nil
+			return nil
+		})
 	})
 	if err != nil {
 		return false, err
@@ -504,8 +547,8 @@ type Adoption struct {
 }
 
 // AdoptOutput records an existing Plex collection or playlist as one of
-// the user's managed outputs, with its films in order (repeats once), in
-// one transaction. Nothing was written to Plex, so it has no lastSyncedAt
+// the user's managed outputs, with its films in order (repeats once), and
+// records the adoption as activity, in one transaction. Nothing was written to Plex, so it has no lastSyncedAt
 // and no proposal. It returns ErrAlreadyManaged if Mithrandir manages, or
 // once managed, it (a playlist in any library), ErrUnknownItem if a film is
 // not a live item of the library, and ErrNotFound for a foreign or gone
@@ -526,18 +569,20 @@ func (t *Tenant) AdoptOutput(ctx context.Context, a Adoption) (ManagedOutput, er
 		if n == 0 {
 			return ErrAlreadyManaged
 		}
-		for i, key := range a.ItemRatingKeys {
-			n, err := q.InsertManagedOutputItemByKey(ctx, db.InsertManagedOutputItemByKeyParams{
-				Position: int64(i), OutputID: id, UserID: t.userID, RatingKey: key,
-			})
-			if err != nil {
-				return fmt.Errorf("record adopted output item: %w", err)
+		return t.recordFilms(ctx, q, id, change{kind: ActivityAdopted}, func() error {
+			for i, key := range a.ItemRatingKeys {
+				n, err := q.InsertManagedOutputItemByKey(ctx, db.InsertManagedOutputItemByKeyParams{
+					Position: int64(i), OutputID: id, UserID: t.userID, RatingKey: key,
+				})
+				if err != nil {
+					return fmt.Errorf("record adopted output item: %w", err)
+				}
+				if n == 0 && !slices.Contains(a.ItemRatingKeys[:i], key) {
+					return ErrUnknownItem
+				}
 			}
-			if n == 0 && !slices.Contains(a.ItemRatingKeys[:i], key) {
-				return ErrUnknownItem
-			}
-		}
-		return nil
+			return nil
+		})
 	})
 	if err != nil {
 		return ManagedOutput{}, err

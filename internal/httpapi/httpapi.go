@@ -255,6 +255,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	registerOutputsAcrossLibraries(g.signedIn, d)
 	registerOutputAutoApply(g.signedIn, d)
 	registerAutoAdditionUndo(g.signedIn, d)
+	registerActivity(g.signedIn, d)
 	registerCategorize(g.signedIn, d)
 	registerIndex(g.signedIn, d)
 	registerAdmin(g.admin, d)

@@ -146,7 +146,7 @@ func (q *Queries) GetApplyResult(ctx context.Context, arg GetApplyResultParams) 
 }
 
 const getManagedOutput = `-- name: GetManagedOutput :one
-SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at, m.deleted_at, m.auto_apply, m.auto_apply_set_by, m.auto_apply_set_at, m.auto_apply_off_reason, m.auto_apply_off_at
+SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at, m.deleted_at, m.auto_apply, m.auto_apply_set_by, m.auto_apply_set_at, m.auto_apply_off_reason, m.auto_apply_off_at, m.resync_films
 FROM managed_outputs m
 JOIN tenant_users t ON t.id = m.user_id
 WHERE m.id = ?1 AND m.user_id = ?2 AND m.deleted_at IS NULL
@@ -178,6 +178,7 @@ func (q *Queries) GetManagedOutput(ctx context.Context, arg GetManagedOutputPara
 		&i.AutoApplySetAt,
 		&i.AutoApplyOffReason,
 		&i.AutoApplyOffAt,
+		&i.ResyncFilms,
 	)
 	return i, err
 }
@@ -512,7 +513,7 @@ func (q *Queries) ListAdoptablePlaylists(ctx context.Context, arg ListAdoptableP
 }
 
 const listLibraryManagedOutputs = `-- name: ListLibraryManagedOutputs :many
-SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at, m.deleted_at, m.auto_apply, m.auto_apply_set_by, m.auto_apply_set_at, m.auto_apply_off_reason, m.auto_apply_off_at
+SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at, m.deleted_at, m.auto_apply, m.auto_apply_set_by, m.auto_apply_set_at, m.auto_apply_off_reason, m.auto_apply_off_at, m.resync_films
 FROM managed_outputs m
 JOIN tenant_users t ON t.id = m.user_id
 WHERE m.library_id = ?1 AND m.user_id = ?2 AND m.deleted_at IS NULL
@@ -551,6 +552,7 @@ func (q *Queries) ListLibraryManagedOutputs(ctx context.Context, arg ListLibrary
 			&i.AutoApplySetAt,
 			&i.AutoApplyOffReason,
 			&i.AutoApplyOffAt,
+			&i.ResyncFilms,
 		); err != nil {
 			return nil, err
 		}
@@ -666,7 +668,7 @@ func (q *Queries) ListManagedOutputItems(ctx context.Context, arg ListManagedOut
 }
 
 const listManagedOutputs = `-- name: ListManagedOutputs :many
-SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at, m.deleted_at, m.auto_apply, m.auto_apply_set_by, m.auto_apply_set_at, m.auto_apply_off_reason, m.auto_apply_off_at
+SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at, m.deleted_at, m.auto_apply, m.auto_apply_set_by, m.auto_apply_set_at, m.auto_apply_off_reason, m.auto_apply_off_at, m.resync_films
 FROM managed_outputs m
 JOIN tenant_users t ON t.id = m.user_id
 WHERE m.user_id = ?1 AND m.deleted_at IS NULL
@@ -699,6 +701,7 @@ func (q *Queries) ListManagedOutputs(ctx context.Context, userID string) ([]Mana
 			&i.AutoApplySetAt,
 			&i.AutoApplyOffReason,
 			&i.AutoApplyOffAt,
+			&i.ResyncFilms,
 		); err != nil {
 			return nil, err
 		}
@@ -942,7 +945,7 @@ func (q *Queries) MoveManagedOutputEdit(ctx context.Context, arg MoveManagedOutp
 	return err
 }
 
-const turnOffConnectionAutoApply = `-- name: TurnOffConnectionAutoApply :exec
+const turnOffConnectionAutoApply = `-- name: TurnOffConnectionAutoApply :many
 UPDATE managed_outputs SET auto_apply = 0, auto_apply_off_reason = ?1, auto_apply_off_at = ?2, updated_at = ?2
 WHERE managed_outputs.user_id = ?3 AND managed_outputs.auto_apply = 1
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = managed_outputs.user_id)
@@ -950,6 +953,7 @@ WHERE managed_outputs.user_id = ?3 AND managed_outputs.auto_apply = 1
         SELECT 1 FROM libraries l
         WHERE l.id = managed_outputs.library_id AND l.user_id = managed_outputs.user_id AND l.connection_id = ?4
     )
+RETURNING id
 `
 
 type TurnOffConnectionAutoApplyParams struct {
@@ -960,18 +964,36 @@ type TurnOffConnectionAutoApplyParams struct {
 }
 
 // Turns off, recording why, the auto-apply rule of every output in the
-// user's libraries on a server.
-func (q *Queries) TurnOffConnectionAutoApply(ctx context.Context, arg TurnOffConnectionAutoApplyParams) error {
-	_, err := q.db.ExecContext(ctx, turnOffConnectionAutoApply,
+// user's libraries on a server, and returns the outputs it turned off.
+func (q *Queries) TurnOffConnectionAutoApply(ctx context.Context, arg TurnOffConnectionAutoApplyParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, turnOffConnectionAutoApply,
 		arg.Reason,
 		arg.Now,
 		arg.UserID,
 		arg.ConnectionID,
 	)
-	return err
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
-const turnOffManagedOutputAutoApply = `-- name: TurnOffManagedOutputAutoApply :exec
+const turnOffManagedOutputAutoApply = `-- name: TurnOffManagedOutputAutoApply :execrows
 UPDATE managed_outputs SET auto_apply = 0, auto_apply_off_reason = ?1, auto_apply_off_at = ?2, updated_at = ?2
 WHERE managed_outputs.id = ?3 AND managed_outputs.user_id = ?4 AND managed_outputs.auto_apply = 1
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = managed_outputs.user_id)
@@ -986,12 +1008,15 @@ type TurnOffManagedOutputAutoApplyParams struct {
 
 // Turns an output's auto-apply rule off by itself, recording why. An
 // output whose rule is off is left as it is.
-func (q *Queries) TurnOffManagedOutputAutoApply(ctx context.Context, arg TurnOffManagedOutputAutoApplyParams) error {
-	_, err := q.db.ExecContext(ctx, turnOffManagedOutputAutoApply,
+func (q *Queries) TurnOffManagedOutputAutoApply(ctx context.Context, arg TurnOffManagedOutputAutoApplyParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, turnOffManagedOutputAutoApply,
 		arg.Reason,
 		arg.Now,
 		arg.ID,
 		arg.UserID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

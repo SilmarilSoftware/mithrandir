@@ -8,6 +8,24 @@ import (
 	"database/sql"
 )
 
+type ActivityLog struct {
+	ID             string
+	UserID         string
+	LibraryID      string
+	OutputID       sql.NullString
+	ProposalID     sql.NullString
+	AutoAdditionID sql.NullString
+	Kind           string
+	Automatic      int64
+	Reason         string
+	Target         string
+	Title          string
+	Added          int64
+	Removed        int64
+	Films          string
+	CreatedAt      int64
+}
+
 type AiProvider struct {
 	ID                 string
 	Type               string
@@ -362,6 +380,7 @@ type ManagedOutput struct {
 	AutoApplySetAt     sql.NullInt64
 	AutoApplyOffReason sql.NullString
 	AutoApplyOffAt     sql.NullInt64
+	ResyncFilms        string
 }
 
 type ManagedOutputEdit struct {

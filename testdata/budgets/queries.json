@@ -1,4 +1,5 @@
 {
+  "GET /api/v1/activity": 6,
   "GET /api/v1/admin/addresses": 4,
   "GET /api/v1/admin/categorize-settings": 6,
   "GET /api/v1/admin/chat-debug": 5,

@@ -12,7 +12,7 @@ import (
 
 // UsageSettings say how long the instance keeps its usage history.
 type UsageSettings struct {
-	RetentionDays int `json:"retentionDays" enum:"0,90,180,365,730" doc:"How many days of usage history Settings › Usage keeps: model calls, active hours and counts of work with Plex. Older history is deleted within the hour. 0 keeps all of it. 365 until an admin picks another"`
+	RetentionDays int `json:"retentionDays" enum:"0,90,180,365,730" doc:"How many days of usage history Settings › Usage keeps: model calls, active hours and counts of work with Plex, and the changes listActivity lists. Older history is deleted within the hour. 0 keeps all of it. 365 until an admin picks another"`
 }
 
 type usageSettingsOutput struct {

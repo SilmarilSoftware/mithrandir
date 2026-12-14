@@ -8,8 +8,8 @@ import { resolve } from '$app/paths';
  * The app's main places, in top bar order, with the review count on Review.
  * Collections stays current on a library's pages, which its Browse films
  * section opens.
- * Settings is a tab on desktop only: the phone tab bar keeps four places and
- * reaches Settings from the account menu.
+ * Activity and Settings are tabs on desktop only: the phone tab bar keeps
+ * four places and reaches them from the account menu.
  */
 export function mainPlaces(staged: number) {
 	return [
@@ -17,6 +17,7 @@ export function mainPlaces(staged: number) {
 		{ href: resolve('chat'), label: 'Chat' },
 		{ href: resolve('review'), label: 'Review', badge: staged },
 		{ href: resolve('collections'), label: 'Collections', also: ['/libraries'] },
+		{ href: resolve('activity'), label: 'Activity', desktopOnly: true },
 		{ href: resolve('settings'), label: 'Settings', desktopOnly: true }
 	];
 }
