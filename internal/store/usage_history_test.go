@@ -127,9 +127,23 @@ func TestUsageHistoryRecordsWhatTheAppDid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	draft, err := owner.SaveChatDraft(ctx, conv.ID, reply.ID, json.RawMessage(`{"title":"Picks"}`))
+	// The turn called the model chat used before an admin switched it to
+	// sonnet mid-turn; the draft is that model's.
+	turnCtx := WithJobRun(ctx, "job-turn")
+	if err := s.RecordAIUsage(turnCtx, AIUsage{ProviderID: "prov-c", Role: "chat", Model: "sonnet-old", OK: true}); err != nil {
+		t.Fatal(err)
+	}
+	draft, err := owner.SaveChatDraft(turnCtx, conv.ID, reply.ID, json.RawMessage(`{"title":"Picks"}`))
 	if err != nil {
 		t.Fatal(err)
+	}
+	// Outside a turn that called a model, a draft is the chat role's.
+	if _, err := owner.SaveChatDraft(ctx, conv.ID, reply.ID, json.RawMessage(`{"title":"More"}`)); err != nil {
+		t.Fatal(err)
+	}
+	var roleDraft string
+	if err := s.db.QueryRow(`SELECT model FROM chat_proposals WHERE draft ->> 'title' = 'More'`).Scan(&roleDraft); err != nil || roleDraft != "sonnet" {
+		t.Errorf("draft outside a turn by %q, %v; want the chat role's sonnet", roleDraft, err)
 	}
 	if err := a.SetAIRoleModel(ctx, AIRoleModel{Role: "chat", ProviderID: "prov-c", Model: "opus"}); err != nil {
 		t.Fatal(err)
@@ -138,7 +152,7 @@ func TestUsageHistoryRecordsWhatTheAppDid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for id, want := range map[string][2]string{noModel.ID: {"", ""}, auto.ID: {"Claude", "haiku"}, judged.ID: {"Claude", "haiku-old"}, staged.RunID: {"Claude", "sonnet"}} {
+	for id, want := range map[string][2]string{noModel.ID: {"", ""}, auto.ID: {"Claude", "haiku"}, judged.ID: {"Claude", "haiku-old"}, staged.RunID: {"Claude", "sonnet-old"}} {
 		var got [2]string
 		if err := s.db.QueryRow(`SELECT provider, model FROM proposal_runs WHERE id = ?`, id).Scan(&got[0], &got[1]); err != nil {
 			t.Fatal(err)
@@ -190,7 +204,7 @@ func TestUsageHistoryRecordsWhatTheAppDid(t *testing.T) {
 		{next, "plex_webhook", "", "", 2},
 		{next, "proposal_approved", "Claude", "haiku", 3},
 		{next, "proposal_drafted", "Claude", "haiku", 4},
-		{next, "proposal_drafted", "Claude", "sonnet", 1},
+		{next, "proposal_drafted", "Claude", "sonnet-old", 1},
 		{next, "proposal_rejected", "Claude", "haiku", 2},
 	}
 	if got := usageCountRows(t, s); !reflect.DeepEqual(got, want) {

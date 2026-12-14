@@ -308,11 +308,13 @@ func (t *Tenant) DeleteChatMessagesAfter(ctx context.Context, conversationID str
 }
 
 // SaveChatDraft keeps a proposal draft produced by one of the conversation's
-// messages. draft must be a JSON object.
+// messages. draft must be a JSON object. It records the chat model the job
+// run of ctx (WithJobRun) last called as the draft's author, or the chat
+// role's model when it called none.
 func (t *Tenant) SaveChatDraft(ctx context.Context, conversationID, messageID string, draft json.RawMessage) (ChatDraft, error) {
 	id, now := t.s.newID(), t.s.nowMillis()
 	n, err := t.s.q.CreateChatProposal(ctx, db.CreateChatProposalParams{
-		ID: id, Draft: string(draft), Now: now,
+		ID: id, Draft: string(draft), Now: now, JobRunID: nullString(JobRunID(ctx)),
 		MessageID: messageID, ConversationID: conversationID, UserID: t.userID,
 	})
 	if err := rowsOrNotFound("save chat draft", n, err); err != nil {
