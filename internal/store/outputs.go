@@ -316,8 +316,8 @@ func (t *Tenant) MarkOutputDeleted(ctx context.Context, id string) error {
 // FinishOutputResync drops the recorded items of one of the user's outputs
 // that left the library and, if the re-sync wrote to Plex, stamps the
 // output as written now, in one transaction. The films PlanOutputResync
-// has waiting are recorded as one entry, unless there are none, and no
-// longer wait. A foreign output is ErrNotFound.
+// has waiting no longer wait, and those that still hold are recorded as
+// one entry, unless there are none. A foreign output is ErrNotFound.
 func (t *Tenant) FinishOutputResync(ctx context.Context, id string, wrote bool) error {
 	if _, err := t.ManagedOutput(ctx, id); err != nil {
 		return err
@@ -338,6 +338,13 @@ func (t *Tenant) FinishOutputResync(ctx context.Context, id string, wrote bool) 
 		}
 		if err := setResyncFilms(ctx, q, t, id, FilmChange{}); err != nil {
 			return err
+		}
+		items, err := outputFilms(ctx, q, t, id)
+		if err != nil {
+			return err
+		}
+		if put = settled(put, items); put.Empty() {
+			return nil
 		}
 		return t.record(ctx, q, id, change{kind: ActivitySyncedToPlex, films: put})
 	})

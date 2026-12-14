@@ -208,7 +208,9 @@ abandoned apply claims to `apply_uncertain`, starts schedules, then serves.
   off the library and is pruned with usage history. Sync to Plex saves the
   films it is about to write on the output (`resync_films`) before writing,
   and records them when a run finishes, so retries after a partial write
-  still record every film written.
+  still record every film written. It records only those that still agree
+  with the record then, so a film an edit took out or put in meanwhile is
+  not claimed as written.
 - **Disconnecting a server** deletes the user's connection, and through
   `ON DELETE CASCADE` everything under it, items first a batch per
   transaction. Every table that hangs off a library or item cascades, and a

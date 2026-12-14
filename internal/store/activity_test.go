@@ -121,7 +121,7 @@ func TestActivityRecordsEachChangeToACollection(t *testing.T) {
 	must(tn.FinishOutputResync(ctx, o.ID, true)) // a stamp writes no entry
 
 	tick()
-	must(tn.PlanOutputResync(ctx, o.ID, FilmChange{Added: []Film{{Title: "Beta"}}, Removed: []Film{{Title: "Zeta"}}}))
+	must(tn.PlanOutputResync(ctx, o.ID, FilmChange{Added: []Film{{Title: "Beta", Key: "11"}}, Removed: []Film{{Title: "Zeta", Key: "99"}}}))
 	must(tn.FinishOutputResync(ctx, o.ID, true))
 	tick()
 	_, err = tn.ReplaceOutputItems(ctx, o.ID, []string{"12", "13"})
@@ -330,7 +330,8 @@ func TestActivityListsOnlyTheLibrariesAsked(t *testing.T) {
 
 // A Sync to Plex keeps the films it writes until it finishes, so every
 // attempt's writes land in one entry, even when an attempt failed part way
-// or its entry could not be saved. Sync from Plex drops them.
+// or its entry could not be saved. Films a change since took out of the
+// record, or put in, are not recorded as written. Sync from Plex drops them.
 func TestActivityKeepsAResyncsFilmsUntilItFinishes(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -341,10 +342,25 @@ func TestActivityKeepsAResyncsFilmsUntilItFinishes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	syncAll(t, tn, lib.ID, "sync-1", CatalogItem{RatingKey: "10", MediaType: "movie", Title: "Alpha"})
-	o, err := tn.AdoptOutput(ctx, Adoption{LibraryID: lib.ID, Kind: "collection", RatingKey: "70", Title: "Westerns", ItemRatingKeys: []string{"10"}})
+	syncAll(t, tn, lib.ID, "sync-1",
+		CatalogItem{RatingKey: "10", MediaType: "movie", Title: "Alpha"},
+		CatalogItem{RatingKey: "11", MediaType: "movie", Title: "Beta"},
+		CatalogItem{RatingKey: "12", MediaType: "movie", Title: "Gamma"},
+		CatalogItem{RatingKey: "13", MediaType: "movie", Title: "Twin"},
+		CatalogItem{RatingKey: "14", MediaType: "movie", Title: "Twin"},
+		CatalogItem{RatingKey: "15", MediaType: "movie", Title: "Zeta"},
+	)
+	o, err := tn.AdoptOutput(ctx, Adoption{LibraryID: lib.ID, Kind: "collection", RatingKey: "70", Title: "Westerns", ItemRatingKeys: []string{"10", "11", "12", "13", "14"}})
 	if err != nil {
 		t.Fatal(err)
+	}
+	items, err := tn.LibraryItems(ctx, lib.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := map[string]string{}
+	for _, it := range items {
+		id[it.RatingKey] = it.ID
 	}
 	must := func(err error) {
 		t.Helper()
@@ -352,18 +368,19 @@ func TestActivityKeepsAResyncsFilmsUntilItFinishes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	film := func(title string) []Film { return []Film{{Title: title}} }
+	film := func(title, key string) []Film { return []Film{{Title: title, Key: key}} }
+	alpha, beta, gamma, zeta := film("Alpha", "10"), film("Beta", "11"), film("Gamma", "12"), film("Zeta", "15")
 
 	// The first attempt plans Beta back in and Zeta out, then fails part
 	// way; the retry finds only Zeta left to take out.
-	must(tn.PlanOutputResync(ctx, o.ID, FilmChange{Added: film("Beta"), Removed: film("Zeta")}))
-	must(tn.PlanOutputResync(ctx, o.ID, FilmChange{Removed: film("Zeta")}))
+	must(tn.PlanOutputResync(ctx, o.ID, FilmChange{Added: beta, Removed: zeta}))
+	must(tn.PlanOutputResync(ctx, o.ID, FilmChange{Removed: zeta}))
 	*now = now.Add(time.Minute)
 	must(tn.FinishOutputResync(ctx, o.ID, true))
 	must(tn.FinishOutputResync(ctx, o.ID, true)) // nothing waits any more
 
 	// Two films with one title are two films; a retry names them again.
-	twins := []Film{{Title: "Twin", Key: "t1"}, {Title: "Twin", Key: "t2"}}
+	twins := []Film{{Title: "Twin", Key: "13"}, {Title: "Twin", Key: "14"}}
 	must(tn.PlanOutputResync(ctx, o.ID, FilmChange{Added: twins}))
 	must(tn.PlanOutputResync(ctx, o.ID, FilmChange{Added: twins[1:]}))
 	*now = now.Add(time.Minute)
@@ -373,7 +390,7 @@ func TestActivityKeepsAResyncsFilmsUntilItFinishes(t *testing.T) {
 	}
 
 	// An entry that cannot be saved leaves the films waiting.
-	must(tn.PlanOutputResync(ctx, o.ID, FilmChange{Added: film("Gamma")}))
+	must(tn.PlanOutputResync(ctx, o.ID, FilmChange{Added: gamma}))
 	if _, err := s.db.Exec(`CREATE TRIGGER no_activity BEFORE INSERT ON activity_log BEGIN SELECT RAISE(ABORT, 'no activity'); END`); err != nil {
 		t.Fatal(err)
 	}
@@ -386,24 +403,42 @@ func TestActivityKeepsAResyncsFilmsUntilItFinishes(t *testing.T) {
 	*now = now.Add(time.Minute)
 	must(tn.FinishOutputResync(ctx, o.ID, false))
 
+	// An attempt plans Alpha and Beta back in and Zeta out, and fails; an
+	// edit then takes Alpha out and puts Zeta in. Only Beta still holds
+	// when a later attempt finishes, even one that writes nothing.
+	must(tn.PlanOutputResync(ctx, o.ID, FilmChange{Added: append(alpha, beta...), Removed: zeta}))
+	*now = now.Add(time.Minute)
+	_, err = tn.StartOutputEdit(ctx, o.ID, []string{id["11"], id["12"], id["13"], id["14"], id["15"]}, testUpdateJob)
+	must(err)
+	must(tn.FinishOutputEdit(ctx, o.ID))
+	*now = now.Add(time.Minute)
+	must(tn.FinishOutputResync(ctx, o.ID, false))
+
 	// Sync from Plex makes Plex's films the record: nothing waits.
-	must(tn.PlanOutputResync(ctx, o.ID, FilmChange{Added: film("Delta")}))
-	if _, err := tn.ReplaceOutputItems(ctx, o.ID, []string{"10"}); err != nil {
+	must(tn.PlanOutputResync(ctx, o.ID, FilmChange{Added: beta}))
+	if _, err := tn.ReplaceOutputItems(ctx, o.ID, []string{"11", "12", "13", "14", "15"}); err != nil {
 		t.Fatal(err)
 	}
 	must(tn.FinishOutputResync(ctx, o.ID, true))
 
-	want := []string{"adopted Westerns +Alpha", "synced_to_plex Westerns +Beta -Zeta", "synced_to_plex Westerns +Twin +Twin", "synced_to_plex Westerns +Gamma"}
+	want := []string{
+		"adopted Westerns +Alpha +Beta +Gamma +Twin +Twin",
+		"synced_to_plex Westerns +Beta -Zeta",
+		"synced_to_plex Westerns +Twin +Twin",
+		"synced_to_plex Westerns +Gamma",
+		"edited Westerns +Zeta -Alpha",
+		"synced_to_plex Westerns +Beta",
+	}
 	if got := activityLines(t, tn); !reflect.DeepEqual(got, want) {
 		t.Errorf("activity =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	if err := other.PlanOutputResync(ctx, o.ID, FilmChange{Added: film("Beta")}); !errors.Is(err, ErrNotFound) {
+	if err := other.PlanOutputResync(ctx, o.ID, FilmChange{Added: beta}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("another user's plan = %v, want ErrNotFound", err)
 	}
 	if _, err := s.db.Exec(`UPDATE managed_outputs SET resync_films = '{"added": "Beta"}'`); err != nil {
 		t.Fatal(err)
 	}
-	if err := tn.PlanOutputResync(ctx, o.ID, FilmChange{Added: film("Beta")}); err == nil {
+	if err := tn.PlanOutputResync(ctx, o.ID, FilmChange{Added: beta}); err == nil {
 		t.Error("a plan over unreadable waiting films succeeded, want an error")
 	}
 }

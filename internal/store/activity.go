@@ -155,6 +155,23 @@ func setResyncFilms(ctx context.Context, q *db.Queries, t *Tenant, id string, c 
 	return rowsOrNotFound("save waiting re-sync films", n, err)
 }
 
+// settled returns the waiting films of a Sync to Plex that has just
+// finished that still hold, now Plex holds the recorded films: those it put
+// back in that are recorded, and those it took out that are not. An edit or
+// addition after an attempt failed may have taken a film out of the record
+// or put one in, and has its own entry for that; a film it planned and never
+// wrote is not recorded as written.
+func settled(c FilmChange, items []db.ListManagedOutputItemsRow) FilmChange {
+	recorded := make(map[string]bool, len(items))
+	for _, it := range items {
+		recorded[it.RatingKey] = true
+	}
+	keep := func(films []Film, want bool) []Film {
+		return slices.DeleteFunc(films, func(f Film) bool { return recorded[f.Key] != want })
+	}
+	return FilmChange{Added: keep(c.Added, true), Removed: keep(c.Removed, false)}
+}
+
 // mergeFilms returns into with the films of add it lacks appended: the
 // same Plex item when they carry a Key, else the same title and year.
 func mergeFilms(into, add []Film) []Film {
