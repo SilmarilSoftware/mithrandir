@@ -457,11 +457,17 @@ test('settings lead with what each job uses, and the owner cannot disable themse
 			{ timeout: 2000 }
 		);
 	}).toPass();
-	const chat = page.getByRole('form', { name: 'Chat job' });
-	await expect(chat.getByRole('combobox', { name: 'Model' })).toHaveText('demo-chat');
-	await expect(page.getByRole('status', { name: 'Chat health' })).toHaveText('Not checked yet');
+	// Chat lists the models people can pick: the demo offers its one.
+	const chat = page.getByRole('region', { name: 'Chat job' });
+	await expect(chat.getByRole('listitem')).toHaveCount(1);
+	await expect(chat.getByRole('listitem', { name: 'demo-chat' })).toContainText('Default');
+	await expect(page.getByRole('status', { name: 'Chat health', exact: true })).toHaveText(
+		'Not checked yet'
+	);
 	await chat.getByRole('button', { name: 'Check' }).click();
-	await expect(page.getByRole('status', { name: 'Chat health' })).toHaveText('Working');
+	await expect(page.getByRole('status', { name: 'Chat health', exact: true })).toHaveText(
+		'Working'
+	);
 	await expect(page.getByRole('listitem', { name: 'Demo model' })).toBeVisible();
 
 	// Everyone else can be disabled or removed; the owner's own row has no such buttons.

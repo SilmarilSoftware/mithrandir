@@ -1204,6 +1204,10 @@
           "id": {
             "type": "string"
           },
+          "local": {
+            "description": "Its provider runs on the instance's own network (by its address), so chats with it stay there",
+            "type": "boolean"
+          },
           "model": {
             "type": "string"
           },
@@ -1230,6 +1234,7 @@
           "name",
           "note",
           "default",
+          "local",
           "createdAt",
           "updatedAt"
         ],

@@ -16,6 +16,7 @@
 	<ModelAdmin
 		providers={data.providers}
 		roles={data.roles}
+		chatModels={data.chatModels}
 		fixed={data.fixed}
 		indexes={data.indexes}
 		films={data.films}

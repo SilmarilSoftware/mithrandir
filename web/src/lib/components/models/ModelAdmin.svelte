@@ -14,6 +14,7 @@
 		indexHealth,
 		isBuiltin,
 		typeLabel,
+		type ChatModel,
 		type IndexSummary,
 		type Provider,
 		type Role
@@ -22,22 +23,26 @@
 	// indexes: each library's search index, for the Search index card.
 	// films: how many films the enabled libraries hold.
 	// fixed: a demo instance, whose settings are shown read-only.
+	// chatModels: the chat models people can pick; without them Chat picks
+	// one model like the other jobs.
 	let {
 		providers,
 		roles,
+		chatModels,
 		indexes = [],
 		films = 0,
 		fixed = false
 	}: {
 		providers: Provider[];
 		roles: Role[];
+		chatModels?: ChatModel[];
 		indexes?: IndexSummary[];
 		films?: number;
 		fixed?: boolean;
 	} = $props();
 
 	// svelte-ignore state_referenced_locally
-	const settings = new ModelSettings(providers, roles, fixed);
+	const settings = new ModelSettings(providers, roles, fixed, chatModels);
 
 	// The dialogs: the provider form (new, or editing `editTarget`) and the test.
 	let formOpen = $state(false);

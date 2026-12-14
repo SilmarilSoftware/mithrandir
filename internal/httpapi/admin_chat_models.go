@@ -21,6 +21,7 @@ type chatModel struct {
 	Name       string    `json:"name" doc:"The name people see when they pick it in chat"`
 	Note       string    `json:"note" doc:"A short line people see under the name; empty for none"`
 	Default    bool      `json:"default" doc:"New chats start on it. It is the chat role's model."`
+	Local      bool      `json:"local" doc:"Its provider runs on the instance's own network (by its address), so chats with it stay there"`
 	CreatedAt  time.Time `json:"createdAt"`
 	UpdatedAt  time.Time `json:"updatedAt"`
 }
@@ -111,10 +112,18 @@ func (d Deps) listChatModels(ctx context.Context, _ *struct{}) (*chatModelsOutpu
 	if err != nil {
 		return nil, internalError(ctx, d, "list chat models", err)
 	}
+	providers, err := a.AIProviders(ctx)
+	if err != nil {
+		return nil, internalError(ctx, d, "list chat models", err)
+	}
+	local := map[string]bool{}
+	for _, p := range providers {
+		local[p.ID] = ai.RunsLocally(p)
+	}
 	out := &chatModelsOutput{}
 	out.Body.Models = make([]chatModel, 0, len(list))
 	for _, m := range list {
-		out.Body.Models = append(out.Body.Models, toChatModel(m))
+		out.Body.Models = append(out.Body.Models, toChatModel(m, local[m.ProviderID]))
 	}
 	return out, nil
 }
@@ -150,7 +159,7 @@ func (d Deps) addChatModel(ctx context.Context, in *addChatModelInput) (*chatMod
 	case err != nil:
 		return nil, internalError(ctx, d, "add chat model", err)
 	}
-	return &chatModelOutput{Body: toChatModel(m)}, nil
+	return &chatModelOutput{Body: toChatModel(m, ai.RunsLocally(p))}, nil
 }
 
 // updateChatModel serves PUT /api/v1/admin/chat-models/{id}.
@@ -174,7 +183,11 @@ func (d Deps) updateChatModel(ctx context.Context, in *updateChatModelInput) (*c
 	case err != nil:
 		return nil, internalError(ctx, d, "update chat model", err)
 	}
-	return &chatModelOutput{Body: toChatModel(m)}, nil
+	p, err := a.AIProvider(ctx, m.ProviderID)
+	if err != nil {
+		return nil, internalError(ctx, d, "load chat model provider", err)
+	}
+	return &chatModelOutput{Body: toChatModel(m, ai.RunsLocally(p))}, nil
 }
 
 // removeChatModel serves DELETE /api/v1/admin/chat-models/{id}.
@@ -241,9 +254,9 @@ func chatModelWords(t chatModelText) (name, note string, err error) {
 
 func errNoChatModel() error { return huma.Error404NotFound("no such chat model") }
 
-func toChatModel(m store.ChatModel) chatModel {
+func toChatModel(m store.ChatModel, local bool) chatModel {
 	return chatModel{
-		ID: strconv.FormatInt(m.ID, 10), ProviderID: m.ProviderID, Model: m.Model, Name: m.Name, Note: m.Note, Default: m.Default,
+		ID: strconv.FormatInt(m.ID, 10), ProviderID: m.ProviderID, Model: m.Model, Name: m.Name, Note: m.Note, Default: m.Default, Local: local,
 		CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt,
 	}
 }
