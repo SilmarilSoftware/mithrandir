@@ -48,7 +48,7 @@ func TestChatModelsAnAdminOffers(t *testing.T) {
 	}
 
 	code, sonnet := e.send(t, admin, "POST", chatModelsPath, `{"providerId":"`+claude+`","model":"claude-sonnet-5-5","name":"  Claude Sonnet ","note":" Best answers "}`)
-	if code != http.StatusCreated || sonnet["name"] != "Claude Sonnet" || sonnet["note"] != "Best answers" || sonnet["default"] != false || sonnet["providerId"] != claude {
+	if code != http.StatusCreated || sonnet["name"] != "Claude Sonnet" || sonnet["note"] != "Best answers" || sonnet["default"] != false || sonnet["providerId"] != claude || sonnet["local"] != false {
 		t.Fatalf("add = %d %v", code, sonnet)
 	}
 	id := fmt.Sprint(sonnet["id"])
@@ -68,7 +68,16 @@ func TestChatModelsAnAdminOffers(t *testing.T) {
 		}
 	}
 
-	if code, out := e.send(t, admin, "PUT", chatModelsPath+"/"+id, `{"name":"Sonnet","note":""}`); code != http.StatusOK || out["name"] != "Sonnet" || out["note"] != "" {
+	// Ollama on a LAN name runs locally; Anthropic's cloud does not.
+	_, list := e.send(t, admin, "GET", chatModelsPath, "")
+	for _, m := range list["models"].([]any) {
+		m := m.(map[string]any)
+		if want := m["providerId"] == ollama; m["local"] != want {
+			t.Errorf("%s local = %v, want %v", m["name"], m["local"], want)
+		}
+	}
+
+	if code, out := e.send(t, admin, "PUT", chatModelsPath+"/"+id, `{"name":"Sonnet","note":""}`); code != http.StatusOK || out["name"] != "Sonnet" || out["note"] != "" || out["local"] != false {
 		t.Errorf("rename = %d %v", code, out)
 	}
 	if code, _ := e.send(t, admin, "PUT", chatModelsPath+"/999", `{"name":"X"}`); code != http.StatusNotFound {

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Button from '#lib/components/ui/Button.svelte';
 	import Dialog from '#lib/components/ui/Dialog.svelte';
+	import ChatModelList from './ChatModelList.svelte';
 	import JobCard from './JobCard.svelte';
 	import ProviderForm from './ProviderForm.svelte';
 	import {
@@ -12,7 +13,9 @@
 	} from './settings.svelte';
 
 	// Every job's model picks, one full-width row each, in one panel. Setup and
-	// Settings › AI models both use it, so the layout changes here once. When
+	// Settings › AI models both use it, so the layout changes here once. On
+	// Settings, where the chat models are loaded, Chat is the list of models
+	// people can pick; setup picks one chat model like the other jobs. When
 	// every checked job on a provider fails for the same reason, the reason
 	// shows once above the jobs instead of in each one.
 	let { settings, index, films }: { settings: ModelSettings; index?: Health; films?: number } =
@@ -38,14 +41,18 @@
 {/each}
 <div class="flex flex-col divide-y rounded-lg border bg-surface">
 	{#each settings.roles as role (role.role)}
-		<JobCard
-			{settings}
-			{role}
-			{index}
-			{films}
-			shared={shared.some((f) => f.providerId === role.providerId)}
-			onedit={edit}
-		/>
+		{#if role.role === 'chat' && settings.chatModels}
+			<ChatModelList {settings} />
+		{:else}
+			<JobCard
+				{settings}
+				{role}
+				{index}
+				{films}
+				shared={shared.some((f) => f.providerId === role.providerId)}
+				onedit={edit}
+			/>
+		{/if}
 	{/each}
 </div>
 

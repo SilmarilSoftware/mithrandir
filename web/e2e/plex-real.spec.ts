@@ -171,8 +171,18 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 	await form.getByLabel('Base URL').fill(provider.url);
 	await form.getByRole('button', { name: 'Save provider' }).click();
 	await expect(form).toBeHidden();
+	// Chat is the list of models people pick from; the first one added,
+	// once it passes the tools check, is the default.
+	const chat = page.getByRole('region', { name: 'Chat job' });
+	await chat.getByRole('button', { name: 'Add a model' }).click();
+	const add = chat.getByRole('form', { name: 'Add a chat model' });
+	await add.getByRole('combobox', { name: 'Model', exact: true }).click();
+	await page.getByRole('option', { name: provider.chat, exact: true }).click();
+	await add.getByRole('button', { name: 'Add and check' }).click();
+	await expect(chat.getByRole('listitem', { name: provider.chat })).toContainText('Default', {
+		timeout: 3 * 60_000
+	});
 	for (const [name, model] of [
-		['Chat', provider.chat],
 		['Auto-categorize', provider.chat],
 		['Search index', provider.embed]
 	]) {

@@ -2043,6 +2043,8 @@ export interface components {
 			/** @description New chats start on it. It is the chat role's model. */
 			default: boolean;
 			id: string;
+			/** @description Its provider runs on the instance's own network (by its address), so chats with it stay there */
+			local: boolean;
 			model: string;
 			/** @description The name people see when they pick it in chat */
 			name: string;

@@ -12,6 +12,7 @@ export type ModelList = components['schemas']['ProviderModelsOutputBody'] & { er
 export type Preset = components['schemas']['ModelProviderPreset'];
 export type Capabilities = Provider['capabilities'];
 export type Tier = components['schemas']['HardwareTier'];
+export type ChatModel = components['schemas']['ChatModel'];
 
 export const providerTypes: { value: ProviderType; label: string; needsUrl: boolean }[] = [
 	{ value: 'ollama', label: 'Ollama', needsUrl: true },
@@ -222,6 +223,10 @@ export function capabilitySummary(c: Capabilities): string {
 	return parts.length ? parts.join(', ') : 'nothing reported';
 }
 
+// Chat models in the order the server lists them: by name, ignoring case.
+const byName = (a: ChatModel, b: ChatModel) =>
+	a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) || Number(a.id) - Number(b.id);
+
 // Result of an action: the error message to show, or '' on success.
 type Outcome = Promise<string>;
 
@@ -232,16 +237,22 @@ export class ModelSettings {
 	roles = $state<Role[]>([]);
 	// The last check of Chat's and Auto-categorize's models, while their pick stands.
 	checks = $state<Partial<Record<CheckedRole, Check | 'checking'>>>({});
+	// The chat models people can pick, on the Settings page; undefined in
+	// setup, which picks one chat model like the other jobs.
+	chatModels = $state<ChatModel[] | undefined>();
+	// The last check of each offered chat model, by its ID.
+	chatChecks = $state<Record<string, Check | 'checking'>>({});
 	// A demo instance's settings are fixed: the page shows them read-only.
 	readonly fixed: boolean;
 	// A plain cache, not state: nothing renders from it directly.
 	private modelLists: Record<string, Promise<ModelList>> = {};
 	private presetList?: Promise<Preset[]>;
 
-	constructor(providers: Provider[], roles: Role[], fixed = false) {
+	constructor(providers: Provider[], roles: Role[], fixed = false, chatModels?: ChatModel[]) {
 		this.providers = providers;
 		this.roles = roles;
 		this.fixed = fixed;
+		this.chatModels = chatModels;
 	}
 
 	provider(id: string | null): Provider | undefined {
@@ -260,7 +271,17 @@ export class ModelSettings {
 		// A changed key or host may fix, or break, its jobs: check them again.
 		for (const r of this.roles)
 			if (r.providerId === data.id) delete this.checks[r.role as CheckedRole];
+		for (const m of this.chatModels ?? [])
+			if (m.providerId === data.id) delete this.chatChecks[m.id];
+		// A changed address can move its models between Local and Cloud.
+		if (this.chatModels?.some((m) => m.providerId === data.id)) await this.reloadChatModels();
 		return '';
+	}
+
+	// Reloads the offered chat models; a failed load keeps the ones shown.
+	private async reloadChatModels() {
+		const { data } = await api.GET('/api/v1/admin/chat-models');
+		if (data) this.chatModels = (data.models ?? []).toSorted(byName);
 	}
 
 	async remove(id: string): Outcome {
@@ -269,6 +290,8 @@ export class ModelSettings {
 		});
 		if (error) return problemDetail(error, 'Could not delete the provider.');
 		this.providers = this.providers.filter((p) => p.id !== id);
+		// The chat models it offered went with it.
+		this.chatModels = this.chatModels?.filter((m) => m.providerId !== id);
 		return '';
 	}
 
@@ -367,5 +390,71 @@ export class ModelSettings {
 		const now = picked();
 		if (now?.providerId === providerId && now.model === model)
 			this.checks[role] = { ...result, providerId, model };
+	}
+	// Offers a provider's model for chat once a provider test shows it can
+	// call chat's tools. The first model offered becomes the default.
+	async addChatModel(body: {
+		providerId: string;
+		model: string;
+		name: string;
+		note: string;
+	}): Outcome {
+		const check = checkOf('chat', await this.test(body.providerId, body.model));
+		if (!check.ok) return `${body.model} cannot use chat's tools: ${check.reason}`;
+		const { data, error } = await api.POST('/api/v1/admin/chat-models', { body });
+		if (!data) return problemDetail(error, 'Could not add the model.');
+		this.chatModels = [...(this.chatModels ?? []), data].toSorted(byName);
+		this.chatChecks[data.id] = { ...check, providerId: data.providerId, model: data.model };
+		if (!this.chatModels.some((m) => m.default)) return this.makeChatModelDefault(data.id);
+		return '';
+	}
+
+	async updateChatModel(id: string, name: string, note: string): Outcome {
+		const { data, error } = await api.PUT('/api/v1/admin/chat-models/{id}', {
+			params: { path: { id } },
+			body: { name, note }
+		});
+		if (!data) return problemDetail(error, 'Could not save the model.');
+		this.chatModels = this.chatModels?.map((m) => (m.id === id ? data : m)).toSorted(byName);
+		return '';
+	}
+
+	async removeChatModel(id: string): Outcome {
+		const { error } = await api.DELETE('/api/v1/admin/chat-models/{id}', {
+			params: { path: { id } }
+		});
+		if (error) return problemDetail(error, 'Could not remove the model.');
+		this.chatModels = this.chatModels?.filter((m) => m.id !== id);
+		delete this.chatChecks[id];
+		return '';
+	}
+
+	// Makes an offered model the one new chats start on, which is the chat
+	// job's model.
+	async makeChatModelDefault(id: string): Outcome {
+		const { error } = await api.PUT('/api/v1/admin/chat-models/{id}/default', {
+			params: { path: { id } }
+		});
+		if (error) return problemDetail(error, 'Could not make it the default.');
+		this.chatModels = this.chatModels?.map((m) => ({ ...m, default: m.id === id }));
+		const picked = this.chatModels?.find((m) => m.id === id);
+		const i = this.roles.findIndex((r) => r.role === 'chat');
+		if (picked && i >= 0)
+			this.roles[i] = { role: 'chat', providerId: picked.providerId, model: picked.model };
+		return '';
+	}
+
+	// Runs a provider test on offered chat models, all of them by default, and
+	// keeps what each says.
+	async checkChatModels(ids = (this.chatModels ?? []).map((m) => m.id)): Promise<void> {
+		await Promise.all(
+			ids.map(async (id) => {
+				const m = this.chatModels?.find((x) => x.id === id);
+				if (!m) return;
+				this.chatChecks[id] = 'checking';
+				const result = checkOf('chat', await this.test(m.providerId, m.model));
+				this.chatChecks[id] = { ...result, providerId: m.providerId, model: m.model };
+			})
+		);
 	}
 }
