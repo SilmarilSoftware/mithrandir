@@ -133,16 +133,20 @@ func (d Deps) addChatModel(ctx context.Context, in *addChatModelInput) (*chatMod
 	if !ai.CanChat(p.Type) {
 		return nil, huma.Error422UnprocessableEntity(p.Name + " only embeds; it has no chat models")
 	}
+	model := strings.TrimSpace(b.Model)
+	if model == "" {
+		return nil, huma.Error422UnprocessableEntity("pick one of " + p.Name + "'s models")
+	}
 	name, note, err := chatModelWords(chatModelText{Name: b.Name, Note: b.Note})
 	if err != nil {
 		return nil, err
 	}
-	m, err := a.AddChatModel(ctx, store.ChatModel{ProviderID: p.ID, Model: strings.TrimSpace(b.Model), Name: name, Note: note})
+	m, err := a.AddChatModel(ctx, store.ChatModel{ProviderID: p.ID, Model: model, Name: name, Note: note})
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		return nil, huma.Error404NotFound("no such model provider")
 	case errors.Is(err, store.ErrChatModelOffered):
-		return nil, huma.Error409Conflict(p.Name + " already offers " + b.Model + " for chat")
+		return nil, huma.Error409Conflict(p.Name + " already offers " + model + " for chat")
 	case err != nil:
 		return nil, internalError(ctx, d, "add chat model", err)
 	}

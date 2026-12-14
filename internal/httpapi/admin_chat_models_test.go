@@ -60,6 +60,7 @@ func TestChatModelsAnAdminOffers(t *testing.T) {
 		{`{"providerId":"missing","model":"m","name":"M"}`, http.StatusNotFound},
 		{`{"providerId":"` + builtin + `","model":"granite","name":"Granite"}`, http.StatusUnprocessableEntity},
 		{`{"providerId":"` + claude + `","model":"claude-haiku","name":"   "}`, http.StatusUnprocessableEntity},
+		{`{"providerId":"` + claude + `","model":"   ","name":"Haiku"}`, http.StatusUnprocessableEntity},
 		{`{"providerId":"` + claude + `","model":"claude-haiku","name":"` + strings.Repeat("x", 61) + `"}`, http.StatusUnprocessableEntity},
 	} {
 		if code, out := e.send(t, admin, "POST", chatModelsPath, bad.body); code != bad.want {
