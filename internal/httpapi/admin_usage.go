@@ -86,6 +86,31 @@ type usageReplies struct {
 	P90Ms     int64 `json:"p90Ms" doc:"How long nine in ten of them took"`
 }
 
+type usageServerSyncs struct {
+	ID        string    `json:"id" doc:"The server's Plex machine identifier, which tells apart servers with the same name"`
+	Name      string    `json:"name"`
+	Syncs     int64     `json:"syncs" doc:"Finished syncs of the server, whole or of one library, queued in the period"`
+	Failed    int64     `json:"failed" doc:"Those that failed"`
+	MedianMs  int64     `json:"medianMs" doc:"How long half of them took"`
+	LongestMs int64     `json:"longestMs"`
+	LastAt    time.Time `json:"lastAt" doc:"When the latest finished"`
+}
+
+type usagePlex struct {
+	Webhooks           []int64            `json:"webhooks" doc:"Plex webhook events received, per bucket"`
+	Added              []int64            `json:"added" doc:"Films Mithrandir added to collections and playlists in Plex, per bucket"`
+	Removed            []int64            `json:"removed" doc:"Films Mithrandir removed from them, per bucket"`
+	Syncs              []usageServerSyncs `json:"syncs" doc:"Plex servers with finished syncs queued in the period, each once however many people synced it, by name"`
+	ChangedCollections int64              `json:"changedCollections" doc:"Managed collections a sync found changed or gone in Plex, waiting for a person to sync from or to Plex"`
+	ChangedPlaylists   int64              `json:"changedPlaylists" doc:"Managed playlists a sync found changed or gone in Plex"`
+}
+
+type usageHousekeeping struct {
+	Uncategorized int64         `json:"uncategorized" doc:"Groups of films no auto-categorize run has judged in turned-on libraries, as last counted"`
+	Database      DatabaseSpace `json:"database"`
+	CompactedAt   *time.Time    `json:"compactedAt" doc:"When the last compaction of the database queued in the period finished, or null"`
+}
+
 type usageVectors struct {
 	Stored       int64 `json:"stored" doc:"Vectors the published search indexes use, each stored once"`
 	Bytes        int64 `json:"bytes" doc:"Their size"`
@@ -99,18 +124,20 @@ type usageOutput struct {
 }
 
 type usageOutputBody struct {
-	Since      time.Time        `json:"since"`
-	Until      time.Time        `json:"until"`
-	BucketDays int              `json:"bucketDays" doc:"How many days each bucket covers"`
-	Buckets    []time.Time      `json:"buckets" doc:"When each bucket starts, oldest first"`
-	Totals     usageTotals      `json:"totals" doc:"What the instance has now"`
-	Users      []usageUser      `json:"users" doc:"Every user, oldest first"`
-	Chats      usageChats       `json:"chats"`
-	Models     []usageModel     `json:"models" doc:"Every model called in the period, most tokens first"`
-	Vectors    usageVectors     `json:"vectors"`
-	Activity   usageActivity    `json:"activity"`
-	Proposals  []usageProposals `json:"proposals" doc:"Proposals by the model that drafted them, most drafted first"`
-	Replies    usageReplies     `json:"replies"`
+	Since        time.Time         `json:"since"`
+	Until        time.Time         `json:"until"`
+	BucketDays   int               `json:"bucketDays" doc:"How many days each bucket covers"`
+	Buckets      []time.Time       `json:"buckets" doc:"When each bucket starts, oldest first"`
+	Totals       usageTotals       `json:"totals" doc:"What the instance has now"`
+	Users        []usageUser       `json:"users" doc:"Every user, oldest first"`
+	Chats        usageChats        `json:"chats"`
+	Models       []usageModel      `json:"models" doc:"Every model called in the period, most tokens first"`
+	Vectors      usageVectors      `json:"vectors"`
+	Activity     usageActivity     `json:"activity"`
+	Proposals    []usageProposals  `json:"proposals" doc:"Proposals by the model that drafted them, most drafted first"`
+	Replies      usageReplies      `json:"replies"`
+	Plex         usagePlex         `json:"plex"`
+	Housekeeping usageHousekeeping `json:"housekeeping"`
 }
 
 func registerAdminUsage(api huma.API, d Deps) {
@@ -188,6 +215,15 @@ func (d Deps) getUsage(ctx context.Context, in *usageInput) (*usageOutput, error
 		People: rep.ActivePeople, LastWeek: rep.ActiveLastWeek,
 	}
 	usageAI(rep, b)
+	usagePlexHealth(rep, b)
+	space, err := a.DatabaseSpace(ctx)
+	if err != nil {
+		return nil, internalError(ctx, d, "usage database space", err)
+	}
+	b.Housekeeping = usageHousekeeping{Uncategorized: rep.Uncategorized, Database: DatabaseSpace{FileBytes: space.FileBytes, FreeBytes: space.FreeBytes}}
+	if !rep.CompactedAt.IsZero() {
+		b.Housekeeping.CompactedAt = &rep.CompactedAt
+	}
 	v := rep.Vectors
 	b.Vectors = usageVectors{Stored: v.Stored, Bytes: v.Bytes, Dimensions: v.Dimensions, Earlier: v.Earlier, EarlierBytes: v.EarlierBytes}
 	return out, nil
@@ -211,5 +247,21 @@ func usageAI(rep store.UsageReport, b *usageOutputBody) {
 	r := rep.Replies
 	b.Replies = usageReplies{
 		Count: r.Count, Failed: r.Failed, ToolCalls: r.ToolCalls, MedianMs: r.Median.Milliseconds(), P90Ms: r.P90.Milliseconds(),
+	}
+}
+
+// usagePlexHealth puts the report's syncs, webhook events, writes to Plex
+// and outputs changed in Plex in the body.
+func usagePlexHealth(rep store.UsageReport, b *usageOutputBody) {
+	b.Plex = usagePlex{
+		Webhooks: rep.Plex[store.PlexWebhookEvents], Added: rep.Plex[store.PlexFilmsAdded], Removed: rep.Plex[store.PlexFilmsRemoved],
+		Syncs:              make([]usageServerSyncs, 0, len(rep.Syncs)),
+		ChangedCollections: rep.ChangedInPlex["collection"], ChangedPlaylists: rep.ChangedInPlex["playlist"],
+	}
+	for _, sv := range rep.Syncs {
+		b.Plex.Syncs = append(b.Plex.Syncs, usageServerSyncs{
+			ID: sv.MachineID, Name: sv.Name, Syncs: sv.Syncs, Failed: sv.Failed,
+			MedianMs: sv.Median.Milliseconds(), LongestMs: sv.Longest.Milliseconds(), LastAt: sv.LastAt,
+		})
 	}
 }

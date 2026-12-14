@@ -77,6 +77,29 @@ const report = (over: Partial<Report> = {}): Report => ({
 		{ provider: '', model: '', drafted: 3, approved: 0, rejected: 0 }
 	],
 	replies: { count: 14, failed: 1, toolCalls: 21, medianMs: 2400, p90Ms: 65_000 },
+	plex: {
+		webhooks: [0, 3, 1],
+		added: [2, 0, 5],
+		removed: [0, 1, 0],
+		syncs: [
+			{
+				id: 'pms-jvision',
+				name: 'JVision',
+				syncs: 9,
+				failed: 1,
+				medianMs: 4200,
+				longestMs: 95_000,
+				lastAt: '2026-11-23T20:00:00Z'
+			}
+		],
+		changedCollections: 2,
+		changedPlaylists: 1
+	},
+	housekeeping: {
+		uncategorized: 12,
+		database: { fileBytes: 812_000_000, freeBytes: 40_000_000 },
+		compactedAt: null
+	},
 	...over
 });
 
@@ -165,11 +188,68 @@ describe('UsageReport', () => {
 		expect(cells(rows[2])).toEqual(['No model', '3', '0', '0', '–']);
 	});
 
+	it('keeps apart two servers Plex gives the same name', () => {
+		const plex = report().plex;
+		const jvision = plex.syncs![0];
+		render(UsageReport, {
+			report: report({
+				plex: { ...plex, syncs: [jvision, { ...jvision, id: 'pms-other', syncs: 2, failed: 0 }] }
+			})
+		});
+		const rows = within(
+			screen.getByRole('table', { name: 'Plex syncs in this period' })
+		).getAllByRole('row');
+		expect(rows.map((row) => cells(row).slice(0, 3))).toEqual([
+			['Server', 'Syncs', 'Failed'],
+			['JVision', '9', '1'],
+			['JVision', '2', '0']
+		]);
+	});
+
+	it("shows each server's syncs, what Plex sent and what Mithrandir wrote to it", () => {
+		render(UsageReport, { report: report() });
+		const rows = within(
+			screen.getByRole('table', { name: 'Plex syncs in this period' })
+		).getAllByRole('row');
+		expect(cells(rows[1])).toEqual([
+			'JVision',
+			'9',
+			'1',
+			'4.2 s',
+			'1 min 35 s',
+			expect.stringMatching(/^Nov 2[34], \d{1,2}:\d{2} [AP]M$/)
+		]);
+		expect(screen.getByRole('img', { name: /^Webhook events: 4 events/ })).toBeVisible();
+		expect(screen.getByRole('img', { name: /^Films written to Plex: 8 films/ })).toBeVisible();
+
+		const note = screen.getByText(/changed in Plex/).closest('p');
+		expect(note).toHaveTextContent(
+			'2 collections and 1 playlist changed in Plex since Mithrandir last wrote them.'
+		);
+		expect(within(note!).getByRole('link', { name: 'Open Collections' })).toHaveAttribute(
+			'href',
+			'/collections'
+		);
+	});
+
+	it('lists the work waiting and the database', () => {
+		render(UsageReport, { report: report() });
+		const fact = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling;
+		expect(fact('Waiting for auto-categorize')).toHaveTextContent('12 groups of films');
+		expect(fact('Not yet searchable')).toHaveTextContent('12K films');
+		expect(fact('Database')).toHaveTextContent('812.0 MB, 40.0 MB of it free');
+		expect(fact('Last compacted')).toHaveTextContent('Not in this period · Monitoring');
+		expect(screen.getByRole('link', { name: 'Monitoring' })).toHaveAttribute(
+			'href',
+			'/settings/monitoring'
+		);
+	});
+
 	it('leaves out reply times when no reply worked', () => {
 		render(UsageReport, {
 			report: report({ replies: { count: 2, failed: 2, toolCalls: 0, medianMs: 0, p90Ms: 0 } })
 		});
-		expect(screen.queryByText('Half took under')).toBeNull();
+		expect(screen.queryByText('Half took under', { selector: 'dt' })).toBeNull();
 		expect(screen.getByText('Failed', { selector: 'dt' }).parentElement).toHaveTextContent(
 			'2 of 2'
 		);
@@ -188,10 +268,20 @@ describe('UsageReport', () => {
 				vectors: { stored: 0, bytes: 0, dimensions: 0, earlier: 5, earlierBytes: 7680 },
 				activity: { owners: [0, 0, 0], shared: [0, 0, 0], people: 0, lastWeek: 0 },
 				proposals: [],
-				replies: { count: 0, failed: 0, toolCalls: 0, medianMs: 0, p90Ms: 0 }
+				replies: { count: 0, failed: 0, toolCalls: 0, medianMs: 0, p90Ms: 0 },
+				plex: {
+					webhooks: [0, 0, 0],
+					added: [0, 0, 0],
+					removed: [0, 0, 0],
+					syncs: [],
+					changedCollections: 0,
+					changedPlaylists: 0
+				}
 			})
 		});
-		expect(screen.getAllByText('None in this period.')).toHaveLength(4);
+		expect(screen.getAllByText('None in this period.')).toHaveLength(6);
+		expect(screen.getByText('No syncs in this period.')).toBeVisible();
+		expect(screen.queryByText(/changed in Plex/)).toBeNull();
 		expect(screen.getByText('No chat replies in this period.')).toBeVisible();
 		expect(screen.getByText('No proposals in this period.')).toBeVisible();
 		expect(screen.queryByRole('table', { name: 'Model calls in this period' })).toBeNull();

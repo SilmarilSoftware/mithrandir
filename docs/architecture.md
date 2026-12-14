@@ -279,7 +279,9 @@ title and exactly its items.
   recorded per call in `ai_usage`. Settings › Usage shows admins counts read
   from the database (people and who was active, servers, libraries,
   managed outputs, chats and reply times, tokens, failures and proposals by
-  model, vectors); nothing about usage leaves the instance. Usage
+  model, vectors, syncs per server, webhook events, films written to Plex,
+  outputs changed in Plex, work waiting and database size); nothing about
+  usage leaves the instance. Usage
   history beyond the app's own rows is kept by triggers and the outputs
   writer: the hours each person was active (`user_activity`) and hourly
   counts of webhook events, films written to Plex and proposals by model
