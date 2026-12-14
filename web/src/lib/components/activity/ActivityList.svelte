@@ -72,18 +72,30 @@
 	}
 
 	// Reads the changes again, as many as are shown, so a new one appears
-	// at the top without losing the older ones the person opened. One that
-	// fails leaves the list as it is; the next change refreshes it.
+	// at the top without losing the older ones the person opened. The API
+	// gives at most 100 a page, so it follows the cursor until it has as
+	// many as the list holds. One that fails leaves the list as it is; the
+	// next change refreshes it.
 	async function reload() {
 		const mine = ++reloads;
+		const fresh: ActivityEntry[] = [];
+		let after: string | undefined;
+		let limit = Math.min(100, Math.max(page, list.length));
 		try {
-			const { data } = await api.GET('/api/v1/activity', {
-				params: { query: { limit: Math.min(100, Math.max(page, list.length)) } }
-			});
-			if (!data || mine !== reloads) return;
+			for (;;) {
+				const { data } = await api.GET('/api/v1/activity', {
+					params: { query: { cursor: after, limit } }
+				});
+				if (!data || mine !== reloads) return;
+				const got = data.entries ?? [];
+				fresh.push(...got);
+				after = data.next;
+				limit = Math.min(100, list.length - fresh.length);
+				if (!after || got.length === 0 || limit <= 0) break;
+			}
 			replaced++;
-			list = data.entries ?? [];
-			cursor = data.next;
+			list = fresh;
+			cursor = after;
 		} catch {
 			// Kept as it is.
 		}

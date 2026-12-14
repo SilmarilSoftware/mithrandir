@@ -168,4 +168,28 @@ describe('ActivityList', () => {
 		expect(screen.queryByText('Elf and Up')).toBeNull();
 		expect(new URL(seen[2].url).searchParams.get('cursor')).toBe('456.e2');
 	});
+
+	it('refreshes every change shown, past the 100 a page the API gives', async () => {
+		const many = (from: number, n: number): ActivityEntry[] =>
+			Array.from({ length: n }, (_, i) => ({
+				...deleted,
+				id: `m${from + i}`,
+				title: `Playlist ${from + i}`
+			}));
+		const seen = stubApi({
+			'GET /api/v1/activity': (request) =>
+				new URL(request.url).searchParams.get('cursor') === 'c1'
+					? { status: 200, body: { entries: many(100, 20), next: 'c2' } }
+					: { status: 200, body: { entries: many(0, 100), next: 'c1' } }
+		});
+		render(ActivityList, { entries: many(0, 120), next: 'old', libraries, now });
+		sendJob({ ...job, status: 'succeeded' });
+		await waitFor(() => expect(seen).toHaveLength(2));
+		const query = (i: number) => new URL(seen[i].url).searchParams;
+		expect(query(0).get('limit')).toBe('100');
+		expect(query(1).get('cursor')).toBe('c1');
+		expect(query(1).get('limit')).toBe('20');
+		await waitFor(() => expect(screen.getByText('Playlist 119')).toBeInTheDocument());
+		expect(screen.getByRole('button', { name: 'Show older changes' })).toBeInTheDocument();
+	});
 });

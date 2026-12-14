@@ -109,7 +109,7 @@ func toActivityEntry(a store.Activity) activityEntry {
 	films := func(fs []store.Film) []activityFilm {
 		out := make([]activityFilm, 0, len(fs))
 		for _, f := range fs {
-			out = append(out, activityFilm(f))
+			out = append(out, activityFilm{Title: f.Title, Year: f.Year})
 		}
 		return out
 	}
