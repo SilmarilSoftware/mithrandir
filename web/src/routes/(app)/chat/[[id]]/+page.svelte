@@ -23,5 +23,7 @@
 		wanted={data.wanted}
 		prompt={data.prompt}
 		debug={data.debug}
+		models={data.models}
+		admin={data.admin}
 	/>
 {/if}

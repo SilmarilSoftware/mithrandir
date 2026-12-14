@@ -56,6 +56,19 @@
 			? { id: data.id }
 			: { failure: problemDetail(error, 'Could not save a debug snapshot.') };
 	}
+	// A message sent to another chat model than the person's message before
+	// it starts with a quiet line naming the new model. Older messages carry
+	// no model and never make one.
+	const switches = $derived.by(() => {
+		const at: Record<string, string> = {};
+		let last = '';
+		for (const m of messages) {
+			if (m.role !== 'user' || !m.chatModel) continue;
+			if (last && m.chatModel !== last) at[m.id] = m.chatModel;
+			last = m.chatModel;
+		}
+		return at;
+	});
 	const answered = (t: ChatTurn) =>
 		t.steps.length > 0 || t.replies.length > 0 || draftsOf(t).length > 0;
 </script>
@@ -66,6 +79,13 @@
 
 <ol aria-label="Messages" class="flex flex-col gap-6">
 	{#each turns as t, i (t.user?.id ?? i)}
+		{#if t.user && switches[t.user.id]}
+			<li class="flex items-center gap-3 text-xs text-muted-fg">
+				<span aria-hidden="true" class="h-px flex-1 bg-border"></span>
+				Switched to {switches[t.user.id]}
+				<span aria-hidden="true" class="h-px flex-1 bg-border"></span>
+			</li>
+		{/if}
 		{#if t.user}
 			<li
 				aria-label="You"

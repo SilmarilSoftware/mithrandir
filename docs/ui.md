@@ -25,7 +25,10 @@ plumbing. That means:
   live in Settings, not beside daily pages.
 - **Hide the machinery.** No raw tool names, token counts, IDs or debug links
   in a person's way. Model names and token counts belong in Settings › Usage,
-  which only admins see. Tool calls collapse to one quiet line per turn ("Looked
+  which only admins see. One exception: when an admin offers more than one
+  chat model, the chat box shows the picked model's name beside Send, its
+  menu gives each model's name, note and where it runs, and a quiet
+  "Switched to" line marks where a chat changed model. Tool calls collapse to one quiet line per turn ("Looked
   through Movies for comedies before 1930 · 7 films"). Debug is off until an admin
   turns it on for themselves in Settings › Debug. Then a quiet Debug button
   sits on the assistant's message, never inside the user's, and saves a
@@ -140,9 +143,10 @@ per area for the rest. Read the component before adding a new one.
 **Dropdowns** are all `ui/Dropdown` (bits-ui Select), never a native
 `<select>`, so every list looks like the app's menus: a surface panel with a
 border and shadow, rows that highlight in `raised`, a coral tick on the
-current choice and an optional quiet second line. Its button comes in three
-looks: `field` in forms, `pill` for the library in the chat box and other
-pickers, and `quiet` text such as a choice beside Send.
+current choice, an optional quiet word beside a label (Default) and second
+line, and an optional quiet footer note. Its button comes in three looks:
+`field` in forms, `pill` for the library in the chat box and other pickers,
+and `quiet` text such as the chat model beside Send.
 
 **Charts** are plain SVG in `usage/BarChart.svelte`, with no chart library:
 columns over time, stacked by series, at most four series plus "Other"

@@ -30,7 +30,8 @@
 		library = 'this library',
 		welcome = false,
 		placeholder = '',
-		onsubmit
+		onsubmit,
+		class: className = ''
 	}: {
 		value?: string;
 		mentions?: Mention[];
@@ -42,6 +43,8 @@
 		welcome?: boolean;
 		placeholder?: string;
 		onsubmit: (e: Event) => void;
+		/** Classes for the text box, merged over its own. */
+		class?: string;
 	} = $props();
 
 	const listId = $props.id();
@@ -151,10 +154,11 @@
 	aria-activedescendant={showing && options.length > 0 ? optionId(active) : undefined}
 	{placeholder}
 	rows="1"
-	class={[
+	class={cn(
 		'field-sizing-content max-h-40 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1 py-2.5 placeholder:text-muted-fg focus:outline-none',
-		welcome && 'col-span-full w-full'
-	]}></textarea>
+		welcome && 'col-span-full w-full',
+		className
+	)}></textarea>
 
 <!-- Above the whole composer, which is the positioned parent. -->
 {#if showing}
