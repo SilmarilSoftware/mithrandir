@@ -26,14 +26,7 @@ type Home struct {
 	// Collection proposals count only on a server Plex last reported the
 	// user owns; a library with none is absent.
 	Staged map[string]int64
-	// AutoAdded are the last HomeAutoAdditions films auto-apply rules added
-	// that nobody undid, newest first.
-	AutoAdded []AutoAddition
 }
-
-// HomeAutoAdditions is how many of the latest auto-apply additions Home
-// lists.
-const HomeAutoAdditions = 5
 
 // Home reads the home summary, with the latest finished job of each of
 // finishedTypes for each payload.
@@ -74,9 +67,6 @@ func (t *Tenant) Home(ctx context.Context, finishedTypes ...string) (Home, error
 	h.Staged = make(map[string]int64, len(staged))
 	for _, r := range staged {
 		h.Staged[r.LibraryID] = r.Staged
-	}
-	if h.AutoAdded, err = t.AutoAdditions(ctx, HomeAutoAdditions); err != nil {
-		return h, err
 	}
 	return h, nil
 }

@@ -12,7 +12,6 @@ export const load: PageLoad = async ({ parent }) => {
 	const libraries = data?.libraries ?? [];
 	return {
 		libraries,
-		autoAdded: data?.autoAdded ?? [],
 		failure: data ? '' : problemDetail(error, 'Could not load Home.')
 	};
 };

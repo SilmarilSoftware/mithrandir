@@ -9,24 +9,19 @@
 	import EmptyState from '../shell/EmptyState.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import AskBox from './AskBox.svelte';
-	import AutoAdded from './AutoAdded.svelte';
 	import LibraryTable from './LibraryTable.svelte';
 	import ProposalCard from './ProposalCard.svelte';
 
 	type Proposal = components['schemas']['ProposalDetail'] & { libraryTitle: string };
-	type Addition = components['schemas']['AutoAddition'];
 
 	let {
 		libraries,
-		autoAdded = [],
 		name,
 		admin,
 		now = () => new Date()
 	}: {
 		/** The home summary's libraries, as the page loaded them. */
 		libraries: HomeLibrary[];
-		/** The home summary's latest automatic additions to collections. */
-		autoAdded?: Addition[];
 		name: string;
 		admin: boolean;
 		now?: () => Date;
@@ -35,8 +30,6 @@
 	// The event stream keeps this copy current; the prop is the first load.
 	// svelte-ignore state_referenced_locally
 	let libs = $state([...libraries]);
-	// svelte-ignore state_referenced_locally
-	let added = $state([...autoAdded]);
 	let proposals = $state<Proposal[]>([]);
 	let failure = $state('');
 	let approving = $state('');
@@ -53,7 +46,6 @@
 		const { data } = await api.GET('/api/v1/home');
 		if (n === loads && data) {
 			libs = data.libraries ?? [];
-			added = data.autoAdded ?? [];
 		}
 	}
 
@@ -133,9 +125,6 @@
 					<a href={resolve('review')} class="text-sm text-muted-fg hover:text-fg">All proposals</a>
 				</div>
 			</div>
-			{#if added.length}
-				<AutoAdded additions={added} onchanged={() => void reload()} />
-			{/if}
 			{#if proposals.length}
 				<div class="grid gap-5 md:grid-cols-2">
 					{#each proposals as p (p.id)}

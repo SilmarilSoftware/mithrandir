@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -13,25 +12,6 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/outputs"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
-
-// autoAddition is a film a collection's auto-apply rule added.
-type autoAddition struct {
-	ID          string    `json:"id" doc:"The addition's ID, for undoing it"`
-	OutputID    string    `json:"outputId" doc:"The managed collection the film joined"`
-	OutputTitle string    `json:"outputTitle"`
-	LibraryID   string    `json:"libraryId"`
-	ItemID      string    `json:"itemId" doc:"The film"`
-	ItemTitle   string    `json:"itemTitle"`
-	ItemYear    int       `json:"itemYear,omitempty"`
-	AddedAt     time.Time `json:"addedAt"`
-}
-
-func toAutoAddition(a store.AutoAddition) autoAddition {
-	return autoAddition{
-		ID: a.ID, OutputID: a.OutputID, OutputTitle: a.OutputTitle, LibraryID: a.LibraryID,
-		ItemID: a.ItemID, ItemTitle: a.ItemTitle, ItemYear: a.ItemYear, AddedAt: a.CreatedAt,
-	}
-}
 
 type autoAdditionInput struct {
 	ID string `path:"id"`

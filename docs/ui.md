@@ -98,7 +98,8 @@ themes.
   collections and playlists, newest first under a heading per day, as a
   sentence in their terms ("Elf joined Christmas"). Films joining carry the
   coral plus; what Mithrandir did on its own says "Automatic". An auto
-  addition offers Undo there, as on Home. Rows of chips
+  addition offers Undo there, and only there: Home no longer lists them.
+  Rows of chips
   scroll inside themselves instead of widening the page.
 - **Several servers.** With libraries from one server, a library is named by
   its title. With two or more, pickers group libraries under a heading per
