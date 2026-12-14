@@ -38,7 +38,7 @@
 
 <Card
 	title="Usage history"
-	description="How long this page keeps model calls, active hours and work with Plex. Older history is deleted within the hour."
+	description="How long this page keeps model calls, active hours and work with Plex, and how far back everyone's Activity goes. Older history is deleted within the hour."
 >
 	<Field label="Keep usage for">
 		<Select bind:value={picked} onchange={change} disabled={busy}>

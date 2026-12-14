@@ -60,6 +60,7 @@ describe('mainPlaces', () => {
 			'Chat',
 			'Review',
 			'Collections',
+			'Activity',
 			'Settings'
 		]);
 		expect(places[3]).toMatchObject({ href: '/collections', also: ['/libraries'] });

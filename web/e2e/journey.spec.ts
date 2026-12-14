@@ -4,7 +4,7 @@ import { fitsTheScreen, plexCollections, signInWithPlex } from './demo';
 
 // The whole journey on a 390px-wide phone, against its own fresh demo server:
 // first-time setup with the library pick, Home, a chat that drafts a
-// collection, Send to review, Add to Plex, and Settings. Every page it lands
+// collection, Send to review, Add to Plex, Activity and Settings. Every page it lands
 // on fits the screen.
 
 test('a new owner sets up, asks for a collection and adds it to Plex, all on a phone', async ({
@@ -141,6 +141,14 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 	await expect(grid).toHaveCount(38);
 	await grid.getByRole('link', { name: /^Elf\b/ }).click();
 	await expect(page.getByRole('article', { name: 'Elf' })).toContainText('Jon Favreau');
+	await fitsTheScreen(page);
+
+	// Activity, from the account menu: the collection just added to Plex.
+	await page.getByRole('button', { name: 'Account' }).click();
+	await page.getByRole('link', { name: 'Activity' }).click();
+	const today = page.getByRole('region', { name: 'Today' });
+	await expect(today).toContainText('Added the collection Christmas Classics to Plex');
+	await expect(today.getByRole('link', { name: 'Christmas Classics' })).toBeVisible();
 	await fitsTheScreen(page);
 
 	// Settings: from the account menu, every page in its menu fits.

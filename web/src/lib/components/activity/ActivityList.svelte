@@ -1,0 +1,171 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import {
+		byDay,
+		filmLines,
+		mark,
+		note,
+		sentence,
+		timeOfChange,
+		type ActivityEntry
+	} from '#lib/activity/activity.ts';
+	import { api, problemDetail } from '#lib/api/client.ts';
+	import { subscribeJobs, type Job } from '#lib/events.ts';
+	import { fullTime } from '#lib/time.ts';
+	import EmptyState from '../shell/EmptyState.svelte';
+	import Button from '../ui/Button.svelte';
+	import { toast } from '../ui/toast.svelte';
+	import ActivityMark from './ActivityMark.svelte';
+
+	let {
+		entries,
+		next,
+		libraries,
+		now = () => new Date()
+	}: {
+		/** The newest changes, newest first. */
+		entries: ActivityEntry[];
+		/** The cursor for older changes; absent when there are none. */
+		next?: string;
+		/** Each library's name by ID, when the page should say which library; else empty. */
+		libraries: Map<string, string>;
+		now?: () => Date;
+	} = $props();
+
+	// svelte-ignore state_referenced_locally
+	let list = $state(entries);
+	// svelte-ignore state_referenced_locally
+	let cursor = $state(next);
+	let loading = $state(false);
+	let undoing = $state('');
+
+	const page = 50;
+
+	async function more() {
+		loading = true;
+		const { data, error } = await api.GET('/api/v1/activity', {
+			params: { query: { cursor, limit: page } }
+		});
+		loading = false;
+		if (!data) {
+			toast(problemDetail(error, 'Could not load older changes.'), 'danger');
+			return;
+		}
+		list = [...list, ...(data.entries ?? [])];
+		cursor = data.next;
+	}
+
+	// Reads the changes again, as many as are shown, so a new one appears
+	// at the top without losing the older ones the person opened.
+	async function reload() {
+		const { data } = await api.GET('/api/v1/activity', {
+			params: { query: { limit: Math.min(100, Math.max(page, list.length)) } }
+		});
+		if (!data) return;
+		list = data.entries ?? [];
+		cursor = data.next;
+	}
+
+	async function undo(e: ActivityEntry) {
+		if (!e.autoAdditionId) return;
+		undoing = e.id;
+		const { error, response } = await api.POST('/api/v1/auto-additions/{id}/undo', {
+			params: { path: { id: e.autoAdditionId } }
+		});
+		undoing = '';
+		const film = e.addedFilms?.[0]?.title ?? 'the film';
+		if (response.ok) toast(`Taking “${film}” back out of “${e.title}”.`, 'success');
+		else toast(problemDetail(error, 'Could not undo the addition.'), 'danger');
+		void reload();
+	}
+
+	// Jobs that change collections and playlists, or turn a rule off.
+	const changes = (job: Job) =>
+		job.type.startsWith('output.') ||
+		job.type === 'outputs.new_media' ||
+		job.type.startsWith('plex.sync');
+
+	function onjob(job: Job) {
+		if ((job.status === 'succeeded' || job.status === 'failed') && changes(job)) void reload();
+	}
+
+	$effect(() => subscribeJobs(onjob, () => void reload()));
+
+	const days = $derived(byDay(list, now()));
+</script>
+
+{#if list.length === 0}
+	<EmptyState title="Nothing has changed yet">
+		When Mithrandir adds a collection to Plex, adds a film to one, or you change one, it shows up
+		here.
+	</EmptyState>
+{:else}
+	<div class="flex flex-col gap-8">
+		{#each days as day, i (day.label)}
+			<section aria-labelledby={`activity-day-${i}`} class="flex flex-col gap-2">
+				<h3 id={`activity-day-${i}`} class="text-sm font-medium text-muted-fg">{day.label}</h3>
+				<ul class="flex flex-col divide-y rounded-lg border bg-surface">
+					{#each day.entries as e (e.id)}
+						{@const quiet = [note(e), libraries.get(e.libraryId) ?? ''].filter(Boolean)}
+						<li class="flex items-start gap-3 px-4 py-3">
+							<ActivityMark mark={mark(e)} />
+							<div class="flex min-w-0 flex-1 flex-col gap-0.5">
+								<p class="text-sm leading-6 break-words">
+									{#each sentence(e) as part, j (j)}
+										{#if part.role === 'output' && e.outputId}
+											<a
+												class="font-medium underline-offset-2 hover:underline"
+												href={resolve(`collections/${e.outputId}`)}
+											>
+												{part.text}
+											</a>
+										{:else if part.role}
+											<span class="font-medium">{part.text}</span>
+										{:else}
+											<span class="text-muted-fg">{part.text}</span>
+										{/if}
+									{/each}
+								</p>
+								{#each filmLines(e) as line (line.sign)}
+									<p class="text-sm break-words text-muted-fg">
+										<span
+											aria-hidden="true"
+											class={['font-semibold', line.sign === '+' ? 'text-accent' : 'text-fg']}
+										>
+											{line.sign}
+										</span>
+										{line.label ? `${line.label}: ` : ''}{line.text}
+									</p>
+								{/each}
+								<p class="text-xs text-muted-fg">
+									{quiet.map((q) => `${q} · `).join('')}<time
+										datetime={e.at}
+										title={fullTime(e.at)}
+									>
+										{timeOfChange(new Date(e.at), now())}
+									</time>
+								</p>
+							</div>
+							{#if e.autoAdditionId}
+								<Button
+									variant="ghost"
+									size="sm"
+									disabled={undoing === e.id}
+									aria-label={`Undo adding ${e.addedFilms?.[0]?.title ?? 'the film'} to ${e.title}`}
+									onclick={() => undo(e)}
+								>
+									Undo
+								</Button>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/each}
+		{#if cursor}
+			<Button variant="outline" class="self-center" disabled={loading} onclick={more}>
+				Show older changes
+			</Button>
+		{/if}
+	</div>
+{/if}

@@ -20,8 +20,8 @@ plumbing. That means:
   collection, a chat draft). A tile with the title's initials stands in while
   a poster loads or when it fails.
 - **Places, not system objects.** Navigation is Home, Chat, Review,
-  Collections and Settings. Setup things (servers, models, people) live in
-  Settings, not beside daily pages.
+  Collections, Activity and Settings. Setup things (servers, models, people)
+  live in Settings, not beside daily pages.
 - **Hide the machinery.** No raw tool names, token counts, IDs or debug links
   in a person's way. Model names and token counts belong in Settings › Usage,
   which only admins see. Tool calls collapse to one quiet line per turn ("Looked
@@ -87,12 +87,17 @@ themes.
 ## Layout
 
 - **App frame.** A top bar with the logo, Home, Chat, Review (with the count
-  waiting), Collections, Settings and the account menu (theme, Settings, Sign
-  out). No library picker in the top bar and no footer; the version is in
-  Settings › About.
+  waiting), Collections, Activity, Settings and the account menu (theme,
+  Activity, Settings, Sign out). No library picker in the top bar and no
+  footer; the version is in Settings › About.
 - **Phones.** Every page works at 390px wide with nothing scrolling sideways.
-  Home, Chat, Review and Collections move to a bottom tab bar; Settings is in
-  the account menu; chat's conversation list is a drawer. Rows of chips
+  Home, Chat, Review and Collections move to a bottom tab bar; Activity and
+  Settings are in the account menu; chat's conversation list is a drawer.
+- **Activity** lists every change Mithrandir made to the person's
+  collections and playlists, newest first under a heading per day, as a
+  sentence in their terms ("Elf joined Christmas"). Films joining carry the
+  coral plus; what Mithrandir did on its own says "Automatic". An auto
+  addition offers Undo there, as on Home. Rows of chips
   scroll inside themselves instead of widening the page.
 - **Several servers.** With libraries from one server, a library is named by
   its title. With two or more, pickers group libraries under a heading per

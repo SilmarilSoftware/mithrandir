@@ -640,6 +640,7 @@ test('the top bar has no library picker, old links still work, and the version i
 		'Chat',
 		/^Review/,
 		'Collections',
+		'Activity',
 		'Settings'
 	]);
 	await expect(topBar.getByRole('link', { name: 'Settings' })).toHaveCount(1);

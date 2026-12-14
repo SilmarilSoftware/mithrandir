@@ -57,13 +57,20 @@ describe('AppShell', () => {
 		}
 	);
 
-	it('lists Home, Chat, Review, Collections and Settings, with Settings left off the phone tabs', () => {
+	it('lists the places, with Activity and Settings left off the phone tabs', () => {
 		render(AppShell, { nav: mainPlaces(2), current: '/', children: html('<p></p>') });
 		const labels = (name: string) =>
 			within(screen.getByRole('navigation', { name }))
 				.getAllByRole('link')
 				.map((a) => a.textContent?.replace(/\d+$/, '').trim());
-		expect(labels('Main')).toEqual(['Home', 'Chat', 'Review', 'Collections', 'Settings']);
+		expect(labels('Main')).toEqual([
+			'Home',
+			'Chat',
+			'Review',
+			'Collections',
+			'Activity',
+			'Settings'
+		]);
 		expect(labels('Tabs')).toEqual(['Home', 'Chat', 'Review', 'Collections']);
 		// The top bar has no separate gear button: Settings is one of the tabs.
 		expect(
@@ -103,13 +110,14 @@ describe('AppShell', () => {
 });
 
 describe('AccountMenu', () => {
-	it('opens to Settings and Sign out, and closes on Escape', async () => {
+	it('opens to Activity, Settings and Sign out, and closes on Escape', async () => {
 		const onsignout = vi.fn();
 		render(AccountMenu, { name: 'Mike', onsignout });
 		const button = screen.getByRole('button', { name: 'Account' });
 		expect(screen.getByTestId('signed-in-user')).toHaveTextContent('Mike');
 		expect(button).toHaveAttribute('aria-expanded', 'false');
 		await fireEvent.click(button);
+		expect(screen.getByRole('link', { name: 'Activity' })).toHaveAttribute('href', '/activity');
 		expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
 		await fireEvent.keyDown(window, { key: 'Escape' });
 		expect(button).toHaveAttribute('aria-expanded', 'false');
