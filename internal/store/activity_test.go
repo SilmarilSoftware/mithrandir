@@ -307,6 +307,7 @@ func TestActivityThatCannotBeSavedUndoesTheChange(t *testing.T) {
 		{"an edit", func() error { return tn.FinishOutputEdit(ctx, o.ID) }},
 		{"an auto addition", func() error { _, err := tn.RecordAutoAddition(ctx, o.ID, items[1].ID); return err }},
 		{"turning auto-apply off", func() error { _, err := tn.SetAutoApply(ctx, o.ID, false); return err }},
+		{"the rule turning itself off", func() error { return tn.TurnOffAutoApply(ctx, o.ID, AutoApplyOffDrifted) }},
 		{"losing the server", func() error { return tn.TurnOffConnectionAutoApply(ctx, conn.ID, AutoApplyOffLostAccess) }},
 		{"a delete", func() error { return tn.MarkOutputDeleted(ctx, o.ID) }},
 	} {
