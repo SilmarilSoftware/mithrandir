@@ -5185,6 +5185,33 @@
         ],
         "type": "object"
       },
+      "UsageHousekeeping": {
+        "additionalProperties": false,
+        "properties": {
+          "compactedAt": {
+            "description": "When a compaction of the database last finished in the period, or null",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "database": {
+            "$ref": "#/components/schemas/DatabaseSpace"
+          },
+          "uncategorized": {
+            "description": "Groups of films no auto-categorize run has judged in turned-on libraries, as last counted",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "uncategorized",
+          "database",
+          "compactedAt"
+        ],
+        "type": "object"
+      },
       "UsageModel": {
         "additionalProperties": false,
         "properties": {
@@ -5280,6 +5307,9 @@
           "chats": {
             "$ref": "#/components/schemas/UsageChats"
           },
+          "housekeeping": {
+            "$ref": "#/components/schemas/UsageHousekeeping"
+          },
           "models": {
             "description": "Every model called in the period, most tokens first",
             "items": {
@@ -5289,6 +5319,9 @@
               "array",
               "null"
             ]
+          },
+          "plex": {
+            "$ref": "#/components/schemas/UsagePlex"
           },
           "proposals": {
             "description": "Proposals by the model that drafted them, most drafted first",
@@ -5341,7 +5374,76 @@
           "vectors",
           "activity",
           "proposals",
-          "replies"
+          "replies",
+          "plex",
+          "housekeeping"
+        ],
+        "type": "object"
+      },
+      "UsagePlex": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "description": "Films Mithrandir added to collections and playlists in Plex, per bucket",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "changedCollections": {
+            "description": "Managed collections a sync found changed or gone in Plex, waiting for a person to sync from or to Plex",
+            "format": "int64",
+            "type": "integer"
+          },
+          "changedPlaylists": {
+            "description": "Managed playlists a sync found changed or gone in Plex",
+            "format": "int64",
+            "type": "integer"
+          },
+          "removed": {
+            "description": "Films Mithrandir removed from them, per bucket",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "syncs": {
+            "description": "Plex servers synced in the period, each once however many people synced it, by name",
+            "items": {
+              "$ref": "#/components/schemas/UsageServerSyncs"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "webhooks": {
+            "description": "Plex webhook events received, per bucket",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "webhooks",
+          "added",
+          "removed",
+          "syncs",
+          "changedCollections",
+          "changedPlaylists"
         ],
         "type": "object"
       },
@@ -5415,6 +5517,47 @@
           "toolCalls",
           "medianMs",
           "p90Ms"
+        ],
+        "type": "object"
+      },
+      "UsageServerSyncs": {
+        "additionalProperties": false,
+        "properties": {
+          "failed": {
+            "description": "Those that failed",
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastAt": {
+            "description": "When the latest finished",
+            "format": "date-time",
+            "type": "string"
+          },
+          "longestMs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "medianMs": {
+            "description": "How long half of them took",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "syncs": {
+            "description": "Syncs of the server, whole or of one library, that finished in the period",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "syncs",
+          "failed",
+          "medianMs",
+          "longestMs",
+          "lastAt"
         ],
         "type": "object"
       },

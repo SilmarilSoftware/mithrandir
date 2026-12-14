@@ -132,3 +132,64 @@ FROM item_vectors v
 WHERE EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = @admin_id AND a.role = 'admin')
 GROUP BY v.fingerprint
 ORDER BY v.fingerprint;
+
+-- name: AdminUsageSyncs :many
+-- Each Plex sync finished in the period, with the server it read: a whole
+-- server's sync names its connection, one library's sync its library.
+SELECT c.machine_identifier, c.name AS server_name, j.status,
+    CAST(j.finished_at - coalesce(j.started_at, j.created_at) AS INTEGER) AS took_ms,
+    CAST(j.finished_at AS INTEGER) AS finished_at
+FROM users u
+CROSS JOIN job_runs j ON j.user_id = u.id AND j.created_at >= @since AND j.created_at < @until
+LEFT JOIN libraries l ON j.type = 'plex.sync_library' AND l.id = CAST(j.payload AS TEXT)
+JOIN plex_connections c ON c.id = coalesce(l.connection_id, CAST(j.payload AS TEXT))
+WHERE j.type IN ('plex.sync', 'plex.sync_library') AND j.finished_at IS NOT NULL
+  AND EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = @admin_id AND a.role = 'admin')
+ORDER BY c.machine_identifier;
+
+-- name: AdminUsageChangedInPlex :many
+-- Managed collections and playlists that their library's last finished
+-- sync, begun after Mithrandir last wrote them, found changed or gone in
+-- Plex: they wait for a person to sync from or to Plex. The same test as
+-- the output page's drift, on live films only.
+SELECT o.kind, CAST(count(*) AS INTEGER) AS outputs
+FROM managed_outputs o
+JOIN libraries l ON l.id = o.library_id AND l.user_id = o.user_id
+LEFT JOIN plex_collections pc ON o.kind = 'collection'
+    AND pc.library_id = o.library_id AND pc.rating_key = o.rating_key AND pc.user_id = o.user_id
+LEFT JOIN plex_playlists pp ON o.kind = 'playlist'
+    AND pp.library_id = o.library_id AND pp.rating_key = o.rating_key AND pp.user_id = o.user_id
+WHERE o.deleted_at IS NULL AND l.sync_started_at >= coalesce(o.last_synced_at, 0)
+  AND (coalesce(pc.id, pp.id) IS NULL
+    OR EXISTS (
+        SELECT 1 FROM managed_output_items mi
+        JOIN library_items i ON i.id = mi.item_id AND i.user_id = mi.user_id AND i.deleted_at IS NULL
+        WHERE mi.output_id = o.id
+          AND NOT EXISTS (SELECT 1 FROM plex_collection_items m WHERE m.collection_id = pc.id AND m.item_id = mi.item_id)
+          AND NOT EXISTS (SELECT 1 FROM plex_playlist_items e WHERE e.playlist_id = pp.id AND e.item_id = mi.item_id))
+    OR EXISTS (
+        SELECT 1 FROM plex_collection_items m
+        JOIN library_items i ON i.id = m.item_id AND i.user_id = m.user_id AND i.deleted_at IS NULL
+        WHERE m.collection_id = pc.id
+          AND NOT EXISTS (SELECT 1 FROM managed_output_items mi WHERE mi.output_id = o.id AND mi.item_id = m.item_id))
+    OR EXISTS (
+        SELECT 1 FROM plex_playlist_items e
+        JOIN library_items i ON i.id = e.item_id AND i.user_id = e.user_id AND i.deleted_at IS NULL
+        WHERE e.playlist_id = pp.id
+          AND NOT EXISTS (SELECT 1 FROM managed_output_items mi WHERE mi.output_id = o.id AND mi.item_id = e.item_id)))
+  AND EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = @admin_id AND a.role = 'admin')
+GROUP BY o.kind;
+
+-- name: AdminUsageHousekeeping :one
+-- Work waiting: the groups of films no auto-categorize run has judged in
+-- turned-on libraries, as last counted, and when a compaction last finished
+-- in the period (0 for none).
+SELECT
+    CAST(coalesce((SELECT sum(s.unjudged) FROM categorize_summaries s
+        JOIN libraries l ON l.id = s.library_id AND l.user_id = s.user_id
+        WHERE l.enabled = 1 AND l.gone_at IS NULL
+          AND EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = @admin_id AND a.role = 'admin')), 0) AS INTEGER) AS uncategorized,
+    CAST(coalesce((SELECT max(j.finished_at) FROM users u
+        CROSS JOIN job_runs j ON j.user_id = u.id AND j.created_at >= @since AND j.created_at < @until
+        WHERE j.type = 'database.compact' AND j.status = 'succeeded'
+          AND EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = @admin_id AND a.role = 'admin')), 0) AS INTEGER) AS compacted_at;

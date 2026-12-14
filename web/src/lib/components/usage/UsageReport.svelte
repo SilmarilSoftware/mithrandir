@@ -4,9 +4,11 @@
 	import Card from '../ui/Card.svelte';
 	import BarChart from './BarChart.svelte';
 	import ChatReplies from './ChatReplies.svelte';
+	import Housekeeping from './Housekeeping.svelte';
+	import PlexHealth from './PlexHealth.svelte';
 	import ProposalsByModel from './ProposalsByModel.svelte';
 	import Stat from './Stat.svelte';
-	import { count, foldSeries, percent, size } from './format.ts';
+	import { count, foldSeries, percent, plural, size } from './format.ts';
 
 	type Report = components['schemas']['UsageOutputBody'];
 
@@ -19,8 +21,6 @@
 	const models = $derived(report.models ?? []);
 	const users = $derived(report.users ?? []);
 	const sum = (xs: number[] | null) => (xs ?? []).reduce((a, b) => a + b, 0);
-	const plural = (n: number, one: string, many = one + 's') =>
-		`${count(n)} ${n === 1 ? one : many}`;
 
 	const starts = $derived([
 		{ name: 'New chat', values: report.chats.new ?? [] },
@@ -186,6 +186,8 @@
 
 	<ProposalsByModel proposals={report.proposals ?? []} />
 
+	<PlexHealth plex={report.plex} {buckets} bucketDays={report.bucketDays} />
+
 	<Card title="People" description="What each person has connected and made. Counts only.">
 		<div class="overflow-x-auto">
 			<table class="w-full text-left text-sm tabular-nums">
@@ -238,21 +240,25 @@
 		</div>
 	</Card>
 
-	<Card
-		title="Search index"
-		description="The vectors that let chat search films by meaning. Each film's vector is stored once, however many people have the film."
-	>
-		<dl class="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
-			<dt class="text-muted-fg">Searchable films</dt>
-			<dd>{count(t.searchable)} of {count(t.films)}</dd>
-			<dt class="text-muted-fg">Vectors</dt>
-			<dd>{count(v.stored)}{v.dimensions ? `, ${v.dimensions} dimensions each` : ''}</dd>
-			<dt class="text-muted-fg">Size</dt>
-			<dd>{size(v.bytes)}</dd>
-			{#if v.earlier}
-				<dt class="text-muted-fg">From earlier models</dt>
-				<dd>{count(v.earlier)} vectors, {size(v.earlierBytes)}, from models no index uses now</dd>
-			{/if}
-		</dl>
-	</Card>
+	<div class="grid gap-6 lg:grid-cols-2">
+		<Card
+			class="min-w-0"
+			title="Search index"
+			description="The vectors that let chat search films by meaning. Each film's vector is stored once, however many people have the film."
+		>
+			<dl class="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
+				<dt class="text-muted-fg">Searchable films</dt>
+				<dd>{count(t.searchable)} of {count(t.films)}</dd>
+				<dt class="text-muted-fg">Vectors</dt>
+				<dd>{count(v.stored)}{v.dimensions ? `, ${v.dimensions} dimensions each` : ''}</dd>
+				<dt class="text-muted-fg">Size</dt>
+				<dd>{size(v.bytes)}</dd>
+				{#if v.earlier}
+					<dt class="text-muted-fg">From earlier models</dt>
+					<dd>{count(v.earlier)} vectors, {size(v.earlierBytes)}, from models no index uses now</dd>
+				{/if}
+			</dl>
+		</Card>
+		<Housekeeping housekeeping={report.housekeeping} films={t.films} searchable={t.searchable} />
+	</div>
 </div>

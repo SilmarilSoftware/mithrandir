@@ -47,6 +47,9 @@ func TestUsageReportForAdmins(t *testing.T) {
 	if err := e.st.RecordAIUsage(ctx, store.AIUsage{ProviderID: id, Role: "chat", Model: "qwen3:1.7b", InputTokens: 400, OutputTokens: 100, Latency: time.Second, OK: true}); err != nil {
 		t.Fatal(err)
 	}
+	if err := e.st.CountPlexWrites(ctx, 2, 1); err != nil {
+		t.Fatal(err)
+	}
 
 	code, out := e.send(t, admin, "GET", "/api/v1/admin/usage?days=7", "")
 	if code != http.StatusOK {
@@ -84,6 +87,15 @@ func TestUsageReportForAdmins(t *testing.T) {
 	}
 	if p, r := out["proposals"].([]any), out["replies"].(map[string]any); len(p) != 0 || r["count"] != 0.0 || m["timedOut"] != 0.0 {
 		t.Errorf("proposals %v, replies %v, timeouts %v, want none", p, r, m["timedOut"])
+	}
+	plex := out["plex"].(map[string]any)
+	if added, removed := plex["added"].([]any), plex["removed"].([]any); len(plex["webhooks"].([]any)) != 7 ||
+		added[6] != 2.0 || removed[6] != 1.0 || len(plex["syncs"].([]any)) != 0 || plex["changedCollections"] != 0.0 {
+		t.Errorf("plex = %v, want two films added and one removed today, no syncs", plex)
+	}
+	hk := out["housekeeping"].(map[string]any)
+	if db := hk["database"].(map[string]any); db["fileBytes"].(float64) <= 0 || hk["compactedAt"] != nil || hk["uncategorized"] != 0.0 {
+		t.Errorf("housekeeping = %v, want the database's size and no compaction", hk)
 	}
 
 	if code, out := e.send(t, admin, "GET", "/api/v1/admin/usage?days=365&utcOffset=-480", ""); code != http.StatusOK ||

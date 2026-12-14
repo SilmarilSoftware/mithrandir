@@ -49,6 +49,28 @@ type UsageReport struct {
 	// the period, most drafted first.
 	Proposals []UsageProposals
 	Replies   UsageReplies
+	// Syncs are the Plex servers synced in the period, each once however
+	// many people synced it, by name.
+	Syncs []UsageServerSyncs
+	// ChangedInPlex counts the managed collections and playlists, by kind,
+	// that a sync found changed or gone in Plex: they wait for a person to
+	// sync from or to Plex.
+	ChangedInPlex map[string]int64
+	// Uncategorized counts the groups of films no auto-categorize run has
+	// judged in turned-on libraries, as last counted.
+	Uncategorized int64
+	// CompactedAt is when a compaction of the database last finished in
+	// the period, or zero.
+	CompactedAt time.Time
+}
+
+// UsageServerSyncs sums one Plex server's syncs in a period. Median and
+// Longest are how long they took, and LastAt is when the latest finished.
+type UsageServerSyncs struct {
+	Name            string
+	Syncs, Failed   int64
+	Median, Longest time.Duration
+	LastAt          time.Time
 }
 
 // Who was active, for UsageReport.Active.
@@ -143,6 +165,9 @@ type usageRows struct {
 	replies     []db.AdminUsageChatRepliesRow
 	activity    []db.AdminUsageActivityRow
 	proposals   []db.AdminUsageProposalsRow
+	syncs       []db.AdminUsageSyncsRow
+	changed     []db.AdminUsageChangedInPlexRow
+	housekeep   db.AdminUsageHousekeepingRow
 }
 
 func readUsage(ctx context.Context, q *db.Queries, adminID string, r UsageRange) (usageRows, error) {
@@ -196,6 +221,17 @@ func readUsage(ctx context.Context, q *db.Queries, adminID string, r UsageRange)
 	}); err != nil {
 		return out, fmt.Errorf("proposals: %w", err)
 	}
+	if out.syncs, err = q.AdminUsageSyncs(ctx, db.AdminUsageSyncsParams{Since: since, Until: until, AdminID: adminID}); err != nil {
+		return out, fmt.Errorf("syncs: %w", err)
+	}
+	if out.changed, err = q.AdminUsageChangedInPlex(ctx, adminID); err != nil {
+		return out, fmt.Errorf("changed in plex: %w", err)
+	}
+	if out.housekeep, err = q.AdminUsageHousekeeping(ctx, db.AdminUsageHousekeepingParams{
+		AdminID: adminID, Since: since, Until: until,
+	}); err != nil {
+		return out, fmt.Errorf("housekeeping: %w", err)
+	}
 	return out, nil
 }
 
@@ -232,6 +268,47 @@ func (u usageRows) report(r UsageRange) UsageReport {
 	u.active(&out, r)
 	out.Proposals = u.proposalsByModel()
 	out.Replies = u.replyTotals()
+	out.Syncs = u.serverSyncs()
+	out.ChangedInPlex = map[string]int64{}
+	for _, c := range u.changed {
+		out.ChangedInPlex[c.Kind] += c.Outputs
+	}
+	out.Uncategorized = u.housekeep.Uncategorized
+	if u.housekeep.CompactedAt > 0 {
+		out.CompactedAt = fromMillis(u.housekeep.CompactedAt)
+	}
+	return out
+}
+
+// serverSyncs sums the syncs of each Plex server, by name.
+func (u usageRows) serverSyncs() []UsageServerSyncs {
+	took := map[string][]int64{}
+	byServer := map[string]*UsageServerSyncs{}
+	for _, row := range u.syncs {
+		sv := byServer[row.MachineIdentifier]
+		if sv == nil {
+			sv = &UsageServerSyncs{}
+			byServer[row.MachineIdentifier] = sv
+		}
+		sv.Name = cmp.Or(sv.Name, row.ServerName, row.MachineIdentifier)
+		sv.Syncs++
+		if JobStatus(row.Status) != JobSucceeded {
+			sv.Failed++
+		}
+		took[row.MachineIdentifier] = append(took[row.MachineIdentifier], row.TookMs)
+		if at := fromMillis(row.FinishedAt); at.After(sv.LastAt) {
+			sv.LastAt = at
+		}
+	}
+	out := make([]UsageServerSyncs, 0, len(byServer))
+	for id, sv := range byServer {
+		ms := took[id]
+		slices.Sort(ms)
+		sv.Median = time.Duration(ms[(len(ms)+1)/2-1]) * time.Millisecond
+		sv.Longest = time.Duration(ms[len(ms)-1]) * time.Millisecond
+		out = append(out, *sv)
+	}
+	slices.SortFunc(out, func(a, b UsageServerSyncs) int { return cmp.Compare(a.Name, b.Name) })
 	return out
 }
 

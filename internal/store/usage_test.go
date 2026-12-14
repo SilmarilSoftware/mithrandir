@@ -358,3 +358,92 @@ func TestUsageQueriesWalkEachUsersRows(t *testing.T) {
 		t.Fatalf("checked %d usage queries, want them all", checked)
 	}
 }
+
+func TestUsageReportSyncsChangesInPlexAndHousekeeping(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, now := openIdentity(t)
+	ownerUser, owner := mustUser(t, s, "plex-a", RoleAdmin)
+	a := mustAdmin(t, owner)
+	lib, _ := mustLibraryItems(t, owner, "conn-a", "Alpha", "Beta", "Gamma")
+	day := t0.Truncate(24 * time.Hour)
+	r := UsageRange{Until: day.Add(24 * time.Hour), Bucket: 24 * time.Hour, Buckets: 7}
+
+	// Three adopted collections; the next sync finds one changed, one as it
+	// was and one gone from Plex.
+	col := func(key string, items ...string) CatalogCollection {
+		return CatalogCollection{RatingKey: key, Title: "Collection " + key, ItemRatingKeys: items}
+	}
+	if _, err := owner.FinishLibrarySync(ctx, lib.ID, "sync-1", day, []CatalogCollection{col("70", "a", "b"), col("71", "c"), col("72", "a")}); err != nil {
+		t.Fatal(err)
+	}
+	for key, items := range map[string][]string{"70": {"a", "b"}, "71": {"c"}, "72": {"a"}} {
+		if _, err := owner.AdoptOutput(ctx, Adoption{LibraryID: lib.ID, Kind: "collection", RatingKey: key, Title: "Collection " + key, ItemRatingKeys: items}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := owner.SaveLibraryItems(ctx, lib.ID, "sync-2", []CatalogItem{
+		{RatingKey: "a", MediaType: "movie", Title: "Alpha"}, {RatingKey: "b", MediaType: "movie", Title: "Beta"}, {RatingKey: "c", MediaType: "movie", Title: "Gamma"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := owner.FinishLibrarySync(ctx, lib.ID, "sync-2", day.Add(time.Hour), []CatalogCollection{col("70", "a", "b", "c"), col("71", "c")}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Three syncs of the server: two whole, one failed, and one of the
+	// library, which a webhook queues.
+	*now = day.Add(2 * time.Hour)
+	sync := func(jobType, payload string, took time.Duration, failure string) {
+		t.Helper()
+		if _, err := owner.EnqueueJob(ctx, jobType, []byte(payload)); err != nil {
+			t.Fatal(err)
+		}
+		run, ok, err := s.ReceiveJob(ctx)
+		if err != nil || !ok {
+			t.Fatalf("ReceiveJob = %v, %v", ok, err)
+		}
+		*now = now.Add(took)
+		if err := s.FinishJob(ctx, run.ID, failure); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sync("plex.sync", "conn-a", 3*time.Second, "")
+	sync("plex.sync", "conn-a", 9*time.Second, "plex did not answer")
+	sync("plex.sync_library", lib.ID, time.Second, "")
+
+	// A compaction, and groups no categorize run has judged yet.
+	*now = day.Add(3 * time.Hour)
+	if _, _, err := a.StartCompact(ctx); err != nil {
+		t.Fatal(err)
+	}
+	run, ok, err := s.ReceiveJob(ctx)
+	if err != nil || !ok {
+		t.Fatalf("ReceiveJob = %v, %v", ok, err)
+	}
+	if err := s.FinishJob(ctx, run.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`INSERT INTO categorize_summaries (library_id, user_id, inputs, unjudged, judged_before, next_groups, computed_at)
+		VALUES (?, ?, 0, 12, 3, '[]', 0)`, lib.ID, ownerUser.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	rep, err := a.Usage(ctx, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []UsageServerSyncs{{
+		Name: "pms-conn-a", Syncs: 3, Failed: 1, Median: 3 * time.Second, Longest: 9 * time.Second,
+		LastAt: day.Add(2*time.Hour + 3*time.Second + 9*time.Second + time.Second),
+	}}
+	if !reflect.DeepEqual(rep.Syncs, want) {
+		t.Errorf("Syncs = %+v, want %+v", rep.Syncs, want)
+	}
+	if want := map[string]int64{"collection": 2}; !reflect.DeepEqual(rep.ChangedInPlex, want) {
+		t.Errorf("ChangedInPlex = %v, want %v: one changed and one gone", rep.ChangedInPlex, want)
+	}
+	if rep.Uncategorized != 12 || !rep.CompactedAt.Equal(day.Add(3*time.Hour)) {
+		t.Errorf("Uncategorized %d, CompactedAt %v; want 12 and %v", rep.Uncategorized, rep.CompactedAt, day.Add(3*time.Hour))
+	}
+}

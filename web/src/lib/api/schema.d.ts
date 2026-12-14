@@ -3528,6 +3528,19 @@ export interface components {
 			/** @description Conversations started in a new chat, per bucket */
 			new: number[] | null;
 		};
+		UsageHousekeeping: {
+			/**
+			 * Format: date-time
+			 * @description When a compaction of the database last finished in the period, or null
+			 */
+			compactedAt: string | null;
+			database: components['schemas']['DatabaseSpace'];
+			/**
+			 * Format: int64
+			 * @description Groups of films no auto-categorize run has judged in turned-on libraries, as last counted
+			 */
+			uncategorized: number;
+		};
 		UsageModel: {
 			/**
 			 * Format: int64
@@ -3571,8 +3584,10 @@ export interface components {
 			/** @description When each bucket starts, oldest first */
 			buckets: string[] | null;
 			chats: components['schemas']['UsageChats'];
+			housekeeping: components['schemas']['UsageHousekeeping'];
 			/** @description Every model called in the period, most tokens first */
 			models: components['schemas']['UsageModel'][] | null;
+			plex: components['schemas']['UsagePlex'];
 			/** @description Proposals by the model that drafted them, most drafted first */
 			proposals: components['schemas']['UsageProposals'][] | null;
 			replies: components['schemas']['UsageReplies'];
@@ -3585,6 +3600,26 @@ export interface components {
 			/** @description Every user, oldest first */
 			users: components['schemas']['UsageUser'][] | null;
 			vectors: components['schemas']['UsageVectors'];
+		};
+		UsagePlex: {
+			/** @description Films Mithrandir added to collections and playlists in Plex, per bucket */
+			added: number[] | null;
+			/**
+			 * Format: int64
+			 * @description Managed collections a sync found changed or gone in Plex, waiting for a person to sync from or to Plex
+			 */
+			changedCollections: number;
+			/**
+			 * Format: int64
+			 * @description Managed playlists a sync found changed or gone in Plex
+			 */
+			changedPlaylists: number;
+			/** @description Films Mithrandir removed from them, per bucket */
+			removed: number[] | null;
+			/** @description Plex servers synced in the period, each once however many people synced it, by name */
+			syncs: components['schemas']['UsageServerSyncs'][] | null;
+			/** @description Plex webhook events received, per bucket */
+			webhooks: number[] | null;
 		};
 		UsageProposals: {
 			/**
@@ -3632,6 +3667,31 @@ export interface components {
 			 * @description Tools the chat model asked to call for them
 			 */
 			toolCalls: number;
+		};
+		UsageServerSyncs: {
+			/**
+			 * Format: int64
+			 * @description Those that failed
+			 */
+			failed: number;
+			/**
+			 * Format: date-time
+			 * @description When the latest finished
+			 */
+			lastAt: string;
+			/** Format: int64 */
+			longestMs: number;
+			/**
+			 * Format: int64
+			 * @description How long half of them took
+			 */
+			medianMs: number;
+			name: string;
+			/**
+			 * Format: int64
+			 * @description Syncs of the server, whole or of one library, that finished in the period
+			 */
+			syncs: number;
 		};
 		UsageSettings: {
 			/**
