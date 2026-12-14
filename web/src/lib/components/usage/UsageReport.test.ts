@@ -83,6 +83,7 @@ const report = (over: Partial<Report> = {}): Report => ({
 		removed: [0, 1, 0],
 		syncs: [
 			{
+				id: 'pms-jvision',
 				name: 'JVision',
 				syncs: 9,
 				failed: 1,
@@ -187,6 +188,24 @@ describe('UsageReport', () => {
 		expect(cells(rows[2])).toEqual(['No model', '3', '0', '0', '–']);
 	});
 
+	it('keeps apart two servers Plex gives the same name', () => {
+		const plex = report().plex;
+		const jvision = plex.syncs![0];
+		render(UsageReport, {
+			report: report({
+				plex: { ...plex, syncs: [jvision, { ...jvision, id: 'pms-other', syncs: 2, failed: 0 }] }
+			})
+		});
+		const rows = within(
+			screen.getByRole('table', { name: 'Plex syncs in this period' })
+		).getAllByRole('row');
+		expect(rows.map((row) => cells(row).slice(0, 3))).toEqual([
+			['Server', 'Syncs', 'Failed'],
+			['JVision', '9', '1'],
+			['JVision', '2', '0']
+		]);
+	});
+
 	it("shows each server's syncs, what Plex sent and what Mithrandir wrote to it", () => {
 		render(UsageReport, { report: report() });
 		const rows = within(
@@ -261,7 +280,7 @@ describe('UsageReport', () => {
 			})
 		});
 		expect(screen.getAllByText('None in this period.')).toHaveLength(6);
-		expect(screen.getByText('No syncs finished in this period.')).toBeVisible();
+		expect(screen.getByText('No syncs in this period.')).toBeVisible();
 		expect(screen.queryByText(/changed in Plex/)).toBeNull();
 		expect(screen.getByText('No chat replies in this period.')).toBeVisible();
 		expect(screen.getByText('No proposals in this period.')).toBeVisible();

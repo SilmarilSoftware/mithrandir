@@ -3531,7 +3531,7 @@ export interface components {
 		UsageHousekeeping: {
 			/**
 			 * Format: date-time
-			 * @description When a compaction of the database last finished in the period, or null
+			 * @description When the last compaction of the database queued in the period finished, or null
 			 */
 			compactedAt: string | null;
 			database: components['schemas']['DatabaseSpace'];
@@ -3616,7 +3616,7 @@ export interface components {
 			changedPlaylists: number;
 			/** @description Films Mithrandir removed from them, per bucket */
 			removed: number[] | null;
-			/** @description Plex servers synced in the period, each once however many people synced it, by name */
+			/** @description Plex servers with finished syncs queued in the period, each once however many people synced it, by name */
 			syncs: components['schemas']['UsageServerSyncs'][] | null;
 			/** @description Plex webhook events received, per bucket */
 			webhooks: number[] | null;
@@ -3674,6 +3674,8 @@ export interface components {
 			 * @description Those that failed
 			 */
 			failed: number;
+			/** @description The server's Plex machine identifier, which tells apart servers with the same name */
+			id: string;
 			/**
 			 * Format: date-time
 			 * @description When the latest finished
@@ -3689,7 +3691,7 @@ export interface components {
 			name: string;
 			/**
 			 * Format: int64
-			 * @description Syncs of the server, whole or of one library, that finished in the period
+			 * @description Finished syncs of the server, whole or of one library, queued in the period
 			 */
 			syncs: number;
 		};

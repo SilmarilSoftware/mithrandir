@@ -33,7 +33,7 @@
 <Card
 	class="min-w-0"
 	title="Plex syncs"
-	description="Each server's syncs that finished in this period, whole or of one library, however many people synced it."
+	description="Each server's syncs started in this period that have finished, whole or of one library, however many people synced it."
 >
 	{#if changed}
 		<p class="rounded-lg border border-danger p-3 text-sm">
@@ -58,7 +58,7 @@
 					</tr>
 				</thead>
 				<tbody>
-					{#each syncs as s (s.name)}
+					{#each syncs as s (s.id)}
 						<tr class="border-t">
 							<th class="py-2 pr-4 font-medium whitespace-nowrap">{s.name}</th>
 							<td class="py-2 pr-4 text-right">{count(s.syncs)}</td>
@@ -74,7 +74,7 @@
 			</table>
 		</div>
 	{:else}
-		<p class="text-sm text-muted-fg">No syncs finished in this period.</p>
+		<p class="text-sm text-muted-fg">No syncs in this period.</p>
 	{/if}
 </Card>
 

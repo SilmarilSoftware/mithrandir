@@ -49,8 +49,9 @@ type UsageReport struct {
 	// the period, most drafted first.
 	Proposals []UsageProposals
 	Replies   UsageReplies
-	// Syncs are the Plex servers synced in the period, each once however
-	// many people synced it, by name.
+	// Syncs are the Plex servers with finished syncs queued in the period,
+	// each once however many people synced it, by name. Like Replies, a
+	// sync is picked by when it was queued, which job_runs indexes.
 	Syncs []UsageServerSyncs
 	// ChangedInPlex counts the managed collections and playlists, by kind,
 	// that a sync found changed or gone in Plex: they wait for a person to
@@ -59,15 +60,17 @@ type UsageReport struct {
 	// Uncategorized counts the groups of films no auto-categorize run has
 	// judged in turned-on libraries, as last counted.
 	Uncategorized int64
-	// CompactedAt is when a compaction of the database last finished in
-	// the period, or zero.
+	// CompactedAt is when the last compaction of the database queued in
+	// the period finished, or zero.
 	CompactedAt time.Time
 }
 
-// UsageServerSyncs sums one Plex server's syncs in a period. Median and
-// Longest are how long they took, and LastAt is when the latest finished.
+// UsageServerSyncs sums one Plex server's finished syncs that were queued
+// in a period. MachineID tells apart servers Plex gives the same name.
+// Median and Longest are how long they took, and LastAt is when the latest
+// finished.
 type UsageServerSyncs struct {
-	Name            string
+	MachineID, Name string
 	Syncs, Failed   int64
 	Median, Longest time.Duration
 	LastAt          time.Time
@@ -280,14 +283,15 @@ func (u usageRows) report(r UsageRange) UsageReport {
 	return out
 }
 
-// serverSyncs sums the syncs of each Plex server, by name.
+// serverSyncs sums the syncs of each Plex server, by name and then
+// machine identifier.
 func (u usageRows) serverSyncs() []UsageServerSyncs {
 	took := map[string][]int64{}
 	byServer := map[string]*UsageServerSyncs{}
 	for _, row := range u.syncs {
 		sv := byServer[row.MachineIdentifier]
 		if sv == nil {
-			sv = &UsageServerSyncs{}
+			sv = &UsageServerSyncs{MachineID: row.MachineIdentifier}
 			byServer[row.MachineIdentifier] = sv
 		}
 		sv.Name = cmp.Or(sv.Name, row.ServerName, row.MachineIdentifier)
@@ -308,7 +312,9 @@ func (u usageRows) serverSyncs() []UsageServerSyncs {
 		sv.Longest = time.Duration(ms[len(ms)-1]) * time.Millisecond
 		out = append(out, *sv)
 	}
-	slices.SortFunc(out, func(a, b UsageServerSyncs) int { return cmp.Compare(a.Name, b.Name) })
+	slices.SortFunc(out, func(a, b UsageServerSyncs) int {
+		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.MachineID, b.MachineID))
+	})
 	return out
 }
 

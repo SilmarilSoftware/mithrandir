@@ -87,8 +87,9 @@ type usageReplies struct {
 }
 
 type usageServerSyncs struct {
+	ID        string    `json:"id" doc:"The server's Plex machine identifier, which tells apart servers with the same name"`
 	Name      string    `json:"name"`
-	Syncs     int64     `json:"syncs" doc:"Syncs of the server, whole or of one library, that finished in the period"`
+	Syncs     int64     `json:"syncs" doc:"Finished syncs of the server, whole or of one library, queued in the period"`
 	Failed    int64     `json:"failed" doc:"Those that failed"`
 	MedianMs  int64     `json:"medianMs" doc:"How long half of them took"`
 	LongestMs int64     `json:"longestMs"`
@@ -99,7 +100,7 @@ type usagePlex struct {
 	Webhooks           []int64            `json:"webhooks" doc:"Plex webhook events received, per bucket"`
 	Added              []int64            `json:"added" doc:"Films Mithrandir added to collections and playlists in Plex, per bucket"`
 	Removed            []int64            `json:"removed" doc:"Films Mithrandir removed from them, per bucket"`
-	Syncs              []usageServerSyncs `json:"syncs" doc:"Plex servers synced in the period, each once however many people synced it, by name"`
+	Syncs              []usageServerSyncs `json:"syncs" doc:"Plex servers with finished syncs queued in the period, each once however many people synced it, by name"`
 	ChangedCollections int64              `json:"changedCollections" doc:"Managed collections a sync found changed or gone in Plex, waiting for a person to sync from or to Plex"`
 	ChangedPlaylists   int64              `json:"changedPlaylists" doc:"Managed playlists a sync found changed or gone in Plex"`
 }
@@ -107,7 +108,7 @@ type usagePlex struct {
 type usageHousekeeping struct {
 	Uncategorized int64         `json:"uncategorized" doc:"Groups of films no auto-categorize run has judged in turned-on libraries, as last counted"`
 	Database      DatabaseSpace `json:"database"`
-	CompactedAt   *time.Time    `json:"compactedAt" doc:"When a compaction of the database last finished in the period, or null"`
+	CompactedAt   *time.Time    `json:"compactedAt" doc:"When the last compaction of the database queued in the period finished, or null"`
 }
 
 type usageVectors struct {
@@ -259,7 +260,7 @@ func usagePlexHealth(rep store.UsageReport, b *usageOutputBody) {
 	}
 	for _, sv := range rep.Syncs {
 		b.Plex.Syncs = append(b.Plex.Syncs, usageServerSyncs{
-			Name: sv.Name, Syncs: sv.Syncs, Failed: sv.Failed,
+			ID: sv.MachineID, Name: sv.Name, Syncs: sv.Syncs, Failed: sv.Failed,
 			MedianMs: sv.Median.Milliseconds(), LongestMs: sv.Longest.Milliseconds(), LastAt: sv.LastAt,
 		})
 	}

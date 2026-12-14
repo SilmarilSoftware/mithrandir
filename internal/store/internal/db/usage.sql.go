@@ -343,8 +343,8 @@ type AdminUsageHousekeepingRow struct {
 }
 
 // Work waiting: the groups of films no auto-categorize run has judged in
-// turned-on libraries, as last counted, and when a compaction last finished
-// in the period (0 for none).
+// turned-on libraries, as last counted, and when the last compaction
+// queued in the period finished (0 for none).
 func (q *Queries) AdminUsageHousekeeping(ctx context.Context, arg AdminUsageHousekeepingParams) (AdminUsageHousekeepingRow, error) {
 	row := q.db.QueryRowContext(ctx, adminUsageHousekeeping, arg.AdminID, arg.Since, arg.Until)
 	var i AdminUsageHousekeepingRow
@@ -560,8 +560,10 @@ type AdminUsageSyncsRow struct {
 	FinishedAt        int64
 }
 
-// Each Plex sync finished in the period, with the server it read: a whole
-// server's sync names its connection, one library's sync its library.
+// Each finished Plex sync queued in the period, with the server it read:
+// a whole server's sync names its connection, one library's sync its
+// library. Picked by created_at, which idx_job_runs_user orders; finished_at
+// has no index.
 func (q *Queries) AdminUsageSyncs(ctx context.Context, arg AdminUsageSyncsParams) ([]AdminUsageSyncsRow, error) {
 	rows, err := q.db.QueryContext(ctx, adminUsageSyncs, arg.Since, arg.Until, arg.AdminID)
 	if err != nil {

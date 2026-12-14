@@ -411,6 +411,18 @@ func TestUsageReportSyncsChangesInPlexAndHousekeeping(t *testing.T) {
 	sync("plex.sync", "conn-a", 3*time.Second, "")
 	sync("plex.sync", "conn-a", 9*time.Second, "plex did not answer")
 	sync("plex.sync_library", lib.ID, time.Second, "")
+	// A second server Plex gives the same name, and a sync of it queued a
+	// second before the period that finishes inside it, which counts in
+	// the period before: syncs are picked by when they were queued.
+	mustConnection(t, owner, "conn-b")
+	if _, err := s.db.Exec(`UPDATE plex_connections SET name = 'Home'`); err != nil {
+		t.Fatal(err)
+	}
+	sync("plex.sync", "conn-b", 2*time.Second, "")
+	afterSyncs := *now
+	*now = r.Since().Add(-time.Second)
+	sync("plex.sync", "conn-b", 6*time.Second, "")
+	*now = afterSyncs
 
 	// A compaction, and groups no categorize run has judged yet.
 	*now = day.Add(3 * time.Hour)
@@ -433,9 +445,11 @@ func TestUsageReportSyncsChangesInPlexAndHousekeeping(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	lastA := day.Add(2*time.Hour + 3*time.Second + 9*time.Second + time.Second)
 	want := []UsageServerSyncs{{
-		Name: "pms-conn-a", Syncs: 3, Failed: 1, Median: 3 * time.Second, Longest: 9 * time.Second,
-		LastAt: day.Add(2*time.Hour + 3*time.Second + 9*time.Second + time.Second),
+		MachineID: "pms-conn-a", Name: "Home", Syncs: 3, Failed: 1, Median: 3 * time.Second, Longest: 9 * time.Second, LastAt: lastA,
+	}, {
+		MachineID: "pms-conn-b", Name: "Home", Syncs: 1, Median: 2 * time.Second, Longest: 2 * time.Second, LastAt: lastA.Add(2 * time.Second),
 	}}
 	if !reflect.DeepEqual(rep.Syncs, want) {
 		t.Errorf("Syncs = %+v, want %+v", rep.Syncs, want)

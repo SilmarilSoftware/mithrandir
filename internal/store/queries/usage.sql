@@ -134,8 +134,10 @@ GROUP BY v.fingerprint
 ORDER BY v.fingerprint;
 
 -- name: AdminUsageSyncs :many
--- Each Plex sync finished in the period, with the server it read: a whole
--- server's sync names its connection, one library's sync its library.
+-- Each finished Plex sync queued in the period, with the server it read:
+-- a whole server's sync names its connection, one library's sync its
+-- library. Picked by created_at, which idx_job_runs_user orders; finished_at
+-- has no index.
 SELECT c.machine_identifier, c.name AS server_name, j.status,
     CAST(j.finished_at - coalesce(j.started_at, j.created_at) AS INTEGER) AS took_ms,
     CAST(j.finished_at AS INTEGER) AS finished_at
@@ -182,8 +184,8 @@ GROUP BY o.kind;
 
 -- name: AdminUsageHousekeeping :one
 -- Work waiting: the groups of films no auto-categorize run has judged in
--- turned-on libraries, as last counted, and when a compaction last finished
--- in the period (0 for none).
+-- turned-on libraries, as last counted, and when the last compaction
+-- queued in the period finished (0 for none).
 SELECT
     CAST(coalesce((SELECT sum(s.unjudged) FROM categorize_summaries s
         JOIN libraries l ON l.id = s.library_id AND l.user_id = s.user_id
