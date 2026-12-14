@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setSession } from '#lib/session.svelte.ts';
+import { closeDropdown, dropdownOptions, openDropdown, pickOption } from '#lib/testing/dropdown.ts';
 import { stubApi } from '#lib/testing/fetch.ts';
 import ModelAdmin from './ModelAdmin.svelte';
 import { cloudEmbedCost, type Provider, type Role } from './settings.svelte';
@@ -105,6 +106,10 @@ beforeEach(() =>
 const renderPage = (providers = [ollama, claude]) => render(ModelAdmin, { providers, roles });
 const row = (name: string) => within(screen.getByRole('listitem', { name }));
 const dialog = () => within(screen.getByRole('dialog'));
+// The provider form's Provider dropdown.
+const provider = () => dialog().getByRole('combobox', { name: 'Provider' });
+// A dropdown's open list, which opens outside the form or dialog it sits in.
+const listOf = async (trigger: HTMLElement) => within(await openDropdown(trigger));
 const health = (job: string) => screen.getByRole('status', { name: `${job} health` });
 
 describe('ModelAdmin', () => {
@@ -250,25 +255,22 @@ describe('ModelAdmin', () => {
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Add provider' }));
 		expect(dialog().queryByLabelText('Name')).toBeNull();
-		const pick = dialog().getByLabelText('Provider');
-		await within(pick).findByRole('option', { name: 'Ollama' });
+		const pick = provider();
+		expect(pick).toHaveTextContent('Pick where your models run');
+		// Sorted by name, with the catch-all last.
+		await expect
+			.poll(() => dropdownOptions(pick))
+			.toEqual([
+				'Anthropic',
+				'Google Gemini (coming later)',
+				'Ollama',
+				'OpenAI',
+				'Other OpenAI-compatible server'
+			]);
 		expect(
-			within(pick).getByRole('option', { name: 'Google Gemini (coming later)' })
-		).toBeDisabled();
-		// Sorted by name, with the placeholder first and the catch-all last.
-		expect(
-			within(pick)
-				.getAllByRole('option')
-				.map((o) => o.textContent?.trim())
-		).toEqual([
-			'Pick where your models run',
-			'Anthropic',
-			'Google Gemini (coming later)',
-			'Ollama',
-			'OpenAI',
-			'Other OpenAI-compatible server'
-		]);
-		await fireEvent.change(pick, { target: { value: 'ollama' } });
+			(await listOf(pick)).getByRole('option', { name: 'Google Gemini (coming later)' })
+		).toHaveAttribute('aria-disabled', 'true');
+		await pickOption(pick, 'Ollama');
 
 		expect(dialog().getByLabelText('Name')).toHaveValue('Ollama');
 		expect(dialog().getByLabelText(/Base URL/)).toHaveValue('http://localhost:11434');
@@ -299,9 +301,9 @@ describe('ModelAdmin', () => {
 		renderPage([]);
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Add provider' }));
-		const pick = dialog().getByLabelText('Provider');
-		await within(pick).findByRole('option', { name: 'Anthropic' });
-		await fireEvent.change(pick, { target: { value: 'anthropic' } });
+		const pick = provider();
+		await expect.poll(() => dropdownOptions(pick)).toContain('Anthropic');
+		await pickOption(pick, 'Anthropic');
 
 		expect(dialog().getByLabelText('Name')).toHaveValue('Anthropic');
 		expect(dialog().getByLabelText(/Base URL/)).toHaveValue('https://api.anthropic.com');
@@ -313,10 +315,10 @@ describe('ModelAdmin', () => {
 		).toBeInTheDocument();
 
 		// Switching host replaces the name it filled in, but not one the admin typed.
-		await fireEvent.change(pick, { target: { value: 'openai' } });
+		await pickOption(pick, 'OpenAI');
 		expect(dialog().getByLabelText('Name')).toHaveValue('OpenAI');
 		await fireEvent.input(dialog().getByLabelText('Name'), { target: { value: 'Work' } });
-		await fireEvent.change(pick, { target: { value: 'anthropic' } });
+		await pickOption(pick, 'Anthropic');
 		expect(dialog().getByLabelText('Name')).toHaveValue('Work');
 	});
 
@@ -331,7 +333,7 @@ describe('ModelAdmin', () => {
 		await fireEvent.click(row('Claude').getByRole('button', { name: 'Edit' }));
 		const key = dialog().getByLabelText(/API key/);
 		expect(key).toHaveValue('');
-		await expect.poll(() => dialog().getByLabelText('Provider')).toHaveValue('anthropic');
+		await expect.poll(() => provider()).toHaveTextContent('Anthropic');
 		expect(dialog().getByLabelText(/Base URL/)).toHaveValue('https://api.anthropic.com');
 		expect(key).not.toBeRequired();
 		expect(dialog().getByText('A key is stored. Leave empty to keep it.')).toBeInTheDocument();
@@ -409,8 +411,7 @@ describe('ModelAdmin', () => {
 		renderPage();
 
 		await fireEvent.click(row('Home Ollama').getByRole('button', { name: 'Test' }));
-		const model = await dialog().findByRole('combobox', { name: 'Model' });
-		await fireEvent.change(model, { target: { value: 'llama3' } });
+		await pickOption(await dialog().findByRole('combobox', { name: 'Model' }), 'llama3');
 		await fireEvent.click(dialog().getByRole('button', { name: 'Run test' }));
 
 		const results = within(await screen.findByRole('list', { name: 'Test results' }));
@@ -489,7 +490,7 @@ describe('ModelAdmin', () => {
 
 		const form = within(screen.getByRole('form', { name: 'Auto-categorize job' }));
 		expect(await form.findByText(/Suggested:/)).toHaveTextContent('qwen3:4b on Home Ollama');
-		await fireEvent.change(form.getByLabelText('Provider'), { target: { value: 'p2' } });
+		await pickOption(form.getByRole('combobox', { name: 'Provider' }), 'Claude');
 		await expect
 			.poll(() => form.getByRole('region', { name: 'Suggested model' }).textContent)
 			.toContain('claude-haiku-5-5 on Claude');
@@ -503,12 +504,12 @@ describe('ModelAdmin', () => {
 		renderPage([]);
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Add provider' }));
-		const pick = dialog().getByLabelText('Provider');
-		await within(pick).findByRole('option', { name: 'Ollama' });
-		await fireEvent.change(pick, { target: { value: 'ollama' } });
+		const pick = provider();
+		await expect.poll(() => dropdownOptions(pick)).toContain('Ollama');
+		await pickOption(pick, 'Ollama');
 
-		const hardware = dialog().getByLabelText(/Hardware/);
-		expect(hardware).toHaveValue('basic');
+		const hardware = dialog().getByRole('combobox', { name: 'Hardware' });
+		expect(hardware).toHaveTextContent('Basic');
 		expect(dialog().getByLabelText(/Context window/)).toHaveValue(4096);
 		expect(
 			dialog().getByText(
@@ -516,7 +517,7 @@ describe('ModelAdmin', () => {
 			)
 		).toBeInTheDocument();
 
-		await fireEvent.change(hardware, { target: { value: 'standard' } });
+		await pickOption(hardware, 'Standard');
 		expect(dialog().getByLabelText(/Context window/)).toHaveValue(8192);
 		expect(dialog().getByText(/Suggests qwen3:4b/)).toBeInTheDocument();
 		await fireEvent.click(dialog().getByRole('button', { name: 'Save provider' }));
@@ -526,8 +527,9 @@ describe('ModelAdmin', () => {
 		});
 		// A preset without tiers asks no hardware question.
 		await fireEvent.click(screen.getByRole('button', { name: 'Add provider' }));
-		await fireEvent.change(dialog().getByLabelText('Provider'), { target: { value: 'anthropic' } });
-		expect(dialog().queryByLabelText(/Hardware/)).toBeNull();
+		await expect.poll(() => dropdownOptions(provider())).toContain('Anthropic');
+		await pickOption(provider(), 'Anthropic');
+		expect(dialog().queryByRole('combobox', { name: 'Hardware' })).toBeNull();
 	});
 
 	it('saves a role as soon as a model is picked from the list', async () => {
@@ -539,16 +541,17 @@ describe('ModelAdmin', () => {
 
 		const form = within(screen.getByRole('form', { name: 'Auto-categorize job' }));
 		expect(form.queryByRole('button', { name: 'Save' })).toBeNull();
-		await fireEvent.change(form.getByLabelText('Provider'), { target: { value: 'p1' } });
+		await pickOption(form.getByRole('combobox', { name: 'Provider' }), 'Home Ollama');
 		expect(form.getByText('Pick a model to save.')).toBeInTheDocument();
 		const model = await form.findByRole('combobox', { name: 'Model' });
-		// Chat models come before embedding models for every role but Embed.
+		// Chat models come before embedding models for every role but Embed,
+		// and typing another name comes last.
 		expect(
-			within(model)
+			(await listOf(model))
 				.getAllByRole('group')
-				.map((g) => g.getAttribute('label'))
-		).toEqual(['Chat models', 'Embedding models']);
-		await fireEvent.change(model, { target: { value: 'llama3' } });
+				.map((g) => g.firstElementChild?.textContent?.trim())
+		).toEqual(['Chat models', 'Embedding models', 'Other']);
+		await pickOption(model, 'llama3');
 
 		expect(await form.findByText('✓ Saved. Auto-categorize now uses llama3.')).toBeInTheDocument();
 		expect(await json(seen.find((r) => r.method === 'PUT')!)).toEqual({
@@ -558,10 +561,10 @@ describe('ModelAdmin', () => {
 		// A stored model the host no longer lists stays picked.
 		const chat = within(screen.getByRole('form', { name: 'Chat job' }));
 		const listed = await chat.findByRole('combobox', { name: 'Model' });
-		expect(listed).toHaveValue('claude-sonnet');
+		expect(listed).toHaveTextContent('claude-sonnet (not listed)');
 		expect(
-			within(listed).getByRole('option', { name: 'claude-sonnet (not listed)' })
-		).toBeInTheDocument();
+			(await listOf(listed)).getByRole('option', { name: 'claude-sonnet (not listed)' })
+		).toHaveAttribute('aria-selected', 'true');
 	});
 
 	it('says why a provider could not list its models and takes a typed name', async () => {
@@ -599,7 +602,12 @@ describe('ModelAdmin', () => {
 		});
 
 		const form = within(screen.getByRole('form', { name: 'Search index job' }));
-		expect(form.getByRole('option', { name: 'Claude (no embedding models)' })).toBeDisabled();
+		expect(
+			(await listOf(form.getByRole('combobox', { name: 'Provider' }))).getByRole('option', {
+				name: 'Claude (no embedding models)'
+			})
+		).toHaveAttribute('aria-disabled', 'true');
+		await closeDropdown();
 		expect(
 			form.getByText(
 				'Anthropic has no embedding models. Pick Ollama or OpenAI for the search index.'
@@ -620,8 +628,9 @@ describe('ModelAdmin', () => {
 		const form = within(screen.getByRole('form', { name: 'Search index job' }));
 		const model = await form.findByRole('combobox', { name: 'Model' });
 		expect(
-			within(model).getByRole('option', { name: 'embeddinggemma (suggested)' })
+			(await listOf(model)).getByRole('option', { name: 'embeddinggemma (suggested)' })
 		).toBeInTheDocument();
+		await closeDropdown();
 		expect(
 			form.getByText('Suggested: embeddinggemma (ollama pull embeddinggemma).')
 		).toBeInTheDocument();
@@ -653,13 +662,20 @@ describe('ModelAdmin', () => {
 
 		const chat = within(screen.getByRole('form', { name: 'Chat job' }));
 		expect(
-			chat.getByRole('option', { name: 'Built-in (Granite small r2) (search index only)' })
-		).toBeDisabled();
+			(await listOf(chat.getByRole('combobox', { name: 'Provider' }))).getByRole('option', {
+				name: 'Built-in (Granite small r2) (search index only)'
+			})
+		).toHaveAttribute('aria-disabled', 'true');
+		await closeDropdown();
 		const embed = within(screen.getByRole('form', { name: 'Search index job' }));
+		const embedProviders = await listOf(embed.getByRole('combobox', { name: 'Provider' }));
 		expect(
-			embed.getByRole('option', { name: 'Built-in (Granite small r2), the default' })
-		).toBeEnabled();
-		expect(embed.getByRole('option', { name: 'Home Ollama' })).toBeEnabled();
+			embedProviders.getByRole('option', { name: 'Built-in (Granite small r2), the default' })
+		).not.toHaveAttribute('aria-disabled');
+		expect(embedProviders.getByRole('option', { name: 'Home Ollama' })).not.toHaveAttribute(
+			'aria-disabled'
+		);
+		await closeDropdown();
 		expect(
 			await embed.findByText(
 				'The default. It runs inside Mithrandir, so nothing leaves your server.'
@@ -758,8 +774,8 @@ describe('cloud embedding suggestion', () => {
 		});
 
 		const embed = within(screen.getByRole('form', { name: 'Search index job' }));
-		const options = embed.getAllByRole('option').map((o) => o.textContent?.trim());
-		expect(options.slice(1, 3)).toEqual(['Built-in, the default', 'OpenRouter']);
+		const providers = embed.getByRole('combobox', { name: 'Provider' });
+		expect(await dropdownOptions(providers)).toEqual(['Built-in, the default', 'OpenRouter']);
 		const offer = within(await embed.findByRole('region', { name: 'Suggested cloud model' }));
 		expect(offer.getByText(/openai\/text-embedding-3-small on OpenRouter/)).toBeInTheDocument();
 		expect(

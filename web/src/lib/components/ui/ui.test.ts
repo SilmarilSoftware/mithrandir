@@ -10,7 +10,6 @@ import Input from './Input.svelte';
 import List from './List.svelte';
 import ListItem from './ListItem.svelte';
 import Progress from './Progress.svelte';
-import Select from './Select.svelte';
 import Sheet from './Sheet.svelte';
 import Toaster from './Toaster.svelte';
 import { toast, toasts } from './toast.svelte';
@@ -160,19 +159,6 @@ describe('Field', () => {
 		render(Field, { label: 'Name', hint: 'Shown in lists.', children: html('<input />') });
 		expect(screen.getByLabelText('Name')).toBeInTheDocument();
 		expect(screen.getByText('Shown in lists.')).toBeInTheDocument();
-	});
-});
-
-describe('Select', () => {
-	it('renders its options and takes select attributes', () => {
-		render(Select, {
-			'aria-label': 'Type',
-			disabled: true,
-			children: html('<option value="a">A</option>')
-		});
-		const select = screen.getByRole('combobox', { name: 'Type' });
-		expect(select).toBeDisabled();
-		expect(within(select).getByRole('option', { name: 'A' })).toBeInTheDocument();
 	});
 });
 

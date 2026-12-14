@@ -8,6 +8,7 @@ import { FakeEventSource } from '#lib/testing/eventsource.ts';
 import { stubApi, type Reply } from '#lib/testing/fetch.ts';
 import { toasts } from '../ui/toast.svelte';
 import SetupFlowView from './SetupFlow.svelte';
+import { pickOption } from '#lib/testing/dropdown.ts';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
@@ -323,12 +324,8 @@ describe('SetupFlow', () => {
 			['Search index', 'nomic-embed-text']
 		]) {
 			const form = within(models.getByRole('form', { name: `${role} job` }));
-			await fireEvent.change(form.getByLabelText('Provider'), {
-				target: { value: 'p1' }
-			});
-			await fireEvent.change(await form.findByRole('combobox', { name: 'Model' }), {
-				target: { value: model }
-			});
+			await pickOption(form.getByRole('combobox', { name: 'Provider' }), 'Home Ollama');
+			await pickOption(await form.findByRole('combobox', { name: 'Model' }), model);
 		}
 
 		expect(await screen.findByRole('heading', { name: "You're all set" })).toBeInTheDocument();

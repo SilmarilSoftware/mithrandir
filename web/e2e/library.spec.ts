@@ -111,7 +111,8 @@ test('the owner sets Mithrandir up, is guided through connecting, picking librar
 	await expect(grid).toHaveCount(38);
 	const filters = page.getByRole('navigation', { name: 'Filters' });
 	await filters.getByRole('button', { name: 'Filters' }).click();
-	await page.getByRole('combobox', { name: 'Decade' }).selectOption({ label: '1940s' });
+	await page.getByRole('combobox', { name: 'Decade' }).click();
+	await page.getByRole('option', { name: '1940s' }).click();
 	await page.getByRole('link', { name: 'Apply filters' }).click();
 	await expect(filters.getByRole('link', { name: 'Remove 1940s' })).toHaveAttribute(
 		'aria-current',
@@ -280,7 +281,8 @@ test('categorization stages proposals; the owner edits one and adds it to Plex',
 	// review carry a badge, and a film's page links to its proposal.
 	await page.getByRole('list', { name: 'Libraries' }).getByRole('link', { name: 'Movies' }).click();
 	await page.getByRole('button', { name: 'Filters' }).click();
-	await page.getByRole('combobox', { name: 'Genre' }).selectOption({ label: 'Family' });
+	await page.getByRole('combobox', { name: 'Genre' }).click();
+	await page.getByRole('option', { name: 'Family' }).click();
 	await page.getByRole('link', { name: 'Apply filters' }).click();
 	await expect(page.getByRole('link', { name: 'Remove Family' })).toBeVisible();
 	const waiting = page
@@ -456,7 +458,7 @@ test('settings lead with what each job uses, and the owner cannot disable themse
 		);
 	}).toPass();
 	const chat = page.getByRole('form', { name: 'Chat job' });
-	await expect(chat.getByRole('combobox', { name: 'Model' })).toHaveValue('demo-chat');
+	await expect(chat.getByRole('combobox', { name: 'Model' })).toHaveText('demo-chat');
 	await expect(page.getByRole('status', { name: 'Chat health' })).toHaveText('Not checked yet');
 	await chat.getByRole('button', { name: 'Check' }).click();
 	await expect(page.getByRole('status', { name: 'Chat health' })).toHaveText('Working');
@@ -485,7 +487,7 @@ test('the demo shows its model settings read-only', async ({ page }) => {
 	const embed = page.getByRole('form', { name: 'Search index job' });
 	await expect(embed.getByRole('combobox', { name: 'Provider' })).toBeDisabled();
 	await expect(embed.getByRole('combobox', { name: 'Model' })).toBeDisabled();
-	await expect(embed.getByRole('combobox', { name: 'Model' })).toHaveValue('demo-embed');
+	await expect(embed.getByRole('combobox', { name: 'Model' })).toHaveText('demo-embed');
 	await expect(embed.getByRole('region', { name: 'Suggested cloud model' })).toHaveCount(0);
 });
 
@@ -765,6 +767,53 @@ test('Home shows what waits for review and each library, and asks in a new chat'
 		'Find me some Christmas movies'
 	);
 });
+
+test('opening a chat, from the list or a reload, lands on its latest message', async ({ page }) => {
+	await page.goto('/signin');
+	await signInWithPlex(page, 'Demo Owner');
+	await expect(page).toHaveURL(/:\d+\/$/);
+	// A short window, so the Christmas chat's draft runs past its bottom.
+	await page.setViewportSize({ width: 1280, height: 560 });
+	await mainNav(page).getByRole('link', { name: 'Chat' }).click();
+	await expect(page.getByRole('heading', { name: 'What would you like to watch?' })).toBeVisible();
+
+	// The list holds the Christmas chat and, newest first, the one Home started.
+	const today = page
+		.getByRole('navigation', { name: 'Conversations' })
+		.getByRole('region', { name: 'Today' });
+	const christmas = today.getByRole('link', { name: 'Christmas movies', exact: true });
+	const fromHome = today.getByRole('listitem').first().getByRole('link');
+	const latest = page
+		.getByRole('list', { name: 'Messages' })
+		.getByText(/^I drafted Christmas Classics/);
+
+	await christmas.click();
+	await expect(latest).toBeInViewport();
+	await expect.poll(() => scrolledToEnd(page)).toBe(true);
+
+	// Switching to the other chat and back lands on the latest again.
+	await fromHome.click();
+	await expect(christmas).not.toHaveAttribute('aria-current', 'page');
+	await christmas.click();
+	await expect(latest).toBeInViewport();
+	await expect.poll(() => scrolledToEnd(page)).toBe(true);
+
+	// So does reloading it after scrolling back to the top.
+	await page.evaluate(() => window.scrollTo(0, 0));
+	await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+	await page.reload();
+	await expect(latest).toBeInViewport();
+	await expect.poll(() => scrolledToEnd(page)).toBe(true);
+	await page.setViewportSize({ width: 1280, height: 720 });
+});
+
+/** Whether the window shows the end of a page that is longer than it. */
+function scrolledToEnd(page: Page) {
+	return page.evaluate(() => {
+		const end = document.documentElement.scrollHeight - window.innerHeight;
+		return end > 0 && Math.abs(window.scrollY - end) <= 1;
+	});
+}
 
 test('the owner rejects a proposal and deletes it for good', async ({ page }) => {
 	await page.goto('/signin');
