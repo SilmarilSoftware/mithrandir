@@ -7,7 +7,7 @@
 	import Button from '../ui/Button.svelte';
 	import Input from '../ui/Input.svelte';
 	import Field from '../ui/Field.svelte';
-	import Select from '../ui/Select.svelte';
+	import Dropdown from '../ui/Dropdown.svelte';
 	import Sheet from '../ui/Sheet.svelte';
 	import { buttonVariants } from '../ui/button.ts';
 	import { cn } from '#lib/utils.ts';
@@ -82,23 +82,41 @@
 
 <Sheet bind:open title="Filter films">
 	<Field label="Collection status">
-		<Select bind:value={draft.collection} class="h-11">
-			<option value="">All films</option>
-			<option value="in">In a collection</option>
-			<option value="none">Not in a collection</option>
-		</Select>
+		<Dropdown
+			label="Collection status"
+			class="h-11"
+			value={draft.collection ?? ''}
+			options={[
+				{ value: '', label: 'All films' },
+				{ value: 'in', label: 'In a collection' },
+				{ value: 'none', label: 'Not in a collection' }
+			]}
+			onpick={(v) => (draft.collection = v as BrowseQuery['collection'])}
+		/>
 	</Field>
 	<Field label="Decade">
-		<Select bind:value={draft.decade} class="h-11">
-			<option value={0}>All decades</option>
-			{#each page.filters?.decades ?? [] as d (d)}<option value={d}>{d}s</option>{/each}
-		</Select>
+		<Dropdown
+			label="Decade"
+			class="h-11"
+			value={String(draft.decade ?? 0)}
+			options={[
+				{ value: '0', label: 'All decades' },
+				...(page.filters?.decades ?? []).map((d) => ({ value: String(d), label: `${d}s` }))
+			]}
+			onpick={(v) => (draft.decade = Number(v))}
+		/>
 	</Field>
 	<Field label="Genre">
-		<Select bind:value={draft.genre} class="h-11">
-			<option value="">All genres</option>
-			{#each page.filters?.genres ?? [] as g (g)}<option value={g}>{g}</option>{/each}
-		</Select>
+		<Dropdown
+			label="Genre"
+			class="h-11"
+			value={draft.genre ?? ''}
+			options={[
+				{ value: '', label: 'All genres' },
+				...(page.filters?.genres ?? []).map((g) => ({ value: g, label: g }))
+			]}
+			onpick={(v) => (draft.genre = v)}
+		/>
 	</Field>
 	<div class="mt-2 flex gap-2">
 		<Button

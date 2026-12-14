@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { dropdownOptions, pickOption } from '#lib/testing/dropdown.ts';
 import { stubApi } from '#lib/testing/fetch.ts';
 import { toasts } from '../ui/toast.svelte';
 import SyncSchedule from './SyncSchedule.svelte';
@@ -15,9 +16,9 @@ describe('SyncSchedule', () => {
 			'PUT /api/v1/admin/sync-settings': { status: 200, body: { intervalSeconds: 3600 } }
 		});
 		render(SyncSchedule, { intervalSeconds: 6 * 3600 });
-		const select = screen.getByRole('combobox', { name: 'Sync with Plex' }) as HTMLSelectElement;
-		expect(select.value).toBe(String(6 * 3600));
-		expect([...select.options].map((o) => o.text)).toEqual([
+		const select = screen.getByRole('combobox', { name: 'Sync with Plex' });
+		expect(select).toHaveTextContent('Every 6 hours');
+		expect(await dropdownOptions(select)).toEqual([
 			'Off',
 			'Every hour',
 			'Every 3 hours',
@@ -26,11 +27,11 @@ describe('SyncSchedule', () => {
 			'Every 24 hours'
 		]);
 
-		await fireEvent.change(select, { target: { value: '3600' } });
+		await pickOption(select, 'Every hour');
 
 		await waitFor(() => expect(seen).toHaveLength(1));
 		expect(await seen[0].json()).toEqual({ intervalSeconds: 3600 });
-		expect(select.value).toBe('3600');
+		expect(select).toHaveTextContent('Every hour');
 	});
 
 	it('turns the schedule off', async () => {
@@ -38,17 +39,16 @@ describe('SyncSchedule', () => {
 			'PUT /api/v1/admin/sync-settings': { status: 200, body: { intervalSeconds: 0 } }
 		});
 		render(SyncSchedule, { intervalSeconds: 3600 });
-		const select = screen.getByRole('combobox', { name: 'Sync with Plex' }) as HTMLSelectElement;
-		await fireEvent.change(select, { target: { value: '0' } });
+		const select = screen.getByRole('combobox', { name: 'Sync with Plex' });
+		await pickOption(select, 'Off');
 		await waitFor(() => expect(seen).toHaveLength(1));
 		expect(await seen[0].json()).toEqual({ intervalSeconds: 0 });
 	});
 
 	it('shows a stored interval that is not one of the choices', () => {
 		render(SyncSchedule, { intervalSeconds: 2 * 3600 });
-		const select = screen.getByRole('combobox', { name: 'Sync with Plex' }) as HTMLSelectElement;
-		expect(select.value).toBe(String(2 * 3600));
-		expect(select.selectedOptions[0].text).toBe('Every 2 hours');
+		const select = screen.getByRole('combobox', { name: 'Sync with Plex' });
+		expect(select).toHaveTextContent('Every 2 hours');
 	});
 
 	it('says why a change failed and keeps the setting', async () => {
@@ -56,9 +56,9 @@ describe('SyncSchedule', () => {
 			'PUT /api/v1/admin/sync-settings': { status: 500, body: { detail: 'Disk full' } }
 		});
 		render(SyncSchedule, { intervalSeconds: 6 * 3600 });
-		const select = screen.getByRole('combobox', { name: 'Sync with Plex' }) as HTMLSelectElement;
-		await fireEvent.change(select, { target: { value: '0' } });
+		const select = screen.getByRole('combobox', { name: 'Sync with Plex' });
+		await pickOption(select, 'Off');
 		await waitFor(() => expect(toasts.map((t) => t.message)).toEqual(['Disk full']));
-		expect(select.value).toBe(String(6 * 3600));
+		expect(select).toHaveTextContent('Every 6 hours');
 	});
 });

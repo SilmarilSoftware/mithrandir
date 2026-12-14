@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import ItemList from './ItemList.svelte';
+import { dropdownOptions } from '#lib/testing/dropdown.ts';
 
 const items = (from: number, n: number) =>
 	Array.from({ length: n }, (_, i) => ({
@@ -32,19 +33,19 @@ describe('ItemList', () => {
 		);
 		await fireEvent.click(screen.getByRole('button', { name: 'Filters (1)' }));
 		const sheet = within(await screen.findByRole('dialog', { name: 'Filter films' }));
-		expect(sheet.getByRole('combobox', { name: 'Decade' })).toHaveValue('1920');
-		expect(sheet.getByRole('combobox', { name: 'Genre' })).toHaveDisplayValue('All genres');
-		expect(sheet.getByRole('combobox', { name: 'Collection status' })).toHaveValue('');
-		const options = sheet.getAllByRole('option').map((o) => o.textContent);
-		expect(options.slice(0, 3)).toEqual(['All films', 'In a collection', 'Not in a collection']);
-		expect(options.slice(3)).toEqual([
-			'All decades',
-			'1920s',
-			'1960s',
-			'All genres',
-			'Comedy',
-			'Horror'
+		const decade = sheet.getByRole('combobox', { name: 'Decade' });
+		const genre = sheet.getByRole('combobox', { name: 'Genre' });
+		const status = sheet.getByRole('combobox', { name: 'Collection status' });
+		expect(decade).toHaveTextContent('1920s');
+		expect(genre).toHaveTextContent('All genres');
+		expect(status).toHaveTextContent('All films');
+		expect(await dropdownOptions(status)).toEqual([
+			'All films',
+			'In a collection',
+			'Not in a collection'
 		]);
+		expect(await dropdownOptions(decade)).toEqual(['All decades', '1920s', '1960s']);
+		expect(await dropdownOptions(genre)).toEqual(['All genres', 'Comedy', 'Horror']);
 	});
 
 	it('shows posters linking to each film, with a badge on films in a proposal', () => {

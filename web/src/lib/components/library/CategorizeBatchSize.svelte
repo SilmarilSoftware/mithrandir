@@ -3,7 +3,7 @@
 	import { toast } from '../ui/toast.svelte';
 	import Card from '../ui/Card.svelte';
 	import Field from '../ui/Field.svelte';
-	import Select from '../ui/Select.svelte';
+	import Dropdown from '../ui/Dropdown.svelte';
 
 	// How many possible collections one auto-categorize run checks, strongest
 	// first, and so the most it suggests. 25 until an admin picks another.
@@ -38,10 +38,12 @@
 	description="The most collections one auto-categorize run suggests, strongest first. The next run picks up where it stopped. Fewer keeps Review short and runs quick; each suggestion is its own small request to the model, so a higher number makes a run longer, never too big for a small model."
 >
 	<Field label="Suggest at most">
-		<Select bind:value={picked} onchange={change} disabled={busy}>
-			{#each options as n (n)}
-				<option value={String(n)}>{n} collections</option>
-			{/each}
-		</Select>
+		<Dropdown
+			label="Suggest at most"
+			value={picked}
+			options={options.map((n) => ({ value: String(n), label: `${n} collections` }))}
+			onpick={(v) => ((picked = v), change())}
+			disabled={busy}
+		/>
 	</Field>
 </Card>
