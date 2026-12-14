@@ -111,7 +111,8 @@ test('the owner sets Mithrandir up, is guided through connecting, picking librar
 	await expect(grid).toHaveCount(38);
 	const filters = page.getByRole('navigation', { name: 'Filters' });
 	await filters.getByRole('button', { name: 'Filters' }).click();
-	await page.getByRole('combobox', { name: 'Decade' }).selectOption({ label: '1940s' });
+	await page.getByRole('combobox', { name: 'Decade' }).click();
+	await page.getByRole('option', { name: '1940s' }).click();
 	await page.getByRole('link', { name: 'Apply filters' }).click();
 	await expect(filters.getByRole('link', { name: 'Remove 1940s' })).toHaveAttribute(
 		'aria-current',
@@ -280,7 +281,8 @@ test('categorization stages proposals; the owner edits one and adds it to Plex',
 	// review carry a badge, and a film's page links to its proposal.
 	await page.getByRole('list', { name: 'Libraries' }).getByRole('link', { name: 'Movies' }).click();
 	await page.getByRole('button', { name: 'Filters' }).click();
-	await page.getByRole('combobox', { name: 'Genre' }).selectOption({ label: 'Family' });
+	await page.getByRole('combobox', { name: 'Genre' }).click();
+	await page.getByRole('option', { name: 'Family' }).click();
 	await page.getByRole('link', { name: 'Apply filters' }).click();
 	await expect(page.getByRole('link', { name: 'Remove Family' })).toBeVisible();
 	const waiting = page
@@ -456,7 +458,7 @@ test('settings lead with what each job uses, and the owner cannot disable themse
 		);
 	}).toPass();
 	const chat = page.getByRole('form', { name: 'Chat job' });
-	await expect(chat.getByRole('combobox', { name: 'Model' })).toHaveValue('demo-chat');
+	await expect(chat.getByRole('combobox', { name: 'Model' })).toHaveText('demo-chat');
 	await expect(page.getByRole('status', { name: 'Chat health' })).toHaveText('Not checked yet');
 	await chat.getByRole('button', { name: 'Check' }).click();
 	await expect(page.getByRole('status', { name: 'Chat health' })).toHaveText('Working');
@@ -485,7 +487,7 @@ test('the demo shows its model settings read-only', async ({ page }) => {
 	const embed = page.getByRole('form', { name: 'Search index job' });
 	await expect(embed.getByRole('combobox', { name: 'Provider' })).toBeDisabled();
 	await expect(embed.getByRole('combobox', { name: 'Model' })).toBeDisabled();
-	await expect(embed.getByRole('combobox', { name: 'Model' })).toHaveValue('demo-embed');
+	await expect(embed.getByRole('combobox', { name: 'Model' })).toHaveText('demo-embed');
 	await expect(embed.getByRole('region', { name: 'Suggested cloud model' })).toHaveCount(0);
 });
 

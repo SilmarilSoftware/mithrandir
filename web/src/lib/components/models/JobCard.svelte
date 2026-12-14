@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Button from '#lib/components/ui/Button.svelte';
 	import Field from '#lib/components/ui/Field.svelte';
-	import Select from '#lib/components/ui/Select.svelte';
+	import Dropdown from '#lib/components/ui/Dropdown.svelte';
 	import ModelPicker from './ModelPicker.svelte';
 	import {
 		canEmbed,
@@ -193,25 +193,26 @@
 			<p class="text-sm text-muted-fg @xl:col-span-2 @3xl:col-span-1">{job.what}</p>
 		</div>
 		<Field label="Provider">
-			<Select
+			<Dropdown
+				label="Provider"
 				value={providerId}
-				onchange={(e) => pickProvider(e.currentTarget.value)}
-				required
-				disabled={settings.fixed}
-			>
-				<option value="" disabled>Pick a provider</option>
-				{#each providers as p (p.id)}
-					<option value={p.id} disabled={!servesRole(p, role.role)}>
-						{p.name}{embed && !canEmbed(p.type)
+				placeholder="Pick a provider"
+				options={providers.map((p) => ({
+					value: p.id,
+					label:
+						p.name +
+						(embed && !canEmbed(p.type)
 							? ' (no embedding models)'
 							: !servesRole(p, role.role)
 								? ' (search index only)'
 								: embed && isBuiltin(p)
 									? ', the default'
-									: ''}
-					</option>
-				{/each}
-			</Select>
+									: ''),
+					disabled: !servesRole(p, role.role)
+				}))}
+				onpick={pickProvider}
+				disabled={settings.fixed}
+			/>
 		</Field>
 		<ModelPicker
 			{settings}

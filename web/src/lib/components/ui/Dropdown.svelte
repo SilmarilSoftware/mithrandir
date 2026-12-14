@@ -74,6 +74,7 @@
 		value={o.value}
 		label={o.label}
 		disabled={o.disabled}
+		aria-disabled={o.disabled || undefined}
 		class="flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-sm outline-none select-none data-disabled:cursor-default data-disabled:opacity-50 data-highlighted:bg-raised"
 	>
 		{#snippet children({ selected })}

@@ -125,7 +125,7 @@ themes.
 ## Components
 
 Shared building blocks live in `web/src/lib/components`: `ui` for primitives
-(`Button`, `Input`, `Dropdown`, `Select`, `Field`, `Badge`, `Card`, `List`, `Progress`,
+(`Button`, `Input`, `Dropdown`, `Field`, `Badge`, `Card`, `List`, `Progress`,
 `Switch`, `Dialog`, `InlineEdit`, toasts), `poster` for `Poster`,
 `PosterStack` and `PosterGrid`, `shell` for the frame and brand, and a folder
 per area for the rest. Read the component before adding a new one.

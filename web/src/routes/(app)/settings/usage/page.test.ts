@@ -26,7 +26,6 @@ describe('Settings > Usage', () => {
 		render(Page, {
 			data: { days: 30, report: null, settings: { retentionDays: 365 }, failure: 'x' } as never
 		});
-		const select = screen.getByRole('combobox', { name: 'Keep usage for' }) as HTMLSelectElement;
-		expect(select.value).toBe('365');
+		expect(screen.getByRole('combobox', { name: 'Keep usage for' })).toHaveTextContent('1 year');
 	});
 });

@@ -20,8 +20,9 @@ describe('Dropdown', () => {
 			'Every day At 3 AM',
 			'Every week'
 		]);
+		expect(button).toHaveAttribute('aria-expanded', 'false');
+		const list = within(await openDropdown(button));
 		expect(button).toHaveAttribute('aria-expanded', 'true');
-		const list = within(screen.getByRole('listbox'));
 		expect(list.getByRole('option', { name: /Every day/ })).toHaveAttribute(
 			'aria-selected',
 			'true'

@@ -131,7 +131,8 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 	await fitsTheScreen(page);
 	await page.getByRole('link', { name: 'Not in a collection' }).click();
 	await page.getByRole('button', { name: 'Filters (1)' }).click();
-	await page.getByRole('combobox', { name: 'Decade' }).selectOption({ label: '1990s' });
+	await page.getByRole('combobox', { name: 'Decade' }).click();
+	await page.getByRole('option', { name: '1990s' }).click();
 	await fitsTheScreen(page);
 	await page.getByRole('link', { name: 'Apply filters' }).click();
 	await expect(page.getByRole('button', { name: 'Filters (2)' })).toBeInViewport();
