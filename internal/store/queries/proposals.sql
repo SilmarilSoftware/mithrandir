@@ -2,15 +2,25 @@
 -- child rows reach their parent through the composite (id, user_id) keys.
 
 -- name: CreateProposalRun :execrows
--- The run keeps the provider name and model the categorize role uses now,
--- which drafted its proposals, so Settings > Usage can count them by model
--- after the role's model changes.
+-- The run keeps the provider name and model that drafted its proposals, so
+-- Settings > Usage can count them by model after the role's model changes:
+-- the categorize model the job run @job_run_id last called, or the
+-- categorize role's model now when it called none (an earlier run judged
+-- its results, or there is no job).
 INSERT INTO proposal_runs (id, user_id, library_id, source, provider, model, created_at, updated_at)
-SELECT @id, l.user_id, l.id, @source, COALESCE(p.name, ''), COALESCE(m.model, ''), @now, @now
+SELECT @id, l.user_id, l.id, @source,
+    COALESCE(called.provider, p.name, ''), COALESCE(called.model, m.model, ''), @now, @now
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
 LEFT JOIN ai_role_models m ON m.role = 'categorize'
 LEFT JOIN ai_providers p ON p.id = m.provider_id
+LEFT JOIN (
+    SELECT cp.name AS provider, u.model
+    FROM ai_usage u
+    JOIN ai_providers cp ON cp.id = u.provider_id
+    WHERE u.job_run_id = @job_run_id AND u.role = 'categorize'
+    ORDER BY u.id DESC LIMIT 1
+) called ON TRUE
 WHERE l.id = @library_id AND l.user_id = @user_id;
 
 -- name: CreateChatProposalRun :execrows

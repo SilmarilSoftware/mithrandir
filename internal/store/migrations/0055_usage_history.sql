@@ -10,7 +10,7 @@
 --   used when it wrote the draft.
 -- proposal_runs.provider and .model: the provider name and model that
 --   drafted the run's proposals: a chat run's from its draft, others the
---   categorize role's when the run began.
+--   categorize model their job last called (the role's when it called none).
 -- ai_usage.failure: why a failed model call failed ('' when it did not).
 -- ai_usage.tool_calls: how many tools the reply asked to call.
 -- instance_settings.usage_retention_days: how long ai_usage, user_activity
@@ -89,7 +89,8 @@ END;
 -- +goose StatementEnd
 -- +goose StatementBegin
 CREATE TRIGGER usage_counts_proposal_decided AFTER UPDATE OF state ON proposals
-WHEN OLD.state = 'staged' AND NEW.state IN ('approved', 'rejected')
+WHEN OLD.state IN ('staged', 'approved', 'rejected') AND NEW.state IN ('approved', 'rejected')
+    AND NEW.state <> OLD.state
 BEGIN
     INSERT INTO usage_counts (hour, kind, provider, model, n)
     SELECT NEW.updated_at - NEW.updated_at % 3600000, 'proposal_' || NEW.state, r.provider, r.model, 1

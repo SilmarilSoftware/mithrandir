@@ -84,32 +84,44 @@ func (q *Queries) CreateProposal(ctx context.Context, arg CreateProposalParams) 
 const createProposalRun = `-- name: CreateProposalRun :execrows
 
 INSERT INTO proposal_runs (id, user_id, library_id, source, provider, model, created_at, updated_at)
-SELECT ?1, l.user_id, l.id, ?2, COALESCE(p.name, ''), COALESCE(m.model, ''), ?3, ?3
+SELECT ?1, l.user_id, l.id, ?2,
+    COALESCE(called.provider, p.name, ''), COALESCE(called.model, m.model, ''), ?3, ?3
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
 LEFT JOIN ai_role_models m ON m.role = 'categorize'
 LEFT JOIN ai_providers p ON p.id = m.provider_id
-WHERE l.id = ?4 AND l.user_id = ?5
+LEFT JOIN (
+    SELECT cp.name AS provider, u.model
+    FROM ai_usage u
+    JOIN ai_providers cp ON cp.id = u.provider_id
+    WHERE u.job_run_id = ?4 AND u.role = 'categorize'
+    ORDER BY u.id DESC LIMIT 1
+) called ON TRUE
+WHERE l.id = ?5 AND l.user_id = ?6
 `
 
 type CreateProposalRunParams struct {
 	ID        string
 	Source    string
 	Now       int64
+	JobRunID  sql.NullString
 	LibraryID string
 	UserID    string
 }
 
 // Proposal queries. Every query joins tenant_users and filters by @user_id;
 // child rows reach their parent through the composite (id, user_id) keys.
-// The run keeps the provider name and model the categorize role uses now,
-// which drafted its proposals, so Settings > Usage can count them by model
-// after the role's model changes.
+// The run keeps the provider name and model that drafted its proposals, so
+// Settings > Usage can count them by model after the role's model changes:
+// the categorize model the job run @job_run_id last called, or the
+// categorize role's model now when it called none (an earlier run judged
+// its results, or there is no job).
 func (q *Queries) CreateProposalRun(ctx context.Context, arg CreateProposalRunParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, createProposalRun,
 		arg.ID,
 		arg.Source,
 		arg.Now,
+		arg.JobRunID,
 		arg.LibraryID,
 		arg.UserID,
 	)

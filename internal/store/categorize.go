@@ -189,7 +189,7 @@ func (t *Tenant) StageCategorizeRun(ctx context.Context, libraryID, jobID string
 			if runID == "" {
 				runID = t.s.newID()
 				n, err := q.CreateProposalRun(ctx, db.CreateProposalRunParams{
-					ID: runID, Source: "auto", Now: now, LibraryID: libraryID, UserID: t.userID,
+					ID: runID, Source: "auto", Now: now, JobRunID: nullString(jobID), LibraryID: libraryID, UserID: t.userID,
 				})
 				if err := rowsOrNotFound("create proposal run", n, err); err != nil {
 					return err

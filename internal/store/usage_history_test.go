@@ -107,6 +107,16 @@ func TestUsageHistoryRecordsWhatTheAppDid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A job's run keeps the categorize model the job last called, even if
+	// an admin picked another while it judged.
+	jobCtx := WithJobRun(ctx, "job-categorize")
+	if err := s.RecordAIUsage(jobCtx, AIUsage{ProviderID: "prov-c", Role: "categorize", Model: "haiku-old", OK: true}); err != nil {
+		t.Fatal(err)
+	}
+	judged, err := owner.CreateProposalRun(jobCtx, lib.ID, "auto")
+	if err != nil {
+		t.Fatal(err)
+	}
 	// A chat draft keeps the model that wrote it, even if an admin picks
 	// another before the person sends it to review.
 	conv, err := owner.CreateConversation(ctx, lib.ID, "Picks")
@@ -128,7 +138,7 @@ func TestUsageHistoryRecordsWhatTheAppDid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for id, want := range map[string][2]string{noModel.ID: {"", ""}, auto.ID: {"Claude", "haiku"}, staged.RunID: {"Claude", "sonnet"}} {
+	for id, want := range map[string][2]string{noModel.ID: {"", ""}, auto.ID: {"Claude", "haiku"}, judged.ID: {"Claude", "haiku-old"}, staged.RunID: {"Claude", "sonnet"}} {
 		var got [2]string
 		if err := s.db.QueryRow(`SELECT provider, model FROM proposal_runs WHERE id = ?`, id).Scan(&got[0], &got[1]); err != nil {
 			t.Fatal(err)
@@ -138,10 +148,11 @@ func TestUsageHistoryRecordsWhatTheAppDid(t *testing.T) {
 		}
 	}
 
-	// Three drafts: one approved, one rejected, one left staged. Moving a
-	// decided proposal on (approved to applying) counts nothing more.
+	// Four drafts: one approved, one rejected, one left staged, and one
+	// approved, then rejected, then approved again, each decision counted.
+	// Moving a decided proposal on (approved to applying) counts nothing.
 	var drafts []Proposal
-	for _, title := range []string{"One", "Two", "Three"} {
+	for _, title := range []string{"One", "Two", "Three", "Four"} {
 		p, err := owner.CreateProposal(ctx, NewProposal{RunID: auto.ID, Type: "series", Title: title, Target: "collection", ItemIDs: items})
 		if err != nil {
 			t.Fatal(err)
@@ -150,6 +161,7 @@ func TestUsageHistoryRecordsWhatTheAppDid(t *testing.T) {
 	}
 	for _, step := range []struct{ id, from, to string }{
 		{drafts[0].ID, "staged", "approved"}, {drafts[0].ID, "approved", "applying"}, {drafts[1].ID, "staged", "rejected"},
+		{drafts[3].ID, "staged", "approved"}, {drafts[3].ID, "approved", "rejected"}, {drafts[3].ID, "rejected", "approved"},
 	} {
 		if err := owner.SetProposalState(ctx, step.id, step.from, step.to); err != nil {
 			t.Fatal(err)
@@ -176,10 +188,10 @@ func TestUsageHistoryRecordsWhatTheAppDid(t *testing.T) {
 		{next, "plex_added", "", "", 5},
 		{next, "plex_removed", "", "", 1},
 		{next, "plex_webhook", "", "", 2},
-		{next, "proposal_approved", "Claude", "haiku", 1},
-		{next, "proposal_drafted", "Claude", "haiku", 3},
+		{next, "proposal_approved", "Claude", "haiku", 3},
+		{next, "proposal_drafted", "Claude", "haiku", 4},
 		{next, "proposal_drafted", "Claude", "sonnet", 1},
-		{next, "proposal_rejected", "Claude", "haiku", 1},
+		{next, "proposal_rejected", "Claude", "haiku", 2},
 	}
 	if got := usageCountRows(t, s); !reflect.DeepEqual(got, want) {
 		t.Errorf("usage counts =\n%+v\nwant\n%+v", got, want)
