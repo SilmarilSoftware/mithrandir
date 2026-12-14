@@ -68,15 +68,29 @@ type Activity struct {
 	At               time.Time
 }
 
-// Activity lists up to limit of the user's changes, newest first, starting
-// after the entry at (beforeAt, beforeID); a zero beforeAt starts at the
-// newest.
-func (t *Tenant) Activity(ctx context.Context, beforeAt time.Time, beforeID string, limit int) ([]Activity, error) {
+// ActivityPage picks a page of the user's changes.
+type ActivityPage struct {
+	// Libraries are the libraries whose changes are listed, and
+	// CollectionLibraries those of them whose collection changes are.
+	Libraries, CollectionLibraries []string
+	// The page starts after the entry at (BeforeAt, BeforeID); a zero
+	// BeforeAt starts at the newest.
+	BeforeAt time.Time
+	BeforeID string
+	Limit    int
+}
+
+// Activity lists a page of the user's changes, newest first. The filter
+// runs before the limit, so a full page means there may be more.
+func (t *Tenant) Activity(ctx context.Context, p ActivityPage) ([]Activity, error) {
 	at := int64(math.MaxInt64)
-	if !beforeAt.IsZero() {
-		at = beforeAt.UnixMilli()
+	if !p.BeforeAt.IsZero() {
+		at = p.BeforeAt.UnixMilli()
 	}
-	rows, err := t.s.q.ListActivity(ctx, db.ListActivityParams{UserID: t.userID, BeforeAt: at, BeforeID: beforeID, Lim: int64(limit)})
+	rows, err := t.s.q.ListActivity(ctx, db.ListActivityParams{
+		UserID: t.userID, Libraries: jsonStrings(p.Libraries), CollectionLibraries: jsonStrings(p.CollectionLibraries),
+		BeforeAt: at, BeforeID: p.BeforeID, Lim: int64(p.Limit),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("list activity: %w", err)
 	}
@@ -94,6 +108,12 @@ func (t *Tenant) Activity(ctx context.Context, beforeAt time.Time, beforeID stri
 		out = append(out, a)
 	}
 	return out, nil
+}
+
+// jsonStrings is ids as a JSON array, for a query's json_each.
+func jsonStrings(ids []string) string {
+	b, _ := json.Marshal(emptyIfNil(ids)) // A []string always marshals.
+	return string(b)
 }
 
 // change is an activity entry to record for one of the user's outputs.

@@ -29,9 +29,25 @@ func activityLine(a Activity) string {
 	return b.String()
 }
 
+// everywhere is a first page of up to limit of tn's changes in every one of
+// its libraries.
+func everywhere(t *testing.T, tn *Tenant, limit int) ActivityPage {
+	t.Helper()
+	libs, err := tn.Libraries(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := ActivityPage{Limit: limit}
+	for _, l := range libs {
+		p.Libraries = append(p.Libraries, l.ID)
+	}
+	p.CollectionLibraries = p.Libraries
+	return p
+}
+
 func activityLines(t *testing.T, tn *Tenant) []string {
 	t.Helper()
-	list, err := tn.Activity(context.Background(), time.Time{}, "", 100)
+	list, err := tn.Activity(context.Background(), everywhere(t, tn, 100))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +167,7 @@ func TestActivityRecordsEachChangeToACollection(t *testing.T) {
 
 	// Once the collection is deleted, no entry links to it, and its auto
 	// addition can no longer be undone.
-	list, err := tn.Activity(ctx, time.Time{}, "", 100)
+	list, err := tn.Activity(ctx, everywhere(t, tn, 100))
 	must(err)
 	for _, a := range list {
 		if a.OutputID != "" || a.Undoable {
@@ -191,7 +207,7 @@ func TestActivityTracksUndoingAnAutoAddition(t *testing.T) {
 	}
 	entry := func() Activity {
 		t.Helper()
-		list, err := tn.Activity(ctx, time.Time{}, "", 1)
+		list, err := tn.Activity(ctx, everywhere(t, tn, 1))
 		if err != nil || len(list) != 1 {
 			t.Fatalf("Activity = %v, %v", list, err)
 		}
@@ -239,17 +255,74 @@ func TestActivityPagesAndCapsFilmNames(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	first, err := tn.Activity(ctx, time.Time{}, "", 2)
+	first, err := tn.Activity(ctx, everywhere(t, tn, 2))
 	if err != nil || len(first) != 2 || first[0].Title != "List 2" || first[1].Title != "List 1" {
 		t.Fatalf("first page = %+v, %v; want List 2 then List 1", first, err)
 	}
 	if a := first[0]; a.Added != MaxActivityFilms+2 || len(a.Films.Added) != MaxActivityFilms || a.Target != "playlist" {
 		t.Errorf("entry counts %d films and names %d, want %d and %d", a.Added, len(a.Films.Added), MaxActivityFilms+2, MaxActivityFilms)
 	}
-	last := first[1]
-	rest, err := tn.Activity(ctx, last.At, last.ID, 2)
+	next := everywhere(t, tn, 2)
+	next.BeforeAt, next.BeforeID = first[1].At, first[1].ID
+	rest, err := tn.Activity(ctx, next)
 	if err != nil || len(rest) != 1 || rest[0].Title != "List 0" {
 		t.Errorf("next page = %+v, %v; want only List 0", rest, err)
+	}
+}
+
+// A page lists only the libraries asked for, and collection changes only
+// in those asked for collections, before it counts to its limit: hidden
+// changes never leave a page short.
+func TestActivityListsOnlyTheLibrariesAsked(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, now := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	conn := mustConnection(t, tn, "conn-a")
+	lib := map[string]string{}
+	for _, name := range []string{"A", "B"} {
+		l, err := tn.SaveLibrary(ctx, conn.ID, name, name, "movie", true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		syncAll(t, tn, l.ID, "sync-"+name, CatalogItem{RatingKey: name + "1", MediaType: "movie", Title: "Film " + name})
+		lib[name] = l.ID
+	}
+	for i, a := range []Adoption{
+		{LibraryID: lib["A"], Kind: "playlist", RatingKey: "p", Title: "A playlist", ItemRatingKeys: []string{"A1"}},
+		{LibraryID: lib["B"], Kind: "collection", RatingKey: "b", Title: "B collection", ItemRatingKeys: []string{"B1"}},
+		{LibraryID: lib["A"], Kind: "collection", RatingKey: "a1", Title: "A collection 1", ItemRatingKeys: []string{"A1"}},
+		{LibraryID: lib["A"], Kind: "collection", RatingKey: "a2", Title: "A collection 2", ItemRatingKeys: []string{"A1"}},
+	} {
+		*now = now.Add(time.Duration(i) * time.Minute)
+		if _, err := tn.AdoptOutput(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	titles := func(p ActivityPage) []string {
+		t.Helper()
+		list, err := tn.Activity(ctx, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := []string{}
+		for _, a := range list {
+			out = append(out, a.Title)
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		name string
+		page ActivityPage
+		want []string
+	}{
+		{"playlists only in A", ActivityPage{Libraries: []string{lib["A"]}, Limit: 1}, []string{"A playlist"}},
+		{"collections only in B", ActivityPage{Libraries: []string{lib["A"], lib["B"]}, CollectionLibraries: []string{lib["B"]}, Limit: 5}, []string{"B collection", "A playlist"}},
+		{"no libraries", ActivityPage{Limit: 5}, []string{}},
+	} {
+		if got := titles(tc.page); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }
 
@@ -337,7 +410,7 @@ func TestActivityThatCannotBeSavedUndoesTheChange(t *testing.T) {
 	if _, err := s.db.Exec(`UPDATE activity_log SET films = '{"added": "Alpha"}'`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tn.Activity(ctx, time.Time{}, "", 10); err == nil {
+	if _, err := tn.Activity(ctx, everywhere(t, tn, 10)); err == nil {
 		t.Error("Activity with unreadable films succeeded, want an error")
 	}
 }

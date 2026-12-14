@@ -11,7 +11,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
-	"github.com/SilmarilSoftware/mithrandir/internal/proposals"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
@@ -83,21 +82,20 @@ func (d Deps) listActivity(ctx context.Context, in *listActivityInput) (*listAct
 	if err != nil {
 		return nil, err
 	}
-	owner := make(map[string]bool, len(libs))
+	page := store.ActivityPage{BeforeAt: at, BeforeID: id, Limit: in.Limit}
 	for _, rl := range libs {
-		owner[rl.lib.ID] = rl.conn.Role == store.PlexRoleOwner
+		page.Libraries = append(page.Libraries, rl.lib.ID)
+		if rl.conn.Role == store.PlexRoleOwner {
+			page.CollectionLibraries = append(page.CollectionLibraries, rl.lib.ID)
+		}
 	}
-	list, err := p.Tenant.Activity(ctx, at, id, in.Limit)
+	list, err := p.Tenant.Activity(ctx, page)
 	if err != nil {
 		return nil, internalError(ctx, d, "list activity", err)
 	}
 	out := &listActivityOutput{}
-	out.Body.Entries = []activityEntry{}
+	out.Body.Entries = make([]activityEntry, 0, len(list))
 	for _, a := range list {
-		isOwner, live := owner[a.LibraryID]
-		if !live || (a.Target == string(proposals.TargetCollection) && !isOwner) {
-			continue
-		}
 		out.Body.Entries = append(out.Body.Entries, toActivityEntry(a))
 	}
 	if len(list) == in.Limit {
