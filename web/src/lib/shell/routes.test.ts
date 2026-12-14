@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adminOnlySettings, legacyPath, mainPlaces, routablePath } from './routes';
+import { adminOnlySettings, legacyPath, mainPlaces, routablePath, settingsPages } from './routes';
 
 describe('legacyPath', () => {
 	it.each([
@@ -64,6 +64,28 @@ describe('mainPlaces', () => {
 			'Settings'
 		]);
 		expect(places[3]).toMatchObject({ href: '/collections', also: ['/libraries'] });
+	});
+});
+
+describe('settingsPages', () => {
+	// Most used and most important first; members see only their pages, in
+	// the same order.
+	it('lists the settings in menu order for admins and members', () => {
+		expect(settingsPages.map((p) => p.label)).toEqual([
+			'Plex servers',
+			'Libraries',
+			'AI models',
+			'People',
+			'Usage',
+			'Monitoring',
+			'Network',
+			'Debug',
+			'About'
+		]);
+		expect(settingsPages.filter((p) => !p.admin).map((p) => p.label)).toEqual([
+			'Plex servers',
+			'About'
+		]);
 	});
 });
 

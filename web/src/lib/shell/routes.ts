@@ -22,15 +22,18 @@ export function mainPlaces(staged: number) {
 	];
 }
 
-/** The settings pages, in menu order. `admin` pages are hidden from members. */
+/**
+ * The settings pages, in menu order: the ones used most and that matter most
+ * come first. `admin` pages are hidden from members.
+ */
 export const settingsPages = [
 	{ path: '/settings/servers', label: 'Plex servers', admin: false },
 	{ path: '/settings/libraries', label: 'Libraries', admin: true },
-	{ path: '/settings/network', label: 'Network', admin: true },
-	{ path: '/settings/usage', label: 'Usage', admin: true },
-	{ path: '/settings/monitoring', label: 'Monitoring', admin: true },
 	{ path: '/settings/models', label: 'AI models', admin: true },
 	{ path: '/settings/people', label: 'People', admin: true },
+	{ path: '/settings/usage', label: 'Usage', admin: true },
+	{ path: '/settings/monitoring', label: 'Monitoring', admin: true },
+	{ path: '/settings/network', label: 'Network', admin: true },
 	{ path: '/settings/debug', label: 'Debug', admin: true },
 	{ path: '/settings/about', label: 'About', admin: false }
 ] as const;
