@@ -3502,6 +3502,22 @@ export interface components {
 			readonly $schema?: string;
 			job: components['schemas']['Job'];
 		};
+		UsageActivity: {
+			/**
+			 * Format: int64
+			 * @description People active in the period's last seven days
+			 */
+			lastWeek: number;
+			/** @description People active in each bucket who connected a Plex server they own */
+			owners: number[] | null;
+			/**
+			 * Format: int64
+			 * @description People active in the period
+			 */
+			people: number;
+			/** @description The other people active in each bucket */
+			shared: number[] | null;
+		};
 		UsageChats: {
 			/** @description Conversations started from a collection, per bucket */
 			fromCollection: number[] | null;
@@ -3531,6 +3547,11 @@ export interface components {
 			/** Format: int64 */
 			outputTokens: number;
 			provider: string;
+			/**
+			 * Format: int64
+			 * @description Failed calls that ran out of time
+			 */
+			timedOut: number;
 			/** @description Input plus output tokens, per bucket */
 			tokens: number[] | null;
 		};
@@ -3541,6 +3562,7 @@ export interface components {
 			 * @example https://example.com/api/v1/schemas/UsageOutputBody.json
 			 */
 			readonly $schema?: string;
+			activity: components['schemas']['UsageActivity'];
 			/**
 			 * Format: int64
 			 * @description How many days each bucket covers
@@ -3551,6 +3573,9 @@ export interface components {
 			chats: components['schemas']['UsageChats'];
 			/** @description Every model called in the period, most tokens first */
 			models: components['schemas']['UsageModel'][] | null;
+			/** @description Proposals by the model that drafted them, most drafted first */
+			proposals: components['schemas']['UsageProposals'][] | null;
+			replies: components['schemas']['UsageReplies'];
 			/** Format: date-time */
 			since: string;
 			/** @description What the instance has now */
@@ -3560,6 +3585,53 @@ export interface components {
 			/** @description Every user, oldest first */
 			users: components['schemas']['UsageUser'][] | null;
 			vectors: components['schemas']['UsageVectors'];
+		};
+		UsageProposals: {
+			/**
+			 * Format: int64
+			 * @description Proposals people approved in the period
+			 */
+			approved: number;
+			/**
+			 * Format: int64
+			 * @description Proposals the model drafted in the period
+			 */
+			drafted: number;
+			model: string;
+			/** @description The provider's name when the proposals were drafted */
+			provider: string;
+			/**
+			 * Format: int64
+			 * @description Proposals people rejected in the period
+			 */
+			rejected: number;
+		};
+		UsageReplies: {
+			/**
+			 * Format: int64
+			 * @description Finished replies to the messages sent in the period
+			 */
+			count: number;
+			/**
+			 * Format: int64
+			 * @description Those that failed
+			 */
+			failed: number;
+			/**
+			 * Format: int64
+			 * @description How long half the replies that worked took, from sending to the end of the reply
+			 */
+			medianMs: number;
+			/**
+			 * Format: int64
+			 * @description How long nine in ten of them took
+			 */
+			p90Ms: number;
+			/**
+			 * Format: int64
+			 * @description Tools the chat model asked to call for them
+			 */
+			toolCalls: number;
 		};
 		UsageSettings: {
 			/**

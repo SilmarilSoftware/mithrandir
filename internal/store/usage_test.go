@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"regexp"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -183,5 +186,175 @@ func TestUsageReportCountsVectorsOfEarlierModelsApart(t *testing.T) {
 	}}.report(UsageRange{Until: t0, Bucket: time.Hour, Buckets: 1})
 	if got.Vectors.Dimensions != 0 || got.Vectors.Stored != 2 {
 		t.Errorf("Vectors with two models in use = %+v, want 2 stored and no dimension", got.Vectors)
+	}
+}
+
+func TestUsageReportActivityProposalsAndReplies(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, now := openIdentity(t)
+	_, owner := mustUser(t, s, "plex-a", RoleAdmin)
+	_, member := mustUser(t, s, "plex-m", RoleMember)
+	a := mustAdmin(t, owner)
+	mustConnection(t, owner, "conn-a")
+	day := t0.Truncate(24 * time.Hour)
+	r := UsageRange{Until: day.Add(24 * time.Hour), Bucket: 24 * time.Hour, Buckets: 14}
+	at := func(daysBefore int, d time.Duration) { *now = day.Add(-time.Duration(daysBefore)*24*time.Hour + d) }
+
+	// The owner was on today and two days ago, twice that day; the member
+	// only nine days ago, outside the last week.
+	sessionAt := func(tn *Tenant, token string) {
+		t.Helper()
+		if _, err := tn.CreateSession(ctx, NewSession{
+			TokenHash: hash(token), CSRFSealed: []byte("c"), IdleExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(time.Hour),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	at(0, time.Hour)
+	sessionAt(owner, "o-0")
+	at(2, time.Hour)
+	sessionAt(owner, "o-2a")
+	at(2, 5*time.Hour)
+	sessionAt(owner, "o-2b")
+	at(9, time.Hour)
+	sessionAt(member, "m-9")
+
+	// Three replies: one took 2s and called two tools, one 10s, one failed.
+	if _, err := a.CreateAIProvider(ctx, AIProvider{ID: "prov-c", Type: "anthropic", Name: "Claude"}); err != nil {
+		t.Fatal(err)
+	}
+	reply := func(took time.Duration, tools int, failure string) {
+		t.Helper()
+		at(1, 0)
+		if _, err := owner.EnqueueJob(ctx, "chat.turn", nil); err != nil {
+			t.Fatal(err)
+		}
+		run, ok, err := s.ReceiveJob(ctx)
+		if err != nil || !ok {
+			t.Fatalf("ReceiveJob = %v, %v", ok, err)
+		}
+		u := AIUsage{ProviderID: "prov-c", Role: "chat", Model: "sonnet", OK: failure == "", ToolCalls: tools}
+		if failure != "" {
+			u.Failure = "timeout"
+		}
+		if err := s.RecordAIUsage(WithJobRun(ctx, run.ID), u); err != nil {
+			t.Fatal(err)
+		}
+		at(1, took)
+		if err := s.FinishJob(ctx, run.ID, failure); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reply(2*time.Second, 2, "")
+	reply(10*time.Second, 0, "")
+	reply(time.Minute, 1, "timed out")
+	// A message sent just before the period is in neither its messages nor
+	// its replies, though the reply finished inside it.
+	*now = r.Since().Add(-time.Second)
+	if _, err := owner.EnqueueJob(ctx, "chat.turn", nil); err != nil {
+		t.Fatal(err)
+	}
+	early, ok, err := s.ReceiveJob(ctx)
+	if err != nil || !ok {
+		t.Fatalf("ReceiveJob = %v, %v", ok, err)
+	}
+	*now = r.Since().Add(5 * time.Second)
+	if err := s.FinishJob(ctx, early.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	// Proposals as the triggers count them: one model's in the period, and
+	// a draft from before it.
+	for _, c := range []struct {
+		daysBefore  int
+		kind, model string
+		n           int
+	}{
+		{1, "proposal_drafted", "haiku", 4}, {1, "proposal_approved", "haiku", 3}, {0, "proposal_rejected", "haiku", 1},
+		{0, "proposal_drafted", "sonnet", 5}, {20, "proposal_drafted", "sonnet", 9},
+	} {
+		at(c.daysBefore, 0)
+		if _, err := s.db.Exec(`INSERT INTO usage_counts (hour, kind, provider, model, n) VALUES (?, ?, 'Claude', ?, ?)`,
+			now.UnixMilli(), c.kind, c.model, c.n); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	rep, err := a.Usage(ctx, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owners, shared := make([]int64, 14), make([]int64, 14)
+	owners[13], owners[11], shared[4] = 1, 1, 1
+	if want := map[string][]int64{ActiveOwners: owners, ActiveShared: shared}; !reflect.DeepEqual(rep.Active, want) {
+		t.Errorf("Active = %v, want %v", rep.Active, want)
+	}
+	if rep.ActivePeople != 2 || rep.ActiveLastWeek != 1 {
+		t.Errorf("active in the period %d and last week %d, want 2 and 1", rep.ActivePeople, rep.ActiveLastWeek)
+	}
+	wantProposals := []UsageProposals{
+		{Provider: "Claude", Model: "sonnet", Drafted: 5},
+		{Provider: "Claude", Model: "haiku", Drafted: 4, Approved: 3, Rejected: 1},
+	}
+	if !reflect.DeepEqual(rep.Proposals, wantProposals) {
+		t.Errorf("Proposals = %+v, want %+v", rep.Proposals, wantProposals)
+	}
+	if want := (UsageReplies{Count: 3, Failed: 1, ToolCalls: 3, Median: 2 * time.Second, P90: 10 * time.Second}); rep.Replies != want {
+		t.Errorf("Replies = %+v, want %+v", rep.Replies, want)
+	}
+	var messages int64
+	for _, n := range rep.Messages {
+		messages += n
+	}
+	if messages != rep.Replies.Count {
+		t.Errorf("%d messages sent and %d replies to them, want the same", messages, rep.Replies.Count)
+	}
+	if len(rep.Models) != 1 || rep.Models[0].FailedCalls != 1 || rep.Models[0].TimedOut != 1 {
+		t.Errorf("Models = %+v, want one failed call that timed out", rep.Models)
+	}
+}
+
+func TestUsageRepliesTakeTheMedianAndSlowestTenthOfThoseThatWorked(t *testing.T) {
+	t.Parallel()
+	var replies []db.AdminUsageChatRepliesRow
+	for i := int64(1); i <= 20; i++ {
+		replies = append(replies, db.AdminUsageChatRepliesRow{TookMs: i * 1000, Status: "succeeded", ToolCalls: 1})
+	}
+	replies = append(replies, db.AdminUsageChatRepliesRow{TookMs: 999_000, Status: "failed"})
+	got := usageRows{replies: replies}.report(UsageRange{Until: t0, Bucket: time.Hour, Buckets: 1}).Replies
+	if want := (UsageReplies{Count: 21, Failed: 1, ToolCalls: 20, Median: 10 * time.Second, P90: 18 * time.Second}); got != want {
+		t.Errorf("Replies = %+v, want %+v", got, want)
+	}
+}
+
+// TestUsageQueriesWalkEachUsersRows checks that the usage report finds job
+// runs and active hours through each user's index of them by time, never by
+// scanning every row: an instance keeps a year of them.
+func TestUsageQueriesWalkEachUsersRows(t *testing.T) {
+	t.Parallel()
+	s := openTest(t, nil)
+	param := regexp.MustCompile(`\?(\d+)`)
+	scan := regexp.MustCompile(`^SCAN (j|h|job_runs|user_activity)\b`)
+	checked := 0
+	for name, sql := range generatedQueries(t) {
+		if !strings.HasPrefix(name, "AdminUsage") {
+			continue
+		}
+		checked++
+		n := 0
+		for _, m := range param.FindAllStringSubmatch(sql, -1) {
+			if v, _ := strconv.Atoi(m[1]); v > n {
+				n = v
+			}
+		}
+		for _, step := range planSteps(t, s, sql, make([]any, n)) {
+			if scan.MatchString(step) {
+				t.Errorf("%s: %s; join from users with CROSS JOIN to walk each user's rows", name, step)
+			}
+		}
+	}
+	if checked < 10 {
+		t.Fatalf("checked %d usage queries, want them all", checked)
 	}
 }

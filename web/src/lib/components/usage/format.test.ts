@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bucketName, count, foldSeries, niceMax, size } from './format.ts';
+import { bucketName, count, duration, foldSeries, niceMax, percent, size } from './format.ts';
 
 describe('usage formats', () => {
 	it('counts in full under 10,000 and compact above', () => {
@@ -35,5 +35,19 @@ describe('usage formats', () => {
 			...four,
 			{ name: 'Other', values: [11, 22] }
 		]);
+	});
+
+	it('says how long a wait was', () => {
+		expect([800, 9_950, 12_400, 65_000, 3_600_000].map(duration)).toEqual([
+			'0.8 s',
+			'9.9 s',
+			'12 s',
+			'1 min 5 s',
+			'60 min 0 s'
+		]);
+	});
+
+	it('gives a whole percentage, or a dash of nothing', () => {
+		expect([percent(1, 3), percent(2, 3), percent(0, 0)]).toEqual(['33%', '67%', '–']);
 	});
 });

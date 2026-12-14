@@ -60,6 +60,30 @@ type usageModel struct {
 	InputTokens     int64   `json:"inputTokens" doc:"Every input token, including those read from the prompt cache"`
 	OutputTokens    int64   `json:"outputTokens"`
 	CacheReadTokens int64   `json:"cacheReadTokens" doc:"Input tokens read from the host's prompt cache"`
+	TimedOut        int64   `json:"timedOut" doc:"Failed calls that ran out of time"`
+}
+
+type usageActivity struct {
+	Owners   []int64 `json:"owners" doc:"People active in each bucket who connected a Plex server they own"`
+	Shared   []int64 `json:"shared" doc:"The other people active in each bucket"`
+	People   int     `json:"people" doc:"People active in the period"`
+	LastWeek int     `json:"lastWeek" doc:"People active in the period's last seven days"`
+}
+
+type usageProposals struct {
+	Provider string `json:"provider" doc:"The provider's name when the proposals were drafted"`
+	Model    string `json:"model"`
+	Drafted  int64  `json:"drafted" doc:"Proposals the model drafted in the period"`
+	Approved int64  `json:"approved" doc:"Proposals people approved in the period"`
+	Rejected int64  `json:"rejected" doc:"Proposals people rejected in the period"`
+}
+
+type usageReplies struct {
+	Count     int64 `json:"count" doc:"Finished replies to the messages sent in the period"`
+	Failed    int64 `json:"failed" doc:"Those that failed"`
+	ToolCalls int64 `json:"toolCalls" doc:"Tools the chat model asked to call for them"`
+	MedianMs  int64 `json:"medianMs" doc:"How long half the replies that worked took, from sending to the end of the reply"`
+	P90Ms     int64 `json:"p90Ms" doc:"How long nine in ten of them took"`
 }
 
 type usageVectors struct {
@@ -71,17 +95,22 @@ type usageVectors struct {
 }
 
 type usageOutput struct {
-	Body struct {
-		Since      time.Time    `json:"since"`
-		Until      time.Time    `json:"until"`
-		BucketDays int          `json:"bucketDays" doc:"How many days each bucket covers"`
-		Buckets    []time.Time  `json:"buckets" doc:"When each bucket starts, oldest first"`
-		Totals     usageTotals  `json:"totals" doc:"What the instance has now"`
-		Users      []usageUser  `json:"users" doc:"Every user, oldest first"`
-		Chats      usageChats   `json:"chats"`
-		Models     []usageModel `json:"models" doc:"Every model called in the period, most tokens first"`
-		Vectors    usageVectors `json:"vectors"`
-	}
+	Body usageOutputBody
+}
+
+type usageOutputBody struct {
+	Since      time.Time        `json:"since"`
+	Until      time.Time        `json:"until"`
+	BucketDays int              `json:"bucketDays" doc:"How many days each bucket covers"`
+	Buckets    []time.Time      `json:"buckets" doc:"When each bucket starts, oldest first"`
+	Totals     usageTotals      `json:"totals" doc:"What the instance has now"`
+	Users      []usageUser      `json:"users" doc:"Every user, oldest first"`
+	Chats      usageChats       `json:"chats"`
+	Models     []usageModel     `json:"models" doc:"Every model called in the period, most tokens first"`
+	Vectors    usageVectors     `json:"vectors"`
+	Activity   usageActivity    `json:"activity"`
+	Proposals  []usageProposals `json:"proposals" doc:"Proposals by the model that drafted them, most drafted first"`
+	Replies    usageReplies     `json:"replies"`
 }
 
 func registerAdminUsage(api huma.API, d Deps) {
@@ -154,14 +183,33 @@ func (d Deps) getUsage(ctx context.Context, in *usageInput) (*usageOutput, error
 		New: rep.Chats[store.ChatNew], FromCollection: rep.Chats[store.ChatFromCollection],
 		FromFilm: rep.Chats[store.ChatFromFilm], Messages: rep.Messages,
 	}
+	b.Activity = usageActivity{
+		Owners: rep.Active[store.ActiveOwners], Shared: rep.Active[store.ActiveShared],
+		People: rep.ActivePeople, LastWeek: rep.ActiveLastWeek,
+	}
+	usageAI(rep, b)
+	v := rep.Vectors
+	b.Vectors = usageVectors{Stored: v.Stored, Bytes: v.Bytes, Dimensions: v.Dimensions, Earlier: v.Earlier, EarlierBytes: v.EarlierBytes}
+	return out, nil
+}
+
+// usageAI puts the report's models, proposals and chat replies in the body.
+func usageAI(rep store.UsageReport, b *usageOutputBody) {
 	b.Models = make([]usageModel, 0, len(rep.Models))
 	for _, m := range rep.Models {
 		b.Models = append(b.Models, usageModel{
 			Provider: m.Provider, Model: m.Model, Tokens: m.Tokens, Calls: m.Calls, FailedCalls: m.FailedCalls,
-			InputTokens: m.InputTokens, OutputTokens: m.OutputTokens, CacheReadTokens: m.CacheReadTokens,
+			InputTokens: m.InputTokens, OutputTokens: m.OutputTokens, CacheReadTokens: m.CacheReadTokens, TimedOut: m.TimedOut,
 		})
 	}
-	v := rep.Vectors
-	b.Vectors = usageVectors{Stored: v.Stored, Bytes: v.Bytes, Dimensions: v.Dimensions, Earlier: v.Earlier, EarlierBytes: v.EarlierBytes}
-	return out, nil
+	b.Proposals = make([]usageProposals, 0, len(rep.Proposals))
+	for _, p := range rep.Proposals {
+		b.Proposals = append(b.Proposals, usageProposals{
+			Provider: p.Provider, Model: p.Model, Drafted: p.Drafted, Approved: p.Approved, Rejected: p.Rejected,
+		})
+	}
+	r := rep.Replies
+	b.Replies = usageReplies{
+		Count: r.Count, Failed: r.Failed, ToolCalls: r.ToolCalls, MedianMs: r.Median.Milliseconds(), P90Ms: r.P90.Milliseconds(),
+	}
 }

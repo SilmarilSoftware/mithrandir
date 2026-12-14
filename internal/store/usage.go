@@ -39,6 +39,40 @@ type UsageReport struct {
 	// Plex counts work with Plex in each bucket: PlexWebhookEvents,
 	// PlexFilmsAdded and PlexFilmsRemoved.
 	Plex map[string][]int64
+	// Active counts the people who used Mithrandir in each bucket, as
+	// ActiveOwners (who connected a server they own) and ActiveShared (the
+	// rest). ActivePeople counts those active in the period, and
+	// ActiveLastWeek those active in its last seven days.
+	Active                       map[string][]int64
+	ActivePeople, ActiveLastWeek int
+	// Proposals are the proposals each model drafted and people decided in
+	// the period, most drafted first.
+	Proposals []UsageProposals
+	Replies   UsageReplies
+}
+
+// Who was active, for UsageReport.Active.
+const (
+	ActiveOwners = "owners"
+	ActiveShared = "shared"
+)
+
+// UsageProposals counts one provider's model's proposals in a period. A
+// proposal counts as drafted when it is made and as approved or rejected
+// when a person decides it, so the three need not add up.
+type UsageProposals struct {
+	Provider, Model             string
+	Drafted, Approved, Rejected int64
+}
+
+// UsageReplies sums the finished replies to the messages sent in a period,
+// the messages UsageReport.Messages counts. Median and P90
+// are how long half and nine in ten of the replies that worked took, from
+// sending the message to the end of the reply. ToolCalls counts the tools
+// the chat model asked to call for all of them.
+type UsageReplies struct {
+	Count, Failed, ToolCalls int64
+	Median, P90              time.Duration
 }
 
 // Where a conversation was started.
@@ -69,6 +103,8 @@ type UsageModel struct {
 	// Tokens counts input plus output tokens in each bucket.
 	Tokens                                                         []int64
 	Calls, FailedCalls, InputTokens, OutputTokens, CacheReadTokens int64
+	// TimedOut counts the failed calls that ran out of time.
+	TimedOut int64
 }
 
 // UsageVectors sums the stored embedding vectors. Stored and Bytes count
@@ -104,6 +140,9 @@ type usageRows struct {
 	calls       []db.AdminUsageModelCallsRow
 	vectors     []db.AdminUsageVectorsRow
 	plex        []db.AdminUsagePlexCountsRow
+	replies     []db.AdminUsageChatRepliesRow
+	activity    []db.AdminUsageActivityRow
+	proposals   []db.AdminUsageProposalsRow
 }
 
 func readUsage(ctx context.Context, q *db.Queries, adminID string, r UsageRange) (usageRows, error) {
@@ -142,6 +181,21 @@ func readUsage(ctx context.Context, q *db.Queries, adminID string, r UsageRange)
 	}); err != nil {
 		return out, fmt.Errorf("plex counts: %w", err)
 	}
+	if out.replies, err = q.AdminUsageChatReplies(ctx, db.AdminUsageChatRepliesParams{
+		Since: since, Until: until, AdminID: adminID,
+	}); err != nil {
+		return out, fmt.Errorf("chat replies: %w", err)
+	}
+	if out.activity, err = q.AdminUsageActivity(ctx, db.AdminUsageActivityParams{
+		Until: until, BucketMs: bucket, Since: since, AdminID: adminID,
+	}); err != nil {
+		return out, fmt.Errorf("activity: %w", err)
+	}
+	if out.proposals, err = q.AdminUsageProposals(ctx, db.AdminUsageProposalsParams{
+		Since: since, Until: until, AdminID: adminID,
+	}); err != nil {
+		return out, fmt.Errorf("proposals: %w", err)
+	}
 	return out, nil
 }
 
@@ -175,6 +229,86 @@ func (u usageRows) report(r UsageRange) UsageReport {
 	}
 	out.Models = u.models(r)
 	out.Vectors = u.vectorTotals()
+	u.active(&out, r)
+	out.Proposals = u.proposalsByModel()
+	out.Replies = u.replyTotals()
+	return out
+}
+
+// active counts the people active in each bucket and in the period. It
+// needs out.Users filled in, to tell owners from the rest.
+func (u usageRows) active(out *UsageReport, r UsageRange) {
+	owner := map[string]bool{}
+	for _, p := range out.Users {
+		owner[p.ID] = p.OwnedServers > 0
+	}
+	out.Active = map[string][]int64{ActiveOwners: make([]int64, r.Buckets), ActiveShared: make([]int64, r.Buckets)}
+	slot := bucketSlot(r)
+	period, week := map[string]bool{}, map[string]bool{}
+	for _, a := range u.activity {
+		s := slot(a.Bucket)
+		if s < 0 {
+			continue
+		}
+		who := ActiveShared
+		if owner[a.UserID] {
+			who = ActiveOwners
+		}
+		out.Active[who][s]++
+		period[a.UserID] = true
+		if time.Duration(a.Bucket+1)*r.Bucket <= 7*24*time.Hour {
+			week[a.UserID] = true
+		}
+	}
+	out.ActivePeople, out.ActiveLastWeek = len(period), len(week)
+}
+
+// proposalsByModel sums each model's proposals, most drafted first.
+func (u usageRows) proposalsByModel() []UsageProposals {
+	byModel := map[[2]string]int{}
+	var out []UsageProposals
+	for _, p := range u.proposals {
+		key := [2]string{p.Provider, p.Model}
+		i, ok := byModel[key]
+		if !ok {
+			i = len(out)
+			byModel[key] = i
+			out = append(out, UsageProposals{Provider: p.Provider, Model: p.Model})
+		}
+		m := &out[i]
+		switch p.Kind {
+		case "proposal_drafted":
+			m.Drafted += p.N
+		case "proposal_approved":
+			m.Approved += p.N
+		case "proposal_rejected":
+			m.Rejected += p.N
+		}
+	}
+	slices.SortStableFunc(out, func(a, b UsageProposals) int { return cmp.Compare(b.Drafted, a.Drafted) })
+	return out
+}
+
+// replyTotals counts the chat replies and how long those that worked took.
+func (u usageRows) replyTotals() UsageReplies {
+	var out UsageReplies
+	var took []int64
+	for _, r := range u.replies {
+		out.Count++
+		out.ToolCalls += r.ToolCalls
+		if r.Status != "succeeded" {
+			out.Failed++
+			continue
+		}
+		took = append(took, r.TookMs)
+	}
+	if len(took) > 0 {
+		slices.Sort(took)
+		rank := func(p int) time.Duration {
+			return time.Duration(took[(len(took)*p+99)/100-1]) * time.Millisecond
+		}
+		out.Median, out.P90 = rank(50), rank(90)
+	}
 	return out
 }
 
@@ -254,6 +388,7 @@ func (u usageRows) models(r UsageRange) []UsageModel {
 		m.InputTokens += c.InputTokens
 		m.OutputTokens += c.OutputTokens
 		m.CacheReadTokens += c.CacheReadTokens
+		m.TimedOut += c.TimedOut
 	}
 	out := make([]UsageModel, 0, len(byModel))
 	for _, m := range byModel {

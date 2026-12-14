@@ -270,8 +270,9 @@ title and exactly its items.
   get a proposal.
 - **Cost and privacy.** Tokens, latency, failure kind and tool calls are
   recorded per call in `ai_usage`. Settings › Usage shows admins counts read
-  from the database (people, servers, libraries, managed outputs, chats,
-  tokens by model, vectors); nothing about usage leaves the instance. Usage
+  from the database (people and who was active, servers, libraries,
+  managed outputs, chats and reply times, tokens, failures and proposals by
+  model, vectors); nothing about usage leaves the instance. Usage
   history beyond the app's own rows is kept by triggers and the outputs
   writer: the hours each person was active (`user_activity`) and hourly
   counts of webhook events, films written to Plex and proposals by model
