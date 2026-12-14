@@ -300,17 +300,17 @@ func TestUndoTakesAnAutoAddedFilmBackOut(t *testing.T) {
 	}
 	e.drainNewMedia(t)
 
-	_, home := e.review(t, r.s, "GET", "/api/v1/home", nil)
-	list, _ := home["autoAdded"].([]any)
-	if len(list) != 1 {
-		t.Fatalf("home autoAdded = %v, want the addition", home["autoAdded"])
+	kinds, entries := e.activityKinds(t, r)
+	if len(kinds) == 0 || kinds[0] != store.ActivityAutoAdded || entries[0]["autoAdditionId"] == nil {
+		t.Fatalf("activity = %v, want the addition first with Undo", entries)
 	}
-	a := list[0].(map[string]any)
-	if a["outputId"] != col.ID || a["itemId"] != newFilm || a["outputTitle"] != "A collection" {
+	a := entries[0]
+	if films := a["addedFilms"].([]any); a["outputId"] != col.ID || a["title"] != "A collection" ||
+		len(films) != 1 || films[0].(map[string]any)["title"] != titlesOf(t, r)[newFilm] {
 		t.Errorf("addition = %v", a)
 	}
 
-	undo := "/api/v1/auto-additions/" + a["id"].(string) + "/undo"
+	undo := "/api/v1/auto-additions/" + a["autoAdditionId"].(string) + "/undo"
 	other := e.newReviewer(t, "plex-friend", "fake-friend-token")
 	if status, _ := e.review(t, other.s, "POST", undo, nil); status != http.StatusNotFound {
 		t.Errorf("another user's undo = %d, want 404", status)
@@ -327,8 +327,8 @@ func TestUndoTakesAnAutoAddedFilmBackOut(t *testing.T) {
 	if run := e.updateJob(t, r, col.ID); run.Status != store.JobSucceeded {
 		t.Errorf("update = %+v, want succeeded", run)
 	}
-	if _, home := e.review(t, r.s, "GET", "/api/v1/home", nil); len(home["autoAdded"].([]any)) != 0 {
-		t.Errorf("home autoAdded after undo = %v, want none", home["autoAdded"])
+	if _, entries := e.activityKinds(t, r); slices.ContainsFunc(entries, func(e map[string]any) bool { return e["autoAdditionId"] != nil }) {
+		t.Errorf("activity after undo = %v, want no Undo left", entries)
 	}
 	if status, _ := e.review(t, r.s, "POST", undo, nil); status != http.StatusNotFound {
 		t.Errorf("second undo = %d, want 404", status)

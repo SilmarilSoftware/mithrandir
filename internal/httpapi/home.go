@@ -45,7 +45,6 @@ type homeOutput struct {
 	Body struct {
 		Libraries       []homeLibrary  `json:"libraries" doc:"The user's synced libraries, by title"`
 		StagedProposals int64          `json:"stagedProposals" doc:"Proposals waiting for review in all libraries, for the Review badge"`
-		AutoAdded       []autoAddition `json:"autoAdded" doc:"The latest films auto-apply rules added to collections and nobody undid, newest first; only on servers Plex last reported the user owns"`
 	}
 }
 
@@ -87,22 +86,10 @@ func (d Deps) getHome(ctx context.Context, _ *struct{}) (*homeOutput, error) {
 // the sync schedule's, 0 when it is off.
 func homeSummary(h store.Home, syncInterval time.Duration) *homeOutput {
 	names := make(map[string]string, len(h.Connections))
-	owned := make(map[string]bool, len(h.Connections))
 	for _, c := range h.Connections {
 		names[c.ID] = c.Name
-		owned[c.ID] = c.Role == store.PlexRoleOwner
-	}
-	ownedLibrary := map[string]bool{}
-	for _, l := range h.Libraries {
-		ownedLibrary[l.ID] = owned[l.ConnectionID]
 	}
 	out := &homeOutput{}
-	out.Body.AutoAdded = []autoAddition{}
-	for _, a := range h.AutoAdded {
-		if ownedLibrary[a.LibraryID] {
-			out.Body.AutoAdded = append(out.Body.AutoAdded, toAutoAddition(a))
-		}
-	}
 	out.Body.Libraries = make([]homeLibrary, 0, len(h.Libraries))
 	for _, l := range h.Libraries {
 		lib := homeLibraryOf(h, l, names[l.ConnectionID], syncInterval)

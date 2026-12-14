@@ -441,50 +441,6 @@
         ],
         "type": "object"
       },
-      "AutoAddition": {
-        "additionalProperties": false,
-        "properties": {
-          "addedAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "id": {
-            "description": "The addition's ID, for undoing it",
-            "type": "string"
-          },
-          "itemId": {
-            "description": "The film",
-            "type": "string"
-          },
-          "itemTitle": {
-            "type": "string"
-          },
-          "itemYear": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "libraryId": {
-            "type": "string"
-          },
-          "outputId": {
-            "description": "The managed collection the film joined",
-            "type": "string"
-          },
-          "outputTitle": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "outputId",
-          "outputTitle",
-          "libraryId",
-          "itemId",
-          "itemTitle",
-          "addedAt"
-        ],
-        "type": "object"
-      },
       "AutoApplyInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -2079,16 +2035,6 @@
             "readOnly": true,
             "type": "string"
           },
-          "autoAdded": {
-            "description": "The latest films auto-apply rules added to collections and nobody undid, newest first; only on servers Plex last reported the user owns",
-            "items": {
-              "$ref": "#/components/schemas/AutoAddition"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
-          },
           "libraries": {
             "description": "The user's synced libraries, by title",
             "items": {
@@ -2107,8 +2053,7 @@
         },
         "required": [
           "libraries",
-          "stagedProposals",
-          "autoAdded"
+          "stagedProposals"
         ],
         "type": "object"
       },

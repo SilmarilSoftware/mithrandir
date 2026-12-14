@@ -1651,21 +1651,6 @@ export interface components {
 			/** @description The collection's title */
 			outputTitle: string;
 		};
-		AutoAddition: {
-			/** Format: date-time */
-			addedAt: string;
-			/** @description The addition's ID, for undoing it */
-			id: string;
-			/** @description The film */
-			itemId: string;
-			itemTitle: string;
-			/** Format: int64 */
-			itemYear?: number;
-			libraryId: string;
-			/** @description The managed collection the film joined */
-			outputId: string;
-			outputTitle: string;
-		};
 		AutoApplyInputBody: {
 			/**
 			 * Format: uri
@@ -2350,8 +2335,6 @@ export interface components {
 			 * @example https://example.com/api/v1/schemas/HomeOutputBody.json
 			 */
 			readonly $schema?: string;
-			/** @description The latest films auto-apply rules added to collections and nobody undid, newest first; only on servers Plex last reported the user owns */
-			autoAdded: components['schemas']['AutoAddition'][] | null;
 			/** @description The user's synced libraries, by title */
 			libraries: components['schemas']['HomeLibrary'][] | null;
 			/**
