@@ -537,6 +537,11 @@ test('the owner asks chat for Christmas movies and stages the draft into the rev
 	await expect(answer.getByRole('button', { name: 'Debug' })).toHaveCount(0);
 	await expect(messages.getByRole('listitem', { name: 'You' }).getByRole('link')).toHaveCount(0);
 	const draft = answer.getByRole('article', { name: 'Draft: Christmas Classics' });
+	// The draft comes last, below the words that explain it.
+	await expect(answer.locator(':scope > :last-child')).toHaveAttribute(
+		'aria-label',
+		'Draft: Christmas Classics'
+	);
 	const items = draft.getByRole('list', { name: 'Items' }).getByRole('listitem');
 	await expect(items).toHaveCount(7);
 	await expect(items).toContainText(['Elf (2003)']);
