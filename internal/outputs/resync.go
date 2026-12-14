@@ -88,19 +88,29 @@ func (s *Service) Resync(ctx context.Context, j *jobs.Job) error {
 
 	want := map[string]bool{}
 	var adds []string
+	var put store.FilmChange
 	for _, it := range recorded {
 		want[it.RatingKey] = true
 		if !w.live[it.RatingKey] {
 			adds = append(adds, it.RatingKey)
+			put.Added = append(put.Added, store.Film{Title: it.Title, Year: it.Year, Key: it.RatingKey})
 		}
 	}
 	var removes []string
 	for key := range w.live {
 		if !want[key] {
 			removes = append(removes, key)
+			f := w.films[key]
+			f.Key = key
+			put.Removed = append(put.Removed, f)
 		}
 	}
 
+	// Saved before writing, so a retry after a partial or unrecorded write
+	// still records what this attempt wrote.
+	if err := tn.PlanOutputResync(ctx, o.ID, put); err != nil {
+		return fmt.Errorf("plan re-sync: %w", err)
+	}
 	total, done := int64(len(removes)+min(len(adds), 1)), int64(0)
 	for _, key := range removes {
 		if err := w.remove(ctx, key); err != nil {

@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+	'/api/v1/activity': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Every change Mithrandir made to the user's collections and playlists, in Plex or in its record of them, newest first
+		 * @description Collection changes are listed only on a server Plex last reported the user owns, as listAllOutputs lists collections. Changes are kept as long as Settings › Usage keeps usage history.
+		 */
+		get: operations['listActivity'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/admin/addresses': {
 		parameters: {
 			query?: never;
@@ -1462,6 +1482,63 @@ export interface components {
 			connectionId: string;
 			job: components['schemas']['Job'];
 		};
+		ActivityEntry: {
+			/**
+			 * Format: int64
+			 * @description How many films the change added
+			 */
+			added: number;
+			/** @description Up to 50 of the films it added, by name, in order */
+			addedFilms: components['schemas']['ActivityFilm'][] | null;
+			/** Format: date-time */
+			at: string;
+			/** @description For an auto_added change that can still be undone, the addition to pass to undoAutoAddition */
+			autoAdditionId?: string;
+			/** @description Whether Mithrandir did it on its own: an auto-apply rule added a film or turned itself off */
+			automatic: boolean;
+			id: string;
+			/**
+			 * @description created: a proposal made it in Plex. added: a proposal added films. auto_added: its auto-apply rule added a new film. edited: the person changed its films. synced_to_plex: Sync to Plex put Mithrandir's films back in Plex. synced_from_plex: Sync from Plex recorded what Plex holds. adopted: Mithrandir started managing it. deleted: it was deleted from Plex. auto_apply_on, auto_apply_off: its auto-apply rule turned on or off
+			 * @enum {string}
+			 */
+			kind:
+				| 'created'
+				| 'added'
+				| 'auto_added'
+				| 'edited'
+				| 'synced_to_plex'
+				| 'synced_from_plex'
+				| 'adopted'
+				| 'deleted'
+				| 'auto_apply_on'
+				| 'auto_apply_off';
+			libraryId: string;
+			/** @description The collection or playlist, while Mithrandir still manages it */
+			outputId?: string;
+			/**
+			 * @description Why an auto-apply rule turned itself off: the collection changed in Plex, went missing from Plex, or Plex no longer lets the person change it
+			 * @enum {string}
+			 */
+			reason?: 'drifted' | 'missing' | 'lost_access';
+			/**
+			 * Format: int64
+			 * @description How many films the change removed
+			 */
+			removed: number;
+			/** @description Up to 50 of the films it removed */
+			removedFilms: components['schemas']['ActivityFilm'][] | null;
+			/** @enum {string} */
+			target: 'collection' | 'playlist';
+			/** @description The collection's or playlist's title then */
+			title: string;
+			/** @description Whether someone undid this auto addition */
+			undone?: boolean;
+		};
+		ActivityFilm: {
+			title: string;
+			/** Format: int64 */
+			year?: number;
+		};
 		AddAddressInputBody: {
 			/**
 			 * Format: uri
@@ -2585,6 +2662,18 @@ export interface components {
 			/** Format: date-time */
 			updatedAt: string;
 		};
+		ListActivityOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ListActivityOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description Newest first */
+			entries: components['schemas']['ActivityEntry'][] | null;
+			/** @description Pass as cursor for the next, older page; absent on the last */
+			next?: string;
+		};
 		ListAdoptableOutputBody: {
 			/**
 			 * Format: uri
@@ -3704,7 +3793,7 @@ export interface components {
 			readonly $schema?: string;
 			/**
 			 * Format: int64
-			 * @description How many days of usage history Settings › Usage keeps: model calls, active hours and counts of work with Plex. Older history is deleted within the hour. 0 keeps all of it. 365 until an admin picks another
+			 * @description How many days of usage history Settings › Usage keeps: model calls, active hours and counts of work with Plex, and the changes listActivity lists. Older history is deleted within the hour. 0 keeps all of it. 365 until an admin picks another
 			 * @enum {integer}
 			 */
 			retentionDays: 0 | 90 | 180 | 365 | 730;
@@ -3866,6 +3955,57 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+	listActivity: {
+		parameters: {
+			query?: {
+				/** @description The next value of the page before, for older changes */
+				cursor?: string;
+				limit?: number;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ListActivityOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
 	listAddresses: {
 		parameters: {
 			query?: never;

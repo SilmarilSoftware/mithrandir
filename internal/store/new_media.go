@@ -45,8 +45,9 @@ func (t *Tenant) StageAddProposal(ctx context.Context, runID, outputID, itemID, 
 
 // FinishAddProposal records an approved add proposal as applied once its
 // items are in Plex, in one transaction: its live items join the end of
-// its output's recorded items (those recorded already stay where they are)
-// and the output is stamped as written now. A proposal that is no longer
+// its output's recorded items (those recorded already stay where they are),
+// the films it added are recorded as activity and the output is stamped as
+// written now. A proposal that is no longer
 // approved is ErrStateChanged.
 func (t *Tenant) FinishAddProposal(ctx context.Context, proposalID string) error {
 	pr, err := t.Proposal(ctx, proposalID)
@@ -57,9 +58,15 @@ func (t *Tenant) FinishAddProposal(ctx context.Context, proposalID string) error
 		if err := setState(ctx, q, t, proposalID, "approved", "applied"); err != nil {
 			return err
 		}
-		err := q.AppendManagedOutputProposalItems(ctx, db.AppendManagedOutputProposalItemsParams{ProposalID: proposalID, UserID: t.userID})
+		err := t.recordFilms(ctx, q, pr.OutputID, change{kind: ActivityAdded}, func() error {
+			err := q.AppendManagedOutputProposalItems(ctx, db.AppendManagedOutputProposalItemsParams{ProposalID: proposalID, UserID: t.userID})
+			if err != nil {
+				return fmt.Errorf("record added items: %w", err)
+			}
+			return nil
+		})
 		if err != nil {
-			return fmt.Errorf("record added items: %w", err)
+			return err
 		}
 		n, err := q.MarkManagedOutputWritten(ctx, db.MarkManagedOutputWrittenParams{Now: t.nullNow(), ID: pr.OutputID, UserID: t.userID})
 		return rowsOrNotFound("mark managed output written", n, err)
@@ -77,8 +84,8 @@ type AutoAddition struct {
 // outputs added a live item of its library to it in Plex, in one
 // transaction: the item joins the end of the output's recorded items
 // (unless it is recorded already), the output is stamped as written now,
-// and the addition is saved on behalf of whoever turned the rule on. It
-// returns the addition. A foreign output or item is ErrNotFound.
+// the addition is saved on behalf of whoever turned the rule on, and it is
+// recorded as activity. It returns the addition. A foreign output or item is ErrNotFound.
 func (t *Tenant) RecordAutoAddition(ctx context.Context, outputID, itemID string) (AutoAddition, error) {
 	id := t.s.newID()
 	err := t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
@@ -92,7 +99,20 @@ func (t *Tenant) RecordAutoAddition(ctx context.Context, outputID, itemID string
 		n, err = q.InsertAutoAddition(ctx, db.InsertAutoAdditionParams{
 			ID: id, ItemID: itemID, Now: t.s.nowMillis(), OutputID: outputID, UserID: t.userID,
 		})
-		return rowsOrNotFound("record auto addition", n, err)
+		if err := rowsOrNotFound("record auto addition", n, err); err != nil {
+			return err
+		}
+		films, err := outputFilms(ctx, q, t, outputID)
+		if err != nil {
+			return err
+		}
+		c := change{kind: ActivityAutoAdded, automatic: true, autoAdditionID: id}
+		for _, f := range films {
+			if f.ID == itemID {
+				c.films.Added = []Film{{Title: f.Title, Year: int(f.Year)}}
+			}
+		}
+		return t.record(ctx, q, outputID, c)
 	})
 	if err != nil {
 		return AutoAddition{}, err

@@ -47,8 +47,10 @@ func (s *Service) StartUpdate(ctx context.Context, tn *store.Tenant, outputID st
 
 // itemWriter adds and removes items on one Plex collection or playlist.
 type itemWriter struct {
-	// live is the rating keys of the items Plex holds now.
+	// live is the rating keys of the items Plex holds now, and films their
+	// titles as Plex gives them.
 	live   map[string]bool
+	films  map[string]store.Film
 	add    func(ctx context.Context, keys []string) error
 	remove func(ctx context.Context, key string) error
 }
@@ -161,7 +163,7 @@ func (s *Service) countWrites(ctx context.Context, added, removed int) {
 
 // plexWriter is writer without the counting.
 func plexWriter(ctx context.Context, o store.ManagedOutput, conn store.PlexConnection, pms *plex.PMSClient) (itemWriter, error) {
-	w := itemWriter{live: map[string]bool{}}
+	w := itemWriter{live: map[string]bool{}, films: map[string]store.Film{}}
 	if o.Kind == string(proposals.TargetCollection) {
 		if conn.Role != store.PlexRoleOwner {
 			return w, jobs.Permanent(ErrServerOwnerRequired)
@@ -172,6 +174,7 @@ func plexWriter(ctx context.Context, o store.ManagedOutput, conn store.PlexConne
 		}
 		for _, m := range items {
 			w.live[m.RatingKey] = true
+			w.films[m.RatingKey] = store.Film{Title: m.Title, Year: m.Year}
 		}
 		w.add = func(ctx context.Context, keys []string) error { return pms.AddToCollection(ctx, o.RatingKey, keys) }
 		w.remove = func(ctx context.Context, key string) error {
@@ -192,6 +195,7 @@ func plexWriter(ctx context.Context, o store.ManagedOutput, conn store.PlexConne
 	byKey := map[string][]string{}
 	for _, e := range entries {
 		w.live[e.Movie.RatingKey] = true
+		w.films[e.Movie.RatingKey] = store.Film{Title: e.Movie.Title, Year: e.Movie.Year}
 		byKey[e.Movie.RatingKey] = append(byKey[e.Movie.RatingKey], e.PlaylistItemID)
 	}
 	w.add = func(ctx context.Context, keys []string) error { return pms.AddToPlaylist(ctx, o.RatingKey, keys) }

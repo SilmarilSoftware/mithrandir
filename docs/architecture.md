@@ -199,6 +199,18 @@ abandoned apply claims to `apply_uncertain`, starts schedules, then serves.
   `item_details` row keyed by a hash of the shared details, so two users of
   one server store and embed them once. They are only ever read by joining
   from the tenant's own items, and a test over every query enforces it.
+- **Activity.** Every change to a managed output, in Plex or in
+  Mithrandir's record of it, writes one `activity_log` row in the same
+  transaction as the change: made, added to, auto-added to, edited, synced
+  to or from Plex, adopted, deleted, and its auto-apply rule turning on or
+  off. A row keeps the title and up to 50 film names on each side as they
+  were, so it reads right after the output is renamed or deleted. It hangs
+  off the library and is pruned with usage history. Sync to Plex saves the
+  films it is about to write on the output (`resync_films`) before writing,
+  and records them when a run finishes, so retries after a partial write
+  still record every film written. It records only those that still agree
+  with the record then, so a film an edit took out or put in meanwhile is
+  not claimed as written.
 - **Disconnecting a server** deletes the user's connection, and through
   `ON DELETE CASCADE` everything under it, items first a batch per
   transaction. Every table that hangs off a library or item cascades, and a
@@ -278,8 +290,8 @@ title and exactly its items.
   history beyond the app's own rows is kept by triggers and the outputs
   writer: the hours each person was active (`user_activity`) and hourly
   counts of webhook events, films written to Plex and proposals by model
-  (`usage_counts`). It, and `ai_usage`, is pruned hourly past the retention
-  an admin picks (a year by default). Anthropic requests use prompt caching.
+  (`usage_counts`). It, `ai_usage` and the Activity page's `activity_log`
+  are pruned hourly past the retention an admin picks (a year by default). Anthropic requests use prompt caching.
   The settings page says plainly that a cloud provider receives titles,
   summaries and chat text.
 
