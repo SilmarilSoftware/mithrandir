@@ -173,10 +173,16 @@ func settled(c FilmChange, items []db.ListManagedOutputItemsRow) FilmChange {
 }
 
 // mergeFilms returns into with the films of add it lacks appended, by
-// their Plex rating key: two films may share a title and year.
+// their Plex rating key: two films may share a title and year. It runs in
+// linear time, since a sync can put back a whole large library.
 func mergeFilms(into, add []Film) []Film {
+	seen := make(map[string]bool, len(into)+len(add))
+	for _, f := range into {
+		seen[f.Key] = true
+	}
 	for _, f := range add {
-		if !slices.ContainsFunc(into, func(g Film) bool { return g.Key == f.Key }) {
+		if !seen[f.Key] {
+			seen[f.Key] = true
 			into = append(into, f)
 		}
 	}
