@@ -312,7 +312,7 @@ func TestPruneUsageDeletesHistoryPastTheRetention(t *testing.T) {
 	if err != nil || n != 4 {
 		t.Fatalf("PruneUsage = %d, %v; want 4 rows: a model call, an active hour, a count and a change", n, err)
 	}
-	if got, err := owner.Activity(ctx, time.Time{}, "", 10); err != nil || len(got) != 1 || got[0].At.Before(t0.Add(-MinUsageRetentionDays*24*time.Hour)) {
+	if got, err := owner.Activity(ctx, everywhere(t, owner, 10)); err != nil || len(got) != 1 || got[0].At.Before(t0.Add(-MinUsageRetentionDays*24*time.Hour)) {
 		t.Errorf("activity left = %+v, %v; want only the change inside the retention", got, err)
 	}
 	if got := tokens(); got != 10 {
