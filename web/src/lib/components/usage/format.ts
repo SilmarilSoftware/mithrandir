@@ -51,3 +51,16 @@ export function foldSeries(series: Series[], keep = 4): Series[] {
 	const other = rest[0].values.map((_, i) => rest.reduce((sum, s) => sum + (s.values[i] ?? 0), 0));
 	return [...series.slice(0, keep), { name: 'Other', values: other }];
 }
+
+/** A wait in milliseconds: "0.8 s", "12 s", "1 min 5 s". */
+export function duration(ms: number): string {
+	if (ms < 10_000) return `${(ms / 1000).toFixed(1)} s`;
+	if (ms < 60_000) return `${Math.round(ms / 1000)} s`;
+	const secs = Math.round(ms / 1000);
+	return `${Math.floor(secs / 60)} min ${secs % 60} s`;
+}
+
+/** part as a whole percentage of whole, or "–" when whole is 0. */
+export function percent(part: number, whole: number): string {
+	return whole ? `${Math.round((100 * part) / whole)}%` : '–';
+}

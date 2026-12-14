@@ -5085,6 +5085,50 @@
         ],
         "type": "object"
       },
+      "UsageActivity": {
+        "additionalProperties": false,
+        "properties": {
+          "lastWeek": {
+            "description": "People active in the period's last seven days",
+            "format": "int64",
+            "type": "integer"
+          },
+          "owners": {
+            "description": "People active in each bucket who connected a Plex server they own",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "people": {
+            "description": "People active in the period",
+            "format": "int64",
+            "type": "integer"
+          },
+          "shared": {
+            "description": "The other people active in each bucket",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "owners",
+          "shared",
+          "people",
+          "lastWeek"
+        ],
+        "type": "object"
+      },
       "UsageChats": {
         "additionalProperties": false,
         "properties": {
@@ -5172,6 +5216,11 @@
           "provider": {
             "type": "string"
           },
+          "timedOut": {
+            "description": "Failed calls that ran out of time",
+            "format": "int64",
+            "type": "integer"
+          },
           "tokens": {
             "description": "Input plus output tokens, per bucket",
             "items": {
@@ -5192,7 +5241,8 @@
           "failedCalls",
           "inputTokens",
           "outputTokens",
-          "cacheReadTokens"
+          "cacheReadTokens",
+          "timedOut"
         ],
         "type": "object"
       },
@@ -5207,6 +5257,9 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "activity": {
+            "$ref": "#/components/schemas/UsageActivity"
           },
           "bucketDays": {
             "description": "How many days each bucket covers",
@@ -5236,6 +5289,19 @@
               "array",
               "null"
             ]
+          },
+          "proposals": {
+            "description": "Proposals by the model that drafted them, most drafted first",
+            "items": {
+              "$ref": "#/components/schemas/UsageProposals"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "replies": {
+            "$ref": "#/components/schemas/UsageReplies"
           },
           "since": {
             "format": "date-time",
@@ -5272,7 +5338,83 @@
           "users",
           "chats",
           "models",
-          "vectors"
+          "vectors",
+          "activity",
+          "proposals",
+          "replies"
+        ],
+        "type": "object"
+      },
+      "UsageProposals": {
+        "additionalProperties": false,
+        "properties": {
+          "approved": {
+            "description": "Proposals people approved in the period",
+            "format": "int64",
+            "type": "integer"
+          },
+          "drafted": {
+            "description": "Proposals the model drafted in the period",
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "provider": {
+            "description": "The provider's name when the proposals were drafted",
+            "type": "string"
+          },
+          "rejected": {
+            "description": "Proposals people rejected in the period",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "provider",
+          "model",
+          "drafted",
+          "approved",
+          "rejected"
+        ],
+        "type": "object"
+      },
+      "UsageReplies": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "description": "Chat replies finished in the period",
+            "format": "int64",
+            "type": "integer"
+          },
+          "failed": {
+            "description": "Those that failed",
+            "format": "int64",
+            "type": "integer"
+          },
+          "medianMs": {
+            "description": "How long half the replies that worked took, from sending to the end of the reply",
+            "format": "int64",
+            "type": "integer"
+          },
+          "p90Ms": {
+            "description": "How long nine in ten of them took",
+            "format": "int64",
+            "type": "integer"
+          },
+          "toolCalls": {
+            "description": "Tools the chat model asked to call for them",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "failed",
+          "toolCalls",
+          "medianMs",
+          "p90Ms"
         ],
         "type": "object"
       },

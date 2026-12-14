@@ -58,11 +58,12 @@ ORDER BY bucket, started_from;
 -- name: AdminUsageChatTurns :many
 -- Messages sent in chat in the period, by bucket: each is one chat.turn job,
 -- counted when it was queued. Runs are found through each user's index of
--- them by time.
+-- them by time: CROSS JOIN keeps users the outer loop, as SQLite would
+-- otherwise scan every run.
 SELECT CAST((@until - j.created_at - 1) / @bucket_ms AS INTEGER) AS bucket,
     CAST(count(*) AS INTEGER) AS turns
 FROM users u
-JOIN job_runs j ON j.user_id = u.id AND j.created_at >= @since AND j.created_at < @until
+CROSS JOIN job_runs j ON j.user_id = u.id AND j.created_at >= @since AND j.created_at < @until
 WHERE j.type = 'chat.turn'
   AND EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = @admin_id AND a.role = 'admin')
 GROUP BY bucket
@@ -76,13 +77,46 @@ SELECT CAST((@until - u.created_at - 1) / @bucket_ms AS INTEGER) AS bucket,
     CAST(sum(1 - u.ok) AS INTEGER) AS failed_calls,
     CAST(sum(u.input_tokens) AS INTEGER) AS input_tokens,
     CAST(sum(u.output_tokens) AS INTEGER) AS output_tokens,
-    CAST(sum(u.cache_read_tokens) AS INTEGER) AS cache_read_tokens
+    CAST(sum(u.cache_read_tokens) AS INTEGER) AS cache_read_tokens,
+    CAST(sum(u.failure = 'timeout') AS INTEGER) AS timed_out
 FROM ai_usage u
 JOIN ai_providers p ON p.id = u.provider_id
 WHERE u.created_at >= @since AND u.created_at < @until
   AND EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = @admin_id AND a.role = 'admin')
 GROUP BY bucket, u.provider_id, u.model
 ORDER BY bucket, p.name, u.model;
+
+-- name: AdminUsageChatReplies :many
+-- Each finished chat turn in the period: how long the person waited from
+-- sending to the end of the reply, and how many tools the chat model asked
+-- to call on the way.
+SELECT CAST(j.finished_at - j.created_at AS INTEGER) AS took_ms, j.status,
+    CAST(coalesce((SELECT sum(x.tool_calls) FROM ai_usage x
+        WHERE x.job_run_id = j.id AND x.role = 'chat'), 0) AS INTEGER) AS tool_calls
+FROM users u
+CROSS JOIN job_runs j ON j.user_id = u.id AND j.created_at >= @since AND j.created_at < @until
+WHERE j.type = 'chat.turn' AND j.finished_at IS NOT NULL
+  AND EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = @admin_id AND a.role = 'admin');
+
+-- name: AdminUsageActivity :many
+-- The people active in each bucket of the period, once each, from the
+-- hours their sessions were used.
+SELECT DISTINCT CAST((@until - h.hour - 1) / @bucket_ms AS INTEGER) AS bucket, h.user_id
+FROM users u
+CROSS JOIN user_activity h ON h.user_id = u.id AND h.hour >= @since AND h.hour < @until
+WHERE EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = @admin_id AND a.role = 'admin')
+ORDER BY bucket, h.user_id;
+
+-- name: AdminUsageProposals :many
+-- Proposals drafted, approved and rejected in the period, by the provider
+-- and model that drafted them.
+SELECT c.provider, c.model, c.kind, CAST(sum(c.n) AS INTEGER) AS n
+FROM usage_counts c
+WHERE c.hour >= @since AND c.hour < @until
+  AND c.kind IN ('proposal_drafted', 'proposal_approved', 'proposal_rejected')
+  AND EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = @admin_id AND a.role = 'admin')
+GROUP BY c.provider, c.model, c.kind
+ORDER BY c.provider, c.model, c.kind;
 
 -- name: AdminUsageVectors :many
 -- The stored vectors of each embedding model: how many, the size of one,

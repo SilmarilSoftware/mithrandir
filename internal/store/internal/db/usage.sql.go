@@ -9,6 +9,104 @@ import (
 	"context"
 )
 
+const adminUsageActivity = `-- name: AdminUsageActivity :many
+SELECT DISTINCT CAST((?1 - h.hour - 1) / ?2 AS INTEGER) AS bucket, h.user_id
+FROM users u
+CROSS JOIN user_activity h ON h.user_id = u.id AND h.hour >= ?3 AND h.hour < ?1
+WHERE EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = ?4 AND a.role = 'admin')
+ORDER BY bucket, h.user_id
+`
+
+type AdminUsageActivityParams struct {
+	Until    int64
+	BucketMs int64
+	Since    int64
+	AdminID  string
+}
+
+type AdminUsageActivityRow struct {
+	Bucket int64
+	UserID string
+}
+
+// The people active in each bucket of the period, once each, from the
+// hours their sessions were used.
+func (q *Queries) AdminUsageActivity(ctx context.Context, arg AdminUsageActivityParams) ([]AdminUsageActivityRow, error) {
+	rows, err := q.db.QueryContext(ctx, adminUsageActivity,
+		arg.Until,
+		arg.BucketMs,
+		arg.Since,
+		arg.AdminID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AdminUsageActivityRow
+	for rows.Next() {
+		var i AdminUsageActivityRow
+		if err := rows.Scan(&i.Bucket, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const adminUsageChatReplies = `-- name: AdminUsageChatReplies :many
+SELECT CAST(j.finished_at - j.created_at AS INTEGER) AS took_ms, j.status,
+    CAST(coalesce((SELECT sum(x.tool_calls) FROM ai_usage x
+        WHERE x.job_run_id = j.id AND x.role = 'chat'), 0) AS INTEGER) AS tool_calls
+FROM users u
+CROSS JOIN job_runs j ON j.user_id = u.id AND j.created_at >= ?1 AND j.created_at < ?2
+WHERE j.type = 'chat.turn' AND j.finished_at IS NOT NULL
+  AND EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = ?3 AND a.role = 'admin')
+`
+
+type AdminUsageChatRepliesParams struct {
+	Since   int64
+	Until   int64
+	AdminID string
+}
+
+type AdminUsageChatRepliesRow struct {
+	TookMs    int64
+	Status    string
+	ToolCalls int64
+}
+
+// Each finished chat turn in the period: how long the person waited from
+// sending to the end of the reply, and how many tools the chat model asked
+// to call on the way.
+func (q *Queries) AdminUsageChatReplies(ctx context.Context, arg AdminUsageChatRepliesParams) ([]AdminUsageChatRepliesRow, error) {
+	rows, err := q.db.QueryContext(ctx, adminUsageChatReplies, arg.Since, arg.Until, arg.AdminID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AdminUsageChatRepliesRow
+	for rows.Next() {
+		var i AdminUsageChatRepliesRow
+		if err := rows.Scan(&i.TookMs, &i.Status, &i.ToolCalls); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const adminUsageChatStarts = `-- name: AdminUsageChatStarts :many
 SELECT CAST((?1 - c.created_at - 1) / ?2 AS INTEGER) AS bucket,
     CAST(CASE WHEN c.seed_output_id IS NOT NULL THEN 'collection'
@@ -69,7 +167,7 @@ const adminUsageChatTurns = `-- name: AdminUsageChatTurns :many
 SELECT CAST((?1 - j.created_at - 1) / ?2 AS INTEGER) AS bucket,
     CAST(count(*) AS INTEGER) AS turns
 FROM users u
-JOIN job_runs j ON j.user_id = u.id AND j.created_at >= ?3 AND j.created_at < ?1
+CROSS JOIN job_runs j ON j.user_id = u.id AND j.created_at >= ?3 AND j.created_at < ?1
 WHERE j.type = 'chat.turn'
   AND EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = ?4 AND a.role = 'admin')
 GROUP BY bucket
@@ -90,7 +188,8 @@ type AdminUsageChatTurnsRow struct {
 
 // Messages sent in chat in the period, by bucket: each is one chat.turn job,
 // counted when it was queued. Runs are found through each user's index of
-// them by time.
+// them by time: CROSS JOIN keeps users the outer loop, as SQLite would
+// otherwise scan every run.
 func (q *Queries) AdminUsageChatTurns(ctx context.Context, arg AdminUsageChatTurnsParams) ([]AdminUsageChatTurnsRow, error) {
 	rows, err := q.db.QueryContext(ctx, adminUsageChatTurns,
 		arg.Until,
@@ -216,7 +315,8 @@ SELECT CAST((?1 - u.created_at - 1) / ?2 AS INTEGER) AS bucket,
     CAST(sum(1 - u.ok) AS INTEGER) AS failed_calls,
     CAST(sum(u.input_tokens) AS INTEGER) AS input_tokens,
     CAST(sum(u.output_tokens) AS INTEGER) AS output_tokens,
-    CAST(sum(u.cache_read_tokens) AS INTEGER) AS cache_read_tokens
+    CAST(sum(u.cache_read_tokens) AS INTEGER) AS cache_read_tokens,
+    CAST(sum(u.failure = 'timeout') AS INTEGER) AS timed_out
 FROM ai_usage u
 JOIN ai_providers p ON p.id = u.provider_id
 WHERE u.created_at >= ?3 AND u.created_at < ?1
@@ -241,6 +341,7 @@ type AdminUsageModelCallsRow struct {
 	InputTokens     int64
 	OutputTokens    int64
 	CacheReadTokens int64
+	TimedOut        int64
 }
 
 // Model calls in the period by bucket, provider and model.
@@ -267,6 +368,60 @@ func (q *Queries) AdminUsageModelCalls(ctx context.Context, arg AdminUsageModelC
 			&i.InputTokens,
 			&i.OutputTokens,
 			&i.CacheReadTokens,
+			&i.TimedOut,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const adminUsageProposals = `-- name: AdminUsageProposals :many
+SELECT c.provider, c.model, c.kind, CAST(sum(c.n) AS INTEGER) AS n
+FROM usage_counts c
+WHERE c.hour >= ?1 AND c.hour < ?2
+  AND c.kind IN ('proposal_drafted', 'proposal_approved', 'proposal_rejected')
+  AND EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = ?3 AND a.role = 'admin')
+GROUP BY c.provider, c.model, c.kind
+ORDER BY c.provider, c.model, c.kind
+`
+
+type AdminUsageProposalsParams struct {
+	Since   int64
+	Until   int64
+	AdminID string
+}
+
+type AdminUsageProposalsRow struct {
+	Provider string
+	Model    string
+	Kind     string
+	N        int64
+}
+
+// Proposals drafted, approved and rejected in the period, by the provider
+// and model that drafted them.
+func (q *Queries) AdminUsageProposals(ctx context.Context, arg AdminUsageProposalsParams) ([]AdminUsageProposalsRow, error) {
+	rows, err := q.db.QueryContext(ctx, adminUsageProposals, arg.Since, arg.Until, arg.AdminID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AdminUsageProposalsRow
+	for rows.Next() {
+		var i AdminUsageProposalsRow
+		if err := rows.Scan(
+			&i.Provider,
+			&i.Model,
+			&i.Kind,
+			&i.N,
 		); err != nil {
 			return nil, err
 		}

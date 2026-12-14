@@ -16,7 +16,7 @@
   "GET /api/v1/admin/plex-webhook": 5,
   "GET /api/v1/admin/sync-settings": 5,
   "GET /api/v1/admin/trusted-proxies": 4,
-  "GET /api/v1/admin/usage": 12,
+  "GET /api/v1/admin/usage": 15,
   "GET /api/v1/admin/usage-settings": 5,
   "GET /api/v1/admin/users": 5,
   "GET /api/v1/auth/address": 0,

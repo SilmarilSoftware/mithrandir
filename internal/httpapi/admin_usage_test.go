@@ -77,6 +77,14 @@ func TestUsageReportForAdmins(t *testing.T) {
 	if chats := out["chats"].(map[string]any); len(chats["messages"].([]any)) != 7 {
 		t.Errorf("chats = %v, want a count per day", chats)
 	}
+	// Signing in made both people active today; the member owns no server.
+	act := out["activity"].(map[string]any)
+	if owners, shared := act["owners"].([]any), act["shared"].([]any); len(owners) != 7 || shared[6] != 2.0 || act["people"] != 2.0 || act["lastWeek"] != 2.0 {
+		t.Errorf("activity = %v, want both people active today", act)
+	}
+	if p, r := out["proposals"].([]any), out["replies"].(map[string]any); len(p) != 0 || r["count"] != 0.0 || m["timedOut"] != 0.0 {
+		t.Errorf("proposals %v, replies %v, timeouts %v, want none", p, r, m["timedOut"])
+	}
 
 	if code, out := e.send(t, admin, "GET", "/api/v1/admin/usage?days=365&utcOffset=-480", ""); code != http.StatusOK ||
 		out["bucketDays"] != 7.0 || len(out["buckets"].([]any)) != 53 || out["until"] != "2026-11-24T08:00:00Z" {

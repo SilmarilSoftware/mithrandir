@@ -66,10 +66,17 @@ const report = (over: Partial<Report> = {}): Report => ({
 			failedCalls: 1,
 			inputTokens: 4500,
 			outputTokens: 500,
-			cacheReadTokens: 3000
+			cacheReadTokens: 3000,
+			timedOut: 1
 		}
 	],
 	vectors: { stored: 200_000, bytes: 307_200_000, dimensions: 384, earlier: 0, earlierBytes: 0 },
+	activity: { owners: [1, 0, 1], shared: [0, 2, 1], people: 3, lastWeek: 2 },
+	proposals: [
+		{ provider: 'Anthropic', model: 'claude-haiku-5-5', drafted: 12, approved: 6, rejected: 2 },
+		{ provider: '', model: '', drafted: 3, approved: 0, rejected: 0 }
+	],
+	replies: { count: 14, failed: 1, toolCalls: 21, medianMs: 2400, p90Ms: 65_000 },
 	...over
 });
 
@@ -93,6 +100,10 @@ describe('UsageReport', () => {
 		).toBeVisible();
 		expect(screen.getByRole('img', { name: /^Messages sent: 14 messages/ })).toBeVisible();
 		expect(screen.getByRole('img', { name: /^Model tokens: 5,000 tokens/ })).toBeVisible();
+		expect(
+			screen.getByRole('img', { name: 'Active people: 5 people from Nov 21 to Nov 23' })
+		).toBeVisible();
+		expect(screen.getByText('3 people in this period, 2 in the last 7 days.')).toBeVisible();
 
 		const models = screen.getByRole('table', { name: 'Model calls in this period' });
 		expect(cells(within(models).getAllByRole('row')[1])).toEqual([
@@ -100,8 +111,8 @@ describe('UsageReport', () => {
 			'12',
 			'4,500',
 			'500',
-			'3,000',
-			'1'
+			'3,000 67%',
+			'1 1 timed out'
 		]);
 
 		const people = within(screen.getByRole('table', { name: 'People' })).getAllByRole('row');
@@ -126,7 +137,8 @@ describe('UsageReport', () => {
 			failedCalls: 0,
 			inputTokens: tokens.reduce((a, b) => a + b, 0),
 			outputTokens: 0,
-			cacheReadTokens: 0
+			cacheReadTokens: 0,
+			timedOut: 0
 		});
 		render(UsageReport, {
 			report: report({ models: [qwen('Ollama', [5, 0, 0]), qwen('Ollama GPU', [0, 0, 7])] })
@@ -136,6 +148,31 @@ describe('UsageReport', () => {
 			'qwen3:1.7b (Ollama)',
 			'qwen3:1.7b (Ollama GPU)'
 		]);
+	});
+
+	it('shows how chat replied and what each model proposed', () => {
+		render(UsageReport, { report: report() });
+		const stat = (label: string) => screen.getByText(label, { selector: 'dt' }).parentElement;
+		expect(stat('Half took under')).toHaveTextContent('2.4 s');
+		expect(stat('Nine in ten under')).toHaveTextContent('1 min 5 s');
+		expect(stat('Tools per reply')).toHaveTextContent('1.5');
+		expect(stat('Failed')).toHaveTextContent('1 of 14');
+
+		const rows = within(
+			screen.getByRole('table', { name: 'Proposals by model in this period' })
+		).getAllByRole('row');
+		expect(cells(rows[1])).toEqual(['claude-haiku-5-5 Anthropic', '12', '6', '2', '75%']);
+		expect(cells(rows[2])).toEqual(['No model', '3', '0', '0', '–']);
+	});
+
+	it('leaves out reply times when no reply worked', () => {
+		render(UsageReport, {
+			report: report({ replies: { count: 2, failed: 2, toolCalls: 0, medianMs: 0, p90Ms: 0 } })
+		});
+		expect(screen.queryByText('Half took under')).toBeNull();
+		expect(screen.getByText('Failed', { selector: 'dt' }).parentElement).toHaveTextContent(
+			'2 of 2'
+		);
 	});
 
 	it('says when nothing happened and no vectors are stored', () => {
@@ -148,10 +185,15 @@ describe('UsageReport', () => {
 					messages: [0, 0, 0]
 				},
 				models: [],
-				vectors: { stored: 0, bytes: 0, dimensions: 0, earlier: 5, earlierBytes: 7680 }
+				vectors: { stored: 0, bytes: 0, dimensions: 0, earlier: 5, earlierBytes: 7680 },
+				activity: { owners: [0, 0, 0], shared: [0, 0, 0], people: 0, lastWeek: 0 },
+				proposals: [],
+				replies: { count: 0, failed: 0, toolCalls: 0, medianMs: 0, p90Ms: 0 }
 			})
 		});
-		expect(screen.getAllByText('None in this period.')).toHaveLength(3);
+		expect(screen.getAllByText('None in this period.')).toHaveLength(4);
+		expect(screen.getByText('No chat replies in this period.')).toBeVisible();
+		expect(screen.getByText('No proposals in this period.')).toBeVisible();
 		expect(screen.queryByRole('table', { name: 'Model calls in this period' })).toBeNull();
 		expect(screen.getByText(/5 vectors, 8 KB, from models no index uses now/)).toBeVisible();
 	});

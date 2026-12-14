@@ -3,8 +3,10 @@
 	import Badge from '../ui/Badge.svelte';
 	import Card from '../ui/Card.svelte';
 	import BarChart from './BarChart.svelte';
+	import ChatReplies from './ChatReplies.svelte';
+	import ProposalsByModel from './ProposalsByModel.svelte';
 	import Stat from './Stat.svelte';
-	import { count, foldSeries, size } from './format.ts';
+	import { count, foldSeries, percent, size } from './format.ts';
 
 	type Report = components['schemas']['UsageOutputBody'];
 
@@ -26,6 +28,10 @@
 		{ name: 'From a film', values: report.chats.fromFilm ?? [] }
 	]);
 	const messages = $derived([{ name: 'Messages', values: report.chats.messages ?? [] }]);
+	const active = $derived([
+		{ name: 'Server owners', values: report.activity.owners ?? [] },
+		{ name: 'Shared users', values: report.activity.shared ?? [] }
+	]);
 	// A model two providers serve is named with its provider, so each
 	// series keeps its own name.
 	const tokens = $derived(
@@ -80,6 +86,26 @@
 	<div class="grid gap-6 lg:grid-cols-2">
 		<Card
 			class="min-w-0"
+			title="Active people"
+			description="People who used Mithrandir, each counted once a {report.bucketDays > 1
+				? 'week'
+				: 'day'}."
+		>
+			<BarChart
+				label="Active people"
+				unit="people"
+				{buckets}
+				bucketDays={report.bucketDays}
+				series={active}
+			/>
+			<p class="text-sm text-muted-fg">
+				{plural(report.activity.people, 'person', 'people')} in this period, {count(
+					report.activity.lastWeek
+				)} in the last 7 days.
+			</p>
+		</Card>
+		<Card
+			class="min-w-0"
 			title="Chats started"
 			description="New conversations, and where people started them. Deleted chats are not counted."
 		>
@@ -100,11 +126,12 @@
 				series={messages}
 			/>
 		</Card>
+		<ChatReplies replies={report.replies} />
 	</div>
 
 	<Card
 		title="Model tokens"
-		description="Input and output tokens of every model call, by model: chat, categorizing, search and provider tests."
+		description="Input and output tokens of every model call, by model: chat, categorizing, search and provider tests. From cache is the input a host read from its prompt cache, which it bills for less."
 	>
 		<BarChart
 			label="Model tokens"
@@ -137,8 +164,18 @@
 								<td class="py-2 pr-4 text-right">{count(m.calls)}</td>
 								<td class="py-2 pr-4 text-right">{count(m.inputTokens)}</td>
 								<td class="py-2 pr-4 text-right">{count(m.outputTokens)}</td>
-								<td class="py-2 pr-4 text-right">{count(m.cacheReadTokens)}</td>
-								<td class="py-2 text-right">{count(m.failedCalls)}</td>
+								<td class="py-2 pr-4 text-right whitespace-nowrap">
+									{count(m.cacheReadTokens)}
+									{#if m.cacheReadTokens}<span class="text-xs text-muted-fg">
+											{percent(m.cacheReadTokens, m.inputTokens)}
+										</span>{/if}
+								</td>
+								<td class="py-2 text-right whitespace-nowrap">
+									{count(m.failedCalls)}
+									{#if m.timedOut}<span class="text-xs text-muted-fg">
+											{m.timedOut} timed out
+										</span>{/if}
+								</td>
 							</tr>
 						{/each}
 					</tbody>
@@ -146,6 +183,8 @@
 			</div>
 		{/if}
 	</Card>
+
+	<ProposalsByModel proposals={report.proposals ?? []} />
 
 	<Card title="People" description="What each person has connected and made. Counts only.">
 		<div class="overflow-x-auto">
