@@ -370,6 +370,7 @@ type ManagedOutput struct {
 	AutoApplySetAt     sql.NullInt64
 	AutoApplyOffReason sql.NullString
 	AutoApplyOffAt     sql.NullInt64
+	ResyncFilms        string
 }
 
 type ManagedOutputEdit struct {

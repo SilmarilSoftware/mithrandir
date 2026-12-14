@@ -38,5 +38,11 @@ CREATE INDEX idx_activity_log_user ON activity_log (user_id, created_at, id);
 CREATE INDEX idx_activity_log_library ON activity_log (library_id);
 CREATE INDEX idx_activity_log_output ON activity_log (output_id);
 
+-- The films a Sync to Plex is putting back or taking out, kept until it
+-- finishes, so a retry after a partial or unrecorded write still records
+-- what the earlier attempts wrote.
+ALTER TABLE managed_outputs ADD COLUMN resync_films TEXT NOT NULL DEFAULT '{}';
+
 -- +goose Down
+ALTER TABLE managed_outputs DROP COLUMN resync_films;
 DROP TABLE activity_log;

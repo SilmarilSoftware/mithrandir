@@ -122,7 +122,7 @@ func (s *Service) stampIfStale(ctx context.Context, tn *store.Tenant, lib store.
 	if status != DriftChanged {
 		return nil
 	}
-	if err := tn.FinishOutputResync(ctx, o.ID, true, store.FilmChange{}); err != nil {
+	if err := tn.FinishOutputResync(ctx, o.ID, true); err != nil {
 		return fmt.Errorf("record sync from Plex: %w", err)
 	}
 	return nil

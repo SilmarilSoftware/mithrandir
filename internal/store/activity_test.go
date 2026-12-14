@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -117,10 +118,11 @@ func TestActivityRecordsEachChangeToACollection(t *testing.T) {
 	_, err = tn.StartOutputEdit(ctx, o.ID, []string{id["Beta"], id["Gamma"]}, testUpdateJob)
 	must(err)
 	must(tn.FinishOutputEdit(ctx, o.ID))
-	must(tn.FinishOutputResync(ctx, o.ID, true, FilmChange{})) // a stamp writes no entry
+	must(tn.FinishOutputResync(ctx, o.ID, true)) // a stamp writes no entry
 
 	tick()
-	must(tn.FinishOutputResync(ctx, o.ID, true, FilmChange{Added: []Film{{Title: "Beta"}}, Removed: []Film{{Title: "Zeta"}}}))
+	must(tn.PlanOutputResync(ctx, o.ID, FilmChange{Added: []Film{{Title: "Beta"}}, Removed: []Film{{Title: "Zeta"}}}))
+	must(tn.FinishOutputResync(ctx, o.ID, true))
 	tick()
 	_, err = tn.ReplaceOutputItems(ctx, o.ID, []string{"12", "13"})
 	must(err)
@@ -323,6 +325,70 @@ func TestActivityListsOnlyTheLibrariesAsked(t *testing.T) {
 		if got := titles(tc.page); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s = %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+// A Sync to Plex keeps the films it writes until it finishes, so every
+// attempt's writes land in one entry, even when an attempt failed part way
+// or its entry could not be saved. Sync from Plex drops them.
+func TestActivityKeepsAResyncsFilmsUntilItFinishes(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, now := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	_, other := mustUser(t, s, "plex-b", RoleMember)
+	lib, err := tn.SaveLibrary(ctx, mustConnection(t, tn, "conn-a").ID, "1", "Movies", "movie", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	syncAll(t, tn, lib.ID, "sync-1", CatalogItem{RatingKey: "10", MediaType: "movie", Title: "Alpha"})
+	o, err := tn.AdoptOutput(ctx, Adoption{LibraryID: lib.ID, Kind: "collection", RatingKey: "70", Title: "Westerns", ItemRatingKeys: []string{"10"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	film := func(title string) []Film { return []Film{{Title: title}} }
+
+	// The first attempt plans Beta back in and Zeta out, then fails part
+	// way; the retry finds only Zeta left to take out.
+	must(tn.PlanOutputResync(ctx, o.ID, FilmChange{Added: film("Beta"), Removed: film("Zeta")}))
+	must(tn.PlanOutputResync(ctx, o.ID, FilmChange{Removed: film("Zeta")}))
+	*now = now.Add(time.Minute)
+	must(tn.FinishOutputResync(ctx, o.ID, true))
+	must(tn.FinishOutputResync(ctx, o.ID, true)) // nothing waits any more
+
+	// An entry that cannot be saved leaves the films waiting.
+	must(tn.PlanOutputResync(ctx, o.ID, FilmChange{Added: film("Gamma")}))
+	if _, err := s.db.Exec(`CREATE TRIGGER no_activity BEFORE INSERT ON activity_log BEGIN SELECT RAISE(ABORT, 'no activity'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := tn.FinishOutputResync(ctx, o.ID, true); err == nil {
+		t.Fatal("FinishOutputResync with no entry saved succeeded, want an error")
+	}
+	if _, err := s.db.Exec(`DROP TRIGGER no_activity`); err != nil {
+		t.Fatal(err)
+	}
+	*now = now.Add(time.Minute)
+	must(tn.FinishOutputResync(ctx, o.ID, false))
+
+	// Sync from Plex makes Plex's films the record: nothing waits.
+	must(tn.PlanOutputResync(ctx, o.ID, FilmChange{Added: film("Delta")}))
+	if _, err := tn.ReplaceOutputItems(ctx, o.ID, []string{"10"}); err != nil {
+		t.Fatal(err)
+	}
+	must(tn.FinishOutputResync(ctx, o.ID, true))
+
+	want := []string{"adopted Westerns +Alpha", "synced_to_plex Westerns +Beta -Zeta", "synced_to_plex Westerns +Gamma"}
+	if got := activityLines(t, tn); !reflect.DeepEqual(got, want) {
+		t.Errorf("activity =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if err := other.PlanOutputResync(ctx, o.ID, FilmChange{Added: film("Beta")}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("another user's plan = %v, want ErrNotFound", err)
 	}
 }
 

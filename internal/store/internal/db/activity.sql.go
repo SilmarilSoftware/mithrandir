@@ -10,6 +10,26 @@ import (
 	"database/sql"
 )
 
+const getManagedOutputResyncFilms = `-- name: GetManagedOutputResyncFilms :one
+SELECT m.resync_films FROM managed_outputs m
+JOIN tenant_users t ON t.id = m.user_id
+WHERE m.id = ?1 AND m.user_id = ?2
+`
+
+type GetManagedOutputResyncFilmsParams struct {
+	ID     string
+	UserID string
+}
+
+// The films a Sync to Plex of one of the user's outputs has written or is
+// writing, not yet recorded as activity.
+func (q *Queries) GetManagedOutputResyncFilms(ctx context.Context, arg GetManagedOutputResyncFilmsParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, getManagedOutputResyncFilms, arg.ID, arg.UserID)
+	var resync_films string
+	err := row.Scan(&resync_films)
+	return resync_films, err
+}
+
 const insertActivity = `-- name: InsertActivity :execrows
 
 INSERT INTO activity_log (
@@ -167,6 +187,26 @@ DELETE FROM activity_log WHERE activity_log.user_id IN (SELECT id FROM users) AN
 // Walks each person's changes through their index.
 func (q *Queries) PruneActivity(ctx context.Context, before int64) (int64, error) {
 	result, err := q.db.ExecContext(ctx, pruneActivity, before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setManagedOutputResyncFilms = `-- name: SetManagedOutputResyncFilms :execrows
+UPDATE managed_outputs SET resync_films = ?1
+WHERE managed_outputs.id = ?2 AND managed_outputs.user_id = ?3
+    AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = managed_outputs.user_id)
+`
+
+type SetManagedOutputResyncFilmsParams struct {
+	Films  string
+	ID     string
+	UserID string
+}
+
+func (q *Queries) SetManagedOutputResyncFilms(ctx context.Context, arg SetManagedOutputResyncFilmsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setManagedOutputResyncFilms, arg.Films, arg.ID, arg.UserID)
 	if err != nil {
 		return 0, err
 	}

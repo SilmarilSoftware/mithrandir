@@ -146,7 +146,7 @@ func (q *Queries) GetApplyResult(ctx context.Context, arg GetApplyResultParams) 
 }
 
 const getManagedOutput = `-- name: GetManagedOutput :one
-SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at, m.deleted_at, m.auto_apply, m.auto_apply_set_by, m.auto_apply_set_at, m.auto_apply_off_reason, m.auto_apply_off_at
+SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at, m.deleted_at, m.auto_apply, m.auto_apply_set_by, m.auto_apply_set_at, m.auto_apply_off_reason, m.auto_apply_off_at, m.resync_films
 FROM managed_outputs m
 JOIN tenant_users t ON t.id = m.user_id
 WHERE m.id = ?1 AND m.user_id = ?2 AND m.deleted_at IS NULL
@@ -178,6 +178,7 @@ func (q *Queries) GetManagedOutput(ctx context.Context, arg GetManagedOutputPara
 		&i.AutoApplySetAt,
 		&i.AutoApplyOffReason,
 		&i.AutoApplyOffAt,
+		&i.ResyncFilms,
 	)
 	return i, err
 }
@@ -512,7 +513,7 @@ func (q *Queries) ListAdoptablePlaylists(ctx context.Context, arg ListAdoptableP
 }
 
 const listLibraryManagedOutputs = `-- name: ListLibraryManagedOutputs :many
-SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at, m.deleted_at, m.auto_apply, m.auto_apply_set_by, m.auto_apply_set_at, m.auto_apply_off_reason, m.auto_apply_off_at
+SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at, m.deleted_at, m.auto_apply, m.auto_apply_set_by, m.auto_apply_set_at, m.auto_apply_off_reason, m.auto_apply_off_at, m.resync_films
 FROM managed_outputs m
 JOIN tenant_users t ON t.id = m.user_id
 WHERE m.library_id = ?1 AND m.user_id = ?2 AND m.deleted_at IS NULL
@@ -551,6 +552,7 @@ func (q *Queries) ListLibraryManagedOutputs(ctx context.Context, arg ListLibrary
 			&i.AutoApplySetAt,
 			&i.AutoApplyOffReason,
 			&i.AutoApplyOffAt,
+			&i.ResyncFilms,
 		); err != nil {
 			return nil, err
 		}
@@ -666,7 +668,7 @@ func (q *Queries) ListManagedOutputItems(ctx context.Context, arg ListManagedOut
 }
 
 const listManagedOutputs = `-- name: ListManagedOutputs :many
-SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at, m.deleted_at, m.auto_apply, m.auto_apply_set_by, m.auto_apply_set_at, m.auto_apply_off_reason, m.auto_apply_off_at
+SELECT m.id, m.user_id, m.library_id, m.kind, m.rating_key, m.title, m.last_proposal_id, m.last_synced_at, m.created_at, m.updated_at, m.deleted_at, m.auto_apply, m.auto_apply_set_by, m.auto_apply_set_at, m.auto_apply_off_reason, m.auto_apply_off_at, m.resync_films
 FROM managed_outputs m
 JOIN tenant_users t ON t.id = m.user_id
 WHERE m.user_id = ?1 AND m.deleted_at IS NULL
@@ -699,6 +701,7 @@ func (q *Queries) ListManagedOutputs(ctx context.Context, userID string) ([]Mana
 			&i.AutoApplySetAt,
 			&i.AutoApplyOffReason,
 			&i.AutoApplyOffAt,
+			&i.ResyncFilms,
 		); err != nil {
 			return nil, err
 		}

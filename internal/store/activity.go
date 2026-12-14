@@ -2,9 +2,11 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/store/internal/db"
@@ -108,6 +110,56 @@ func (t *Tenant) Activity(ctx context.Context, p ActivityPage) ([]Activity, erro
 		out = append(out, a)
 	}
 	return out, nil
+}
+
+// PlanOutputResync adds put, the films a Sync to Plex of one of the
+// user's outputs is about to put back in Plex or take out, to those it has
+// waiting. FinishOutputResync records them all as one entry, so a sync
+// that fails part way, or whose record fails, still records what it wrote
+// once a later attempt finishes. A foreign output is ErrNotFound.
+func (t *Tenant) PlanOutputResync(ctx context.Context, id string, put FilmChange) error {
+	if put.Empty() {
+		return nil
+	}
+	return t.s.inTx(ctx, func(_ *sql.Tx, q *db.Queries) error {
+		waiting, err := resyncFilms(ctx, q, t, id)
+		if err != nil {
+			return err
+		}
+		waiting.Added = mergeFilms(waiting.Added, put.Added)
+		waiting.Removed = mergeFilms(waiting.Removed, put.Removed)
+		return setResyncFilms(ctx, q, t, id, waiting)
+	})
+}
+
+// resyncFilms returns the films a Sync to Plex of one of the user's
+// outputs has written or is writing, not yet recorded.
+func resyncFilms(ctx context.Context, q *db.Queries, t *Tenant, id string) (FilmChange, error) {
+	raw, err := q.GetManagedOutputResyncFilms(ctx, db.GetManagedOutputResyncFilmsParams{ID: id, UserID: t.userID})
+	if err != nil {
+		return FilmChange{}, notFound("read waiting re-sync films", err)
+	}
+	var c FilmChange
+	if err := json.Unmarshal([]byte(raw), &c); err != nil {
+		return FilmChange{}, fmt.Errorf("read waiting re-sync films: %w", err)
+	}
+	return c, nil
+}
+
+func setResyncFilms(ctx context.Context, q *db.Queries, t *Tenant, id string, c FilmChange) error {
+	raw, _ := json.Marshal(c) // A FilmChange always marshals.
+	n, err := q.SetManagedOutputResyncFilms(ctx, db.SetManagedOutputResyncFilmsParams{Films: string(raw), ID: id, UserID: t.userID})
+	return rowsOrNotFound("save waiting re-sync films", n, err)
+}
+
+// mergeFilms returns into with the films of add it lacks appended.
+func mergeFilms(into, add []Film) []Film {
+	for _, f := range add {
+		if !slices.Contains(into, f) {
+			into = append(into, f)
+		}
+	}
+	return into
 }
 
 // jsonStrings is ids as a JSON array, for a query's json_each.
