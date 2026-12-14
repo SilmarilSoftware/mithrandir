@@ -108,7 +108,7 @@ jobs:
       - name: Restore perf history
         id: perf-history
         if: ${{ !cancelled() && contains(env.SUITES, 'perf') }}
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: perf-history
           key: perf-history-${{ github.run_id }}
@@ -130,7 +130,7 @@ jobs:
             tee -a "$GITHUB_STEP_SUMMARY"
       - name: Save perf history
         if: ${{ !cancelled() && contains(env.SUITES, 'perf') && github.event_name != 'pull_request' }}
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           path: perf-history
           key: perf-history-${{ github.run_id }}
