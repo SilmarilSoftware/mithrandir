@@ -77,6 +77,7 @@ var modelRoles = []string{ai.ModelRoleChat, ai.ModelRoleCategorize, ai.ModelRole
 func registerAdminAI(api huma.API, d Deps) {
 	registerProviderChecks(api, d)
 	registerModelUsage(api, d)
+	registerChatModels(api, d)
 	tags := []string{"admin"}
 	errs := []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound}
 
@@ -100,7 +101,8 @@ func registerAdminAI(api huma.API, d Deps) {
 	huma.Register(api, huma.Operation{
 		OperationID: "deleteModelProvider", Method: http.MethodDelete, Path: "/api/v1/admin/model-providers/{id}",
 		Summary: "Remove a model provider no role uses", Tags: tags, DefaultStatus: http.StatusNoContent,
-		Errors: append(errs, http.StatusConflict),
+		Description: "The chat models it offered go with it.",
+		Errors:      append(errs, http.StatusConflict),
 	}, d.deleteModelProvider)
 
 	huma.Register(api, huma.Operation{

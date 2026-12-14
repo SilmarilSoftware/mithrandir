@@ -180,6 +180,16 @@ type ChatMessage struct {
 	CreatedAt      int64
 }
 
+type ChatModel struct {
+	ID         int64
+	ProviderID string
+	Model      string
+	Name       string
+	Note       string
+	CreatedAt  int64
+	UpdatedAt  int64
+}
+
 type ChatProposal struct {
 	ID                string
 	UserID            string

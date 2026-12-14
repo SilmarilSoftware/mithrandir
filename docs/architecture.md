@@ -246,6 +246,10 @@ title and exactly its items.
   `embed`. No model is hard-coded. Presets (`internal/ai/presets.json`) and
   suggested models per hardware tier (`internal/ai/defaults.go`) are data;
   a suggestion is offered, never picked automatically.
+- **Chat models.** An admin offers several chat models (`chat_models`), each
+  with the name and note people see. The `chat` role is the default, which
+  new chats start on; triggers keep it in the list, and removing a provider
+  removes the models it offered.
 - **Embeddings stay local by default.** The `builtin` provider runs
   `granite-embedding-small-english-r2` (384 dimensions) in pure Go, from
   files the image ships and checks against pinned sha256 sums. Startup picks
