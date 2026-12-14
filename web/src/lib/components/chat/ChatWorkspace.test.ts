@@ -220,6 +220,57 @@ describe('ChatWorkspace', () => {
 		expect(await sent.json()).toEqual({ text: 'Something cosy' });
 	});
 
+	it('keeps the streamed words until the saved reply lands, then puts the draft below them', async () => {
+		const saved = {
+			status: 200,
+			body: {
+				...conv('c1', 'Heists'),
+				messages: [
+					msg('m1', 'user', 'Make a heist playlist'),
+					msg('m2', 'assistant', '', [{ id: 't1', name: 'draft_proposal', input: {} }]),
+					msg('m3', 'tool', 'raw result'),
+					msg('m4', 'assistant', 'Rififi leads, for its silent break-in.')
+				],
+				drafts: [
+					{
+						id: 'd1',
+						messageId: 'm2',
+						createdAt: at,
+						draft: { title: 'Heist Night', target: 'playlist', items: ['i1'] },
+						items: [{ id: 'i1', title: 'Rififi', year: 1955 }]
+					}
+				]
+			}
+		};
+		// The reload after the reply finishes waits until the test lets it go.
+		let land = () => {};
+		const held = new Promise<void>((r) => (land = r));
+		let loads = 0;
+		routes({
+			'GET /api/v1/conversations/c1': async () => {
+				if (++loads === 1) return detail('c1', [msg('m1', 'user', 'Make a heist playlist')]);
+				await held;
+				return saved;
+			}
+		});
+		const { stream } = await start('c1');
+		await screen.findByText('Make a heist playlist');
+		stream.send('chat', chat('token', { text: 'Rififi leads, ' }));
+		const live = await screen.findByRole('listitem', { name: 'Reply in progress' });
+		await waitFor(() => expect(live).toHaveTextContent('Rififi leads,'));
+
+		stream.send('chat', chat('finished'));
+		await waitFor(() => expect(loads).toBe(2));
+		expect(screen.getByText('Rififi leads,')).toBeInTheDocument();
+
+		land();
+		const card = await screen.findByRole('article', { name: 'Draft: Heist Night' });
+		const answer = screen.getByRole('listitem', { name: 'Mithrandir' });
+		expect(answer.lastElementChild).toBe(card);
+		expect(answer).toHaveTextContent(/Rififi leads, for its silent break-in\.\s*Draft playlist/i);
+		expect(screen.queryByRole('listitem', { name: 'Reply in progress' })).not.toBeInTheDocument();
+	});
+
 	it('says when a reply fails', async () => {
 		routes({ 'GET /api/v1/conversations/c1': detail('c1', [msg('m1', 'user', 'Hi')]) });
 		const { stream } = await start('c1');
@@ -279,7 +330,7 @@ describe('ChatWorkspace', () => {
 		expect(screen.queryByText('Hel')).not.toBeInTheDocument();
 	});
 
-	it('shows a draft after the message that made it and keeps it staged after reload', async () => {
+	it('shows a draft below the reply that explains it and keeps it staged after reload', async () => {
 		const withDraft = (proposalId?: string) => ({
 			status: 200,
 			body: {
@@ -311,7 +362,7 @@ describe('ChatWorkspace', () => {
 		const before = (a: Node, b: Node) =>
 			Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 		expect(before(screen.getByText('Drafted a list'), card)).toBe(true);
-		expect(before(card, screen.getByText('Drafted it.'))).toBe(true);
+		expect(before(screen.getByText('Drafted it.'), card)).toBe(true);
 
 		await fireEvent.click(within(card).getByRole('button', { name: 'Send to review' }));
 		expect(await within(card).findByRole('link', { name: 'Open in Review' })).toHaveAttribute(

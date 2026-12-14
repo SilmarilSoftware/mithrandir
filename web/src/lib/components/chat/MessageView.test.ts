@@ -103,6 +103,42 @@ describe('MessageView', () => {
 		]);
 	});
 
+	it('puts a turn’s drafts after its words, with Debug last', () => {
+		render(MessageView, {
+			turn: null,
+			debug: true,
+			messages: [
+				messages[0],
+				{
+					...message('m2', 'assistant', ''),
+					toolCalls: [{ id: 't1', name: 'draft_proposal', input: {} }]
+				},
+				{ ...message('m3', 'assistant', ''), role: 'tool' as const },
+				message('m4', 'assistant', 'Rififi leads, for its silent break-in.')
+			],
+			drafts: [
+				{
+					id: 'd1',
+					messageId: 'm2',
+					createdAt: '2026-11-26T07:00:00Z',
+					draft: { title: 'Heist Night', target: 'playlist', items: ['i1'] },
+					items: [{ id: 'i1', title: 'Rififi', year: 1955 }]
+				}
+			]
+		});
+		const answer = screen.getByRole('listitem', { name: 'Mithrandir' });
+		expect(
+			[...answer.children].map(
+				(el) => el.getAttribute('aria-label') ?? el.textContent?.trim().split('\n')[0]
+			)
+		).toEqual([
+			'Drafted a list',
+			'Rififi leads, for its silent break-in.',
+			'Draft: Heist Night',
+			'Debug'
+		]);
+	});
+
 	it('shows no Debug button unless Debug is on', () => {
 		render(MessageView, { messages, turn: null });
 

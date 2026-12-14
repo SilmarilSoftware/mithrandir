@@ -36,12 +36,16 @@
 	} = $props();
 
 	// One user message and Mithrandir's answer to it per turn; the answer's
-	// tool calls fold into one line, then its drafts, then its words.
+	// tool calls fold into one line, then its words, then its drafts, so a
+	// draft lands below the writeup that explains it, where the reader is.
 	const turns = $derived(groupTurns(messages));
 	const draftsOf = (t: ChatTurn) => drafts.filter((d) => t.messageIds.includes(d.messageId));
 	// A draft whose message is not loaded goes last.
 	const orphans = $derived(drafts.filter((d) => !messages.some((m) => m.id === d.messageId)));
-	const live = $derived(turn && !turn.done ? turn : null);
+	// A finished reply stays as it streamed until the saved one replaces it,
+	// so its words never blink out while the conversation reloads. A failed
+	// reply shows its error instead.
+	const live = $derived(turn && !turn.error ? turn : null);
 	const debuggable = (t: ChatTurn) => debug && t.user !== null && t.user.id !== live?.messageId;
 	// Per turn, by its user message: saving, the saved snapshot's ID, or why
 	// saving failed.
@@ -102,10 +106,10 @@
 		{#if answered(t) || debuggable(t)}
 			<li aria-label="Mithrandir" class="flex min-w-0 flex-col gap-3">
 				<StepsLine steps={t.steps} {library} />
-				{#each draftsOf(t) as d (d.id)}{@render draftCard(d)}{/each}
 				{#each t.replies as r (r.id)}
 					<Markdown text={r.text} />
 				{/each}
+				{#each draftsOf(t) as d (d.id)}{@render draftCard(d)}{/each}
 				{#if debuggable(t)}
 					{@const id = t.user!.id}
 					{@const snap = snapshots[id]}
@@ -138,7 +142,7 @@
 		<li class="flex flex-col">{@render draftCard(d)}</li>
 	{/each}
 	{#if live}
-		<li aria-label="Reply in progress" aria-busy="true" class="flex flex-col gap-3">
+		<li aria-label="Reply in progress" aria-busy={!live.done} class="flex flex-col gap-3">
 			<StepsLine steps={liveSteps(live.tools)} {library} />
 			{#if live.text}
 				<Markdown text={live.text} />
