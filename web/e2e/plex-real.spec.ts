@@ -165,7 +165,8 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 	await page.goto('/settings/models');
 	await page.getByRole('button', { name: 'Add provider' }).click();
 	const form = page.getByRole('dialog', { name: 'Add provider' });
-	await form.getByLabel('Provider').selectOption({ label: 'Ollama' });
+	await form.getByRole('combobox', { name: 'Provider' }).click();
+	await page.getByRole('option', { name: 'Ollama', exact: true }).click();
 	await form.getByLabel('Name').fill(provider.name);
 	await form.getByLabel('Base URL').fill(provider.url);
 	await form.getByRole('button', { name: 'Save provider' }).click();
@@ -176,10 +177,10 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 		['Search index', provider.embed]
 	]) {
 		const job = page.getByRole('form', { name: `${name} job` });
-		await job
-			.getByRole('combobox', { name: 'Provider', exact: true })
-			.selectOption({ label: provider.name });
-		await job.getByRole('combobox', { name: 'Model', exact: true }).selectOption(model);
+		await job.getByRole('combobox', { name: 'Provider', exact: true }).click();
+		await page.getByRole('option', { name: provider.name, exact: true }).click();
+		await job.getByRole('combobox', { name: 'Model', exact: true }).click();
+		await page.getByRole('option', { name: model, exact: true }).click();
 		await expect(job.getByText(`✓ Saved. ${name} now uses ${model}.`)).toBeVisible();
 	}
 

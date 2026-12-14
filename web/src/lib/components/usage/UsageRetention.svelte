@@ -3,7 +3,7 @@
 	import { toast } from '../ui/toast.svelte';
 	import Card from '../ui/Card.svelte';
 	import Field from '../ui/Field.svelte';
-	import Select from '../ui/Select.svelte';
+	import Dropdown from '../ui/Dropdown.svelte';
 
 	type Days = 0 | 90 | 180 | 365 | 730;
 
@@ -41,10 +41,12 @@
 	description="How long this page keeps model calls, active hours and work with Plex, and how far back everyone's Activity goes. Older history is deleted within the hour."
 >
 	<Field label="Keep usage for">
-		<Select bind:value={picked} onchange={change} disabled={busy}>
-			{#each choices as c (c.days)}
-				<option value={String(c.days)}>{c.label}</option>
-			{/each}
-		</Select>
+		<Dropdown
+			label="Keep usage for"
+			value={picked}
+			options={choices.map((c) => ({ value: String(c.days), label: c.label }))}
+			onpick={(v) => ((picked = v), change())}
+			disabled={busy}
+		/>
 	</Field>
 </Card>

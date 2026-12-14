@@ -4,8 +4,9 @@ import { goto } from '$app/navigation';
 import { FakeEventSource } from '#lib/testing/eventsource.ts';
 import { stubApi, type Reply } from '#lib/testing/fetch.ts';
 import ChatWorkspace from './ChatWorkspace.svelte';
+import { pickOption } from '#lib/testing/dropdown.ts';
 
-vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(), afterNavigate: vi.fn() }));
 
 const at = '2026-11-26T07:00:00Z';
 // Local times, so Today and Earlier split the same in every time zone.
@@ -366,7 +367,7 @@ describe('ChatWorkspace', () => {
 		await start('c2');
 		expect(await screen.findByRole('heading', { name: 'Ghibli' })).toBeInTheDocument();
 		expect(screen.getByText('Anime · 9 films')).toBeInTheDocument();
-		expect(screen.getByRole('combobox', { name: 'Chat about' })).toHaveValue('l2');
+		expect(screen.getByRole('combobox', { name: 'Chat about' })).toHaveTextContent('Anime');
 		expect(screen.getByRole('link', { name: 'Ghibli' })).toHaveAttribute('aria-current', 'page');
 	});
 
@@ -420,9 +421,7 @@ describe('ChatWorkspace', () => {
 		});
 		await start('c1');
 		await screen.findByText('Hi');
-		await fireEvent.change(screen.getByRole('combobox', { name: 'Chat about' }), {
-			target: { value: 'l2' }
-		});
+		await pickOption(screen.getByRole('combobox', { name: 'Chat about' }), 'Anime');
 		expect(localStorage.getItem('mithrandir.library')).toBe('l2');
 		expect(goto).toHaveBeenCalledWith('/chat');
 	});
@@ -438,9 +437,7 @@ describe('ChatWorkspace', () => {
 		});
 		await start();
 		expect(screen.getByText('Movies · 21 films')).toBeInTheDocument();
-		await fireEvent.change(screen.getByRole('combobox', { name: 'Chat about' }), {
-			target: { value: 'l2' }
-		});
+		await pickOption(screen.getByRole('combobox', { name: 'Chat about' }), 'Anime');
 		expect(await screen.findByText('Anime · 9 films')).toBeInTheDocument();
 		expect(goto).not.toHaveBeenCalledWith('/chat');
 		await fireEvent.input(screen.getByRole('textbox', { name: 'Message' }), {
@@ -455,21 +452,19 @@ describe('ChatWorkspace', () => {
 		routes({ 'GET /api/v1/conversations': list() });
 		localStorage.setItem('mithrandir.library', 'l2');
 		const first = await start();
-		expect(screen.getByRole('combobox', { name: 'Chat about' })).toHaveValue('l2');
+		expect(screen.getByRole('combobox', { name: 'Chat about' })).toHaveTextContent('Anime');
 		expect(screen.getByText('Anime · 9 films')).toBeInTheDocument();
 		first.view.unmount();
 
 		await start('', 'l1');
-		expect(screen.getByRole('combobox', { name: 'Chat about' })).toHaveValue('l1');
+		expect(screen.getByRole('combobox', { name: 'Chat about' })).toHaveTextContent('Movies');
 	});
 
 	it('remembers the library picked for a new chat', async () => {
 		routes({ 'GET /api/v1/conversations': list() });
 		await start();
-		expect(screen.getByRole('combobox', { name: 'Chat about' })).toHaveValue('l1');
-		await fireEvent.change(screen.getByRole('combobox', { name: 'Chat about' }), {
-			target: { value: 'l2' }
-		});
+		expect(screen.getByRole('combobox', { name: 'Chat about' })).toHaveTextContent('Movies');
+		await pickOption(screen.getByRole('combobox', { name: 'Chat about' }), 'Anime');
 		expect(localStorage.getItem('mithrandir.library')).toBe('l2');
 	});
 

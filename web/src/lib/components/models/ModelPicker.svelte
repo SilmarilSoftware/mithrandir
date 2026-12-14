@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Field from '#lib/components/ui/Field.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
-	import Select from '#lib/components/ui/Select.svelte';
+	import Dropdown from '#lib/components/ui/Dropdown.svelte';
 	import {
 		capabilitySummary,
 		isEmbedding,
@@ -82,6 +82,14 @@
 	);
 
 	const name = (m: string) => (embed && m === embedModel ? `${m} (suggested)` : m);
+	const option = (m: string) => ({ value: m, label: name(m) });
+	// A stored name the host no longer lists stays first, and typing another
+	// name is always last.
+	const extra = $derived([
+		...(unlisted ? [{ value, label: `${value} (not listed)` }] : []),
+		...(groups.length > 1 ? [] : (groups[0]?.models ?? []).map(option))
+	]);
+	const typed = { value: other, label: 'Type another name…' };
 
 	function choose(v: string) {
 		if (v === other) {
@@ -95,20 +103,20 @@
 
 <Field label="Model" hint={status}>
 	{#if listed && !typing}
-		<Select {value} onchange={(e) => choose(e.currentTarget.value)} required {disabled}>
-			<option value="" disabled>Pick a model</option>
-			{#if unlisted}<option {value}>{value} (not listed)</option>{/if}
-			{#each groups as g (g.label)}
-				{#if groups.length > 1}
-					<optgroup label={g.label}>
-						{#each g.models as m (m)}<option value={m}>{name(m)}</option>{/each}
-					</optgroup>
-				{:else}
-					{#each g.models as m (m)}<option value={m}>{name(m)}</option>{/each}
-				{/if}
-			{/each}
-			<option value={other}>Type another name…</option>
-		</Select>
+		<Dropdown
+			label="Model"
+			{value}
+			placeholder="Pick a model"
+			options={groups.length > 1 ? extra : [...extra, typed]}
+			groups={groups.length > 1
+				? [
+						...groups.map((g) => ({ heading: g.label, options: g.models.map(option) })),
+						{ heading: 'Other', options: [typed] }
+					]
+				: []}
+			onpick={choose}
+			{disabled}
+		/>
 	{:else}
 		<Input
 			bind:value

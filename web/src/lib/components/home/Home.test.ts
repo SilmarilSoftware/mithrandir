@@ -5,6 +5,7 @@ import type { HomeLibrary } from '#lib/home/home.ts';
 import { FakeEventSource } from '#lib/testing/eventsource.ts';
 import { stubApi, type Reply } from '#lib/testing/fetch.ts';
 import Home from './Home.svelte';
+import { dropdownOptions, pickOption } from '#lib/testing/dropdown.ts';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
@@ -377,15 +378,11 @@ describe('Home', () => {
 		});
 		render(Home, { libraries: [movies, anime, westerns], name: 'Mike', admin: true, now });
 		const picker = screen.getByRole('combobox', { name: 'Ask about' });
-		expect(picker).toHaveValue('l3');
-		expect(
-			within(picker)
-				.getAllByRole('option')
-				.map((o) => o.textContent)
-		).toEqual(['Movies', 'Westerns']);
+		expect(picker).toHaveTextContent('Westerns');
+		expect(await dropdownOptions(picker)).toEqual(['Movies', 'Westerns']);
 		expect(screen.getByRole('textbox', { name: 'Ask about Westerns' })).toBeInTheDocument();
 
-		await fireEvent.change(picker, { target: { value: 'l1' } });
+		await pickOption(picker, 'Movies');
 		expect(localStorage.getItem('mithrandir.library')).toBe('l1');
 		await fireEvent.click(screen.getByRole('button', { name: 'A thriller for tonight' }));
 		const box = screen.getByRole('textbox', { name: 'Ask about Movies' });

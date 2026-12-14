@@ -2,7 +2,7 @@
 	import Button from '#lib/components/ui/Button.svelte';
 	import Field from '#lib/components/ui/Field.svelte';
 	import Input from '#lib/components/ui/Input.svelte';
-	import Select from '#lib/components/ui/Select.svelte';
+	import Dropdown from '#lib/components/ui/Dropdown.svelte';
 	import {
 		capabilitySummary,
 		presetFor,
@@ -126,14 +126,17 @@
 <form class="flex flex-col gap-3" onsubmit={submit}>
 	{#if failure}<p role="alert" class="text-sm text-danger">{failure}</p>{/if}
 	<Field label="Provider">
-		<Select value={presetId} onchange={(e) => pick(e.currentTarget.value)} required={!start}>
-			<option value="" disabled>Pick where your models run</option>
-			{#each presets as p (p.id)}
-				<option value={p.id} disabled={!p.supported}>
-					{p.name}{p.supported ? '' : ' (coming later)'}
-				</option>
-			{/each}
-		</Select>
+		<Dropdown
+			label="Provider"
+			value={presetId}
+			placeholder="Pick where your models run"
+			options={presets.map((p) => ({
+				value: p.id,
+				label: p.supported ? p.name : `${p.name} (coming later)`,
+				disabled: !p.supported
+			}))}
+			onpick={pick}
+		/>
 	</Field>
 	{#if picked}
 		<Field label="Name"><Input bind:value={name} required maxlength={100} /></Field>
@@ -147,9 +150,12 @@
 		</Field>
 		{#if tier}
 			<Field label="Hardware" hint={tierHint}>
-				<Select value={tier.id} onchange={(e) => pickTier(e.currentTarget.value)}>
-					{#each tiers as t (t.id)}<option value={t.id}>{t.label}</option>{/each}
-				</Select>
+				<Dropdown
+					label="Hardware"
+					value={tier.id}
+					options={tiers.map((t) => ({ value: t.id, label: t.label }))}
+					onpick={pickTier}
+				/>
 			</Field>
 		{/if}
 		<Field label="API key" hint={keyHint}>

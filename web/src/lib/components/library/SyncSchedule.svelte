@@ -3,7 +3,7 @@
 	import { toast } from '../ui/toast.svelte';
 	import Card from '../ui/Card.svelte';
 	import Field from '../ui/Field.svelte';
-	import Select from '../ui/Select.svelte';
+	import Dropdown from '../ui/Dropdown.svelte';
 
 	// How often the schedule syncs each Plex server, in seconds; 0 is off.
 	let { intervalSeconds }: { intervalSeconds: number } = $props();
@@ -45,10 +45,12 @@
 	description="How often Mithrandir syncs each Plex server to find new and removed films. You can always sync by hand from Home."
 >
 	<Field label="Sync with Plex">
-		<Select bind:value={picked} onchange={change} disabled={busy}>
-			{#each options as secs (secs)}
-				<option value={String(secs)}>{label(secs)}</option>
-			{/each}
-		</Select>
+		<Dropdown
+			label="Sync with Plex"
+			value={picked}
+			options={options.map((secs) => ({ value: String(secs), label: label(secs) }))}
+			onpick={(v) => ((picked = v), change())}
+			disabled={busy}
+		/>
 	</Field>
 </Card>
