@@ -5,6 +5,7 @@ import { FakeEventSource } from '#lib/testing/eventsource.ts';
 import { stubApi } from '#lib/testing/fetch.ts';
 import ProposalQueue from './ProposalQueue.svelte';
 import { detail, row } from './fixtures';
+import { dropdownOptions, openDropdown, pickOption } from '#lib/testing/dropdown.ts';
 
 const route = 'GET /api/v1/proposals';
 const list = (...proposals: ReturnType<typeof row>[]) => ({
@@ -138,9 +139,7 @@ describe('ProposalQueue', () => {
 
 		queue.update(detail({ state: 'applied', editable: false }));
 		await fireEvent.click(await screen.findByRole('button', { name: 'In Plex 2' }));
-		await fireEvent.change(screen.getByRole('combobox', { name: 'Library' }), {
-			target: { value: '' }
-		});
+		await pickOption(screen.getByRole('combobox', { name: 'Library' }), 'All libraries');
 		expect(onfilteredout).not.toHaveBeenCalled();
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Waiting 1' }));
@@ -220,12 +219,8 @@ describe('ProposalQueue', () => {
 		const rows = within(await screen.findByRole('list', { name: 'Proposals' }));
 		expect(new URL(seen[0].url).searchParams.get('library')).toBeNull();
 		const filter = screen.getByRole('combobox', { name: 'Library' });
-		expect(filter).toHaveValue('');
-		expect(
-			within(filter)
-				.getAllByRole('option')
-				.map((o) => o.textContent)
-		).toEqual(['All libraries', 'Movies', 'Anime']);
+		expect(filter).toHaveTextContent('All libraries');
+		expect(await dropdownOptions(filter)).toEqual(['All libraries', 'Movies', 'Anime']);
 		expect(within(show('Show')).getByRole('button', { name: 'Waiting 2' })).toBeInTheDocument();
 		expect(rows.getByRole('link', { name: 'Alien' })).toHaveAccessibleDescription(
 			'Movies · Auto-categorize · 2 films'
@@ -244,11 +239,9 @@ describe('ProposalQueue', () => {
 		render(ProposalQueue, { queue: new ReviewQueue(), libraries: two });
 		const rows = within(await screen.findByRole('list', { name: 'Proposals' }));
 		const filter = screen.getByRole('combobox', { name: 'Library' });
-		expect(
-			within(filter)
-				.getAllByRole('group')
-				.map((g) => g.getAttribute('label'))
-		).toEqual(['choicetv', 'JVision']);
+		const list = within(await openDropdown(filter));
+		expect(list.getByRole('group', { name: 'choicetv' })).toHaveTextContent('Movies');
+		expect(list.getByRole('group', { name: 'JVision' })).toHaveTextContent('Anime');
 		expect(rows.getByRole('link', { name: 'Akira' })).toHaveAccessibleDescription(
 			'Anime · JVision · Auto-categorize · 2 films'
 		);
@@ -258,9 +251,7 @@ describe('ProposalQueue', () => {
 		const seen = stubApi({ [route]: mixed() });
 		render(ProposalQueue, { queue: new ReviewQueue(), libraries });
 		await screen.findByRole('list', { name: 'Proposals' });
-		await fireEvent.change(screen.getByRole('combobox', { name: 'Library' }), {
-			target: { value: 'l2' }
-		});
+		await pickOption(screen.getByRole('combobox', { name: 'Library' }), 'Anime');
 		const tabs = within(show('Show'));
 		expect(tabs.getByRole('button', { name: 'Waiting 1' })).toBeInTheDocument();
 		expect(tabs.getByRole('button', { name: 'In Plex 0' })).toBeInTheDocument();
@@ -280,7 +271,7 @@ describe('ProposalQueue', () => {
 		stubApi({ [route]: mixed() });
 		render(ProposalQueue, { queue: new ReviewQueue(libraryFilter(libraries, 'l2')), libraries });
 		expect(await screen.findByRole('link', { name: 'Akira' })).toBeInTheDocument();
-		expect(screen.getByRole('combobox', { name: 'Library' })).toHaveValue('l2');
+		expect(screen.getByRole('combobox', { name: 'Library' })).toHaveTextContent('Anime');
 		expect(screen.getByRole('button', { name: 'Waiting 1' })).toBeInTheDocument();
 	});
 
@@ -331,9 +322,7 @@ describe('ProposalQueue', () => {
 		expect(screen.getByText('Nothing has been rejected.')).toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Delete all rejected' })).not.toBeInTheDocument();
 
-		await fireEvent.change(screen.getByRole('combobox', { name: 'Library' }), {
-			target: { value: 'l2' }
-		});
+		await pickOption(screen.getByRole('combobox', { name: 'Library' }), 'Anime');
 		expect(screen.getByRole('button', { name: 'Rejected 1' })).toBeInTheDocument();
 	});
 

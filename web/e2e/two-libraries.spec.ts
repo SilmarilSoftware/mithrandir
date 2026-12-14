@@ -67,7 +67,8 @@ test('Auto-categorize on one library leaves the other library alone', async ({ p
 	const add = page.getByRole('button', { name: 'Add to Plex' });
 	await proposal.click();
 	await expect(add).toBeVisible();
-	await library.selectOption({ label: 'Movies' });
+	await library.click();
+	await page.getByRole('option', { name: 'Movies', exact: true }).click();
 	await expect(proposal).toHaveAttribute('aria-current', 'page');
 	await expect(add).toBeVisible();
 
@@ -81,8 +82,8 @@ test('Auto-categorize on one library leaves the other library alone', async ({ p
 	await page.getByRole('button', { name: 'Waiting 2' }).click();
 	await proposal.click();
 	await expect(add).toBeVisible();
-	await library.focus();
-	await library.selectOption({ label: 'Shorts' });
+	await library.click();
+	await page.getByRole('option', { name: 'Shorts', exact: true }).click();
 	await expect(page.getByRole('button', { name: 'Waiting 0' })).toBeVisible();
 	await expect(add).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Reject', exact: true })).toHaveCount(0);

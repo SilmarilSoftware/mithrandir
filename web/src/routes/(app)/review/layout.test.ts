@@ -3,6 +3,7 @@ import { createRawSnippet, flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { row } from '#lib/components/proposals/fixtures.ts';
 import { FakeEventSource } from '#lib/testing/eventsource.ts';
+import { pickOption } from '#lib/testing/dropdown.ts';
 import { stubApi } from '#lib/testing/fetch.ts';
 import Layout from './+layout.svelte';
 
@@ -74,26 +75,24 @@ describe('the Review layout', () => {
 			children
 		});
 		navigate('/review?library=l1');
-		const filter = (await screen.findByRole('combobox', { name: 'Library' })) as HTMLSelectElement;
-		expect(filter.value).toBe('l1');
+		const filter = await screen.findByRole('combobox', { name: 'Library' });
+		expect(filter).toHaveTextContent('Movies');
 
 		// The person widens the filter, then follows the same link again.
-		filter.value = '';
-		filter.dispatchEvent(new Event('change', { bubbles: true }));
+		await pickOption(filter, 'All libraries');
 		flushSync();
-		expect(filter.value).toBe('');
+		expect(filter).toHaveTextContent('All libraries');
 		navigate('/review?library=l1');
-		expect(filter.value).toBe('l1');
+		expect(filter).toHaveTextContent('Movies');
 
 		// Opening a proposal, or a link without ?library=, keeps the filter.
-		filter.value = 'l2';
-		filter.dispatchEvent(new Event('change'));
+		await pickOption(filter, 'Anime');
 		navigate('/review/p2');
 		navigate('/review');
-		expect(filter.value).toBe('l2');
+		expect(filter).toHaveTextContent('Anime');
 
 		// A library that is not one of the person's leaves the filter alone.
 		navigate('/review?library=l9');
-		expect(filter.value).toBe('l2');
+		expect(filter).toHaveTextContent('Anime');
 	});
 });
