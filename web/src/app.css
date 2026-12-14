@@ -26,6 +26,12 @@
 	--success-soft: #2c4a3e;
 	--danger: #ff8c96;
 	--danger-soft: #5a3038;
+	/* Chart series, in this order, and the grey "Other" (docs/ui.md). */
+	--chart-1: #ea7363;
+	--chart-2: #31ae9d;
+	--chart-3: #c49124;
+	--chart-4: #9c86ed;
+	--chart-other: #998d96;
 
 	/* Older names, kept so existing components read the new palette. */
 	--muted: var(--raised);
@@ -53,6 +59,11 @@
 	--success-soft: #dcefe2;
 	--danger: #b3283a;
 	--danger-soft: #f8e1df;
+	--chart-1: #c0402c;
+	--chart-2: #0f8f80;
+	--chart-3: #b07a00;
+	--chart-4: #6a4ce2;
+	--chart-other: #968a82;
 }
 
 @theme inline {
@@ -71,6 +82,11 @@
 	--color-success-soft: var(--success-soft);
 	--color-danger: var(--danger);
 	--color-danger-soft: var(--danger-soft);
+	--color-chart-1: var(--chart-1);
+	--color-chart-2: var(--chart-2);
+	--color-chart-3: var(--chart-3);
+	--color-chart-4: var(--chart-4);
+	--color-chart-other: var(--chart-other);
 	--color-ring: var(--ring);
 	--font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
 	--font-display:

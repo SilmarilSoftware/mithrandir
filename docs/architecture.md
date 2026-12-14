@@ -269,7 +269,9 @@ title and exactly its items.
   each new film fits. A collection with auto-apply on gets it added; others
   get a proposal.
 - **Cost and privacy.** Tokens and latency are recorded per call in
-  `ai_usage`. Anthropic requests use prompt caching. The settings page says
+  `ai_usage`. Settings › Usage shows admins counts read from the database
+  (people, servers, libraries, managed outputs, chats, tokens by model,
+  vectors); nothing about usage leaves the instance. Anthropic requests use prompt caching. The settings page says
   plainly that a cloud provider receives titles, summaries and chat text.
 
 ## Plex

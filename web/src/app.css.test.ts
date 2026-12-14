@@ -12,7 +12,12 @@ const twilight: Record<string, string> = {
 	'muted-fg': '#d4c8d2',
 	accent: '#ff9585',
 	'accent-fg': '#2a0a05',
-	success: '#8fe3b9'
+	success: '#8fe3b9',
+	'chart-1': '#ea7363',
+	'chart-2': '#31ae9d',
+	'chart-3': '#c49124',
+	'chart-4': '#9c86ed',
+	'chart-other': '#998d96'
 };
 const linen: Record<string, string> = {
 	bg: '#f4eee6',
@@ -23,7 +28,12 @@ const linen: Record<string, string> = {
 	'muted-fg': '#675a5c',
 	accent: '#c0402c',
 	'accent-fg': '#ffffff',
-	success: '#1a6e44'
+	success: '#1a6e44',
+	'chart-1': '#c0402c',
+	'chart-2': '#0f8f80',
+	'chart-3': '#b07a00',
+	'chart-4': '#6a4ce2',
+	'chart-other': '#968a82'
 };
 
 /** The custom properties declared in the first block for selector. */
@@ -102,6 +112,16 @@ describe('design tokens', () => {
 		it.each(pairs)('--%s on --%s passes 4.5:1', (text, fill) => {
 			expect(contrast(resolve(tokens, text), resolve(tokens, fill))).toBeGreaterThanOrEqual(4.5);
 		});
+
+		// Chart marks carry no text, so they need 3:1 against the card behind them.
+		it.each(['chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-other'])(
+			'--%s on --surface passes 3:1',
+			(mark) => {
+				expect(contrast(resolve(tokens, mark), resolve(tokens, 'surface'))).toBeGreaterThanOrEqual(
+					3
+				);
+			}
+		);
 	});
 
 	it('is dark by default and light under data-theme, set before the first paint', () => {

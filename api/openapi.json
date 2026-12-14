@@ -5085,6 +5085,379 @@
         ],
         "type": "object"
       },
+      "UsageChats": {
+        "additionalProperties": false,
+        "properties": {
+          "fromCollection": {
+            "description": "Conversations started from a collection, per bucket",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "fromFilm": {
+            "description": "Conversations started from a film, per bucket",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "messages": {
+            "description": "Messages sent in chat, per bucket",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "new": {
+            "description": "Conversations started in a new chat, per bucket",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "new",
+          "fromCollection",
+          "fromFilm",
+          "messages"
+        ],
+        "type": "object"
+      },
+      "UsageModel": {
+        "additionalProperties": false,
+        "properties": {
+          "cacheReadTokens": {
+            "description": "Input tokens read from the host's prompt cache",
+            "format": "int64",
+            "type": "integer"
+          },
+          "calls": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "failedCalls": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "inputTokens": {
+            "description": "Every input token, including those read from the prompt cache",
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "outputTokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "tokens": {
+            "description": "Input plus output tokens, per bucket",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "provider",
+          "model",
+          "tokens",
+          "calls",
+          "failedCalls",
+          "inputTokens",
+          "outputTokens",
+          "cacheReadTokens"
+        ],
+        "type": "object"
+      },
+      "UsageOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/UsageOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "bucketDays": {
+            "description": "How many days each bucket covers",
+            "format": "int64",
+            "type": "integer"
+          },
+          "buckets": {
+            "description": "When each bucket starts, oldest first",
+            "items": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "chats": {
+            "$ref": "#/components/schemas/UsageChats"
+          },
+          "models": {
+            "description": "Every model called in the period, most tokens first",
+            "items": {
+              "$ref": "#/components/schemas/UsageModel"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/UsageTotals",
+            "description": "What the instance has now"
+          },
+          "until": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "users": {
+            "description": "Every user, oldest first",
+            "items": {
+              "$ref": "#/components/schemas/UsageUser"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "vectors": {
+            "$ref": "#/components/schemas/UsageVectors"
+          }
+        },
+        "required": [
+          "since",
+          "until",
+          "bucketDays",
+          "buckets",
+          "totals",
+          "users",
+          "chats",
+          "models",
+          "vectors"
+        ],
+        "type": "object"
+      },
+      "UsageTotals": {
+        "additionalProperties": false,
+        "properties": {
+          "autoApply": {
+            "description": "Managed collections that add new films that fit by themselves",
+            "format": "int64",
+            "type": "integer"
+          },
+          "chats": {
+            "description": "Conversations people have, whenever started",
+            "format": "int64",
+            "type": "integer"
+          },
+          "collections": {
+            "description": "Collections Mithrandir manages",
+            "format": "int64",
+            "type": "integer"
+          },
+          "films": {
+            "description": "Films in those libraries",
+            "format": "int64",
+            "type": "integer"
+          },
+          "libraries": {
+            "description": "Turned-on libraries, each counted once however many users have it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "owners": {
+            "description": "Active users who own a Plex server they connected",
+            "format": "int64",
+            "type": "integer"
+          },
+          "playlists": {
+            "description": "Playlists Mithrandir manages",
+            "format": "int64",
+            "type": "integer"
+          },
+          "searchable": {
+            "description": "Films the published search indexes hold",
+            "format": "int64",
+            "type": "integer"
+          },
+          "servers": {
+            "description": "Plex servers connected, each counted once",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sharedUsers": {
+            "description": "Active users whose connected servers are all shared with them",
+            "format": "int64",
+            "type": "integer"
+          },
+          "users": {
+            "description": "Active users",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "users",
+          "owners",
+          "sharedUsers",
+          "servers",
+          "libraries",
+          "films",
+          "searchable",
+          "collections",
+          "playlists",
+          "autoApply",
+          "chats"
+        ],
+        "type": "object"
+      },
+      "UsageUser": {
+        "additionalProperties": false,
+        "properties": {
+          "autoApply": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "chats": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "collections": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "disabled": {
+            "type": "boolean"
+          },
+          "films": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "libraries": {
+            "description": "The user's turned-on libraries",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ownedServers": {
+            "description": "Plex servers the user connected as their owner",
+            "format": "int64",
+            "type": "integer"
+          },
+          "playlists": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "role": {
+            "enum": [
+              "admin",
+              "member"
+            ],
+            "type": "string"
+          },
+          "sharedServers": {
+            "description": "Plex servers the user connected as a shared user",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role",
+          "disabled",
+          "ownedServers",
+          "sharedServers",
+          "libraries",
+          "films",
+          "chats",
+          "collections",
+          "playlists",
+          "autoApply"
+        ],
+        "type": "object"
+      },
+      "UsageVectors": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "description": "Their size",
+            "format": "int64",
+            "type": "integer"
+          },
+          "dimensions": {
+            "description": "Their length, or 0 when none or several models are in use",
+            "format": "int64",
+            "type": "integer"
+          },
+          "earlier": {
+            "description": "Vectors left from models no index uses, until clean-up deletes them",
+            "format": "int64",
+            "type": "integer"
+          },
+          "earlierBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "stored": {
+            "description": "Vectors the published search indexes use, each stored once",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stored",
+          "bytes",
+          "dimensions",
+          "earlier",
+          "earlierBytes"
+        ],
+        "type": "object"
+      },
       "UsersOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -7958,6 +8331,112 @@
           }
         },
         "summary": "Replace the trusted reverse proxies",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/usage": {
+      "get": {
+        "description": "Counts from the instance's own database for Settings \u003e Usage: people, servers, libraries, managed collections and playlists, chats and model tokens over a period. Counts and names only; nothing is sent anywhere.",
+        "operationId": "getUsage",
+        "parameters": [
+          {
+            "description": "How many days back the period goes. 7 and 30 are counted by day, 90 and 365 by week",
+            "explode": false,
+            "in": "query",
+            "name": "days",
+            "schema": {
+              "default": 30,
+              "description": "How many days back the period goes. 7 and 30 are counted by day, 90 and 365 by week",
+              "enum": [
+                7,
+                30,
+                90,
+                365
+              ],
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The viewer's offset from UTC in minutes, so days start at their midnight",
+            "explode": false,
+            "in": "query",
+            "name": "utcOffset",
+            "schema": {
+              "default": 0,
+              "description": "The viewer's offset from UTC in minutes, so days start at their midnight",
+              "format": "int64",
+              "maximum": 840,
+              "minimum": -840,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "How this instance is used",
         "tags": [
           "admin"
         ]

@@ -479,6 +479,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/admin/usage': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * How this instance is used
+		 * @description Counts from the instance's own database for Settings > Usage: people, servers, libraries, managed collections and playlists, chats and model tokens over a period. Counts and names only; nothing is sent anywhere.
+		 */
+		get: operations['getUsage'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/admin/users': {
 		parameters: {
 			query?: never;
@@ -3464,6 +3484,178 @@ export interface components {
 			readonly $schema?: string;
 			job: components['schemas']['Job'];
 		};
+		UsageChats: {
+			/** @description Conversations started from a collection, per bucket */
+			fromCollection: number[] | null;
+			/** @description Conversations started from a film, per bucket */
+			fromFilm: number[] | null;
+			/** @description Messages sent in chat, per bucket */
+			messages: number[] | null;
+			/** @description Conversations started in a new chat, per bucket */
+			new: number[] | null;
+		};
+		UsageModel: {
+			/**
+			 * Format: int64
+			 * @description Input tokens read from the host's prompt cache
+			 */
+			cacheReadTokens: number;
+			/** Format: int64 */
+			calls: number;
+			/** Format: int64 */
+			failedCalls: number;
+			/**
+			 * Format: int64
+			 * @description Every input token, including those read from the prompt cache
+			 */
+			inputTokens: number;
+			model: string;
+			/** Format: int64 */
+			outputTokens: number;
+			provider: string;
+			/** @description Input plus output tokens, per bucket */
+			tokens: number[] | null;
+		};
+		UsageOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/UsageOutputBody.json
+			 */
+			readonly $schema?: string;
+			/**
+			 * Format: int64
+			 * @description How many days each bucket covers
+			 */
+			bucketDays: number;
+			/** @description When each bucket starts, oldest first */
+			buckets: string[] | null;
+			chats: components['schemas']['UsageChats'];
+			/** @description Every model called in the period, most tokens first */
+			models: components['schemas']['UsageModel'][] | null;
+			/** Format: date-time */
+			since: string;
+			/** @description What the instance has now */
+			totals: components['schemas']['UsageTotals'];
+			/** Format: date-time */
+			until: string;
+			/** @description Every user, oldest first */
+			users: components['schemas']['UsageUser'][] | null;
+			vectors: components['schemas']['UsageVectors'];
+		};
+		UsageTotals: {
+			/**
+			 * Format: int64
+			 * @description Managed collections that add new films that fit by themselves
+			 */
+			autoApply: number;
+			/**
+			 * Format: int64
+			 * @description Conversations people have, whenever started
+			 */
+			chats: number;
+			/**
+			 * Format: int64
+			 * @description Collections Mithrandir manages
+			 */
+			collections: number;
+			/**
+			 * Format: int64
+			 * @description Films in those libraries
+			 */
+			films: number;
+			/**
+			 * Format: int64
+			 * @description Turned-on libraries, each counted once however many users have it
+			 */
+			libraries: number;
+			/**
+			 * Format: int64
+			 * @description Active users who own a Plex server they connected
+			 */
+			owners: number;
+			/**
+			 * Format: int64
+			 * @description Playlists Mithrandir manages
+			 */
+			playlists: number;
+			/**
+			 * Format: int64
+			 * @description Films the published search indexes hold
+			 */
+			searchable: number;
+			/**
+			 * Format: int64
+			 * @description Plex servers connected, each counted once
+			 */
+			servers: number;
+			/**
+			 * Format: int64
+			 * @description Active users whose connected servers are all shared with them
+			 */
+			sharedUsers: number;
+			/**
+			 * Format: int64
+			 * @description Active users
+			 */
+			users: number;
+		};
+		UsageUser: {
+			/** Format: int64 */
+			autoApply: number;
+			/** Format: int64 */
+			chats: number;
+			/** Format: int64 */
+			collections: number;
+			disabled: boolean;
+			/** Format: int64 */
+			films: number;
+			id: string;
+			/**
+			 * Format: int64
+			 * @description The user's turned-on libraries
+			 */
+			libraries: number;
+			name: string;
+			/**
+			 * Format: int64
+			 * @description Plex servers the user connected as their owner
+			 */
+			ownedServers: number;
+			/** Format: int64 */
+			playlists: number;
+			/** @enum {string} */
+			role: 'admin' | 'member';
+			/**
+			 * Format: int64
+			 * @description Plex servers the user connected as a shared user
+			 */
+			sharedServers: number;
+		};
+		UsageVectors: {
+			/**
+			 * Format: int64
+			 * @description Their size
+			 */
+			bytes: number;
+			/**
+			 * Format: int64
+			 * @description Their length, or 0 when none or several models are in use
+			 */
+			dimensions: number;
+			/**
+			 * Format: int64
+			 * @description Vectors left from models no index uses, until clean-up deletes them
+			 */
+			earlier: number;
+			/** Format: int64 */
+			earlierBytes: number;
+			/**
+			 * Format: int64
+			 * @description Vectors the published search indexes use, each stored once
+			 */
+			stored: number;
+		};
 		UsersOutputBody: {
 			/**
 			 * Format: uri
@@ -5895,6 +6087,76 @@ export interface operations {
 			};
 			/** @description Conflict */
 			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	getUsage: {
+		parameters: {
+			query?: {
+				/** @description How many days back the period goes. 7 and 30 are counted by day, 90 and 365 by week */
+				days?: 7 | 30 | 90 | 365;
+				/** @description The viewer's offset from UTC in minutes, so days start at their midnight */
+				utcOffset?: number;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['UsageOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
 				headers: {
 					[name: string]: unknown;
 				};
