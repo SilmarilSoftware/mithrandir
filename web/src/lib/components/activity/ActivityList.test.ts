@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActivityEntry } from '#lib/activity/activity.ts';
-import { stubApi } from '#lib/testing/fetch.ts';
+import { stubApi, type Reply } from '#lib/testing/fetch.ts';
 import ActivityList from './ActivityList.svelte';
 
 const now = () => new Date('2026-12-13T20:00:00Z');
@@ -54,13 +54,21 @@ const job = {
 	progressTotal: 0
 };
 
-// No event stream in jsdom: the list only needs it to exist.
+// No event stream in jsdom: a fake one the tests send job events through.
+let listeners: Record<string, (e: MessageEvent) => void> = {};
 class FakeEventSource {
-	addEventListener() {}
+	addEventListener(type: string, listener: (e: MessageEvent) => void) {
+		listeners[type] = listener;
+	}
 	close() {}
 }
+const sendJob = (j: typeof job) =>
+	listeners.job(new MessageEvent('job', { data: JSON.stringify(j) }));
 
-beforeEach(() => vi.stubGlobal('EventSource', FakeEventSource));
+beforeEach(() => {
+	listeners = {};
+	vi.stubGlobal('EventSource', FakeEventSource);
+});
 afterEach(() => vi.unstubAllGlobals());
 
 const libraries = new Map<string, string>();
@@ -117,5 +125,28 @@ describe('ActivityList', () => {
 		await waitFor(() => expect(screen.getByText('Elf and Up')).toBeInTheDocument());
 		expect(new URL(seen[0].url).searchParams.get('cursor')).toBe('123.e1');
 		expect(screen.queryByRole('button', { name: 'Show older changes' })).toBeNull();
+	});
+
+	it('drops an older page that a refresh overtook, keeping the refreshed cursor', async () => {
+		const fresh: ActivityEntry = { ...autoAdded, id: 'e3', at: '2026-12-13T19:30:00Z' };
+		let olderPage: (r: Reply) => void = () => {};
+		const seen = stubApi({
+			'GET /api/v1/activity': (request) => {
+				if (!new URL(request.url).searchParams.has('cursor'))
+					return { status: 200, body: { entries: [fresh, autoAdded], next: '456.e2' } };
+				return new Promise<Reply>((resolve) => (olderPage = resolve));
+			}
+		});
+		render(ActivityList, { entries: [autoAdded, deleted], next: '123.e1', libraries, now });
+		await fireEvent.click(screen.getByRole('button', { name: 'Show older changes' }));
+		sendJob({ ...job, status: 'succeeded' });
+		await waitFor(() => expect(screen.queryByText('Old favourites')).toBeNull());
+		olderPage({ status: 200, body: { entries: [older], next: '999.e0' } });
+		const show = screen.getByRole('button', { name: 'Show older changes' });
+		await waitFor(() => expect(show).toBeEnabled());
+		await fireEvent.click(show);
+		await waitFor(() => expect(seen).toHaveLength(3));
+		expect(screen.queryByText('Elf and Up')).toBeNull();
+		expect(new URL(seen[2].url).searchParams.get('cursor')).toBe('456.e2');
 	});
 });

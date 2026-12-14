@@ -41,12 +41,21 @@
 
 	const page = 50;
 
+	// replaced counts the refreshes that replaced the list, and reloads the
+	// refreshes started, so a response read before the newest refresh never
+	// lands on top of it: an older page after a refresh would follow a
+	// cursor the refreshed list no longer ends at, and skip changes.
+	let replaced = 0;
+	let reloads = 0;
+
 	async function more() {
+		const at = replaced;
 		loading = true;
 		const { data, error } = await api.GET('/api/v1/activity', {
 			params: { query: { cursor, limit: page } }
 		});
 		loading = false;
+		if (at !== replaced) return;
 		if (!data) {
 			toast(problemDetail(error, 'Could not load older changes.'), 'danger');
 			return;
@@ -58,10 +67,12 @@
 	// Reads the changes again, as many as are shown, so a new one appears
 	// at the top without losing the older ones the person opened.
 	async function reload() {
+		const mine = ++reloads;
 		const { data } = await api.GET('/api/v1/activity', {
 			params: { query: { limit: Math.min(100, Math.max(page, list.length)) } }
 		});
-		if (!data) return;
+		if (!data || mine !== reloads) return;
+		replaced++;
 		list = data.entries ?? [];
 		cursor = data.next;
 	}
