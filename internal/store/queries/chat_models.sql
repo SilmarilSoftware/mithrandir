@@ -25,7 +25,9 @@ RETURNING id;
 
 -- name: AdminChatModelOffered :one
 SELECT EXISTS (
-    SELECT 1 FROM chat_models WHERE provider_id = @provider_id AND model = @model
+    SELECT 1 FROM chat_models m
+    WHERE m.provider_id = @provider_id AND m.model = @model
+      AND EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = @admin_id AND a.role = 'admin')
 );
 
 -- name: AdminUpdateChatModel :execrows

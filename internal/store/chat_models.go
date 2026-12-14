@@ -69,7 +69,7 @@ func (a *Admin) AddChatModel(ctx context.Context, m ChatModel) (ChatModel, error
 		Model: m.Model, Name: m.Name, Note: m.Note, Now: a.t.s.nowMillis(), ProviderID: m.ProviderID, AdminID: a.t.userID,
 	})
 	if errors.Is(err, sql.ErrNoRows) {
-		offered, oerr := a.t.s.q.AdminChatModelOffered(ctx, db.AdminChatModelOfferedParams{ProviderID: m.ProviderID, Model: m.Model})
+		offered, oerr := a.t.s.q.AdminChatModelOffered(ctx, db.AdminChatModelOfferedParams{ProviderID: m.ProviderID, Model: m.Model, AdminID: a.t.userID})
 		if oerr != nil {
 			return ChatModel{}, fmt.Errorf("add chat model: %w", oerr)
 		}

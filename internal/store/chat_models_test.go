@@ -167,6 +167,10 @@ func TestChatModelsNeedAnActiveAdmin(t *testing.T) {
 	if _, err := a.AddChatModel(ctx, ChatModel{ProviderID: "prov-1", Model: "llama", Name: "Llama"}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("disabled admin AddChatModel = %v, want ErrNotFound", err)
 	}
+	// Not even whether a model is already offered.
+	if _, err := a.AddChatModel(ctx, ChatModel{ProviderID: "prov-1", Model: "qwen", Name: "Again"}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("disabled admin AddChatModel of an offered model = %v, want ErrNotFound", err)
+	}
 	if _, err := a.UpdateChatModel(ctx, ChatModel{ID: m.ID, Name: "X"}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("disabled admin UpdateChatModel = %v, want ErrNotFound", err)
 	}
@@ -178,6 +182,35 @@ func TestChatModelsNeedAnActiveAdmin(t *testing.T) {
 	}
 	if got := offered(t, b); !sameList(got, []string{"Qwen|"}) {
 		t.Errorf("offered after the disabled admin's tries = %q", got)
+	}
+}
+
+func TestChatModelIDsAreNeverReused(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	a, err := tn.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.CreateAIProvider(ctx, AIProvider{ID: "prov-1", Type: "ollama", Name: "Ollama"}); err != nil {
+		t.Fatal(err)
+	}
+	first, err := a.AddChatModel(ctx, ChatModel{ProviderID: "prov-1", Model: "qwen", Name: "Qwen"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.RemoveChatModel(ctx, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	// A stale ID from before the removal names nothing, not the next model.
+	next, err := a.AddChatModel(ctx, ChatModel{ProviderID: "prov-1", Model: "llama", Name: "Llama"})
+	if err != nil || next.ID == first.ID {
+		t.Fatalf("next model = %+v, %v, want a new ID, not %d", next, err, first.ID)
+	}
+	if _, err := a.ChatModel(ctx, first.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("stale ID = %v, want ErrNotFound", err)
 	}
 }
 

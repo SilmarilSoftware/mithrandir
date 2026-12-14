@@ -12,7 +12,9 @@
 
 -- +goose Up
 CREATE TABLE chat_models (
-    id INTEGER PRIMARY KEY,
+    -- AUTOINCREMENT: a removed model's ID is never reused, so a stale ID
+    -- names nothing rather than another model.
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     provider_id TEXT NOT NULL REFERENCES ai_providers (id) ON DELETE CASCADE,
     model TEXT NOT NULL CHECK (model <> ''),
     name TEXT NOT NULL CHECK (name <> ''),

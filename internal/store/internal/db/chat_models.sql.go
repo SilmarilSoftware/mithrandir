@@ -46,17 +46,20 @@ func (q *Queries) AdminAddChatModel(ctx context.Context, arg AdminAddChatModelPa
 
 const adminChatModelOffered = `-- name: AdminChatModelOffered :one
 SELECT EXISTS (
-    SELECT 1 FROM chat_models WHERE provider_id = ?1 AND model = ?2
+    SELECT 1 FROM chat_models m
+    WHERE m.provider_id = ?1 AND m.model = ?2
+      AND EXISTS (SELECT 1 FROM tenant_users a WHERE a.id = ?3 AND a.role = 'admin')
 )
 `
 
 type AdminChatModelOfferedParams struct {
 	ProviderID string
 	Model      string
+	AdminID    string
 }
 
 func (q *Queries) AdminChatModelOffered(ctx context.Context, arg AdminChatModelOfferedParams) (bool, error) {
-	row := q.db.QueryRowContext(ctx, adminChatModelOffered, arg.ProviderID, arg.Model)
+	row := q.db.QueryRowContext(ctx, adminChatModelOffered, arg.ProviderID, arg.Model, arg.AdminID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
