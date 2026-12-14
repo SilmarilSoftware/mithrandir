@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { bucketName, count, duration, foldSeries, niceMax, percent, size } from './format.ts';
+import {
+	bucketName,
+	count,
+	duration,
+	foldSeries,
+	niceMax,
+	percent,
+	plural,
+	size,
+	when
+} from './format.ts';
 
 describe('usage formats', () => {
 	it('counts in full under 10,000 and compact above', () => {
@@ -49,5 +59,17 @@ describe('usage formats', () => {
 
 	it('gives a whole percentage, or a dash of nothing', () => {
 		expect([percent(1, 3), percent(2, 3), percent(0, 0)]).toEqual(['33%', '67%', '–']);
+	});
+
+	it('names a count with its noun, one or many', () => {
+		expect([plural(1, 'library', 'libraries'), plural(3, 'film'), plural(12_400, 'film')]).toEqual([
+			'1 library',
+			'3 films',
+			'12.4K films'
+		]);
+	});
+
+	it('gives a moment as a day and a time', () => {
+		expect(when('2026-11-23T12:00:00Z')).toMatch(/^Nov 2[234], \d{1,2}:\d{2} [AP]M$/);
 	});
 });

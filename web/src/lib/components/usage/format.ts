@@ -15,7 +15,23 @@ export function size(bytes: number): string {
 	return `${Math.ceil(bytes / 1e3)} KB`;
 }
 
+/** A count and its noun: "1 library", "3 libraries". */
+export function plural(n: number, one: string, many = one + 's'): string {
+	return `${count(n)} ${n === 1 ? one : many}`;
+}
+
 const day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+const dayTime = new Intl.DateTimeFormat('en-US', {
+	month: 'short',
+	day: 'numeric',
+	hour: 'numeric',
+	minute: '2-digit'
+});
+
+/** A moment in the viewer's time zone: "Nov 23, 2:05 PM". */
+export function when(at: string): string {
+	return dayTime.format(new Date(at));
+}
 
 /** The day a bucket starts, in the viewer's time zone: "Nov 23". */
 export function bucketDay(at: string): string {
