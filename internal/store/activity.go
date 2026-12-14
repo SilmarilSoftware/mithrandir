@@ -172,17 +172,11 @@ func settled(c FilmChange, items []db.ListManagedOutputItemsRow) FilmChange {
 	return FilmChange{Added: keep(c.Added, true), Removed: keep(c.Removed, false)}
 }
 
-// mergeFilms returns into with the films of add it lacks appended: the
-// same Plex item when they carry a Key, else the same title and year.
+// mergeFilms returns into with the films of add it lacks appended, by
+// their Plex rating key: two films may share a title and year.
 func mergeFilms(into, add []Film) []Film {
 	for _, f := range add {
-		same := func(g Film) bool {
-			if f.Key != "" || g.Key != "" {
-				return f.Key == g.Key
-			}
-			return f == g
-		}
-		if !slices.ContainsFunc(into, same) {
+		if !slices.ContainsFunc(into, func(g Film) bool { return g.Key == f.Key }) {
 			into = append(into, f)
 		}
 	}

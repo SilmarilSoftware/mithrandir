@@ -414,6 +414,11 @@ func TestActivityKeepsAResyncsFilmsUntilItFinishes(t *testing.T) {
 	*now = now.Add(time.Minute)
 	must(tn.FinishOutputResync(ctx, o.ID, false))
 
+	// With none still holding (Alpha is no longer recorded), there is no
+	// entry.
+	must(tn.PlanOutputResync(ctx, o.ID, FilmChange{Added: alpha}))
+	must(tn.FinishOutputResync(ctx, o.ID, false))
+
 	// Sync from Plex makes Plex's films the record: nothing waits.
 	must(tn.PlanOutputResync(ctx, o.ID, FilmChange{Added: beta}))
 	if _, err := tn.ReplaceOutputItems(ctx, o.ID, []string{"11", "12", "13", "14", "15"}); err != nil {
