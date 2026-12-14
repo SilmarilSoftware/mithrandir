@@ -23,17 +23,18 @@ Every change waits for a person to approve it, and it runs as one small
 container next to Plex.
 
 > [!NOTE]
-> Mithrandir is new. This is its first release, so expect rough edges and
-> please [open an issue](https://github.com/SilmarilSoftware/mithrandir/issues)
-> when you find one.
+> Mithrandir is new, so expect rough edges and please
+> [open an issue](https://github.com/SilmarilSoftware/mithrandir/issues) when
+> you find one.
 
 ## What it does
 
 ### Chat with your library
 
 Ask for "Christmas movies", "a thriller for tonight" or "something like
-Aliens". Mithrandir searches your own films, not the whole internet, and can
-turn the answer into a draft collection or playlist in one step.
+Aliens". Mithrandir searches your own films, not the whole internet, explains
+what it found and can turn the answer into a draft collection or playlist in
+one step. Keep talking to change the draft before you send it to review.
 
 ![Asking for Christmas movies, getting a draft collection, sending it to review and adding it to Plex](docs/media/chat.gif)
 
@@ -50,9 +51,11 @@ which collection it adds to, and Plex changes only when you press
 ### Suggestions you approve
 
 Ask Mithrandir to take a first look at a library and it proposes collections:
-a director's run of films, a series, a theme. Each proposal says why it was
-suggested. Rename it, add or remove films, then add it to Plex or reject it.
-Nothing reaches Plex until you press **Add to Plex**.
+a director's run of films, a series, a theme. When most of a series is
+already in a collection Mithrandir looks after, it proposes adding the rest
+instead. Each proposal says why it was suggested. Rename it, add or remove
+films, then add it to Plex or reject it. Nothing reaches Plex until you press
+**Add to Plex**.
 
 ![Reviewing the proposed Harry Potter collection and adding it to Plex](docs/media/review.gif)
 
@@ -68,10 +71,23 @@ Mithrandir looks after them alongside its own and never suggests them again.
 Mithrandir syncs on a schedule, or the moment Plex tells it about a new film
 through a webhook (Plex Pass). It checks new films against your collections and proposes
 additions. For a collection you trust, turn on **Add new films that fit** and
-the next film in a series joins it without asking. Every addition can be
-undone, and the rule only ever adds to that one collection.
+the next film in a series joins it without asking. The rule only ever adds to
+that one collection, and every film it adds can be undone.
 
-![A collection page with its films and the Add new films that fit switch](docs/media/collection-dark.png)
+If someone changes a collection in Plex, Mithrandir leaves the change alone
+and shows you what differs. Press **Sync from Plex** to keep what Plex has,
+or **Sync to Plex** to put Mithrandir's films back.
+
+![A collection page showing a film removed in Plex, with Sync from Plex and Sync to Plex buttons](docs/media/collection-dark.png)
+
+### Every change in one place
+
+**Activity** lists everything Mithrandir has done to your collections and
+playlists, newest first: collections it made, films it added or removed,
+syncs to and from Plex, and collections you adopted. Films it added on its
+own have an **Undo** button right there.
+
+![The Activity page listing films added to collections, new collections and a sync from Plex](docs/media/activity-light.png)
 
 ### Playlists for everyone you share with
 
@@ -91,6 +107,22 @@ A small model in your homelab is enough. Mithrandir never sends your whole
 library in one prompt, so every request fits a 4k-token context window, and
 our real-model tests run the whole journey on qwen3:1.7b in Ollama, on a CPU
 with 8 GB of RAM.
+
+An admin can offer several chat models, each with a short note, and everyone
+picks the one they want beside **Send**. Each model says whether it runs on
+your network or in the cloud.
+
+![The chat model menu offering a cloud model and two models that run on your network](docs/media/chat-models-dark.png)
+
+### See how it's used
+
+**Settings › Usage** shows the admin who uses Mithrandir and how: people
+active each day, chats and messages, model tokens by model, how long replies
+take, how many of each model's proposals were approved, and how Plex syncs
+are going. It is counted from Mithrandir's own database, and nothing is sent
+anywhere.
+
+![The Usage page with people, chats and model tokens, and charts of active people and chats started](docs/media/usage-dark.png)
 
 ### Light and dark
 
@@ -177,6 +209,10 @@ Plex server, and the model providers you add, and nothing else. No film data goe
 local model such as Ollama keeps everything on your network. A cloud provider
 receives film titles, summaries and cast, and your chat messages. Mithrandir
 has no telemetry; OpenTelemetry export goes only to a collector you set up.
+
+To remove a Plex server, **Disconnect** it under **Settings › Plex servers**.
+Mithrandir deletes everything it kept about that server for you and leaves
+Plex as it is.
 
 ## Development
 
