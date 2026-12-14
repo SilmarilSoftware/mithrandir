@@ -93,14 +93,16 @@ func (s *Service) Resync(ctx context.Context, j *jobs.Job) error {
 		want[it.RatingKey] = true
 		if !w.live[it.RatingKey] {
 			adds = append(adds, it.RatingKey)
-			put.Added = append(put.Added, store.Film{Title: it.Title, Year: it.Year})
+			put.Added = append(put.Added, store.Film{Title: it.Title, Year: it.Year, Key: it.RatingKey})
 		}
 	}
 	var removes []string
 	for key := range w.live {
 		if !want[key] {
 			removes = append(removes, key)
-			put.Removed = append(put.Removed, w.films[key])
+			f := w.films[key]
+			f.Key = key
+			put.Removed = append(put.Removed, f)
 		}
 	}
 

@@ -34,6 +34,9 @@ const MaxActivityFilms = 50
 type Film struct {
 	Title string `json:"title"`
 	Year  int    `json:"year,omitempty"`
+	// Key is the film's Plex rating key while a Sync to Plex has it
+	// waiting, so two films with one title stay two. Entries leave it out.
+	Key string `json:"key,omitempty"`
 }
 
 // FilmChange is the films a change added to a collection or playlist and
@@ -152,10 +155,17 @@ func setResyncFilms(ctx context.Context, q *db.Queries, t *Tenant, id string, c 
 	return rowsOrNotFound("save waiting re-sync films", n, err)
 }
 
-// mergeFilms returns into with the films of add it lacks appended.
+// mergeFilms returns into with the films of add it lacks appended: the
+// same Plex item when they carry a Key, else the same title and year.
 func mergeFilms(into, add []Film) []Film {
 	for _, f := range add {
-		if !slices.Contains(into, f) {
+		same := func(g Film) bool {
+			if f.Key != "" || g.Key != "" {
+				return f.Key == g.Key
+			}
+			return f == g
+		}
+		if !slices.ContainsFunc(into, same) {
 			into = append(into, f)
 		}
 	}
@@ -253,5 +263,9 @@ func filmChange(before, after []db.ListManagedOutputItemsRow) FilmChange {
 }
 
 func firstFilms(films []Film) []Film {
-	return films[:min(len(films), MaxActivityFilms)]
+	out := make([]Film, 0, min(len(films), MaxActivityFilms))
+	for _, f := range films[:min(len(films), MaxActivityFilms)] {
+		out = append(out, Film{Title: f.Title, Year: f.Year})
+	}
+	return out
 }
