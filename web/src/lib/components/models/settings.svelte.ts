@@ -273,7 +273,15 @@ export class ModelSettings {
 			if (r.providerId === data.id) delete this.checks[r.role as CheckedRole];
 		for (const m of this.chatModels ?? [])
 			if (m.providerId === data.id) delete this.chatChecks[m.id];
+		// A changed address can move its models between Local and Cloud.
+		if (this.chatModels?.some((m) => m.providerId === data.id)) await this.reloadChatModels();
 		return '';
+	}
+
+	// Reloads the offered chat models; a failed load keeps the ones shown.
+	private async reloadChatModels() {
+		const { data } = await api.GET('/api/v1/admin/chat-models');
+		if (data) this.chatModels = (data.models ?? []).toSorted(byName);
 	}
 
 	async remove(id: string): Outcome {

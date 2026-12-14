@@ -4,7 +4,13 @@ import { setSession } from '#lib/session.svelte.ts';
 import { dropdownOptions, pickOption } from '#lib/testing/dropdown.ts';
 import { stubApi } from '#lib/testing/fetch.ts';
 import ModelAdmin from './ModelAdmin.svelte';
-import type { ChatModel, Provider, Role } from './settings.svelte';
+import {
+	ModelSettings,
+	type ChatModel,
+	type Provider,
+	type ProviderBody,
+	type Role
+} from './settings.svelte';
 
 const caps = { tools: true, jsonSchema: false, streaming: false, contextTokens: 0 };
 const ollama: Provider = {
@@ -262,5 +268,25 @@ describe('Chat models in Settings', () => {
 		expect(job().queryByRole('button', { name: 'Edit' })).toBeNull();
 		expect(job().queryByRole('button', { name: 'Make default' })).toBeNull();
 		expect(job().getByRole('button', { name: 'Check all' })).toBeVisible();
+	});
+
+	it('reloads where each model runs after its provider moves', async () => {
+		stubApi({
+			'PUT /api/v1/admin/model-providers/p1': {
+				status: 200,
+				body: { ...ollama, baseUrl: 'https://ollama.example.com' }
+			},
+			'GET /api/v1/admin/chat-models': {
+				status: 200,
+				body: { models: [{ ...qwen, local: false }, sonnet] }
+			}
+		});
+		const settings = new ModelSettings([ollama, claude], roles, false, [sonnet, qwen]);
+		const body = { name: ollama.name, baseUrl: 'https://ollama.example.com' } as ProviderBody;
+		expect(await settings.save(body, 'p1')).toBe('');
+		expect(settings.chatModels?.map((m) => [m.name, m.local])).toEqual([
+			['Claude Sonnet', false],
+			['Qwen3 8B', false]
+		]);
 	});
 });
