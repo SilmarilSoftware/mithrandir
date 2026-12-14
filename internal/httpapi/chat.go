@@ -56,6 +56,7 @@ type chatMessageJSON struct {
 	ToolResults  []store.ToolResult `json:"toolResults" doc:"The results a tool message carries"`
 	InputTokens  int64              `json:"inputTokens"`
 	OutputTokens int64              `json:"outputTokens"`
+	ChatModel    string             `json:"chatModel,omitempty" doc:"On a person's message, the name of the chat model it was sent to; absent on older messages"`
 	CreatedAt    time.Time          `json:"createdAt"`
 }
 
@@ -175,6 +176,7 @@ func registerChat(api huma.API, d Deps) {
 	}, d.deleteConversation)
 
 	registerChatStage(api, d)
+	registerChatModelPicks(api, d)
 }
 
 // createConversation serves POST /api/v1/libraries/{id}/conversations.
@@ -377,7 +379,7 @@ func conversationAccess(ctx context.Context, d Deps, id string) (auth.Principal,
 func toChatMessageJSON(m store.ChatMessage) chatMessageJSON {
 	return chatMessageJSON{
 		ID: m.ID, Role: m.Role, Text: m.Text, ToolCalls: m.ToolCalls, ToolResults: m.ToolResults,
-		InputTokens: m.InputTokens, OutputTokens: m.OutputTokens, CreatedAt: m.CreatedAt,
+		InputTokens: m.InputTokens, OutputTokens: m.OutputTokens, ChatModel: m.Model.Name, CreatedAt: m.CreatedAt,
 	}
 }
 

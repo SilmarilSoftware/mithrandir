@@ -47,6 +47,8 @@ type NewChatMessage struct {
 	ToolCalls                  []ToolCall
 	ToolResults                []ToolResult
 	InputTokens, OutputTokens  int64
+	// Model is, on a person's message, the chat model it was sent to.
+	Model ChatPick
 }
 
 // ChatMessage is a stored message. Position orders a conversation's
@@ -57,7 +59,10 @@ type ChatMessage struct {
 	ToolCalls                      []ToolCall
 	ToolResults                    []ToolResult
 	InputTokens, OutputTokens      int64
-	CreatedAt                      time.Time
+	// Model is, on a person's message, the chat model it was sent to; zero
+	// on the model's messages and on messages from before people picked.
+	Model     ChatPick
+	CreatedAt time.Time
 }
 
 // ChatDraft is a proposal draft the model produced in a conversation.
@@ -188,7 +193,7 @@ var ErrBusy = errors.New("store: an AI request of this user is already running")
 // jobType for it, whose payload is the conversation ID, in one transaction.
 // If the user already has a queued or running job of jobType, in any
 // conversation, nothing is saved and it returns that run with ErrBusy.
-func (t *Tenant) StartChatTurn(ctx context.Context, conversationID, text, jobType string) (ChatMessage, JobRun, error) {
+func (t *Tenant) StartChatTurn(ctx context.Context, conversationID, text string, model ChatPick, jobType string) (ChatMessage, JobRun, error) {
 	active := func(q *db.Queries) (string, error) {
 		row, err := q.GetActiveTenantJobRunOfType(ctx, db.GetActiveTenantJobRunOfTypeParams{UserID: nullString(t.userID), Type: jobType})
 		if errors.Is(err, sql.ErrNoRows) {
@@ -203,7 +208,7 @@ func (t *Tenant) StartChatTurn(ctx context.Context, conversationID, text, jobTyp
 	insertRun := t.insertJobRun(ctx, jobType, []byte(conversationID), false)
 	run, created, err := t.s.enqueueJob(ctx, jobType, active, func(q *db.Queries, id, messageID string) error {
 		var err error
-		if msg, err = t.appendChatMessage(ctx, q, NewChatMessage{ConversationID: conversationID, Role: "user", Text: text}); err != nil {
+		if msg, err = t.appendChatMessage(ctx, q, NewChatMessage{ConversationID: conversationID, Role: "user", Text: text, Model: model}); err != nil {
 			return err
 		}
 		return insertRun(q, id, messageID)
@@ -229,7 +234,8 @@ func (t *Tenant) appendChatMessage(ctx context.Context, q *db.Queries, m NewChat
 	id, now := t.s.newID(), t.s.nowMillis()
 	pos, err := q.AppendChatMessage(ctx, db.AppendChatMessageParams{
 		ID: id, Role: m.Role, Text: m.Text, ToolCalls: string(calls), ToolResults: string(results),
-		InputTokens: m.InputTokens, OutputTokens: m.OutputTokens, Now: now,
+		InputTokens: m.InputTokens, OutputTokens: m.OutputTokens,
+		ChatProviderID: m.Model.ProviderID, ChatModel: m.Model.Model, ChatModelName: m.Model.Name, Now: now,
 		ConversationID: m.ConversationID, UserID: t.userID,
 	})
 	if err != nil {
@@ -241,7 +247,7 @@ func (t *Tenant) appendChatMessage(ctx context.Context, q *db.Queries, m NewChat
 	return ChatMessage{
 		ID: id, ConversationID: m.ConversationID, Role: m.Role, Text: m.Text, Position: pos,
 		ToolCalls: emptyIfNil(m.ToolCalls), ToolResults: emptyIfNil(m.ToolResults),
-		InputTokens: m.InputTokens, OutputTokens: m.OutputTokens, CreatedAt: fromMillis(now),
+		InputTokens: m.InputTokens, OutputTokens: m.OutputTokens, Model: m.Model, CreatedAt: fromMillis(now),
 	}, nil
 }
 
@@ -281,6 +287,7 @@ func (t *Tenant) ChatMessages(ctx context.Context, conversationID string) ([]Cha
 		m := ChatMessage{
 			ID: r.ID, ConversationID: r.ConversationID, Role: r.Role, Text: r.Text, Position: r.Position,
 			InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, CreatedAt: fromMillis(r.CreatedAt),
+			Model: ChatPick{ProviderID: r.ChatProviderID, Model: r.ChatModel, Name: r.ChatModelName},
 		}
 		if err := json.Unmarshal([]byte(r.ToolCalls), &m.ToolCalls); err != nil {
 			return nil, fmt.Errorf("decode tool calls: %w", err)

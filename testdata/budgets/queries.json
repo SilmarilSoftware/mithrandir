@@ -23,6 +23,7 @@
   "GET /api/v1/admin/users": 5,
   "GET /api/v1/auth/address": 0,
   "GET /api/v1/auth/session": 3,
+  "GET /api/v1/chat/models": 4,
   "GET /api/v1/connections": 4,
   "GET /api/v1/connections/{id}": 4,
   "GET /api/v1/conversations": 6,

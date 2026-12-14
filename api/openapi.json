@@ -1122,6 +1122,10 @@
       "ChatMessageJSON": {
         "additionalProperties": false,
         "properties": {
+          "chatModel": {
+            "description": "On a person's message, the name of the chat model it was sent to; absent on older messages",
+            "type": "string"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -1237,6 +1241,75 @@
           "local",
           "createdAt",
           "updatedAt"
+        ],
+        "type": "object"
+      },
+      "ChatModelChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "default": {
+            "description": "New chats start on it, and it answers anyone who has not picked",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "local": {
+            "description": "It runs on the instance's own network, so chats with it stay there",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "description": "A short line on when to pick it; empty for none",
+            "type": "string"
+          },
+          "picked": {
+            "description": "The person picked it; their messages go to it",
+            "type": "boolean"
+          },
+          "provider": {
+            "description": "The name of the provider it runs on, as the admin named it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "note",
+          "provider",
+          "local",
+          "default",
+          "picked"
+        ],
+        "type": "object"
+      },
+      "ChatModelChoicesOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/ChatModelChoicesOutputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "models": {
+            "description": "By name. A person's messages go to the picked one, else the default.",
+            "items": {
+              "$ref": "#/components/schemas/ChatModelChoice"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "models"
         ],
         "type": "object"
       },
@@ -4043,6 +4116,30 @@
           "createdAt",
           "plexUrl",
           "autoApply"
+        ],
+        "type": "object"
+      },
+      "PickChatModelInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/v1/schemas/PickChatModelInputBody.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "description": "An offered chat model's ID",
+            "maxLength": 20,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
         ],
         "type": "object"
       },
@@ -10394,6 +10491,111 @@
           }
         },
         "summary": "Stage a chat draft as a proposal for review",
+        "tags": [
+          "chat"
+        ]
+      }
+    },
+    "/api/v1/chat/model": {
+      "put": {
+        "operationId": "pickChatModel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PickChatModelInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Pick the chat model the person's next messages go to",
+        "tags": [
+          "chat"
+        ]
+      }
+    },
+    "/api/v1/chat/models": {
+      "get": {
+        "operationId": "listChatModelChoices",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatModelChoicesOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "The chat models the person can pick",
         "tags": [
           "chat"
         ]

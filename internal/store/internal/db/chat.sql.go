@@ -13,14 +13,15 @@ import (
 const appendChatMessage = `-- name: AppendChatMessage :one
 INSERT INTO chat_messages (
     id, user_id, conversation_id, position, role, text, tool_calls, tool_results,
-    input_tokens, output_tokens, created_at
+    input_tokens, output_tokens, chat_provider_id, chat_model, chat_model_name, created_at
 )
 SELECT ?1, c.user_id, c.id,
     COALESCE((SELECT MAX(m.position) + 1 FROM chat_messages m WHERE m.conversation_id = c.id), 0),
-    ?2, ?3, ?4, ?5, ?6, ?7, ?8
+    ?2, ?3, ?4, ?5, ?6, ?7,
+    ?8, ?9, ?10, ?11
 FROM chat_conversations c
 JOIN tenant_users t ON t.id = c.user_id
-WHERE c.id = ?9 AND c.user_id = ?10
+WHERE c.id = ?12 AND c.user_id = ?13
 RETURNING position
 `
 
@@ -32,6 +33,9 @@ type AppendChatMessageParams struct {
 	ToolResults    string
 	InputTokens    int64
 	OutputTokens   int64
+	ChatProviderID string
+	ChatModel      string
+	ChatModelName  string
 	Now            int64
 	ConversationID string
 	UserID         string
@@ -48,6 +52,9 @@ func (q *Queries) AppendChatMessage(ctx context.Context, arg AppendChatMessagePa
 		arg.ToolResults,
 		arg.InputTokens,
 		arg.OutputTokens,
+		arg.ChatProviderID,
+		arg.ChatModel,
+		arg.ChatModelName,
 		arg.Now,
 		arg.ConversationID,
 		arg.UserID,
@@ -426,7 +433,7 @@ func (q *Queries) ListChatConversationsOnConnections(ctx context.Context, arg Li
 }
 
 const listChatMessages = `-- name: ListChatMessages :many
-SELECT m.id, m.user_id, m.conversation_id, m.position, m.role, m.text, m.tool_calls, m.tool_results, m.input_tokens, m.output_tokens, m.created_at
+SELECT m.id, m.user_id, m.conversation_id, m.position, m.role, m.text, m.tool_calls, m.tool_results, m.input_tokens, m.output_tokens, m.created_at, m.chat_provider_id, m.chat_model, m.chat_model_name
 FROM chat_messages m
 JOIN tenant_users t ON t.id = m.user_id
 WHERE m.conversation_id = ?1 AND m.user_id = ?2
@@ -459,6 +466,9 @@ func (q *Queries) ListChatMessages(ctx context.Context, arg ListChatMessagesPara
 			&i.InputTokens,
 			&i.OutputTokens,
 			&i.CreatedAt,
+			&i.ChatProviderID,
+			&i.ChatModel,
+			&i.ChatModelName,
 		); err != nil {
 			return nil, err
 		}

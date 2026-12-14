@@ -118,3 +118,62 @@ func (a *Admin) MakeChatModelDefault(ctx context.Context, id int64) error {
 	n, err := a.t.s.q.AdminMakeChatModelDefault(ctx, db.AdminMakeChatModelDefaultParams{Now: a.t.s.nowMillis(), ID: id, AdminID: a.t.userID})
 	return rowsOrNotFound("make chat model default", n, err)
 }
+
+// ChatPick is an offered chat model as a chat turn uses it: the provider and
+// model it calls, and the name people saw when they sent the message.
+type ChatPick struct {
+	ProviderID, Model, Name string
+}
+
+// ChatModelChoice is an offered chat model as a person picks it. Provider
+// holds only its name, type and base URL: enough to say where it runs.
+type ChatModelChoice struct {
+	ID              int64
+	Name, Note      string
+	Provider        AIProvider
+	Default, Picked bool
+}
+
+// ChatModelChoices lists the chat models the user can pick, by name.
+func (t *Tenant) ChatModelChoices(ctx context.Context) ([]ChatModelChoice, error) {
+	rows, err := t.s.q.ListChatModelChoices(ctx, t.userID)
+	if err != nil {
+		return nil, fmt.Errorf("list chat model choices: %w", err)
+	}
+	out := make([]ChatModelChoice, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, ChatModelChoice{
+			ID: r.ID, Name: r.Name, Note: r.Note,
+			Provider: AIProvider{Name: r.ProviderName, Type: r.ProviderType, BaseURL: r.ProviderBaseUrl},
+			Default:  r.IsDefault == 1, Picked: r.IsPicked == 1,
+		})
+	}
+	return out, nil
+}
+
+// PickChatModel makes an offered chat model the one the user's next
+// messages go to. An unknown one is ErrNotFound.
+func (t *Tenant) PickChatModel(ctx context.Context, id int64) error {
+	n, err := t.s.q.PickChatModel(ctx, db.PickChatModelParams{Now: t.s.nowMillis(), UserID: t.userID, ID: id})
+	return rowsOrNotFound("pick chat model", n, err)
+}
+
+// ChatModelPick is the chat model the user's next message goes to: their
+// pick, else the default. With neither it is ErrNotFound.
+func (t *Tenant) ChatModelPick(ctx context.Context) (ChatPick, error) {
+	r, err := t.s.q.GetChatModelForUser(ctx, t.userID)
+	if err != nil {
+		return ChatPick{}, notFound("chat model pick", err)
+	}
+	return ChatPick{ProviderID: r.ProviderID, Model: r.Model, Name: r.Name}, nil
+}
+
+// OfferedChatProvider returns the provider of a model still offered for
+// chat. A provider or model that is not offered is ErrNotFound.
+func (s *Store) OfferedChatProvider(ctx context.Context, providerID, model string) (AIProvider, error) {
+	r, err := s.q.GetOfferedChatProvider(ctx, db.GetOfferedChatProviderParams{ProviderID: providerID, Model: model})
+	if err != nil {
+		return AIProvider{}, notFound("offered chat provider", err)
+	}
+	return aiProviderFromRow(r), nil
+}

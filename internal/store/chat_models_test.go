@@ -264,3 +264,88 @@ func TestChatModelsMigrationOffersTheChatRole(t *testing.T) {
 		t.Errorf("offered after migrating = %q, want the chat role's model only", got)
 	}
 }
+
+func TestPeoplePickAChatModel(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, admin := mustUser(t, s, "plex-a", RoleAdmin)
+	_, member := mustUser(t, s, "plex-m", RoleMember)
+	if _, err := member.ChatModelPick(ctx); !errors.Is(err, ErrNotFound) {
+		t.Errorf("pick with nothing offered = %v, want ErrNotFound", err)
+	}
+	a, err := admin.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.CreateAIProvider(ctx, AIProvider{ID: "prov-1", Type: "ollama", Name: "Home Ollama", BaseURL: "http://ollama:11434", ContextTokens: 8192}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetAIRoleModel(ctx, AIRoleModel{Role: "chat", ProviderID: "prov-1", Model: "llama"}); err != nil {
+		t.Fatal(err)
+	}
+	qwen, err := a.AddChatModel(ctx, ChatModel{ProviderID: "prov-1", Model: "qwen", Name: "Qwen", Note: "Quick"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	choices, err := member.ChatModelChoices(ctx)
+	if err != nil || len(choices) != 2 {
+		t.Fatalf("ChatModelChoices = %+v, %v", choices, err)
+	}
+	if c := choices[0]; c.Name != "llama" || !c.Default || c.Picked || c.Provider.Name != "Home Ollama" || c.Provider.BaseURL != "http://ollama:11434" || c.Provider.APIKeySealed != nil {
+		t.Errorf("first choice = %+v", c)
+	}
+	if c := choices[1]; c.Name != "Qwen" || c.Note != "Quick" || c.Default || c.Picked {
+		t.Errorf("second choice = %+v", c)
+	}
+	if pick, err := member.ChatModelPick(ctx); err != nil || pick != (ChatPick{ProviderID: "prov-1", Model: "llama", Name: "llama"}) {
+		t.Errorf("pick before picking = %+v, %v, want the default", pick, err)
+	}
+
+	if err := member.PickChatModel(ctx, qwen.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := member.PickChatModel(ctx, 999); !errors.Is(err, ErrNotFound) {
+		t.Errorf("PickChatModel(unknown) = %v, want ErrNotFound", err)
+	}
+	if pick, err := member.ChatModelPick(ctx); err != nil || pick != (ChatPick{ProviderID: "prov-1", Model: "qwen", Name: "Qwen"}) {
+		t.Errorf("pick = %+v, %v, want Qwen", pick, err)
+	}
+	if choices, _ := member.ChatModelChoices(ctx); !choices[1].Picked || choices[0].Picked {
+		t.Errorf("choices after picking = %+v", choices)
+	}
+	// One person's pick is theirs alone.
+	if pick, err := admin.ChatModelPick(ctx); err != nil || pick.Model != "llama" {
+		t.Errorf("admin's pick = %+v, %v, want the default", pick, err)
+	}
+
+	if p, err := s.OfferedChatProvider(ctx, "prov-1", "qwen"); err != nil || p.ContextTokens != 8192 {
+		t.Errorf("OfferedChatProvider = %+v, %v", p, err)
+	}
+	if _, err := s.OfferedChatProvider(ctx, "prov-1", "mistral"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("OfferedChatProvider of a model not offered = %v, want ErrNotFound", err)
+	}
+
+	// When the admin stops offering the pick, the person is back on the default.
+	if err := a.RemoveChatModel(ctx, qwen.ID); err != nil {
+		t.Fatal(err)
+	}
+	if pick, err := member.ChatModelPick(ctx); err != nil || pick.Model != "llama" {
+		t.Errorf("pick after removal = %+v, %v, want the default", pick, err)
+	}
+
+	// A disabled person sees and picks nothing.
+	if err := a.DisableUser(ctx, member.UserID()); err != nil {
+		t.Fatal(err)
+	}
+	if choices, err := member.ChatModelChoices(ctx); err != nil || len(choices) != 0 {
+		t.Errorf("disabled ChatModelChoices = %+v, %v", choices, err)
+	}
+	if err := member.PickChatModel(ctx, 1); !errors.Is(err, ErrNotFound) {
+		t.Errorf("disabled PickChatModel = %v, want ErrNotFound", err)
+	}
+	if _, err := member.ChatModelPick(ctx); !errors.Is(err, ErrNotFound) {
+		t.Errorf("disabled ChatModelPick = %v, want ErrNotFound", err)
+	}
+}

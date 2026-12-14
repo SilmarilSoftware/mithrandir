@@ -249,7 +249,10 @@ title and exactly its items.
 - **Chat models.** An admin offers several chat models (`chat_models`), each
   with the name and note people see. The `chat` role is the default, which
   new chats start on; triggers keep it in the list, and removing a provider
-  removes the models it offered.
+  removes the models it offered. Each person picks one (`chat_model_picks`,
+  back to the default when it stops being offered); a message records the
+  model it was sent to, and its turn answers with that model while it is
+  still offered, else the default.
 - **Embeddings stay local by default.** The `builtin` provider runs
   `granite-embedding-small-english-r2` (384 dimensions) in pure Go, from
   files the image ships and checks against pinned sha256 sums. Startup picks

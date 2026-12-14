@@ -772,6 +772,40 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/chat/model': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		/** Pick the chat model the person's next messages go to */
+		put: operations['pickChatModel'];
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/chat/models': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** The chat models the person can pick */
+		get: operations['listChatModelChoices'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/connections': {
 		parameters: {
 			query?: never;
@@ -2016,6 +2050,8 @@ export interface components {
 			replaced?: boolean;
 		};
 		ChatMessageJSON: {
+			/** @description On a person's message, the name of the chat model it was sent to; absent on older messages */
+			chatModel?: string;
 			/** Format: date-time */
 			createdAt: string;
 			id: string;
@@ -2053,6 +2089,30 @@ export interface components {
 			providerId: string;
 			/** Format: date-time */
 			updatedAt: string;
+		};
+		ChatModelChoice: {
+			/** @description New chats start on it, and it answers anyone who has not picked */
+			default: boolean;
+			id: string;
+			/** @description It runs on the instance's own network, so chats with it stay there */
+			local: boolean;
+			name: string;
+			/** @description A short line on when to pick it; empty for none */
+			note: string;
+			/** @description The person picked it; their messages go to it */
+			picked: boolean;
+			/** @description The name of the provider it runs on, as the admin named it */
+			provider: string;
+		};
+		ChatModelChoicesOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/ChatModelChoicesOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description By name. A person's messages go to the picked one, else the default. */
+			models: components['schemas']['ChatModelChoice'][] | null;
 		};
 		ChatModelText: {
 			/**
@@ -3151,6 +3211,16 @@ export interface components {
 			/** @description Its first four films, in order, for a poster stack */
 			posters: components['schemas']['PosterItem'][] | null;
 			title: string;
+		};
+		PickChatModelInputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/PickChatModelInputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description An offered chat model's ID */
+			id: string;
 		};
 		PlexWebhookStatus: {
 			/**
@@ -7673,6 +7743,102 @@ export interface operations {
 			};
 			/** @description Bad Gateway */
 			502: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	pickChatModel: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['PickChatModelInputBody'];
+			};
+		};
+		responses: {
+			/** @description No Content */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	listChatModelChoices: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ChatModelChoicesOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
 				headers: {
 					[name: string]: unknown;
 				};

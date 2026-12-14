@@ -40,6 +40,12 @@ func (s *Settings) RoleModel(ctx context.Context, role string) (Model, error) {
 	if err != nil {
 		return nil, err
 	}
+	return s.ProviderModel(ctx, p, name, role)
+}
+
+// ProviderModel connects to p and returns its model name, metered as role:
+// a chat model a person picked, which is not the role's own.
+func (s *Settings) ProviderModel(ctx context.Context, p store.AIProvider, name, role string) (Model, error) {
 	host, err := s.Connect(ctx, p)
 	if err != nil {
 		return nil, err

@@ -54,11 +54,12 @@ WHERE chat_conversations.id = @id AND chat_conversations.user_id = @user_id
 -- counts as updated.
 INSERT INTO chat_messages (
     id, user_id, conversation_id, position, role, text, tool_calls, tool_results,
-    input_tokens, output_tokens, created_at
+    input_tokens, output_tokens, chat_provider_id, chat_model, chat_model_name, created_at
 )
 SELECT @id, c.user_id, c.id,
     COALESCE((SELECT MAX(m.position) + 1 FROM chat_messages m WHERE m.conversation_id = c.id), 0),
-    @role, @text, @tool_calls, @tool_results, @input_tokens, @output_tokens, @now
+    @role, @text, @tool_calls, @tool_results, @input_tokens, @output_tokens,
+    @chat_provider_id, @chat_model, @chat_model_name, @now
 FROM chat_conversations c
 JOIN tenant_users t ON t.id = c.user_id
 WHERE c.id = @conversation_id AND c.user_id = @user_id

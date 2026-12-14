@@ -546,7 +546,17 @@ func (w wiring) jobServices(s *services) {
 	s.runner.Register(categorize.JobType, s.categorizer.Run)
 	s.runner.Register(categorize.SummaryJobType, s.categorizer.Summarize)
 	s.vectors = &chat.Vectors{Clock: opts.Clock}
-	s.chats = &chat.Service{Store: st, Wake: s.runner.Wake, Events: s.broker, Logger: w.log, Embed: s.ai.RoleEmbedModel, Vectors: s.vectors, Model: roleModel(ai.ModelRoleChat)}
+	s.chats = &chat.Service{
+		Store: st, Wake: s.runner.Wake, Events: s.broker, Logger: w.log, Embed: s.ai.RoleEmbedModel, Vectors: s.vectors,
+		Model: roleModel(ai.ModelRoleChat),
+		PickedModel: func(ctx context.Context, pick store.ChatPick) (ai.Model, error) {
+			p, err := st.OfferedChatProvider(ctx, pick.ProviderID, pick.Model)
+			if err != nil {
+				return nil, err
+			}
+			return s.ai.ProviderModel(ctx, p, pick.Model, ai.ModelRoleChat)
+		},
+	}
 	s.runner.Register(chat.JobType, s.chats.Run)
 	s.indexer = &index.Service{Store: st, Wake: s.runner.Wake, Embedder: s.ai.RoleEmbedModel, AfterIndex: s.categorizer.AfterIndex, Clock: opts.Clock}
 	s.runner.Register(index.JobType, s.indexer.Run)
