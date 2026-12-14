@@ -26,6 +26,7 @@ export const settingsPages = [
 	{ path: '/settings/servers', label: 'Plex servers', admin: false },
 	{ path: '/settings/libraries', label: 'Libraries', admin: true },
 	{ path: '/settings/network', label: 'Network', admin: true },
+	{ path: '/settings/usage', label: 'Usage', admin: true },
 	{ path: '/settings/monitoring', label: 'Monitoring', admin: true },
 	{ path: '/settings/models', label: 'AI models', admin: true },
 	{ path: '/settings/people', label: 'People', admin: true },

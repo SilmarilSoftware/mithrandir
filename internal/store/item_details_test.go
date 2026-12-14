@@ -394,6 +394,7 @@ var sharedRowWrites = map[string]string{
 	"InsertItemGUIDs":           "writes the GUIDs of rows the caller's own sync just added",
 	"DeleteUnlinkedItemDetails": "clean-up: deletes rows no item links to or is searched by",
 	"DeleteUnusedItemVectors":   "clean-up: deletes vectors of models no index of a library with those details is for",
+	"AdminUsageVectors":         "admin-only usage report: counts vectors per model and reads no vector or film",
 }
 
 // tenantItems matches a query that starts from library_items rows of one

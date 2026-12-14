@@ -107,6 +107,7 @@ var accessRules = map[string]access{
 	"GET /api/v1/admin/libraries":                    adminOnly,
 	"PUT /api/v1/admin/libraries/{id}":               adminOnly,
 	"GET /api/v1/admin/metrics-settings":             adminOnly,
+	"GET /api/v1/admin/usage":                        adminOnly,
 	"PUT /api/v1/admin/metrics-settings":             adminOnly,
 	"DELETE /api/v1/admin/metrics-settings/token":    adminOnly,
 	"POST /api/v1/admin/metrics-settings/token":      adminOnly,

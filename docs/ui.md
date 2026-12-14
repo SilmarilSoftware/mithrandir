@@ -23,7 +23,8 @@ plumbing. That means:
   Collections and Settings. Setup things (servers, models, people) live in
   Settings, not beside daily pages.
 - **Hide the machinery.** No raw tool names, token counts, IDs or debug links
-  in a person's way. Tool calls collapse to one quiet line per turn ("Looked
+  in a person's way. Model names and token counts belong in Settings › Usage,
+  which only admins see. Tool calls collapse to one quiet line per turn ("Looked
   through Movies for comedies before 1930 · 7 films"). Debug is off until an admin
   turns it on for themselves in Settings › Debug. Then a quiet Debug button
   sits on the assistant's message, never inside the user's, and saves a
@@ -63,6 +64,7 @@ themes, and `src/app.css.test.ts` checks the values and contrast pairs.
 | `success`, `success-soft` | Good outcomes (connected, applied, all good) |
 | `danger`, `danger-soft` | Errors and destructive actions, at least 4.5:1 on `surface` |
 | `ring` | Focus outlines (coral) |
+| `chart-1` to `chart-4`, `chart-other` | Chart series in that fixed order (coral, teal, gold, violet), then grey for "Other". Marks only, never text; at least 3:1 on `surface` |
 
 **Type.** Inter Tight (600, 700) for headings, Inter (400 to 600) for body
 text. Both are bundled from `@fontsource-variable`, never fetched from Google,
@@ -127,6 +129,11 @@ Shared building blocks live in `web/src/lib/components`: `ui` for primitives
 `Switch`, `Dialog`, `InlineEdit`, toasts), `poster` for `Poster`,
 `PosterStack` and `PosterGrid`, `shell` for the frame and brand, and a folder
 per area for the rest. Read the component before adding a new one.
+
+**Charts** are plain SVG in `usage/BarChart.svelte`, with no chart library:
+columns over time, stacked by series, at most four series plus "Other"
+(`foldSeries`), a legend from two series, a tooltip on hover, and the same
+numbers in a "Show as a table" view under each chart.
 
 ## Rules for UI code
 

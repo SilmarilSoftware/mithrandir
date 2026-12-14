@@ -3,3 +3,11 @@ import '@testing-library/jest-dom/vitest';
 // jsdom lays nothing out, so it has no scrollIntoView; components call it to
 // bring a row into view. Tests that care spy on it.
 HTMLElement.prototype.scrollIntoView ??= () => {};
+
+// Nor does it have ResizeObserver, which bind:clientWidth uses: a chart then
+// draws at its default width.
+globalThis.ResizeObserver ??= class {
+	observe() {}
+	unobserve() {}
+	disconnect() {}
+};
