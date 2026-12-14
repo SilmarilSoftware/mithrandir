@@ -30,19 +30,28 @@
 	const cloud = $derived(models.some((m) => !m.local));
 	const where = (m: ChatModel) => (m.local ? 'Runs on your network' : `${m.provider} cloud`);
 
+	// One pick saves at a time: the menu is disabled until it is saved, and
+	// a failed save, even a dropped connection, puts the old pick back.
 	async function pick(id: string) {
+		if (saving) return;
 		const before = models;
 		models = models.map((m) => ({ ...m, picked: m.id === id }));
 		saving = true;
-		const { error, response } = await api.PUT('/api/v1/chat/model', { body: { id } });
-		saving = false;
-		if (response.ok) return;
-		models = before;
-		onfailure(
-			response.status === 404
-				? 'That model is no longer offered. Reload the page to see the models you can pick.'
-				: problemDetail(error, 'Could not switch the chat model.')
-		);
+		try {
+			const { error, response } = await api.PUT('/api/v1/chat/model', { body: { id } });
+			if (response.ok) return;
+			models = before;
+			onfailure(
+				response.status === 404
+					? 'That model is no longer offered. Reload the page to see the models you can pick.'
+					: problemDetail(error, 'Could not switch the chat model.')
+			);
+		} catch {
+			models = before;
+			onfailure('Could not switch the chat model. Check your connection and try again.');
+		} finally {
+			saving = false;
+		}
 	}
 </script>
 
@@ -59,6 +68,7 @@
 			detail: [m.note, where(m)].filter(Boolean).join(' · ')
 		}))}
 		onpick={pick}
+		disabled={saving}
 		class="ml-auto shrink-0"
 	>
 		{#snippet footer()}

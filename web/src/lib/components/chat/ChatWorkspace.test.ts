@@ -54,7 +54,9 @@ const list = (...cs: unknown[]) => ({
 	body: { conversations: cs, offset: 0, limit: 50 }
 });
 
-function routes(extra: Record<string, Reply | Reply[] | ((r: Request) => Reply)> = {}) {
+function routes(
+	extra: Record<string, Reply | Reply[] | ((r: Request) => Reply | Promise<Reply>)> = {}
+) {
 	return stubApi({
 		'GET /api/v1/conversations': list(conv('c1', 'Heists')),
 		'GET /api/v1/libraries/l1/index': ready,
@@ -703,6 +705,42 @@ describe('ChatWorkspace', () => {
 				'That model is no longer offered.'
 			);
 			expect(picker).toHaveTextContent('Claude Sonnet');
+		});
+
+		it('saves one pick at a time and holds Send until it is saved', async () => {
+			let save = () => {};
+			const seen = routes({
+				'PUT /api/v1/chat/model': () =>
+					new Promise<Reply>((done) => (save = () => done({ status: 204 })))
+			});
+			await startWith({ models });
+			const picker = screen.getByRole('combobox', { name: 'Chat model' });
+			await fireEvent.input(screen.getByRole('textbox', { name: 'Message' }), {
+				target: { value: 'Something quiet' }
+			});
+			await pickOption(picker, /Qwen3 8B/);
+			await waitFor(() => expect(picker).toBeDisabled());
+			expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+			save();
+			await waitFor(() => expect(picker).toBeEnabled());
+			expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+			expect(seen.filter((r) => r.method === 'PUT')).toHaveLength(1);
+		});
+
+		it('puts the old pick back when the connection drops', async () => {
+			routes({
+				'PUT /api/v1/chat/model': () => {
+					throw new TypeError('Failed to fetch');
+				}
+			});
+			await startWith({ models });
+			const picker = screen.getByRole('combobox', { name: 'Chat model' });
+			await pickOption(picker, /Qwen3 8B/);
+			expect(await screen.findByRole('alert')).toHaveTextContent(
+				'Could not switch the chat model. Check your connection and try again.'
+			);
+			expect(picker).toHaveTextContent('Claude Sonnet');
+			expect(picker).toBeEnabled();
 		});
 
 		it('puts the message box on its own row in a chat on a phone', async () => {
