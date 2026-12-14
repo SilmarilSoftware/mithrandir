@@ -362,6 +362,16 @@ func TestActivityKeepsAResyncsFilmsUntilItFinishes(t *testing.T) {
 	must(tn.FinishOutputResync(ctx, o.ID, true))
 	must(tn.FinishOutputResync(ctx, o.ID, true)) // nothing waits any more
 
+	// Two films with one title are two films; a retry names them again.
+	twins := []Film{{Title: "Twin", Key: "t1"}, {Title: "Twin", Key: "t2"}}
+	must(tn.PlanOutputResync(ctx, o.ID, FilmChange{Added: twins}))
+	must(tn.PlanOutputResync(ctx, o.ID, FilmChange{Added: twins[1:]}))
+	*now = now.Add(time.Minute)
+	must(tn.FinishOutputResync(ctx, o.ID, true))
+	if list, err := tn.Activity(ctx, everywhere(t, tn, 1)); err != nil || list[0].Added != 2 || len(list[0].Films.Added) != 2 || list[0].Films.Added[1].Key != "" {
+		t.Errorf("twins entry = %+v, %v; want both films, without their keys", list, err)
+	}
+
 	// An entry that cannot be saved leaves the films waiting.
 	must(tn.PlanOutputResync(ctx, o.ID, FilmChange{Added: film("Gamma")}))
 	if _, err := s.db.Exec(`CREATE TRIGGER no_activity BEFORE INSERT ON activity_log BEGIN SELECT RAISE(ABORT, 'no activity'); END`); err != nil {
@@ -383,7 +393,7 @@ func TestActivityKeepsAResyncsFilmsUntilItFinishes(t *testing.T) {
 	}
 	must(tn.FinishOutputResync(ctx, o.ID, true))
 
-	want := []string{"adopted Westerns +Alpha", "synced_to_plex Westerns +Beta -Zeta", "synced_to_plex Westerns +Gamma"}
+	want := []string{"adopted Westerns +Alpha", "synced_to_plex Westerns +Beta -Zeta", "synced_to_plex Westerns +Twin +Twin", "synced_to_plex Westerns +Gamma"}
 	if got := activityLines(t, tn); !reflect.DeepEqual(got, want) {
 		t.Errorf("activity =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
