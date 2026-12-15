@@ -14,11 +14,11 @@ Components that carry the same text are listed together above it.
 Go standard library and runtime (LICENSE)
 Go module golang.org/x/crypto v0.60.0 (LICENSE)
 Go module golang.org/x/exp v0.0.0-20261124000051-d6646c509b6d (LICENSE)
-Go module golang.org/x/image v0.48.0 (LICENSE)
+Go module golang.org/x/image v0.49.0 (LICENSE)
 Go module golang.org/x/net v0.64.0 (LICENSE)
 Go module golang.org/x/sync v0.25.0 (LICENSE)
-Go module golang.org/x/sys v0.50.0 (LICENSE)
-Go module golang.org/x/text v0.44.0 (LICENSE)
+Go module golang.org/x/sys v0.51.0 (LICENSE)
+Go module golang.org/x/text v0.45.0 (LICENSE)
 
 Copyright 2009 The Go Authors.
 
@@ -52,11 +52,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 Go standard library and runtime (PATENTS)
 Go module golang.org/x/crypto v0.60.0 (PATENTS)
 Go module golang.org/x/exp v0.0.0-20261124000051-d6646c509b6d (PATENTS)
-Go module golang.org/x/image v0.48.0 (PATENTS)
+Go module golang.org/x/image v0.49.0 (PATENTS)
 Go module golang.org/x/net v0.64.0 (PATENTS)
 Go module golang.org/x/sync v0.25.0 (PATENTS)
-Go module golang.org/x/sys v0.50.0 (PATENTS)
-Go module golang.org/x/text v0.44.0 (PATENTS)
+Go module golang.org/x/sys v0.51.0 (PATENTS)
+Go module golang.org/x/text v0.45.0 (PATENTS)
 Go module google.golang.org/protobuf v1.36.12 (PATENTS)
 
 Additional IP Rights Grant (Patents)
@@ -92,8 +92,8 @@ Go module github.com/go-logr/stdr v1.2.2 (LICENSE)
 Go module github.com/gomlx/compute v0.1.41 (LICENSE)
 Go module github.com/gomlx/compute-onnx v0.1.42 (LICENSE)
 Go module github.com/gomlx/exceptions v0.0.3 (LICENSE)
-Go module github.com/gomlx/go-huggingface v0.4.48 (LICENSE)
-Go module github.com/gomlx/gomlx v0.28.47 (LICENSE)
+Go module github.com/gomlx/go-huggingface v0.4.49 (LICENSE)
+Go module github.com/gomlx/gomlx v0.28.48 (LICENSE)
 Go module github.com/gomlx/onnx-gomlx v0.5.36 (LICENSE)
 Go module github.com/google/dotprompt/go v0.0.0-20260708220100-73beb993ac95 (LICENSE)
 Go module github.com/google/s2a-go v0.1.11 (LICENSE.md)
@@ -104,10 +104,10 @@ Go module github.com/prometheus/client_model v0.6.3 (LICENSE)
 Go module github.com/prometheus/common v0.74.0 (LICENSE)
 Go module github.com/prometheus/procfs v0.23.0 (LICENSE)
 Go module go.opentelemetry.io/auto/sdk v1.2.2 (LICENSE)
-Go module go.opentelemetry.io/proto/otlp v1.11.1 (LICENSE)
+Go module go.opentelemetry.io/proto/otlp v1.12.0 (LICENSE)
 Go module go.opentelemetry.io/proto/slim/otlp v1.11.1 (LICENSE)
-Go module google.golang.org/genproto/googleapis/api v0.0.0-20261202194610-22e8acf14972 (LICENSE)
-Go module google.golang.org/genproto/googleapis/rpc v0.0.0-20261202194610-22e8acf14972 (LICENSE)
+Go module google.golang.org/genproto/googleapis/api v0.0.0-20261208174415-ec42e8b014cb (LICENSE)
+Go module google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb (LICENSE)
 Go module google.golang.org/grpc v1.85.0 (LICENSE)
 
                                  Apache License
@@ -2325,7 +2325,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-Go module google.golang.org/genai v1.81.0 (LICENSE)
+Go module google.golang.org/genai v1.82.0 (LICENSE)
 
                                  Apache License
                            Version 2.0, January 2004
