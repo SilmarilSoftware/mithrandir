@@ -464,7 +464,7 @@
 			{#if failure}<ErrorState message={failure} onretry={() => ((failure = ''), onready())} />{/if}
 
 			{#if welcome}
-				<Wizard class="mx-auto w-20 text-accent sm:w-24" />
+				<Wizard class="mx-auto w-17 text-accent sm:w-20" />
 				<h2 class="text-center text-2xl font-semibold tracking-tight text-balance sm:text-4xl">
 					What would you like to watch?
 				</h2>
