@@ -15,7 +15,7 @@
      "About", like every settings page's menu name, for screen readers. -->
 <header class="mb-8 flex flex-col items-center gap-2 pt-2 text-center">
 	<h2 class="sr-only">About</h2>
-	<Wizard class="mb-2 w-20 text-accent sm:w-24" />
+	<Wizard class="mb-2 w-17 text-accent sm:w-20" />
 	<p class="text-2xl font-semibold tracking-tight sm:text-3xl">Mithrandir</p>
 	<p class="text-muted-fg">Your personal AI film curator for Plex.</p>
 	<ServerVersion />

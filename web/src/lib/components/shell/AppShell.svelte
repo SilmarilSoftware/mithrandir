@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
-	import Rune from './Rune.svelte';
+	import Wizard from './Wizard.svelte';
 
 	type Link = {
 		href: string;
@@ -70,7 +70,7 @@
 				href={resolve('')}
 				class="flex shrink-0 items-center gap-1.5 font-display text-lg font-semibold tracking-tight lowercase"
 			>
-				<Rune class="size-7 text-accent" />
+				<Wizard class="w-8.5 text-accent" />
 				Mithrandir
 			</a>
 			<nav aria-label="Main" class="hidden items-center gap-1 md:flex">

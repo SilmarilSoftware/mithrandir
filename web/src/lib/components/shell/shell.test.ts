@@ -35,8 +35,8 @@ describe('AppShell', () => {
 		}
 		const home = screen.getByRole('link', { name: 'Mithrandir' });
 		expect(home).toHaveAttribute('href', '/');
-		// The carved rune sits by the name, hidden from screen readers.
-		expect(within(home).getByTestId('brand-rune')).toHaveAttribute('aria-hidden', 'true');
+		// The wizard sits by the name, hidden from screen readers.
+		expect(within(home).getByTestId('brand-wizard')).toHaveAttribute('aria-hidden', 'true');
 		// No library picker: each page that needs a library offers its own.
 		expect(within(screen.getByRole('banner')).queryByRole('combobox')).not.toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Account' })).toBeInTheDocument();

@@ -1,14 +1,15 @@
 <script lang="ts">
-	// The Mithrandir wizard, the brand's mascot: a one-colour silhouette that
-	// takes the text colour, for the big places (the signed-out pages). Size it
-	// with a width class; it keeps its own aspect ratio. Decorative, so hidden
-	// from screen readers.
+	// The Mithrandir wizard, the brand's mark: a one-colour silhouette that takes
+	// the text colour, used from the top-bar logo up to the signed-out pages. The
+	// favicon and app icons in static/brand draw the same shape on a twilight
+	// tile. Size it with a width class; it keeps its own aspect ratio, and the
+	// view box hugs the drawing. Decorative, so hidden from screen readers.
 	let { class: className = '' }: { class?: string } = $props();
 </script>
 
 <svg
 	xmlns="http://www.w3.org/2000/svg"
-	viewBox="0 0 652 528"
+	viewBox="22 22 543 505"
 	aria-hidden="true"
 	class={['h-auto', className]}
 	data-testid="brand-wizard"

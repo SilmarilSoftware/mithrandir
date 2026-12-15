@@ -81,14 +81,13 @@ because the app is self-hosted.
 dialogs; 8px (`rounded-sm`) for small inner pieces. Spacing and type sizes use
 Tailwind's default scale.
 
-**Brand.** The mark is a carved rune; the mascot is a one-colour wizard
-silhouette. `Rune` and `Wizard` in `web/src/lib/components/shell` draw them
-inline in `currentColor`. The logo is the rune in the accent colour beside the
-name in lowercase. The wizard heads the signed-out pages, a new chat and
-Settings › About, and is for large places only; below about 48px use the rune.
-The tagline is "Your personal AI film curator for Plex." The favicon and
-home-screen icons in `web/static/brand` are the rune on a linen tile in both
-themes.
+**Brand.** The mark is a one-colour wizard silhouette, drawn at every size
+from the same shape. `Wizard` in `web/src/lib/components/shell` draws it inline
+in `currentColor`. The logo is the wizard in the accent colour beside the name
+in lowercase. A larger wizard heads the signed-out pages, a new chat and
+Settings › About. The tagline is "Your personal AI film curator for Plex." The
+favicon and home-screen icons in `web/static/brand` are the wizard in linen on
+a twilight tile in both themes.
 
 ## Layout
 
