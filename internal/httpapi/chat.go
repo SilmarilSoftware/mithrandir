@@ -310,7 +310,10 @@ func (d Deps) sendChatMessage(ctx context.Context, in *sendMessageInput) (*sendM
 	m, run, err := d.Chat.Send(ctx, p.Tenant, c.ID, in.Body.Text)
 	switch {
 	case errors.Is(err, store.ErrBusy):
-		return nil, huma.Error409Conflict("a chat reply is still running; wait for it to finish")
+		// The refusal names the running reply's job, so the page can hold
+		// the message until that job ends and send it then.
+		return nil, huma.NewError(http.StatusConflict, "a chat reply is still running; wait for it to finish",
+			&huma.ErrorDetail{Message: "a chat reply is running", Location: "job", Value: run.ID})
 	case errors.Is(err, chat.ErrNoModel):
 		return nil, huma.Error409Conflict(err.Error())
 	case errors.Is(err, chat.ErrEmptyMessage), errors.Is(err, chat.ErrOverBudget):

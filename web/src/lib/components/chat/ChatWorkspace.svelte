@@ -34,6 +34,7 @@
 	import { encodeMentions, plainMentions, unsendMentions, type Mention } from './mentions';
 	import MessageView from './MessageView.svelte';
 	import { applyChat, newTurn, type Turn } from './turn';
+	import { busyJob, nextBatch, type Queued } from './queue';
 
 	type Conversation = components['schemas']['ConversationInLibrary'];
 	type Message = components['schemas']['ChatMessageJSON'];
@@ -95,7 +96,26 @@
 	// The collections and playlists picked with @ in the composer.
 	let mentions = $state<Mention[]>([]);
 	let composer: HTMLTextAreaElement | undefined = $state();
-	let sending = $state(false);
+	// A new chat is being started for the first message.
+	let starting = $state(false);
+	// Messages wait here while a reply runs, since the server answers one
+	// message of a person's at a time, then go to their chat together.
+	let queue = $state<Queued[]>([]);
+	let queued = 0;
+	let flushing = false;
+	// The person's chat reply job that is running, as far as the page knows,
+	// and the ones it has seen end. A reply's words can finish before its job
+	// does (a new chat's title comes after them), and only the job's end
+	// frees the server for the next message.
+	let running = '';
+	// How often the stream has connected: a job that ends while it is down
+	// ends unseen.
+	let connects = 0;
+	const ended: Record<string, true> = {};
+	// The reload after a reply finished, which a queued message waits for so
+	// the finished reply never blinks out under the next one. A reload that
+	// fails holds nothing up.
+	let reloading: Promise<void> = Promise.resolve();
 	// svelte-ignore state_referenced_locally
 	let models = $state(offered);
 	// A picked model is saved before a message can go to it.
@@ -129,6 +149,7 @@
 	const library = $derived(libraries.find((l) => l.id === libraryId));
 	// Starting a conversation moves the composer. Typing or prefilling it does not.
 	const welcome = $derived(!current && !conversationId);
+	const waiting = $derived(queue.filter((q) => q.conversationId === current));
 	const showHistory = $derived(!welcome || conversations.length > 0);
 	const title = $derived(current ? listed?.title || opened.title || 'New chat' : 'New chat');
 	// The picker offers the libraries the switcher does, and the open
@@ -170,7 +191,10 @@
 			failure = problemDetail(error, 'Could not load this conversation.');
 			return;
 		}
+		// A message sent after the reload was read stays until the next one.
+		const sent = messages.find((m) => m.id === turn?.messageId);
 		messages = data.messages ?? [];
+		if (sent && !messages.some((m) => m.id === sent.id)) messages = [...messages, sent];
 		drafts = data.drafts ?? [];
 		opened = {
 			libraryId: data.libraryId,
@@ -228,23 +252,24 @@
 	async function send(e: Event) {
 		e.preventDefault();
 		const body = text.trim();
-		if (!body || sending || picking) return;
+		if (!body || starting || picking) return;
 		const sent = encodeMentions(text, mentions).trim();
-		// The public demo refuses any other question; say so before starting
-		// a chat it would leave empty.
-		if (!current && session.demo && !(session.demo.prompts ?? []).includes(sent)) {
+		// The public demo refuses any other question; say so before sending
+		// it, or starting a chat it would leave empty.
+		if (session.demo && !(session.demo.prompts ?? []).includes(sent)) {
 			showDemoRefusal(demoChatRefusal);
 			return;
 		}
-		sending = true;
 		sendError = '';
 		if (!current) {
+			starting = true;
 			const { data, error } = await api.POST('/api/v1/libraries/{id}/conversations', {
 				params: { path: { id: libraryId } },
 				body: {}
 			});
+			starting = false;
 			if (!data) {
-				[sending, sendError] = [false, problemDetail(error, 'Could not start a conversation.')];
+				sendError = problemDetail(error, 'Could not start a conversation.');
 				return;
 			}
 			const started = { ...data, libraryTitle: library?.title ?? '' };
@@ -256,25 +281,86 @@
 			// The address follows the new chat; the page stays mounted.
 			void goto(resolve(`chat/${data.id}`), { reset: false });
 		}
-		const { data, error, response } = await api.POST('/api/v1/conversations/{id}/messages', {
-			params: { path: { id: current } },
-			// Mentions know their place in the untrimmed text.
-			body: { text: sent }
-		});
-		sending = false;
-		if (!data) {
-			sendError =
-				response.status === 409
-					? problemDetail(
-							error,
-							'Mithrandir is still answering another message. Send this once it finishes.'
-						)
-					: problemDetail(error, 'Could not send your message.');
-			return;
-		}
+		queue = [...queue, { id: ++queued, conversationId: current, text: sent, sending: false }];
 		[text, mentions] = ['', []];
-		if (!messages.some((m) => m.id === data.message.id)) messages = [...messages, data.message];
-		if (turn?.messageId !== data.message.id) turn = newTurn(data.message.id);
+		void flush();
+	}
+
+	// Sends the waiting messages of the chat first in line as one message,
+	// unless a reply is running. A refusal because one is running keeps
+	// them waiting for its end; any other refusal stays on them, to edit.
+	async function flush() {
+		// The public demo answers only its listed questions one at a time.
+		const batch = nextBatch(queue, !!session.demo);
+		if (flushing || running || !batch.length) return;
+		flushing = true;
+		const ids = new Set(batch.map((q) => q.id));
+		const connected = connects;
+		const to = batch[0].conversationId;
+		const mark = (change: Partial<Queued>) =>
+			(queue = queue.map((q) => (ids.has(q.id) ? { ...q, ...change } : q)));
+		mark({ sending: true });
+		try {
+			if (to === current) await reloading;
+			const { data, error, response } = await api.POST('/api/v1/conversations/{id}/messages', {
+				params: { path: { id: to } },
+				// Each mention is written into its message, so joining keeps them.
+				body: { text: batch.map((q) => q.text).join('\n\n') }
+			});
+			const job = response.status === 409 ? busyJob(error) : '';
+			if (data) {
+				queue = queue.filter((q) => !ids.has(q.id));
+				if (!ended[data.job.id]) wait(data.job.id, connected);
+				if (to === current && !messages.some((m) => m.id === data.message.id))
+					messages = [...messages, data.message];
+				if (to === current && turn?.messageId !== data.message.id) turn = newTurn(data.message.id);
+			} else if (job) {
+				mark({ sending: false });
+				if (!ended[job]) wait(job, connected);
+			} else mark({ sending: false, error: problemDetail(error, 'Could not send your message.') });
+		} catch {
+			mark({ sending: false, error: 'Could not send your message.' });
+		} finally {
+			flushing = false;
+		}
+		// Others may go now: after a refusal of another kind, or when the
+		// reply this one started or waited for has ended meanwhile.
+		if (!running) void flush();
+	}
+
+	// Holds the queue until the reply job id ends. If the stream reconnected
+	// since the send went out, its end may have passed unseen, so the job is
+	// read back. A read that fails lets the queue try to send: a reply still
+	// running refuses it and names its job again, now over a stream that
+	// works.
+	function wait(id: string, connected: number) {
+		running = id;
+		if (connects === connected) return;
+		const unsure = () => {
+			if (running !== id) return;
+			running = '';
+			void flush();
+		};
+		void api
+			.GET('/api/v1/jobs/{id}', { params: { path: { id } } })
+			.then(({ data }) => {
+				const job = data?.job;
+				if (job?.id !== id) unsure();
+				else if (job.status === 'succeeded' || job.status === 'failed') onjob(job);
+			})
+			.catch(unsure);
+	}
+
+	// Edit takes a waiting message back into the composer, before what is
+	// typed there; Remove drops it.
+	function unqueue(id: number, edit: boolean) {
+		const q = queue.find((x) => x.id === id);
+		if (!q || q.sending) return;
+		queue = queue.filter((x) => x.id !== id);
+		if (!edit) return;
+		const typed = encodeMentions(text, mentions).trim();
+		({ text, mentions } = unsendMentions(typed ? `${q.text}\n\n${typed}` : q.text));
+		composer?.focus();
 	}
 
 	function onchat(e: ChatEvent) {
@@ -286,7 +372,7 @@
 		if (e.conversationId !== current) return;
 		turn = applyChat(turn, e);
 		if (e.kind === 'finished' || e.kind === 'failed') {
-			void loadConversation();
+			reloading = loadConversation().catch(() => {});
 			void loadList();
 		}
 	}
@@ -298,14 +384,25 @@
 	let subscribed = false;
 	function onready() {
 		subscribed = true;
+		connects++;
 		if (turn && !turn.done) turn = { ...turn, text: '', tools: [] };
 		void loadList();
 		void loadIndex();
-		void loadConversation();
+		reloading = loadConversation().catch(() => {});
+		// The running reply may have ended unseen; a send that finds it still
+		// running learns so.
+		running = '';
+		void flush();
 	}
 
 	function onjob(job: Job) {
 		if (job.type === 'index.library') void loadIndex();
+		if (job.type !== 'chat.turn') return;
+		if (job.status === 'succeeded' || job.status === 'failed') {
+			ended[job.id] = true;
+			if (running === job.id) running = '';
+			void flush();
+		} else if (!ended[job.id]) running = job.id;
 	}
 
 	async function remove() {
@@ -320,6 +417,7 @@
 			return;
 		}
 		conversations = conversations.filter((x) => x.id !== c.id);
+		queue = queue.filter((q) => q.conversationId !== c.id);
 		if (c.id === current) {
 			startNew();
 			void goto(resolve('chat'));
@@ -482,11 +580,13 @@
 				<h2 class="text-center text-2xl font-semibold tracking-tight text-balance sm:text-4xl">
 					What would you like to watch?
 				</h2>
-			{:else if messages.length || turn}
+			{:else if messages.length || turn || waiting.length}
 				<MessageView
 					{messages}
 					{drafts}
 					{turn}
+					queued={waiting}
+					onunqueue={unqueue}
 					{debug}
 					library={library?.title ?? listed?.libraryTitle}
 					mediaType={library?.mediaType}
@@ -554,7 +654,7 @@
 					size="icon"
 					aria-label="Send"
 					class="size-11 rounded-xl"
-					disabled={sending || picking || !text.trim() || !libraryId}
+					disabled={starting || picking || !text.trim() || !libraryId}
 				>
 					{@render icon('M12 19V5M5 12l7-7 7 7')}
 				</Button>
@@ -565,7 +665,7 @@
 						<button
 							type="button"
 							class="min-h-10 rounded-full border px-3.5 text-sm text-muted-fg hover:bg-raised hover:text-fg"
-							disabled={sending}
+							disabled={starting}
 							onclick={() => suggest(idea)}
 						>
 							{plainMentions(idea)}
