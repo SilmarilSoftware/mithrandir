@@ -129,4 +129,9 @@
 	:focus-visible {
 		@apply outline-2 outline-offset-2 outline-ring;
 	}
+	/* Tailwind 4 gives buttons the arrow cursor; anything clickable shows the hand. */
+	button:not(:disabled),
+	[role='button']:not([aria-disabled='true']) {
+		cursor: pointer;
+	}
 }
