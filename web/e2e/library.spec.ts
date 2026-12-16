@@ -550,7 +550,9 @@ test('the owner asks chat for Christmas movies and stages the draft into the rev
 	const listed = conversations.getByRole('region', { name: 'Today' }).getByRole('listitem');
 	await expect(listed.getByRole('link', { name: 'Christmas movies', exact: true })).toBeVisible();
 	// Movies is the only library turned on, so the row names no library.
-	await expect(listed).toHaveText(/^\s*Christmas movies\s*Delete\s*$/);
+	await expect(listed).toHaveText(/^\s*Christmas movies\s*$/);
+	// Its delete button is a trash icon that names the chat.
+	await expect(listed.getByRole('button', { name: 'Delete Christmas movies' })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Christmas movies', exact: true })).toBeVisible();
 
 	// Reloading the address opens the same conversation.
