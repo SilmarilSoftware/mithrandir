@@ -7,15 +7,16 @@ import (
 	"testing"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/candidates"
+	"github.com/SilmarilSoftware/mithrandir/internal/media"
 )
 
-var movieWords = candidates.WordsFor("movie")
+var movieWords = media.Movie
 
 // A show library's new-media prompt speaks of shows, and its card counts
 // seasons.
 func TestNewMediaPromptsForAShow(t *testing.T) {
 	show := candidates.Item{ID: "s1", Title: "Harbor Patrol: Night Shift", Year: 1996, Seasons: 7, Minutes: 44, Genres: []string{"Crime"}}
-	w := candidates.WordsFor("show")
+	w := media.Show
 	prompts := newMediaPrompts(w, show, []collectionCard{{Title: "Harbor Patrol", Members: []string{"Harbor Patrol (1990, 1 season)"}}}, 4096)
 	if len(prompts) != 1 || !strings.HasPrefix(prompts[0].Text, "New show: Harbor Patrol: Night Shift (1996, 7 seasons) | Crime") {
 		t.Fatalf("prompts = %+v", prompts)
@@ -63,7 +64,7 @@ func TestNewMediaPromptsStayWithinTheWindow(t *testing.T) {
 				if len(p.Cols) == 0 || len(p.Cols) > maxCollectionsPerCall {
 					t.Errorf("prompt %d lists %d collections", i, len(p.Cols))
 				}
-				if !strings.HasPrefix(p.Text, "New movie: "+film.Title) || !strings.Contains(p.Text, "\n1 | ") {
+				if !strings.HasPrefix(p.Text, "New film: "+film.Title) || !strings.Contains(p.Text, "\n1 | ") {
 					t.Errorf("prompt %d = %q, want the film then collections from 1", i, p.Text[:min(len(p.Text), 200)])
 				}
 				if strings.Contains(p.Text, "A fourth film") {

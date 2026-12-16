@@ -11,15 +11,13 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/ai"
 	"github.com/SilmarilSoftware/mithrandir/internal/candidates"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
+	"github.com/SilmarilSoftware/mithrandir/internal/media"
 )
 
 // newMediaSystem is the fixed part of every new-media call, in the words of
-// the library: movies, or shows.
-func newMediaSystem(w candidates.Words) string {
-	next := "the next film of a series in the collection"
-	if w.One == "show" {
-		next = "a spin-off of a show in the collection"
-	}
+// the library's kind.
+func newMediaSystem(w media.Kind) string {
+	next := w.Sequel + " in the collection"
 	return `You sort a new ` + w.One + ` into the existing collections of a ` + w.Library + `. You get the new ` + w.One + `, then a numbered list of collections, each with a few of the ` + w.Many + ` already in it.
 Answer with JSON only:
 - collections: the numbers of the collections the new ` + w.One + ` clearly belongs in. Use only numbers from the list. Most new ` + w.Many + ` belong in none: give an empty list unless the ` + w.One + ` plainly fits, such as ` + next + `.
@@ -64,7 +62,7 @@ type newMediaPrompt struct {
 // collection whose line does not fit is described with fewer films, then by
 // title alone, and left out if even that does not fit. No prompt is built
 // if the item's own card leaves no room.
-func newMediaPrompts(w candidates.Words, it candidates.Item, cols []collectionCard, window int) []newMediaPrompt {
+func newMediaPrompts(w media.Kind, it candidates.Item, cols []collectionCard, window int) []newMediaPrompt {
 	head, b, ok := newMediaHead(w, it, window)
 	if !ok {
 		return nil
@@ -100,7 +98,7 @@ func newMediaPrompts(w candidates.Words, it candidates.Item, cols []collectionCa
 // newMediaHead is the start of every prompt about the item, with the budget
 // left for collection lines. It uses the richest card the window allows,
 // then the basic one; ok is false if neither leaves room for a line.
-func newMediaHead(w candidates.Words, it candidates.Item, window int) (string, candidates.Budget, bool) {
+func newMediaHead(w media.Kind, it candidates.Item, window int) (string, candidates.Budget, bool) {
 	tiers := []candidates.Tier{candidates.TierFor(candidates.NewBudget(window, 0).Window), candidates.TierBasic}
 	for _, tier := range tiers {
 		card := strings.TrimPrefix(candidates.Card(0, it, tier), "0 | ")
@@ -134,7 +132,7 @@ func collectionLine(n int, c collectionCard, room int) (string, int, bool) {
 // retries a call once when the reply is not the answer schema; a prompt
 // whose answer is invalid twice adds nothing. A number that names no listed
 // collection is ignored. Only a failed call is an error.
-func judgeNewItem(ctx context.Context, m ai.Model, w candidates.Words, it candidates.Item, cols []collectionCard) ([]int, error) {
+func judgeNewItem(ctx context.Context, m ai.Model, w media.Kind, it candidates.Item, cols []collectionCard) ([]int, error) {
 	var picked []int
 	for _, p := range newMediaPrompts(w, it, cols, m.Capabilities().ContextTokens) {
 		text := p.Text

@@ -27,7 +27,9 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/fakellm"
 	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
+	"github.com/SilmarilSoftware/mithrandir/internal/media"
 	"github.com/SilmarilSoftware/mithrandir/internal/plex"
+	"github.com/SilmarilSoftware/mithrandir/internal/proposals"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 	"github.com/SilmarilSoftware/mithrandir/internal/store/storetest"
 )
@@ -334,10 +336,10 @@ func (e *env) checkRequests(t *testing.T) {
 				t.Errorf("request %d for %s shows %q, which is not in the group", i+1, g.Key, m[1])
 			}
 		}
-		if !strings.Contains(user.String(), moviePrompts.questions[g.Type]) {
+		if !strings.Contains(user.String(), promptsFor(media.Movie.Type).questions[g.Type]) {
 			t.Errorf("request %d for %s does not ask the %s question: %q", i+1, g.Key, g.Type, user.String())
 		}
-		b := candidates.NewBudget(0, candidates.EstimateTokens(moviePrompts.system+"\n"+moviePrompts.ask(*g))+answerTokens)
+		b := candidates.NewBudget(0, candidates.EstimateTokens(promptsFor(media.Movie.Type).system+"\n"+promptsFor(media.Movie.Type).ask(*g))+answerTokens)
 		total, rest := candidates.EstimateTokens(all.String()), candidates.EstimateTokens(all.String())-candidates.EstimateTokens(cards.String())
 		if total > b.Window-b.Reserve-b.Margin || rest > b.Fixed+b.Retry {
 			t.Errorf("request %d for %s is %d tokens, %d besides its cards; budget %+v", i+1, g.Key, total, rest, b)
@@ -1058,8 +1060,8 @@ func TestASeriesMostlyInAnAdoptedCollectionIsProposedAsAnAddition(t *testing.T) 
 	lacking := func(fx *fakeplex.Fixture) { fx.Sections[0].Collections[0].Items = []string{"3010", "3011"} }
 	e := setupFixture(t, store.PlexRoleOwner, map[string]string{ai.ModelRoleCategorize: "judge"}, lacking,
 		answer(harbor, dropped),
-		answer("The collection 'Moon Lantern Saga' has 2 movies, among them The Moon Lantern (2001); The Moon Lantern Part II (2002). "+
-			"It holds 2 of the 3 movies that share the title root 'moon lantern'",
+		answer("The collection 'Moon Lantern Saga' has 2 films, among them The Moon Lantern (2001); The Moon Lantern Part II (2002). "+
+			"It holds 2 of the 3 films that share the title root 'moon lantern'",
 			`{"keep": true, "members": [1], "reason": "The third part of the saga."}`),
 	)
 	setAfterSync(t, e.tn, false)
@@ -1228,6 +1230,23 @@ func TestAdditionTitle(t *testing.T) {
 	for _, tt := range tests {
 		if got := additionTitle(tt.items, titles, "Crime", tt.mediaType); got != tt.want {
 			t.Errorf("additionTitle(%v, %s) = %q; want %q", tt.items, tt.mediaType, got, tt.want)
+		}
+	}
+}
+
+// Every kind of library has its prompts, with a question for each type of
+// group the candidate engine finds.
+func TestEveryMediaKindHasPrompts(t *testing.T) {
+	for _, k := range media.Kinds {
+		p, ok := kindPrompts[k.Type]
+		if !ok {
+			t.Errorf("%s: no prompts", k.Type)
+			continue
+		}
+		for _, typ := range []proposals.Type{proposals.TypeSeries, proposals.TypeDirector, proposals.TypeStudio, proposals.TypeLabel} {
+			if p.questions[typ] == "" {
+				t.Errorf("%s: no %s question", k.Type, typ)
+			}
 		}
 	}
 }

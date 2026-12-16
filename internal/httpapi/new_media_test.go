@@ -25,7 +25,7 @@ var noneReply = fakellm.Reply{Text: `{"collections":[],"reason":"none fits"}`}
 // collection numbers picked.
 func pickStep(title string, picked ...int) fakellm.Step {
 	return fakellm.Step{
-		Expect: fakellm.Expect{LastUserContains: "New movie: " + title},
+		Expect: fakellm.Expect{LastUserContains: "New film: " + title},
 		Reply:  fakellm.Reply{Text: fmt.Sprintf(`{"collections":%s,"reason":"it fits"}`, jsonInts(picked))},
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/candidates"
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
+	"github.com/SilmarilSoftware/mithrandir/internal/media"
 	"github.com/SilmarilSoftware/mithrandir/internal/plex"
 	"github.com/SilmarilSoftware/mithrandir/internal/proposals"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
@@ -114,7 +115,7 @@ func (s *Service) NewMedia(ctx context.Context, j *jobs.Job) error {
 	_ = j.Progress(ctx, 0, total)
 	pl := placer{s: s, tn: tn, userID: j.UserID, libraryID: lib.ID, conn: conn, pms: pms}
 	for n, it := range items {
-		picked, err := judgeNewItem(ctx, model, candidates.WordsFor(lib.MediaType), it.card, cards)
+		picked, err := judgeNewItem(ctx, model, media.Of(lib.MediaType), it.card, cards)
 		if err != nil {
 			return err
 		}
