@@ -486,6 +486,33 @@ describe('ChatWorkspace', () => {
 			);
 		});
 
+		it('sends the next message when the reply ended before its send was answered', async () => {
+			let answer = () => {};
+			const held = new Promise<void>((r) => (answer = r));
+			let tries = 0;
+			const seen = routes({
+				'GET /api/v1/conversations/c1': detail('c1', []),
+				'POST /api/v1/conversations/c1/messages': async () => {
+					if (++tries > 1) return accepted('m3', 'Before 1970', 'j2');
+					await held;
+					return accepted('m1', 'And comedies?', 'j1');
+				}
+			});
+			const { stream } = await start('c1');
+			await screen.findByRole('heading', { name: 'Heists' });
+			await type('And comedies?');
+			await type('Before 1970');
+			await screen.findByRole('listitem', { name: 'Not sent yet' });
+			stream.send('job', job('j1', 'succeeded'));
+			answer();
+			await waitFor(async () =>
+				expect(await posts(seen)).toEqual(['And comedies?', 'Before 1970'])
+			);
+			await waitFor(() =>
+				expect(screen.queryByRole('listitem', { name: 'Not sent yet' })).not.toBeInTheDocument()
+			);
+		});
+
 		it('says why a message was refused and takes it back to edit, or removes it', async () => {
 			routes({
 				'GET /api/v1/conversations/c1': detail('c1', []),

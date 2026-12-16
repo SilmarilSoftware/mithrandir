@@ -301,28 +301,24 @@
 				// Each mention is written into its message, so joining keeps them.
 				body: { text: batch.map((q) => q.text).join('\n\n') }
 			});
+			const job = response.status === 409 ? busyJob(error) : '';
 			if (data) {
 				queue = queue.filter((q) => !ids.has(q.id));
 				if (!ended[data.job.id]) running = data.job.id;
-				if (to !== current) return;
-				if (!messages.some((m) => m.id === data.message.id)) messages = [...messages, data.message];
-				if (turn?.messageId !== data.message.id) turn = newTurn(data.message.id);
-				return;
-			}
-			const job = response.status === 409 ? busyJob(error) : '';
-			if (!job)
-				mark({ sending: false, error: problemDetail(error, 'Could not send your message.') });
-			else {
+				if (to === current && !messages.some((m) => m.id === data.message.id))
+					messages = [...messages, data.message];
+				if (to === current && turn?.messageId !== data.message.id) turn = newTurn(data.message.id);
+			} else if (job) {
 				mark({ sending: false });
 				if (!ended[job]) running = job;
-			}
+			} else mark({ sending: false, error: problemDetail(error, 'Could not send your message.') });
 		} catch {
 			mark({ sending: false, error: 'Could not send your message.' });
 		} finally {
 			flushing = false;
 		}
 		// Others may go now: after a refusal of another kind, or when the
-		// reply that was running has ended meanwhile.
+		// reply this one started or waited for has ended meanwhile.
 		if (!running) void flush();
 	}
 
