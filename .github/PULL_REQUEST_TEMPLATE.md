@@ -12,7 +12,10 @@ Or "No new decisions". -->
 
 ## How it is tested
 
-<!-- Name the layer (unit, store, API, workflow, end to end) and the test. -->
+<!-- Name the layer (unit, store, API, workflow, end to end) and the test.
+For a bug the tests missed, also name its class, why the tests missed it and
+the layer that would catch the whole class ("When a bug got past the tests"
+in AGENTS.md). -->
 
 ## Preview
 

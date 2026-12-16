@@ -138,6 +138,9 @@ flowchart LR
   job queue on demand.
 - Never skip, delete or weaken a test to get green. Fix the code, or stop and
   ask.
+- A bug the tests missed gets a regression test and a proposal naming its
+  class, why the tests missed it and the layer above that would catch the
+  whole class ("When a bug got past the tests" in `AGENTS.md`).
 - Go tests are table-driven and run with `-race`. Store tests copy a database
   migrated once (`openTest`, or `storetest.Open` elsewhere) and run with
   `t.Parallel()`; never migrate per test. Size a batch with a field the test
