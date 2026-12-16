@@ -113,7 +113,8 @@
 	let connects = 0;
 	const ended: Record<string, true> = {};
 	// The reload after a reply finished, which a queued message waits for so
-	// the finished reply never blinks out under the next one.
+	// the finished reply never blinks out under the next one. A reload that
+	// fails holds nothing up.
 	let reloading: Promise<void> = Promise.resolve();
 	// svelte-ignore state_referenced_locally
 	let models = $state(offered);
@@ -371,7 +372,7 @@
 		if (e.conversationId !== current) return;
 		turn = applyChat(turn, e);
 		if (e.kind === 'finished' || e.kind === 'failed') {
-			reloading = loadConversation();
+			reloading = loadConversation().catch(() => {});
 			void loadList();
 		}
 	}
@@ -387,7 +388,7 @@
 		if (turn && !turn.done) turn = { ...turn, text: '', tools: [] };
 		void loadList();
 		void loadIndex();
-		reloading = loadConversation();
+		reloading = loadConversation().catch(() => {});
 		// The running reply may have ended unseen; a send that finds it still
 		// running learns so.
 		running = '';

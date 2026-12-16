@@ -674,6 +674,32 @@ describe('ChatWorkspace', () => {
 			);
 		});
 
+		it('sends a queued message even when the reload before it fails', async () => {
+			let loads = 0;
+			const seen = routes({
+				'GET /api/v1/conversations/c1': () => {
+					if (++loads > 1) throw new TypeError('network down');
+					return detail('c1', []);
+				},
+				'POST /api/v1/conversations/c1/messages': [
+					accepted('m1', 'And comedies?', 'j1'),
+					accepted('m3', 'Before 1970', 'j2')
+				]
+			});
+			const { stream } = await start('c1');
+			await screen.findByRole('heading', { name: 'Heists' });
+			await type('And comedies?');
+			await screen.findByText('Thinking…');
+			await type('Before 1970');
+			stream.send('chat', chat('finished'));
+			await waitFor(() => expect(loads).toBe(2));
+			stream.send('job', job('j1', 'succeeded'));
+			await waitFor(async () =>
+				expect(await posts(seen)).toEqual(['And comedies?', 'Before 1970'])
+			);
+			expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+		});
+
 		it('says why a message was refused and takes it back to edit, or removes it', async () => {
 			routes({
 				'GET /api/v1/conversations/c1': detail('c1', []),
