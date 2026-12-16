@@ -455,6 +455,63 @@ func TestContractPlexWrites(t *testing.T) {
 	checkPlaylistWrites(ctx, c, pms, key, prefix+"playlist")
 	if showKey != "" {
 		checkShowCollectionWrites(ctx, c, pms, showKey, prefix+"shows")
+		checkShowPlaylistWrites(ctx, c, pms, showKey, prefix+"show playlist")
+	}
+}
+
+// checkShowPlaylistWrites creates a playlist named title from a show
+// section's first show and deletes it, checking that Plex puts every
+// episode of the show in it, each entry naming the show, and that removing
+// one entry leaves the others.
+func checkShowPlaylistWrites(ctx context.Context, c checker, p *PMSClient, key, title string) {
+	c.t.Helper()
+	page, err := p.Shows(ctx, key, 0, 1)
+	if err != nil || len(page.Movies) == 0 {
+		c.fatalf("Shows(%s) = %d shows, %v; need one", key, len(page.Movies), err)
+	}
+	show := page.Movies[0]
+	if show.Episodes <= 0 {
+		c.fatalf("show %s has %d episodes; the contract needs one with episodes", show.RatingKey, show.Episodes)
+	}
+	entries := func(pl string) []string {
+		c.t.Helper()
+		items, err := p.PlaylistItems(ctx, pl)
+		if err != nil {
+			c.fatalf("PlaylistItems(%s): %v", pl, err)
+		}
+		ids := make([]string, 0, len(items))
+		for _, it := range items {
+			if it.Item.RatingKey != show.RatingKey || it.Item.Title != show.Title {
+				c.errorf("playlist %s entry %s plays %q (%s); want an episode of %q (%s)",
+					pl, it.PlaylistItemID, it.Item.Title, it.Item.RatingKey, show.Title, show.RatingKey)
+			}
+			if slices.Contains(ids, it.PlaylistItemID) {
+				c.errorf("playlist %s repeats entry %s", pl, it.PlaylistItemID)
+			}
+			ids = append(ids, it.PlaylistItemID)
+		}
+		return ids
+	}
+
+	pl, err := p.CreatePlaylist(ctx, title, []string{show.RatingKey})
+	if err != nil {
+		c.fatalf("CreatePlaylist(show): %v", err)
+	}
+	ids := entries(pl.RatingKey)
+	if len(ids) != show.Episodes {
+		c.errorf("playlist of show %s holds %d entries; want its %d episodes", show.RatingKey, len(ids), show.Episodes)
+	}
+	if err := p.RemoveFromPlaylist(ctx, pl.RatingKey, ids[0]); err != nil {
+		c.fatalf("RemoveFromPlaylist(episode): %v", err)
+	}
+	if left := entries(pl.RatingKey); len(left) != len(ids)-1 {
+		c.errorf("after removing one episode the playlist holds %d entries; want %d", len(left), len(ids)-1)
+	}
+	if err := p.DeletePlaylist(ctx, pl.RatingKey); err != nil {
+		c.fatalf("DeletePlaylist(show): %v", err)
+	}
+	if _, err := p.Item(ctx, show.RatingKey); err != nil {
+		c.errorf("Item(%s) after the playlist was deleted: %v", show.RatingKey, err)
 	}
 }
 
@@ -697,7 +754,7 @@ func checkPlaylistWrites(ctx context.Context, c checker, p *PMSClient, key, titl
 		}
 		var got, ids []string
 		for _, it := range items {
-			got = append(got, it.Movie.RatingKey)
+			got = append(got, it.Item.RatingKey)
 			ids = append(ids, it.PlaylistItemID)
 		}
 		if !slices.Equal(got, want) {

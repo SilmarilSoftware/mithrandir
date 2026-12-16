@@ -41,7 +41,7 @@ func (e *authEnv) playlistsOf(t *testing.T, r reviewer) map[string][]string {
 		}
 		keys := []string{}
 		for _, it := range items {
-			keys = append(keys, it.Movie.RatingKey)
+			keys = append(keys, it.Item.RatingKey)
 		}
 		out[p.Title] = keys
 	}

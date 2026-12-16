@@ -34,17 +34,28 @@ type Playlist struct {
 	AddedAt   time.Time
 }
 
-// PlaylistItem is one entry in a playlist. A playlist can hold the same
-// movie twice, so PlaylistItemID, not the movie's rating key, names the
-// entry to remove.
+// PlaylistItem is one entry in a playlist. Item is the library item it
+// plays: the movie, or the show an episode is from, with only its rating
+// key and title. A playlist can hold the same movie twice, and a show once
+// for each episode, so PlaylistItemID, not the item's rating key, names
+// the entry to remove.
 type PlaylistItem struct {
 	PlaylistItemID string
-	Movie          Movie
+	Item           Movie
 }
 
 // ErrNotPlaylist means a key passed to DeletePlaylist names something other
 // than a playlist.
 var ErrNotPlaylist = errors.New("plex: not a playlist")
+
+// playlistEntry is the library item a playlist entry plays: the entry
+// itself, or for an episode, its show.
+func (m metadataJSON) playlistEntry() Movie {
+	if m.Type == "episode" {
+		return Movie{RatingKey: m.GrandparentRatingKey, Title: m.GrandparentTitle}
+	}
+	return m.movie()
+}
 
 func (m metadataJSON) playlist() Playlist {
 	return Playlist{RatingKey: m.RatingKey, Title: m.Title, Smart: bool(m.Smart), LeafCount: m.LeafCount, AddedAt: m.addedAt()}
@@ -84,13 +95,15 @@ func (c *PMSClient) PlaylistItems(ctx context.Context, playlistKey string) ([]Pl
 		if m.PlaylistItemID <= 0 {
 			return nil, fmt.Errorf("plex %s: entry %q has no playlistItemID", op, m.RatingKey)
 		}
-		items = append(items, PlaylistItem{PlaylistItemID: strconv.FormatInt(m.PlaylistItemID, 10), Movie: m.movie()})
+		items = append(items, PlaylistItem{PlaylistItemID: strconv.FormatInt(m.PlaylistItemID, 10), Item: m.playlistEntry()})
 	}
 	return items, nil
 }
 
 // CreatePlaylist creates a regular (not smart) video playlist with the
-// given movies, in order, and returns it. Operation createPlaylist:
+// given items, in order, and returns it. A show puts every one of its
+// episodes in, in order, as Plex does with any item that has episodes.
+// Operation createPlaylist:
 // POST /playlists?type=video&title=&smart=0&uri=.
 func (c *PMSClient) CreatePlaylist(ctx context.Context, title string, ratingKeys []string) (Playlist, error) {
 	const op = "create playlist"
@@ -114,8 +127,9 @@ func (c *PMSClient) CreatePlaylist(ctx context.Context, title string, ratingKeys
 	return Playlist{}, fmt.Errorf("plex %s: answer has no playlist", op)
 }
 
-// AddToPlaylist appends movies to a regular playlist. A movie already in it
-// is added again, as Plex does. Operation addPlaylistItems:
+// AddToPlaylist appends items to a regular playlist, a show as all its
+// episodes. An item already in it is added again, as Plex does. Operation
+// addPlaylistItems:
 // PUT /playlists/{playlistId}/items?uri=.
 func (c *PMSClient) AddToPlaylist(ctx context.Context, playlistKey string, ratingKeys []string) error {
 	const op = "add to playlist"
@@ -147,7 +161,7 @@ func (c *PMSClient) RemoveFromPlaylist(ctx context.Context, playlistKey, playlis
 	return c.write(ctx, op, http.MethodDelete, path, nil, nil)
 }
 
-// DeletePlaylist deletes a playlist; the movies in it are untouched. The
+// DeletePlaylist deletes a playlist; the items in it are untouched. The
 // playlist is read first (operation getPlaylist, GET /playlists/{playlistId})
 // and anything but a playlist is refused with ErrNotPlaylist. Operation
 // deletePlaylist: DELETE /playlists/{playlistId}.

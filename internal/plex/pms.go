@@ -132,6 +132,9 @@ type metadataJSON struct {
 	LeafCount      int    `json:"leafCount"`
 	PlaylistType   string `json:"playlistType"`
 	PlaylistItemID int64  `json:"playlistItemID"`
+	// An episode's show.
+	GrandparentRatingKey string `json:"grandparentRatingKey"`
+	GrandparentTitle     string `json:"grandparentTitle"`
 }
 
 // flexBool reads a Plex flag sent as true or false, 1 or 0, or a string

@@ -19,7 +19,7 @@ func playlistKeys(t *testing.T, c *PMSClient, key string) (movies, entries []str
 		t.Fatalf("PlaylistItems(%s): %v", key, err)
 	}
 	for _, it := range items {
-		movies = append(movies, it.Movie.RatingKey)
+		movies = append(movies, it.Item.RatingKey)
 		entries = append(entries, it.PlaylistItemID)
 	}
 	return movies, entries
@@ -194,5 +194,42 @@ func TestFlexBool(t *testing.T) {
 	var b flexBool
 	if err := b.UnmarshalJSON([]byte(`"yes"`)); err == nil {
 		t.Error(`flexBool("yes") succeeded`)
+	}
+}
+
+// A show in a playlist is every one of its episodes, and each entry names
+// the show it is from, so a playlist of shows reads back as those shows.
+func TestPMSPlaylistOfShowsHoldsTheirEpisodes(t *testing.T) {
+	ctx := context.Background()
+	c, _, _, _ := newPMS(t, "fake-server-token")
+	// 3000 lists one season of two episodes; 3010 only counts its 154.
+	pl, err := c.CreatePlaylist(ctx, "Binge", []string{"3000", "2001"})
+	if err != nil {
+		t.Fatalf("CreatePlaylist: %v", err)
+	}
+	if err := c.AddToPlaylist(ctx, pl.RatingKey, []string{"3010"}); err != nil {
+		t.Fatalf("AddToPlaylist: %v", err)
+	}
+	items, err := c.PlaylistItems(ctx, pl.RatingKey)
+	if err != nil {
+		t.Fatalf("PlaylistItems: %v", err)
+	}
+	counts := map[string]int{}
+	var order []string
+	for _, it := range items {
+		if counts[it.Item.RatingKey] == 0 {
+			order = append(order, it.Item.RatingKey)
+		}
+		counts[it.Item.RatingKey]++
+	}
+	if !slices.Equal(order, []string{"3000", "2001", "3010"}) || counts["3000"] != 2 || counts["2001"] != 1 || counts["3010"] != 154 {
+		t.Fatalf("playlist plays %v with %v entries each; want Harbor Patrol's 2 episodes, the film, then Night Shift's 154", order, counts)
+	}
+	if items[0].Item.Title != "Harbor Patrol" {
+		t.Errorf("an episode's entry plays %q; want its show, Harbor Patrol", items[0].Item.Title)
+	}
+	all, err := c.Playlists(ctx)
+	if i := slices.IndexFunc(all, func(p Playlist) bool { return p.RatingKey == pl.RatingKey }); err != nil || i < 0 || all[i].LeafCount != 157 {
+		t.Errorf("Playlists() = %+v, %v; want Binge with 157 entries", all, err)
 	}
 }

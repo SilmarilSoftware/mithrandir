@@ -250,7 +250,7 @@ func TestUpdatePlaylistUsesTheUsersOwnPlaylist(t *testing.T) {
 	}
 	var got []string
 	for _, en := range entries {
-		got = append(got, en.Movie.RatingKey)
+		got = append(got, en.Item.RatingKey)
 	}
 	if wantKeys := ratingKeys(t, r, want...); !slices.Equal(got, wantKeys) {
 		t.Errorf("playlist holds %v, want %v", got, wantKeys)

@@ -145,8 +145,8 @@ func New(fx Fixture, opts Options) *Fake {
 		"GET /auth":  f.authPage,
 		"POST /auth": f.approve,
 	}
+	f.tv = buildTV(f.fx.Sections) // Fixture playlists may hold episodes.
 	f.initCollections()
-	f.tv = buildTV(f.fx.Sections)
 	for pattern, h := range routes {
 		f.mux.Handle(pattern, f.wrap(pattern, h))
 	}

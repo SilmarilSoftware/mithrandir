@@ -254,7 +254,7 @@ func TestResyncPlaylistUsesTheUsersOwnPlaylist(t *testing.T) {
 	}
 	var got []string
 	for _, en := range entries {
-		got = append(got, en.Movie.RatingKey)
+		got = append(got, en.Item.RatingKey)
 	}
 	if !slices.Equal(got, keys[:2]) {
 		t.Errorf("playlist holds %v, want %v", got, keys[:2])
