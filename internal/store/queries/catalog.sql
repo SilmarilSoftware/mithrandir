@@ -71,8 +71,8 @@ WHERE libraries.id = @library_id AND libraries.user_id = @user_id
     AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = libraries.user_id);
 
 -- name: UpsertLibraryItem :one
-INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, search_title, year, summary, thumb, duration_ms, details_hash, details_id, genre_keys, last_sync_id, first_sync_id, created_at, updated_at)
-SELECT @id, l.user_id, l.id, @rating_key, @media_type, @plex_guid, @title, CAST(@search_title AS TEXT), @year, @summary, @thumb, @duration_ms, @details_hash, CAST(@details_id AS INTEGER), @genre_keys, @sync_id, @sync_id, @now, @now
+INSERT INTO library_items (id, user_id, library_id, rating_key, media_type, plex_guid, title, search_title, year, summary, thumb, duration_ms, season_count, episode_count, details_hash, details_id, genre_keys, last_sync_id, first_sync_id, created_at, updated_at)
+SELECT @id, l.user_id, l.id, @rating_key, @media_type, @plex_guid, @title, CAST(@search_title AS TEXT), @year, @summary, @thumb, @duration_ms, @season_count, @episode_count, @details_hash, CAST(@details_id AS INTEGER), @genre_keys, @sync_id, @sync_id, @now, @now
 FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
 WHERE l.id = @library_id AND l.user_id = @user_id
@@ -85,6 +85,8 @@ ON CONFLICT (library_id, rating_key) DO UPDATE SET
     summary = excluded.summary,
     thumb = excluded.thumb,
     duration_ms = excluded.duration_ms,
+    season_count = excluded.season_count,
+    episode_count = excluded.episode_count,
     details_hash = excluded.details_hash,
     details_id = excluded.details_id,
     -- An item that moves to other details keeps the earlier ones for

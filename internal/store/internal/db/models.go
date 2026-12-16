@@ -370,6 +370,8 @@ type LibraryItem struct {
 	GenreKeys        string
 	DetailsID        sql.NullInt64
 	IndexedDetailsID sql.NullInt64
+	SeasonCount      int64
+	EpisodeCount     int64
 }
 
 type ManagedOutput struct {
