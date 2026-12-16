@@ -569,6 +569,7 @@ describe('SetupFlow', () => {
 		const westerns = {
 			libraryId: 'l1',
 			libraryTitle: 'Movies',
+			mediaType: 'movie',
 			kind: 'collection' as const,
 			ratingKey: '70',
 			title: 'Westerns',
@@ -590,6 +591,7 @@ describe('SetupFlow', () => {
 		const westerns = {
 			libraryId: 'l1',
 			libraryTitle: 'Movies',
+			mediaType: 'movie',
 			kind: 'collection' as const,
 			ratingKey: '70',
 			title: 'Westerns',

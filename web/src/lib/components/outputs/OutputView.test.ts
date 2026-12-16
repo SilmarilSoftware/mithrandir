@@ -10,6 +10,7 @@ const detail = (over: Partial<OutputDetail> = {}): OutputDetail => ({
 	id: 'o1',
 	libraryId: 'l1',
 	libraryTitle: 'Movies',
+	mediaType: 'movie',
 	kind: 'collection',
 	title: 'Keaton at His Best',
 	itemCount: 2,
@@ -54,6 +55,36 @@ describe('OutputView', () => {
 		).toBeInTheDocument();
 		// Nothing to explain while Plex matches.
 		expect(screen.queryByRole('region', { name: 'Compared with Plex' })).not.toBeInTheDocument();
+	});
+
+	it('speaks of shows in a TV library and offers no chat about it', () => {
+		const show = (id: string, title: string) => ({ id, title, year: 1990 });
+		render(OutputView, {
+			output: detail({
+				libraryTitle: 'TV Shows',
+				mediaType: 'show',
+				title: 'Harbor Patrol',
+				items: [show('s1', 'Harbor Patrol'), show('s2', 'Harbor Patrol: Night Shift')],
+				drift: {
+					status: 'drifted',
+					checkedAt: '2026-11-27T11:55:00Z',
+					inPlexOnly: [],
+					notInPlex: [show('s2', 'Harbor Patrol: Night Shift')]
+				}
+			}),
+			now
+		});
+		const hero = within(screen.getByRole('region', { name: 'Harbor Patrol' }));
+		expect(hero.getByText(/^2 shows/)).toBeInTheDocument();
+		expect(hero.queryByRole('button', { name: /Chat/ })).not.toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: 'Shows' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Add or remove shows' })).toBeInTheDocument();
+		expect(screen.getByRole('region', { name: 'Compared with Plex' })).toHaveTextContent(
+			/put Mithrandir's shows back\./
+		);
+		expect(
+			screen.getByRole('switch', { name: 'Add new shows that fit automatically' })
+		).toBeInTheDocument();
 	});
 
 	it('lists what Plex gained and lost when it drifted', () => {

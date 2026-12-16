@@ -114,7 +114,7 @@ func (s *Service) NewMedia(ctx context.Context, j *jobs.Job) error {
 	_ = j.Progress(ctx, 0, total)
 	pl := placer{s: s, tn: tn, userID: j.UserID, libraryID: lib.ID, conn: conn, pms: pms}
 	for n, it := range items {
-		picked, err := judgeNewItem(ctx, model, it.card, cards)
+		picked, err := judgeNewItem(ctx, model, candidates.WordsFor(lib.MediaType), it.card, cards)
 		if err != nil {
 			return err
 		}
@@ -192,7 +192,7 @@ func newItems(ctx context.Context, tn *store.Tenant, libraryID string, ids []str
 		}
 		out = append(out, newItem{ID: it.ID, Title: it.Title, RatingKey: it.RatingKey, card: candidates.Item{
 			ID: it.ID, Title: it.Title, Year: it.Year, Genres: it.Genres, Directors: it.Directors, Actors: it.Cast,
-			Studio: it.Studio, Labels: it.Labels, Summary: it.Summary, Minutes: int(it.Duration.Minutes()),
+			Studio: it.Studio, Labels: it.Labels, Summary: it.Summary, Minutes: int(it.Duration.Minutes()), Seasons: it.Seasons,
 		}})
 	}
 	return out, nil

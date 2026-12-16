@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { openInPlex } from '#lib/demo.svelte.ts';
+	import { capitalized, countOf, nouns } from '#lib/library/nouns.ts';
 	import type { ApplyTracker } from '#lib/proposals/apply.svelte.ts';
 	import type { ProposalEditor } from '#lib/proposals/editor.svelte.ts';
 	import Button from '../ui/Button.svelte';
@@ -29,7 +30,8 @@
 	// A collection is the server's, for everyone with the library; a playlist
 	// is made in the person's own Plex account.
 	const kind = $derived(p.target === 'playlist' ? 'playlist' : 'collection');
-	const films = $derived(p.itemCount === 1 ? '1 film' : `${p.itemCount} films`);
+	const words = $derived(nouns(p.mediaType));
+	const films = $derived(countOf(p.itemCount, p.mediaType));
 	// An addition to a collection Mithrandir already manages, by its title.
 	const addsTo = $derived(p.outputId ? p.outputTitle || 'the collection' : '');
 
@@ -54,7 +56,7 @@
 				{#if job?.status !== 'running'}
 					Waiting to add it to Plex…
 				{:else if addsTo}
-					Adding the films to {addsTo} in Plex…
+					Adding the {words.many} to {addsTo} in Plex…
 				{:else}
 					Adding the {kind} to Plex…
 				{/if}
@@ -71,7 +73,7 @@
 	{:else if p.state === 'applied'}
 		<div class="flex flex-wrap items-center justify-between gap-3">
 			<p class="text-sm text-success">
-				{addsTo ? `These films are in ${addsTo} in Plex.` : `This ${kind} is in Plex.`}
+				{addsTo ? `These ${words.many} are in ${addsTo} in Plex.` : `This ${kind} is in Plex.`}
 			</p>
 			{#if p.plexUrl}
 				<!-- eslint-disable svelte/no-navigation-without-resolve -- Plex Web, not an app route -->
@@ -98,7 +100,7 @@
 			<p class="text-sm text-danger" role="alert">
 				Adding it to Plex failed{apply.error ? `: ${apply.error}` : '.'}
 				{addsTo
-					? `Plex may already have some of the films; adding again adds only the ones ${addsTo} lacks.`
+					? `Plex may already have some of the ${words.many}; adding again adds only the ones ${addsTo} lacks.`
 					: 'Nothing was written to Plex.'}
 			</p>
 		{/if}
@@ -151,7 +153,7 @@
 	bind:open={confirming}
 	title="Add to Plex?"
 	description={addsTo
-		? `This adds ${films} to the collection “${addsTo}” in Plex. Films it already holds stay as they are.`
+		? `This adds ${films} to the collection “${addsTo}” in Plex. ${capitalized(words.many)} it already holds stay as they are.`
 		: kind === 'playlist'
 			? `This creates your playlist “${p.title}” with ${films} in your Plex account.`
 			: `This creates the collection “${p.title}” with ${films} in Plex.`}

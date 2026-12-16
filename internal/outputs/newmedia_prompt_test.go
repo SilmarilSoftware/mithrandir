@@ -9,6 +9,23 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/candidates"
 )
 
+var movieWords = candidates.WordsFor("movie")
+
+// A show library's new-media prompt speaks of shows, and its card counts
+// seasons.
+func TestNewMediaPromptsForAShow(t *testing.T) {
+	show := candidates.Item{ID: "s1", Title: "Harbor Patrol: Night Shift", Year: 1996, Seasons: 7, Minutes: 44, Genres: []string{"Crime"}}
+	w := candidates.WordsFor("show")
+	prompts := newMediaPrompts(w, show, []collectionCard{{Title: "Harbor Patrol", Members: []string{"Harbor Patrol (1990, 1 season)"}}}, 4096)
+	if len(prompts) != 1 || !strings.HasPrefix(prompts[0].Text, "New show: Harbor Patrol: Night Shift (1996, 7 seasons) | Crime") {
+		t.Fatalf("prompts = %+v", prompts)
+	}
+	sys := newMediaSystem(w)
+	if strings.Contains(sys+prompts[0].Text, "movie") || !strings.Contains(sys, "a spin-off of a show in the collection") {
+		t.Errorf("show prompt speaks of movies or lacks its example:\n%s", sys)
+	}
+}
+
 func TestNewMediaPromptsStayWithinTheWindow(t *testing.T) {
 	film := candidates.Item{
 		ID: "new", Title: "The Return of the Long-Awaited Sequel", Year: 2026, Minutes: 151,
@@ -30,7 +47,7 @@ func TestNewMediaPromptsStayWithinTheWindow(t *testing.T) {
 	}
 	for _, window := range []int{0, 2048, 4096, 8192, 32768} {
 		t.Run(fmt.Sprint(window), func(t *testing.T) {
-			prompts := newMediaPrompts(film, cols, window)
+			prompts := newMediaPrompts(movieWords, film, cols, window)
 			if len(prompts) < 2 {
 				t.Fatalf("%d prompts for %d collections, want them split", len(prompts), len(cols))
 			}
@@ -39,7 +56,7 @@ func TestNewMediaPromptsStayWithinTheWindow(t *testing.T) {
 			for i, p := range prompts {
 				// The whole call, with the answer, its margin and a retry,
 				// fits the window.
-				used := candidates.EstimateTokens(newMediaSystem+"\n"+p.Text) + newMediaAnswerTokens
+				used := candidates.EstimateTokens(newMediaSystem(movieWords)+"\n"+p.Text) + newMediaAnswerTokens
 				if used+b.Reserve+b.Margin+b.Retry > b.Window {
 					t.Errorf("prompt %d uses %d tokens, over a %d window", i, used, b.Window)
 				}
@@ -69,7 +86,7 @@ func TestNewMediaPromptsDropWhatCannotFit(t *testing.T) {
 	film := candidates.Item{ID: "new", Title: "Short"}
 	huge := collectionCard{Title: strings.Repeat("Enormous title ", 400)}
 	small := collectionCard{Title: "Westerns", Members: []string{"Shane (1953)"}}
-	prompts := newMediaPrompts(film, []collectionCard{huge, small}, 2048)
+	prompts := newMediaPrompts(movieWords, film, []collectionCard{huge, small}, 2048)
 	if len(prompts) != 1 || !slices.Equal(prompts[0].Cols, []int{1}) {
 		t.Fatalf("prompts = %+v, want only the collection that fits", prompts)
 	}
@@ -78,7 +95,7 @@ func TestNewMediaPromptsDropWhatCannotFit(t *testing.T) {
 	}
 
 	bigFilm := candidates.Item{ID: "new", Title: strings.Repeat("Very long title ", 1000)}
-	if got := newMediaPrompts(bigFilm, []collectionCard{small}, 2048); got != nil {
+	if got := newMediaPrompts(movieWords, bigFilm, []collectionCard{small}, 2048); got != nil {
 		t.Errorf("prompts for a film whose card fills the window = %+v, want none", got)
 	}
 }

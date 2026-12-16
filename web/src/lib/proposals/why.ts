@@ -1,12 +1,11 @@
 import type { components } from '#lib/api/schema.js';
+import { countOf } from '#lib/library/nouns.ts';
 
 export type ProposalWhy = components['schemas']['ProposalWhy'];
 
-const films = (n: number) => (n === 1 ? '1 film' : `${n} films`);
-
 /** Where the proposal came from. addsTo names the collection an addition adds to. */
-function firstLine(why: ProposalWhy, addsTo: string): string {
-	const n = films(why.itemCount);
+function firstLine(why: ProposalWhy, addsTo: string, mediaType: string): string {
+	const n = countOf(why.itemCount, mediaType);
 	if (addsTo && why.source === 'chat') return `Drafted in chat, to add ${n} to ${addsTo}.`;
 	if (addsTo) {
 		const fits = why.itemCount === 1 ? 'it looks like it belongs' : 'they look like they belong';
@@ -21,8 +20,8 @@ function firstLine(why: ProposalWhy, addsTo: string): string {
  * proposal holds: where it came from and how its films sit in existing Plex
  * collections. Its explanation is the description shown above the box.
  */
-export function whyLines(why: ProposalWhy, addsTo = ''): string[] {
-	const lines = [firstLine(why, addsTo)];
+export function whyLines(why: ProposalWhy, addsTo = '', mediaType = 'movie'): string[] {
+	const lines = [firstLine(why, addsTo, mediaType)];
 	const collections = why.collections ?? [];
 	if (why.inCollectionCount === 0) {
 		lines.push(

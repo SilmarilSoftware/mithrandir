@@ -81,6 +81,27 @@ Follow `.claude/skills/implement-issue/SKILL.md`. In short:
    short: they are a map, not a specification. The pull request description
    records why.
 
+## When a bug got past the tests
+
+A bug the tests missed, whether a person, CI or another change found it,
+gets the fix, a regression test that fails without it, and a proposal for
+catching its whole class. "Add a test" is not a proposal. Write:
+
+1. **The class.** Name the kind of bug, not the instance: "a server whose
+   libraries change between syncs", not "library 3 was removed".
+2. **Why the tests missed it.** Usually one of: the fixtures are too simple
+   (one library, one user, a small library), a fake behaves unlike real Plex
+   or a real model, no test drives that state or order of events, or no
+   layer covers that path.
+3. **The best catch.** The cheapest layer in `docs/testing.md` that would
+   catch every bug of that class: a unit or store test, a workflow test or a
+   change to a fake (integration), a browser journey, or a real-Plex or
+   model harness suite. Say what to add or change there, and why that layer.
+
+Put it under "How it is tested" in the pull request, or in your report if
+there is no pull request. Only propose: build a broader testing change once
+Mike agrees.
+
 ## Layout
 
 | Path | Holds |

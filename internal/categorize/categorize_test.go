@@ -334,10 +334,10 @@ func (e *env) checkRequests(t *testing.T) {
 				t.Errorf("request %d for %s shows %q, which is not in the group", i+1, g.Key, m[1])
 			}
 		}
-		if !strings.Contains(user.String(), questions[g.Type]) {
+		if !strings.Contains(user.String(), moviePrompts.questions[g.Type]) {
 			t.Errorf("request %d for %s does not ask the %s question: %q", i+1, g.Key, g.Type, user.String())
 		}
-		b := candidates.NewBudget(0, candidates.EstimateTokens(systemPrompt+"\n"+ask(*g))+answerTokens)
+		b := candidates.NewBudget(0, candidates.EstimateTokens(moviePrompts.system+"\n"+moviePrompts.ask(*g))+answerTokens)
 		total, rest := candidates.EstimateTokens(all.String()), candidates.EstimateTokens(all.String())-candidates.EstimateTokens(cards.String())
 		if total > b.Window-b.Reserve-b.Margin || rest > b.Fixed+b.Retry {
 			t.Errorf("request %d for %s is %d tokens, %d besides its cards; budget %+v", i+1, g.Key, total, rest, b)
@@ -1094,6 +1094,65 @@ func TestASeriesMostlyInAnAdoptedCollectionIsProposedAsAnAddition(t *testing.T) 
 	}
 }
 
+// A TV library is categorized in its own words: the model hears about
+// shows and networks, each card counts seasons, and nothing says movie.
+// An embed model is picked, as on a default install, yet the sync does not
+// wait for an index: a TV library has none, since it has no chat yet.
+func TestATVLibraryIsCategorizedAsShows(t *testing.T) {
+	ctx := context.Background()
+	show := func(key, title string, year int, network string, seasons int) fakeplex.Show {
+		return fakeplex.Show{RatingKey: key, GUID: "plex://show/" + key, Title: title, Year: year, Studio: network, SeasonCount: seasons, EpisodeCount: 10 * seasons}
+	}
+	onlyShows := func(fx *fakeplex.Fixture) {
+		fx.Sections = []fakeplex.Section{{Key: "5", Title: "TV Shows", Type: "show", Shows: []fakeplex.Show{
+			show("500", "Harbor Patrol", 1990, "Fixture Network", 4),
+			show("501", "Harbor Patrol: Night Shift", 1996, "Fixture Network", 7),
+			show("502", "The Quiet Valley", 2005, "Stubvision", 1),
+			show("503", "Salt Road", 2008, "Stubvision", 2),
+			show("504", "Low Tide", 2011, "Stubvision", 3),
+		}}}
+	}
+	e := setupFixture(t, store.PlexRoleOwner, map[string]string{ai.ModelRoleCategorize: "judge", ai.ModelRoleEmbed: "judge"}, onlyShows,
+		answer("All 2 share the title root 'harbor patrol'. Are they one franchise: a show with its spin-offs",
+			`{"keep": true, "members": [1, 2], "title": "Harbor Patrol", "type": "series", "reason": "A show and its spin-off."}`),
+		answer("All 3 are from the network Stubvision. Is this a network or streaming service",
+			`{"keep": true, "members": [1, 2, 3], "title": "Stubvision Originals", "type": "studio", "reason": "One network."}`),
+	)
+	e.cat.Shows = true
+	if _, err := e.tn.SaveLibrary(ctx, e.conn.ID, "5", "TV Shows", "show", true); err != nil {
+		t.Fatal(err)
+	}
+	e.sync(t)
+
+	want := []string{
+		"Harbor Patrol [series] Harbor Patrol, Harbor Patrol: Night Shift",
+		"Stubvision Originals [studio] The Quiet Valley, Salt Road, Low Tide",
+	}
+	if got := e.staged(t); !slices.Equal(got, want) {
+		t.Fatalf("staged:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	reqs := e.llm.Requests()
+	if len(reqs) != 2 {
+		t.Fatalf("%d requests; want 2", len(reqs))
+	}
+	for _, req := range reqs {
+		var all strings.Builder
+		for _, m := range req.Messages {
+			all.WriteString(m.Text + "\n")
+		}
+		text := all.String()
+		if !strings.Contains(text, "You help organize a TV library into collections") || strings.Contains(strings.ToLower(text), "movie") {
+			t.Errorf("request does not speak of a TV library, or speaks of movies:\n%s", text)
+		}
+	}
+	if !strings.Contains(reqs[0].Messages[len(reqs[0].Messages)-1].Text, "1 | Harbor Patrol (1990, 4 seasons)") {
+		t.Errorf("first request's cards do not count seasons: %q", reqs[0].Messages[len(reqs[0].Messages)-1].Text)
+	}
+	if err := e.llm.AssertDone(); err != nil {
+		t.Error(err)
+	}
+}
+
 // libraryIDs returns the IDs of the connection's libraries, as a sync of
 // the whole server hands them to AfterSync.
 func (e *env) libraryIDs(t *testing.T) []string {
@@ -1152,5 +1211,24 @@ func TestAFullRecountQueueDropsTheRequest(t *testing.T) {
 	}
 	if got := len(q.c()); got != maxRecounts {
 		t.Errorf("queued %d recounts, want %d", got, maxRecounts)
+	}
+}
+
+func TestAdditionTitle(t *testing.T) {
+	titles := map[string]string{"a": "Heat", "b": "Ronin", "s": "Star Trek: Voyager"}
+	tests := []struct {
+		items     []string
+		mediaType string
+		want      string
+	}{
+		{[]string{"a"}, "movie", "Add Heat to Crime"},
+		{[]string{"a", "b"}, "movie", "Add 2 films to Crime"},
+		{[]string{"s"}, "show", "Add Star Trek: Voyager to Crime"},
+		{[]string{"s", "a"}, "show", "Add 2 shows to Crime"},
+	}
+	for _, tt := range tests {
+		if got := additionTitle(tt.items, titles, "Crime", tt.mediaType); got != tt.want {
+			t.Errorf("additionTitle(%v, %s) = %q; want %q", tt.items, tt.mediaType, got, tt.want)
+		}
 	}
 }

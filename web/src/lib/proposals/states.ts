@@ -97,7 +97,9 @@ const kinds: Record<string, string> = {
 	plex_collection: 'from a Plex collection'
 };
 
-export function kindLabel(type: string): string {
+/** A TV library's studios are its networks: "Collection · by network". */
+export function kindLabel(type: string, mediaType = 'movie'): string {
+	if (type === 'studio' && mediaType === 'show') return 'by network';
 	return kinds[type] ?? type.replaceAll('_', ' ');
 }
 

@@ -132,6 +132,11 @@ describe('proposalKind', () => {
 		expect(proposalKind('collection', 'director')).toBe('Collection · director');
 		expect(proposalKind('playlist', '')).toBe('Playlist');
 	});
+
+	it('calls a TV library’s studios networks', () => {
+		expect(proposalKind('collection', 'studio', 'show')).toBe('Collection · network');
+		expect(proposalKind('collection', 'studio')).toBe('Collection · studio');
+	});
 });
 
 describe('nextSyncLine', () => {

@@ -19,6 +19,7 @@ export const summary = (over: Partial<ProposalSummary> = {}): ProposalSummary =>
 export const row = (over: Partial<ProposalRow> = {}): ProposalRow => ({
 	...summary(),
 	libraryTitle: 'Movies',
+	mediaType: 'movie',
 	source: 'auto',
 	posters: [
 		{ id: 'i1', title: 'Alien' },
@@ -29,6 +30,7 @@ export const row = (over: Partial<ProposalRow> = {}): ProposalRow => ({
 
 export const detail = (over: Partial<ProposalDetail> = {}): ProposalDetail => ({
 	...summary(),
+	mediaType: 'movie',
 	items: [
 		{ id: 'i1', title: 'Alien', year: 1979 },
 		{ id: 'i2', title: 'Aliens', year: 1986 }

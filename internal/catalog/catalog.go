@@ -285,7 +285,7 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 		// An admin may have turned a library on while this sync ran: read
 		// it too. One turned on after this last check gets a sync of its
 		// own (StartSyncForLibraryOn).
-		if libs, err = s.turnedOn(ctx, tn, conn.ID, read); err != nil {
+		if libs, err = s.turnedOn(ctx, tn, conn.ID, seen, read); err != nil {
 			return err
 		}
 	}
@@ -340,15 +340,17 @@ func (s *Service) after(ctx context.Context, tn *store.Tenant, j *jobs.Job, conn
 	return nil
 }
 
-// turnedOn returns the connection's enabled libraries that are not in read.
-func (s *Service) turnedOn(ctx context.Context, tn *store.Tenant, connectionID string, read map[string]bool) ([]store.Library, error) {
+// turnedOn returns the connection's enabled libraries that are not in read
+// and whose sections Plex listed in seen. A library whose section Plex
+// removed is not read; the sync marks it gone.
+func (s *Service) turnedOn(ctx context.Context, tn *store.Tenant, connectionID string, seen []string, read map[string]bool) ([]store.Library, error) {
 	all, err := tn.Libraries(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var out []store.Library
 	for _, l := range all {
-		if l.ConnectionID == connectionID && l.Enabled && !read[l.ID] {
+		if l.ConnectionID == connectionID && l.Enabled && !read[l.ID] && slices.Contains(seen, l.SectionKey) {
 			out = append(out, l)
 		}
 	}

@@ -126,7 +126,7 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 	await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue('Make a playlist of ');
 	await page.goBack();
 	await page.getByRole('list', { name: 'Libraries' }).getByRole('link', { name: 'Movies' }).click();
-	const grid = page.getByRole('list', { name: 'Movies' }).getByRole('listitem');
+	const grid = page.getByRole('list', { name: 'Films' }).getByRole('listitem');
 	await expect(grid).toHaveCount(38);
 	await fitsTheScreen(page);
 	await page.getByRole('link', { name: 'Not in a collection' }).click();

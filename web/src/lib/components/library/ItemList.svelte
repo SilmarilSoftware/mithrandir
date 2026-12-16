@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import type { components } from '#lib/api/schema.js';
 	import { browseHref, filterChips, type BrowseQuery } from '#lib/library/browse.ts';
+	import { capitalized, countOf, nouns } from '#lib/library/nouns.ts';
 	import PosterGrid from '../poster/PosterGrid.svelte';
 	import EmptyState from '../shell/EmptyState.svelte';
 	import Button from '../ui/Button.svelte';
@@ -15,9 +16,16 @@
 
 	type Page = components['schemas']['ItemsOutputBody'];
 
-	// A library's films: a title search, filter chips and a poster grid with
-	// an "In a proposal" badge, a page at a time.
-	let { libraryId, query, page }: { libraryId: string; query: BrowseQuery; page: Page } = $props();
+	// A library's films or shows: a title search, filter chips and a poster
+	// grid with an "In a proposal" badge, a page at a time.
+	let {
+		libraryId,
+		mediaType = 'movie',
+		query,
+		page
+	}: { libraryId: string; mediaType?: string; query: BrowseQuery; page: Page } = $props();
+
+	const words = $derived(nouns(mediaType));
 
 	const base = $derived(resolve(`libraries/${libraryId}`));
 	const items = $derived(page.items ?? []);
@@ -80,14 +88,14 @@
 	</nav>
 </div>
 
-<Sheet bind:open title="Filter films">
+<Sheet bind:open title={`Filter ${words.many}`}>
 	<Field label="Collection status">
 		<Dropdown
 			label="Collection status"
 			class="h-11"
 			value={draft.collection ?? ''}
 			options={[
-				{ value: '', label: 'All films' },
+				{ value: '', label: `All ${words.many}` },
 				{ value: 'in', label: 'In a collection' },
 				{ value: 'none', label: 'Not in a collection' }
 			]}
@@ -140,7 +148,7 @@
 	<div class="flex flex-wrap items-center gap-3 text-sm has-[p:empty]:hidden">
 		<p role="status" aria-label="Results" class="font-medium wrap-anywhere">
 			{#if query.q || count}
-				{page.total} {page.total === 1 ? 'film' : 'films'}{query.q ? ` matching “${query.q}”` : ''}
+				{countOf(page.total, mediaType)}{query.q ? ` matching “${query.q}”` : ''}
 			{/if}
 		</p>
 		{#if query.q}
@@ -154,13 +162,13 @@
 			title={query.q
 				? `No titles match “${query.q}”.`
 				: count
-					? 'No films match this filter.'
-					: 'This library has no movies yet.'}
+					? `No ${words.many} match this filter.`
+					: `This library has no ${words.many} yet.`}
 		/>
 	{:else}
 		<PosterGrid
 			{items}
-			label="Movies"
+			label={capitalized(words.many)}
 			href={(film) => resolve(`libraries/${libraryId}/items/${film.id}`)}
 		>
 			{#snippet badge(film)}

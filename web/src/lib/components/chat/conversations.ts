@@ -1,5 +1,6 @@
 import type { components } from '#lib/api/schema.js';
 import { libraryNames } from '#lib/library/names.ts';
+import { countOf } from '#lib/library/nouns.ts';
 
 type Conversation = components['schemas']['ConversationInLibrary'];
 type Library = components['schemas']['Library'];
@@ -43,15 +44,9 @@ export function libraryLabels(
 	return labels;
 }
 
-const nouns: Record<string, [string, string]> = {
-	movie: ['film', 'films'],
-	show: ['show', 'shows']
-};
-
 /** A library's size in its own words: "21 films", "1 show". */
 export function librarySize(library: Pick<Library, 'itemCount' | 'mediaType'>): string {
-	const [one, many] = nouns[library.mediaType] ?? ['item', 'items'];
-	return `${library.itemCount} ${library.itemCount === 1 ? one : many}`;
+	return countOf(library.itemCount, library.mediaType);
 }
 
 /**

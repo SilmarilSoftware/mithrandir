@@ -41,6 +41,16 @@ describe('ProposalView', () => {
 		expect(screen.getByRole('button', { name: 'Add a film' })).toBeInTheDocument();
 	});
 
+	it('speaks of shows in a TV library and calls a studio group a network', () => {
+		stubApi({});
+		render(ProposalView, { proposal: detail({ type: 'studio', mediaType: 'show' }) });
+		expect(screen.getByText(/New collection · by network/)).toBeInTheDocument();
+		const why = screen.getByRole('region', { name: 'Why Mithrandir suggested this' });
+		expect(why).toHaveTextContent('Auto-categorize found 2 shows that belong together.');
+		expect(screen.getByRole('heading', { name: '2 shows' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Add a show' })).toBeInTheDocument();
+	});
+
 	it('shows an addition as adding to its collection, with no title to rename', () => {
 		stubApi({});
 		render(ProposalView, {

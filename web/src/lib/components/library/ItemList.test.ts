@@ -9,6 +9,7 @@ const items = (from: number, n: number) =>
 		title: `Movie ${from + i}`,
 		year: 1920,
 		directors: ['Buster Keaton'],
+		seasons: 0,
 		inProposal: i === 0
 	}));
 
@@ -54,7 +55,7 @@ describe('ItemList', () => {
 			query,
 			page: { items: items(0, 2), total: 2, offset: 0, limit: 50, filters }
 		});
-		const grid = screen.getByRole('list', { name: 'Movies' });
+		const grid = screen.getByRole('list', { name: 'Films' });
 		const first = within(grid).getByRole('link', { name: /Movie 0/ });
 		expect(first).toHaveAttribute('href', '/libraries/l1/items/i0');
 		expect(first).toHaveTextContent('1920 · Buster Keaton');
@@ -102,5 +103,38 @@ describe('ItemList', () => {
 		const empty = { items: [], total: 0, offset: 0, limit: 50, filters };
 		render(ItemList, { libraryId: 'l1', query: { ...query, collection: 'in' }, page: empty });
 		expect(screen.getByText('No films match this filter.')).toBeInTheDocument();
+	});
+
+	it('speaks of shows in a TV library, with their seasons', async () => {
+		const show = {
+			id: 's1',
+			title: 'Harbor Patrol',
+			year: 1990,
+			directors: [],
+			seasons: 4,
+			inProposal: false
+		};
+		render(ItemList, {
+			libraryId: 'l2',
+			mediaType: 'show',
+			query: { ...query, q: 'harbor' },
+			page: { items: [show], total: 1, offset: 0, limit: 50, filters }
+		});
+		expect(screen.getByRole('status')).toHaveTextContent('1 show matching “harbor”');
+		const grid = screen.getByRole('list', { name: 'Shows' });
+		expect(within(grid).getByRole('link', { name: /Harbor Patrol/ })).toHaveTextContent(
+			'1990 · 4 seasons'
+		);
+		await fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+		const sheet = within(await screen.findByRole('dialog', { name: 'Filter shows' }));
+		expect(sheet.getByRole('combobox', { name: 'Collection status' })).toHaveTextContent(
+			'All shows'
+		);
+	});
+
+	it('says when a TV library has no shows', () => {
+		const empty = { items: [], total: 0, offset: 0, limit: 50, filters };
+		render(ItemList, { libraryId: 'l2', mediaType: 'show', query, page: empty });
+		expect(screen.getByText('This library has no shows yet.')).toBeInTheDocument();
 	});
 });

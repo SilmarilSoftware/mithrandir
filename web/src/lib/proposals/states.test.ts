@@ -43,4 +43,9 @@ describe('kindLabel', () => {
 		expect(kindLabel('series')).toBe('series');
 		expect(kindLabel('new_kind')).toBe('new kind');
 	});
+
+	it('calls a TV library’s studio groups networks', () => {
+		expect(kindLabel('studio', 'show')).toBe('by network');
+		expect(kindLabel('studio')).toBe('by studio');
+	});
 });

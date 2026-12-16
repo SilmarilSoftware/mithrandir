@@ -49,9 +49,10 @@ type posterItem struct {
 
 type proposalDetail struct {
 	ProposalSummary
-	Items   []itemSummary `json:"items" doc:"The proposal's items, in order"`
-	PlexURL string        `json:"plexUrl,omitempty" format:"uri" doc:"Where to open the collection or playlist in Plex Web, once applied"`
-	Why     proposalWhy   `json:"why" doc:"Why Mithrandir suggested this, from what the proposal holds"`
+	MediaType string        `json:"mediaType" example:"movie" doc:"Its library's media type: movie, or show for a TV library"`
+	Items     []itemSummary `json:"items" doc:"The proposal's items, in order"`
+	PlexURL   string        `json:"plexUrl,omitempty" format:"uri" doc:"Where to open the collection or playlist in Plex Web, once applied"`
+	Why       proposalWhy   `json:"why" doc:"Why Mithrandir suggested this, from what the proposal holds"`
 	// OutputTitle names the collection an add proposal adds to, and
 	// OutputItemCount and OutputPosters show what it holds now.
 	OutputTitle     string       `json:"outputTitle,omitempty" doc:"For a proposal to add films to an existing managed collection, that collection's title while Mithrandir manages it"`
@@ -116,6 +117,7 @@ type listAllProposalsInput struct {
 type LibraryProposalItem struct {
 	ProposalListItem
 	LibraryTitle string `json:"libraryTitle"`
+	MediaType    string `json:"mediaType" example:"movie" doc:"Its library's media type: movie, or show for a TV library"`
 }
 
 type listAllProposalsOutput struct {
@@ -277,6 +279,7 @@ func (d Deps) listAllProposals(ctx context.Context, in *listAllProposalsInput) (
 		out.Body.Proposals = append(out.Body.Proposals, LibraryProposalItem{
 			ProposalListItem: toProposalListItem(s.ProposalSummary, s.LibraryID),
 			LibraryTitle:     s.LibraryTitle,
+			MediaType:        s.LibraryMediaType,
 		})
 	}
 	return out, nil
@@ -316,16 +319,16 @@ func (d Deps) getProposalRun(ctx context.Context, in *proposalIDInput) (*proposa
 
 // getProposal serves GET /api/v1/proposals/{id}.
 func (d Deps) getProposal(ctx context.Context, in *proposalIDInput) (*proposalOutput, error) {
-	p, pr, libID, err := proposalAccess(ctx, d, in.ID)
+	p, pr, lib, err := proposalAccess(ctx, d, in.ID)
 	if err != nil {
 		return nil, err
 	}
-	return proposalDetailOutput(ctx, d, p.Tenant, pr, libID)
+	return proposalDetailOutput(ctx, d, p.Tenant, pr, lib)
 }
 
 // editProposal serves PATCH /api/v1/proposals/{id}.
 func (d Deps) editProposal(ctx context.Context, in *editProposalInput) (*proposalOutput, error) {
-	p, _, libID, err := proposalAccess(ctx, d, in.ID)
+	p, _, lib, err := proposalAccess(ctx, d, in.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -351,12 +354,12 @@ func (d Deps) editProposal(ctx context.Context, in *editProposalInput) (*proposa
 	if err != nil {
 		return nil, internalError(ctx, d, "get proposal", err)
 	}
-	return proposalDetailOutput(ctx, d, p.Tenant, pr, libID)
+	return proposalDetailOutput(ctx, d, p.Tenant, pr, lib)
 }
 
 // setProposalState serves POST /api/v1/proposals/{id}/state.
 func (d Deps) setProposalState(ctx context.Context, in *setProposalStateInput) (*proposalOutput, error) {
-	p, pr, libID, err := proposalAccess(ctx, d, in.ID)
+	p, pr, lib, err := proposalAccess(ctx, d, in.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -377,17 +380,17 @@ func (d Deps) setProposalState(ctx context.Context, in *setProposalStateInput) (
 	if err != nil {
 		return nil, internalError(ctx, d, "get proposal", err)
 	}
-	return proposalDetailOutput(ctx, d, p.Tenant, pr, libID)
+	return proposalDetailOutput(ctx, d, p.Tenant, pr, lib)
 }
 
 // proposalAccess returns one of the user's proposals and its library ID if
 // they may see it: their access to the library's server is fresh, and a
 // collection proposal needs Plex to report them as the server owner.
 // Anything else is 404.
-func proposalAccess(ctx context.Context, d Deps, id string) (auth.Principal, store.Proposal, string, error) {
+func proposalAccess(ctx context.Context, d Deps, id string) (auth.Principal, store.Proposal, store.Library, error) {
 	p, ok := auth.PrincipalFrom(ctx)
 	if !ok {
-		return p, store.Proposal{}, "", huma.Error401Unauthorized("sign in to continue")
+		return p, store.Proposal{}, store.Library{}, huma.Error401Unauthorized("sign in to continue")
 	}
 	pr, err := p.Tenant.Proposal(ctx, id)
 	var run store.ProposalRun
@@ -395,19 +398,19 @@ func proposalAccess(ctx context.Context, d Deps, id string) (auth.Principal, sto
 		run, err = p.Tenant.ProposalRun(ctx, pr.RunID)
 	}
 	if errors.Is(err, store.ErrNotFound) {
-		return p, store.Proposal{}, "", huma.Error404NotFound("no such proposal")
+		return p, store.Proposal{}, store.Library{}, huma.Error404NotFound("no such proposal")
 	}
 	if err != nil {
-		return p, store.Proposal{}, "", internalError(ctx, d, "get proposal", err)
+		return p, store.Proposal{}, store.Library{}, internalError(ctx, d, "get proposal", err)
 	}
-	_, conn, err := libraryAccess(ctx, d, run.LibraryID)
+	_, lib, conn, err := libraryAccessOf(ctx, d, run.LibraryID)
 	if err != nil {
-		return p, store.Proposal{}, "", err
+		return p, store.Proposal{}, store.Library{}, err
 	}
 	if !visible(pr, conn) {
-		return p, store.Proposal{}, "", huma.Error404NotFound("no such proposal")
+		return p, store.Proposal{}, store.Library{}, huma.Error404NotFound("no such proposal")
 	}
-	return p, pr, run.LibraryID, nil
+	return p, pr, lib, nil
 }
 
 // visible reports whether the user may see a proposal on this server:
@@ -416,13 +419,14 @@ func visible(pr store.Proposal, conn store.PlexConnection) bool {
 	return pr.Target != string(proposals.TargetCollection) || conn.Role == store.PlexRoleOwner
 }
 
-func proposalDetailOutput(ctx context.Context, d Deps, tn *store.Tenant, pr store.Proposal, libraryID string) (*proposalOutput, error) {
+func proposalDetailOutput(ctx context.Context, d Deps, tn *store.Tenant, pr store.Proposal, lib store.Library) (*proposalOutput, error) {
 	items, err := tn.ProposalItems(ctx, pr.ID)
 	if err != nil {
 		return nil, internalError(ctx, d, "list proposal items", err)
 	}
 	out := &proposalOutput{Body: proposalDetail{
-		ProposalSummary: toProposalJSON(pr, libraryID, int64(len(items))),
+		ProposalSummary: toProposalJSON(pr, lib.ID, int64(len(items))),
+		MediaType:       lib.MediaType,
 		Items:           make([]itemSummary, 0, len(items)),
 	}}
 	for _, it := range items {
@@ -448,7 +452,7 @@ func proposalDetailOutput(ctx context.Context, d Deps, tn *store.Tenant, pr stor
 		}
 	}
 	if pr.State == string(proposals.Applied) {
-		u, err := appliedURL(ctx, tn, pr, libraryID)
+		u, err := appliedURL(ctx, tn, pr, lib)
 		if errors.Is(err, store.ErrNotFound) {
 			// Nothing left to link to: the proposal still reads as applied.
 			u, err = "", nil
@@ -486,12 +490,8 @@ func whyOf(ctx context.Context, tn *store.Tenant, pr store.Proposal, itemCount i
 // server's machine identifier and the output's rating key: the one its apply
 // recorded, or for an addition the collection it added to, since adding
 // records no apply result of its own.
-func appliedURL(ctx context.Context, tn *store.Tenant, pr store.Proposal, libraryID string) (string, error) {
+func appliedURL(ctx context.Context, tn *store.Tenant, pr store.Proposal, lib store.Library) (string, error) {
 	key, err := appliedKey(ctx, tn, pr)
-	if err != nil {
-		return "", err
-	}
-	lib, err := tn.Library(ctx, libraryID)
 	if err != nil {
 		return "", err
 	}

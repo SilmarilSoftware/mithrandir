@@ -8,6 +8,7 @@ const row = (
 ): CollectionRow => ({
 	libraryId: 'movies',
 	libraryTitle: 'Movies',
+	mediaType: 'movie',
 	kind: 'collection',
 	itemCount: 3,
 	posters: [
@@ -173,6 +174,29 @@ describe('CollectionGrid', () => {
 		expect(screen.queryByRole('navigation', { name: 'Libraries' })).not.toBeInTheDocument();
 		expect(grid().getByRole('link', { name: 'Rainy Sunday' })).toHaveAccessibleDescription(
 			'Playlist · 1 film'
+		);
+	});
+
+	it('browses shows and offers no chat in a TV library', () => {
+		const tv = row({
+			id: 'o4',
+			title: 'Harbor Patrol',
+			libraryId: 'tv',
+			mediaType: 'show',
+			itemCount: 2
+		});
+		render(CollectionGrid, {
+			outputs: [tv],
+			libraries: [...libraries, { id: 'tv', title: 'TV Shows', mediaType: 'show' }],
+			library: 'tv'
+		});
+		expect(screen.getByRole('link', { name: 'Browse shows' })).toHaveAttribute(
+			'href',
+			'/libraries/tv'
+		);
+		expect(screen.queryByRole('link', { name: 'Ask in Chat' })).not.toBeInTheDocument();
+		expect(grid().getByRole('link', { name: 'Harbor Patrol' })).toHaveAccessibleDescription(
+			'Collection · 2 shows'
 		);
 	});
 

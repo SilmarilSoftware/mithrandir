@@ -366,6 +366,15 @@ describe('Home', () => {
 		expect(await message.json()).toEqual({ text: 'Heist films' });
 	});
 
+	it('asks about film libraries only, since TV libraries have no chat yet', async () => {
+		const tv: HomeLibrary = { ...westerns, id: 'l4', title: 'TV Shows', mediaType: 'show' };
+		stub({ 'GET /api/v1/home': { status: 200, body: { libraries: [movies, tv] } } });
+		render(Home, { libraries: [movies, tv], name: 'Mike', admin: true, now });
+		await screen.findByRole('article', { name: 'Buster Keaton Comedies' });
+		expect(screen.queryByRole('combobox', { name: 'Ask about' })).not.toBeInTheDocument();
+		expect(screen.getByRole('textbox', { name: 'Ask about Movies' })).toBeInTheDocument();
+	});
+
 	it('picks the library to ask about in the box and remembers it', async () => {
 		localStorage.setItem('mithrandir.library', 'l3');
 		const seen = stub({

@@ -4,14 +4,15 @@
 
 	type Item = components['schemas']['ItemSummary'];
 
-	// A proposal's films as posters. While it can be edited each poster has a
-	// remove button and the grid ends with an "Add a film" tile.
+	// A proposal's films or shows as posters. While it can be edited each
+	// poster has a remove button and the grid ends with an "Add a film" tile.
 	let {
 		items,
 		editable,
 		disabled = false,
 		onremove,
-		onadd
+		onadd,
+		noun = 'film'
 	}: {
 		items: Item[];
 		editable: boolean;
@@ -20,6 +21,8 @@
 		onremove: (id: string) => void;
 		/** Opens the search that adds a film. */
 		onadd?: () => void;
+		/** What the library holds, for the add tile: film or show. */
+		noun?: string;
 	} = $props();
 </script>
 
@@ -70,7 +73,7 @@
 				<svg viewBox="0 0 24 24" class="size-5" aria-hidden="true">
 					<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" fill="none" />
 				</svg>
-				Add a film
+				Add a {noun}
 			</button>
 		</li>
 	{/if}

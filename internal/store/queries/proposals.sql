@@ -131,11 +131,11 @@ ORDER BY p.created_at DESC, p.id
 LIMIT @lim OFFSET @off;
 
 -- name: ListTenantProposals :many
--- Proposals of every live library, newest first, with their library's title,
+-- Proposals of every live library, newest first, with their library's title and media type,
 -- item counts and the title of the managed collection an addition adds to. A collection proposal is listed only on a server Plex
 -- last reported the user owns, as CountStagedProposalsByLibrary counts them.
 -- An empty @library_id, @state, @target or @run_id matches every value.
-SELECT p.*, r.source, r.library_id, l.title AS library_title,
+SELECT p.*, r.source, r.library_id, l.title AS library_title, l.media_type AS library_media_type,
     (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count,
     CAST(COALESCE(o.title, '') AS TEXT) AS output_title
 FROM proposals p

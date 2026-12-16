@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { serverGroups, type HomeLibrary } from '#lib/home/home.ts';
 	import { byServer, libraryNames } from '#lib/library/names.ts';
+	import { capitalized, nouns } from '#lib/library/nouns.ts';
 	import OffLibraries from './OffLibraries.svelte';
 	import ServerRows from './ServerRows.svelte';
 
@@ -22,6 +23,10 @@
 	const groups = $derived(serverGroups(libs));
 	const off = $derived(byServer(libs.filter((l) => !l.enabled)));
 	const names = $derived(libraryNames(libs));
+	// The size column says what the libraries that are on hold: Films or
+	// Shows, or Titles when they hold both.
+	const types = $derived([...new Set(libs.filter((l) => l.enabled).map((l) => l.mediaType))]);
+	const size = $derived(types.length === 1 ? capitalized(nouns(types[0]).many) : 'Titles');
 </script>
 
 <div class="flex flex-col overflow-hidden rounded-lg border bg-surface">
@@ -30,7 +35,7 @@
 			aria-hidden="true"
 			class="libraries-grid hidden border-b px-5 py-2.5 text-xs text-muted-fg md:grid"
 		>
-			<span>Library</span><span>Films</span><span>Ready for chat</span><span>Synced</span>
+			<span>Library</span><span>{size}</span><span>Ready for chat</span><span>Synced</span>
 			<span>Auto-categorized</span><span>Waiting</span><span></span>
 		</div>
 		{#each groups as group (group.connectionId)}

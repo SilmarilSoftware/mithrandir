@@ -1,13 +1,22 @@
 <script lang="ts" module>
-	export type Film = { id: string; title: string; year?: number; directors?: string[] | null };
+	export type Film = {
+		id: string;
+		title: string;
+		year?: number;
+		directors?: string[] | null;
+		/** A show's seasons, shown in place of directors. */
+		seasons?: number;
+	};
 </script>
 
 <script lang="ts" generics="F extends Film">
 	import type { Snippet } from 'svelte';
+	import { counted } from '#lib/library/nouns.ts';
 	import Poster from './Poster.svelte';
 
-	// A responsive grid of films: the poster, then title, year and directors
-	// under it. Columns fill the width, two at 390px, more on wider screens.
+	// A responsive grid of films or shows: the poster, then title, year and
+	// directors, or a show's seasons, under it. Columns fill the width, two at
+	// 390px, more on wider screens.
 	let {
 		items,
 		label = 'Films',
@@ -25,6 +34,12 @@
 		/** Per-film extras under the details, such as a remove button. */
 		extra?: Snippet<[F]>;
 	} = $props();
+
+	// The line under a title: its year, then a show's seasons or a film's directors.
+	const line = (film: F) =>
+		[film.year || '', film.seasons ? counted(film.seasons, 'season') : film.directors?.join(', ')]
+			.filter(Boolean)
+			.join(' · ');
 </script>
 
 <ul aria-label={label} class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-4 gap-y-6">
@@ -39,10 +54,8 @@
 				</div>
 				<div class="flex min-w-0 flex-col gap-0.5">
 					<span class="truncate text-sm font-medium" title={film.title}>{film.title}</span>
-					{#if film.year || film.directors?.length}
-						<span class="truncate text-xs text-muted-fg">
-							{[film.year || '', film.directors?.join(', ') ?? ''].filter(Boolean).join(' · ')}
-						</span>
+					{#if line(film)}
+						<span class="truncate text-xs text-muted-fg">{line(film)}</span>
 					{/if}
 				</div>
 			{/snippet}

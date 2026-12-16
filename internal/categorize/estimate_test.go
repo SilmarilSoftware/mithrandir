@@ -116,10 +116,10 @@ func TestEstimateSkipsGroupsThatDoNotFit(t *testing.T) {
 		items[id] = candidates.Item{ID: id, Title: strings.Repeat("Long Title ", 200), Year: 2000}
 		g.Items = append(g.Items, id)
 	}
-	if e := estimate([]candidates.Group{g}, items, 1024); e.Groups != 0 || e.InputHigh != 0 {
+	if e := estimate(moviePrompts, []candidates.Group{g}, items, 1024); e.Groups != 0 || e.InputHigh != 0 {
 		t.Errorf("estimate = %+v, want a group too big for the window skipped", e)
 	}
-	if e := estimate([]candidates.Group{g}, items, 200000); e.Groups != 1 || e.InputLow == 0 {
+	if e := estimate(moviePrompts, []candidates.Group{g}, items, 200000); e.Groups != 1 || e.InputLow == 0 {
 		t.Errorf("estimate = %+v, want the group counted on a large window", e)
 	}
 }

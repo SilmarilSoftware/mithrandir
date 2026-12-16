@@ -536,6 +536,26 @@ func TestADisabledLibraryIsNotIndexed(t *testing.T) {
 	}
 }
 
+// Chat is not offered in TV libraries yet, so a sync of one queues no index.
+func TestATVLibraryIsNotIndexed(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := setup(t, map[string]string{ai.ModelRoleEmbed: "fake-embed"})
+	e.cat.Shows = true
+	tv, err := e.tn.SaveLibrary(ctx, e.conn.ID, "2", "TV Shows", "show", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.sync(t)
+	if items := e.liveItems(t, tv.ID); len(items) != 3 {
+		t.Fatalf("TV library has %d shows after a sync, want 3", len(items))
+	}
+	runs := e.indexRuns(t)
+	if len(runs) != 1 || string(runs[0].Payload) == tv.ID {
+		t.Errorf("index runs = %+v, want one, for the movie library", runs)
+	}
+}
+
 // pickLibraries turns on the fixture's movie libraries before the first
 // sync, as an admin does in setup: an admin's libraries start off.
 func pickLibraries(t *testing.T, tn *store.Tenant, connectionID string, fx fakeplex.Fixture) {

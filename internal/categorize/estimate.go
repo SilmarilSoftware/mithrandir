@@ -36,14 +36,14 @@ const (
 // tokens: each group's prompt, built and fitted as judge builds it, plus its
 // expected answer. The high end retries every group once, with room for the
 // validation error. A group that does not fit is skipped without a call.
-func estimate(groups []candidates.Group, byID map[string]candidates.Item, window int) Estimate {
+func estimate(p prompts, groups []candidates.Group, byID map[string]candidates.Item, window int) Estimate {
 	var e Estimate
 	for _, g := range groups {
 		items := make([]candidates.Item, 0, len(g.Items))
 		for _, id := range g.Items {
 			items = append(items, byID[id])
 		}
-		budget := candidates.NewBudget(window, candidates.EstimateTokens(system(g)+"\n"+ask(g))+answerTokens)
+		budget := candidates.NewBudget(window, candidates.EstimateTokens(p.systemFor(g)+"\n"+p.ask(g))+answerTokens)
 		fit, ok := candidates.Fit(items, candidates.TierFor(budget.Window), budget.Items)
 		if !ok {
 			continue

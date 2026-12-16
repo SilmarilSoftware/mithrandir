@@ -1,4 +1,5 @@
 import type { components } from '#lib/api/schema.js';
+import { nouns } from '#lib/library/nouns.ts';
 
 export type OutputSummary = components['schemas']['OutputSummary'];
 export type OutputDetail = components['schemas']['OutputDetail'];
@@ -10,22 +11,21 @@ export const kindLabel: Record<OutputKind, string> = {
 	playlist: 'Playlist'
 };
 
-export const films = (n: number) => (n === 1 ? '1 film' : `${n} films`);
-
 /**
  * What the detail page says about how Plex compares with what Mithrandir
  * added: a sentence, and a few words for the line under the title.
  */
 export function driftNote(
 	drift: Pick<OutputDrift, 'status'>,
-	kind: OutputKind
+	kind: OutputKind,
+	mediaType = 'movie'
 ): { tone: 'neutral' | 'success' | 'danger'; text: string; short: string } {
 	const noun = kind === 'collection' ? 'collection' : 'playlist';
 	switch (drift.status) {
 		case 'in_sync':
 			return {
 				tone: 'success',
-				text: 'Plex holds exactly the films Mithrandir added.',
+				text: `Plex holds exactly the ${nouns(mediaType).many} Mithrandir added.`,
 				short: 'in step with Plex'
 			};
 		case 'drifted':

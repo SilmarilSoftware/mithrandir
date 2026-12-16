@@ -339,7 +339,7 @@ func (t *Tenant) LibraryProposals(ctx context.Context, libraryID string, f Propo
 // its library.
 type LibraryProposal struct {
 	ProposalSummary
-	LibraryID, LibraryTitle string
+	LibraryID, LibraryTitle, LibraryMediaType string
 }
 
 // AllProposals lists the proposals of every live library, newest first, or
@@ -373,7 +373,7 @@ func (t *Tenant) AllProposals(ctx context.Context, libraryID string, f ProposalF
 	out := make([]LibraryProposal, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, LibraryProposal{
-			LibraryID: r.LibraryID, LibraryTitle: r.LibraryTitle,
+			LibraryID: r.LibraryID, LibraryTitle: r.LibraryTitle, LibraryMediaType: r.LibraryMediaType,
 			ProposalSummary: ProposalSummary{
 				Source: r.Source, ItemCount: r.ItemCount, Posters: posters[r.ID], OutputTitle: r.OutputTitle,
 				Proposal: proposalFromRow(db.Proposal{

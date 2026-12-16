@@ -22,6 +22,7 @@ type listAllOutputsInput struct {
 type LibraryOutputSummary struct {
 	OutputSummary
 	LibraryTitle string `json:"libraryTitle"`
+	MediaType    string `json:"mediaType" example:"movie" doc:"Its library's media type: movie, or show for a TV library"`
 }
 
 type listAllOutputsOutput struct {
@@ -39,6 +40,7 @@ type libraryAdoptable struct {
 	AdoptableOutput
 	LibraryID    string `json:"libraryId"`
 	LibraryTitle string `json:"libraryTitle"`
+	MediaType    string `json:"mediaType" example:"movie" doc:"Its library's media type: movie, or show for a TV library"`
 }
 
 type listAllAdoptableOutput struct {
@@ -146,7 +148,7 @@ func (d Deps) listAllOutputs(ctx context.Context, in *listAllOutputsInput) (*lis
 				return nil, internalError(ctx, d, "list managed output items", err)
 			}
 			out.Body.Outputs = append(out.Body.Outputs, LibraryOutputSummary{
-				OutputSummary: toOutputSummary(o, rl.conn, items), LibraryTitle: rl.lib.Title,
+				OutputSummary: toOutputSummary(o, rl.conn, items), LibraryTitle: rl.lib.Title, MediaType: rl.lib.MediaType,
 			})
 		}
 	}
@@ -176,7 +178,7 @@ func (d Deps) listAllAdoptableOutputs(ctx context.Context, in *listAllAdoptableI
 		}
 		for _, a := range list {
 			out.Body.Adoptable = append(out.Body.Adoptable, libraryAdoptable{
-				AdoptableOutput: toAdoptableOutput(a), LibraryID: rl.lib.ID, LibraryTitle: rl.lib.Title,
+				AdoptableOutput: toAdoptableOutput(a), LibraryID: rl.lib.ID, LibraryTitle: rl.lib.Title, MediaType: rl.lib.MediaType,
 			})
 		}
 	}

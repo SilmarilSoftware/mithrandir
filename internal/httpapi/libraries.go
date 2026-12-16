@@ -52,6 +52,7 @@ type browseItem struct {
 	Title      string   `json:"title"`
 	Year       int      `json:"year" doc:"Release year, or 0 when unknown"`
 	Directors  []string `json:"directors"`
+	Seasons    int      `json:"seasons" doc:"How many seasons a show has; 0 for a film"`
 	InProposal bool     `json:"inProposal" doc:"Whether the item is in one of the user's proposals waiting for review"`
 }
 
@@ -90,6 +91,9 @@ type itemDetail struct {
 	Title       string         `json:"title"`
 	Year        int            `json:"year" doc:"Release year, or 0 when unknown"`
 	LibraryID   string         `json:"libraryId"`
+	MediaType   string         `json:"mediaType" example:"movie" doc:"movie for a film, show for a TV show"`
+	Seasons     int            `json:"seasons" doc:"How many seasons a show has; 0 for a film"`
+	Episodes    int            `json:"episodes" doc:"How many episodes a show has; 0 for a film"`
 	RatingKey   string         `json:"ratingKey" doc:"The item's key on its Plex server"`
 	GUIDs       []string       `json:"guids" doc:"External IDs, such as imdb://tt0013442"`
 	Directors   []string       `json:"directors"`
@@ -175,7 +179,8 @@ func (d Deps) listLibraryItems(ctx context.Context, in *itemsInput) (*itemsOutpu
 	out.Body.Items = make([]browseItem, 0, len(page.Items))
 	for _, it := range page.Items {
 		out.Body.Items = append(out.Body.Items, browseItem{
-			ID: it.ID, Title: it.Title, Year: it.Year, Directors: nonNilStrings(it.Directors), InProposal: it.InProposal,
+			ID: it.ID, Title: it.Title, Year: it.Year, Directors: nonNilStrings(it.Directors), Seasons: it.Seasons,
+			InProposal: it.InProposal,
 		})
 	}
 	return out, nil
@@ -199,7 +204,8 @@ func (d Deps) getLibraryItem(ctx context.Context, in *itemInput) (*itemOutput, e
 		proposals = append(proposals, itemProposal{ID: ip.ID, Title: ip.Title, State: ip.State})
 	}
 	return &itemOutput{Body: itemDetail{
-		ID: it.ID, Title: it.Title, Year: it.Year, LibraryID: it.LibraryID, RatingKey: it.RatingKey, GUIDs: nonNilStrings(it.GUIDs),
+		ID: it.ID, Title: it.Title, Year: it.Year, LibraryID: it.LibraryID, MediaType: it.MediaType,
+		Seasons: it.Seasons, Episodes: it.Episodes, RatingKey: it.RatingKey, GUIDs: nonNilStrings(it.GUIDs),
 		Directors: nonNilStrings(it.Directors), Genres: nonNilStrings(it.Genres),
 		Cast: nonNilStrings(it.Cast), Collections: nonNilStrings(it.Collections), Proposals: proposals,
 	}}, nil
@@ -256,22 +262,28 @@ func toLibrary(l store.LibrarySummary, serverName string, syncing bool) Library 
 // if the library is theirs and their access to its server is fresh. A
 // foreign library is 404.
 func libraryAccess(ctx context.Context, d Deps, libraryID string) (auth.Principal, store.PlexConnection, error) {
+	p, _, conn, err := libraryAccessOf(ctx, d, libraryID)
+	return p, conn, err
+}
+
+// libraryAccessOf is libraryAccess that also returns the library.
+func libraryAccessOf(ctx context.Context, d Deps, libraryID string) (auth.Principal, store.Library, store.PlexConnection, error) {
 	p, ok := auth.PrincipalFrom(ctx)
 	if !ok {
-		return p, store.PlexConnection{}, huma.Error401Unauthorized("sign in to continue")
+		return p, store.Library{}, store.PlexConnection{}, huma.Error401Unauthorized("sign in to continue")
 	}
 	lib, err := p.Tenant.Library(ctx, libraryID)
 	if errors.Is(err, store.ErrNotFound) {
-		return p, store.PlexConnection{}, huma.Error404NotFound("no such library")
+		return p, store.Library{}, store.PlexConnection{}, huma.Error404NotFound("no such library")
 	}
 	if err != nil {
-		return p, store.PlexConnection{}, internalError(ctx, d, "get library", err)
+		return p, store.Library{}, store.PlexConnection{}, internalError(ctx, d, "get library", err)
 	}
 	conn, err := entitled(ctx, d, p, lib.ConnectionID)
 	if err != nil {
-		return p, store.PlexConnection{}, err
+		return p, store.Library{}, store.PlexConnection{}, err
 	}
-	return p, conn, nil
+	return p, lib, conn, nil
 }
 
 func nonNilStrings(s []string) []string {
