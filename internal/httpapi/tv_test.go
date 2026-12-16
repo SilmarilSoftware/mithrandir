@@ -46,3 +46,28 @@ func TestATVLibraryAppliesACollectionOfShowsAndHasNoChat(t *testing.T) {
 		t.Errorf("POST conversation in a TV library = %d %v; want 422", status, body)
 	}
 }
+
+// A TV library's shows carry their season counts when browsed and their
+// media type, seasons and episodes on their own page.
+func TestATVLibrarysShowsCarryTheirSeasons(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnvWith(t, testOrigin, tvFixture(t))
+	e.catalog.Shows = true
+	r := e.newReviewer(t, "plex-a", fakeAccountToken)
+
+	status, page := e.review(t, r.s, "GET", "/api/v1/libraries/"+r.libraryID+"/items", nil)
+	items, _ := page["items"].([]any)
+	if status != http.StatusOK || len(items) != 3 {
+		t.Fatalf("GET items = %d %v; want three shows", status, page)
+	}
+	first, _ := items[0].(map[string]any)
+	if first["title"] != "Harbor Patrol" || first["seasons"] != float64(2) {
+		t.Errorf("first browsed show = %v; want Harbor Patrol with 2 seasons", first)
+	}
+
+	id, _ := first["id"].(string)
+	status, item := e.review(t, r.s, "GET", "/api/v1/libraries/"+r.libraryID+"/items/"+id, nil)
+	if status != http.StatusOK || item["mediaType"] != "show" || item["seasons"] != float64(2) || item["episodes"] != float64(20) {
+		t.Errorf("GET item = %d %v; want a show with 2 seasons and 20 episodes", status, item)
+	}
+}

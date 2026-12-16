@@ -2,13 +2,19 @@
 	import { resolve } from '$app/paths';
 	import { api } from '#lib/api/client.ts';
 	import { subscribeJobs, type Job } from '#lib/events.ts';
+	import { chatsIn } from '#lib/library/nouns.ts';
 	import { indexPhrase, type IndexStatus } from '#lib/library/status.ts';
 	import RelativeTime from '../poster/RelativeTime.svelte';
 
 	// One quiet line under a library: when it last synced, how much of it chat
 	// can search, and a link to its settings. The index part follows index
-	// jobs live. The link moves to Settings › Libraries once that page exists.
-	let { libraryId, syncedAt }: { libraryId: string; syncedAt?: string | null } = $props();
+	// jobs live, and a library without chat, such as a TV library, has none.
+	// The link moves to Settings › Libraries once that page exists.
+	let {
+		libraryId,
+		mediaType = 'movie',
+		syncedAt
+	}: { libraryId: string; mediaType?: string; syncedAt?: string | null } = $props();
 
 	let index = $state<IndexStatus | null>(null);
 
@@ -31,6 +37,7 @@
 	}
 
 	$effect(() => {
+		if (!chatsIn(mediaType)) return;
 		void load();
 		return subscribeJobs(onjob, () => void load());
 	});

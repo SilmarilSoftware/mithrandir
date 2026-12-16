@@ -64,6 +64,27 @@ describe('LibraryTable', () => {
 		);
 	});
 
+	it('counts a TV library in shows and offers it no chat', () => {
+		const tv: HomeLibrary = {
+			...movies,
+			id: 'l2',
+			title: 'TV Shows',
+			mediaType: 'show',
+			itemCount: 1,
+			index: { state: 'none', itemsEmbedded: 0, itemsTotal: 0 }
+		};
+		const { container } = show([movies, tv]);
+		const row = within(screen.getByRole('article', { name: 'TV Shows' }));
+		expect(row.getByText('No chat yet')).toBeInTheDocument();
+		expect(row.getByText('1 show · not auto-categorized yet')).toBeInTheDocument();
+		expect(row.queryByRole('link', { name: 'Chat' })).not.toBeInTheDocument();
+		const films = within(screen.getByRole('article', { name: 'Movies' }));
+		expect(films.getByRole('link', { name: 'Chat' })).toBeInTheDocument();
+		expect(container.querySelector('[aria-hidden="true"].libraries-grid')).toHaveTextContent(
+			/Library\s*Titles/
+		);
+	});
+
 	it('opens the libraries that are off when none is on', () => {
 		show([{ ...movies, enabled: false }]);
 		expect(screen.getByRole('button', { name: /Not organised · 1/ })).toHaveAttribute(

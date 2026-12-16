@@ -53,8 +53,10 @@ func Enabled(ctx context.Context, st *store.Store) (bool, error) {
 	return err == nil, err
 }
 
-// AfterSync queues an index of each enabled library of libraryIDs that a
-// sync of the connection just read, when an embed model is picked. Otherwise it does nothing.
+// AfterSync queues an index of each enabled movie library of libraryIDs
+// that a sync of the connection just read, when an embed model is picked.
+// Otherwise it does nothing. The index serves chat, which TV libraries do
+// not have yet, so their shows are not embedded.
 func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, _ string, libraryIDs []string) error {
 	on, err := Enabled(ctx, s.Store)
 	if err != nil || !on {
@@ -65,7 +67,7 @@ func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, _ string, lib
 		return err
 	}
 	for _, l := range libs {
-		if !slices.Contains(libraryIDs, l.ID) || l.SyncedAt.IsZero() || !l.Enabled {
+		if !slices.Contains(libraryIDs, l.ID) || l.SyncedAt.IsZero() || !l.Enabled || l.MediaType != "movie" {
 			continue
 		}
 		// An index already running may have read the library before this

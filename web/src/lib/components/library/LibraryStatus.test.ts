@@ -51,6 +51,17 @@ describe('LibraryStatus', () => {
 		expect(await screen.findByText(/21 of 21 films ready for chat/)).toBeInTheDocument();
 	});
 
+	it('leaves chat out of a TV library’s line', () => {
+		const seen = stubApi({});
+		render(LibraryStatus, {
+			libraryId: 'l2',
+			mediaType: 'show',
+			syncedAt: new Date().toISOString()
+		});
+		expect(screen.getByRole('status')).toHaveTextContent(/^Synced just now · Library settings$/);
+		expect(seen).toEqual([]);
+	});
+
 	it('says a library that never synced', () => {
 		stubApi({ [path]: [index({})] });
 		render(LibraryStatus, { libraryId: 'l1', syncedAt: null });

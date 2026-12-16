@@ -547,6 +547,11 @@
             "description": "Whether the item is in one of the user's proposals waiting for review",
             "type": "boolean"
           },
+          "seasons": {
+            "description": "How many seasons a show has; 0 for a film",
+            "format": "int64",
+            "type": "integer"
+          },
           "title": {
             "type": "string"
           },
@@ -561,6 +566,7 @@
           "title",
           "year",
           "directors",
+          "seasons",
           "inProposal"
         ],
         "type": "object"
@@ -2453,6 +2459,11 @@
               "null"
             ]
           },
+          "episodes": {
+            "description": "How many episodes a show has; 0 for a film",
+            "format": "int64",
+            "type": "integer"
+          },
           "genres": {
             "items": {
               "type": "string"
@@ -2478,6 +2489,13 @@
           "libraryId": {
             "type": "string"
           },
+          "mediaType": {
+            "description": "movie for a film, show for a TV show",
+            "examples": [
+              "movie"
+            ],
+            "type": "string"
+          },
           "proposals": {
             "description": "The user's proposals the item is in, newest first, leaving out rejected ones",
             "items": {
@@ -2491,6 +2509,11 @@
           "ratingKey": {
             "description": "The item's key on its Plex server",
             "type": "string"
+          },
+          "seasons": {
+            "description": "How many seasons a show has; 0 for a film",
+            "format": "int64",
+            "type": "integer"
           },
           "title": {
             "type": "string"
@@ -2506,6 +2529,9 @@
           "title",
           "year",
           "libraryId",
+          "mediaType",
+          "seasons",
+          "episodes",
           "ratingKey",
           "guids",
           "directors",
