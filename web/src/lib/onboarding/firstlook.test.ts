@@ -62,6 +62,7 @@ describe('lookRow', () => {
 		);
 		expect(words(tv({ ...synced, itemCount: 9 }))).toBe('9 shows (done, tick)');
 		expect(words(tv({ ...synced, itemCount: 1 }))).toBe('1 show (done, tick)');
+		expect(words(tv({ ...indexed, itemCount: 9 }))).toBe('9 shows (done, tick)');
 	});
 
 	it('says how a run goes and what it left, with no box', () => {

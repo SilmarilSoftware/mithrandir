@@ -1120,10 +1120,27 @@ func TestATVLibraryIsCategorizedAsShows(t *testing.T) {
 		answer("All 3 are from the network Stubvision. Is this a network or streaming service",
 			`{"keep": true, "members": [1, 2, 3], "title": "Stubvision Originals", "type": "studio", "reason": "One network."}`),
 	)
-	if _, err := e.tn.SaveLibrary(ctx, e.conn.ID, "5", "TV Shows", "show", true); err != nil {
+	tv, err := e.tn.SaveLibrary(ctx, e.conn.ID, "5", "TV Shows", "show", true)
+	if err != nil {
 		t.Fatal(err)
 	}
 	e.sync(t)
+	if runs := e.categorizeRuns(t); len(runs) != 0 {
+		t.Fatalf("a sync before the TV library's first ready index queued %+v", runs)
+	}
+	// A TV library is indexed like a film library, and categorized once
+	// its first index is ready.
+	idx, err := e.tn.StartEmbeddingIndex(ctx, tv.ID, "fp", 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.tn.PublishEmbeddingIndex(ctx, idx.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.AfterIndex(ctx, e.tn, tv.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.drain(t)
 
 	want := []string{
 		"Harbor Patrol [series] Harbor Patrol, Harbor Patrol: Night Shift",

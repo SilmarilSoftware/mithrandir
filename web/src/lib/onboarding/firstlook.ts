@@ -1,5 +1,5 @@
 import type { components } from '#lib/api/schema.js';
-import { nouns } from '#lib/library/nouns.js';
+import { chatsIn, nouns } from '#lib/library/nouns.js';
 
 type HomeLibrary = components['schemas']['HomeLibrary'];
 type Server = components['schemas']['Server'];
@@ -112,7 +112,8 @@ export function lookRow(lib: HomeLibrary, admin: boolean, owned: boolean): LookR
 			'done'
 		);
 	}
-	if (lib.index.state === 'ready') return row(`${films} · ready for chat`, 'done', null, pick);
+	if (lib.index.state === 'ready' && chatsIn(lib.mediaType))
+		return row(`${films} · ready for chat`, 'done', null, pick);
 	return row(films, 'done', null, pick);
 }
 
