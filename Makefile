@@ -9,7 +9,7 @@ IMAGE ?= mithrandir:dev
 # Extra docker buildx flags, such as the layer cache CI passes.
 BUILDX_FLAGS ?=
 
-.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test coverage model model-archive release-smoke contract-plex contract-providers eval-embeddings loadtest harness harness-suite gen gen-check migrate-check web web-deps web-check web-audit secrets build image image-smoke image-scan budgets image-multiarch e2e e2e-plex-real clean
+.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test coverage model model-archive release-smoke contract-plex contract-providers eval-embeddings loadtest harness harness-suite gen gen-check migrate-check web web-deps web-check web-audit secrets build image image-smoke image-scan budgets image-multiarch e2e e2e-plex-real site clean
 
 ## dev: run the real setup locally with a live-reloading UI at http://localhost:5173; settings in .env, made on first run
 dev:
@@ -180,6 +180,12 @@ e2e: build
 ## e2e-plex-real: the owner's browser journey against the real Plex test server and a real model (the harness's plex-journey suite)
 e2e-plex-real: build
 	cd web && PLEX_REAL=1 pnpm exec playwright test --trace off
+
+## site: build the homepage into bin/site for GitHub Pages (pages.yml publishes it); preview with python3 -m http.server -d bin/site
+SITE_VERSION ?= $(shell git describe --tags --abbrev=0 2>/dev/null || echo dev)
+SITE_URL ?= https://silmarilsoftware.github.io/mithrandir/
+site: web-deps
+	scripts/site.sh bin/site $(SITE_VERSION) $(SITE_URL)
 
 clean:
 	rm -rf bin dist
