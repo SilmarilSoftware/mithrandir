@@ -62,10 +62,18 @@
 </script>
 
 {#snippet running(job: Job)}
-	<div role="status" aria-label={`${name} ${jobLine(job)}`} class="flex flex-col gap-1 text-xs">
-		<span>{jobLine(job)}</span>
+	<div
+		role="status"
+		aria-label={`${name} ${jobLine(job, lib.mediaType)}`}
+		class="flex flex-col gap-1 text-xs"
+	>
+		<span>{jobLine(job, lib.mediaType)}</span>
 		{#if job.status === 'running' && job.progressTotal > 0}
-			<Progress label={jobLine(job)} value={job.progressDone} max={job.progressTotal} />
+			<Progress
+				label={jobLine(job, lib.mediaType)}
+				value={job.progressDone}
+				max={job.progressTotal}
+			/>
 		{/if}
 	</div>
 {/snippet}

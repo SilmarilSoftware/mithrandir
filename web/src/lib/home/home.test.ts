@@ -100,6 +100,7 @@ describe('jobLine', () => {
 		);
 		expect(jobLine(job('plex.sync', 'queued'))).toBe('Syncing · waiting to start');
 		expect(jobLine(job('index.library'))).toBe('Getting films ready for chat');
+		expect(jobLine(job('index.library'), 'show')).toBe('Getting shows ready for chat');
 		expect(jobLine({ ...job('plex.sync', 'running', 3, 8), trigger: 'schedule' })).toBe(
 			'Syncing automatically · 3 of 8'
 		);

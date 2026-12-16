@@ -2,12 +2,14 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, problemDetail } from '#lib/api/client.ts';
+	import { nouns } from '#lib/library/nouns.ts';
 	import type { OutputDetail } from '#lib/outputs/drift.ts';
 	import Button from '../ui/Button.svelte';
 
 	// Chat about a collection or playlist: a new chat in its library, seeded
 	// with it, so the chat model knows which one "this collection" means and
-	// can draft films to add to it, opened with a suggestion in the composer.
+	// can draft films or shows to add to it, opened with a suggestion in the
+	// composer.
 	let { output }: { output: OutputDetail } = $props();
 
 	let starting = $state(false);
@@ -23,7 +25,7 @@
 			[starting, failure] = [false, problemDetail(error, 'Could not start a chat.')];
 			return;
 		}
-		const prompt = `More films that fit “${output.title}”`;
+		const prompt = `More ${nouns(output.mediaType).many} that fit “${output.title}”`;
 		await goto(resolve(`chat/${data.id}?prompt=${encodeURIComponent(prompt)}`));
 	}
 </script>

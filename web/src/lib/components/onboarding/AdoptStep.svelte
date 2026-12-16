@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { untrack } from 'svelte';
 	import type { components } from '#lib/api/schema.js';
+	import { countOf } from '#lib/library/nouns.ts';
 	import type { SetupFlow } from '#lib/onboarding/flow.svelte.ts';
 	import {
 		adoptGroups,
@@ -274,8 +275,7 @@
 												<span class="hidden sm:inline-flex"><Badge>Playlist</Badge></span>
 											{/if}
 											<span class="w-14 shrink-0 text-right text-xs text-muted-fg tabular-nums">
-												{a.itemCount}
-												{a.itemCount === 1 ? 'film' : 'films'}
+												{countOf(a.itemCount, a.mediaType)}
 											</span>
 										</label>
 									</li>

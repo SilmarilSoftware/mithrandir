@@ -48,6 +48,13 @@ describe('DraftCard', () => {
 		expect(within(card).getByRole('button', { name: 'Edit' })).toBeEnabled();
 	});
 
+	it('counts the shows of a TV library’s draft', () => {
+		render(DraftCard, { draft: draft(), mediaType: 'show', onstaged: () => {} });
+		const card = screen.getByRole('article', { name: 'Draft: Heist Night' });
+		expect(card).toHaveTextContent('Crews, vaults and one last job. 3 shows.');
+		expect(card).toHaveTextContent('1 show is no longer in the library.');
+	});
+
 	it('sends the draft to review and hands back the proposal', async () => {
 		const seen = stubApi({
 			'POST /api/v1/chat-drafts/d1/stage': { status: 201, body: { id: 'p9' } }

@@ -1,23 +1,24 @@
 import type { components } from '#lib/api/schema.js';
+import { countOf, nouns } from '#lib/library/nouns.ts';
 import type { ToolLine } from './turn';
 
 type Message = components['schemas']['ChatMessageJSON'];
 
 /**
  * One tool call of a chat turn, as the page words it: what the model asked
- * for and how many films came back. Saved turns and the running one both
+ * for and how many films or shows came back. Saved turns and the running one both
  * become steps, so they read the same.
  */
 export type Step = {
 	tool: string;
 	input: Record<string, unknown>;
-	/** Films the call found, when it is a call that finds films. */
+	/** Items the call found, when it is a call that finds items. */
 	count: number | null;
 	failed: boolean;
 	done: boolean;
 };
 
-// The calls whose result is a number of films worth showing.
+// The calls whose result is a number of items worth showing.
 const counted = new Set([
 	'filter_library',
 	'search_library',
@@ -40,7 +41,7 @@ const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const lines = (s: string) => s.split('\n').filter((l) => l.trim()).length;
 
-/** Reads a saved tool result: how many films it found, or that it failed. */
+/** Reads a saved tool result: how many items it found, or that it failed. */
 function readOutput(tool: string, raw: unknown): Pick<Step, 'count' | 'failed'> {
 	const out = asObject(raw);
 	if (str(out.error)) return { count: null, failed: true };
@@ -97,15 +98,13 @@ export function savedSteps(messages: Message[]): Step[] {
 	);
 }
 
-const films = (n: number) => (n === 1 ? '1 film' : `${n} films`);
-
 /**
- * What a filter asked for, in words: "comedy films by Buster Keaton before
- * 1930", "films of 90 minutes or less".
+ * What a filter asked for, in the library's words: "comedy films by Buster
+ * Keaton before 1930", "films of 90 minutes or less", "drama shows".
  */
-function filterWords(input: Record<string, unknown>): string {
+function filterWords(input: Record<string, unknown>, many: string): string {
 	const genre = str(input.genre).toLowerCase();
-	const parts = [genre ? `${genre} films` : 'films'];
+	const parts = [genre ? `${genre} ${many}` : many];
 	const add = (word: string, v: unknown) => str(v) && parts.push(`${word} ${str(v)}`);
 	add('by', input.director);
 	add('with', input.actor);
@@ -124,13 +123,17 @@ function filterWords(input: Record<string, unknown>): string {
 	return genre || parts.length > 1 ? parts.join(' ') : '';
 }
 
-/** One step in words, past tense once it is done: "Searched Movies for “heists”". */
-export function stepWords(step: Step, library: string): string {
+/**
+ * One step in words, past tense once it is done: "Searched Movies for
+ * “heists”". mediaType is the library's, for its words: films or shows.
+ */
+export function stepWords(step: Step, library: string, mediaType?: string): string {
 	const d = step.done;
 	const { input } = step;
+	const { many } = nouns(mediaType);
 	switch (step.tool) {
 		case 'filter_library': {
-			const what = filterWords(input);
+			const what = filterWords(input, many);
 			return `${d ? 'Looked' : 'Looking'} through ${library}${what ? ` for ${what}` : ''}`;
 		}
 		case 'search_library': {
@@ -138,10 +141,10 @@ export function stepWords(step: Step, library: string): string {
 			return `${d ? 'Searched' : 'Searching'} ${library}${q ? ` for “${q}”` : ''}`;
 		}
 		case 'similar_items':
-			return `${d ? 'Found' : 'Finding'} films in ${library} like this one`;
+			return `${d ? 'Found' : 'Finding'} ${many} in ${library} like this one`;
 		case 'inspect_items': {
 			const n = Array.isArray(input.items) ? input.items.length : 0;
-			return `${d ? 'Checked' : 'Checking'} the details of ${n ? films(n) : 'some films'}`;
+			return `${d ? 'Checked' : 'Checking'} the details of ${n ? countOf(n, mediaType) : `some ${many}`}`;
 		}
 		case 'suggest_candidates': {
 			const kind = str(input.type);
@@ -155,7 +158,7 @@ export function stepWords(step: Step, library: string): string {
 			return `${d ? 'Looked' : 'Looking'} at the collections in ${library}`;
 		case 'draft_addition': {
 			const title = str(input.collection);
-			return `${d ? 'Drafted' : 'Drafting'} films to add to ${title || 'a collection'}`;
+			return `${d ? 'Drafted' : 'Drafting'} ${many} to add to ${title || 'a collection'}`;
 		}
 		case 'ask_user':
 			return d ? 'Asked you a question' : 'Asking you a question';
@@ -165,28 +168,32 @@ export function stepWords(step: Step, library: string): string {
 }
 
 /** A step with its outcome: "Looked through Movies · 7 films". */
-export function stepLine(step: Step, library: string): string {
-	return withOutcome(stepWords(step, library), step);
+export function stepLine(step: Step, library: string, mediaType?: string): string {
+	return withOutcome(stepWords(step, library, mediaType), step, mediaType);
 }
 
-function withOutcome(words: string, step: Pick<Step, 'count' | 'failed' | 'done'>): string {
+function withOutcome(
+	words: string,
+	step: Pick<Step, 'count' | 'failed' | 'done'>,
+	mediaType?: string
+): string {
 	if (step.failed) return `${words} · didn’t work`;
-	if (step.count !== null) return `${words} · ${films(step.count)}`;
+	if (step.count !== null) return `${words} · ${countOf(step.count, mediaType)}`;
 	return step.done ? words : `${words}…`;
 }
 
 /**
  * The one line a turn's calls fold into: its main call (the first that is
- * not a draft or a question) and the films that call found, or failing
+ * not a draft or a question) and the items that call found, or failing
  * that the last count of the turn. A running turn shows its latest call.
  */
-export function turnLine(steps: Step[], library: string): string {
+export function turnLine(steps: Step[], library: string, mediaType?: string): string {
 	const running = steps.findLast((s) => !s.done);
-	if (running) return stepLine(running, library);
+	if (running) return stepLine(running, library, mediaType);
 	const main =
 		steps.find((s) => !['draft_proposal', 'draft_addition', 'ask_user'].includes(s.tool)) ??
 		steps[0];
 	if (!main) return '';
 	const count = main.count ?? steps.findLast((s) => s.count !== null)?.count ?? null;
-	return withOutcome(stepWords(main, library), { ...main, count });
+	return withOutcome(stepWords(main, library, mediaType), { ...main, count }, mediaType);
 }

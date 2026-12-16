@@ -105,6 +105,24 @@ describe('turnLine', () => {
 		);
 	});
 
+	it('speaks of a TV library’s shows', () => {
+		const lines = [
+			step('filter_library', { genre: 'Drama', studio: 'HBO' }, { count: 3 }),
+			step('similar_items', { item: 1 }, { count: 1 }),
+			step('inspect_items', {}),
+			step('draft_addition', { collection: 'HBO' }, { count: 2 })
+		].map((s) => stepLine(s, 'TV Shows', 'show'));
+		expect(lines).toEqual([
+			'Looked through TV Shows for drama shows from HBO · 3 shows',
+			'Found shows in TV Shows like this one · 1 show',
+			'Checked the details of some shows',
+			'Drafted shows to add to HBO · 2 shows'
+		]);
+		expect(turnLine([step('search_library', { query: 'cops' }, { count: 2 })], 'TV', 'show')).toBe(
+			'Searched TV for “cops” · 2 shows'
+		);
+	});
+
 	it('uses the draft’s count when the main call found none', () => {
 		const steps = [step('inspect_items', { items: [1] }), step('draft_proposal', {}, { count: 2 })];
 		expect(turnLine(steps, 'Movies')).toBe('Checked the details of 1 film · 2 films');

@@ -1,5 +1,6 @@
 // The words a library uses for what it holds: films in a movie library,
-// shows in a TV library. Plex names a TV library's type "show".
+// shows in a TV library. Plex names a TV library's type "show". These match
+// the server's kinds in internal/media; a new kind gets an entry in both.
 
 export type Nouns = { one: string; many: string };
 

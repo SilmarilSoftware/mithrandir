@@ -2,6 +2,7 @@
 	import { tick } from 'svelte';
 	import { api } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.js';
+	import { countOf } from '#lib/library/nouns.ts';
 	import { cn } from '#lib/utils.ts';
 	import Poster from '../poster/Poster.svelte';
 	import {
@@ -28,6 +29,7 @@
 		element = $bindable(),
 		libraryId,
 		library = 'this library',
+		mediaType,
 		welcome = false,
 		placeholder = '',
 		onsubmit,
@@ -39,6 +41,8 @@
 		libraryId: string;
 		/** The library's title, for the list's empty state. */
 		library?: string;
+		/** The library's media type, for its words: films or shows. */
+		mediaType?: string;
 		/** In an empty chat the composer sits halfway down the screen. */
 		welcome?: boolean;
 		placeholder?: string;
@@ -136,7 +140,6 @@
 		onsubmit(e);
 	}
 
-	const films = (n: number) => (n === 1 ? '1 film' : `${n} films`);
 	const kind = (o: Output) => (o.kind === 'collection' ? 'Collection' : 'Playlist');
 </script>
 
@@ -213,7 +216,7 @@
 					{/if}
 					<span class="flex min-w-0 flex-1 flex-col">
 						<span class="truncate font-medium">{o.title}</span>
-						<span class="text-xs text-muted-fg">{kind(o)} · {films(o.itemCount)}</span>
+						<span class="text-xs text-muted-fg">{kind(o)} · {countOf(o.itemCount, mediaType)}</span>
 					</span>
 				</li>
 			{/each}

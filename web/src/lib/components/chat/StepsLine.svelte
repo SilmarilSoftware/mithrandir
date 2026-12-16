@@ -2,10 +2,11 @@
 	import { stepLine, turnLine, type Step } from './steps';
 
 	// A turn's tool calls as one quiet line. With more than one call the line
-	// opens to show each of them.
-	let { steps, library }: { steps: Step[]; library: string } = $props();
+	// opens to show each of them, in the words of the library's media type.
+	let { steps, library, mediaType }: { steps: Step[]; library: string; mediaType?: string } =
+		$props();
 
-	const line = $derived(turnLine(steps, library));
+	const line = $derived(turnLine(steps, library, mediaType));
 </script>
 
 {#snippet icon()}
@@ -34,7 +35,7 @@
 		</summary>
 		<ol aria-label="Steps" class="mt-2 ml-5.5 flex flex-col gap-1 border-l pl-3 text-xs">
 			{#each steps as s, i (i)}
-				<li>{stepLine(s, library)}</li>
+				<li>{stepLine(s, library, mediaType)}</li>
 			{/each}
 		</ol>
 	</details>
