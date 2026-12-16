@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { FakeEventSource } from '#lib/testing/eventsource.ts';
 import { stubApi, type Reply } from '#lib/testing/fetch.ts';
-import { demoRefusal } from '#lib/demo.svelte.ts';
+import { demoChatRefusal, demoRefusal } from '#lib/demo.svelte.ts';
 import { setSession } from '#lib/session.svelte.ts';
 import ChatWorkspace from './ChatWorkspace.svelte';
 import { dropdownOptions, openDropdown, pickOption } from '#lib/testing/dropdown.ts';
@@ -187,6 +187,58 @@ describe('ChatWorkspace', () => {
 			});
 			expect(message).toHaveValue('The best heist film');
 			expect(seen.some((r) => r.method === 'POST')).toBe(false);
+		} finally {
+			setSession(null);
+			demoRefusal.open = false;
+		}
+	});
+
+	it('refuses any other question in an open chat on the public demo without sending it', async () => {
+		setSession({ id: 'u1', username: 'mike', displayName: 'Mike', role: 'admin' }, 'tok', {
+			resetsAt: at,
+			prompts: ['Find me some Christmas movies']
+		});
+		const seen = routes({ 'GET /api/v1/conversations/c1': detail('c1', []) });
+		try {
+			await start('c1');
+			await screen.findByRole('heading', { name: 'Heists' });
+			const message = screen.getByRole('textbox', { name: 'Message' });
+			await fireEvent.input(message, { target: { value: 'The best heist film' } });
+			await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+			expect(demoRefusal.open).toBe(true);
+			expect(message).toHaveValue('The best heist film');
+			expect(seen.some((r) => r.method === 'POST')).toBe(false);
+		} finally {
+			setSession(null);
+			demoRefusal.open = false;
+		}
+	});
+
+	it('sends a message the public demo refuses only once', async () => {
+		setSession({ id: 'u1', username: 'mike', displayName: 'Mike', role: 'admin' }, 'tok', {
+			resetsAt: at,
+			prompts: ['Find me some Christmas movies']
+		});
+		const seen = routes({
+			'GET /api/v1/conversations/c1': detail('c1', []),
+			'POST /api/v1/conversations/c1/messages': {
+				status: 403,
+				body: { status: 403, detail: demoChatRefusal }
+			}
+		});
+		try {
+			await start('c1');
+			await screen.findByRole('heading', { name: 'Heists' });
+			await fireEvent.input(screen.getByRole('textbox', { name: 'Message' }), {
+				target: { value: 'Find me some Christmas movies' }
+			});
+			await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+			const refused = await screen.findByRole('listitem', { name: 'Not sent yet' });
+			await waitFor(() =>
+				expect(within(refused).getByRole('alert')).toHaveTextContent(/^Not sent$/)
+			);
+			expect(demoRefusal.open).toBe(true);
+			expect(seen.filter((r) => r.method === 'POST')).toHaveLength(1);
 		} finally {
 			setSession(null);
 			demoRefusal.open = false;

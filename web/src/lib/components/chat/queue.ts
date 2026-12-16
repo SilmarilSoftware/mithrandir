@@ -10,7 +10,10 @@ export type Queued = {
 	text: string;
 	/** On its way to the server. */
 	sending: boolean;
-	/** Why the server refused it. It stays until it is edited or removed. */
+	/**
+	 * Set once the server refused it, to why: '' when a pop-up already said
+	 * so. A refused message stays until it is edited or removed.
+	 */
 	error?: string;
 };
 
@@ -20,7 +23,7 @@ export type Queued = {
  * way are left out.
  */
 export function nextBatch(queue: Queued[]): Queued[] {
-	const open = queue.filter((q) => !q.sending && !q.error);
+	const open = queue.filter((q) => !q.sending && q.error === undefined);
 	return open.filter((q) => q.conversationId === open[0].conversationId);
 }
 

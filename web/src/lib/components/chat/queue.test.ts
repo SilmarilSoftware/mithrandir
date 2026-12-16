@@ -23,6 +23,11 @@ describe('nextBatch', () => {
 			want: [3]
 		},
 		{
+			name: 'past a message refused without a reason, as the public demo does',
+			queue: [q(1, 'a', { error: '' }), q(2, 'a')],
+			want: [2]
+		},
+		{
 			name: 'nothing when every message is refused or on its way',
 			queue: [q(1, 'a', { error: 'too long' }), q(2, 'b', { sending: true })],
 			want: []

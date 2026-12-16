@@ -179,8 +179,8 @@
 			</p>
 			{#if !q.sending}
 				<p class="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs text-muted-fg">
-					{#if q.error}
-						<span role="alert" class="text-danger">Not sent: {q.error}</span>
+					{#if q.error !== undefined}
+						<span role="alert" class="text-danger">Not sent{q.error ? `: ${q.error}` : ''}</span>
 					{:else}
 						<span>Waiting for the reply to finish</span>
 					{/if}

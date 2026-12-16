@@ -250,9 +250,9 @@
 		const body = text.trim();
 		if (!body || starting || picking) return;
 		const sent = encodeMentions(text, mentions).trim();
-		// The public demo refuses any other question; say so before starting
-		// a chat it would leave empty.
-		if (!current && session.demo && !(session.demo.prompts ?? []).includes(sent)) {
+		// The public demo refuses any other question; say so before sending
+		// it, or starting a chat it would leave empty.
+		if (session.demo && !(session.demo.prompts ?? []).includes(sent)) {
 			showDemoRefusal(demoChatRefusal);
 			return;
 		}
