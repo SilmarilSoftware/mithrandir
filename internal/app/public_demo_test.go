@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/config"
+	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
@@ -296,5 +297,51 @@ func TestSeedStopsAtTheFirstStepThatFails(t *testing.T) {
 	}
 	if _, err := findLibrary([]store.Library{{Title: "Shorts"}}, "Movies"); err == nil {
 		t.Error("findLibrary found Movies among Shorts")
+	}
+}
+
+func TestServeCutsOffRequestsThatOutlastTheDrain(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	entered, release := make(chan struct{}), make(chan struct{})
+	defer close(release)
+	slow := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		close(entered)
+		<-release
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	served := make(chan error, 1)
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	go func() {
+		served <- serve(ctx, slow, ln, events.NewBroker(), Info{}, log, Options{ShutdownTimeout: time.Millisecond})
+	}()
+	answered := make(chan error, 1)
+	go func() {
+		resp, err := client.Get("http://" + ln.Addr().String() + "/")
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+		answered <- err
+	}()
+	<-entered
+	cancel()
+	if err := <-served; !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("serve = %v, want the drain to time out", err)
+	}
+	if err := <-answered; err == nil {
+		t.Error("the slow request got an answer, want its connection closed")
+	}
+}
+
+func TestAfterTurnStartsAfreshPastASlowDrain(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	slow := fmt.Errorf("shutdown: %w", context.DeadlineExceeded)
+	broken := errors.New("database is gone")
+	for _, tt := range []struct{ in, want error }{{nil, nil}, {slow, nil}, {broken, broken}} {
+		if got := afterTurn(tt.in, log); !errors.Is(got, tt.want) || (got == nil) != (tt.want == nil) {
+			t.Errorf("afterTurn(%v) = %v, want %v", tt.in, got, tt.want)
+		}
 	}
 }

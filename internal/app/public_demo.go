@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"sync"
 	"time"
@@ -56,12 +57,23 @@ func runPublicDemo(ctx context.Context, cfg config.Config, opts Options) error {
 			return <-done
 		case <-ticks:
 			stop()
-			if err := <-done; err != nil {
+			if err := afterTurn(<-done, opts.Logger); err != nil {
 				return err
 			}
 			opts.Logger.Info("public demo starts afresh")
 		}
 	}
+}
+
+// afterTurn is what ends the public demo after a reset stopped its turn
+// with err. A request that outlasts the drain does not: serve has closed
+// its connection, and the fresh demo starts all the same.
+func afterTurn(err error, log *slog.Logger) error {
+	if errors.Is(err, context.DeadlineExceeded) {
+		log.Warn("public demo: requests outlasted the reset and were cut off", "err", err)
+		return nil
+	}
+	return err
 }
 
 // seedPublicDemo sets the public demo up as its owner would: signed in

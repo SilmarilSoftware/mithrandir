@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
-import { api, problemDetail } from '#lib/api/client.ts';
+import { api, checkDemo, problemDetail } from '#lib/api/client.ts';
 import { demoRefusal } from '#lib/demo.svelte.ts';
 import { session, setSession } from '#lib/session.svelte.ts';
 import { stubApi } from '#lib/testing/fetch.ts';
@@ -136,6 +136,30 @@ describe('a 401 on the public demo', () => {
 		await late;
 		expect(seen.filter((r) => r.url.endsWith('/api/v1/auth/demo'))).toHaveLength(1);
 		expect(seen.filter((r) => r.url.endsWith('/api/v1/libraries'))).toHaveLength(2);
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('checks the session when an event stream drops, and joins a fresh demo', async () => {
+		setSession(user, 'old', demo);
+		const seen = rejoin({
+			'GET /api/v1/auth/session': [
+				{ status: 401 },
+				{ status: 200, body: { user, csrfToken: 'new', demo: fresh } }
+			]
+		});
+		await Promise.all([checkDemo(), checkDemo()]);
+		expect(seen.filter((r) => r.url.endsWith('/api/v1/auth/demo'))).toHaveLength(1);
+		expect(goto).toHaveBeenCalledWith('/', { invalidateAll: true });
+	});
+
+	it('leaves a live demo session alone, and checks nothing elsewhere', async () => {
+		setSession(user, 'tok', demo);
+		const seen = rejoin({});
+		await checkDemo();
+		expect(seen.map((r) => new URL(r.url).pathname)).toEqual(['/api/v1/auth/session']);
+		setSession(user, 'tok');
+		await checkDemo();
+		expect(seen).toHaveLength(1);
 		expect(goto).not.toHaveBeenCalled();
 	});
 });

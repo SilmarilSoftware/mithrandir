@@ -115,6 +115,24 @@ export function joinDemo(): Promise<boolean> {
 	return joining;
 }
 
+let checking: Promise<void> | null = null;
+
+/**
+ * On the public demo, checks the session after an event stream dropped,
+ * which a stream cannot explain: if the demo started afresh, joins the new
+ * one. Anywhere else it does nothing.
+ */
+export function checkDemo(): Promise<void> {
+	if (!session.demo) return Promise.resolve();
+	checking ??= (async () => {
+		const { response } = await api.GET('/api/v1/auth/session');
+		if (response.status === 401) await joinDemo();
+	})()
+		.catch(() => {})
+		.finally(() => (checking = null));
+	return checking;
+}
+
 // readAgain sends a read once more, under the session there is now.
 const readAgain = (request: Request) => globalThis.fetch(new Request(request));
 

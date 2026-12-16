@@ -739,6 +739,9 @@ func serve(ctx context.Context, handler http.Handler, ln net.Listener, broker *e
 	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), opts.ShutdownTimeout)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
+		// Requests still running past the timeout end with their
+		// connections, so nothing outlives the server.
+		_ = srv.Close()
 		return fmt.Errorf("shutdown: %w", err)
 	}
 	return nil
