@@ -57,7 +57,7 @@ describe('OutputView', () => {
 		expect(screen.queryByRole('region', { name: 'Compared with Plex' })).not.toBeInTheDocument();
 	});
 
-	it('speaks of shows in a TV library and offers no chat about it', () => {
+	it('speaks of shows in a TV library and offers chat about it', () => {
 		const show = (id: string, title: string) => ({ id, title, year: 1990 });
 		render(OutputView, {
 			output: detail({
@@ -76,7 +76,7 @@ describe('OutputView', () => {
 		});
 		const hero = within(screen.getByRole('region', { name: 'Harbor Patrol' }));
 		expect(hero.getByText(/^2 shows/)).toBeInTheDocument();
-		expect(hero.queryByRole('button', { name: /Chat/ })).not.toBeInTheDocument();
+		expect(hero.getByRole('button', { name: 'Chat about it' })).toBeEnabled();
 		expect(screen.getByRole('heading', { name: 'Shows' })).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Add or remove shows' })).toBeInTheDocument();
 		expect(screen.getByRole('region', { name: 'Compared with Plex' })).toHaveTextContent(

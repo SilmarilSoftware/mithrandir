@@ -64,7 +64,7 @@ describe('LibraryTable', () => {
 		);
 	});
 
-	it('counts a TV library in shows and offers it no chat', () => {
+	it('counts a TV library in shows and offers it chat', () => {
 		const tv: HomeLibrary = {
 			...movies,
 			id: 'l2',
@@ -75,9 +75,10 @@ describe('LibraryTable', () => {
 		};
 		const { container } = show([movies, tv]);
 		const row = within(screen.getByRole('article', { name: 'TV Shows' }));
-		expect(row.getByText('No chat yet')).toBeInTheDocument();
-		expect(row.getByText('1 show · not auto-categorized yet')).toBeInTheDocument();
-		expect(row.queryByRole('link', { name: 'Chat' })).not.toBeInTheDocument();
+		expect(
+			row.getByText('1 show · Not yet ready for chat · not auto-categorized yet')
+		).toBeInTheDocument();
+		expect(row.getByRole('link', { name: 'Chat' })).toHaveAttribute('href', '/chat?library=l2');
 		const films = within(screen.getByRole('article', { name: 'Movies' }));
 		expect(films.getByRole('link', { name: 'Chat' })).toBeInTheDocument();
 		expect(container.querySelector('[aria-hidden="true"].libraries-grid')).toHaveTextContent(

@@ -177,7 +177,7 @@ describe('CollectionGrid', () => {
 		);
 	});
 
-	it('browses shows and offers no chat in a TV library', () => {
+	it('browses shows and offers chat in a TV library', () => {
 		const tv = row({
 			id: 'o4',
 			title: 'Harbor Patrol',
@@ -194,7 +194,10 @@ describe('CollectionGrid', () => {
 			'href',
 			'/libraries/tv'
 		);
-		expect(screen.queryByRole('link', { name: 'Ask in Chat' })).not.toBeInTheDocument();
+		expect(screen.getByRole('link', { name: 'Ask in Chat' })).toHaveAttribute(
+			'href',
+			'/chat?library=tv'
+		);
 		expect(grid().getByRole('link', { name: 'Harbor Patrol' })).toHaveAccessibleDescription(
 			'Collection · 2 shows'
 		);

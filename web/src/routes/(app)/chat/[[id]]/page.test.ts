@@ -10,7 +10,7 @@ type Loaded = { libraries: { id: string }[] };
 const run = load as unknown as (e: object) => Promise<Loaded>;
 
 describe('the chat page', () => {
-	it('offers film libraries only, since TV libraries have no chat yet', async () => {
+	it('offers TV libraries as well as film libraries', async () => {
 		stubApi({
 			'GET /api/v1/libraries': {
 				status: 200,
@@ -29,6 +29,6 @@ describe('the chat page', () => {
 			params: {},
 			parent: async () => ({ user: { role: 'member' } })
 		});
-		expect(data.libraries.map((l) => l.id)).toEqual(['l1']);
+		expect(data.libraries.map((l) => l.id)).toEqual(['l1', 'l2']);
 	});
 });

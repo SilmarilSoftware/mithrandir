@@ -43,7 +43,7 @@ describe('Film', () => {
 		expect(screen.getByRole('article')).not.toHaveTextContent('0');
 	});
 
-	it('shows a show’s seasons and episodes and offers no chat', () => {
+	it('shows a show’s seasons and episodes and offers chat about the show', () => {
 		const show = {
 			...item,
 			title: 'Harbor Patrol',
@@ -56,7 +56,7 @@ describe('Film', () => {
 		expect(screen.getByRole('article', { name: 'Harbor Patrol' })).toHaveTextContent(
 			'1990 · 4 seasons · 1 episode'
 		);
-		expect(screen.queryByRole('button', { name: /Chat/ })).not.toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Chat about this show' })).toBeEnabled();
 	});
 
 	it('starts a chat seeded with the film and opens it with a suggestion', async () => {

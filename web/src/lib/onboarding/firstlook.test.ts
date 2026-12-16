@@ -54,7 +54,7 @@ describe('lookRow', () => {
 		expect(words(lib(indexed))).toBe('21 films · ready for chat (done, tick)');
 	});
 
-	it('reads and counts a TV library in shows, with no chat', () => {
+	it('reads and counts a TV library in shows, and gets it ready for chat', () => {
 		const tv = (over: Partial<HomeLibrary>) =>
 			lib({ title: 'TV Shows', mediaType: 'show', ...over });
 		expect(words(tv({ jobs: [job('plex.sync', 'running', 2, 9)] }))).toBe(
@@ -62,7 +62,7 @@ describe('lookRow', () => {
 		);
 		expect(words(tv({ ...synced, itemCount: 9 }))).toBe('9 shows (done, tick)');
 		expect(words(tv({ ...synced, itemCount: 1 }))).toBe('1 show (done, tick)');
-		expect(words(tv({ ...indexed, itemCount: 9 }))).toBe('9 shows (done, tick)');
+		expect(words(tv({ ...indexed, itemCount: 9 }))).toBe('9 shows · ready for chat (done, tick)');
 	});
 
 	it('says how a run goes and what it left, with no box', () => {

@@ -9,7 +9,7 @@
 		type HomeLibrary,
 		type Job
 	} from '#lib/home/home.ts';
-	import { chatsIn, countOf } from '#lib/library/nouns.ts';
+	import { countOf } from '#lib/library/nouns.ts';
 	import { cn } from '#lib/utils.ts';
 	import OutputMore from '../outputs/OutputMore.svelte';
 	import RelativeTime from '../poster/RelativeTime.svelte';
@@ -19,8 +19,7 @@
 	// One library that is on, as a row of Home's library table: its name
 	// (which opens it), films or shows, how much chat can search, when it
 	// synced and was auto-categorized, what waits for review, Chat and a small
-	// menu. A TV library has no chat yet. On a phone the row stacks and the
-	// numbers fold into one line.
+	// menu. On a phone the row stacks and the numbers fold into one line.
 	let {
 		lib,
 		name,
@@ -44,7 +43,6 @@
 	const sorting = $derived(jobs.find((j) => j.type === 'proposals.categorize'));
 	const ready = $derived(readyForChat(lib));
 	const size = $derived(countOf(lib.itemCount, lib.mediaType));
-	const chat = $derived(chatsIn(lib.mediaType));
 	const afterSync = $derived(lib.lastCategorize?.trigger === 'schedule');
 
 	async function categorize() {
@@ -106,8 +104,6 @@
 	<div class={cell(indexing)}>
 		{#if indexing}
 			{@render running(indexing)}
-		{:else if !chat}
-			<span class="text-muted-fg">No chat yet</span>
 		{:else}
 			<span class={cn('tabular-nums', lib.index.state === 'failed' && 'text-danger')}>{ready}</span>
 		{/if}
@@ -143,14 +139,12 @@
 		{:else}<span class="text-muted-fg">None</span>{/if}
 	</span>
 	<div class="flex items-center justify-end gap-1">
-		{#if chat}
-			<a
-				href={`${resolve('chat')}?library=${encodeURIComponent(lib.id)}`}
-				class="inline-flex h-9 items-center rounded-md bg-raised px-3 hover:bg-muted"
-			>
-				Chat
-			</a>
-		{/if}
+		<a
+			href={`${resolve('chat')}?library=${encodeURIComponent(lib.id)}`}
+			class="inline-flex h-9 items-center rounded-md bg-raised px-3 hover:bg-muted"
+		>
+			Chat
+		</a>
 		{#if admin}
 			<OutputMore
 				label={`More for ${name}`}
@@ -161,7 +155,7 @@
 		{/if}
 	</div>
 	<span class="w-full text-xs text-muted-fg md:hidden">
-		{size}{chat ? ` · ${ready} ready for chat` : ''} · {lib.lastCategorize
+		{size} · {ready} ready for chat · {lib.lastCategorize
 			? 'auto-categorized'
 			: 'not auto-categorized yet'}
 	</span>

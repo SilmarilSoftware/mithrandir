@@ -2,7 +2,6 @@
 	import { resolve } from '$app/paths';
 	import { api } from '#lib/api/client.ts';
 	import { subscribeJobs, type Job } from '#lib/events.ts';
-	import { chatsIn } from '#lib/library/nouns.ts';
 	import { indexPhrase, type IndexStatus } from '#lib/library/status.ts';
 	import RelativeTime from '../poster/RelativeTime.svelte';
 
@@ -41,7 +40,6 @@
 		// load still on its way for it shows here.
 		index = null;
 		loads++;
-		if (!chatsIn(mediaType)) return;
 		void load();
 		return subscribeJobs(onjob, () => void load());
 	});
@@ -49,6 +47,6 @@
 
 <p role="status" class="text-sm text-muted-fg">
 	{#if syncedAt}Synced <RelativeTime at={syncedAt} />{:else}Not synced yet{/if}
-	{#if index && chatsIn(mediaType)}· {indexPhrase(index, mediaType)}{/if}
+	{#if index}· {indexPhrase(index, mediaType)}{/if}
 	· <a href={resolve('settings/servers')} class="underline hover:text-fg">Library settings</a>
 </p>
