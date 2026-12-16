@@ -2,6 +2,7 @@
   "models": ["demo-chat", "demo-embed", "text-embedding-3-small"],
   "embeddingDimensions": 8,
   "unordered": true,
+  "repeat": true,
   "steps": [
     {
       "expect": {"model": "demo-chat", "lastUserContains": "title root 'harry potter'"},
@@ -40,8 +41,16 @@
       "reply": {"text": "I drafted Christmas Classics with the seven Christmas films in your library. Send it to review if it looks right."}
     },
     {
+      "expect": {"model": "demo-chat", "lastUserContains": "Message: Find me some Christmas movies"},
+      "reply": {"text": "Christmas movies"}
+    },
+    {
       "expect": {"model": "demo-chat", "lastUserContains": "space documentaries"},
       "reply": {"toolCalls": [{"name": "filter_library", "arguments": {"label": "Space"}}]}
+    },
+    {
+      "expect": {"model": "demo-chat", "lastUserContains": "Message: Make a collection of space documentaries"},
+      "reply": {"text": "Space documentaries"}
     },
     {
       "expect": {"model": "demo-chat", "lastUserContains": "space documentaries"},

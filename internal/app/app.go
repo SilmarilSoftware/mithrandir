@@ -64,6 +64,9 @@ type Options struct {
 	// VectorTicks, if set, replaces the once-a-minute ticker on which chat
 	// drops the library vectors no search has used for ten minutes.
 	VectorTicks <-chan time.Time
+	// DemoResetTicks, if set, replaces the hourly ticker on which the public
+	// demo starts afresh.
+	DemoResetTicks <-chan time.Time
 }
 
 // Info describes the running app.
@@ -261,9 +264,18 @@ func randomID() string {
 
 // Run opens the store, migrates it when configured, and serves HTTP until
 // ctx is done. Then it stops accepting connections, drains in-flight
-// requests and closes the database.
+// requests and closes the database. The public demo does that afresh every
+// hour.
 func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	opts.defaults()
+	if cfg.PublicDemo {
+		return runPublicDemo(ctx, cfg, opts)
+	}
+	return run(ctx, cfg, opts, time.Time{})
+}
+
+// run is Run once. On the public demo, demoResetsAt is when this run ends.
+func run(ctx context.Context, cfg config.Config, opts Options, demoResetsAt time.Time) error {
 	// Startup runs to completion even if a signal arrives, so a migration is
 	// never cut off halfway; shutdown starts once the server is up.
 	startCtx := context.WithoutCancel(ctx)
@@ -324,6 +336,11 @@ func Run(ctx context.Context, cfg config.Config, opts Options) error {
 	if err != nil {
 		return err
 	}
+	if migrated && cfg.PublicDemo {
+		if w.publicDemo, err = seedPublicDemo(startCtx, s, st, demoFakes, demoResetsAt); err != nil {
+			return err
+		}
+	}
 	if migrated {
 		stop, err := s.startBackground(ctx, w)
 		if err != nil {
@@ -359,13 +376,14 @@ func startDemo(ctx context.Context, cfg *config.Config, info *Info, log *slog.Lo
 	if !cfg.Demo {
 		return nil, func() {}, nil
 	}
-	fakes, err := demo.Start(ctx)
+	fakes, err := demo.Start(ctx, demo.Options{Public: cfg.PublicDemo})
 	if err != nil {
 		return nil, nil, err
 	}
 	stop := func() { _ = fakes.Close() }
 	info.PlexURL, info.ModelURL = fakes.PlexURL, fakes.ModelURL
-	if cfg.Database.Path == config.Defaults().Database.Path {
+	// The public demo starts with an empty database every time.
+	if cfg.Database.Path == config.Defaults().Database.Path || cfg.PublicDemo {
 		dir, err := os.MkdirTemp("", "mithrandir-demo-")
 		if err != nil {
 			stop()
@@ -432,9 +450,11 @@ type wiring struct {
 	migrated         bool
 	demo             *demo.Fakes
 	demoModelBaseURL string
-	tracer           trace.Tracer
-	log              *slog.Logger
-	opts             Options
+	// publicDemo is set on the public demo once it is set up.
+	publicDemo *httpapi.PublicDemo
+	tracer     trace.Tracer
+	log        *slog.Logger
+	opts       Options
 }
 
 // services are the app's long-lived parts, wired together.
@@ -669,7 +689,8 @@ func (w wiring) handler(ctx context.Context, s *services) (http.Handler, error) 
 		Index:                         s.indexer,
 		AISettings:                    s.ai,
 		Chat:                          s.chats,
-		DemoPlexAuth:                  demoPlexAuth(w.demo),
+		PublicDemo:                    w.publicDemo,
+		DemoPlexAuth:                  demoPlexAuth(w),
 		Limits:                        &httpapi.Limits{LiveSignIns: st.LiveAuthFlowCount},
 		TrustedProxies:                trusted,
 		TrustedProxiesFromEnvironment: proxiesFromEnv,
@@ -763,11 +784,13 @@ func seedBuiltinEmbed(ctx context.Context, st *store.Store, dir, id string, log 
 	return nil
 }
 
-func demoPlexAuth(f *demo.Fakes) http.Handler {
-	if f == nil {
+// demoPlexAuth is demo mode's fake Plex sign-in page. The public demo
+// signs visitors in without it.
+func demoPlexAuth(w wiring) http.Handler {
+	if w.demo == nil || w.cfg.PublicDemo {
 		return nil
 	}
-	return f.PlexAuth
+	return w.demo.PlexAuth
 }
 
 // plexGuard is the guard for every request to a Plex Media Server. Demo

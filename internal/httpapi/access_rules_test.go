@@ -38,6 +38,7 @@ var accessRules = map[string]access{
 	"GET /api/v1/auth/session":            public,
 	"POST /api/v1/auth/plex/start":        public,
 	"POST /api/v1/auth/plex/poll":         public,
+	"POST /api/v1/auth/demo":              public,
 	"POST /api/v1/webhooks/plex/{secret}": public,
 
 	"GET /api/v1/activity":                                     signedIn,

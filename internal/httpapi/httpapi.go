@@ -96,6 +96,9 @@ type Deps struct {
 	// TrustedProxiesFromEnvironment means MITHRANDIR_SERVER_TRUSTED_PROXIES
 	// set TrustedProxies, so Settings > Network cannot change them.
 	TrustedProxiesFromEnvironment bool
+	// PublicDemo, on the public demo only, signs visitors in and refuses
+	// the changes it keeps the same for everyone. Nil elsewhere.
+	PublicDemo *PublicDemo
 	// DemoPlexAuth, in demo mode only, is the fake Plex sign-in page, served
 	// at DemoPlexAuthPath. Nil serves nothing there.
 	DemoPlexAuth http.Handler
@@ -205,6 +208,10 @@ func build(d Deps) (*chi.Mux, *groups) {
 			g.admin = groupAPI(r, cfg)
 		})
 	})
+	// Before any operation registers, so the guard wraps every one.
+	for _, a := range []huma.API{g.public, g.signedIn, g.admin} {
+		a.UseMiddleware(demoGuard(a, d.PublicDemo))
+	}
 
 	huma.Register(api, huma.Operation{
 		OperationID: "healthz",
@@ -237,6 +244,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	registerSetup(g.public, d)
 	registerAddressStatus(g.public, d)
 	registerPlexSignIn(g.public, d, limits)
+	registerDemoSession(g.public, d, limits)
 	registerPlexWebhook(g.public, d, limits)
 	registerConnections(g.signedIn, d)
 	registerLibraries(g.signedIn, d)

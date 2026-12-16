@@ -150,6 +150,17 @@ func TestLoad(t *testing.T) {
 			},
 		},
 		{
+			name: "the public demo turns demo mode on",
+			env:  map[string]string{"MITHRANDIR_PUBLIC_DEMO": "true"},
+			want: Config{
+				Server:     Server{Address: ":8080", TrustedProxies: []string{}},
+				Database:   Database{Path: "data/mithrandir.db", MigrateOnStart: true},
+				Models:     Models{BuiltinDir: "models/granite-embedding-small-english-r2"},
+				Demo:       true,
+				PublicDemo: true,
+			},
+		},
+		{
 			// Mithrandir learns its address when the first admin claims it,
 			// and generates the deployment key on first start.
 			name: "no public URL and no demo mode pass validation",

@@ -1920,6 +1920,31 @@
         ],
         "type": "object"
       },
+      "DemoSession": {
+        "additionalProperties": false,
+        "properties": {
+          "prompts": {
+            "description": "The chat messages the demo answers, mentions written as the composer sends them; chat refuses any other",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "resetsAt": {
+            "description": "When the demo starts afresh, losing every change made since it started",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "resetsAt",
+          "prompts"
+        ],
+        "type": "object"
+      },
       "EditProposalInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -4896,6 +4921,10 @@
             "description": "Send as the X-CSRF-Token header on every POST, PUT, PATCH and DELETE",
             "type": "string"
           },
+          "demo": {
+            "$ref": "#/components/schemas/DemoSession",
+            "description": "Only on the public demo, where every visitor is its owner and changes it keeps the same for everyone answer 403 demo_mode"
+          },
           "user": {
             "$ref": "#/components/schemas/SessionUser"
           }
@@ -5086,11 +5115,16 @@
           "claimed": {
             "description": "Whether anyone has set up Mithrandir yet. Until someone has, the first Plex server owner to sign in becomes the admin",
             "type": "boolean"
+          },
+          "publicDemo": {
+            "description": "Whether this is the public demo, where POST /api/v1/auth/demo signs a visitor in with no Plex account",
+            "type": "boolean"
           }
         },
         "required": [
           "claimed",
-          "claimableHere"
+          "claimableHere",
+          "publicDemo"
         ],
         "type": "object"
       },
@@ -10008,6 +10042,58 @@
           }
         },
         "summary": "Whether this address can sign in",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/demo": {
+      "post": {
+        "description": "Only on the public demo, which signs every visitor in as its owner. Anywhere else it answers 404.",
+        "operationId": "startDemoSession",
+        "responses": {
+          "204": {
+            "description": "No Content",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "429": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Sign in to the public demo",
         "tags": [
           "auth"
         ]

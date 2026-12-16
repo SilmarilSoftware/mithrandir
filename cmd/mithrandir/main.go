@@ -52,6 +52,7 @@ func run(ctx context.Context, args []string, lookupEnv func(string) (string, boo
 	flags.SetOutput(stderr)
 	showVersion := flags.Bool("version", false, "print the version and exit")
 	demoMode := flags.Bool("demo", false, "run against bundled fake Plex and model servers")
+	publicDemo := flags.Bool("public-demo", false, "run the demo for anyone to visit: no sign-in, no destructive changes, a fresh start every hour")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
@@ -61,10 +62,13 @@ func run(ctx context.Context, args []string, lookupEnv func(string) (string, boo
 		return 0
 	}
 
-	if *demoMode {
+	for name, on := range map[string]bool{"MITHRANDIR_DEMO": *demoMode, "MITHRANDIR_PUBLIC_DEMO": *publicDemo} {
+		if !on {
+			continue
+		}
 		next := lookupEnv
 		lookupEnv = func(k string) (string, bool) {
-			if k == "MITHRANDIR_DEMO" {
+			if k == name {
 				return "true", true
 			}
 			return next(k)

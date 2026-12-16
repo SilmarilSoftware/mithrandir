@@ -1,0 +1,211 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// publicDemo is a running public demo and a visitor's cookies on it.
+type publicDemo struct {
+	t       *testing.T
+	base    string
+	serving chan Info
+	resets  chan time.Time
+	cookies []*http.Cookie
+	csrf    string
+}
+
+func startPublicDemo(t *testing.T) *publicDemo {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := testConfig(t, true)
+	cfg.PublicDemo = true
+	var ids atomic.Int64
+	d := &publicDemo{t: t, base: "http://" + ln.Addr().String(), serving: make(chan Info, 1), resets: make(chan time.Time)}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- Run(ctx, cfg, Options{
+			Clock:          func() time.Time { return time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC) },
+			NewID:          func() string { return fmt.Sprintf("id%d", ids.Add(1)) },
+			Logger:         slog.New(slog.NewTextHandler(io.Discard, nil)),
+			Listener:       ln,
+			OnServe:        func(i Info) { d.serving <- i },
+			DemoResetTicks: d.resets,
+		})
+	}()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Errorf("Run: %v", err)
+		}
+	})
+	d.waitServing()
+	return d
+}
+
+func (d *publicDemo) waitServing() {
+	d.t.Helper()
+	select {
+	case <-d.serving:
+	case <-time.After(30 * time.Second):
+		d.t.Fatal("the public demo did not start")
+	}
+}
+
+// visit signs a new visitor in, as the web app does when it finds no
+// session.
+func (d *publicDemo) visit() {
+	d.t.Helper()
+	code, cookies := d.call(http.MethodPost, "/api/v1/auth/demo", nil, nil)
+	if code != http.StatusNoContent || len(cookies) == 0 {
+		d.t.Fatalf("demo sign-in = %d with cookies %v, want 204 and a session", code, cookies)
+	}
+	d.cookies = cookies
+	var s struct {
+		CSRFToken string `json:"csrfToken"`
+	}
+	if code, _ := d.call(http.MethodGet, "/api/v1/auth/session", nil, &s); code != http.StatusOK {
+		d.t.Fatalf("session = %d, want 200", code)
+	}
+	d.csrf = s.CSRFToken
+}
+
+// call sends a same-origin request as the visitor and decodes a JSON
+// answer into out, if set.
+func (d *publicDemo) call(method, path string, body, out any) (int, []*http.Cookie) {
+	d.t.Helper()
+	var b io.Reader = http.NoBody
+	if body != nil {
+		j, _ := json.Marshal(body)
+		b = bytes.NewReader(j)
+	}
+	r, err := http.NewRequest(method, d.base+path, b)
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Origin", d.base)
+	r.Header.Set("X-CSRF-Token", d.csrf)
+	for _, c := range d.cookies {
+		r.AddCookie(c)
+	}
+	resp, err := client.Do(r)
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, _ := io.ReadAll(resp.Body)
+	if out != nil && resp.StatusCode < 300 {
+		if err := json.Unmarshal(raw, out); err != nil {
+			d.t.Fatalf("decode %s %s: %v", method, path, err)
+		}
+	}
+	if s, ok := out.(*string); ok {
+		*s = string(raw)
+	}
+	return resp.StatusCode, resp.Cookies()
+}
+
+type demoProposal struct {
+	ID, Title, State string
+}
+
+func (d *publicDemo) proposals() []demoProposal {
+	d.t.Helper()
+	var out struct{ Proposals []demoProposal }
+	if code, _ := d.call(http.MethodGet, "/api/v1/proposals", nil, &out); code != http.StatusOK {
+		d.t.Fatalf("list proposals = %d", code)
+	}
+	slices.SortFunc(out.Proposals, func(a, b demoProposal) int { return strings.Compare(a.Title, b.Title) })
+	return out.Proposals
+}
+
+func TestPublicDemoSignsVisitorsInToASetUpLibrary(t *testing.T) {
+	d := startPublicDemo(t)
+	d.visit()
+
+	var session struct {
+		User struct{ Role string }
+		Demo *struct {
+			ResetsAt time.Time
+			Prompts  []string
+		}
+	}
+	d.call(http.MethodGet, "/api/v1/auth/session", nil, &session)
+	if session.User.Role != "admin" || session.Demo == nil {
+		t.Fatalf("session = %+v, want the admin on the public demo", session)
+	}
+	if want := time.Date(2026, 12, 16, 1, 0, 0, 0, time.UTC); !session.Demo.ResetsAt.Equal(want) {
+		t.Errorf("resetsAt = %v, want %v", session.Demo.ResetsAt, want)
+	}
+	if p := session.Demo.Prompts; len(p) != 5 || !strings.HasPrefix(p[3], "@[Alien Anthology](output:") || !strings.HasSuffix(p[3], ") add the prequels and Romulus") {
+		t.Errorf("prompts = %q, want five, the fourth naming the adopted Alien Anthology", p)
+	}
+
+	// First look already ran, and what was made in Plex is adopted.
+	if got := d.proposals(); len(got) != 2 || got[0].Title != "Harry Potter" || got[1].Title != "The Lord of the Rings" || got[0].State != "staged" {
+		t.Errorf("proposals = %+v, want Harry Potter and The Lord of the Rings waiting for review", got)
+	}
+	var outputs struct{ Outputs []struct{ ID, Title string } }
+	d.call(http.MethodGet, "/api/v1/outputs", nil, &outputs)
+	var titles []string
+	for _, o := range outputs.Outputs {
+		titles = append(titles, o.Title)
+	}
+	slices.Sort(titles)
+	if !slices.Equal(titles, []string{"Alien Anthology", "Alien Night", "Marvel Cinematic Universe"}) {
+		t.Fatalf("outputs = %q, want what fake Plex started with, adopted", titles)
+	}
+
+	// Deleting, signing out and settings get the demo's refusal.
+	for _, tt := range []struct{ method, path string }{
+		{http.MethodDelete, "/api/v1/outputs/" + outputs.Outputs[0].ID},
+		{http.MethodPost, "/api/v1/auth/logout"},
+		{http.MethodPut, "/api/v1/admin/sync-settings"},
+	} {
+		var body string
+		if code, _ := d.call(tt.method, tt.path, map[string]any{}, &body); code != http.StatusForbidden || !strings.Contains(body, "demo_mode: ") {
+			t.Errorf("%s %s = %d %s, want 403 demo_mode", tt.method, tt.path, code, body)
+		}
+	}
+	if code, _ := d.call(http.MethodPost, "/api/v1/auth/plex/start", map[string]string{"kind": "login"}, nil); code != http.StatusForbidden {
+		t.Errorf("Plex sign-in start = %d, want 403: visitors never sign in with Plex", code)
+	}
+}
+
+func TestPublicDemoStartsAfreshOnEachReset(t *testing.T) {
+	d := startPublicDemo(t)
+	d.visit()
+	hp := d.proposals()[0]
+	if code, _ := d.call(http.MethodPost, "/api/v1/proposals/"+hp.ID+"/state", map[string]string{"state": "rejected"}, nil); code != http.StatusOK {
+		t.Fatalf("reject = %d, want 200", code)
+	}
+
+	d.resets <- time.Time{}
+	d.waitServing()
+
+	// The visitor's session went with the old database: the web app signs
+	// them in again, to the demo as it started.
+	if code, _ := d.call(http.MethodGet, "/api/v1/auth/session", nil, nil); code != http.StatusUnauthorized {
+		t.Errorf("old session after the reset = %d, want 401", code)
+	}
+	d.visit()
+	if got := d.proposals(); len(got) != 2 || got[0].State != "staged" {
+		t.Errorf("proposals after the reset = %+v, want both waiting again", got)
+	}
+}

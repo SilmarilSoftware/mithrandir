@@ -15,6 +15,9 @@ const (
 	// SetupAddressRequired means a first sign-in came from a public name
 	// before Mithrandir was set up.
 	SetupAddressRequired = "setup_address_required"
+	// DemoMode means the public demo refused a change it keeps the same
+	// for everyone; the web app explains it in a pop-up.
+	DemoMode = "demo_mode"
 )
 
 // Error is an error with a code. Compare it with errors.Is against the

@@ -661,6 +661,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/auth/demo': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Sign in to the public demo
+		 * @description Only on the public demo, which signs every visitor in as its owner. Anywhere else it answers 404.
+		 */
+		post: operations['startDemoSession'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/auth/logout': {
 		parameters: {
 			query?: never;
@@ -2352,6 +2372,15 @@ export interface components {
 			 */
 			deleted: number;
 		};
+		DemoSession: {
+			/** @description The chat messages the demo answers, mentions written as the composer sends them; chat refuses any other */
+			prompts: string[] | null;
+			/**
+			 * Format: date-time
+			 * @description When the demo starts afresh, losing every change made since it started
+			 */
+			resetsAt: string;
+		};
 		EditProposalInputBody: {
 			/**
 			 * Format: uri
@@ -3528,6 +3557,8 @@ export interface components {
 			readonly $schema?: string;
 			/** @description Send as the X-CSRF-Token header on every POST, PUT, PATCH and DELETE */
 			csrfToken: string;
+			/** @description Only on the public demo, where every visitor is its owner and changes it keeps the same for everyone answer 403 demo_mode */
+			demo?: components['schemas']['DemoSession'];
 			user: components['schemas']['SessionUser'];
 		};
 		SessionUser: {
@@ -3607,6 +3638,8 @@ export interface components {
 			claimableHere: boolean;
 			/** @description Whether anyone has set up Mithrandir yet. Until someone has, the first Plex server owner to sign in becomes the admin */
 			claimed: boolean;
+			/** @description Whether this is the public demo, where POST /api/v1/auth/demo signs a visitor in with no Plex account */
+			publicDemo: boolean;
 		};
 		StartSignInInputBody: {
 			/**
@@ -7354,6 +7387,52 @@ export interface operations {
 			};
 			/** @description Error */
 			default: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	startDemoSession: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description No Content */
+			204: {
+				headers: {
+					'Set-Cookie'?: string;
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Too Many Requests */
+			429: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
 				headers: {
 					[name: string]: unknown;
 				};

@@ -301,6 +301,9 @@ func (d Deps) sendChatMessage(ctx context.Context, in *sendMessageInput) (*sendM
 	if err != nil {
 		return nil, err
 	}
+	if err := d.demoChatRefusal(in.Body.Text); err != nil {
+		return nil, err
+	}
 	m, run, err := d.Chat.Send(ctx, p.Tenant, c.ID, in.Body.Text)
 	switch {
 	case errors.Is(err, store.ErrBusy):

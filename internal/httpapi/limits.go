@@ -36,6 +36,9 @@ var (
 	signInStartRate = rate{burst: 20, every: 6 * time.Second}
 	signInPollRate  = rate{burst: 60, every: time.Second}
 	webhookRate     = rate{burst: 60, every: time.Second}
+	// A public demo visitor signs in once per visit, and the demo may sit
+	// behind a proxy that makes many visitors one address.
+	demoSessionRate = rate{burst: 60, every: time.Second}
 )
 
 // maxLiveSignIns caps the sign-ins waiting for approval across every
@@ -224,14 +227,17 @@ func rateLimited(api huma.API, l *limiter) func(huma.Context, func(huma.Context)
 // publicLimits are the public routes' limiters, shared by the operations
 // that use them. Nil Limits gives no middleware.
 type publicLimits struct {
-	start, poll, webhook *limiter
+	start, poll, webhook, demo *limiter
 }
 
 func newPublicLimits(d Deps) *publicLimits {
 	if d.Limits == nil {
 		return nil
 	}
-	return &publicLimits{start: newLimiter(signInStartRate, d.Clock), poll: newLimiter(signInPollRate, d.Clock), webhook: newLimiter(webhookRate, d.Clock)}
+	return &publicLimits{
+		start: newLimiter(signInStartRate, d.Clock), poll: newLimiter(signInPollRate, d.Clock),
+		webhook: newLimiter(webhookRate, d.Clock), demo: newLimiter(demoSessionRate, d.Clock),
+	}
 }
 
 func (p *publicLimits) middlewares(api huma.API, l func(*publicLimits) *limiter) huma.Middlewares {

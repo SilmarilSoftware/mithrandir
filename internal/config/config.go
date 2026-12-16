@@ -45,6 +45,10 @@ type Config struct {
 	// Demo runs the app against the bundled fakes. It needs no public URL
 	// or deployment key.
 	Demo bool
+	// PublicDemo runs the demo for anyone on the internet: visitors land
+	// signed in, changes the demo cannot show safely are refused, and it
+	// starts afresh every hour. It turns Demo on.
+	PublicDemo bool
 	// Testing holds settings honored only when MITHRANDIR_TEST_MODE=1.
 	Testing Testing
 
@@ -187,6 +191,8 @@ func applyEnv(cfg *Config, lookupEnv func(string) (string, bool)) error {
 		cfg.DeploymentKey = Secret(v)
 	}
 	boolean(&cfg.Demo, "MITHRANDIR_DEMO")
+	boolean(&cfg.PublicDemo, "MITHRANDIR_PUBLIC_DEMO")
+	cfg.Demo = cfg.Demo || cfg.PublicDemo
 	boolean(&cfg.Testing.AllowLoopbackPlex, "MITHRANDIR_TESTING_ALLOW_LOOPBACK_PLEX")
 	str(&cfg.Testing.PlexTVURL, "MITHRANDIR_TESTING_PLEX_TV_URL")
 	if v, ok := get("MITHRANDIR_TEST_MODE"); ok {
