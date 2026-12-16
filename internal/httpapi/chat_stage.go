@@ -48,7 +48,7 @@ func (d Deps) stageChatDraft(ctx context.Context, in *conversationIDInput) (*sta
 	if err != nil {
 		return nil, internalError(ctx, d, "get chat draft", err)
 	}
-	_, conn, err := libraryAccess(ctx, d, libraryID)
+	_, lib, conn, err := libraryAccessOf(ctx, d, libraryID)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +89,7 @@ func (d Deps) stageChatDraft(ctx context.Context, in *conversationIDInput) (*sta
 	case err != nil:
 		return nil, internalError(ctx, d, "stage chat draft", err)
 	}
-	detail, err := proposalDetailOutput(ctx, d, p.Tenant, pr, libraryID)
+	detail, err := proposalDetailOutput(ctx, d, p.Tenant, pr, lib)
 	if err != nil {
 		return nil, err
 	}

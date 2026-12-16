@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { api, problemDetail } from '#lib/api/client.ts';
+	import { nouns } from '#lib/library/nouns.ts';
 	import type { OutputDetail } from '#lib/outputs/drift.ts';
 	import RelativeTime from '../poster/RelativeTime.svelte';
 	import Switch from '../ui/Switch.svelte';
@@ -30,6 +31,7 @@
 	// until the output reloads, which then wins again (the rule may have
 	// turned itself off since).
 	let on = $derived(output.autoApply);
+	const words = $derived(nouns(output.mediaType));
 
 	async function change(enabled: boolean) {
 		saving = true;
@@ -50,17 +52,17 @@
 
 <section aria-label="Auto-apply" class="flex max-w-xl flex-col gap-1 rounded-md border p-3">
 	<div class="flex items-center gap-3">
-		<p class="min-w-0 flex-1 text-sm font-medium">Add new films that fit</p>
+		<p class="min-w-0 flex-1 text-sm font-medium">Add new {words.many} that fit</p>
 		<Switch
 			checked={on}
-			label="Add new films that fit automatically"
+			label={`Add new ${words.many} that fit automatically`}
 			disabled={saving}
 			onchange={change}
 		/>
 	</div>
 	<p class="text-xs text-muted-fg">
-		When a new film in this library fits “{output.title}”, Mithrandir adds it here without asking.
-		Every addition can be undone, and you can turn this off at any time.
+		When a new {words.one} in this library fits “{output.title}”, Mithrandir adds it here without
+		asking. Every addition can be undone, and you can turn this off at any time.
 	</p>
 	{#if on && output.autoApplySetAt}
 		<p class="text-xs text-muted-fg">

@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { driftNote, films, kindLabel, type OutputDetail } from '#lib/outputs/drift.ts';
+	import { chatsIn, countOf, nouns } from '#lib/library/nouns.ts';
+	import { driftNote, kindLabel, type OutputDetail } from '#lib/outputs/drift.ts';
 	import PosterStack from '../poster/PosterStack.svelte';
 	import RelativeTime from '../poster/RelativeTime.svelte';
 	import { buttonVariants } from '../ui/button';
@@ -26,7 +27,8 @@
 		ondeleted: () => Promise<void> | void;
 	} = $props();
 
-	const note = $derived(driftNote(output.drift, output.kind));
+	const note = $derived(driftNote(output.drift, output.kind, output.mediaType));
+	const many = $derived(nouns(output.mediaType).many);
 	const tone = { success: 'text-success', danger: 'text-danger', neutral: 'text-muted-fg' };
 	const noun = $derived(output.kind === 'collection' ? 'collection' : 'playlist');
 	const count = $derived((output.items ?? []).length);
@@ -60,7 +62,7 @@
 		</p>
 		<h2 id={titleId} class="text-3xl font-bold tracking-tight sm:text-4xl">{output.title}</h2>
 		<p class="text-muted-fg">
-			{films(count)}
+			{countOf(count, output.mediaType)}
 			{#if output.lastSyncedAt}· added to Plex <RelativeTime at={output.lastSyncedAt} {now} />{/if}
 			· <span class={['font-medium', tone[note.tone]]} title={note.text}>{note.short}</span>
 		</p>
@@ -75,18 +77,18 @@
 				Open in Plex
 			</a>
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
-			<OutputChat {output} />
+			{#if chatsIn(output.mediaType)}<OutputChat {output} />{/if}
 			<OutputMore
 				actions={[
 					{
 						label: 'Sync from Plex',
-						hint: `Keep the films the ${noun} has in Plex now`,
+						hint: `Keep the ${many} the ${noun} has in Plex now`,
 						disabled: pulling || pushing,
 						onselect: () => sync('from')
 					},
 					{
 						label: 'Sync to Plex…',
-						hint: `Make Plex match Mithrandir's films`,
+						hint: `Make Plex match Mithrandir's ${many}`,
 						disabled: pulling || pushing,
 						onselect: () => sync('to')
 					},

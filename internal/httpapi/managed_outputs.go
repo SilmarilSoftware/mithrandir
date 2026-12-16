@@ -35,6 +35,7 @@ type OutputSummary struct {
 type outputDetail struct {
 	OutputSummary
 	LibraryTitle string        `json:"libraryTitle" doc:"The name of the library it belongs to"`
+	MediaType    string        `json:"mediaType" example:"movie" doc:"Its library's media type: movie, or show for a TV library"`
 	ProposalID   string        `json:"proposalId,omitempty" doc:"The proposal it was last written from"`
 	Items        []itemSummary `json:"items" doc:"The films Mithrandir recorded for it, in order"`
 	Drift        outputDrift   `json:"drift" doc:"How Plex compares with the recorded films, as of the library's last sync"`
@@ -384,6 +385,7 @@ func outputDetailOf(ctx context.Context, tn *store.Tenant, o store.ManagedOutput
 	d := outputDetail{
 		OutputSummary: toOutputSummary(o, conn, items),
 		LibraryTitle:  lib.Title,
+		MediaType:     lib.MediaType,
 		ProposalID:    o.LastProposalID,
 		Items:         summaries(items),
 		Drift: outputDrift{

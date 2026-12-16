@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { api, problemDetail } from '#lib/api/client.ts';
 	import { JobFollower, notConnected, type Job } from '#lib/events.ts';
-	import { films, type OutputDetail } from '#lib/outputs/drift.ts';
+	import { capitalized, countOf, nouns } from '#lib/library/nouns.ts';
+	import type { OutputDetail } from '#lib/outputs/drift.ts';
 	import Button from '../ui/Button.svelte';
 	import Dialog from '../ui/Dialog.svelte';
 	import { toast } from '../ui/toast.svelte';
@@ -33,6 +34,8 @@
 	let follower: JobFollower | undefined;
 
 	const noun = $derived(output.kind === 'collection' ? 'collection' : 'playlist');
+	const items = $derived(nouns(output.mediaType));
+	const films = (n: number) => countOf(n, output.mediaType);
 	const words = $derived(
 		direction === 'from'
 			? { verb: 'sync from Plex', doing: 'Syncing from Plex…', past: 'synced from Plex' }
@@ -44,12 +47,12 @@
 		const adds = (output.drift.notInPlex ?? []).length;
 		const removes = (output.drift.inPlexOnly ?? []).length;
 		if (output.drift.status !== 'drifted' || (!adds && !removes)) {
-			return `Plex gets exactly the ${films(count)} Mithrandir has for this ${noun}. A film added to it in Plex is taken out of the ${noun}; it stays in your library.`;
+			return `Plex gets exactly the ${films(count)} Mithrandir has for this ${noun}. A ${items.one} added to it in Plex is taken out of the ${noun}; it stays in your library.`;
 		}
 		const parts = [];
 		if (adds) parts.push(`puts back ${films(adds)}`);
 		if (removes) parts.push(`takes out ${films(removes)} added in Plex`);
-		return `As of the last sync, this ${parts.join(' and ')}. Films stay in your library.`;
+		return `As of the last sync, this ${parts.join(' and ')}. ${capitalized(items.many)} stay in your library.`;
 	});
 
 	$effect(() => () => follower?.stop());
@@ -95,7 +98,7 @@
 			end();
 			toast(
 				direction === 'from'
-					? `Mithrandir now has the films “${output.title}” holds in Plex.`
+					? `Mithrandir now has the ${items.many} “${output.title}” holds in Plex.`
 					: `“${output.title}” in Plex matches Mithrandir again.`,
 				'success'
 			);

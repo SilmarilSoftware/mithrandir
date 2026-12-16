@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { countOf } from '#lib/library/nouns.ts';
 	import PosterStack from '../poster/PosterStack.svelte';
 
 	// The collection an addition adds to, as it is now, beside the films the
@@ -13,7 +14,8 @@
 		posters,
 		count,
 		adding,
-		pending
+		pending,
+		mediaType = 'movie'
 	}: {
 		id: string;
 		title: string;
@@ -21,9 +23,11 @@
 		count: number;
 		adding: Film[];
 		pending: boolean;
+		/** The library's media type, so a TV library counts shows. */
+		mediaType?: string;
 	} = $props();
 
-	const films = (n: number) => (n === 1 ? '1 film' : `${n} films`);
+	const films = (n: number) => countOf(n, mediaType);
 </script>
 
 <section

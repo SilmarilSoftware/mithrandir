@@ -3,7 +3,8 @@
 	import { api, problemDetail } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.js';
 	import { JobFollower, notConnected, type Job } from '#lib/events.ts';
-	import { films, type OutputDetail } from '#lib/outputs/drift.ts';
+	import { capitalized, countOf, nouns } from '#lib/library/nouns.ts';
+	import type { OutputDetail } from '#lib/outputs/drift.ts';
 	import PosterGrid from '../poster/PosterGrid.svelte';
 	import ItemGrid from '../proposals/ItemGrid.svelte';
 	import ItemSearch from '../proposals/ItemSearch.svelte';
@@ -20,6 +21,8 @@
 	let { output, onsaved }: { output: OutputDetail; onsaved: () => Promise<void> | void } = $props();
 
 	const items = $derived(output.items ?? []);
+	const words = $derived(nouns(output.mediaType));
+	const heading = $derived(capitalized(words.many));
 	let editing = $state(false);
 	let adding = $state(false);
 	let draft = $state<Item[]>([]);
@@ -57,7 +60,7 @@
 		});
 		if (!data) {
 			end();
-			failure = problemDetail(error, 'Could not save the films.');
+			failure = problemDetail(error, `Could not save the ${words.many}.`);
 			return;
 		}
 		phase = 'running';
@@ -73,7 +76,7 @@
 			toast('Saved to Plex.', 'success');
 		} else if (j.status === 'failed') {
 			end();
-			failure = `Plex was not updated as asked: ${j.error ?? 'the update failed'}. The recorded films are unchanged; save again to retry.`;
+			failure = `Plex was not updated as asked: ${j.error ?? 'the update failed'}. The recorded ${words.many} are unchanged; save again to retry.`;
 		}
 	}
 
@@ -90,12 +93,14 @@
 	}
 </script>
 
-<section aria-label="Films" class="flex flex-col gap-3">
+<section aria-label={heading} class="flex flex-col gap-3">
 	<div class="flex flex-wrap items-baseline gap-x-3 gap-y-2">
-		<h3 class="text-xl font-semibold">Films</h3>
-		<p class="flex-1 text-sm text-muted-fg">{films(editing ? draft.length : items.length)}</p>
+		<h3 class="text-xl font-semibold">{heading}</h3>
+		<p class="flex-1 text-sm text-muted-fg">
+			{countOf(editing ? draft.length : items.length, output.mediaType)}
+		</p>
 		{#if !editing}
-			<Button variant="outline" size="sm" onclick={edit}>Add or remove films</Button>
+			<Button variant="outline" size="sm" onclick={edit}>Add or remove {words.many}</Button>
 		{/if}
 	</div>
 	{#if editing}
@@ -105,6 +110,7 @@
 			disabled={busy}
 			onremove={(id) => (draft = draft.filter((i) => i.id !== id))}
 			onadd={() => (adding = true)}
+			noun={words.one}
 		/>
 		{#if failure}
 			<p role="alert" class="text-sm text-danger">{failure}</p>
@@ -125,7 +131,11 @@
 	{/if}
 </section>
 
-<Dialog bind:open={adding} title="Add a film" description="Search the library for a film to add.">
+<Dialog
+	bind:open={adding}
+	title={`Add a ${words.one}`}
+	description={`Search the library for a ${words.one} to add.`}
+>
 	<ItemSearch
 		libraryId={output.libraryId}
 		exclude={ids}

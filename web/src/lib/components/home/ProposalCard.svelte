@@ -2,14 +2,14 @@
 	import { resolve } from '$app/paths';
 	import type { components } from '#lib/api/schema.js';
 	import { proposalKind } from '#lib/home/home.ts';
-	import { films } from '#lib/outputs/drift.ts';
+	import { countOf } from '#lib/library/nouns.ts';
 	import PosterStack from '../poster/PosterStack.svelte';
 	import Button from '../ui/Button.svelte';
 
 	type Proposal = components['schemas']['ProposalDetail'];
 
-	// A staged proposal on Home: its posters, library, kind, film count, title and why,
-	// with Approve and a link to the review page.
+	// A staged proposal on Home: its posters, library, kind, film or show count,
+	// title and why, with Approve and a link to the review page.
 	let {
 		proposal,
 		library = '',
@@ -18,7 +18,11 @@
 	}: { proposal: Proposal; library?: string; busy?: boolean; onapprove: () => void } = $props();
 
 	const eyebrow = $derived(
-		[library, proposalKind(proposal.target, proposal.type), films(proposal.itemCount)]
+		[
+			library,
+			proposalKind(proposal.target, proposal.type, proposal.mediaType),
+			countOf(proposal.itemCount, proposal.mediaType)
+		]
 			.filter(Boolean)
 			.join(' · ')
 	);

@@ -2759,6 +2759,11 @@ export interface components {
 			kind: 'collection' | 'playlist';
 			libraryId: string;
 			libraryTitle: string;
+			/**
+			 * @description Its library's media type: movie, or show for a TV library
+			 * @example movie
+			 */
+			mediaType: string;
 			/** @description Its first four films, in order, for a poster stack */
 			posters: components['schemas']['PosterItem'][] | null;
 			/** @description Its Plex rating key, to pass when adopting it */
@@ -2792,6 +2797,11 @@ export interface components {
 			libraryId: string;
 			libraryTitle: string;
 			/**
+			 * @description Its library's media type: movie, or show for a TV library
+			 * @example movie
+			 */
+			mediaType: string;
+			/**
 			 * Format: uri
 			 * @description Where to open it in Plex Web
 			 */
@@ -2811,6 +2821,11 @@ export interface components {
 			itemCount: number;
 			libraryId: string;
 			libraryTitle: string;
+			/**
+			 * @description Its library's media type: movie, or show for a TV library
+			 * @example movie
+			 */
+			mediaType: string;
 			/** @description For a proposal to add films to an existing managed collection, that collection; absent for one that creates a new collection or playlist */
 			outputId?: string;
 			/** @description For a proposal to add films to an existing managed collection, that collection's title while Mithrandir manages it */
@@ -3172,6 +3187,11 @@ export interface components {
 			/** @description The name of the library it belongs to */
 			libraryTitle: string;
 			/**
+			 * @description Its library's media type: movie, or show for a TV library
+			 * @example movie
+			 */
+			mediaType: string;
+			/**
 			 * Format: uri
 			 * @description Where to open it in Plex Web
 			 */
@@ -3294,6 +3314,11 @@ export interface components {
 			/** @description The proposal's items, in order */
 			items: components['schemas']['ItemSummary'][] | null;
 			libraryId: string;
+			/**
+			 * @description Its library's media type: movie, or show for a TV library
+			 * @example movie
+			 */
+			mediaType: string;
 			/** @description For a proposal to add films to an existing managed collection, that collection; absent for one that creates a new collection or playlist */
 			outputId?: string;
 			/**

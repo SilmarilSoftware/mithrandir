@@ -6,6 +6,7 @@ describe('nouns', () => {
 		expect(nouns('movie')).toEqual({ one: 'film', many: 'films' });
 		expect(nouns('show')).toEqual({ one: 'show', many: 'shows' });
 		expect(nouns('artist')).toEqual({ one: 'item', many: 'items' });
+		expect(nouns(undefined)).toEqual({ one: 'film', many: 'films' });
 	});
 
 	it('counts in the library’s words', () => {

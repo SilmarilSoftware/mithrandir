@@ -3,6 +3,7 @@
 	import { ApplyTracker } from '#lib/proposals/apply.svelte.ts';
 	import { ProposalEditor } from '#lib/proposals/editor.svelte.ts';
 	import { kindLabel, type ProposalDetail } from '#lib/proposals/states.ts';
+	import { countOf, nouns } from '#lib/library/nouns.ts';
 	import { whyLines } from '#lib/proposals/why.ts';
 	import RelativeTime from '../poster/RelativeTime.svelte';
 	import Dialog from '../ui/Dialog.svelte';
@@ -39,6 +40,7 @@
 	// A proposal that adds films to a collection Mithrandir already manages:
 	// its title is only a label, since applying keeps the collection's name.
 	const addsTo = $derived(p.outputId ? p.outputTitle || 'a collection' : '');
+	const one = $derived(nouns(p.mediaType).one);
 	let adding = $state(false);
 
 	// Only a new copy of the proposal runs this again: whatever state the
@@ -70,7 +72,7 @@
 						/>
 					</svg>Adds to an existing collection
 				{:else}
-					New {target.toLowerCase()} · {kindLabel(p.type)}
+					New {target.toLowerCase()} · {kindLabel(p.type, p.mediaType)}
 				{/if}
 				· suggested by {source}
 				<RelativeTime at={p.createdAt} />
@@ -123,6 +125,7 @@
 			count={p.outputItemCount ?? 0}
 			adding={editor.items}
 			pending={p.editable}
+			mediaType={p.mediaType}
 		/>
 	{/if}
 
@@ -132,7 +135,7 @@
 	>
 		<h3 id="why-heading" class="font-sans text-sm font-semibold">Why Mithrandir suggested this</h3>
 		<ul class="flex flex-col gap-2 text-sm">
-			{#each whyLines(p.why, addsTo) as line (line)}
+			{#each whyLines(p.why, addsTo, p.mediaType) as line (line)}
 				<li class="flex gap-2.5">
 					<svg viewBox="0 0 24 24" class="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true">
 						<path d="M5 12l5 5L20 7" stroke="currentColor" stroke-width="2.2" fill="none" />
@@ -145,7 +148,7 @@
 
 	<section aria-labelledby="films-heading" class="flex flex-col gap-4">
 		<h3 id="films-heading" class="text-lg">
-			{p.itemCount === 1 ? '1 film' : `${p.itemCount} films`}{addsTo && p.editable ? ' to add' : ''}
+			{countOf(p.itemCount, p.mediaType)}{addsTo && p.editable ? ' to add' : ''}
 		</h3>
 		{#if !p.editable}
 			<p class="text-sm text-muted-fg">This proposal can no longer be edited.</p>
@@ -156,13 +159,18 @@
 			disabled={busy}
 			onremove={(id) => void editor.remove(id)}
 			onadd={() => (adding = true)}
+			noun={one}
 		/>
 	</section>
 
 	<ReviewBar {editor} {apply} disabled={busy} {ondelete} />
 </article>
 
-<Dialog bind:open={adding} title="Add a film" description="Search the library for a film to add.">
+<Dialog
+	bind:open={adding}
+	title={`Add a ${one}`}
+	description={`Search the library for a ${one} to add.`}
+>
 	<ItemSearch
 		libraryId={p.libraryId}
 		exclude={ids}

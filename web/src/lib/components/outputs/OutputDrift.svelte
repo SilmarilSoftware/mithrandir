@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { nouns } from '#lib/library/nouns.ts';
 	import { driftNote, type OutputDetail } from '#lib/outputs/drift.ts';
 	import Button from '../ui/Button.svelte';
 	import PosterGrid from '../poster/PosterGrid.svelte';
@@ -20,7 +21,7 @@
 		onsync?: (direction: 'from' | 'to') => void;
 	} = $props();
 
-	const note = $derived(driftNote(output.drift, output.kind));
+	const note = $derived(driftNote(output.drift, output.kind, output.mediaType));
 	const inPlexOnly = $derived(output.drift.inPlexOnly ?? []);
 	const notInPlex = $derived(output.drift.notInPlex ?? []);
 	const filmHref = (f: { id: string }) => resolve(`libraries/${output.libraryId}/items/${f.id}`);
@@ -36,8 +37,9 @@
 				at={output.drift.checkedAt}
 				{now}
 			/>.{/if}
-		{#if output.drift.status === 'drifted'}Keep the changes made in Plex, or put Mithrandir's films
-			back.{/if}
+		{#if output.drift.status === 'drifted'}Keep the changes made in Plex, or put Mithrandir's {nouns(
+				output.mediaType
+			).many} back.{/if}
 	</p>
 	{#if output.drift.status === 'drifted' && onsync}
 		<div class="flex flex-wrap gap-2">

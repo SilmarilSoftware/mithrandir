@@ -1,5 +1,6 @@
 import type { components } from '#lib/api/schema.js';
-import { films, kindLabel, type OutputKind } from './drift';
+import { countOf } from '#lib/library/nouns.ts';
+import { kindLabel, type OutputKind } from './drift';
 
 // The Collections tab's filters, as plain functions over the rows the page
 // loads: which library, which kind, and a title search.
@@ -52,10 +53,14 @@ export function countLine(rows: { kind: OutputKind }[], kind: KindFilter): strin
 
 /** A card's line: "Collection · 13 films", plus the library when showing all. */
 export function collectionMeta(
-	row: { kind: OutputKind; itemCount: number; libraryTitle: string },
+	row: { kind: OutputKind; itemCount: number; libraryTitle: string; mediaType: string },
 	showLibrary: boolean
 ): string {
-	return [kindLabel[row.kind], films(row.itemCount), showLibrary ? row.libraryTitle : '']
+	return [
+		kindLabel[row.kind],
+		countOf(row.itemCount, row.mediaType),
+		showLibrary ? row.libraryTitle : ''
+	]
 		.filter(Boolean)
 		.join(' · ');
 }

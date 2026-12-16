@@ -32,6 +32,12 @@ describe('whyLines', () => {
 		]);
 	});
 
+	it('counts shows in a TV library', () => {
+		expect(whyLines(why({ itemCount: 2 }), '', 'show')[0]).toBe(
+			'Auto-categorize found 2 shows that belong together.'
+		);
+	});
+
 	it('names up to three collections that already hold its films, most first', () => {
 		const collections = [
 			{ title: 'Keaton', itemCount: 3 },

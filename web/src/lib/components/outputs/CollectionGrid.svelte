@@ -11,6 +11,7 @@
 		type KindFilter
 	} from '#lib/outputs/collections.ts';
 	import { libraryNames } from '#lib/library/names.ts';
+	import { chatsIn, nouns } from '#lib/library/nouns.ts';
 	import { cn } from '#lib/utils.ts';
 	import FilterChips from '../library/FilterChips.svelte';
 	import EmptyState from '../shell/EmptyState.svelte';
@@ -30,7 +31,7 @@
 		outputs: CollectionRow[];
 		adoptable?: AdoptableRow[];
 		/** The libraries the chips offer; with one or none the chips are hidden. */
-		libraries: { id: string; title: string; serverName?: string }[];
+		libraries: { id: string; title: string; serverName?: string; mediaType?: string }[];
 		/** The library the page shows, or '' for every library. */
 		library?: string;
 	} = $props();
@@ -46,6 +47,9 @@
 		return params.toString();
 	});
 	const browse = $derived(library || (libraries.length === 1 && libraries[0].id));
+	// What the picked library holds: Browse shows in a TV library, which has
+	// no chat yet. Across libraries the button browses films.
+	const picked = $derived(libraries.find((l) => l.id === browse)?.mediaType);
 	const base = resolve('collections');
 	// With libraries on two or more servers a name says the server too.
 	const names = $derived(libraryNames(libraries));
@@ -74,12 +78,14 @@
 				href={browse ? resolve(`libraries/${browse}`) : '#browse-heading'}
 				class={buttonVariants({ variant: 'outline' })}
 			>
-				Browse films
+				Browse {nouns(picked).many}
 			</a>
 		{/if}
-		<a href={resolve(chatQuery ? `chat?${chatQuery}` : 'chat')} class={buttonVariants()}>
-			{kind ? `Ask for a ${kind}` : 'Ask in Chat'}
-		</a>
+		{#if chatsIn(picked)}
+			<a href={resolve(chatQuery ? `chat?${chatQuery}` : 'chat')} class={buttonVariants()}>
+				{kind ? `Ask for a ${kind}` : 'Ask in Chat'}
+			</a>
+		{/if}
 	{/snippet}
 </PageHeader>
 {#if !outputs.length && !adoptable.length}
