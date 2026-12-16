@@ -45,7 +45,7 @@ type FilterInput struct {
 	YearFrom   int    `json:"yearFrom,omitempty" jsonschema_description:"The earliest release year, inclusive"`
 	YearTo     int    `json:"yearTo,omitempty" jsonschema_description:"The latest release year, inclusive"`
 	MinMinutes int    `json:"minMinutes,omitempty" jsonschema_description:"The shortest runtime in minutes, inclusive"`
-	MaxMinutes int    `json:"maxMinutes,omitempty" jsonschema_description:"The longest runtime in minutes, inclusive, such as 90 for films under 90 minutes"`
+	MaxMinutes int    `json:"maxMinutes,omitempty" jsonschema_description:"The longest runtime in minutes, inclusive, such as 90 for items under 90 minutes"`
 	Offset     int    `json:"offset,omitempty" jsonschema_description:"Items to skip: the nextOffset of an earlier result"`
 	Limit      int    `json:"limit,omitempty" jsonschema_description:"Most items to return, up to 50 (default 20)"`
 }
@@ -208,7 +208,7 @@ func fitLines(s *Session, ids []string, render func(i, alias int) string) ([]str
 func candidateItem(it store.LibraryItem) candidates.Item {
 	return candidates.Item{
 		ID: it.ID, Title: it.Title, Year: it.Year, Genres: it.Genres, Directors: it.Directors,
-		Actors: it.Cast, Studio: it.Studio, Labels: it.Labels, Summary: it.Summary, Minutes: minutes(it.Duration),
+		Actors: it.Cast, Studio: it.Studio, Labels: it.Labels, Summary: it.Summary, Minutes: minutes(it.Duration), Seasons: it.Seasons,
 	}
 }
 
@@ -219,9 +219,14 @@ func minutes(d time.Duration) int { return int((d + 30*time.Second) / time.Minut
 //
 //	3 | Alien (1979, 117 min) | genres: Sci-Fi, Horror | directors: Ridley Scott | cast: ... | studio: ... | summary: ...
 //
-// Empty fields are left out; cast and summary are cut to a length.
+// A show's runtime is an episode's, and its seasons and episodes follow
+// its title. Empty fields are left out; cast and summary are cut to a
+// length.
 func detailCard(alias int, d store.ItemDetail) string {
 	f := []string{strconv.Itoa(alias), candidates.TitleLine(d.Title, d.Year, minutes(d.Duration))}
+	if d.Seasons > 0 {
+		f = append(f, fmt.Sprintf("seasons: %d, episodes: %d", d.Seasons, d.Episodes))
+	}
 	add := func(name string, values []string) {
 		if len(values) > 0 {
 			f = append(f, name+": "+strings.Join(values, ", "))

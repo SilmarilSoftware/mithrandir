@@ -24,6 +24,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
 	"github.com/SilmarilSoftware/mithrandir/internal/index"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
+	"github.com/SilmarilSoftware/mithrandir/internal/media"
 	"github.com/SilmarilSoftware/mithrandir/internal/plex"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 	"github.com/SilmarilSoftware/mithrandir/internal/store/storetest"
@@ -61,6 +62,26 @@ func setupTurn(t *testing.T, script fakellm.Script, provider store.AIProvider) *
 // setupTurnAs is setupTurn for a user with the given role on the server.
 func setupTurnAs(t *testing.T, role store.PlexRole, script fakellm.Script, provider store.AIProvider) *turnEnv {
 	t.Helper()
+	fx, err := fakeplex.LoadFile("../../testdata/fakeplex/small.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := setupTurnOn(t, fx, role, script, provider)
+	page, err := e.tn.FilterItems(context.Background(), e.conv.LibraryID, store.ItemFilter{Director: "Buster Keaton"}, 0, 10)
+	if err != nil || len(page.Items) != 3 {
+		t.Fatalf("Keaton films = %+v, %v", page, err)
+	}
+	for _, it := range page.Items {
+		e.keaton = append(e.keaton, it.ID)
+	}
+	return e
+}
+
+// setupTurnOn syncs fx, whose server must have one library, for a user with
+// the given role, points the chat role at fakellm following script, and
+// starts a conversation in the library.
+func setupTurnOn(t *testing.T, fx fakeplex.Fixture, role store.PlexRole, script fakellm.Script, provider store.AIProvider) *turnEnv {
+	t.Helper()
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "m.db")
 	st := storetest.Open(t, dbPath, store.Options{Clock: func() time.Time { return t0 }})
@@ -73,10 +94,6 @@ func setupTurnAs(t *testing.T, role store.PlexRole, script fakellm.Script, provi
 		t.Fatal(err)
 	}
 	sealer, err := seal.New(make([]byte, seal.KeySize), zeros{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	fx, err := fakeplex.LoadFile("../../testdata/fakeplex/small.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,13 +156,6 @@ func setupTurnAs(t *testing.T, role store.PlexRole, script fakellm.Script, provi
 	libs, err := e.tn.Libraries(ctx)
 	if err != nil || len(libs) != 1 {
 		t.Fatalf("Libraries = %+v, %v", libs, err)
-	}
-	page, err := e.tn.FilterItems(ctx, libs[0].ID, store.ItemFilter{Director: "Buster Keaton"}, 0, 10)
-	if err != nil || len(page.Items) != 3 {
-		t.Fatalf("Keaton films = %+v, %v", page, err)
-	}
-	for _, it := range page.Items {
-		e.keaton = append(e.keaton, it.ID)
 	}
 	// A titled conversation, so turns make no title call; the title tests
 	// start an untitled one.
@@ -641,15 +651,15 @@ func TestSeededTurnFindsItemsLikeTheSeed(t *testing.T) {
 	}
 }
 
-// pickLibraries turns on the fixture's movie libraries before the first
-// sync, as an admin does in setup: an admin's libraries start off.
+// pickLibraries turns on the fixture's film and TV libraries before the
+// first sync, as an admin does in setup: an admin's libraries start off.
 func pickLibraries(t *testing.T, tn *store.Tenant, connectionID string, fx fakeplex.Fixture) {
 	t.Helper()
 	for _, sec := range fx.Sections {
-		if sec.Type != "movie" {
+		if !media.Supported(sec.Type) {
 			continue
 		}
-		if _, err := tn.SaveLibrary(context.Background(), connectionID, sec.Key, sec.Title, "movie", true); err != nil {
+		if _, err := tn.SaveLibrary(context.Background(), connectionID, sec.Key, sec.Title, sec.Type, true); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -776,5 +786,77 @@ func TestALaterTurnRevisesTheChatsDraft(t *testing.T) {
 	}
 	if current := chat.CurrentDrafts(saved); len(current) != 1 || current[0].ID != saved[rev].ID {
 		t.Errorf("current drafts = %+v, want only the revision", current)
+	}
+}
+
+// tvFixture is the small fixture's server with one TV section of three shows
+// in place of its movie section.
+func tvFixture(t *testing.T) fakeplex.Fixture {
+	t.Helper()
+	fx, err := fakeplex.LoadFile("../../testdata/fakeplex/small.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	show := func(key, title string, year, seasons int) fakeplex.Show {
+		return fakeplex.Show{RatingKey: key, GUID: "plex://show/fake-" + key, Title: title, Year: year, Studio: "Harbor Network",
+			Genres: []string{"Drama"}, Summary: "Lifeguards keep a harbor town safe.", SeasonCount: seasons, EpisodeCount: 10 * seasons}
+	}
+	fx.Sections = []fakeplex.Section{{Key: "1", Title: "TV Shows", Type: "show", Shows: []fakeplex.Show{
+		show("3000", "Harbor Patrol", 1990, 4), show("3010", "Harbor Patrol: Night Shift", 1996, 2), show("3020", "The Quiet Valley", 2005, 1),
+	}}}
+	return fx
+}
+
+// Chat in a TV library speaks of shows: its prompts say what an item is,
+// its cards give each show's seasons, and its drafts hold shows, for a
+// server owner and a shared user alike.
+func TestTurnInATVLibraryDraftsShows(t *testing.T) {
+	ctx := context.Background()
+	for _, c := range []struct {
+		role   store.PlexRole
+		target string
+	}{{store.PlexRoleOwner, "collection"}, {store.PlexRoleShared, "playlist"}} {
+		t.Run(string(c.role), func(t *testing.T) {
+			e := setupTurnOn(t, tvFixture(t), c.role, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{
+				{Reply: fakellm.Reply{ToolCalls: []fakellm.ToolCall{{Name: "filter_library", Arguments: json.RawMessage(`{"studio":"Harbor Network"}`)}}}},
+				{Reply: fakellm.Reply{ToolCalls: []fakellm.ToolCall{{Name: "inspect_items", Arguments: json.RawMessage(`{"items":[1]}`)}}}},
+				{Reply: fakellm.Reply{ToolCalls: []fakellm.ToolCall{{Name: "draft_proposal",
+					Arguments: json.RawMessage(`{"title":"Harbor Patrol","type":"series","items":[1,2],"explanation":"Both Harbor Patrol shows."}`)}}}},
+				{Reply: fakellm.Reply{Text: "I drafted Harbor Patrol."}},
+			}}, store.AIProvider{ContextTokens: 8192})
+			if run := e.send(t, "Harbor Patrol shows please"); run.Status != store.JobSucceeded {
+				t.Fatalf("turn = %s %q", run.Status, run.Error)
+			}
+
+			system := e.llm.Requests()[0].Messages[0].Text
+			if want := chat.SystemPromptFor(media.Show); !strings.HasPrefix(system, want) ||
+				!strings.Contains(system, "never an episode") || strings.Contains(system, "movie library") {
+				t.Errorf("system prompt = %q, want the TV library's", system)
+			}
+			if owner := c.role == store.PlexRoleOwner; owner != strings.Contains(system, chat.AdditionPromptFor(media.Show)) {
+				t.Errorf("system prompt offers additions of shows = %v, want %v", !owner, owner)
+			}
+			msgs := e.messages(t)
+			if got := roles(msgs); got != "user,assistant,tool,assistant,tool,assistant,tool,assistant" {
+				t.Fatalf("roles = %s", got)
+			}
+			found := string(msgs[2].ToolResults[0].Output)
+			if !strings.Contains(found, "Harbor Patrol (1990, 4 seasons)") || !strings.Contains(found, "Harbor Patrol: Night Shift (1996, 2 seasons)") {
+				t.Errorf("filter result = %s, want show cards with their seasons", found)
+			}
+			if card := string(msgs[4].ToolResults[0].Output); !strings.Contains(card, "seasons: 4, episodes: 40") {
+				t.Errorf("inspect result = %s, want the show's seasons and episodes", card)
+			}
+			d := drafts(t, e)
+			if len(d) != 1 || string(d[0].Target) != c.target || len(d[0].Items) != 2 {
+				t.Fatalf("drafts = %+v, want one %s of two shows", d, c.target)
+			}
+			for _, id := range d[0].Items {
+				it, err := e.tn.Item(ctx, e.conv.LibraryID, id)
+				if err != nil || it.MediaType != "show" || !strings.HasPrefix(it.Title, "Harbor Patrol") {
+					t.Errorf("drafted item %s = %+v, %v; want a Harbor Patrol show", id, it, err)
+				}
+			}
+		})
 	}
 }

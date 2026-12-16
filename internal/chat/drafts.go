@@ -98,7 +98,7 @@ func (s *Session) checkNew(d Draft) error {
 			continue
 		}
 		if d.OutputID != "" && o.Draft.OutputID == d.OutputID {
-			return fmt.Errorf("this chat already has a draft adding films to %s; call revise_draft with draft %q to change it", d.Collection, d.Collection)
+			return fmt.Errorf("this chat already has a draft adding %s to %s; call revise_draft with draft %q to change it", s.Kind.Many, d.Collection, d.Collection)
 		}
 		if d.OutputID == "" && o.Draft.OutputID == "" && strings.EqualFold(o.Draft.Title, d.Title) {
 			return fmt.Errorf("this chat already has a draft titled %q; call revise_draft with draft %q to change it, or pick another title", o.Draft.Title, o.Draft.Title)
@@ -144,7 +144,7 @@ func (s *Session) DraftsPrompt(ctx context.Context) (string, error) {
 		if o.Draft.OutputID != "" {
 			what = "adding to the existing collection of that title"
 		}
-		open = append(open, fmt.Sprintf("- %q, %s, %s: %s", o.Draft.name(), what, films(len(o.Draft.Items)), strings.Join(shown, "; ")))
+		open = append(open, fmt.Sprintf("- %q, %s, %s: %s", o.Draft.name(), what, s.Kind.Count(len(o.Draft.Items)), strings.Join(shown, "; ")))
 	}
 	var parts []string
 	if len(open) > 0 {
@@ -161,10 +161,10 @@ func (s *Session) DraftsPrompt(ctx context.Context) (string, error) {
 // ReviseInput is the input of revise_draft.
 type ReviseInput struct {
 	Draft       string `json:"draft" jsonschema_description:"The title of the draft to change, as the drafts list shows it"`
-	Add         []int  `json:"add,omitempty" jsonschema_description:"Aliases of films to add to the draft"`
-	Remove      []int  `json:"remove,omitempty" jsonschema_description:"Aliases of films to take out of the draft"`
+	Add         []int  `json:"add,omitempty" jsonschema_description:"Aliases of items to add to the draft"`
+	Remove      []int  `json:"remove,omitempty" jsonschema_description:"Aliases of items to take out of the draft"`
 	Title       string `json:"title,omitempty" jsonschema_description:"A new title, only to rename a new collection or playlist"`
-	Explanation string `json:"explanation,omitempty" jsonschema_description:"A new explanation, when the films changed what the draft is about"`
+	Explanation string `json:"explanation,omitempty" jsonschema_description:"A new explanation, when the items changed what the draft is about"`
 }
 
 // ReviseDraft changes one of the conversation's drafts that is not in
@@ -172,7 +172,7 @@ type ReviseInput struct {
 // staged.
 func ReviseDraft() Tool {
 	return Define("revise_draft",
-		"Change a draft in this chat that the user has not sent to review: add or remove films, rename it or rewrite its explanation. "+
+		"Change a draft in this chat that the user has not sent to review: add or remove items, rename it or rewrite its explanation. "+
 			"The new version replaces the old one. Nothing changes in Plex until the user stages and approves it.",
 		func(ctx context.Context, s *Session, in ReviseInput) (any, error) {
 			d, err := s.Revise(ctx, in)
@@ -195,7 +195,7 @@ func (s *Session) Revise(ctx context.Context, in ReviseInput) (Draft, error) {
 	case o.Staged:
 		return Draft{}, fmt.Errorf("%q is already in review, where the user edits it; draft_proposal makes a new draft", o.Draft.name())
 	case len(in.Add) == 0 && len(in.Remove) == 0 && strings.TrimSpace(in.Title) == "" && strings.TrimSpace(in.Explanation) == "":
-		return Draft{}, errors.New("give films to add or remove, a new title or a new explanation")
+		return Draft{}, fmt.Errorf("give %s to add or remove, a new title or a new explanation", s.Kind.Many)
 	case o.Draft.OutputID != "" && strings.TrimSpace(in.Title) != "":
 		return Draft{}, errors.New("a draft that adds to an existing collection keeps the collection's title")
 	case slices.ContainsFunc(s.drafts, func(p Draft) bool { return p.Replaces == o.ID }):

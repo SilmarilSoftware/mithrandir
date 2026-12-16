@@ -47,7 +47,7 @@ type SuggestedGroup struct {
 // SuggestCandidates runs the shared candidate engine on the library.
 func SuggestCandidates() Tool {
 	return Define("suggest_candidates",
-		"Find groups of items in the library that could become collections: film series, directors, studios and Plex labels "+
+		"Find groups of items in the library that could become collections: series, directors, studios and Plex labels "+
 			"that the library does not already have as a collection or proposal. Each group says why its items belong together.",
 		suggestCandidates)
 }

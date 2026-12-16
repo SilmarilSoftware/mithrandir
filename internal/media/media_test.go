@@ -27,12 +27,12 @@ func TestSupportedIsEveryKind(t *testing.T) {
 }
 
 // A new kind must say everything the others do: prompts and pages read
-// every field.
+// every field. Only Notes may be empty.
 func TestEveryKindFillsEveryField(t *testing.T) {
 	for _, k := range Kinds {
 		v := reflect.ValueOf(k)
 		for i := range v.NumField() {
-			if v.Field(i).IsZero() {
+			if v.Type().Field(i).Name != "Notes" && v.Field(i).IsZero() {
 				t.Errorf("%s: %s is empty", k.Type, v.Type().Field(i).Name)
 			}
 		}

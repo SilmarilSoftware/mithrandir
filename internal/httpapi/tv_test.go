@@ -28,8 +28,8 @@ func tvFixture(t *testing.T) fakeplex.Fixture {
 }
 
 // A collection proposal in a TV library is applied as a collection of
-// shows, and chat is not offered there yet.
-func TestATVLibraryAppliesACollectionOfShowsAndHasNoChat(t *testing.T) {
+// shows, and chat starts there as in a film library, from a show too.
+func TestATVLibraryAppliesACollectionOfShowsAndHasChat(t *testing.T) {
 	t.Parallel()
 	e := newAuthEnvWith(t, testOrigin, tvFixture(t))
 	r := e.newReviewer(t, "plex-a", fakeAccountToken)
@@ -44,8 +44,11 @@ func TestATVLibraryAppliesACollectionOfShowsAndHasNoChat(t *testing.T) {
 	}
 
 	path := "/api/v1/libraries/" + r.libraryID + "/conversations"
-	if status, body := e.review(t, r.s, "POST", path, map[string]any{"title": "Shows"}); status != http.StatusUnprocessableEntity {
-		t.Errorf("POST conversation in a TV library = %d %v; want 422", status, body)
+	if status, body := e.review(t, r.s, "POST", path, map[string]any{"title": "Shows"}); status != http.StatusCreated {
+		t.Errorf("POST conversation in a TV library = %d %v; want 201", status, body)
+	}
+	if status, body := e.review(t, r.s, "POST", path, map[string]any{"seedItemId": r.items[0]}); status != http.StatusCreated || body["seedItemId"] != r.items[0] {
+		t.Errorf("POST conversation about a show = %d %v; want 201 seeded with it", status, body)
 	}
 }
 
