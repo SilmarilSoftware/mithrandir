@@ -225,6 +225,13 @@ abandoned apply claims to `apply_uncertain`, starts schedules, then serves.
   rewrites no shared details or vectors. TV libraries have no playlists, no
   chat and no chat index yet; their collections are Plex type 2 collections.
 - Item tables carry a media type, so other library kinds need no redesign.
+- **One media-type seam.** `internal/media` lists the kinds of library
+  (`media.Kinds`: films, shows) and what differs between them: the words
+  prompts use, what Plex's studio field means, which Plex sections a sync
+  reads. Code asks `media.Of(mediaType)` instead of comparing type strings,
+  and each package's tests check that every kind has what it needs, so a new
+  kind is one more entry. The web app's words live in
+  `web/src/lib/library/nouns.ts` and match it.
 
 **Proposal lifecycle.** `staged`, `approved` and `rejected` move freely among
 themselves; items are editable only in the first two. Apply runs

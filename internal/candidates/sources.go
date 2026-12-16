@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/SilmarilSoftware/mithrandir/internal/media"
 	"github.com/SilmarilSoftware/mithrandir/internal/proposals"
 )
 
@@ -95,7 +96,7 @@ func buckets(lib Library) []*bucket {
 		return b
 	}
 	facetMin := max(minFacetItems, len(items)/facetShare)
-	studio := WordsFor(lib.MediaType).Studio
+	studio := media.Of(lib.MediaType).Studio
 	for _, it := range items {
 		for _, d := range it.Directors {
 			get("director:"+fold(d), proposals.TypeDirector, strengthDirector, facetMin, "were directed by "+d).add(it)

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/SilmarilSoftware/mithrandir/internal/media"
 	"github.com/SilmarilSoftware/mithrandir/internal/proposals"
 )
 
@@ -69,8 +70,8 @@ type Existing struct {
 	Items []string
 }
 
-// Library is the input to Discover. MediaType is the library's, "movie"
-// or "show", and picks the words of the groups' evidence.
+// Library is the input to Discover. MediaType is the library's, and picks
+// the words of the groups' evidence (see media.Of).
 type Library struct {
 	MediaType   string
 	Items       []Item
@@ -219,7 +220,7 @@ type coverage struct {
 	items       map[string]Item
 	collections []namedCollection
 	existing    []Existing
-	words       Words
+	kind        media.Kind
 }
 
 // namedCollection is a Plex collection with the words that name it: the words of
@@ -233,7 +234,7 @@ type namedCollection struct {
 }
 
 func newCoverage(lib Library) *coverage {
-	c := &coverage{items: make(map[string]Item, len(lib.Items)), existing: lib.Existing, words: WordsFor(lib.MediaType)}
+	c := &coverage{items: make(map[string]Item, len(lib.Items)), existing: lib.Existing, kind: media.Of(lib.MediaType)}
 	for _, it := range lib.Items {
 		c.items[it.ID] = it
 	}
@@ -388,7 +389,7 @@ func (c *coverage) addition(g Group, what string, home Collection) (Group, bool)
 		Key: "into:" + home.OutputID + ":" + g.Key, Type: g.Type, Score: g.Score, Items: missing,
 		Into: home.OutputID, IntoTitle: home.Title,
 		Evidence: fmt.Sprintf("The collection '%s' has %d %s, among them %s. It holds %d of the %d %s that %s; %s",
-			home.Title, len(home.Items), c.words.Many, strings.Join(sample, "; "), len(in), len(g.Items), c.words.Many, what, rest),
+			home.Title, len(home.Items), c.kind.Many, strings.Join(sample, "; "), len(in), len(g.Items), c.kind.Many, what, rest),
 	}, true
 }
 

@@ -19,6 +19,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/candidates"
 	"github.com/SilmarilSoftware/mithrandir/internal/errcode"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
+	"github.com/SilmarilSoftware/mithrandir/internal/media"
 	"github.com/SilmarilSoftware/mithrandir/internal/proposals"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
@@ -691,11 +692,7 @@ func stage(groups []candidates.Group, lib candidates.Library, judged map[string]
 // "Add Heat to Crime" or "Add 2 films to Crime", cut to
 // candidates.MaxTitle.
 func additionTitle(items []string, titles map[string]string, collection, mediaType string) string {
-	noun := "films"
-	if mediaType == "show" {
-		noun = "shows"
-	}
-	title := fmt.Sprintf("Add %d %s to %s", len(items), noun, collection)
+	title := fmt.Sprintf("Add %s to %s", media.Of(mediaType).Count(len(items)), collection)
 	if len(items) == 1 {
 		title = fmt.Sprintf("Add %s to %s", titles[items[0]], collection)
 	}
@@ -812,8 +809,8 @@ func candidateItem(it store.LibraryItem) candidates.Item {
 	}
 }
 
-// prompts are the fixed parts of a library's categorize calls, in its
-// words (see candidates.Words).
+// prompts are the fixed parts of a library's categorize calls, in the
+// words of its kind (see media.Kind).
 type prompts struct {
 	// system starts every call about a group, and addition every call
 	// about an addition (see candidates.Group.Into), with additionQuestion
@@ -826,33 +823,29 @@ type prompts struct {
 	questions map[proposals.Type]string
 }
 
-// moviePrompts and showPrompts are the prompts of movie and show libraries.
-var (
-	moviePrompts = newPrompts(candidates.WordsFor("movie"), map[proposals.Type]string{
-		proposals.TypeSeries:   "Are they one film series or franchise? Leave out any movie that only has a similar title.",
+// kindPrompts are the prompts of each kind of library, by media type. A
+// kind's questions name what would make a group of its items a bad one.
+var kindPrompts = map[string]prompts{
+	media.Movie.Type: newPrompts(media.Movie, map[proposals.Type]string{
+		proposals.TypeSeries:   "Are they one film series or franchise? Leave out any film that only has a similar title.",
 		proposals.TypeDirector: "Is this a director whose films people look for by name?",
-		proposals.TypeStudio:   "Is this a studio people look for by name, with a style of its own, and not only the company that paid for or released the movies?",
+		proposals.TypeStudio:   "Is this a studio people look for by name, with a style of its own, and not only the company that paid for or released the films?",
 		proposals.TypeLabel:    labelQuestion,
-	})
-	showPrompts = newPrompts(candidates.WordsFor("show"), map[proposals.Type]string{
+	}),
+	media.Show.Type: newPrompts(media.Show, map[proposals.Type]string{
 		proposals.TypeSeries:   "Are they one franchise: a show with its spin-offs, sequels or remakes? Leave out any show that only has a similar title.",
 		proposals.TypeDirector: "Is this a director whose shows people look for by name?",
 		proposals.TypeStudio:   "Is this a network or streaming service people look for by name, with a style of its own, and not only the company that made or aired the shows?",
 		proposals.TypeLabel:    labelQuestion,
-	})
-)
+	}),
+}
 
 const labelQuestion = "The library's owner set this label. Is it something to browse by, and not a note such as a quality or to-watch tag?"
 
 // promptsFor returns the prompts of a library of the media type.
-func promptsFor(mediaType string) prompts {
-	if mediaType == "show" {
-		return showPrompts
-	}
-	return moviePrompts
-}
+func promptsFor(mediaType string) prompts { return kindPrompts[media.Of(mediaType).Type] }
 
-func newPrompts(w candidates.Words, questions map[proposals.Type]string) prompts {
+func newPrompts(w media.Kind, questions map[proposals.Type]string) prompts {
 	return prompts{
 		system: `You help organize a ` + w.Library + ` into collections. You get one candidate group: a line saying what its ` + w.Many + ` share, a question about them, then one line per ` + w.One + ` that starts with its number.
 Answer the question with JSON only:

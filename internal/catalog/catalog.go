@@ -18,6 +18,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
+	"github.com/SilmarilSoftware/mithrandir/internal/media"
 	"github.com/SilmarilSoftware/mithrandir/internal/plex"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
@@ -37,12 +38,6 @@ const DefaultPageSize = 500
 // ErrShortRead fails a sync whose section listing ended before the number of
 // movies Plex reported, so the section's catalog is left as it was.
 var ErrShortRead = errors.New("plex ended the movie listing early")
-
-// The media types of the sections a sync reads, and of their items.
-const (
-	mediaMovie = "movie"
-	mediaShow  = "show"
-)
 
 // PMS is what a sync reads from a Plex Media Server. *plex.PMSClient is
 // one; tests wrap it to act in the middle of a sync.
@@ -206,7 +201,7 @@ func (s *Service) SyncLibrary(ctx context.Context, j *jobs.Job) error {
 	}
 	// A TV library keeps no playlists, so its sync reads none.
 	var pls []store.CatalogPlaylist
-	if lib.MediaType != mediaShow {
+	if lib.MediaType != media.Show.Type {
 		if pls, err = readPlaylists(ctx, pms); err != nil {
 			return err
 		}
@@ -306,11 +301,9 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 	return s.after(ctx, tn, j, conn.ID, order)
 }
 
-// reads reports whether a sync reads a section of this type: movies and
-// TV shows, not music or photos.
-func (s *Service) reads(sec plex.Section) bool {
-	return sec.Type == mediaMovie || sec.Type == mediaShow
-}
+// reads reports whether a sync reads a section of this type: one of
+// media.Kinds, not music or photos.
+func (s *Service) reads(sec plex.Section) bool { return media.Supported(sec.Type) }
 
 // after runs AfterSync for the libraries a sync read, in order, then
 // AfterNewItems for each that it added items to.
@@ -375,7 +368,7 @@ func (s *Service) syncLibrary(ctx context.Context, tn *store.Tenant, pms PMS, li
 		size = DefaultPageSize
 	}
 	list := pms.Movies
-	if lib.MediaType == mediaShow {
+	if lib.MediaType == media.Show.Type {
 		list = pms.Shows
 	}
 	start, total := 0, 0
@@ -421,7 +414,7 @@ func (s *Service) syncLibrary(ctx context.Context, tn *store.Tenant, pms PMS, li
 		return err
 	}
 	p.removed += removed
-	if lib.MediaType == mediaShow {
+	if lib.MediaType == media.Show.Type {
 		return nil
 	}
 	return tn.SaveLibraryPlaylists(ctx, lib.ID, syncID, pls)

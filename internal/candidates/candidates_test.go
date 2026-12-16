@@ -376,10 +376,10 @@ func TestDiscoverAdditions(t *testing.T) {
 			Items: slices.Concat(rings, hobbit), Collections: []Collection{withOutput(middleEarth, "o1")}},
 			[]Group{{Key: "into:o1:series:lord rings", Type: proposals.TypeSeries, Score: 904, Items: ids(rings[3]),
 				Into: "o1", IntoTitle: "Middle Earth",
-				Evidence: "The collection 'Middle Earth' has 6 movies, among them The Lord of the Rings: The Fellowship of the Ring (2001); " +
+				Evidence: "The collection 'Middle Earth' has 6 films, among them The Lord of the Rings: The Fellowship of the Ring (2001); " +
 					"The Lord of the Rings: The Two Towers (2002); The Lord of the Rings: The Return of the King (2003); " +
 					"The Hobbit: An Unexpected Journey (2012); The Hobbit: The Desolation of Smaug (2013). " +
-					"It holds 3 of the 4 movies that share the title root 'lord rings'; the other one is listed below"}}},
+					"It holds 3 of the 4 films that share the title root 'lord rings'; the other one is listed below"}}},
 		{"the same collection not managed by Mithrandir", Library{
 			Items: slices.Concat(rings, hobbit), Collections: []Collection{middleEarth}}, nil},
 		{"a series two thirds inside a managed collection of mixed films", Library{
