@@ -9,6 +9,7 @@
 	import StepsLine from './StepsLine.svelte';
 	import type { Turn } from './turn';
 	import { splitMentions } from './mentions';
+	import type { Queued } from './queue';
 	import { groupTurns, type ChatTurn } from './turns';
 
 	type Message = components['schemas']['ChatMessageJSON'];
@@ -20,6 +21,8 @@
 		library = 'the library',
 		mediaType,
 		debug = false,
+		queued = [],
+		onunqueue = () => {},
 		onstaged = () => {}
 	}: {
 		messages: Message[];
@@ -35,6 +38,10 @@
 		 * on in Settings › Debug.
 		 */
 		debug?: boolean;
+		/** Messages that wait for the running reply to finish, or that were refused. */
+		queued?: Queued[];
+		/** Takes a waiting message back into the composer to edit, or drops it. */
+		onunqueue?: (id: number, edit: boolean) => void;
 		onstaged?: (draftId: string, proposalId: string) => void;
 	} = $props();
 
@@ -80,6 +87,15 @@
 		t.steps.length > 0 || t.replies.length > 0 || draftsOf(t).length > 0;
 </script>
 
+{#snippet words(text: string)}
+	{#each splitMentions(text) as part, j (j)}{#if 'mention' in part}<a
+				href={resolve(`collections/${part.mention.id}`)}
+				class="rounded-sm font-medium text-accent underline-offset-2 hover:underline"
+			>
+				@{part.mention.title}
+			</a>{:else}{part.text}{/if}{/each}
+{/snippet}
+
 {#snippet draftCard(d: ChatDraft)}
 	<DraftCard draft={d} {mediaType} onstaged={(p) => onstaged(d.id, p)} />
 {/snippet}
@@ -98,12 +114,7 @@
 				aria-label="You"
 				class="max-w-[80%] self-end rounded-2xl rounded-br-sm bg-raised px-4 py-2.5 whitespace-pre-wrap"
 			>
-				{#each splitMentions(t.user.text) as part, j (j)}{#if 'mention' in part}<a
-							href={resolve(`collections/${part.mention.id}`)}
-							class="rounded-sm font-medium text-accent underline-offset-2 hover:underline"
-						>
-							@{part.mention.title}
-						</a>{:else}{part.text}{/if}{/each}
+				{@render words(t.user.text)}
 			</li>
 		{/if}
 		{#if answered(t) || debuggable(t)}
@@ -154,4 +165,41 @@
 			{/if}
 		</li>
 	{/if}
+	<!-- A message on its way looks sent. One that waits for the reply to
+	     finish, or that was refused, is outlined and says so. -->
+	{#each queued as q (q.id)}
+		<li aria-label={q.sending ? 'You' : 'Not sent yet'} class="flex flex-col items-end gap-1.5">
+			<p
+				class={[
+					'max-w-[80%] rounded-2xl rounded-br-sm px-4 py-2.5 whitespace-pre-wrap',
+					q.sending ? 'bg-raised' : 'border border-dashed text-muted-fg'
+				]}
+			>
+				{@render words(q.text)}
+			</p>
+			{#if !q.sending}
+				<p class="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs text-muted-fg">
+					{#if q.error}
+						<span role="alert" class="text-danger">Not sent: {q.error}</span>
+					{:else}
+						<span>Waiting for the reply to finish</span>
+					{/if}
+					<button
+						type="button"
+						class="underline hover:text-fg"
+						onclick={() => onunqueue(q.id, true)}
+					>
+						Edit
+					</button>
+					<button
+						type="button"
+						class="underline hover:text-fg"
+						onclick={() => onunqueue(q.id, false)}
+					>
+						Remove
+					</button>
+				</p>
+			{/if}
+		</li>
+	{/each}
 </ol>

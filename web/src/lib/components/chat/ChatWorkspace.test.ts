@@ -258,7 +258,7 @@ describe('ChatWorkspace', () => {
 		expect(welcome).not.toBeInTheDocument();
 		expect(screen.queryByRole('group', { name: 'Suggestions' })).not.toBeInTheDocument();
 		expect(screen.getByRole('heading', { name: 'New chat' })).toBeInTheDocument();
-		expect(screen.getByText('Thinking…')).toBeInTheDocument();
+		expect(await screen.findByText('Thinking…')).toBeInTheDocument();
 		expect(goto).toHaveBeenCalledWith('/chat/c1', { reset: false });
 
 		stream.send('chat', chat('tool_started', { tool: 'search_library', summary: 'query: cosy' }));
@@ -344,23 +344,201 @@ describe('ChatWorkspace', () => {
 		expect(await screen.findByRole('alert')).toHaveTextContent('The reply failed: model timed out');
 	});
 
-	it('keeps the message when another reply is still running', async () => {
-		routes({
-			'GET /api/v1/conversations/c1': detail('c1', []),
-			'POST /api/v1/conversations/c1/messages': {
+	describe('while a reply runs', () => {
+		const job = (id: string, status = 'queued') => ({
+			id,
+			type: 'chat.turn',
+			status,
+			attempts: 0,
+			progressDone: 0,
+			progressTotal: 0
+		});
+		const accepted = (id: string, text: string, jobId: string) => ({
+			status: 202,
+			body: { message: msg(id, 'user', text), job: job(jobId) }
+		});
+		const busy = (jobId: string) => ({
+			status: 409,
+			body: {
 				status: 409,
-				body: { status: 409, detail: 'a chat reply is already running; wait for it to finish' }
+				detail: 'a chat reply is still running; wait for it to finish',
+				errors: [{ location: 'job', value: jobId }]
 			}
 		});
-		await start('c1');
-		await screen.findByRole('heading', { name: 'Heists' });
-		const box = screen.getByRole('textbox', { name: 'Message' });
-		await fireEvent.input(box, { target: { value: 'And comedies?' } });
-		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-		expect(await screen.findByRole('alert')).toHaveTextContent(
-			'a chat reply is already running; wait for it to finish'
-		);
-		expect(box).toHaveValue('And comedies?');
+		const posts = (seen: Request[]) =>
+			Promise.all(
+				seen
+					.filter((r) => r.method === 'POST' && r.url.endsWith('/conversations/c1/messages'))
+					.map(async (r) => ((await r.clone().json()) as { text: string }).text)
+			);
+		async function type(text: string) {
+			await fireEvent.input(screen.getByRole('textbox', { name: 'Message' }), {
+				target: { value: text }
+			});
+			await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+		}
+
+		// A new chat's first reply shows its question before the turn ends:
+		// its title comes after. A reply sent then waits for the turn's job.
+		it('queues a message sent before the reply ends and sends it when its job ends', async () => {
+			const question = 'Real expeditions or fictional adventures?';
+			// The reload after the reply finishes waits until the test lets it go.
+			let land = () => {};
+			const held = new Promise<void>((r) => (land = r));
+			let loads = 0;
+			const seen = routes({
+				'GET /api/v1/conversations/c1': async () => {
+					if (++loads === 1) return detail('c1', []);
+					await held;
+					return detail('c1', [
+						msg('m1', 'user', 'Exploring films?'),
+						msg('m2', 'assistant', question)
+					]);
+				},
+				'POST /api/v1/conversations/c1/messages': [
+					accepted('m1', 'Exploring films?', 'j1'),
+					accepted('m3', 'Fictional adventures', 'j2')
+				]
+			});
+			const { stream } = await start('c1');
+			await screen.findByRole('heading', { name: 'Heists' });
+			await type('Exploring films?');
+			await screen.findByText('Thinking…');
+			stream.send('job', job('j1', 'running'));
+			stream.send('chat', chat('token', { text: question }));
+			await screen.findByText(question);
+
+			await type('Fictional adventures');
+			const waiting = await screen.findByRole('listitem', { name: 'Not sent yet' });
+			expect(waiting).toHaveTextContent('Fictional adventures');
+			expect(waiting).toHaveTextContent('Waiting for the reply to finish');
+			expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+			expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+			stream.send('chat', chat('title', { title: 'Exploring films' }));
+			stream.send('chat', chat('finished'));
+			await screen.findByRole('heading', { name: 'Exploring films' });
+			expect(await posts(seen)).toEqual(['Exploring films?']);
+
+			// The job ends before the reload lands: the message waits for it, so
+			// the finished reply stays in view.
+			stream.send('job', job('j1', 'succeeded'));
+			await waitFor(() => expect(loads).toBe(2));
+			expect(await posts(seen)).toEqual(['Exploring films?']);
+			expect(screen.getByText(question)).toBeInTheDocument();
+
+			land();
+			await waitFor(async () =>
+				expect(await posts(seen)).toEqual(['Exploring films?', 'Fictional adventures'])
+			);
+			await waitFor(() =>
+				expect(screen.getAllByRole('listitem', { name: 'You' }).at(-1)).toHaveTextContent(
+					'Fictional adventures'
+				)
+			);
+			expect(screen.getByText(question)).toBeInTheDocument();
+			expect(screen.queryByRole('listitem', { name: 'Not sent yet' })).not.toBeInTheDocument();
+			expect(await screen.findByText('Thinking…')).toBeInTheDocument();
+		});
+
+		it('sends what was queued together, after a reply another tab started', async () => {
+			const seen = routes({
+				'GET /api/v1/conversations/c1': detail('c1', []),
+				'POST /api/v1/conversations/c1/messages': [busy('j9'), accepted('m1', 'x', 'j10')]
+			});
+			await start('c1');
+			await screen.findByRole('heading', { name: 'Heists' });
+			await type('And comedies?');
+			await waitFor(() =>
+				expect(screen.getByRole('listitem', { name: 'Not sent yet' })).toHaveTextContent(
+					'Waiting for the reply to finish'
+				)
+			);
+			await type('Before 1970');
+			expect(screen.getAllByRole('listitem', { name: 'Not sent yet' })).toHaveLength(2);
+			expect(await posts(seen)).toEqual(['And comedies?']);
+
+			FakeEventSource.last!.send('job', job('j9', 'succeeded'));
+			await waitFor(async () =>
+				expect(await posts(seen)).toEqual(['And comedies?', 'And comedies?\n\nBefore 1970'])
+			);
+		});
+
+		it('sends again at once when the reply it waited for ended meanwhile', async () => {
+			let tries = 0;
+			const seen = routes({
+				'GET /api/v1/conversations/c1': detail('c1', []),
+				'POST /api/v1/conversations/c1/messages': () => {
+					if (++tries > 1) return accepted('m1', 'And comedies?', 'j10');
+					// The reply's end reaches the page before this refusal does.
+					FakeEventSource.last!.send('job', job('j9', 'succeeded'));
+					return busy('j9');
+				}
+			});
+			await start('c1');
+			await screen.findByRole('heading', { name: 'Heists' });
+			await type('And comedies?');
+			await waitFor(async () =>
+				expect(await posts(seen)).toEqual(['And comedies?', 'And comedies?'])
+			);
+			expect(await screen.findByRole('listitem', { name: 'You' })).toHaveTextContent(
+				'And comedies?'
+			);
+		});
+
+		it('says why a message was refused and takes it back to edit, or removes it', async () => {
+			routes({
+				'GET /api/v1/conversations/c1': detail('c1', []),
+				'POST /api/v1/conversations/c1/messages': {
+					status: 422,
+					body: { status: 422, detail: 'the message is too long for the chat model' }
+				}
+			});
+			await start('c1');
+			await screen.findByRole('heading', { name: 'Heists' });
+			await type('A very long message');
+			const refused = await screen.findByRole('listitem', { name: 'Not sent yet' });
+			expect(within(refused).getByRole('alert')).toHaveTextContent(
+				'Not sent: the message is too long for the chat model'
+			);
+			const box = screen.getByRole('textbox', { name: 'Message' });
+			await fireEvent.input(box, { target: { value: 'Shorter' } });
+			await fireEvent.click(within(refused).getByRole('button', { name: 'Edit' }));
+			expect(box).toHaveValue('A very long message\n\nShorter');
+			expect(screen.queryByRole('listitem', { name: 'Not sent yet' })).not.toBeInTheDocument();
+
+			await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+			const again = await screen.findByRole('listitem', { name: 'Not sent yet' });
+			await waitFor(() => expect(within(again).getByRole('alert')).toBeInTheDocument());
+			await fireEvent.click(within(again).getByRole('button', { name: 'Remove' }));
+			expect(screen.queryByRole('listitem', { name: 'Not sent yet' })).not.toBeInTheDocument();
+			expect(box).toHaveValue('');
+		});
+
+		it('keeps a sent message through a reload read before it was saved', async () => {
+			let release = () => {};
+			const held = new Promise<void>((r) => (release = r));
+			let loads = 0;
+			routes({
+				'GET /api/v1/conversations/c1': async () => {
+					if (++loads === 1) return detail('c1', []);
+					await held;
+					return detail('c1', [msg('m0', 'assistant', 'Welcome back.')]);
+				},
+				'POST /api/v1/conversations/c1/messages': () => {
+					// The stream reconnects; its reload reads the chat before the message lands.
+					FakeEventSource.last!.send('ready', {});
+					return accepted('m1', 'And comedies?', 'j1');
+				}
+			});
+			await start('c1');
+			await screen.findByRole('heading', { name: 'Heists' });
+			await type('And comedies?');
+			await screen.findByText('Thinking…');
+			release();
+			await screen.findByText('Welcome back.');
+			expect(screen.getByRole('listitem', { name: 'You' })).toHaveTextContent('And comedies?');
+		});
 	});
 
 	it('says when search by meaning is unavailable and links to the index', async () => {

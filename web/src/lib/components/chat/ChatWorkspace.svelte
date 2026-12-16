@@ -34,6 +34,7 @@
 	import { encodeMentions, plainMentions, unsendMentions, type Mention } from './mentions';
 	import MessageView from './MessageView.svelte';
 	import { applyChat, newTurn, type Turn } from './turn';
+	import { busyJob, nextBatch, type Queued } from './queue';
 
 	type Conversation = components['schemas']['ConversationInLibrary'];
 	type Message = components['schemas']['ChatMessageJSON'];
@@ -95,7 +96,22 @@
 	// The collections and playlists picked with @ in the composer.
 	let mentions = $state<Mention[]>([]);
 	let composer: HTMLTextAreaElement | undefined = $state();
-	let sending = $state(false);
+	// A new chat is being started for the first message.
+	let starting = $state(false);
+	// Messages wait here while a reply runs, since the server answers one
+	// message of a person's at a time, then go to their chat together.
+	let queue = $state<Queued[]>([]);
+	let queued = 0;
+	let flushing = false;
+	// The person's chat reply job that is running, as far as the page knows,
+	// and the ones it has seen end. A reply's words can finish before its job
+	// does (a new chat's title comes after them), and only the job's end
+	// frees the server for the next message.
+	let running = '';
+	const ended: Record<string, true> = {};
+	// The reload after a reply finished, which a queued message waits for so
+	// the finished reply never blinks out under the next one.
+	let reloading: Promise<void> = Promise.resolve();
 	// svelte-ignore state_referenced_locally
 	let models = $state(offered);
 	// A picked model is saved before a message can go to it.
@@ -129,6 +145,7 @@
 	const library = $derived(libraries.find((l) => l.id === libraryId));
 	// Starting a conversation moves the composer. Typing or prefilling it does not.
 	const welcome = $derived(!current && !conversationId);
+	const waiting = $derived(queue.filter((q) => q.conversationId === current));
 	const showHistory = $derived(!welcome || conversations.length > 0);
 	const title = $derived(current ? listed?.title || opened.title || 'New chat' : 'New chat');
 	// The picker offers the libraries the switcher does, and the open
@@ -170,7 +187,10 @@
 			failure = problemDetail(error, 'Could not load this conversation.');
 			return;
 		}
+		// A message sent after the reload was read stays until the next one.
+		const sent = messages.find((m) => m.id === turn?.messageId);
 		messages = data.messages ?? [];
+		if (sent && !messages.some((m) => m.id === sent.id)) messages = [...messages, sent];
 		drafts = data.drafts ?? [];
 		opened = {
 			libraryId: data.libraryId,
@@ -228,7 +248,7 @@
 	async function send(e: Event) {
 		e.preventDefault();
 		const body = text.trim();
-		if (!body || sending || picking) return;
+		if (!body || starting || picking) return;
 		const sent = encodeMentions(text, mentions).trim();
 		// The public demo refuses any other question; say so before starting
 		// a chat it would leave empty.
@@ -236,15 +256,16 @@
 			showDemoRefusal(demoChatRefusal);
 			return;
 		}
-		sending = true;
 		sendError = '';
 		if (!current) {
+			starting = true;
 			const { data, error } = await api.POST('/api/v1/libraries/{id}/conversations', {
 				params: { path: { id: libraryId } },
 				body: {}
 			});
+			starting = false;
 			if (!data) {
-				[sending, sendError] = [false, problemDetail(error, 'Could not start a conversation.')];
+				sendError = problemDetail(error, 'Could not start a conversation.');
 				return;
 			}
 			const started = { ...data, libraryTitle: library?.title ?? '' };
@@ -256,25 +277,65 @@
 			// The address follows the new chat; the page stays mounted.
 			void goto(resolve(`chat/${data.id}`), { reset: false });
 		}
-		const { data, error, response } = await api.POST('/api/v1/conversations/{id}/messages', {
-			params: { path: { id: current } },
-			// Mentions know their place in the untrimmed text.
-			body: { text: sent }
-		});
-		sending = false;
-		if (!data) {
-			sendError =
-				response.status === 409
-					? problemDetail(
-							error,
-							'Mithrandir is still answering another message. Send this once it finishes.'
-						)
-					: problemDetail(error, 'Could not send your message.');
-			return;
-		}
+		queue = [...queue, { id: ++queued, conversationId: current, text: sent, sending: false }];
 		[text, mentions] = ['', []];
-		if (!messages.some((m) => m.id === data.message.id)) messages = [...messages, data.message];
-		if (turn?.messageId !== data.message.id) turn = newTurn(data.message.id);
+		void flush();
+	}
+
+	// Sends the waiting messages of the chat first in line as one message,
+	// unless a reply is running. A refusal because one is running keeps
+	// them waiting for its end; any other refusal stays on them, to edit.
+	async function flush() {
+		const batch = nextBatch(queue);
+		if (flushing || running || !batch.length) return;
+		flushing = true;
+		const ids = new Set(batch.map((q) => q.id));
+		const to = batch[0].conversationId;
+		const mark = (change: Partial<Queued>) =>
+			(queue = queue.map((q) => (ids.has(q.id) ? { ...q, ...change } : q)));
+		mark({ sending: true });
+		try {
+			if (to === current) await reloading;
+			const { data, error, response } = await api.POST('/api/v1/conversations/{id}/messages', {
+				params: { path: { id: to } },
+				// Each mention is written into its message, so joining keeps them.
+				body: { text: batch.map((q) => q.text).join('\n\n') }
+			});
+			if (data) {
+				queue = queue.filter((q) => !ids.has(q.id));
+				if (!ended[data.job.id]) running = data.job.id;
+				if (to !== current) return;
+				if (!messages.some((m) => m.id === data.message.id)) messages = [...messages, data.message];
+				if (turn?.messageId !== data.message.id) turn = newTurn(data.message.id);
+				return;
+			}
+			const job = response.status === 409 ? busyJob(error) : '';
+			if (!job)
+				mark({ sending: false, error: problemDetail(error, 'Could not send your message.') });
+			else {
+				mark({ sending: false });
+				if (!ended[job]) running = job;
+			}
+		} catch {
+			mark({ sending: false, error: 'Could not send your message.' });
+		} finally {
+			flushing = false;
+		}
+		// Others may go now: after a refusal of another kind, or when the
+		// reply that was running has ended meanwhile.
+		if (!running) void flush();
+	}
+
+	// Edit takes a waiting message back into the composer, before what is
+	// typed there; Remove drops it.
+	function unqueue(id: number, edit: boolean) {
+		const q = queue.find((x) => x.id === id);
+		if (!q || q.sending) return;
+		queue = queue.filter((x) => x.id !== id);
+		if (!edit) return;
+		const typed = encodeMentions(text, mentions).trim();
+		({ text, mentions } = unsendMentions(typed ? `${q.text}\n\n${typed}` : q.text));
+		composer?.focus();
 	}
 
 	function onchat(e: ChatEvent) {
@@ -286,7 +347,7 @@
 		if (e.conversationId !== current) return;
 		turn = applyChat(turn, e);
 		if (e.kind === 'finished' || e.kind === 'failed') {
-			void loadConversation();
+			reloading = loadConversation();
 			void loadList();
 		}
 	}
@@ -301,11 +362,21 @@
 		if (turn && !turn.done) turn = { ...turn, text: '', tools: [] };
 		void loadList();
 		void loadIndex();
-		void loadConversation();
+		reloading = loadConversation();
+		// The running reply may have ended unseen; a send that finds it still
+		// running learns so.
+		running = '';
+		void flush();
 	}
 
 	function onjob(job: Job) {
 		if (job.type === 'index.library') void loadIndex();
+		if (job.type !== 'chat.turn') return;
+		if (job.status === 'succeeded' || job.status === 'failed') {
+			ended[job.id] = true;
+			if (running === job.id) running = '';
+			void flush();
+		} else if (!ended[job.id]) running = job.id;
 	}
 
 	async function remove() {
@@ -320,6 +391,7 @@
 			return;
 		}
 		conversations = conversations.filter((x) => x.id !== c.id);
+		queue = queue.filter((q) => q.conversationId !== c.id);
 		if (c.id === current) {
 			startNew();
 			void goto(resolve('chat'));
@@ -482,11 +554,13 @@
 				<h2 class="text-center text-2xl font-semibold tracking-tight text-balance sm:text-4xl">
 					What would you like to watch?
 				</h2>
-			{:else if messages.length || turn}
+			{:else if messages.length || turn || waiting.length}
 				<MessageView
 					{messages}
 					{drafts}
 					{turn}
+					queued={waiting}
+					onunqueue={unqueue}
 					{debug}
 					library={library?.title ?? listed?.libraryTitle}
 					mediaType={library?.mediaType}
@@ -554,7 +628,7 @@
 					size="icon"
 					aria-label="Send"
 					class="size-11 rounded-xl"
-					disabled={sending || picking || !text.trim() || !libraryId}
+					disabled={starting || picking || !text.trim() || !libraryId}
 				>
 					{@render icon('M12 19V5M5 12l7-7 7 7')}
 				</Button>
@@ -565,7 +639,7 @@
 						<button
 							type="button"
 							class="min-h-10 rounded-full border px-3.5 text-sm text-muted-fg hover:bg-raised hover:text-fg"
-							disabled={sending}
+							disabled={starting}
 							onclick={() => suggest(idea)}
 						>
 							{plainMentions(idea)}

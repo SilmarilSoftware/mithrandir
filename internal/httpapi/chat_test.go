@@ -169,10 +169,13 @@ func TestSendChatMessage(t *testing.T) {
 	if status != http.StatusAccepted || msg["role"] != "user" || msg["text"] != "Heists?" || job["type"] != chat.JobType || job["status"] != "queued" {
 		t.Fatalf("POST message = %d %v, want 202 with the message and a queued turn", status, body)
 	}
-	// One AI request per user: another conversation waits for that turn.
-	if status, body := e.review(t, r.s, "POST", send(second), map[string]any{"text": "Capers?"}); status != http.StatusConflict ||
-		!strings.Contains(body["detail"].(string), "still running") {
-		t.Errorf("POST while a turn is queued = %d %v, want 409", status, body)
+	// One AI request per user: another conversation waits for that turn,
+	// and the refusal names its job so the page can send once it ends.
+	status, body = e.review(t, r.s, "POST", send(second), map[string]any{"text": "Capers?"})
+	if errs, _ := body["errors"].([]any); status != http.StatusConflict ||
+		!strings.Contains(body["detail"].(string), "still running") ||
+		len(errs) != 1 || errs[0].(map[string]any)["location"] != "job" || errs[0].(map[string]any)["value"] != job["id"] {
+		t.Errorf("POST while a turn is queued = %d %v, want 409 naming job %v", status, body, job["id"])
 	}
 	if msgs, _ := r.tn.ChatMessages(ctx, second["id"].(string)); len(msgs) != 0 {
 		t.Errorf("a refused message was saved: %+v", msgs)
