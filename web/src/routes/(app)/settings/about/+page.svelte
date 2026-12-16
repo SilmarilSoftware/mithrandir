@@ -17,7 +17,7 @@
 	<h2 class="sr-only">About</h2>
 	<Wizard class="mb-2 w-17 text-accent sm:w-20" />
 	<p class="text-2xl font-semibold tracking-tight sm:text-3xl">Mithrandir</p>
-	<p class="text-muted-fg">Your personal AI film curator for Plex.</p>
+	<p class="text-muted-fg">Your personal AI curator for Plex.</p>
 	<ServerVersion />
 </header>
 <Card

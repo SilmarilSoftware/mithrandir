@@ -12,7 +12,7 @@
 		<Wizard class="w-36 text-fg" />
 		<div class="flex flex-col items-center gap-1">
 			<h1 class="text-2xl font-semibold tracking-tight lowercase">Mithrandir</h1>
-			<p class="text-sm text-muted-fg">Your personal AI film curator for Plex.</p>
+			<p class="text-sm text-muted-fg">Your personal AI curator for Plex.</p>
 		</div>
 	</header>
 	<main class="w-full max-w-sm">{@render children()}</main>

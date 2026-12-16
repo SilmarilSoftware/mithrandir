@@ -85,7 +85,7 @@ Tailwind's default scale.
 from the same shape. `Wizard` in `web/src/lib/components/shell` draws it inline
 in `currentColor`. The logo is the wizard in the accent colour beside the name
 in lowercase. A larger wizard heads the signed-out pages, a new chat and
-Settings › About. The tagline is "Your personal AI film curator for Plex." The
+Settings › About. The tagline is "Your personal AI curator for Plex." The
 favicon and home-screen icons in `web/static/brand` are the wizard in linen on
 a twilight tile in both themes.
 

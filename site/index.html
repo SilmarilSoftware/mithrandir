@@ -14,7 +14,7 @@
 		<title>Mithrandir: self-hosted AI collections and playlists for Plex</title>
 		<meta
 			name="description"
-			content="Mithrandir is a free, open source AI film curator for Plex that you host yourself. Chat with your movie library, get collection and playlist suggestions from Ollama or the model you choose, and approve every change. One Docker container, on Unraid too."
+			content="Mithrandir is a free, open source AI curator for Plex that you host yourself. Chat with your movie and TV libraries, get collection and playlist suggestions from Ollama or the model you choose, and approve every change. One Docker container, on Unraid too."
 		/>
 		<link rel="canonical" href="{{url}}" />
 		<meta name="color-scheme" content="dark light" />
@@ -29,7 +29,7 @@
 
 		<meta property="og:type" content="website" />
 		<meta property="og:site_name" content="Mithrandir" />
-		<meta property="og:title" content="Mithrandir: your personal AI film curator for Plex" />
+		<meta property="og:title" content="Mithrandir: your personal AI curator for Plex" />
 		<meta
 			property="og:description"
 			content="Chat with your Plex library, get collection and playlist suggestions from the AI model you choose, and approve every change. Free, open source and self-hosted."
@@ -40,7 +40,7 @@
 		<meta property="og:image:height" content="640" />
 		<meta
 			property="og:image:alt"
-			content="The Mithrandir wizard beside the name and the words Your personal AI film curator for Plex"
+			content="The Mithrandir wizard beside the name and the words Your personal AI curator for Plex"
 		/>
 		<meta name="twitter:card" content="summary_large_image" />
 
@@ -49,7 +49,7 @@
 				"@context": "https://schema.org",
 				"@type": "SoftwareApplication",
 				"name": "Mithrandir",
-				"description": "A self-hosted AI film curator for Plex: chat with your library, get collection and playlist suggestions from the model you choose, and approve every change.",
+				"description": "A self-hosted AI curator for Plex: chat with your library, get collection and playlist suggestions from the model you choose, and approve every change.",
 				"url": "{{url}}",
 				"image": "{{url}}social.png",
 				"screenshot": "{{url}}media/hero.png",
@@ -100,12 +100,12 @@
 				<div class="wrap hero-text">
 					<svg class="hero-mark" aria-hidden="true"><use href="#wizard" /></svg>
 					<p class="eyebrow">Free, open source and self-hosted</p>
-					<h1>Your personal AI film curator for Plex.</h1>
+					<h1>Your personal AI curator for Plex.</h1>
 					<p class="lead">
-						Mithrandir reads your film libraries, uses an AI model of your choosing to suggest
-						collections and playlists, and lets you chat with your library to find something to
-						watch. Every change waits for a person to approve it, and it runs as one small
-						container next to Plex.
+						Mithrandir reads your film and TV libraries, uses an AI model of your choosing to
+						suggest collections and playlists, and lets you chat with your library to find
+						something to watch. Every change waits for a person to approve it, and it runs as one
+						small container next to Plex.
 					</p>
 					<div class="actions">
 						<a class="btn btn-primary" href="#install">Install Mithrandir</a>
@@ -510,7 +510,10 @@ volumes:
 				</details>
 				<details>
 					<summary>Does it work with TV shows?</summary>
-					<p>Not yet. Mithrandir works with film (movie) libraries today.</p>
+					<p>
+						Yes. TV libraries work the same way as films, show by show: collections, playlists and
+						chat. A playlist of shows plays every episode of each in Plex.
+					</p>
 				</details>
 				<details>
 					<summary>Is it free?</summary>
