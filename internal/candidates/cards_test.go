@@ -63,6 +63,8 @@ func TestCard(t *testing.T) {
 		{"empty fields left out", Item{Title: "Bare"}, TierSummary, "3 | Bare"},
 		{"runtime after the year", Item{Title: "Alien", Year: 1979, Minutes: 117}, TierBasic, "3 | Alien (1979, 117 min)"},
 		{"runtime with no year", Item{Title: "Alien", Minutes: 117}, TierBasic, "3 | Alien (117 min)"},
+		{"a show's seasons in place of its runtime", Item{Title: "The Wire", Year: 2002, Seasons: 5, Minutes: 59}, TierBasic, "3 | The Wire (2002, 5 seasons)"},
+		{"one season", Item{Title: "Chernobyl", Year: 2019, Seasons: 1}, TierBasic, "3 | Chernobyl (2019, 1 season)"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
