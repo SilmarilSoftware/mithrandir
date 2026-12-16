@@ -16,8 +16,9 @@ import (
 const demoPrompt = "Find me some Christmas movies"
 
 // newPublicDemo is the public demo, set up as the app sets it up: its owner
-// signed in, connected and synced before any visitor arrives.
-func newPublicDemo(t *testing.T) (*authEnv, reviewer, *PublicDemo) {
+// signed in, connected and synced before any visitor arrives. edit, if set,
+// changes the demo before it serves.
+func newPublicDemo(t *testing.T, edit ...func(*PublicDemo)) (*authEnv, reviewer, *PublicDemo) {
 	t.Helper()
 	fx, err := fakeplex.LoadFile("../../testdata/fakeplex/small.json")
 	if err != nil {
@@ -27,6 +28,9 @@ func newPublicDemo(t *testing.T) (*authEnv, reviewer, *PublicDemo) {
 	e := newAuthEnvDeps(t, testOrigin, fx, func(d *Deps) { deps = *d })
 	owner := e.newReviewerAs(t, "plex-a", fakeAccountToken, store.RoleAdmin)
 	demo := &PublicDemo{OwnerID: owner.tn.UserID(), ResetsAt: t0.Add(time.Hour), Prompts: []string{demoPrompt}, FilmPrompt: "More like this"}
+	for _, f := range edit {
+		f(demo)
+	}
 	deps.PublicDemo = demo
 	e.srv = httptest.NewServer(New(deps))
 	t.Cleanup(e.srv.Close)
@@ -50,6 +54,14 @@ func TestPublicDemoSignsVisitorsInAsItsOwner(t *testing.T) {
 	}
 	if _, setup := e.do(t, req{method: http.MethodGet, path: "/api/v1/setup"}); setup["publicDemo"] != true {
 		t.Errorf("setup = %v, want publicDemo", setup)
+	}
+}
+
+func TestDemoSignInFailsWithoutItsOwner(t *testing.T) {
+	t.Parallel()
+	e, _, _ := newPublicDemo(t, func(d *PublicDemo) { d.OwnerID = "gone" })
+	if resp, _ := e.do(t, req{method: http.MethodPost, path: "/api/v1/auth/demo", origin: testOrigin}); resp.StatusCode != http.StatusInternalServerError {
+		t.Errorf("demo sign-in = %d, want 500", resp.StatusCode)
 	}
 }
 

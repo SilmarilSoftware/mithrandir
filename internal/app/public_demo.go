@@ -70,108 +70,85 @@ func runPublicDemo(ctx context.Context, cfg config.Config, opts Options) error {
 // asked for. The jobs this queues run here, before the job runner starts,
 // so the first visitor finds the demo ready.
 func seedPublicDemo(ctx context.Context, s *services, st *store.Store, fakes *demo.Fakes, resetsAt time.Time) (*httpapi.PublicDemo, error) {
-	tn, err := signInDemoOwner(ctx, s, st)
+	var (
+		pending auth.PendingSignIn
+		done    *auth.SignedIn
+		tn      *store.Tenant
+		conn    store.PlexConnection
+		libs    []store.Library
+		lib     store.Library
+		admin   *store.Admin
+		list    []store.Adoptable
+		adopted = map[string]string{}
+	)
+	drain := func() error { _, err := s.runner.Drain(ctx); return err }
+	err := seed([]seedStep{
+		{"sign-in", func() (err error) {
+			pending, err = s.signIn.Start(ctx, auth.SignInRequest{Kind: auth.KindLogin})
+			return err
+		}},
+		{"approval", func() (err error) {
+			if done, err = s.signIn.Poll(ctx, pending.State, ""); err == nil && done == nil {
+				err = errors.New("fake Plex did not approve the PIN")
+			}
+			return err
+		}},
+		{"owner", func() (err error) { tn, err = st.Tenant(ctx, done.Session.Session.UserID); return err }},
+		// Visitors get sessions of their own, so the sign-in's ends at once.
+		{"sign-in session", func() error { return tn.RevokeSession(ctx, done.Session.Session.ID) }},
+		{"connect", func() (err error) { conn, err = s.conns.Connect(ctx, tn, fakes.ServerID); return err }},
+		{"sync", func() error { _, _, err := s.catalog.StartSync(ctx, tn, conn.ID); return err }},
+		{"sync jobs", drain},
+		{"libraries", func() (err error) { libs, err = tn.Libraries(ctx); return err }},
+		{"library", func() (err error) { lib, err = findLibrary(libs, publicDemoLibrary); return err }},
+		{"admin", func() (err error) { admin, err = tn.Admin(ctx); return err }},
+		{"turn on", func() error { return admin.SetLibraryEnabled(ctx, lib.ID, true) }},
+		{"library sync", func() error { _, _, err := s.catalog.StartSyncForLibraryOn(ctx, tn, conn.ID); return err }},
+		{"library sync jobs", drain},
+		{"adoptable", func() (err error) { list, err = tn.AdoptableOutputs(ctx, lib.ID, true); return err }},
+		{"adopt", func() error {
+			for _, a := range list {
+				o, err := s.outputs.Adopt(ctx, tn, lib.ID, a.Kind, a.RatingKey)
+				if err != nil {
+					return fmt.Errorf("%q: %w", a.Title, err)
+				}
+				adopted[o.Title] = o.ID
+			}
+			return nil
+		}},
+		{"first look", func() error { _, _, err := s.categorizer.Start(ctx, tn, lib.ID); return err }},
+		{"first look jobs", drain},
+	})
 	if err != nil {
-		return nil, err
-	}
-	conn, err := s.conns.Connect(ctx, tn, fakes.ServerID)
-	if err != nil {
-		return nil, fmt.Errorf("public demo connect: %w", err)
-	}
-	if err := runJobs(ctx, s, func() error { _, _, err := s.catalog.StartSync(ctx, tn, conn.ID); return err }); err != nil {
-		return nil, err
-	}
-	lib, err := demoLibrary(ctx, tn)
-	if err != nil {
-		return nil, err
-	}
-	admin, err := tn.Admin(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("public demo admin: %w", err)
-	}
-	if err := admin.SetLibraryEnabled(ctx, lib.ID, true); err != nil {
-		return nil, fmt.Errorf("public demo library: %w", err)
-	}
-	if err := runJobs(ctx, s, func() error { _, _, err := s.catalog.StartSyncForLibraryOn(ctx, tn, conn.ID); return err }); err != nil {
-		return nil, err
-	}
-	adopted, err := adoptAll(ctx, s, tn, lib.ID)
-	if err != nil {
-		return nil, err
-	}
-	if err := runJobs(ctx, s, func() error { _, _, err := s.categorizer.Start(ctx, tn, lib.ID); return err }); err != nil {
 		return nil, err
 	}
 	return &httpapi.PublicDemo{OwnerID: tn.UserID(), ResetsAt: resetsAt, Prompts: demoPrompts(adopted), FilmPrompt: demo.FilmPrompt}, nil
 }
 
-// signInDemoOwner signs fake Plex's owner in, the first sign-in, which
-// makes them admin. Visitors get sessions of their own, so the sign-in's
-// session ends at once.
-func signInDemoOwner(ctx context.Context, s *services, st *store.Store) (*store.Tenant, error) {
-	pending, err := s.signIn.Start(ctx, auth.SignInRequest{Kind: auth.KindLogin})
-	if err != nil {
-		return nil, fmt.Errorf("public demo sign-in: %w", err)
-	}
-	done, err := s.signIn.Poll(ctx, pending.State, "")
-	if err == nil && done == nil {
-		err = errors.New("fake Plex did not approve the PIN")
-	}
-	if err != nil {
-		return nil, fmt.Errorf("public demo sign-in: %w", err)
-	}
-	tn, err := st.Tenant(ctx, done.Session.Session.UserID)
-	if err != nil {
-		return nil, fmt.Errorf("public demo owner: %w", err)
-	}
-	if err := tn.RevokeSession(ctx, done.Session.Session.ID); err != nil {
-		return nil, fmt.Errorf("public demo sign-in: %w", err)
-	}
-	return tn, nil
+// seedStep is one thing the public demo's owner does to set it up.
+type seedStep struct {
+	name string
+	do   func() error
 }
 
-// runJobs queues jobs with queue, then runs them and every job they queue
-// in turn.
-func runJobs(ctx context.Context, s *services, queue func() error) error {
-	if err := queue(); err != nil {
-		return fmt.Errorf("public demo: %w", err)
-	}
-	if _, err := s.runner.Drain(ctx); err != nil {
-		return fmt.Errorf("public demo jobs: %w", err)
+// seed takes steps in order, and stops at the first that fails.
+func seed(steps []seedStep) error {
+	for _, s := range steps {
+		if err := s.do(); err != nil {
+			return fmt.Errorf("public demo %s: %w", s.name, err)
+		}
 	}
 	return nil
 }
 
-// demoLibrary is the library the public demo turns on.
-func demoLibrary(ctx context.Context, tn *store.Tenant) (store.Library, error) {
-	libs, err := tn.Libraries(ctx)
-	if err != nil {
-		return store.Library{}, fmt.Errorf("public demo libraries: %w", err)
-	}
+// findLibrary is the library with title.
+func findLibrary(libs []store.Library, title string) (store.Library, error) {
 	for _, l := range libs {
-		if l.Title == publicDemoLibrary {
+		if l.Title == title {
 			return l, nil
 		}
 	}
-	return store.Library{}, fmt.Errorf("public demo: fake Plex has no %s library", publicDemoLibrary)
-}
-
-// adoptAll adopts every collection and playlist made in Plex in the
-// library, and returns the managed outputs by title.
-func adoptAll(ctx context.Context, s *services, tn *store.Tenant, libraryID string) (map[string]string, error) {
-	list, err := tn.AdoptableOutputs(ctx, libraryID, true)
-	if err != nil {
-		return nil, fmt.Errorf("public demo adoptable: %w", err)
-	}
-	ids := map[string]string{}
-	for _, a := range list {
-		o, err := s.outputs.Adopt(ctx, tn, libraryID, a.Kind, a.RatingKey)
-		if err != nil {
-			return nil, fmt.Errorf("public demo adopt %q: %w", a.Title, err)
-		}
-		ids[o.Title] = o.ID
-	}
-	return ids, nil
+	return store.Library{}, fmt.Errorf("fake Plex has no %s library", title)
 }
 
 // demoPrompts are the chat messages the demo offers, as the composer sends

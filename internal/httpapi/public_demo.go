@@ -9,6 +9,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 	"github.com/SilmarilSoftware/mithrandir/internal/errcode"
 )
 
@@ -120,11 +121,11 @@ func (d Deps) startDemoSession(ctx context.Context, _ *struct{}) (*demoSessionOu
 	if d.PublicDemo == nil {
 		return nil, huma.Error404NotFound("this is not the public demo")
 	}
+	var started auth.Started
 	t, err := d.Sessions.Store.Tenant(ctx, d.PublicDemo.OwnerID)
-	if err != nil {
-		return nil, internalError(ctx, d, "demo owner", err)
+	if err == nil {
+		started, err = d.Sessions.Start(ctx, t)
 	}
-	started, err := d.Sessions.Start(ctx, t)
 	if err != nil {
 		return nil, internalError(ctx, d, "start demo session", err)
 	}
