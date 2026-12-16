@@ -6,8 +6,8 @@
 	import RelativeTime from '../poster/RelativeTime.svelte';
 
 	// One quiet line under a library: when it last synced, how much of it chat
-	// can search, and a link to its settings. The index part follows index
-	// jobs live, and a library without chat, such as a TV library, has none.
+	// can search, in the words of its media type, and a link to its settings.
+	// The index part follows index jobs live.
 	// The link moves to Settings › Libraries once that page exists.
 	let {
 		libraryId,
