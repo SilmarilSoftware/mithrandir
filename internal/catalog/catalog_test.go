@@ -185,6 +185,66 @@ func TestSyncReadsMoviesAndCollections(t *testing.T) {
 	}
 }
 
+// With show sections on, a sync records the TV section as a show library,
+// off for an admin like any library, and once it is on reads each show
+// once with its counts, and its collections of shows. A show library gets
+// no playlists: Plex fills them with episodes.
+func TestSyncReadsShowSections(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	e.svc.Shows = true
+	if run := e.sync(t); run.Status != store.JobSucceeded || run.ProgressTotal != 125 {
+		t.Fatalf("first sync = %+v, want only the 125 movies read", run)
+	}
+	libs, err := e.tn.Libraries(ctx)
+	i := slices.IndexFunc(libs, func(l store.Library) bool { return l.MediaType == "show" })
+	if err != nil || len(libs) != 2 || i < 0 {
+		t.Fatalf("Libraries = %+v, %v; want the movie and show libraries", libs, err)
+	}
+	tv := libs[i]
+	if tv.Enabled || tv.SectionKey != "2" || tv.Title != "TV Shows" {
+		t.Errorf("TV library = %+v; want section 2, off", tv)
+	}
+	a, err := e.tn.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetLibraryEnabled(ctx, tv.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if run := e.sync(t); run.Status != store.JobSucceeded || run.ProgressTotal != 128 {
+		t.Fatalf("sync with the TV library on = %+v, want 125 movies and 3 shows read", run)
+	}
+	items, err := e.tn.LibraryItems(ctx, tv.ID)
+	if err != nil || len(live(items)) != 3 {
+		t.Fatalf("TV items = %+v, %v; want 3 shows", items, err)
+	}
+	j := slices.IndexFunc(items, func(it store.LibraryItem) bool { return it.RatingKey == "3010" })
+	if got := items[j]; got.MediaType != "show" || got.Title != "Harbor Patrol: Night Shift" || got.Seasons != 7 || got.Episodes != 154 ||
+		got.Studio != "Fixture Network" || len(got.Directors) != 0 || !slices.Equal(got.GUIDs, []string{"imdb://tt9003010", "tvdb://93010"}) {
+		t.Errorf("show 3010 = %+v", got)
+	}
+	cols, err := e.tn.PlexCollections(ctx, tv.ID)
+	if err != nil || len(cols) != 1 || cols[0].Subtype != "show" || !slices.Equal(cols[0].ItemRatingKeys, []string{"3000", "3010"}) {
+		t.Errorf("TV collections = %+v, %v", cols, err)
+	}
+	if pls, err := e.tn.PlexPlaylists(ctx, tv.ID); err != nil || len(pls) != 0 {
+		t.Errorf("TV playlists = %+v, %v; want none", pls, err)
+	}
+
+	// A webhook's sync of the TV library reads its shows alone.
+	run, started, err := e.svc.StartLibrarySync(ctx, e.tn, tv.ID)
+	if err != nil || !started {
+		t.Fatalf("StartLibrarySync = %v, %v", started, err)
+	}
+	if _, err := e.runner.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if run, err = e.tn.JobRun(ctx, run.ID); err != nil || run.Status != store.JobSucceeded || run.ProgressTotal != 3 {
+		t.Errorf("library sync = %+v, %v; want 3 shows read", run, err)
+	}
+}
+
 func TestSyncRecordsSmartCollections(t *testing.T) {
 	e := setup(t)
 	e.fx.Sections[0].Collections[1].Smart = true
