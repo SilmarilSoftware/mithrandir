@@ -30,7 +30,7 @@
 		aria-label="Account"
 		aria-expanded={open}
 		aria-controls="account-menu"
-		class="flex h-9 items-center gap-2 rounded-full border bg-surface pr-1 pl-1 text-sm hover:bg-raised md:pr-3"
+		class="flex h-9 items-center gap-2 rounded-full border bg-surface pr-1 pl-1 text-sm hover:bg-raised lg:pr-3"
 		onclick={() => (open = !open)}
 	>
 		<span
@@ -39,7 +39,7 @@
 		>
 			{name.slice(0, 1)}
 		</span>
-		<span class="hidden max-w-32 truncate font-medium md:inline" data-testid="signed-in-user">
+		<span class="hidden max-w-32 truncate font-medium lg:inline" data-testid="signed-in-user">
 			{name}
 		</span>
 	</button>

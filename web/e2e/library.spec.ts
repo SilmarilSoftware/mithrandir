@@ -239,11 +239,11 @@ test('categorization stages proposals; the owner edits one and adds it to Plex',
 	await expect(queue).toContainText('Middle-earth');
 
 	// The Collections tab shows it as a card, with its films; no sync has
-	// compared it with Plex yet. With one library there are no library chips.
+	// compared it with Plex yet. With one library there is no library picker.
 	await mainNav(page).getByRole('link', { name: 'Collections' }).click();
 	await expect(page).toHaveURL(/\/collections$/);
 	await expect(page.getByRole('heading', { name: 'Collections', exact: true })).toBeVisible();
-	await expect(page.getByRole('navigation', { name: 'Libraries' })).toHaveCount(0);
+	await expect(page.getByRole('combobox', { name: 'Library' })).toHaveCount(0);
 	const outputs = page.getByRole('list', { name: 'Collections and playlists' });
 	await expect(outputs.getByRole('link', { name: 'Middle-earth' })).toHaveAccessibleDescription(
 		'Collection · 2 films'

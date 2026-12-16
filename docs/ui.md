@@ -76,7 +76,7 @@ themes, and `src/app.css.test.ts` checks the values and contrast pairs.
 text. Both are bundled from `@fontsource-variable`, never fetched from Google,
 because the app is self-hosted.
 
-**Shape.** Pills (`rounded-full`) for navigation, filters, chips and badges;
+**Shape.** Pills (`rounded-full`) for navigation, removable chips and badges;
 12px (`rounded-md`) for controls; 18px (`rounded-lg`) for cards, lists and
 dialogs; 8px (`rounded-sm`) for small inner pieces. Spacing and type sizes use
 Tailwind's default scale.
@@ -103,11 +103,14 @@ a twilight tile in both themes.
   sentence in their terms ("Elf joined Christmas"). Films joining carry the
   coral plus; what Mithrandir did on its own says "Automatic". An auto
   addition offers Undo there, and only there: Home no longer lists them.
-  Rows of chips
-  scroll inside themselves instead of widening the page.
+- **Filters.** Collections and Review keep their three choices visible in
+  `FilterChoices`, with a coral underline on the current one. Choices that
+  grow with the library list belong in one `LibraryPicker`. Both pages offer
+  “All libraries” and hide the picker when there is only one library.
 - **Several servers.** With libraries from one server, a library is named by
   its title. With two or more, pickers group libraries under a heading per
-  server and a library named on its own reads "Movies · JVision".
+  server. The heading stays visible as its libraries scroll. A library
+  named on its own reads "Movies · JVision".
 - **Setup** is a checklist. No step moves on by itself: a step is done by its
   data, then its Continue button turns on, or stays off with a one-line
   reason. Optional steps say so and are left out of the count.
@@ -158,7 +161,7 @@ per area for the rest. Read the component before adding a new one.
 border and shadow, rows that highlight in `raised`, a coral tick on the
 current choice, an optional quiet word beside a label (Default) and second
 line, and an optional quiet footer note. Its button comes in three looks:
-`field` in forms, `pill` for the library in the chat box and other pickers,
+`field` in forms and filters, `pill` for the library in the chat box,
 and `quiet` text such as the chat model beside Send.
 
 **Charts** are plain SVG in `usage/BarChart.svelte`, with no chart library:

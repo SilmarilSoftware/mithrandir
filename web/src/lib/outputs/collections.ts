@@ -71,6 +71,6 @@ export function pickedLibrary(libraries: { id: string }[], wanted: string | null
 }
 
 /** The link to the Collections tab, on one library or on all of them. */
-export function collectionsHref(base: string, library: string): string {
-	return library ? `${base}?library=${encodeURIComponent(library)}` : base;
+export function collectionsHref<T extends string>(base: T, library: string) {
+	return library ? (`${base}?library=${encodeURIComponent(library)}` as const) : base;
 }

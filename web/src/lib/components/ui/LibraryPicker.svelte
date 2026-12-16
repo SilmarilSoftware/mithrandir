@@ -27,7 +27,7 @@
 		onpick: (id: string) => void;
 		/** An option for every library, with the value ''; none when empty. */
 		all?: string;
-		/** Classes for the visible box, merged over the pill's. */
+		/** Classes for the visible box, merged over the trigger's. */
 		class?: string;
 	} = $props();
 
@@ -52,7 +52,7 @@
 
 {#if libraries.length > 1}
 	<Dropdown
-		look="pill"
+		look={all ? 'field' : 'pill'}
 		{value}
 		{options}
 		{groups}

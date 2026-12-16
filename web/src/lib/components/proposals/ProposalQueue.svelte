@@ -14,6 +14,7 @@
 	import PosterStack from '../poster/PosterStack.svelte';
 	import Button from '../ui/Button.svelte';
 	import Dialog from '../ui/Dialog.svelte';
+	import FilterChoices from '../ui/FilterChoices.svelte';
 	import LibraryPicker from '../ui/LibraryPicker.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import LoadingState from '../shell/LoadingState.svelte';
@@ -60,6 +61,9 @@
 	const named = $derived(filtered && !queue.library);
 	const names = $derived(libraryNames(libraries));
 
+	const tabs = $derived(
+		reviewTabs.map(({ id, label }) => ({ value: id, label, count: queue.counts[id] }))
+	);
 	const shown = $derived(queue.inTab(tab));
 	// Only a deliberate filter change closes a proposal. Applying or rejecting
 	// one moves its row to another tab but keeps the outcome open.
@@ -115,23 +119,12 @@
 			value={queue.library}
 			label="Library"
 			all="All libraries"
-			class="h-10 w-full max-w-none shrink-0"
+			class="h-10 shrink-0"
 			onpick={(id) => filter(tab, id)}
 		/>
 	{/if}
 
-	<div role="group" aria-label="Show" class="flex shrink-0 flex-wrap gap-1.5">
-		{#each reviewTabs as t (t.id)}
-			<button
-				type="button"
-				aria-pressed={tab === t.id}
-				class="rounded-full border px-3 py-1 text-sm text-muted-fg hover:text-fg aria-pressed:border-fg aria-pressed:bg-fg aria-pressed:font-semibold aria-pressed:text-bg"
-				onclick={() => filter(t.id)}
-			>
-				{t.label} <span class="tabular-nums">{queue.counts[t.id]}</span>
-			</button>
-		{/each}
-	</div>
+	<FilterChoices label="Show" options={tabs} value={tab} onpick={filter} />
 
 	{#if tab === 'rejected' && queue.counts.rejected > 0}
 		<Button
