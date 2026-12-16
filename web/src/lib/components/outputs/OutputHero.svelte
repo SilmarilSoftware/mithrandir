@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { openInPlex } from '#lib/demo.svelte.ts';
 	import { driftNote, films, kindLabel, type OutputDetail } from '#lib/outputs/drift.ts';
 	import PosterStack from '../poster/PosterStack.svelte';
 	import RelativeTime from '../poster/RelativeTime.svelte';
@@ -69,6 +70,7 @@
 			<a
 				href={output.plexUrl}
 				target="_blank"
+				onclick={openInPlex}
 				rel="noopener noreferrer"
 				class={buttonVariants({ variant: 'primary' })}
 			>

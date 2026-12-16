@@ -21,6 +21,7 @@
 		current,
 		loading = false,
 		actions,
+		notice,
 		children
 	}: {
 		/** The main places, already resolved: a top bar on desktop, tabs on phones. */
@@ -34,6 +35,8 @@
 		loading?: boolean;
 		/** The account menu, at the end of the top bar. */
 		actions?: Snippet;
+		/** A line above the top bar that scrolls away, such as the public demo's. */
+		notice?: Snippet;
 		children: Snippet;
 	} = $props();
 
@@ -64,6 +67,7 @@
 {/snippet}
 
 <div class="flex min-h-screen flex-col">
+	{@render notice?.()}
 	<header class="sticky top-0 z-30 border-b bg-bg/95 backdrop-blur">
 		<div class="mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-4 md:gap-6 md:px-6">
 			<a

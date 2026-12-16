@@ -213,6 +213,7 @@ what has to be known before the database opens. None is required.
 | `MITHRANDIR_DATABASE_PATH` | `/config/mithrandir.db` in Docker | The SQLite file. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | none | Send traces, metrics and logs over OTLP/HTTP to this base URL, such as `http://otel-collector:4318`. The other standard `OTEL_EXPORTER_OTLP_*` variables apply too. |
 | `MITHRANDIR_DEMO` | `false` | Run the demo against the bundled fakes. |
+| `MITHRANDIR_PUBLIC_DEMO` | `false` | Run the demo for anyone to visit: nobody signs in, deletes, settings and sign-out show a pop-up instead, and it starts afresh every hour. |
 | `PUID`, `PGID` | `65532` in Docker | The user and group Mithrandir runs as and gives `/config` to. Apply only when the container starts as root, so not with `--user`. |
 | `UMASK` | Docker's `022` | The permission mask, in octal, for the files Mithrandir creates. |
 
@@ -415,4 +416,5 @@ Outside Docker the database defaults to `data/mithrandir.db` under the
 current directory, with the generated `data/deployment.key` beside it, and the embedding model to
 `models/granite-embedding-small-english-r2`. Without the model files Embed
 stays unpicked until you choose another embedding model. `bin/mithrandir
---demo` runs the demo on http://127.0.0.1:8080.
+--demo` runs the demo on http://127.0.0.1:8080, and `bin/mithrandir
+--public-demo` the no-sign-in version.

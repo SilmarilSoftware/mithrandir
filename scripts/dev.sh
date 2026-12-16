@@ -7,11 +7,15 @@
 #                         from .env, created on first run with a new deployment
 #                         key; the database is data/dev.db and survives restarts
 #   scripts/dev.sh demo   bundled fake Plex and model, fresh database each run
+#   scripts/dev.sh public-demo
+#                         the public demo: the same fakes, no sign-in, a
+#                         pop-up instead of destructive changes, and a fresh
+#                         start every hour (or on each restart)
 #   scripts/dev.sh reset  delete the real setup's database so the next run
 #                         starts fresh again
 #
-# Use `make dev`, `make dev-demo` and `make dev-reset` rather than calling this
-# directly. Written for the bash 3.2 that ships with macOS.
+# Use `make dev`, `make dev-demo`, `make dev-public-demo` and `make dev-reset`
+# rather than calling this directly. Written for the bash 3.2 that ships with macOS.
 set -euo pipefail
 
 mode="${1:-real}"
@@ -58,6 +62,9 @@ case "$mode" in
   demo)
     export MITHRANDIR_DEMO=true
     ;;
+  public-demo)
+    export MITHRANDIR_PUBLIC_DEMO=true
+    ;;
   reset)
     load_env
     db="$MITHRANDIR_DATABASE_PATH"
@@ -66,7 +73,7 @@ case "$mode" in
     exit 0
     ;;
   *)
-    echo "usage: $0 [real|demo|reset]" >&2
+    echo "usage: $0 [real|demo|public-demo|reset]" >&2
     exit 2
     ;;
 esac

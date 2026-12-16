@@ -102,7 +102,7 @@ func seedPublicDemo(ctx context.Context, s *services, st *store.Store, fakes *de
 	if err := runJobs(ctx, s, func() error { _, _, err := s.categorizer.Start(ctx, tn, lib.ID); return err }); err != nil {
 		return nil, err
 	}
-	return &httpapi.PublicDemo{OwnerID: tn.UserID(), ResetsAt: resetsAt, Prompts: demoPrompts(adopted)}, nil
+	return &httpapi.PublicDemo{OwnerID: tn.UserID(), ResetsAt: resetsAt, Prompts: demoPrompts(adopted), FilmPrompt: demo.FilmPrompt}, nil
 }
 
 // signInDemoOwner signs fake Plex's owner in, the first sign-in, which
@@ -174,10 +174,10 @@ func adoptAll(ctx context.Context, s *services, tn *store.Tenant, libraryID stri
 	return ids, nil
 }
 
-// demoPrompts are the chat messages the demo answers, as the composer sends
+// demoPrompts are the chat messages the demo offers, as the composer sends
 // them: a mention of a managed collection is written with its ID.
 func demoPrompts(outputs map[string]string) []string {
-	out := make([]string, 0, len(demo.Prompts)+1)
+	out := make([]string, 0, len(demo.Prompts))
 	for _, p := range demo.Prompts {
 		if p.Mention == "" {
 			out = append(out, p.Text)
@@ -187,7 +187,7 @@ func demoPrompts(outputs map[string]string) []string {
 			out = append(out, fmt.Sprintf("@[%s](output:%s) %s", p.Mention, id, p.Text))
 		}
 	}
-	return append(out, demo.FilmPrompt.Text)
+	return out
 }
 
 // handoff accepts connections on one listener for servers that serve one

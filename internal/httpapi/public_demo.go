@@ -21,14 +21,17 @@ type PublicDemo struct {
 	OwnerID string
 	// ResetsAt is when the demo next starts afresh.
 	ResetsAt time.Time
-	// Prompts are the chat messages it answers, mentions written as the
-	// composer sends them. Chat refuses any other.
-	Prompts []string
+	// Prompts are the chat messages its chat offers, mentions written as
+	// the composer sends them. FilmPrompt is the one a chat about a film
+	// starts with. Chat refuses any other message.
+	Prompts    []string
+	FilmPrompt string
 }
 
 // asks reports whether text is one of the demo's prompts.
 func (p *PublicDemo) asks(text string) bool {
-	return slices.Contains(p.Prompts, strings.TrimSpace(text))
+	text = strings.TrimSpace(text)
+	return text == p.FilmPrompt || slices.Contains(p.Prompts, text)
 }
 
 // demoAllowed are the unsafe operations the public demo lets visitors use:

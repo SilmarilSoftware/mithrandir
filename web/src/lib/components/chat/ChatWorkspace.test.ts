@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { FakeEventSource } from '#lib/testing/eventsource.ts';
 import { stubApi, type Reply } from '#lib/testing/fetch.ts';
+import { demoRefusal } from '#lib/demo.svelte.ts';
+import { setSession } from '#lib/session.svelte.ts';
 import ChatWorkspace from './ChatWorkspace.svelte';
 import { dropdownOptions, openDropdown, pickOption } from '#lib/testing/dropdown.ts';
 
@@ -126,6 +128,69 @@ describe('ChatWorkspace', () => {
 		});
 		expect(suggestions).toBeInTheDocument();
 		expect(seen.some((r) => r.method === 'POST')).toBe(false);
+	});
+
+	it("offers the public demo's questions, sending a mention as picked", async () => {
+		const prompts = [
+			'Find me some Christmas movies',
+			'@[Alien Anthology](output:o1) add the prequels and Romulus'
+		];
+		setSession({ id: 'u1', username: 'mike', displayName: 'Mike', role: 'admin' }, 'tok', {
+			resetsAt: at,
+			prompts
+		});
+		const seen = routes({
+			'GET /api/v1/conversations': list(),
+			'POST /api/v1/libraries/l1/conversations': {
+				status: 201,
+				body: { id: 'c1', libraryId: 'l1', title: '', createdAt: at, updatedAt: at }
+			},
+			'POST /api/v1/conversations/c1/messages': { status: 500 }
+		});
+		try {
+			await start();
+			const suggestions = screen.getByRole('group', { name: 'Suggestions' });
+			expect(
+				within(suggestions)
+					.getAllByRole('button')
+					.map((b) => b.textContent?.trim())
+			).toEqual(['Find me some Christmas movies', '@Alien Anthology add the prequels and Romulus']);
+			await fireEvent.click(within(suggestions).getByRole('button', { name: /^@Alien Anthology/ }));
+			expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue(
+				'@Alien Anthology add the prequels and Romulus'
+			);
+			await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+			await waitFor(() =>
+				expect(seen.some((r) => r.url.endsWith('/conversations/c1/messages'))).toBe(true)
+			);
+			const sent = seen.find((r) => r.url.endsWith('/conversations/c1/messages'))!;
+			expect(await sent.json()).toMatchObject({ text: prompts[1] });
+		} finally {
+			setSession(null);
+		}
+	});
+
+	it('refuses any other question on the public demo before starting a chat', async () => {
+		setSession({ id: 'u1', username: 'mike', displayName: 'Mike', role: 'admin' }, 'tok', {
+			resetsAt: at,
+			prompts: ['Find me some Christmas movies']
+		});
+		const seen = routes({ 'GET /api/v1/conversations': list() });
+		try {
+			await start();
+			const message = screen.getByRole('textbox', { name: 'Message' });
+			await fireEvent.input(message, { target: { value: 'The best heist film' } });
+			await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+			expect(demoRefusal).toEqual({
+				open: true,
+				message: "The demo's chat answers only the suggested questions."
+			});
+			expect(message).toHaveValue('The best heist film');
+			expect(seen.some((r) => r.method === 'POST')).toBe(false);
+		} finally {
+			setSession(null);
+			demoRefusal.open = false;
+		}
 	});
 
 	it('opens a conversation with its messages and one quiet line for the tool calls', async () => {

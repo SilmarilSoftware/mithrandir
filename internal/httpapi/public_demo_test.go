@@ -26,7 +26,7 @@ func newPublicDemo(t *testing.T) (*authEnv, reviewer, *PublicDemo) {
 	var deps Deps
 	e := newAuthEnvDeps(t, testOrigin, fx, func(d *Deps) { deps = *d })
 	owner := e.newReviewerAs(t, "plex-a", fakeAccountToken, store.RoleAdmin)
-	demo := &PublicDemo{OwnerID: owner.tn.UserID(), ResetsAt: t0.Add(time.Hour), Prompts: []string{demoPrompt, "More like this"}}
+	demo := &PublicDemo{OwnerID: owner.tn.UserID(), ResetsAt: t0.Add(time.Hour), Prompts: []string{demoPrompt}, FilmPrompt: "More like this"}
 	deps.PublicDemo = demo
 	e.srv = httptest.NewServer(New(deps))
 	t.Cleanup(e.srv.Close)
@@ -45,7 +45,7 @@ func TestPublicDemoSignsVisitorsInAsItsOwner(t *testing.T) {
 	_, session := e.do(t, req{method: http.MethodGet, path: "/api/v1/auth/session", token: resp.cookies[i].Value})
 	user, _ := session["user"].(map[string]any)
 	got, _ := json.Marshal(session["demo"])
-	if user["id"] != demo.OwnerID || string(got) != `{"prompts":["`+demoPrompt+`","More like this"],"resetsAt":"2026-11-23T11:00:00Z"}` {
+	if user["id"] != demo.OwnerID || string(got) != `{"prompts":["`+demoPrompt+`"],"resetsAt":"2026-11-23T11:00:00Z"}` {
 		t.Errorf("visitor's session = %v, want the owner's with the demo's prompts", session)
 	}
 	if _, setup := e.do(t, req{method: http.MethodGet, path: "/api/v1/setup"}); setup["publicDemo"] != true {
@@ -108,9 +108,11 @@ func TestPublicDemoRefusesWhatItKeepsTheSameForEveryone(t *testing.T) {
 	if code, body := e.review(t, r.s, http.MethodPost, "/api/v1/proposals/"+r.playlist+"/state", map[string]any{"state": "rejected"}); code != http.StatusOK {
 		t.Errorf("reject = %d %v, want 200", code, body)
 	}
-	// The demo's question reaches chat, which here has no model.
-	if code, body := e.review(t, r.s, http.MethodPost, messages, map[string]any{"text": " " + demoPrompt + "\n"}); code != http.StatusConflict {
-		t.Errorf("send the demo's question = %d %v, want chat's own 409", code, body)
+	// The demo's questions reach chat, which here has no model.
+	for _, text := range []string{" " + demoPrompt + "\n", "More like this"} {
+		if code, body := e.review(t, r.s, http.MethodPost, messages, map[string]any{"text": text}); code != http.StatusConflict {
+			t.Errorf("send %q = %d %v, want chat's own 409", text, code, body)
+		}
 	}
 }
 

@@ -153,8 +153,8 @@ func TestPublicDemoSignsVisitorsInToASetUpLibrary(t *testing.T) {
 	if want := time.Date(2026, 12, 16, 1, 0, 0, 0, time.UTC); !session.Demo.ResetsAt.Equal(want) {
 		t.Errorf("resetsAt = %v, want %v", session.Demo.ResetsAt, want)
 	}
-	if p := session.Demo.Prompts; len(p) != 5 || !strings.HasPrefix(p[3], "@[Alien Anthology](output:") || !strings.HasSuffix(p[3], ") add the prequels and Romulus") {
-		t.Errorf("prompts = %q, want five, the fourth naming the adopted Alien Anthology", p)
+	if p := session.Demo.Prompts; len(p) != 4 || !strings.HasPrefix(p[3], "@[Alien Anthology](output:") || !strings.HasSuffix(p[3], ") add the prequels and Romulus") {
+		t.Errorf("prompts = %q, want four, the last naming the adopted Alien Anthology", p)
 	}
 
 	// First look already ran, and what was made in Plex is adopted.

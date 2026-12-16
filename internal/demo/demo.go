@@ -49,16 +49,16 @@ type Prompt struct {
 }
 
 // Prompts are the questions the public demo's chat offers and answers.
-// FilmPrompt is the one a chat about a film starts with.
-var (
-	Prompts = []Prompt{
-		{Text: "Find me some Christmas movies"},
-		{Text: "Make me a playlist for movie night"},
-		{Text: "Make a collection of space documentaries"},
-		{Mention: "Alien Anthology", Text: "add the prequels and Romulus"},
-	}
-	FilmPrompt = Prompt{Text: "More like this"}
-)
+var Prompts = []Prompt{
+	{Text: "Find me some Christmas movies"},
+	{Text: "Make me a playlist for movie night"},
+	{Text: "Make a collection of space documentaries"},
+	{Mention: "Alien Anthology", Text: "add the prequels and Romulus"},
+}
+
+// FilmPrompt is the question a chat about a film starts with, as the web
+// app's film page writes it.
+const FilmPrompt = "More like this"
 
 // Fakes are the running demo servers.
 type Fakes struct {

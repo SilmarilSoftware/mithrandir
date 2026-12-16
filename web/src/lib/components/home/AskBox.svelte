@@ -2,7 +2,9 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, problemDetail } from '#lib/api/client.ts';
+	import { plainMentions } from '#lib/components/chat/mentions.ts';
 	import { suggestions } from '#lib/home/home.ts';
+	import { session } from '#lib/session.svelte.ts';
 	import { libraryNames } from '#lib/library/names.ts';
 	import { defaultLibrary, rememberLibrary, storedLibrary } from '#lib/shell/nav.svelte.ts';
 	import ErrorState from '../shell/ErrorState.svelte';
@@ -26,6 +28,12 @@
 		picked = id;
 		rememberLibrary(id);
 	}
+
+	// The public demo's chat answers only its own questions. The ask box
+	// sends plain text, so it offers those that mention nothing.
+	const ideas = $derived(
+		session.demo ? (session.demo.prompts ?? []).filter((p) => plainMentions(p) === p) : suggestions
+	);
 
 	let text = $state('');
 	let sending = $state(false);
@@ -87,7 +95,7 @@
 		</Button>
 	</form>
 	<div class="flex flex-wrap gap-2" aria-label="Suggestions" role="group">
-		{#each suggestions as s (s)}
+		{#each ideas as s (s)}
 			<button
 				type="button"
 				onclick={() => suggest(s)}
