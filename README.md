@@ -5,7 +5,7 @@
 <h1 align="center">Mithrandir</h1>
 
 <p align="center">
-  Your personal AI film curator for Plex.
+  Your personal AI curator for Plex.
 </p>
 
 <p align="center">
@@ -16,7 +16,7 @@
 
 ![Mithrandir's home page, half in the dark Twilight theme and half in the light Linen theme](docs/media/hero.png)
 
-Mithrandir is a self-hosted assistant for your Plex server. It reads your film
+Mithrandir is a self-hosted assistant for your Plex server. It reads your film and TV
 libraries, uses an AI model of your choosing to suggest collections and
 playlists, and lets you chat with your library to find something to watch.
 Every change waits for a person to approve it, and it runs as one small

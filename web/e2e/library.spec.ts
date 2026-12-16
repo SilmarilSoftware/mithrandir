@@ -726,7 +726,7 @@ test('the top bar has no library picker, old links still work, and the version i
 	await expect(page.getByRole('heading', { name: 'About', exact: true })).toBeAttached();
 	await expect(page.getByRole('main').getByTestId('brand-wizard')).toBeVisible();
 	await expect(page.getByRole('main').getByText('Mithrandir', { exact: true })).toBeVisible();
-	await expect(page.getByText('Your personal AI film curator for Plex.')).toBeVisible();
+	await expect(page.getByText('Your personal AI curator for Plex.')).toBeVisible();
 	await expect(page.getByRole('contentinfo')).toHaveCount(0);
 	// About also links the licences Mithrandir ships with.
 	await expect(page.getByRole('link', { name: 'Third-party licences' })).toHaveAttribute(
