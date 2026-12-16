@@ -19,12 +19,13 @@ export type Queued = {
 
 /**
  * The waiting messages that go next, together as one message: every one of
- * the chat first in line, in order. Refused ones and ones already on their
- * way are left out.
+ * the chat first in line, in order, or with `single` only the first.
+ * Refused ones and ones already on their way are left out.
  */
-export function nextBatch(queue: Queued[]): Queued[] {
+export function nextBatch(queue: Queued[], single = false): Queued[] {
 	const open = queue.filter((q) => !q.sending && q.error === undefined);
-	return open.filter((q) => q.conversationId === open[0].conversationId);
+	const batch = open.filter((q) => q.conversationId === open[0].conversationId);
+	return single ? batch.slice(0, 1) : batch;
 }
 
 /**

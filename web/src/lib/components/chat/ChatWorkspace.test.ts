@@ -214,6 +214,65 @@ describe('ChatWorkspace', () => {
 		}
 	});
 
+	it('sends the public demo its questions one at a time', async () => {
+		const prompts = ['Find me some Christmas movies', 'Space documentaries'];
+		setSession({ id: 'u1', username: 'mike', displayName: 'Mike', role: 'admin' }, 'tok', {
+			resetsAt: at,
+			prompts
+		});
+		const seen = routes({
+			'GET /api/v1/conversations/c1': detail('c1', []),
+			'POST /api/v1/conversations/c1/messages': [
+				{
+					status: 409,
+					body: { status: 409, detail: 'busy', errors: [{ location: 'job', value: 'j9' }] }
+				},
+				{
+					status: 202,
+					body: {
+						message: msg('m1', 'user', prompts[0]),
+						job: {
+							id: 'j10',
+							type: 'chat.turn',
+							status: 'queued',
+							attempts: 0,
+							progressDone: 0,
+							progressTotal: 0
+						}
+					}
+				}
+			]
+		});
+		try {
+			const { stream } = await start('c1');
+			await screen.findByRole('heading', { name: 'Heists' });
+			for (const p of prompts) {
+				await fireEvent.input(screen.getByRole('textbox', { name: 'Message' }), {
+					target: { value: p }
+				});
+				await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+			}
+			await waitFor(() =>
+				expect(screen.getAllByRole('listitem', { name: 'Not sent yet' })).toHaveLength(2)
+			);
+			stream.send('job', {
+				id: 'j9',
+				type: 'chat.turn',
+				status: 'succeeded',
+				attempts: 1,
+				progressDone: 0,
+				progressTotal: 0
+			});
+			await waitFor(() => expect(seen.filter((r) => r.method === 'POST')).toHaveLength(2));
+			const last = seen.filter((r) => r.method === 'POST').at(-1)!;
+			expect(await last.clone().json()).toEqual({ text: prompts[0] });
+			expect(screen.getByRole('listitem', { name: 'Not sent yet' })).toHaveTextContent(prompts[1]);
+		} finally {
+			setSession(null);
+			demoRefusal.open = false;
+		}
+	});
+
 	it('sends a message the public demo refuses only once', async () => {
 		setSession({ id: 'u1', username: 'mike', displayName: 'Mike', role: 'admin' }, 'tok', {
 			resetsAt: at,
@@ -563,6 +622,32 @@ describe('ChatWorkspace', () => {
 			await waitFor(() =>
 				expect(screen.queryByRole('listitem', { name: 'Not sent yet' })).not.toBeInTheDocument()
 			);
+		});
+
+		it('reads back a reply job that may have ended while the stream was down', async () => {
+			let answer = () => {};
+			const held = new Promise<void>((r) => (answer = r));
+			let tries = 0;
+			const seen = routes({
+				'GET /api/v1/conversations/c1': detail('c1', []),
+				'POST /api/v1/conversations/c1/messages': async () => {
+					if (++tries > 1) return accepted('m3', 'Before 1970', 'j2');
+					await held;
+					return accepted('m1', 'And comedies?', 'j1');
+				},
+				'GET /api/v1/jobs/j1': { status: 200, body: { job: job('j1', 'succeeded') } }
+			});
+			const { stream } = await start('c1');
+			await screen.findByRole('heading', { name: 'Heists' });
+			await type('And comedies?');
+			await type('Before 1970');
+			// The stream drops and comes back; the job's end went out meanwhile.
+			stream.send('ready', {});
+			answer();
+			await waitFor(async () =>
+				expect(await posts(seen)).toEqual(['And comedies?', 'Before 1970'])
+			);
+			expect(seen.some((r) => r.url.endsWith('/api/v1/jobs/j1'))).toBe(true);
 		});
 
 		it('says why a message was refused and takes it back to edit, or removes it', async () => {

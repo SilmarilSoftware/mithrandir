@@ -35,6 +35,11 @@ describe('nextBatch', () => {
 	])('takes $name', ({ queue, want }) => {
 		expect(nextBatch(queue).map((x) => x.id)).toEqual(want);
 	});
+
+	it('takes only the first waiting message when asked for one at a time', () => {
+		expect(nextBatch([q(1, 'a', { error: '' }), q(2, 'a'), q(3, 'a')], true)).toEqual([q(2, 'a')]);
+		expect(nextBatch([], true)).toEqual([]);
+	});
 });
 
 describe('busyJob', () => {

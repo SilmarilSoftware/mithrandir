@@ -108,6 +108,9 @@
 	// does (a new chat's title comes after them), and only the job's end
 	// frees the server for the next message.
 	let running = '';
+	// How often the stream has connected: a job that ends while it is down
+	// ends unseen.
+	let connects = 0;
 	const ended: Record<string, true> = {};
 	// The reload after a reply finished, which a queued message waits for so
 	// the finished reply never blinks out under the next one.
@@ -286,10 +289,12 @@
 	// unless a reply is running. A refusal because one is running keeps
 	// them waiting for its end; any other refusal stays on them, to edit.
 	async function flush() {
-		const batch = nextBatch(queue);
+		// The public demo answers only its listed questions one at a time.
+		const batch = nextBatch(queue, !!session.demo);
 		if (flushing || running || !batch.length) return;
 		flushing = true;
 		const ids = new Set(batch.map((q) => q.id));
+		const connected = connects;
 		const to = batch[0].conversationId;
 		const mark = (change: Partial<Queued>) =>
 			(queue = queue.map((q) => (ids.has(q.id) ? { ...q, ...change } : q)));
@@ -304,13 +309,13 @@
 			const job = response.status === 409 ? busyJob(error) : '';
 			if (data) {
 				queue = queue.filter((q) => !ids.has(q.id));
-				if (!ended[data.job.id]) running = data.job.id;
+				if (!ended[data.job.id]) wait(data.job.id, connected);
 				if (to === current && !messages.some((m) => m.id === data.message.id))
 					messages = [...messages, data.message];
 				if (to === current && turn?.messageId !== data.message.id) turn = newTurn(data.message.id);
 			} else if (job) {
 				mark({ sending: false });
-				if (!ended[job]) running = job;
+				if (!ended[job]) wait(job, connected);
 			} else mark({ sending: false, error: problemDetail(error, 'Could not send your message.') });
 		} catch {
 			mark({ sending: false, error: 'Could not send your message.' });
@@ -320,6 +325,21 @@
 		// Others may go now: after a refusal of another kind, or when the
 		// reply this one started or waited for has ended meanwhile.
 		if (!running) void flush();
+	}
+
+	// Holds the queue until the reply job id ends. If the stream reconnected
+	// since the send went out, its end may have passed unseen, so the job is
+	// read back.
+	function wait(id: string, connected: number) {
+		running = id;
+		if (connects === connected) return;
+		void api
+			.GET('/api/v1/jobs/{id}', { params: { path: { id } } })
+			.then(({ data }) => {
+				const job = data?.job;
+				if (job?.id === id && (job.status === 'succeeded' || job.status === 'failed')) onjob(job);
+			})
+			.catch(() => {}); // the next reconnect clears it
 	}
 
 	// Edit takes a waiting message back into the composer, before what is
@@ -355,6 +375,7 @@
 	let subscribed = false;
 	function onready() {
 		subscribed = true;
+		connects++;
 		if (turn && !turn.done) turn = { ...turn, text: '', tools: [] };
 		void loadList();
 		void loadIndex();
