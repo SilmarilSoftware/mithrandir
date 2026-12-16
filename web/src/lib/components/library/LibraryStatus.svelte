@@ -37,6 +37,10 @@
 	}
 
 	$effect(() => {
+		// A new library starts blank: neither another library's index nor a
+		// load still on its way for it shows here.
+		index = null;
+		loads++;
 		if (!chatsIn(mediaType)) return;
 		void load();
 		return subscribeJobs(onjob, () => void load());
@@ -45,6 +49,6 @@
 
 <p role="status" class="text-sm text-muted-fg">
 	{#if syncedAt}Synced <RelativeTime at={syncedAt} />{:else}Not synced yet{/if}
-	{#if index}· {indexPhrase(index)}{/if}
+	{#if index && chatsIn(mediaType)}· {indexPhrase(index)}{/if}
 	· <a href={resolve('settings/servers')} class="underline hover:text-fg">Library settings</a>
 </p>

@@ -62,6 +62,17 @@ describe('LibraryStatus', () => {
 		expect(seen).toEqual([]);
 	});
 
+	it('drops a film library’s index on moving to a TV library', async () => {
+		stubApi({ [path]: [index({ state: 'ready', itemsEmbedded: 21, itemsTotal: 21 })] });
+		const at = new Date().toISOString();
+		const view = render(LibraryStatus, { libraryId: 'l1', syncedAt: at });
+		expect(await screen.findByText(/21 of 21 films ready for chat/)).toBeInTheDocument();
+
+		// The library page reuses this line when it moves to another library.
+		await view.rerender({ libraryId: 'l2', mediaType: 'show', syncedAt: at });
+		expect(screen.getByRole('status')).toHaveTextContent(/^Synced just now · Library settings$/);
+	});
+
 	it('says a library that never synced', () => {
 		stubApi({ [path]: [index({})] });
 		render(LibraryStatus, { libraryId: 'l1', syncedAt: null });
