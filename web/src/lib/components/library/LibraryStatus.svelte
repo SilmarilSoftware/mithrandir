@@ -49,6 +49,6 @@
 
 <p role="status" class="text-sm text-muted-fg">
 	{#if syncedAt}Synced <RelativeTime at={syncedAt} />{:else}Not synced yet{/if}
-	{#if index && chatsIn(mediaType)}· {indexPhrase(index)}{/if}
+	{#if index && chatsIn(mediaType)}· {indexPhrase(index, mediaType)}{/if}
 	· <a href={resolve('settings/servers')} class="underline hover:text-fg">Library settings</a>
 </p>

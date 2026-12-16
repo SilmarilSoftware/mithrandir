@@ -25,6 +25,7 @@
 	import ChatModelPicker from './ChatModelPicker.svelte';
 	import ConversationList from './ConversationList.svelte';
 	import { libraryNames } from '#lib/library/names.ts';
+	import { nouns } from '#lib/library/nouns.ts';
 	import { libraryLine, librarySize } from './conversations';
 	import type { ChatDraft } from './draft';
 	import { followEnd } from './follow';
@@ -488,12 +489,14 @@
 					{turn}
 					{debug}
 					library={library?.title ?? listed?.libraryTitle}
+					mediaType={library?.mediaType}
 					onstaged={(id, proposalId) =>
 						(drafts = drafts.map((d) => (d.id === id ? { ...d, proposalId } : d)))}
 				/>
 			{:else}
 				<EmptyState title={`Ask about ${library?.title ?? 'this library'}`}>
-					Ask for films by mood, theme or people, and Mithrandir searches the library for you.
+					Ask for {nouns(library?.mediaType).many} by mood, theme or people, and Mithrandir searches the
+					library for you.
 				</EmptyState>
 			{/if}
 
@@ -530,6 +533,7 @@
 					{welcome}
 					{libraryId}
 					library={library?.title}
+					mediaType={library?.mediaType}
 					onsubmit={send}
 					class={choosing && !welcome ? 'order-first basis-full sm:order-none sm:basis-auto' : ''}
 					placeholder={welcome

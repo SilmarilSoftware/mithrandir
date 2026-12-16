@@ -5,17 +5,25 @@
 	import Poster from '../poster/Poster.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import Button from '../ui/Button.svelte';
+	import { countOf } from '#lib/library/nouns.ts';
 	import { draftFields, draftKicker, stageError, type ChatDraft } from './draft';
 
-	let { draft, onstaged }: { draft: ChatDraft; onstaged: (proposalId: string) => void } = $props();
+	let {
+		draft,
+		mediaType,
+		onstaged
+	}: {
+		draft: ChatDraft;
+		/** The chat's library's media type, for its words: films or shows. */
+		mediaType?: string;
+		onstaged: (proposalId: string) => void;
+	} = $props();
 
 	const f = $derived(draftFields(draft));
 	const items = $derived(draft.items ?? []);
 	const missing = $derived(Math.max(0, f.itemCount - items.length));
 	const about = $derived(
-		[f.explanation, f.itemCount === 1 ? '1 film.' : `${f.itemCount} films.`]
-			.filter(Boolean)
-			.join(' ')
+		[f.explanation, `${countOf(f.itemCount, mediaType)}.`].filter(Boolean).join(' ')
 	);
 	const caption = (item: { title: string; year?: number }) =>
 		item.year ? `${item.title} (${item.year})` : item.title;
@@ -23,7 +31,7 @@
 	let error = $state('');
 
 	// Send to review stages the draft as a proposal. Edit does the same and
-	// opens it in Review, where its title, description and films are edited.
+	// opens it in Review, where its title, description and items are edited.
 	async function stage(open: boolean) {
 		staging = true;
 		error = '';
@@ -99,7 +107,8 @@
 	</ul>
 	{#if missing}
 		<p class="text-sm text-muted-fg">
-			{missing === 1 ? '1 film is' : `${missing} films are`} no longer in the library.
+			{countOf(missing, mediaType)}
+			{missing === 1 ? 'is' : 'are'} no longer in the library.
 		</p>
 	{/if}
 	{#if draft.proposalDeleted && !draft.proposalId}

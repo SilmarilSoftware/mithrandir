@@ -33,4 +33,13 @@ describe('indexPhrase', () => {
 	])('says %#', (s, want) => {
 		expect(indexPhrase(s)).toBe(want);
 	});
+
+	it('speaks of a TV library’s shows', () => {
+		expect(indexPhrase(status({ state: 'ready', itemsEmbedded: 9, itemsTotal: 9 }), 'show')).toBe(
+			'9 of 9 shows ready for chat'
+		);
+		expect(indexPhrase(status({ state: 'building', job: job('running', 1, 2) }), 'show')).toBe(
+			'Indexing: 1 of 2 changed shows'
+		);
+	});
 });

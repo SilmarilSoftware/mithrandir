@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { api, problemDetail } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.js';
-	import { chatsIn, counted } from '#lib/library/nouns.ts';
+	import { chatsIn, counted, nouns } from '#lib/library/nouns.ts';
 	import Poster from '../poster/Poster.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import Button from '../ui/Button.svelte';
@@ -31,7 +31,7 @@
 	let starting = $state(false);
 	let failure = $state('');
 
-	// Chat about this film: a new chat in its library, seeded with it, opened
+	// Chat about this film or show: a new chat in its library, seeded with it, opened
 	// with the suggestion in the composer.
 	async function chat() {
 		[starting, failure] = [true, ''];
@@ -63,7 +63,9 @@
 		</header>
 		{#if chatsIn(item.mediaType)}
 			<div class="flex flex-col gap-3">
-				<Button class="self-start" onclick={chat} disabled={starting}>Chat about this film</Button>
+				<Button class="self-start" onclick={chat} disabled={starting}>
+					Chat about this {nouns(item.mediaType).one}
+				</Button>
 				{#if failure}<ErrorState message={failure} />{/if}
 			</div>
 		{/if}

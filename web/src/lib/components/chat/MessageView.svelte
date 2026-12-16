@@ -18,6 +18,7 @@
 		drafts = [],
 		turn,
 		library = 'the library',
+		mediaType,
 		debug = false,
 		onstaged = () => {}
 	}: {
@@ -26,6 +27,8 @@
 		turn: Turn | null;
 		/** The chat's library, for the words of each turn's line. */
 		library?: string;
+		/** The library's media type, for its words: films or shows. */
+		mediaType?: string;
 		/**
 		 * Whether each finished turn offers Debug, which saves a snapshot of
 		 * what the chat sent the model so far. Only for an admin who turned it
@@ -78,7 +81,7 @@
 </script>
 
 {#snippet draftCard(d: ChatDraft)}
-	<DraftCard draft={d} onstaged={(p) => onstaged(d.id, p)} />
+	<DraftCard draft={d} {mediaType} onstaged={(p) => onstaged(d.id, p)} />
 {/snippet}
 
 <ol aria-label="Messages" class="flex flex-col gap-6">
@@ -105,7 +108,7 @@
 		{/if}
 		{#if answered(t) || debuggable(t)}
 			<li aria-label="Mithrandir" class="flex min-w-0 flex-col gap-3">
-				<StepsLine steps={t.steps} {library} />
+				<StepsLine steps={t.steps} {library} {mediaType} />
 				{#each t.replies as r (r.id)}
 					<Markdown text={r.text} />
 				{/each}
@@ -143,7 +146,7 @@
 	{/each}
 	{#if live}
 		<li aria-label="Reply in progress" aria-busy={!live.done} class="flex flex-col gap-3">
-			<StepsLine steps={liveSteps(live.tools)} {library} />
+			<StepsLine steps={liveSteps(live.tools)} {library} {mediaType} />
 			{#if live.text}
 				<Markdown text={live.text} />
 			{:else}

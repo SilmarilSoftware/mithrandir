@@ -1,4 +1,5 @@
 import type { components } from '#lib/api/schema.js';
+import { nouns } from '#lib/library/nouns.ts';
 import { relativeTime } from '#lib/time.ts';
 
 // The words on Home, as plain functions over the home summary, so the page
@@ -87,19 +88,20 @@ export function readyForChat(lib: HomeLibrary): string {
 	return `${itemsEmbedded} of ${itemsTotal}`;
 }
 
-const jobNames: Record<string, string> = {
-	'plex.sync': 'Syncing',
-	'index.library': 'Getting films ready for chat',
-	'proposals.categorize': 'Auto-categorizing'
+const jobNames: Record<string, (many: string) => string> = {
+	'plex.sync': () => 'Syncing',
+	'index.library': (many) => `Getting ${many} ready for chat`,
+	'proposals.categorize': () => 'Auto-categorizing'
 };
 
 /**
  * What a running job on a library card says: "Auto-categorizing · 3 of 8".
  * A job Mithrandir queued on its own says so: a sync the schedule queued
  * runs "automatically", and a categorization a sync queued runs "after sync".
+ * mediaType is the library's, for its words: films or shows.
  */
-export function jobLine(job: Job): string {
-	let name = jobNames[job.type] ?? 'Working';
+export function jobLine(job: Job, mediaType?: string): string {
+	let name = jobNames[job.type]?.(nouns(mediaType).many) ?? 'Working';
 	if (job.trigger === 'schedule')
 		name += job.type === 'proposals.categorize' ? ' after sync' : ' automatically';
 	if (job.status === 'queued') return `${name} · waiting to start`;
