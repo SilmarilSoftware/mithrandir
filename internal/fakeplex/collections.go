@@ -11,15 +11,19 @@ import (
 // The PMS collection write routes, as the official PMS API reference
 // documents them (see internal/plex/collections.go): create, add items,
 // remove an item, and delete through the metadata route. Collections are
-// mutable state, guarded by Fake.mu; movies and sections never change.
+// mutable state, guarded by Fake.mu; movies, shows and sections never
+// change. A collection holds movies in a movie section and shows in a show
+// section, as in Plex.
 
 type collection struct {
 	ratingKey string
 	section   string
-	title     string
-	items     []string
-	addedAt   int64
-	smart     bool
+	// subtype is the type of the items it holds: its section's type.
+	subtype string
+	title   string
+	items   []string
+	addedAt int64
+	smart   bool
 }
 
 // initCollections copies the fixture's collections and playlists into the
@@ -47,7 +51,7 @@ func (f *Fake) initCollections() {
 		}
 		for _, c := range s.Collections {
 			note(c.RatingKey)
-			f.cols[c.RatingKey] = &collection{ratingKey: c.RatingKey, section: s.Key, title: c.Title, items: slices.Clone(c.Items), addedAt: c.AddedAt, smart: c.Smart}
+			f.cols[c.RatingKey] = &collection{ratingKey: c.RatingKey, section: s.Key, subtype: s.Type, title: c.Title, items: slices.Clone(c.Items), addedAt: c.AddedAt, smart: c.Smart}
 			f.colOrder = append(f.colOrder, c.RatingKey)
 		}
 	}
@@ -65,7 +69,7 @@ func (f *Fake) initCollections() {
 func collectionJSON(c *collection) map[string]any {
 	return map[string]any{
 		"ratingKey": c.ratingKey, "key": "/library/collections/" + c.ratingKey + "/children",
-		"type": "collection", "subtype": "movie", "title": c.title, "childCount": len(c.items),
+		"type": "collection", "subtype": c.subtype, "title": c.title, "childCount": len(c.items),
 		"librarySectionID": mustAtoi(c.section), "addedAt": c.addedAt, "smart": c.smart,
 	}
 }
@@ -88,25 +92,40 @@ func mustAtoi(s string) int {
 }
 
 // itemsFromURI reads a server://{machineIdentifier}/com.plexapp.plugins.library/library/metadata/{keys}
-// URI and returns its keys if each is a movie in section, or in any section
-// when section is "".
+// URI and returns its keys if each is a movie or show in section, or a
+// movie in any section when section is "".
 func (f *Fake) itemsFromURI(uri, section string) ([]string, bool) {
 	prefix := "server://" + f.fx.Server.MachineIdentifier + "/com.plexapp.plugins.library/library/metadata/"
 	rest, ok := strings.CutPrefix(uri, prefix)
 	if !ok || rest == "" {
 		return nil, false
 	}
-	s, _ := f.section(section)
 	keys := strings.Split(rest, ",")
 	for _, k := range keys {
-		_, anywhere := f.movie(k)
-		if section == "" && !anywhere ||
-			section != "" && !slices.ContainsFunc(s.Movies, func(m Movie) bool { return m.RatingKey == k }) {
+		if !f.inSection(k, section) {
 			return nil, false
 		}
 	}
 	return keys, true
 }
+
+// inSection reports whether key is a movie or show of section, or a movie
+// of any section when section is "".
+func (f *Fake) inSection(key, section string) bool {
+	if section == "" {
+		_, ok := f.movie(key)
+		return ok
+	}
+	if _, in, ok := f.movieIn(key); ok {
+		return in == section
+	}
+	ref, ok := f.tv.byKey[key]
+	return ok && ref.season < 0 && ref.section == section
+}
+
+// collectionTypes is the type number a collection create names for the
+// items of a section of each type.
+var collectionTypes = map[string]string{"movie": "1", "show": plexTypeShow}
 
 func (f *Fake) createCollection(w http.ResponseWriter, r *http.Request) {
 	if !f.owner(w, r) {
@@ -117,12 +136,12 @@ func (f *Fake) createCollection(w http.ResponseWriter, r *http.Request) {
 	s, ok := f.section(section)
 	title := strings.TrimSpace(q.Get("title"))
 	items, itemsOK := f.itemsFromURI(q.Get("uri"), section)
-	if !ok || s.Type != "movie" || title == "" || q.Get("type") != "1" || q.Get("smart") == "1" || !itemsOK {
+	if !ok || collectionTypes[s.Type] == "" || q.Get("type") != collectionTypes[s.Type] || title == "" || q.Get("smart") == "1" || !itemsOK {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
 	f.mu.Lock()
-	c := &collection{ratingKey: strconv.Itoa(f.nextKey), section: section, title: title, addedAt: f.now().Unix()}
+	c := &collection{ratingKey: strconv.Itoa(f.nextKey), section: section, subtype: s.Type, title: title, addedAt: f.now().Unix()}
 	f.nextKey++
 	for _, k := range items {
 		if !slices.Contains(c.items, k) {
@@ -183,9 +202,9 @@ func (f *Fake) removeFromCollection(w http.ResponseWriter, r *http.Request) {
 	writeCollection(w, collectionJSON(c))
 }
 
-// deleteMetadata deletes a collection. Real Plex would delete a movie and
-// its files through the same route; the fake refuses, so a client that
-// sends a movie key here fails loudly.
+// deleteMetadata deletes a collection. Real Plex would delete a movie or a
+// show and its files through the same route; the fake refuses, so a client
+// that sends such a key here fails loudly.
 func (f *Fake) deleteMetadata(w http.ResponseWriter, r *http.Request) {
 	if !f.owner(w, r) {
 		return
@@ -196,6 +215,10 @@ func (f *Fake) deleteMetadata(w http.ResponseWriter, r *http.Request) {
 	if _, ok := f.cols[id]; !ok {
 		if _, isMovie := f.movie(id); isMovie {
 			http.Error(w, "fakeplex refuses to delete a movie", http.StatusBadRequest)
+			return
+		}
+		if _, isTV := f.tv.byKey[id]; isTV {
+			http.Error(w, "fakeplex refuses to delete a show", http.StatusBadRequest)
 			return
 		}
 		http.Error(w, "not found", http.StatusNotFound)

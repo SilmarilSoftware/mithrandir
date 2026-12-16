@@ -260,6 +260,8 @@ func (f *Fake) collectionItems(w http.ResponseWriter, r *http.Request) {
 	for _, key := range keys {
 		if m, ok := f.movie(key); ok && !u.hides(m) {
 			items = append(items, movieJSON(m, true))
+		} else if ref, ok := f.tv.byKey[key]; ok && ref.season < 0 {
+			items = append(items, ref.metadata(true))
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"MediaContainer": map[string]any{"size": len(items), "Metadata": items}})

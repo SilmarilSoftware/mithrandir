@@ -9,7 +9,8 @@ import (
 // section lists its shows, or with type=3 its seasons and type=4 its
 // episodes, flattened in show order; /library/metadata/{id}/children lists a
 // show's seasons or a season's episodes, and allLeaves a show's episodes.
-// Mithrandir does not read TV yet. The load test does, to size it.
+// Mithrandir reads shows only; the load test reads episodes too, to size
+// an episode sync.
 
 // Plex's metadata type numbers for the type parameter of a section listing.
 const (
@@ -68,11 +69,17 @@ func (ref tvRef) metadata(withGUIDs bool) metadataJSON {
 		for _, se := range sh.Seasons {
 			out.LeafCount += len(se.Episodes)
 		}
+		if len(sh.Seasons) == 0 {
+			out.ChildCount, out.LeafCount = sh.SeasonCount, sh.EpisodeCount
+		}
 		for _, g := range sh.Genres {
 			out.Genre = append(out.Genre, tag{g})
 		}
 		for _, c := range sh.Cast {
 			out.Role = append(out.Role, tag{c})
+		}
+		for _, l := range sh.Labels {
+			out.Label = append(out.Label, tag{l})
 		}
 		if withGUIDs {
 			out.Guids = guids(sh.GUIDs)

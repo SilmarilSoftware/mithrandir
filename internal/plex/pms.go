@@ -28,7 +28,9 @@ type Section struct {
 	Type  string `json:"type"`
 }
 
-// Movie is one movie with its external IDs, cast and crew.
+// Movie is one movie with its external IDs, cast and crew. A show section
+// lists its shows in the same shape: a show has no directors, its studio is
+// its network, and it counts its seasons and episodes.
 type Movie struct {
 	RatingKey string
 	GUID      string
@@ -49,9 +51,13 @@ type Movie struct {
 	Thumb string
 	// Duration is the movie's runtime, or zero when Plex has none.
 	Duration time.Duration
+	// Seasons and Episodes count a show's seasons and episodes. Both are
+	// zero for a movie.
+	Seasons, Episodes int
 }
 
-// MoviePage is one page of a section's movies.
+// MoviePage is one page of a section's movies, or of a show section's
+// shows.
 type MoviePage struct {
 	Movies []Movie
 	Offset int
@@ -122,7 +128,7 @@ type metadataJSON struct {
 	LibrarySectionID int `json:"librarySectionID"`
 	// Collections and playlists.
 	Smart flexBool `json:"smart"`
-	// Playlists only.
+	// Playlists, and the episodes of a show.
 	LeafCount      int    `json:"leafCount"`
 	PlaylistType   string `json:"playlistType"`
 	PlaylistItemID int64  `json:"playlistItemID"`
@@ -169,12 +175,16 @@ func (m metadataJSON) movie() Movie {
 	for _, g := range m.Guids {
 		ids = append(ids, g.ID)
 	}
-	return Movie{
+	out := Movie{
 		RatingKey: m.RatingKey, GUID: m.GUID, Title: m.Title, Year: m.Year,
 		ExternalIDs: ids, Directors: tags(m.Director), Genres: tags(m.Genre), Cast: tags(m.Role),
 		Studio: m.Studio, Summary: m.Summary, Labels: tags(m.Label), Thumb: m.Thumb,
 		Duration: time.Duration(max(0, m.Duration)) * time.Millisecond,
 	}
+	if m.Type == "show" {
+		out.Seasons, out.Episodes = max(0, m.ChildCount), max(0, m.LeafCount)
+	}
+	return out
 }
 
 type containerJSON struct {
@@ -230,23 +240,42 @@ func (c *PMSClient) Sections(ctx context.Context) ([]Section, error) {
 	return append([]Section{}, out.MediaContainer.Directory...), nil
 }
 
+// The PMS metadata type numbers of the items Mithrandir reads.
+const (
+	movieType = "1"
+	showType  = "2"
+)
+
 // Movies returns up to size movies of a section from offset start, with
 // external IDs, cast and crew, studio, labels and summary in the page.
 func (c *PMSClient) Movies(ctx context.Context, sectionKey string, start, size int) (MoviePage, error) {
+	return c.page(ctx, "movies", movieType, sectionKey, start, size)
+}
+
+// Shows returns up to size shows of a show section from offset start, with
+// the same details in the page as Movies, plus each show's season and
+// episode counts. It never reads seasons or episodes.
+func (c *PMSClient) Shows(ctx context.Context, sectionKey string, start, size int) (MoviePage, error) {
+	return c.page(ctx, "shows", showType, sectionKey, start, size)
+}
+
+// page reads one page of a section's items of the given type. Operation
+// listContent: GET /library/sections/{sectionId}/all?type=.
+func (c *PMSClient) page(ctx context.Context, op, typ, sectionKey string, start, size int) (MoviePage, error) {
 	if start < 0 || size <= 0 {
-		return MoviePage{}, fmt.Errorf("plex movies: bad page start %d size %d", start, size)
+		return MoviePage{}, fmt.Errorf("plex %s: bad page start %d size %d", op, start, size)
 	}
 	q := url.Values{
-		"type":                   {"1"},
+		"type":                   {typ},
 		"includeGuids":           {"1"},
 		"X-Plex-Container-Start": {strconv.Itoa(start)},
 		"X-Plex-Container-Size":  {strconv.Itoa(size)},
 	}
-	path, err := keyPath("movies", "/library/sections/", sectionKey, "/all")
+	path, err := keyPath(op, "/library/sections/", sectionKey, "/all")
 	if err != nil {
 		return MoviePage{}, err
 	}
-	out, err := c.get(ctx, "movies", path, q)
+	out, err := c.get(ctx, op, path, q)
 	if err != nil {
 		return MoviePage{}, err
 	}
@@ -256,7 +285,7 @@ func (c *PMSClient) Movies(ctx context.Context, sectionKey string, start, size i
 		page.Movies = append(page.Movies, m.movie())
 	}
 	if mc.TotalSize == nil {
-		return MoviePage{}, errors.New("plex movies: answer has no totalSize")
+		return MoviePage{}, fmt.Errorf("plex %s: answer has no totalSize", op)
 	}
 	page.Total = *mc.TotalSize
 	return page, nil
@@ -277,7 +306,7 @@ func (c *PMSClient) AllMovies(ctx context.Context, sectionKey string, size int) 
 	}
 }
 
-// Item returns one movie's metadata.
+// Item returns one movie's or show's metadata.
 func (c *PMSClient) Item(ctx context.Context, ratingKey string) (Movie, error) {
 	path, err := keyPath("item", "/library/metadata/", ratingKey, "")
 	if err != nil {
@@ -310,7 +339,7 @@ func (c *PMSClient) Collections(ctx context.Context, sectionKey string) ([]Colle
 	return cols, nil
 }
 
-// CollectionItems lists the movies in a collection.
+// CollectionItems lists the movies, or shows, in a collection.
 func (c *PMSClient) CollectionItems(ctx context.Context, ratingKey string) ([]Movie, error) {
 	path, err := keyPath("collection items", "/library/collections/", ratingKey, "/children")
 	if err != nil {
