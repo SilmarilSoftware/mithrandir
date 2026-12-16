@@ -532,6 +532,37 @@ func TestSyncMarksARemovedSectionGoneAndRestoresIt(t *testing.T) {
 	}
 }
 
+// A library whose section Plex removed is not read while the sync reads
+// another of the server's libraries: the sync succeeds and marks it gone.
+func TestASyncPassesOverALibraryWhoseSectionWent(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	two := withSection(e.fx, "4", "Later", 1, 9100)
+	e.serve(t, two)
+	e.sync(t)
+	libs, err := e.tn.Libraries(ctx)
+	if err != nil || len(libs) != 2 || libs[0].Title != "Later" || libs[1].Title != "Movies" {
+		t.Fatalf("Libraries = %+v, %v, want Later and Movies", libs, err)
+	}
+	a, err := e.tn.Admin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetLibraryEnabled(ctx, libs[0].ID, true); err != nil {
+		t.Fatal(err)
+	}
+
+	// Plex removes Movies; Later stays.
+	two.Sections = slices.DeleteFunc(slices.Clone(two.Sections), func(s fakeplex.Section) bool { return s.Key == "1" })
+	e.serve(t, two)
+	if run := e.sync(t); run.Status != store.JobSucceeded || run.ProgressTotal != 1 {
+		t.Fatalf("sync without Movies = %+v, want succeeded reading Later's 1 movie", run)
+	}
+	if _, err := e.tn.Library(ctx, libs[1].ID); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("Library of the gone section = %v, want ErrNotFound", err)
+	}
+}
+
 // withSection returns fx with one more movie section holding copies of the
 // first n movies of its first section, under new rating keys.
 func withSection(fx fakeplex.Fixture, key, title string, n int, firstKey int) fakeplex.Fixture {
