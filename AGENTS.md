@@ -39,6 +39,7 @@ Run everything through `make`. CI runs the same targets.
 | `make loadtest` | Time sync, indexing, search and the API against generated libraries of `SIZES` (such as `5k,50k,200k`); a manual step, never CI (`docs/testing.md`) |
 | `make harness` | Run `SUITE` (such as `plex`) on the Railway test harness; needs `HARNESS_URL` and `HARNESS_KEY` (`docs/testing.md`) |
 | `make e2e` | Browser tests against the built binary and the fakes (arrives with the web app) |
+| `make site` | Build the homepage into `bin/site`; `pages.yml` publishes it to GitHub Pages |
 
 ## Non-negotiables
 
@@ -92,6 +93,7 @@ Follow `.claude/skills/implement-issue/SKILL.md`. In short:
 | `internal/<package>/cmd/<tool>` | A tool `make` runs to build, generate or measure, beside the package it serves (`openapi`, `notices`, `coverage`, `fetchmodel`, `embedeval`, `loadtest`, `perfcheck`) |
 | `internal/store/migrations` | Goose migrations from `0001` |
 | `web/` | SvelteKit app, generated API client, Playwright tests |
+| `site/` | The homepage, https://silmarilsoftware.github.io/mithrandir/; its media comes from `docs/media` |
 | `testdata/` | Fixture libraries, fakellm scripts, recorded sessions, eval sets |
 | `docs/` | `architecture.md`, `testing.md`, `ui.md`, the factory guide, and user docs. No ADRs or feature specs |
 
