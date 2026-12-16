@@ -329,17 +329,25 @@
 
 	// Holds the queue until the reply job id ends. If the stream reconnected
 	// since the send went out, its end may have passed unseen, so the job is
-	// read back.
+	// read back. A read that fails lets the queue try to send: a reply still
+	// running refuses it and names its job again, now over a stream that
+	// works.
 	function wait(id: string, connected: number) {
 		running = id;
 		if (connects === connected) return;
+		const unsure = () => {
+			if (running !== id) return;
+			running = '';
+			void flush();
+		};
 		void api
 			.GET('/api/v1/jobs/{id}', { params: { path: { id } } })
 			.then(({ data }) => {
 				const job = data?.job;
-				if (job?.id === id && (job.status === 'succeeded' || job.status === 'failed')) onjob(job);
+				if (job?.id !== id) unsure();
+				else if (job.status === 'succeeded' || job.status === 'failed') onjob(job);
 			})
-			.catch(() => {}); // the next reconnect clears it
+			.catch(unsure);
 	}
 
 	// Edit takes a waiting message back into the composer, before what is

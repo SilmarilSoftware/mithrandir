@@ -650,6 +650,30 @@ describe('ChatWorkspace', () => {
 			expect(seen.some((r) => r.url.endsWith('/api/v1/jobs/j1'))).toBe(true);
 		});
 
+		it('tries sending when a reply job cannot be read back after a reconnect', async () => {
+			let answer = () => {};
+			const held = new Promise<void>((r) => (answer = r));
+			let tries = 0;
+			const seen = routes({
+				'GET /api/v1/conversations/c1': detail('c1', []),
+				'POST /api/v1/conversations/c1/messages': async () => {
+					if (++tries > 1) return accepted('m3', 'Before 1970', 'j2');
+					await held;
+					return accepted('m1', 'And comedies?', 'j1');
+				},
+				'GET /api/v1/jobs/j1': { status: 502, body: { status: 502, detail: 'bad gateway' } }
+			});
+			const { stream } = await start('c1');
+			await screen.findByRole('heading', { name: 'Heists' });
+			await type('And comedies?');
+			await type('Before 1970');
+			stream.send('ready', {});
+			answer();
+			await waitFor(async () =>
+				expect(await posts(seen)).toEqual(['And comedies?', 'Before 1970'])
+			);
+		});
+
 		it('says why a message was refused and takes it back to edit, or removes it', async () => {
 			routes({
 				'GET /api/v1/conversations/c1': detail('c1', []),
