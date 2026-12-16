@@ -258,6 +258,10 @@ func checkPMS(ctx context.Context, c checker, p *PMSClient, s Server) {
 
 	checkMoviePaging(ctx, c, p, movieKey)
 	checkCollections(ctx, c, p, movieKey)
+	if showKey := showSectionKey(ctx, c, p); showKey != "" {
+		checkShows(ctx, c, p, showKey)
+		checkCollections(ctx, c, p, showKey)
+	}
 
 	if _, err := p.Item(ctx, "999999999"); !errors.Is(err, ErrNotFound) {
 		c.errorf("Item(missing) error = %v; want ErrNotFound", err)
@@ -326,6 +330,57 @@ func checkMoviePaging(ctx context.Context, c checker, p *PMSClient, key string) 
 	}
 }
 
+// checkShows checks the first page of a show section: each show carries
+// its counts, and reads back the same through Item.
+func checkShows(ctx context.Context, c checker, p *PMSClient, key string) {
+	c.t.Helper()
+	page, err := p.Shows(ctx, key, 0, contractPageSize)
+	if err != nil {
+		c.fatalf("Shows(page 1): %v", err)
+	}
+	if page.Offset != 0 || page.Total < len(page.Movies) || len(page.Movies) != min(page.Total, contractPageSize) {
+		c.fatalf("Shows(page 1): offset %d, total %d, %d shows", page.Offset, page.Total, len(page.Movies))
+	}
+	for _, sh := range page.Movies {
+		checkMovie(c, "show page 1", sh)
+		if sh.Seasons <= 0 || sh.Episodes < sh.Seasons || len(sh.Directors) > 0 {
+			c.errorf("show %s: %d seasons, %d episodes, directors %v; want counts and no directors", sh.RatingKey, sh.Seasons, sh.Episodes, sh.Directors)
+		}
+	}
+	sh := page.Movies[0]
+	item, err := p.Item(ctx, sh.RatingKey)
+	if err != nil {
+		c.fatalf("Item(show %s): %v", sh.RatingKey, err)
+	}
+	if item.Title != sh.Title || item.Seasons != sh.Seasons || item.Episodes != sh.Episodes {
+		c.errorf("Item(show %s) = %q, %d seasons, %d episodes; the page said %q, %d, %d", sh.RatingKey, item.Title, item.Seasons, item.Episodes, sh.Title, sh.Seasons, sh.Episodes)
+	}
+}
+
+// showSectionKey returns the key of the server's first show section that
+// holds a show, or "" when there is none, which the suite logs and skips.
+func showSectionKey(ctx context.Context, c checker, p *PMSClient) string {
+	c.t.Helper()
+	sections, err := p.Sections(ctx)
+	if err != nil {
+		c.fatalf("Sections: %v", err)
+	}
+	for _, sec := range sections {
+		if sec.Type != "show" {
+			continue
+		}
+		page, err := p.Shows(ctx, sec.Key, 0, 1)
+		if err != nil {
+			c.fatalf("Shows(%s): %v", sec.Key, err)
+		}
+		if page.Total > 0 {
+			return sec.Key
+		}
+	}
+	c.t.Log("no show section with a show; shows not checked")
+	return ""
+}
+
 func checkCollections(ctx context.Context, c checker, p *PMSClient, key string) {
 	c.t.Helper()
 	cols, err := p.Collections(ctx, key)
@@ -385,18 +440,59 @@ func TestContractPlexWrites(t *testing.T) {
 	r.add(server.AccessToken)
 	pms := connect(ctx, c, server, target.guard)
 	key := movieSectionKey(ctx, c, pms)
+	showKey := showSectionKey(ctx, c, pms)
 
 	prefix := contractRunPrefix(contractRunID(t))
 	t.Cleanup(func() {
 		// The test's context may have run out; cleanup gets its own.
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		if err := cleanupContractWrites(ctx, pms, key, prefix); err != nil {
+		if err := cleanupContractWrites(ctx, pms, []string{key, showKey}, prefix); err != nil {
 			c.errorf("cleanup of %s*: %v", prefix, err)
 		}
 	})
 	checkCollectionWrites(ctx, c, pms, key, prefix+"collection")
 	checkPlaylistWrites(ctx, c, pms, key, prefix+"playlist")
+	if showKey != "" {
+		checkShowCollectionWrites(ctx, c, pms, showKey, prefix+"shows")
+	}
+}
+
+// checkShowCollectionWrites creates a collection named title from a show
+// section's first show and deletes it, checking that Plex keeps it as a
+// collection of shows.
+func checkShowCollectionWrites(ctx context.Context, c checker, p *PMSClient, key, title string) {
+	c.t.Helper()
+	page, err := p.Shows(ctx, key, 0, 1)
+	if err != nil || len(page.Movies) == 0 {
+		c.fatalf("Shows(%s) = %d shows, %v; need one", key, len(page.Movies), err)
+	}
+	show := page.Movies[0].RatingKey
+	col, err := p.CreateCollection(ctx, key, "show", title, []string{show})
+	if err != nil {
+		c.fatalf("CreateCollection(shows): %v", err)
+	}
+	cols, err := p.Collections(ctx, key)
+	if err != nil {
+		c.fatalf("Collections(shows): %v", err)
+	}
+	i := slices.IndexFunc(cols, func(x Collection) bool { return x.RatingKey == col.RatingKey })
+	if i < 0 || cols[i].Title != title || cols[i].Subtype != "show" || cols[i].ChildCount != 1 {
+		c.errorf("Collections(shows) = %+v; want %s, a collection of one show", cols, col.RatingKey)
+	}
+	items, err := p.CollectionItems(ctx, col.RatingKey)
+	if err != nil || len(items) != 1 || items[0].RatingKey != show || items[0].Seasons <= 0 {
+		c.errorf("CollectionItems(shows) = %+v, %v; want show %s with its counts", items, err, show)
+	}
+	if err := p.DeleteCollection(ctx, show); !errors.Is(err, ErrNotCollection) {
+		c.errorf("DeleteCollection(show %s) error = %v; want ErrNotCollection", show, err)
+	}
+	if err := p.DeleteCollection(ctx, col.RatingKey); err != nil {
+		c.fatalf("DeleteCollection(shows): %v", err)
+	}
+	if _, err := p.Item(ctx, show); err != nil {
+		c.errorf("Item(%s) after the collection was deleted: %v", show, err)
+	}
 }
 
 // contractWriteMode reports whether the write suites run against real Plex.
@@ -436,19 +532,22 @@ func contractRunID(t *testing.T) string {
 // contractRunPrefix starts the name of everything a run creates.
 func contractRunPrefix(runID string) string { return "mithrandir-test-" + runID + "-" }
 
-// cleanupContractWrites deletes the section's collections and the account's
-// playlists whose titles start with prefix, then checks none is left.
-// Anything already gone is fine.
-func cleanupContractWrites(ctx context.Context, p *PMSClient, sectionKey, prefix string) error {
+// cleanupContractWrites deletes the sections' collections and the
+// account's playlists whose titles start with prefix, then checks none is
+// left. A section key of "" is skipped. Anything already gone is fine.
+func cleanupContractWrites(ctx context.Context, p *PMSClient, sectionKeys []string, prefix string) error {
+	sectionKeys = slices.DeleteFunc(slices.Clone(sectionKeys), func(k string) bool { return k == "" })
 	var errs []error
-	cols, err := p.Collections(ctx, sectionKey)
-	if err != nil {
-		return fmt.Errorf("Collections: %w", err)
-	}
-	for _, col := range cols {
-		if strings.HasPrefix(col.Title, prefix) {
-			if err := p.DeleteCollection(ctx, col.RatingKey); err != nil && !errors.Is(err, ErrNotFound) {
-				errs = append(errs, fmt.Errorf("DeleteCollection(%s): %w", col.RatingKey, err))
+	for _, key := range sectionKeys {
+		cols, err := p.Collections(ctx, key)
+		if err != nil {
+			return fmt.Errorf("Collections(%s): %w", key, err)
+		}
+		for _, col := range cols {
+			if strings.HasPrefix(col.Title, prefix) {
+				if err := p.DeleteCollection(ctx, col.RatingKey); err != nil && !errors.Is(err, ErrNotFound) {
+					errs = append(errs, fmt.Errorf("DeleteCollection(%s): %w", col.RatingKey, err))
+				}
 			}
 		}
 	}
@@ -466,14 +565,18 @@ func cleanupContractWrites(ctx context.Context, p *PMSClient, sectionKey, prefix
 	if len(errs) > 0 {
 		return errors.Join(errs...)
 	}
-	if cols, err = p.Collections(ctx, sectionKey); err != nil {
-		return fmt.Errorf("Collections after deleting: %w", err)
+	left := 0
+	for _, key := range sectionKeys {
+		cols, err := p.Collections(ctx, key)
+		if err != nil {
+			return fmt.Errorf("Collections(%s) after deleting: %w", key, err)
+		}
+		left += countPrefixed(cols, func(c Collection) string { return c.Title }, prefix)
 	}
 	if pls, err = p.Playlists(ctx); err != nil {
 		return fmt.Errorf("Playlists after deleting: %w", err)
 	}
-	left := countPrefixed(cols, func(c Collection) string { return c.Title }, prefix) +
-		countPrefixed(pls, func(p Playlist) string { return p.Title }, prefix)
+	left += countPrefixed(pls, func(p Playlist) string { return p.Title }, prefix)
 	if left > 0 {
 		return fmt.Errorf("%d left after deleting", left)
 	}
@@ -543,7 +646,7 @@ func checkCollectionWrites(ctx context.Context, c checker, p *PMSClient, key, ti
 		}
 	}
 
-	col, err := p.CreateCollection(ctx, key, title, []string{a, b})
+	col, err := p.CreateCollection(ctx, key, "movie", title, []string{a, b})
 	if err != nil {
 		c.fatalf("CreateCollection: %v", err)
 	}
@@ -664,11 +767,20 @@ func TestContractCleanup(t *testing.T) {
 	mine, other := contractRunPrefix("run1"), contractRunPrefix("run2")
 	var keep []string
 	for _, title := range []string{mine + "collection", other + "collection", "Keep me"} {
-		col, err := p.CreateCollection(ctx, "1", title, []string{"2001"})
+		col, err := p.CreateCollection(ctx, "1", "movie", title, []string{"2001"})
 		if err != nil {
 			t.Fatalf("CreateCollection(%s): %v", title, err)
 		}
 		if title != mine+"collection" {
+			keep = append(keep, col.RatingKey)
+		}
+	}
+	for _, title := range []string{mine + "shows", other + "shows"} {
+		col, err := p.CreateCollection(ctx, "2", "show", title, []string{"3000"})
+		if err != nil {
+			t.Fatalf("CreateCollection(%s): %v", title, err)
+		}
+		if title != mine+"shows" {
 			keep = append(keep, col.RatingKey)
 		}
 	}
@@ -682,12 +794,13 @@ func TestContractCleanup(t *testing.T) {
 		}
 	}
 
-	if err := cleanupContractWrites(ctx, p, "1", mine); err != nil {
+	if err := cleanupContractWrites(ctx, p, []string{"1", "2", ""}, mine); err != nil {
 		t.Fatalf("cleanupContractWrites: %v", err)
 	}
 	var left []string
-	cols, _ := p.Collections(ctx, "1")
-	for _, col := range cols {
+	movieCols, _ := p.Collections(ctx, "1")
+	showCols, _ := p.Collections(ctx, "2")
+	for _, col := range append(movieCols, showCols...) {
 		if strings.HasPrefix(col.Title, "mithrandir-test-") || col.Title == "Keep me" {
 			left = append(left, col.RatingKey)
 		}
@@ -703,7 +816,7 @@ func TestContractCleanup(t *testing.T) {
 	if !slices.Equal(left, keep) {
 		t.Errorf("left after cleanup = %v; want %v", left, keep)
 	}
-	if err := cleanupContractWrites(ctx, p, "1", mine); err != nil {
+	if err := cleanupContractWrites(ctx, p, []string{"1", "2"}, mine); err != nil {
 		t.Errorf("second cleanup: %v", err)
 	}
 }

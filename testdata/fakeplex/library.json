@@ -135,7 +135,13 @@
        {"ratingKey": "2123", "guid": "plex://movie/fake-2123", "title": "The Glass Bridge", "year": 1971, "director": "Dev Sample", "genres": ["Science Fiction"], "guids": ["imdb://tt9002123", "tmdb://92123"], "cast": ["Jo Extra", "Fay Actor"]},
        {"ratingKey": "2124", "guid": "plex://movie/fake-2124", "title": "The Midnight Bridge", "year": 1978, "director": "Eli Double", "genres": ["Western"], "guids": ["imdb://tt9002124", "tmdb://92124"], "cast": ["Kai Cameo", "Gus Player"]}
      ]},
-    {"key": "2", "title": "TV Shows", "type": "show", "movies": []}
+    {"key": "2", "title": "TV Shows", "type": "show", "movies": [], "shows": [
+       {"ratingKey": "3000", "guid": "plex://show/fake-3000", "title": "Harbor Patrol", "year": 1990, "genres": ["Drama", "Crime"], "guids": ["imdb://tt9003000", "tvdb://93000"], "cast": ["Fay Actor", "Ivo Support"], "studio": "Fixture Network", "labels": ["Comfort"], "summary": "A fixture summary of Harbor Patrol.",
+        "seasons": [{"ratingKey": "3001", "index": 1, "episodes": [{"ratingKey": "3002", "guid": "plex://episode/fake-3002", "index": 1, "title": "Pilot"}, {"ratingKey": "3003", "guid": "plex://episode/fake-3003", "index": 2, "title": "Low Tide"}]}]},
+       {"ratingKey": "3010", "guid": "plex://show/fake-3010", "title": "Harbor Patrol: Night Shift", "year": 1996, "genres": ["Crime"], "guids": ["imdb://tt9003010", "tvdb://93010"], "cast": ["Gus Player"], "studio": "Fixture Network", "seasonCount": 7, "episodeCount": 154},
+       {"ratingKey": "3020", "guid": "plex://show/fake-3020", "title": "The Quiet Valley", "year": 2005, "genres": ["Drama"], "guids": ["imdb://tt9003020", "tvdb://93020"], "cast": ["Kai Cameo"], "studio": "Stubvision", "labels": ["Comfort"], "seasonCount": 3, "episodeCount": 30}
+     ],
+     "collections": [{"ratingKey": "9003", "title": "Fixture Network Shows", "items": ["3000", "3010"]}]}
   ],
   "members": [
     {"id": 1003, "uuid": "fake-user-0003", "username": "paging-friend", "title": "Paging Friend", "authToken": "fake-friend-token", "serverToken": "fake-friend-server-token",

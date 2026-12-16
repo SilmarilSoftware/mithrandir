@@ -81,6 +81,62 @@ func TestPMSReads(t *testing.T) {
 	}
 }
 
+// A show section's listing gives each show's details and counts in the
+// page, with no seasons or episodes read.
+func TestPMSShows(t *testing.T) {
+	ctx := context.Background()
+	c, _, _, _ := newPMS(t, "fake-server-token")
+
+	page, err := c.Shows(ctx, "2", 0, 2)
+	if err != nil {
+		t.Fatalf("Shows: %v", err)
+	}
+	want := Movie{
+		RatingKey: "3000", GUID: "plex://show/fake-3000", Title: "Harbor Patrol", Year: 1990,
+		ExternalIDs: []string{"imdb://tt9003000", "tvdb://93000"}, Directors: []string{},
+		Genres: []string{"Drama", "Crime"}, Cast: []string{"Fay Actor", "Ivo Support"}, Studio: "Fixture Network",
+		Summary: "A fixture summary of Harbor Patrol.", Labels: []string{"Comfort"},
+	}
+	if page.Offset != 0 || page.Total != 3 || len(page.Movies) != 2 || !movieEqual(page.Movies[0], want) {
+		t.Fatalf("Shows(page 1) = offset %d total %d %+v; want %+v first", page.Offset, page.Total, page.Movies, want)
+	}
+	// Counts come from the listing: listed seasons, or the show's own counts.
+	if got := page.Movies[0]; got.Seasons != 1 || got.Episodes != 2 {
+		t.Errorf("Harbor Patrol counts = %d seasons, %d episodes; want 1, 2", got.Seasons, got.Episodes)
+	}
+	if got := page.Movies[1]; got.Seasons != 7 || got.Episodes != 154 || got.Title != "Harbor Patrol: Night Shift" {
+		t.Errorf("second show = %+v; want Night Shift with 7 seasons, 154 episodes", got)
+	}
+	last, err := c.Shows(ctx, "2", 2, 2)
+	if err != nil || len(last.Movies) != 1 || last.Movies[0].RatingKey != "3020" {
+		t.Errorf("Shows(page 2) = %+v, %v", last, err)
+	}
+	if _, err := c.Shows(ctx, "2", -1, 2); err == nil {
+		t.Error("Shows(start -1) = nil error")
+	}
+	if _, err := c.Shows(ctx, "2/../1", 0, 2); err == nil {
+		t.Error("Shows(bad key) = nil error")
+	}
+
+	m, err := c.Item(ctx, "3010")
+	if err != nil || m.Seasons != 7 || m.Episodes != 154 || m.Studio != "Fixture Network" {
+		t.Errorf("Item(show) = %+v, %v", m, err)
+	}
+	// A movie never counts seasons, though a collection's childCount is in
+	// the same field.
+	if m, err := c.Item(ctx, "2005"); err != nil || m.Seasons != 0 || m.Episodes != 0 {
+		t.Errorf("Item(movie) counts = %d, %d, %v", m.Seasons, m.Episodes, err)
+	}
+	cols, err := c.Collections(ctx, "2")
+	if err != nil || len(cols) != 1 || cols[0] != (Collection{RatingKey: "9003", Title: "Fixture Network Shows", Subtype: "show", ChildCount: 2}) {
+		t.Errorf("Collections(shows) = %+v, %v", cols, err)
+	}
+	items, err := c.CollectionItems(ctx, "9003")
+	if err != nil || len(items) != 2 || items[1].RatingKey != "3010" || items[1].Seasons != 7 {
+		t.Errorf("CollectionItems(shows) = %+v, %v", items, err)
+	}
+}
+
 func TestPMSCollectionsReadTheSmartFlag(t *testing.T) {
 	fx, err := fakeplex.LoadFile(libraryFixture)
 	if err != nil {

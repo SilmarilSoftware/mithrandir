@@ -43,7 +43,7 @@ func TestAdoptAnExistingCollection(t *testing.T) {
 	keys := ratingKeys(t, r, r.items[0], r.items[1], r.items[2])
 
 	// Made in Plex, outside Mithrandir.
-	col, err := e.plexWriter(t, r).CreateCollection(ctx, "1", "Made in Plex", keys[:2])
+	col, err := e.plexWriter(t, r).CreateCollection(ctx, "1", "movie", "Made in Plex", keys[:2])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestSharedUserAdoptsOnlyTheirOwnPlaylists(t *testing.T) {
 	friend := e.newReviewer(t, "plex-friend", "fake-friend-token")
 	keys := ratingKeys(t, owner, owner.items[0], owner.items[1])
 
-	col, err := e.plexWriter(t, owner).CreateCollection(ctx, "1", "Owner's collection", keys)
+	col, err := e.plexWriter(t, owner).CreateCollection(ctx, "1", "movie", "Owner's collection", keys)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func TestAdoptNeedsToReadItInPlex(t *testing.T) {
 	e := newAuthEnv(t, testOrigin)
 	r := e.newReviewer(t, "plex-a", fakeAccountToken)
 	keys := ratingKeys(t, r, r.items[0], r.items[1])
-	col, err := e.plexWriter(t, r).CreateCollection(ctx, "1", "Made in Plex", keys)
+	col, err := e.plexWriter(t, r).CreateCollection(ctx, "1", "movie", "Made in Plex", keys)
 	if err != nil {
 		t.Fatal(err)
 	}

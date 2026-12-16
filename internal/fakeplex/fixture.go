@@ -121,9 +121,14 @@ type Show struct {
 	GUIDs     []string `json:"guids,omitempty"`
 	Cast      []string `json:"cast,omitempty"`
 	Studio    string   `json:"studio,omitempty"`
+	Labels    []string `json:"labels,omitempty"`
 	Summary   string   `json:"summary,omitempty"`
 	Thumb     string   `json:"thumb,omitempty"`
 	Seasons   []Season `json:"seasons,omitempty"`
+	// SeasonCount and EpisodeCount are the show's counts when it lists no
+	// seasons, so a fixture can describe a long show in one line.
+	SeasonCount  int `json:"seasonCount,omitempty"`
+	EpisodeCount int `json:"episodeCount,omitempty"`
 }
 
 // Season is one season of a show. Index is its number, from 1.

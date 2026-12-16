@@ -9,8 +9,8 @@ import (
 	"strings"
 )
 
-// The collection writes change a section's regular (not smart) movie
-// collections. Plex lets only the server owner's token do this; callers must
+// The collection writes change a section's regular (not smart) collections
+// of movies or shows. Plex lets only the server owner's token do this; callers must
 // check the user's role and have the person's approval before calling.
 //
 // The calls follow the Library Collections and Library operations in the
@@ -19,8 +19,9 @@ import (
 // operations were checked against a published copy of its OpenAPI document
 // on 2026-11-24, and against python-plexapi, which makes the same calls.
 
-// movieType is the PMS metadata type number for a movie.
-const movieType = "1"
+// collectionType is the PMS metadata type number of the items a collection
+// in a section of the given type holds: movies or shows.
+var collectionType = map[string]string{"movie": movieType, "show": showType}
 
 // itemsURI is the library URI that names items on this server:
 // server://{machineIdentifier}/com.plexapp.plugins.library/library/metadata/{keys}.
@@ -71,13 +72,20 @@ func (c *PMSClient) write(ctx context.Context, op, method, path string, q url.Va
 	return err
 }
 
-// CreateCollection creates a regular movie collection in a section with
-// the given items and returns it. Operation libraryCollectionPostSlash:
-// POST /library/collections?type=1&title=&smart=0&sectionId=&uri=.
-func (c *PMSClient) CreateCollection(ctx context.Context, sectionKey, title string, ratingKeys []string) (Collection, error) {
+// CreateCollection creates a regular collection in a section with the
+// given items and returns it. sectionType is the section's type, "movie" or
+// "show", which names the type of its items. Operation
+// libraryCollectionPostSlash: POST
+// /library/collections?type=&title=&smart=0&sectionId=&uri=, with type 1
+// for movies and 2 for shows, as python-plexapi sends.
+func (c *PMSClient) CreateCollection(ctx context.Context, sectionKey, sectionType, title string, ratingKeys []string) (Collection, error) {
 	const op = "create collection"
 	if !numericKey(sectionKey) {
 		return Collection{}, fmt.Errorf("plex %s: key %q is not numeric", op, sectionKey)
+	}
+	typ, ok := collectionType[sectionType]
+	if !ok {
+		return Collection{}, fmt.Errorf("plex %s: no collections in a %q section", op, sectionType)
 	}
 	if strings.TrimSpace(title) == "" {
 		return Collection{}, fmt.Errorf("plex %s: empty title", op)
@@ -86,7 +94,7 @@ func (c *PMSClient) CreateCollection(ctx context.Context, sectionKey, title stri
 	if err != nil {
 		return Collection{}, err
 	}
-	q := url.Values{"type": {movieType}, "title": {title}, "smart": {"0"}, "sectionId": {sectionKey}, "uri": {uri}}
+	q := url.Values{"type": {typ}, "title": {title}, "smart": {"0"}, "sectionId": {sectionKey}, "uri": {uri}}
 	var out containerJSON
 	if err := c.ownerWrite(ctx, op, http.MethodPost, "/library/collections", q, &out); err != nil {
 		return Collection{}, err
@@ -142,14 +150,15 @@ func (c *PMSClient) RemoveFromCollection(ctx context.Context, collectionKey, rat
 // other than a collection.
 var ErrNotCollection = errors.New("plex: not a collection")
 
-// DeleteCollection deletes a collection. The movies in it are untouched.
-// It sends DELETE /library/collections/{collectionId}, as python-plexapi
-// does. The reference's collection-only
+// DeleteCollection deletes a collection. The movies or shows in it are
+// untouched. It sends DELETE /library/collections/{collectionId}, as
+// python-plexapi does. The reference's collection-only
 // DELETE /library/sections/{sectionId}/collection/{collectionId} (operation
 // deleteCollection) left the collection in place on real Plex without an
 // error (issue 301). The item is read first anyway, because the general
-// delete (DELETE /library/metadata/{ids}) removes a movie and its files just
-// as readily: anything but a collection is refused with ErrNotCollection.
+// delete (DELETE /library/metadata/{ids}) removes a movie or a show and its
+// files just as readily: anything but a collection is refused with
+// ErrNotCollection.
 func (c *PMSClient) DeleteCollection(ctx context.Context, collectionKey string) error {
 	const op = "delete collection"
 	path, err := keyPath(op, "/library/metadata/", collectionKey, "")

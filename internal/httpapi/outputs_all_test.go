@@ -212,7 +212,7 @@ func TestListAdoptableAcrossLibraries(t *testing.T) {
 	movieKeys := ratingKeys(t, owner, libraryItemIDs(t, tn, movies, 3)...)
 
 	// Made in Plex, outside Mithrandir.
-	if _, err := e.plexWriter(t, owner).CreateCollection(ctx, "1", "Made in Plex", movieKeys[:2]); err != nil {
+	if _, err := e.plexWriter(t, owner).CreateCollection(ctx, "1", "movie", "Made in Plex", movieKeys[:2]); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.plexAs(t, owner).CreatePlaylist(ctx, "Owner picks", movieKeys[1:3]); err != nil {

@@ -115,7 +115,7 @@ func TestPMSSharedUser(t *testing.T) {
 	}
 
 	refused := map[string]func() error{
-		"create": func() error { _, err := friend.CreateCollection(ctx, "1", "X", []string{"2001"}); return err },
+		"create": func() error { _, err := friend.CreateCollection(ctx, "1", "movie", "X", []string{"2001"}); return err },
 		"add":    func() error { return friend.AddToCollection(ctx, "9001", []string{"2001"}) },
 		"remove": func() error { return friend.RemoveFromCollection(ctx, "9001", "2004") },
 		"delete": func() error { return friend.DeleteCollection(ctx, "9001") },

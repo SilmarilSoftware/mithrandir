@@ -241,7 +241,7 @@ func creator(pr store.Proposal, lib store.Library, conn store.PlexConnection, pm
 			return nil, jobs.Permanent(ErrServerOwnerRequired)
 		}
 		return func(ctx context.Context, keys []string) (string, error) {
-			col, err := pms.CreateCollection(ctx, lib.SectionKey, pr.Title, keys)
+			col, err := pms.CreateCollection(ctx, lib.SectionKey, lib.MediaType, pr.Title, keys)
 			return col.RatingKey, err
 		}, nil
 	case proposals.TargetPlaylist:
