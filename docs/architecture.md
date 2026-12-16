@@ -10,7 +10,7 @@ pull request. Testing is in [testing.md](testing.md) and the interface in
 ## What it is
 
 Mithrandir is a self-hosted assistant for Plex admins. It reads a Plex
-server's movie libraries, uses an AI model to propose collections and
+server's movie and TV libraries, uses an AI model to propose collections and
 playlists, and writes to Plex only after a person approves. It ships as one Go
 binary in one Docker image, with an embedded SvelteKit UI and one SQLite file.
 The people the admin shares Plex with can sign in and use it too.
@@ -219,6 +219,11 @@ abandoned apply claims to `apply_uncertain`, starts schedules, then serves.
 - Tables that reference items have an `(item_id, user_id)` index, and a plan
   test fails when a query that filters by item scans by user.
 - Re-syncs skip unchanged items by a per-item details hash.
+- **TV libraries are read at show level.** A show is one item with its season
+  and episode counts; episodes are never stored. The counts live on the
+  user's own item row, out of the shared details hash, so a new episode
+  rewrites no shared details or vectors. TV libraries have no playlists, no
+  chat and no chat index yet; their collections are Plex type 2 collections.
 - Item tables carry a media type, so other library kinds need no redesign.
 
 **Proposal lifecycle.** `staged`, `approved` and `rejected` move freely among
@@ -263,7 +268,9 @@ title and exactly its items.
   index fingerprint is provider type, model, dimensions and document format;
   changing any re-embeds.
 - **Categorize.** The candidate engine finds groups by heuristics (series by
-  title, director, studio, Plex label; 2 to 30 films). The model judges and
+  title, director, studio, Plex label; 2 to 30 films). A TV library's groups
+  are franchises, networks (Plex's studio) and labels, judged with prompts
+  that speak of shows. The model judges and
   names one group per call with structured output and no tools, may only
   remove films, and is validated, retried once, then dropped. A run judges at
   most "Collections per run" groups, strongest first, and remembers verdicts
@@ -307,8 +314,8 @@ title and exactly its items.
 - plex.tv: PIN sign-in, the user, and resources (servers, connections,
   server tokens). Every call sends the stable client identifier headers.
 - PMS reads: `/identity` before trusting an endpoint, sections, paged movies
-  with GUIDs and cast in the page (500 a page, no per-movie requests),
-  collections and the user's own playlists.
+  or shows with GUIDs and cast in the page (500 a page, no per-item
+  requests), collections and the user's own playlists.
 - PMS writes follow python-plexapi where the reference is wrong: collection
   remove is `DELETE /library/collections/{id}/items/{item}` and delete is
   `DELETE /library/collections/{id}`. Before deleting, the client reads the

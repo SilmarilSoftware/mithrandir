@@ -74,7 +74,7 @@ type Section struct {
 	Movies      []Movie      `json:"movies"`
 	Collections []Collection `json:"collections,omitempty"`
 	// Shows are the series of a "show" section, with their seasons and
-	// episodes. Mithrandir does not sync TV yet; the load test reads them.
+	// episodes. A sync reads the shows and their counts, never episodes.
 	Shows []Show `json:"shows,omitempty"`
 }
 

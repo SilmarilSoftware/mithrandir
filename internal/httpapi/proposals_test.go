@@ -35,6 +35,10 @@ func (e *authEnv) newReviewerAs(t *testing.T, plexUUID, accountToken string, rol
 	t.Helper()
 	ctx := context.Background()
 	s, tn, libs := e.syncedUser(t, plexUUID, accountToken, role)
+	// The reviewer works in the movie library, or in a TV fixture's only one.
+	if movies := slices.DeleteFunc(slices.Clone(libs), func(l store.Library) bool { return l.MediaType != "movie" }); len(movies) > 0 {
+		libs = movies
+	}
 	if len(libs) != 1 {
 		t.Fatalf("Libraries = %v", libs)
 	}

@@ -102,7 +102,7 @@
 	<p class="text-sm text-muted-fg">
 		{admin
 			? 'Turn on a library above, and its progress shows here.'
-			: 'Your movies show here once a server is connected.'}
+			: 'Your libraries show here once a server is connected.'}
 	</p>
 {/if}
 

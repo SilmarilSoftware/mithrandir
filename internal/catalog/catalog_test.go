@@ -131,6 +131,7 @@ func (e *env) sync(t *testing.T) store.JobRun {
 func (e *env) library(t *testing.T) (store.Library, []store.LibraryItem) {
 	t.Helper()
 	libs, err := e.tn.Libraries(context.Background())
+	libs = movieLibraries(libs)
 	if err != nil || len(libs) != 1 {
 		t.Fatalf("Libraries = %v, %v, want the one movie section", libs, err)
 	}
@@ -139,6 +140,11 @@ func (e *env) library(t *testing.T) (store.Library, []store.LibraryItem) {
 		t.Fatal(err)
 	}
 	return libs[0], items
+}
+
+// movieLibraries leaves out the fixture's TV library.
+func movieLibraries(libs []store.Library) []store.Library {
+	return slices.DeleteFunc(libs, func(l store.Library) bool { return l.MediaType != "movie" })
 }
 
 func live(items []store.LibraryItem) []store.LibraryItem {
@@ -192,7 +198,6 @@ func TestSyncReadsMoviesAndCollections(t *testing.T) {
 func TestSyncReadsShowSections(t *testing.T) {
 	ctx := context.Background()
 	e := setup(t)
-	e.svc.Shows = true
 	if run := e.sync(t); run.Status != store.JobSucceeded || run.ProgressTotal != 125 {
 		t.Fatalf("first sync = %+v, want only the 125 movies read", run)
 	}
@@ -314,6 +319,7 @@ func TestSyncMirrorsEachUsersOwnPlaylists(t *testing.T) {
 		t.Fatalf("friend's sync = %+v", run)
 	}
 	flibs, err := ftn.Libraries(ctx)
+	flibs = movieLibraries(flibs)
 	if err != nil || len(flibs) != 1 {
 		t.Fatalf("friend's libraries = %+v, %v", flibs, err)
 	}
@@ -510,8 +516,8 @@ func TestSyncMarksARemovedSectionGoneAndRestoresIt(t *testing.T) {
 	if run := e.sync(t); run.Status != store.JobSucceeded {
 		t.Fatalf("sync without the section = %+v, want succeeded", run)
 	}
-	if libs, err := e.tn.Libraries(ctx); err != nil || len(libs) != 0 {
-		t.Errorf("Libraries after the section went = %v, %v, want none", libs, err)
+	if libs, err := e.tn.Libraries(ctx); err != nil || len(movieLibraries(libs)) != 0 {
+		t.Errorf("Libraries after the section went = %v, %v, want only the TV library", libs, err)
 	}
 	if _, err := e.tn.Library(ctx, lib.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("Library of the gone section = %v, want ErrNotFound", err)
@@ -541,6 +547,7 @@ func TestASyncPassesOverALibraryWhoseSectionWent(t *testing.T) {
 	e.serve(t, two)
 	e.sync(t)
 	libs, err := e.tn.Libraries(ctx)
+	libs = movieLibraries(libs)
 	if err != nil || len(libs) != 2 || libs[0].Title != "Later" || libs[1].Title != "Movies" {
 		t.Fatalf("Libraries = %+v, %v, want Later and Movies", libs, err)
 	}
@@ -583,7 +590,8 @@ func TestAnAdminsLibrariesStartOffAndAMembersStartOn(t *testing.T) {
 		read, movies int64
 	}{
 		{role: store.RoleAdmin, on: false, read: 0, movies: 0},
-		{role: store.RoleMember, on: true, read: 125, movies: 125},
+		// A member's TV library starts on too, and its 3 shows are read.
+		{role: store.RoleMember, on: true, read: 128, movies: 125},
 	} {
 		t.Run(string(tc.role), func(t *testing.T) {
 			e := setupAs(t, tc.role, false)
@@ -711,6 +719,7 @@ func TestALibraryTurnedOnDuringASyncIsReadByIt(t *testing.T) {
 	e.serve(t, withSection(e.fx, "4", "Later", 1, 9100))
 	e.sync(t)
 	libs, err := e.tn.Libraries(ctx)
+	libs = movieLibraries(libs)
 	if err != nil || len(libs) != 2 || libs[0].Title != "Later" || libs[0].Enabled {
 		t.Fatalf("Libraries = %+v, %v, want Later off and Movies", libs, err)
 	}
@@ -1045,8 +1054,8 @@ func pickLibraries(t *testing.T, tn *store.Tenant, connectionID string, fx fakep
 func TestAMembersLaterLibrariesAreReadToo(t *testing.T) {
 	ctx := context.Background()
 	e := setupAs(t, store.RoleMember, false)
-	if run := e.sync(t); run.Status != store.JobSucceeded || run.ProgressTotal != 125 {
-		t.Fatalf("first sync = %+v, want succeeded reading 125 movies", run)
+	if run := e.sync(t); run.Status != store.JobSucceeded || run.ProgressTotal != 128 {
+		t.Fatalf("first sync = %+v, want succeeded reading 125 movies and 3 shows", run)
 	}
 	lib, _ := e.library(t)
 	// A library an older version recorded off: before this fix, a section
@@ -1056,8 +1065,8 @@ func TestAMembersLaterLibrariesAreReadToo(t *testing.T) {
 		t.Fatalf("SaveLibrary off = %+v, %v", stuck, err)
 	}
 	e.serve(t, withSection(withSection(e.fx, "3", "Silents", 2, 9000), "4", "Later", 1, 9100))
-	if run := e.sync(t); run.Status != store.JobSucceeded || run.ProgressTotal != 128 {
-		t.Fatalf("second sync = %+v, want succeeded reading 128 movies", run)
+	if run := e.sync(t); run.Status != store.JobSucceeded || run.ProgressTotal != 131 {
+		t.Fatalf("second sync = %+v, want succeeded reading 128 movies and 3 shows", run)
 	}
 	libs, err := e.tn.Libraries(ctx)
 	if err != nil {
@@ -1068,7 +1077,7 @@ func TestAMembersLaterLibrariesAreReadToo(t *testing.T) {
 			t.Errorf("%s = %+v, want on and synced", l.Title, l)
 		}
 	}
-	if len(libs) != 3 {
-		t.Errorf("libraries = %d, want 3", len(libs))
+	if len(libs) != 4 {
+		t.Errorf("libraries = %d, want 4: three of movies and one of shows", len(libs))
 	}
 }

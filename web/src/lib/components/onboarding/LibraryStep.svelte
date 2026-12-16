@@ -56,7 +56,9 @@
 </p>
 
 {#if !flow.done('server')}
-	<p class="text-sm text-muted-fg">Connect a server first, and its movie libraries show here.</p>
+	<p class="text-sm text-muted-fg">
+		Connect a server first, and its movie and TV libraries show here.
+	</p>
 {:else if flow.libraries.length > 0 && confirmed}
 	<LibrarySwitches libraries={flow.libraries} onchange={(id, on) => flow.setEnabled(id, on)} />
 {:else if flow.libraries.length > 0}
@@ -88,10 +90,12 @@
 {:else if failure}
 	<ErrorState message={failure} onretry={retry} />
 {:else if flow.syncs.length > 0}
-	<p role="status" class="text-sm text-muted-fg">Looking for movie libraries on your server…</p>
+	<p role="status" class="text-sm text-muted-fg">
+		Looking for movie and TV libraries on your server…
+	</p>
 {:else}
 	<p class="text-sm text-muted-fg">
-		Your server has no movie libraries. Mithrandir works with movie libraries for now; add one in
-		Plex, or connect another server.
+		Your server has no movie or TV libraries. Mithrandir works with those for now; add one in Plex,
+		or connect another server.
 	</p>
 {/if}

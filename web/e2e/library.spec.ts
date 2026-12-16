@@ -58,7 +58,7 @@ test('the owner sets Mithrandir up, is guided through connecting, picking librar
 	const look = page.getByRole('region', { name: 'First look' });
 	await expect(page.getByText('4 of 4 steps done')).toBeVisible();
 	await expect(page.getByRole('heading', { name: "You're all set" })).toBeVisible();
-	await expect(look).toContainText('38 movies in Movies.');
+	await expect(look).toContainText('38 films in Movies.');
 	// The Plex webhook is an optional last step: it stays closed and setup is
 	// done without it.
 	const hook = page.getByRole('region', { name: 'Get new films right away' });
@@ -97,7 +97,7 @@ test('the owner sets Mithrandir up, is guided through connecting, picking librar
 		'Demo Plex Server · off'
 	);
 
-	await page.getByRole('link', { name: /Browse your movies/ }).click();
+	await page.getByRole('link', { name: /Browse your libraries/ }).click();
 	const library = page
 		.getByRole('region', { name: 'Demo Plex Server' })
 		.getByRole('article', { name: 'Movies' });
@@ -433,7 +433,7 @@ test('settings lead with what each job uses, and the owner cannot disable themse
 	await menu.getByRole('link', { name: 'Libraries' }).click();
 	const movies = page.getByRole('listitem', { name: 'Movies' });
 	const organise = movies.getByRole('switch', { name: 'Organise Movies' });
-	await expect(movies).toContainText('Demo Plex Server · 38 movies');
+	await expect(movies).toContainText('Demo Plex Server · 38 films');
 	await expect(organise).toHaveAttribute('aria-checked', 'true');
 	await organise.click();
 	await expect(organise).toHaveAttribute('aria-checked', 'false');
@@ -442,7 +442,7 @@ test('settings lead with what each job uses, and the owner cannot disable themse
 	await expect(organise).toHaveAttribute('aria-checked', 'true');
 	await expect(async () => {
 		await page.reload();
-		await expect(movies).toContainText('38 movies', { timeout: 1000 });
+		await expect(movies).toContainText('38 films', { timeout: 1000 });
 	}).toPass();
 
 	// Demo mode picks its bundled model for every job and indexes the library.

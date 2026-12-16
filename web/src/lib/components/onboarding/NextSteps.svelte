@@ -7,8 +7,8 @@
 	const links = $derived([
 		{
 			href: resolve(''),
-			title: 'Browse your movies',
-			text: 'Search your synced libraries and see what Mithrandir knows about each film.'
+			title: 'Browse your libraries',
+			text: 'Search your synced libraries and see what Mithrandir knows about each film and show.'
 		},
 		{
 			href: resolve('review'),
@@ -33,8 +33,8 @@
 		{#if !ready}
 			<p class="text-sm text-muted-fg">
 				{modelsDone
-					? 'Your movies are in. Mithrandir is still looking through them; you can start browsing now.'
-					: "Your movies are in. Choose a model above when you're ready, so Mithrandir can suggest collections."}
+					? 'Your libraries are in. Mithrandir is still looking through them; you can start browsing now.'
+					: "Your libraries are in. Choose a model above when you're ready, so Mithrandir can suggest collections."}
 			</p>
 		{/if}
 	</div>

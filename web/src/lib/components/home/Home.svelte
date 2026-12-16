@@ -159,7 +159,7 @@
 		{:else}
 			<EmptyState title="No libraries yet">
 				<a href={resolve('settings/servers')} class="underline">Connect a Plex server</a> to sync its
-				movies.
+				libraries.
 			</EmptyState>
 		{/if}
 	</section>

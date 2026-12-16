@@ -8,13 +8,13 @@ import { defineConfig, devices, type PlaywrightTestConfig } from '@playwright/te
 // serves the embedded UI and talks to its in-process fakes. Tests never mock
 // or intercept network requests.
 //
-// Seven demo servers start: one for the desktop tests, which share it in
+// Eight demo servers start: one for the desktop tests, which share it in
 // order, a fresh one for the phone journey, which needs to set up its own
 // demo and its own demo chat script, a fresh one where only the demo owner
 // can set the demo up, a fresh one for each run of the shared-user
 // journey, on the desktop and on the phone, a fresh one whose fake Plex
-// gains a second movie library, and a fresh one where setup offers what was
-// made in Plex. One more runs outside demo mode with no settings at all,
+// gains a second movie library, a fresh one where setup offers what was
+// made in Plex, and a fresh one where the owner organises the TV library. One more runs outside demo mode with no settings at all,
 // signing in through a fakeplex binary.
 const port = Number(process.env.E2E_PORT ?? 4180);
 const phonePort = port + 1;
@@ -27,6 +27,8 @@ const twoLibrariesPort = port + 5;
 export const twoLibrariesServerLog = 'e2e/.server-two-libraries.log';
 const adoptPort = port + 6;
 export const adoptServerLog = 'e2e/.server-adopt.log';
+const tvPort = port + 8;
+export const tvServerLog = 'e2e/.server-tv.log';
 const zeroConfigPort = port + 7;
 export const zeroConfigServerLog = 'e2e/.server-zero-config.log';
 const zeroConfigPlex = `127.0.0.1:${port + 12}`;
@@ -115,7 +117,7 @@ function demoConfig(): PlaywrightTestConfig {
 		projects: [
 			{
 				name: 'chromium',
-				testIgnore: /(journey|demo-login|plex-real|two-libraries|adopt|zero-config)\.spec\.ts/,
+				testIgnore: /(journey|demo-login|plex-real|two-libraries|adopt|tv|zero-config)\.spec\.ts/,
 				use: { ...devices['Desktop Chrome'], baseURL: url(port) }
 			},
 			{
@@ -146,6 +148,11 @@ function demoConfig(): PlaywrightTestConfig {
 				use: { ...devices['Desktop Chrome'], baseURL: url(adoptPort) }
 			},
 			{
+				name: 'tv',
+				testMatch: /tv\.spec\.ts/,
+				use: { ...devices['Desktop Chrome'], baseURL: url(tvPort) }
+			},
+			{
 				name: 'zero-config',
 				testMatch: /zero-config\.spec\.ts/,
 				use: { ...devices['Desktop Chrome'], baseURL: url(zeroConfigPort) }
@@ -157,6 +164,7 @@ function demoConfig(): PlaywrightTestConfig {
 			demoServer(demoLoginPort, demoLoginServerLog),
 			demoServer(twoLibrariesPort, twoLibrariesServerLog),
 			demoServer(adoptPort, adoptServerLog),
+			demoServer(tvPort, tvServerLog),
 			...Object.values(sharedServers).map((s) => demoServer(s.port, s.log)),
 			// fakeplex plays plex.tv and approves every PIN on its first poll.
 			{

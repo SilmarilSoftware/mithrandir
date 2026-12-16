@@ -29,7 +29,6 @@ func tvFixture(t *testing.T) fakeplex.Fixture {
 func TestATVLibraryAppliesACollectionOfShowsAndHasNoChat(t *testing.T) {
 	t.Parallel()
 	e := newAuthEnvWith(t, testOrigin, tvFixture(t))
-	e.catalog.Shows = true
 	r := e.newReviewer(t, "plex-a", fakeAccountToken)
 
 	o := e.applyCollection(t, r)
@@ -52,7 +51,6 @@ func TestATVLibraryAppliesACollectionOfShowsAndHasNoChat(t *testing.T) {
 func TestATVLibrarysShowsCarryTheirSeasons(t *testing.T) {
 	t.Parallel()
 	e := newAuthEnvWith(t, testOrigin, tvFixture(t))
-	e.catalog.Shows = true
 	r := e.newReviewer(t, "plex-a", fakeAccountToken)
 
 	status, page := e.review(t, r.s, "GET", "/api/v1/libraries/"+r.libraryID+"/items", nil)
@@ -77,7 +75,6 @@ func TestATVLibrarysShowsCarryTheirSeasons(t *testing.T) {
 func TestATVLibrarysProposalsAndCollectionsSayTheyHoldShows(t *testing.T) {
 	t.Parallel()
 	e := newAuthEnvWith(t, testOrigin, tvFixture(t))
-	e.catalog.Shows = true
 	r := e.newReviewer(t, "plex-a", fakeAccountToken)
 
 	status, list := e.review(t, r.s, "GET", "/api/v1/proposals", nil)

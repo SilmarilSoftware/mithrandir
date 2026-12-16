@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { components } from '#lib/api/schema.js';
 	import { SetupFlow } from '#lib/onboarding/flow.svelte.ts';
+	import { countsOf } from '#lib/library/nouns.js';
 	import {
 		countDone,
 		firstUndone,
@@ -37,7 +38,7 @@
 		server: connectedSummary(flow.servers),
 		libraries: on.length ? `Organising ${titles(on)}.` : '',
 		models: flow.done('models') ? 'Every job has a model.' : '',
-		'first-look': movieSummary(on),
+		'first-look': librarySummary(on),
 		adopt: flow.done('adopt') ? adoptSummary(flow.adoptable?.length ?? 0) : '',
 		webhook: flow.done('webhook') ? 'Plex is connected.' : ''
 	});
@@ -53,9 +54,9 @@
 		return left ? 'You can adopt the rest from Collections.' : 'Nothing left to adopt.';
 	}
 
-	function movieSummary(libs: components['schemas']['Library'][]) {
-		const movies = libs.reduce((n, l) => n + l.itemCount, 0);
-		return libs.length ? `${movies} movies in ${titles(libs)}.` : '';
+	// "38 films and 12 shows in Movies and TV Shows."
+	function librarySummary(libs: components['schemas']['Library'][]) {
+		return libs.length ? `${countsOf(libs)} in ${titles(libs)}.` : '';
 	}
 
 	// Syncs, indexing and categorize runs report progress on the live stream. The stream keeps no

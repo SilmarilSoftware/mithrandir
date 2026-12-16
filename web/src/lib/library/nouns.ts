@@ -22,6 +22,16 @@ export function countOf(n: number, mediaType: string | undefined): string {
 	return counted(n, w.one, w.many);
 }
 
+/**
+ * What some libraries hold together, each type in its own words, in the order
+ * they come: "38 films and 12 shows".
+ */
+export function countsOf(libs: { mediaType: string; itemCount: number }[]): string {
+	const held = new Map<string, number>();
+	for (const l of libs) held.set(l.mediaType, (held.get(l.mediaType) ?? 0) + l.itemCount);
+	return [...held].map(([type, n]) => countOf(n, type)).join(' and ');
+}
+
 /** A count with its word: "1 season", "4 seasons". */
 export function counted(n: number, one: string, many = `${one}s`): string {
 	return `${n} ${n === 1 ? one : many}`;

@@ -79,9 +79,6 @@ type Service struct {
 	Wake func()
 	// PageSize is the movies read per request. Zero means DefaultPageSize.
 	PageSize int
-	// Shows turns on the sync of show sections. Off, a sync reads movie
-	// sections only, as before TV libraries were supported.
-	Shows bool
 	// AfterSync, if set, runs once a sync read every library it reads,
 	// such as queueing auto-categorization, with the IDs of those libraries:
 	// every enabled library of the connection, or the one library a
@@ -220,8 +217,8 @@ func (s *Service) SyncLibrary(ctx context.Context, j *jobs.Job) error {
 	return s.after(ctx, tn, j, conn.ID, []string{lib.ID})
 }
 
-// Sync is the job handler for SyncJobType. Progress counts movies read out
-// of the movies in the sections read so far.
+// Sync is the job handler for SyncJobType. Progress counts films and shows
+// read out of those in the sections read so far.
 func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 	tn, err := s.Store.Tenant(ctx, j.UserID)
 	if err != nil {
@@ -309,9 +306,10 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 	return s.after(ctx, tn, j, conn.ID, order)
 }
 
-// reads reports whether a sync reads a section of this type.
+// reads reports whether a sync reads a section of this type: movies and
+// TV shows, not music or photos.
 func (s *Service) reads(sec plex.Section) bool {
-	return sec.Type == mediaMovie || s.Shows && sec.Type == mediaShow
+	return sec.Type == mediaMovie || sec.Type == mediaShow
 }
 
 // after runs AfterSync for the libraries a sync read, in order, then
@@ -357,8 +355,8 @@ func (s *Service) turnedOn(ctx context.Context, tn *store.Tenant, connectionID s
 	return out, nil
 }
 
-// progress counts the movies a sync read out of the total, and those it
-// added, changed and removed.
+// progress counts the films and shows a sync read out of the total, and
+// those it added, changed and removed.
 type progress struct {
 	j                       *jobs.Job
 	done, total             int64

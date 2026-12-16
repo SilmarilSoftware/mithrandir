@@ -59,12 +59,15 @@ export const plexItems = (...ratingKeys: string[]) =>
 		`server://fake-pms-0001/com.plexapp.plugins.library/library/metadata/${ratingKeys.join(',')}`
 	);
 
-/** Each collection in the demo's movie section with its titles, as Plex holds them. */
-export async function plexCollections(request: APIRequestContext, log: string) {
+/**
+ * Each collection in one of the demo's sections, the movie section unless
+ * another is given, with its titles, as Plex holds them.
+ */
+export async function plexCollections(request: APIRequestContext, log: string, section = '1') {
 	const { Metadata } = await plexGet<{ Metadata: { ratingKey: string; title: string }[] }>(
 		request,
 		log,
-		'/library/sections/1/collections'
+		`/library/sections/${section}/collections`
 	);
 	return Promise.all(
 		Metadata.map(async (c) => {

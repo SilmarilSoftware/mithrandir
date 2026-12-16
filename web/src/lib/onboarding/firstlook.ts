@@ -1,4 +1,5 @@
 import type { components } from '#lib/api/schema.js';
+import { nouns } from '#lib/library/nouns.js';
 
 type HomeLibrary = components['schemas']['HomeLibrary'];
 type Server = components['schemas']['Server'];
@@ -79,11 +80,12 @@ export function lookRow(lib: HomeLibrary, admin: boolean, owned: boolean): LookR
 	const fresh = !lib.lastCategorize && !active(lib, 'proposals.categorize');
 	const pick: LookPick = !admin || !fresh ? 'none' : owned ? 'tick' : 'owner';
 
+	const words = nouns(lib.mediaType);
 	const sync = active(lib, 'plex.sync');
-	if (sync) return row(counting(sync, 'Reading movies'), 'working', bar(sync), pick);
+	if (sync) return row(counting(sync, `Reading ${words.many}`), 'working', bar(sync), pick);
 	if (!lib.syncedAt) return row('Not synced yet', 'waiting', null, pick);
 
-	const films = `${n(lib.itemCount)} films`;
+	const films = `${n(lib.itemCount)} ${lib.itemCount === 1 ? words.one : words.many}`;
 	const index = active(lib, 'index.library');
 	if (index) return row(counting(index, 'Indexing for chat'), 'working', bar(index), pick);
 	if (lib.index.state === 'building') return row('Indexing for chat…', 'working', null, pick);

@@ -43,7 +43,7 @@ describe('lookRow', () => {
 	it('follows the sync, then the index, and can be ticked all along', () => {
 		expect(words(lib())).toBe('Not synced yet (waiting, tick)');
 		expect(words(lib({ jobs: [job('plex.sync', 'running', 5, 21)] }))).toBe(
-			'Reading movies: 5 of 21 (working, tick, 5/21)'
+			'Reading films: 5 of 21 (working, tick, 5/21)'
 		);
 		expect(
 			words(lib({ ...synced, itemCount: 1031, jobs: [job('index.library', 'running', 640, 1031)] }))
@@ -52,6 +52,16 @@ describe('lookRow', () => {
 			'Waiting to start (working, tick)'
 		);
 		expect(words(lib(indexed))).toBe('21 films · ready for chat (done, tick)');
+	});
+
+	it('reads and counts a TV library in shows, with no chat', () => {
+		const tv = (over: Partial<HomeLibrary>) =>
+			lib({ title: 'TV Shows', mediaType: 'show', ...over });
+		expect(words(tv({ jobs: [job('plex.sync', 'running', 2, 9)] }))).toBe(
+			'Reading shows: 2 of 9 (working, tick, 2/9)'
+		);
+		expect(words(tv({ ...synced, itemCount: 9 }))).toBe('9 shows (done, tick)');
+		expect(words(tv({ ...synced, itemCount: 1 }))).toBe('1 show (done, tick)');
 	});
 
 	it('says how a run goes and what it left, with no box', () => {
