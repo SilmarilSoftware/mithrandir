@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { openInPlex } from '#lib/demo.svelte.ts';
 	import { chatsIn, countOf, nouns } from '#lib/library/nouns.ts';
 	import { driftNote, kindLabel, type OutputDetail } from '#lib/outputs/drift.ts';
 	import PosterStack from '../poster/PosterStack.svelte';
@@ -71,6 +72,7 @@
 			<a
 				href={output.plexUrl}
 				target="_blank"
+				onclick={openInPlex}
 				rel="noopener noreferrer"
 				class={buttonVariants({ variant: 'primary' })}
 			>

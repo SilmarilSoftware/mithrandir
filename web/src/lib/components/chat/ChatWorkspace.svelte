@@ -3,9 +3,11 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, problemDetail } from '#lib/api/client.ts';
+	import { demoChatRefusal, showDemoRefusal } from '#lib/demo.svelte.ts';
 	import type { components } from '#lib/api/schema.js';
 	import { subscribeChat, type ChatEvent, type Job } from '#lib/events.ts';
 	import { suggestions } from '#lib/home/home.ts';
+	import { session } from '#lib/session.svelte.ts';
 	import {
 		defaultLibrary,
 		offeredLibraries,
@@ -28,7 +30,7 @@
 	import { followEnd } from './follow';
 	import IndexNotice from './IndexNotice.svelte';
 	import MentionInput from './MentionInput.svelte';
-	import { encodeMentions, type Mention } from './mentions';
+	import { encodeMentions, plainMentions, unsendMentions, type Mention } from './mentions';
 	import MessageView from './MessageView.svelte';
 	import { applyChat, newTurn, type Turn } from './turn';
 
@@ -212,9 +214,13 @@
 		if (switching) void goto(resolve('chat'));
 	}
 
+	// The public demo's chat answers only its own questions, so it offers
+	// them all.
+	const ideas = $derived(session.demo?.prompts ?? suggestions.slice(0, 3));
+
+	// An idea fills the composer, its mentions written as picked ones.
 	function suggest(idea: string) {
-		text = idea;
-		mentions = [];
+		({ text, mentions } = unsendMentions(idea));
 		composer?.focus();
 	}
 
@@ -222,6 +228,13 @@
 		e.preventDefault();
 		const body = text.trim();
 		if (!body || sending || picking) return;
+		const sent = encodeMentions(text, mentions).trim();
+		// The public demo refuses any other question; say so before starting
+		// a chat it would leave empty.
+		if (!current && session.demo && !(session.demo.prompts ?? []).includes(sent)) {
+			showDemoRefusal(demoChatRefusal);
+			return;
+		}
 		sending = true;
 		sendError = '';
 		if (!current) {
@@ -245,7 +258,7 @@
 		const { data, error, response } = await api.POST('/api/v1/conversations/{id}/messages', {
 			params: { path: { id: current } },
 			// Mentions know their place in the untrimmed text.
-			body: { text: encodeMentions(text, mentions).trim() }
+			body: { text: sent }
 		});
 		sending = false;
 		if (!data) {
@@ -544,14 +557,14 @@
 			</div>
 			{#if welcome}
 				<div class="mt-4 flex flex-wrap justify-center gap-2" role="group" aria-label="Suggestions">
-					{#each suggestions.slice(0, 3) as idea (idea)}
+					{#each ideas as idea (idea)}
 						<button
 							type="button"
 							class="min-h-10 rounded-full border px-3.5 text-sm text-muted-fg hover:bg-raised hover:text-fg"
 							disabled={sending}
 							onclick={() => suggest(idea)}
 						>
-							{idea}
+							{plainMentions(idea)}
 						</button>
 					{/each}
 				</div>

@@ -347,14 +347,28 @@ instance. Setup and Settings hold everything else: addresses, trusted
 proxies, sync schedule, categorize settings, metrics, models, webhook.
 
 The few environment variables live in `internal/config` with their defaults:
-database path, listen address (or `PORT`), demo mode, deployment key, public
-URL, trusted proxies, standard `OTEL_EXPORTER_OTLP_*`, the builtin model
+database path, listen address (or `PORT`), demo mode, the public demo,
+deployment key, public URL, trusted proxies, standard
+`OTEL_EXPORTER_OTLP_*`, the builtin model
 directory, migrate on start, and test-only switches honoured only with
 `MITHRANDIR_TEST_MODE=1`. A removed variable that is still set logs one
 warning naming its replacement.
 
 Demo mode (`--demo`) runs the whole app against in-process fakeplex and
 fakellm with a temporary database.
+
+The public demo (`--public-demo`) is demo mode for anyone to visit. At
+start it signs the demo owner in to fake Plex, syncs, adopts the fake
+collections and runs First look, so a visitor lands on a set-up library.
+`POST /api/v1/auth/demo` signs each visitor in as that owner, and the web
+app calls it instead of showing sign-in. A Huma middleware refuses every
+unsafe operation not on its allow list (approving, chat, drafts,
+playlists, syncs) with a 403 `demo_mode` error, which the web app shows
+as a pop-up. Chat takes only the suggested questions, which fakellm
+answers every time (`repeat` scripts), so nothing a visitor types reaches
+the next one. Every hour the app restarts in-process on a new temporary
+database and fresh fakes, keeping its listener; old cookies then get a
+401 and the web app signs in again.
 
 ## Jobs, API and UI
 

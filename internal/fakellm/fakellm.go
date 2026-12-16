@@ -146,7 +146,11 @@ func (f *Fake) nextStep(w http.ResponseWriter, req chatRequest) (int, Step, bool
 	f.requests = append(f.requests, rec)
 	n := len(f.requests) - 1
 	if f.script.Unordered {
-		step, ok := f.matchStep(req)
+		match := f.matchStep
+		if f.script.Repeat {
+			match = f.repeatStep
+		}
+		step, ok := match(req)
 		f.mu.Unlock()
 		switch {
 		case ok:
@@ -192,6 +196,43 @@ func (f *Fake) matchStep(req chatRequest) (Step, bool) {
 		}
 	}
 	return Step{}, false
+}
+
+// repeatStep takes req's step as Script.Repeat describes, whatever came
+// before. The caller holds f.mu.
+func (f *Fake) repeatStep(req chatRequest) (Step, bool) {
+	last := lastUser(req.Messages)
+	var closest []int
+	longest := -1
+	for i, st := range f.script.Steps {
+		if !st.Expect.matches(req.Model, last) {
+			continue
+		}
+		switch n := len(st.Expect.LastUserContains); {
+		case n > longest:
+			closest, longest = []int{i}, n
+		case n == longest:
+			closest = append(closest, i)
+		}
+	}
+	turn := repliesSinceUser(req.Messages)
+	if turn >= len(closest) {
+		return Step{}, false
+	}
+	f.used[closest[turn]] = true
+	return f.script.Steps[closest[turn]], true
+}
+
+// repliesSinceUser counts the assistant messages after the last user
+// message: how far the model has got in answering it.
+func repliesSinceUser(msgs []message) int {
+	n := 0
+	for i := len(msgs) - 1; i >= 0 && msgs[i].Role != "user"; i-- {
+		if msgs[i].Role == "assistant" {
+			n++
+		}
+	}
+	return n
 }
 
 // matches reports whether a request for model whose last user message is

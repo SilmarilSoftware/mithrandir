@@ -9,7 +9,7 @@ IMAGE ?= mithrandir:dev
 # Extra docker buildx flags, such as the layer cache CI passes.
 BUILDX_FLAGS ?=
 
-.PHONY: dev dev-demo dev-reset check fmt fmt-check lint test coverage model model-archive release-smoke contract-plex contract-providers eval-embeddings loadtest harness harness-suite gen gen-check migrate-check web web-deps web-check web-audit secrets build image image-smoke image-scan budgets image-multiarch e2e e2e-plex-real site clean
+.PHONY: dev dev-demo dev-public-demo dev-reset check fmt fmt-check lint test coverage model model-archive release-smoke contract-plex contract-providers eval-embeddings loadtest harness harness-suite gen gen-check migrate-check web web-deps web-check web-audit secrets build image image-smoke image-scan budgets image-multiarch e2e e2e-plex-real site clean
 
 ## dev: run the real setup locally with a live-reloading UI at http://localhost:5173; settings in .env, made on first run
 dev:
@@ -18,6 +18,10 @@ dev:
 ## dev-demo: like dev, against the bundled fake Plex and model with a fresh database
 dev-demo:
 	scripts/dev.sh demo
+
+## dev-public-demo: the public demo locally: no sign-in, destructive changes refused, a fresh start every hour
+dev-public-demo:
+	scripts/dev.sh public-demo
 
 ## dev-reset: delete the make dev database so the next run starts fresh
 dev-reset:

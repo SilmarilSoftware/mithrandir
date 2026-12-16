@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { openInPlex } from '#lib/demo.svelte.ts';
 	import { capitalized, countOf, nouns } from '#lib/library/nouns.ts';
 	import type { ApplyTracker } from '#lib/proposals/apply.svelte.ts';
 	import type { ProposalEditor } from '#lib/proposals/editor.svelte.ts';
@@ -80,6 +81,7 @@
 					class={buttonVariants({ variant: 'secondary' })}
 					href={p.plexUrl}
 					target="_blank"
+					onclick={openInPlex}
 					rel="noopener noreferrer"
 				>
 					Open in Plex

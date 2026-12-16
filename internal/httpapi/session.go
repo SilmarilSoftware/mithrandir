@@ -3,6 +3,8 @@ package httpapi
 import (
 	"context"
 	"net/http"
+	"slices"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -16,10 +18,17 @@ type sessionUser struct {
 	Role        string `json:"role" enum:"admin,member" doc:"Role in Mithrandir"`
 }
 
+// demoSession is what a public demo session shows besides the user.
+type demoSession struct {
+	ResetsAt time.Time `json:"resetsAt" doc:"When the demo starts afresh, losing every change made since it started"`
+	Prompts  []string  `json:"prompts" doc:"The chat messages the demo answers, mentions written as the composer sends them; chat refuses any other"`
+}
+
 type sessionOutput struct {
 	Body struct {
-		User      sessionUser `json:"user"`
-		CSRFToken string      `json:"csrfToken" doc:"Send as the X-CSRF-Token header on every POST, PUT, PATCH and DELETE"`
+		User      sessionUser  `json:"user"`
+		CSRFToken string       `json:"csrfToken" doc:"Send as the X-CSRF-Token header on every POST, PUT, PATCH and DELETE"`
+		Demo      *demoSession `json:"demo,omitempty" doc:"Only on the public demo, where every visitor is its owner and changes it keeps the same for everyone answer 403 demo_mode"`
 	}
 }
 
@@ -58,6 +67,9 @@ func (d Deps) getSession(ctx context.Context, _ *struct{}) (*sessionOutput, erro
 	out := &sessionOutput{}
 	out.Body.User = sessionUser{ID: p.User.ID, Username: p.User.Username, DisplayName: p.User.DisplayName, Role: string(p.User.Role)}
 	out.Body.CSRFToken = p.CSRFToken
+	if demo := d.PublicDemo; demo != nil {
+		out.Body.Demo = &demoSession{ResetsAt: demo.ResetsAt.UTC(), Prompts: slices.Clone(demo.Prompts)}
+	}
 	return out, nil
 }
 

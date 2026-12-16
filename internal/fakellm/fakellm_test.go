@@ -108,6 +108,7 @@ func TestLoadScript(t *testing.T) {
 		{"step with no reply", `{"models":["m"],"steps":[{"reply":{}}]}`},
 		{"step with text and tool calls", `{"models":["m"],"steps":[{"reply":{"text":"a","toolCalls":[{"name":"x"}]}}]}`},
 		{"empty fallback", `{"models":["m"],"steps":[],"fallback":{}}`},
+		{"repeat without unordered", `{"models":["m"],"repeat":true,"steps":[]}`},
 	}
 	for _, tt := range bad {
 		t.Run(tt.name, func(t *testing.T) {
@@ -407,6 +408,54 @@ func TestUnorderedScriptAnswersWithTheFirstMatchingStep(t *testing.T) {
 	}
 	if err := f.AssertDone(); err != nil {
 		t.Errorf("AssertDone after every step: %v", err)
+	}
+}
+
+func TestRepeatScriptAnswersEachTurnTheSameEveryTime(t *testing.T) {
+	_, srv := start(t, Script{
+		Models: []string{"m"}, Unordered: true, Repeat: true,
+		Steps: []Step{
+			{Expect: Expect{LastUserContains: "comedies"}, Reply: Reply{ToolCalls: []ToolCall{{Name: "search"}}}},
+			{Expect: Expect{LastUserContains: "Title: silent comedies"}, Reply: Reply{Text: "Silent comedies"}},
+			{Expect: Expect{LastUserContains: "comedies"}, Reply: Reply{Text: "Found three."}},
+		},
+		Fallback: &Reply{Text: "no comment"},
+	})
+	turn := func(user string, replies int) map[string]any {
+		msgs := []map[string]any{{"role": "user", "content": "earlier"}, {"role": "assistant", "content": "earlier reply"}, {"role": "user", "content": user}}
+		for range replies {
+			msgs = append(msgs,
+				map[string]any{"role": "assistant", "tool_calls": []map[string]any{{"id": "c", "type": "function", "function": map[string]any{"name": "search", "arguments": "{}"}}}},
+				map[string]any{"role": "tool", "tool_call_id": "c", "content": "[]"})
+		}
+		return map[string]any{"model": "m", "messages": msgs}
+	}
+	answer := func(body map[string]any) string {
+		t.Helper()
+		var c completion
+		postDecode(t, srv.URL+"/v1/chat/completions", body, &c)
+		if m := c.Choices[0].Message; m.Content != nil {
+			return *m.Content
+		}
+		return "call " + c.Choices[0].Message.ToolCalls[0].Function.Name
+	}
+	// Asked twice, as by two visitors at once, each turn answers alike;
+	// the request naming the title step most closely takes it.
+	for range 2 {
+		for _, tt := range []struct {
+			body map[string]any
+			want string
+		}{
+			{turn("silent comedies", 0), "call search"},
+			{chat("m", "Title: silent comedies", false), "Silent comedies"},
+			{turn("silent comedies", 1), "Found three."},
+			{turn("silent comedies", 2), "no comment"},
+			{turn("westerns", 0), "no comment"},
+		} {
+			if got := answer(tt.body); got != tt.want {
+				t.Errorf("reply = %q, want %q", got, tt.want)
+			}
+		}
 	}
 }
 

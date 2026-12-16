@@ -6,7 +6,8 @@ import {
 	mentionQuery,
 	plainMentions,
 	shiftMentions,
-	splitMentions
+	splitMentions,
+	unsendMentions
 } from './mentions';
 
 describe('mentionQuery', () => {
@@ -116,5 +117,16 @@ describe('splitMentions', () => {
 
 	it('reads as plain text', () => {
 		expect(plainMentions('@[A](output:o1) and @[B](output:o2)')).toBe('@A and @B');
+	});
+});
+
+describe('unsendMentions', () => {
+	it('puts a sent message back in the composer with its mentions picked', () => {
+		const message = '@[Alien Anthology](output:o1) add the prequels';
+		const { text, mentions } = unsendMentions(message);
+		expect(text).toBe('@Alien Anthology add the prequels');
+		expect(mentions).toEqual([{ id: 'o1', title: 'Alien Anthology', start: 0 }]);
+		expect(encodeMentions(text, mentions)).toBe(message);
+		expect(unsendMentions('plain')).toEqual({ text: 'plain', mentions: [] });
 	});
 });

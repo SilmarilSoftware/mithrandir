@@ -1,7 +1,7 @@
-// Railway Infrastructure as Code for the test harness: the real-Plex test
-// server, the harness's run service and its Ollama. Only the run service has
-// a public domain; the rest are reached on Railway's private network. There
-// is no public demo and no pull request environments. Apply changes with
+// Railway Infrastructure as Code: the public demo, and the test harness's
+// real-Plex test server, run service and Ollama. Only the demo and the run
+// service have public domains; the rest are reached on Railway's private
+// network. There are no pull request environments. Apply changes with
 // `railway config plan` then `railway config apply` (see docs/factory.md).
 import { defineRailway, github, image, project, service, volume } from 'railway/iac';
 
@@ -74,5 +74,23 @@ export default defineRailway(() => {
 		replicas: 1
 	});
 
-	return project('mithrandir', { resources: [plexConfig, plex, harness, ollamaModels, ollama] });
+	// The public no-login demo (`--public-demo`): the fakes in-process, a
+	// fresh temporary database every hour, so no volume. It follows main.
+	// Set on the service, outside this file: a public domain on port 8080,
+	// and MITHRANDIR_SERVER_TRUSTED_PROXIES naming Railway's edge, so the
+	// rate limits count each visitor.
+	const demo = service('mithrandir-demo', {
+		source: github('SilmarilSoftware/mithrandir'),
+		healthcheck: '/healthz',
+		env: {
+			PORT: '8080',
+			MITHRANDIR_PUBLIC_DEMO: 'true'
+		},
+		// Each replica would be its own demo, with its own sessions.
+		replicas: 1
+	});
+
+	return project('mithrandir', {
+		resources: [plexConfig, plex, harness, ollamaModels, ollama, demo]
+	});
 });

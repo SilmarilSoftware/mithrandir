@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { connectTimeout, JobFollower, lostTrack, readBackDelays, type Job } from './events';
+import { setSession } from '#lib/session.svelte.ts';
+import {
+	connectTimeout,
+	JobFollower,
+	lostTrack,
+	readBackDelays,
+	subscribeJobs,
+	type Job
+} from './events';
 import { FakeEventSource } from './testing/eventsource';
 import { stubApi } from './testing/fetch';
 
@@ -178,5 +186,36 @@ describe('JobFollower', () => {
 		await vi.advanceTimersByTimeAsync(connectTimeout);
 		expect(await connected).toBe(false);
 		expect(FakeEventSource.last!.closed).toBe(true);
+	});
+});
+
+describe('an event stream on the public demo', () => {
+	it('asks whether the demo started afresh when it drops', async () => {
+		setSession({ id: 'u1', username: 'mike', displayName: 'Mike', role: 'admin' }, 'tok', {
+			resetsAt: '2026-12-16T03:00:00Z',
+			prompts: []
+		});
+		try {
+			const seen = stubApi({
+				'GET /api/v1/auth/session': {
+					status: 200,
+					body: {
+						user: { id: 'u1', username: 'mike', displayName: 'Mike', role: 'admin' },
+						csrfToken: 'tok',
+						demo: { resetsAt: '2026-12-16T03:00:00Z', prompts: [] }
+					}
+				}
+			});
+			const close = subscribeJobs(
+				() => {},
+				() => {}
+			);
+			FakeEventSource.last!.dispatchEvent(new Event('error'));
+			await vi.waitFor(() => expect(seen).toHaveLength(1));
+			expect(new URL(seen[0].url).pathname).toBe('/api/v1/auth/session');
+			close();
+		} finally {
+			setSession(null);
+		}
 	});
 });

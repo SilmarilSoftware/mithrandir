@@ -332,6 +332,9 @@ func (d Deps) editProposal(ctx context.Context, in *editProposalInput) (*proposa
 	if err != nil {
 		return nil, err
 	}
+	if d.PublicDemo != nil && (in.Body.Title != nil || in.Body.Explanation != nil) {
+		return nil, demoRefused(demoRenameMessage)
+	}
 	edit := store.ProposalEdit{Title: in.Body.Title, Explanation: in.Body.Explanation}
 	if in.Body.ItemIDs != nil {
 		edit.ItemIDs = dedupe(in.Body.ItemIDs)

@@ -185,6 +185,9 @@ func (d Deps) createConversation(ctx context.Context, in *createConversationInpu
 	if err != nil {
 		return nil, err
 	}
+	if d.PublicDemo != nil && in.Body.Title != "" {
+		return nil, demoRefused(demoRenameMessage)
+	}
 	// Chat speaks of films for now; a TV library gets it in a later pass.
 	if lib, err := p.Tenant.Library(ctx, in.LibraryID); err != nil {
 		return nil, internalError(ctx, d, "get library", err)
@@ -305,6 +308,9 @@ func (d Deps) getConversation(ctx context.Context, in *conversationIDInput) (*co
 func (d Deps) sendChatMessage(ctx context.Context, in *sendMessageInput) (*sendMessageOutput, error) {
 	p, c, err := conversationAccess(ctx, d, in.ID)
 	if err != nil {
+		return nil, err
+	}
+	if err := d.demoChatRefusal(in.Body.Text); err != nil {
 		return nil, err
 	}
 	m, run, err := d.Chat.Send(ctx, p.Tenant, c.ID, in.Body.Text)

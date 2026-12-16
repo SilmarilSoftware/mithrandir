@@ -769,7 +769,7 @@ test('Home shows what waits for review and each library, and asks in a new chat'
 	await expect(page.getByRole('heading', { name: 'From your library' })).toHaveCount(0);
 
 	// Asking opens a new chat with the question on its way. (The demo model
-	// has used up its chat script, so its reply is not checked here.)
+	// answers it as it did the first time; the chat tests check replies.)
 	await page.getByRole('button', { name: 'Something silent and funny' }).click();
 	const box = page.getByRole('textbox', { name: 'Ask about Movies' });
 	await expect(box).toHaveValue('Something silent and funny');
@@ -791,11 +791,12 @@ test('opening a chat, from the list or a reload, lands on its latest message', a
 	await mainNav(page).getByRole('link', { name: 'Chat' }).click();
 	await expect(page.getByRole('heading', { name: 'What would you like to watch?' })).toBeVisible();
 
-	// The list holds the Christmas chat and, newest first, the one Home started.
+	// The list holds the Christmas chat and, newest first, the one Home
+	// started, which asked the same question and got the same title.
 	const today = page
 		.getByRole('navigation', { name: 'Conversations' })
 		.getByRole('region', { name: 'Today' });
-	const christmas = today.getByRole('link', { name: 'Christmas movies', exact: true });
+	const christmas = today.getByRole('link', { name: 'Christmas movies', exact: true }).last();
 	const fromHome = today.getByRole('listitem').first().getByRole('link');
 	const latest = page
 		.getByRole('list', { name: 'Messages' })

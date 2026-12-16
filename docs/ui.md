@@ -123,6 +123,12 @@ a twilight tile in both themes.
   stays visible even if its row moves to another tab.
 - **Live state** comes from the event stream. A running job shows its
   progress where its result will appear.
+- **The public demo** adds a coral line above the top bar (a pretend Plex
+  server, when it starts afresh, Get Mithrandir). Visitors never see sign-in.
+  A change it keeps the same for everyone (a delete, a setting, Sign out,
+  Open in Plex, a question it has no answer for) opens one "You're in the
+  demo" pop-up instead of the page's own error. Chat offers every demo
+  question as a suggestion.
 
 ## Words
 

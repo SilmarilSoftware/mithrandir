@@ -120,7 +120,9 @@ flowchart LR
   APIs. Chat follows a per-test script in `testdata/fakellm`; embeddings are
   deterministic.
 - **Demo mode** (`mithrandir --demo`) runs the whole app on the fakes. The
-  browser tests use it.
+  browser tests use it. The public demo (`--public-demo`) is tested in
+  `internal/app` (seeding, hourly reset) and `internal/httpapi` (what it
+  refuses).
 - When a real chat goes wrong, save it as a fakellm script and add it as a
   regression test.
 - **Provider recordings** (`testdata/providers`) stand in for each hosted

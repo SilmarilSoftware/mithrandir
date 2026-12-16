@@ -9,7 +9,7 @@ import (
 )
 
 func TestStartServesBothFakesOnLoopback(t *testing.T) {
-	f, err := Start(context.Background())
+	f, err := Start(context.Background(), Options{})
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}

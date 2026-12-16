@@ -1,4 +1,4 @@
-import { api } from '#lib/api/client.ts';
+import { api, checkDemo } from '#lib/api/client.ts';
 import type { components } from '#lib/api/schema.js';
 
 export type Job = components['schemas']['Job'];
@@ -9,10 +9,19 @@ export type Job = components['schemas']['Job'];
  * closes the stream, for use as an $effect cleanup.
  */
 export function subscribeJobs(onjob: (job: Job) => void, onready: () => void): () => void {
-	const stream = new EventSource('/api/v1/events');
+	const stream = openStream();
 	stream.addEventListener('ready', onready);
 	stream.addEventListener('job', (e) => onjob(JSON.parse((e as MessageEvent).data) as Job));
 	return () => stream.close();
+}
+
+// openStream opens the event stream. A stream cannot say why it dropped,
+// and on the public demo it may be that the demo started afresh, so each
+// error asks.
+function openStream(): EventSource {
+	const stream = new EventSource('/api/v1/events');
+	stream.addEventListener('error', () => void checkDemo());
+	return stream;
 }
 
 /** How long a page waits for the event stream before giving up on a job. */
@@ -154,7 +163,7 @@ export function subscribeChat(
 	onready: () => void,
 	onjob: (job: Job) => void = () => {}
 ): () => void {
-	const stream = new EventSource('/api/v1/events');
+	const stream = openStream();
 	stream.addEventListener('ready', onready);
 	stream.addEventListener('chat', (e) => onchat(JSON.parse((e as MessageEvent).data) as ChatEvent));
 	stream.addEventListener('job', (e) => onjob(JSON.parse((e as MessageEvent).data) as Job));

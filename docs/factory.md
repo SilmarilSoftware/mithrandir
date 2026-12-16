@@ -300,11 +300,13 @@ EMBED_MODELS=builtin,qwen3-embedding:0.6b,embeddinggemma make eval-embeddings
 ### Railway
 
 `.railway/railway.ts` declares the Railway project `mithrandir` in Railway's
-Infrastructure as Code format: the test harness's three services in the
-`production` environment (`plex-test`, `ollama-test` and `mithrandirtest`).
-Only `mithrandirtest` has a public domain; the others are on Railway's
-private network only. There is no demo service, and PR environments are
-off for the project. To change a service, edit the file, then run
+Infrastructure as Code format: the public demo `mithrandir-demo` and the
+test harness's three services in the `production` environment
+(`plex-test`, `ollama-test` and `mithrandirtest`). Only `mithrandir-demo`
+and `mithrandirtest` have public domains; the others are on Railway's
+private network only. The demo builds main's `Dockerfile` with
+`MITHRANDIR_PUBLIC_DEMO=true` and keeps nothing between restarts. PR
+environments are off for the project. To change a service, edit the file, then run
 `railway config plan` and `railway config apply` from a machine linked to
 the project. Mike approves creating the project and changing its settings.
 Agents only edit the file.

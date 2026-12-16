@@ -15,8 +15,16 @@ type Script struct {
 	// matches instead of the next step; a request no step matches gets the
 	// fallback. Demo mode uses it, since its background jobs and the
 	// person's chats ask in no fixed order.
-	Unordered bool     `json:"unordered,omitempty"`
-	Models    []string `json:"models"`
+	Unordered bool `json:"unordered,omitempty"`
+	// Repeat, on an unordered script, answers a request the same way
+	// however often it was asked before: among the steps it matches, the
+	// ones that name it most closely (the longest LastUserContains) count,
+	// and it takes the one its turn has reached, the first when no
+	// assistant message follows its last user message, the second after
+	// one, and so on. Past the last it gets the fallback. Demo mode uses it,
+	// so every visitor gets the same answers.
+	Repeat bool     `json:"repeat,omitempty"`
+	Models []string `json:"models"`
 	// EmbeddingDimensions is the length of each embedding vector. Zero means 8.
 	EmbeddingDimensions int    `json:"embeddingDimensions,omitempty"`
 	Steps               []Step `json:"steps"`
@@ -92,6 +100,9 @@ func Load(r io.Reader) (Script, error) {
 	var errs []error
 	if len(s.Models) == 0 {
 		errs = append(errs, errors.New("models must list at least one model"))
+	}
+	if s.Repeat && !s.Unordered {
+		errs = append(errs, errors.New("repeat needs unordered"))
 	}
 	if fb := s.Fallback; fb != nil && (fb.Text != "") == (len(fb.ToolCalls) > 0) {
 		errs = append(errs, errors.New("fallback: reply needs exactly one of text or toolCalls"))

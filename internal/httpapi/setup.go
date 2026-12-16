@@ -14,6 +14,7 @@ type setupStatusOutput struct {
 	Body struct {
 		Claimed       bool `json:"claimed" doc:"Whether anyone has set up Mithrandir yet. Until someone has, the first Plex server owner to sign in becomes the admin"`
 		ClaimableHere bool `json:"claimableHere" doc:"Whether signing in at this address can set Mithrandir up: false once it is set up, and before then at a public name, where the first admin cannot set it up (open it at its IP address or home network name instead)"`
+		PublicDemo    bool `json:"publicDemo" doc:"Whether this is the public demo, where POST /api/v1/auth/demo signs a visitor in with no Plex account"`
 	}
 }
 
@@ -38,6 +39,7 @@ func (d Deps) getSetupStatus(ctx context.Context, _ *struct{}) (*setupStatusOutp
 	}
 	out := &setupStatusOutput{}
 	out.Body.Claimed, out.Body.ClaimableHere = claimed, here
+	out.Body.PublicDemo = d.PublicDemo != nil
 	return out, nil
 }
 

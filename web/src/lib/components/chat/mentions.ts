@@ -121,5 +121,20 @@ export function splitMentions(text: string): Segment[] {
 	return out;
 }
 
+/** A sent message back in the composer: its text, each mention as `@Title`, and the mentions. */
+export function unsendMentions(message: string): { text: string; mentions: Mention[] } {
+	let text = '';
+	const mentions: Mention[] = [];
+	for (const s of splitMentions(message)) {
+		if ('text' in s) {
+			text += s.text;
+			continue;
+		}
+		mentions.push({ ...s.mention, start: text.length });
+		text += `@${s.mention.title}`;
+	}
+	return { text, mentions };
+}
+
 /** A sent message as people read it, each mention as `@Title`. */
 export const plainMentions = (text: string) => text.replace(sent, '@$1');
