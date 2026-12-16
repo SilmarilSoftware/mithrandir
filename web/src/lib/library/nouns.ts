@@ -42,8 +42,3 @@ export function counted(n: number, one: string, many = `${one}s`): string {
 export function capitalized(word: string): string {
 	return word.charAt(0).toUpperCase() + word.slice(1);
 }
-
-/** Whether chat is offered in a library of this type. TV libraries get it later. */
-export function chatsIn(mediaType: string | undefined): boolean {
-	return (mediaType ?? 'movie') === 'movie';
-}

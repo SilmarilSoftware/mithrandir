@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeEventSource } from '#lib/testing/eventsource.ts';
-import { stubApi } from '#lib/testing/fetch.ts';
+import { stubApi, type Reply } from '#lib/testing/fetch.ts';
 import LibraryStatus from './LibraryStatus.svelte';
 
 const path = 'GET /api/v1/libraries/l1/index';
@@ -51,26 +51,37 @@ describe('LibraryStatus', () => {
 		expect(await screen.findByText(/21 of 21 films ready for chat/)).toBeInTheDocument();
 	});
 
-	it('leaves chat out of a TV library’s line', () => {
-		const seen = stubApi({});
+	it('says how much of a TV library chat can search, in shows', async () => {
+		stubApi({
+			'GET /api/v1/libraries/l2/index': [
+				index({ state: 'ready', itemsEmbedded: 9, itemsTotal: 10 })
+			]
+		});
 		render(LibraryStatus, {
 			libraryId: 'l2',
 			mediaType: 'show',
 			syncedAt: new Date().toISOString()
 		});
-		expect(screen.getByRole('status')).toHaveTextContent(/^Synced just now · Library settings$/);
-		expect(seen).toEqual([]);
+		expect(await screen.findByText(/9 of 10 shows ready for chat/)).toBeInTheDocument();
 	});
 
 	it('drops a film library’s index on moving to a TV library', async () => {
-		stubApi({ [path]: [index({ state: 'ready', itemsEmbedded: 21, itemsTotal: 21 })] });
+		let answer!: (reply: Reply) => void;
+		stubApi({
+			[path]: [index({ state: 'ready', itemsEmbedded: 21, itemsTotal: 21 })],
+			'GET /api/v1/libraries/l2/index': () => new Promise<Reply>((done) => (answer = done))
+		});
 		const at = new Date().toISOString();
 		const view = render(LibraryStatus, { libraryId: 'l1', syncedAt: at });
 		expect(await screen.findByText(/21 of 21 films ready for chat/)).toBeInTheDocument();
 
-		// The library page reuses this line when it moves to another library.
+		// The library page reuses this line when it moves to another library:
+		// the film library's count goes at once, before the TV one arrives.
 		await view.rerender({ libraryId: 'l2', mediaType: 'show', syncedAt: at });
 		expect(screen.getByRole('status')).toHaveTextContent(/^Synced just now · Library settings$/);
+
+		answer(index({ state: 'ready', itemsEmbedded: 10, itemsTotal: 10 }));
+		expect(await screen.findByText(/10 of 10 shows ready for chat/)).toBeInTheDocument();
 	});
 
 	it('says a library that never synced', () => {

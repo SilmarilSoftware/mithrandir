@@ -21,6 +21,22 @@
       "reply": {"text": "{\"keep\": true, \"members\": [1, 2, 3], \"title\": \"HBO\", \"type\": \"studio\", \"reason\": \"HBO's dramas people look for by name.\"}"}
     },
     {
+      "expect": {"model": "demo-chat", "lastUserContains": "playlist of crime dramas"},
+      "reply": {"toolCalls": [{"name": "filter_library", "arguments": {"genre": "Crime"}}]}
+    },
+    {
+      "expect": {"model": "demo-chat", "lastUserContains": "playlist of crime dramas"},
+      "reply": {"toolCalls": [{"name": "draft_proposal", "arguments": {"title": "Crime Night", "type": "genre", "items": [1, 2, 3], "target": "playlist", "explanation": "Three crime dramas to binge."}}]}
+    },
+    {
+      "expect": {"model": "demo-chat", "lastUserContains": "Message: Make me a playlist of crime dramas"},
+      "reply": {"text": "Crime dramas"}
+    },
+    {
+      "expect": {"model": "demo-chat", "lastUserContains": "playlist of crime dramas"},
+      "reply": {"text": "I drafted Crime Night with three crime dramas. Send it to review if it looks right."}
+    },
+    {
       "expect": {"model": "demo-chat", "lastUserContains": "playlist for movie night"},
       "reply": {"toolCalls": [{"name": "filter_library", "arguments": {"studio": "Marvel Studios"}}]}
     },

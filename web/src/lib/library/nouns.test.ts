@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { capitalized, chatsIn, countOf, counted, countsOf, nouns } from './nouns';
+import { capitalized, countOf, counted, countsOf, nouns } from './nouns';
 
 describe('nouns', () => {
 	it('speaks of films in a movie library and shows in a TV library', () => {
@@ -29,10 +29,5 @@ describe('nouns', () => {
 
 	it('capitalizes a word for a label', () => {
 		expect(capitalized(nouns('show').many)).toBe('Shows');
-	});
-
-	it('offers chat in movie libraries only', () => {
-		expect(chatsIn('movie')).toBe(true);
-		expect(chatsIn('show')).toBe(false);
 	});
 });

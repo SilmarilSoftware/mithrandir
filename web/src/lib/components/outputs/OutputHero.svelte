@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { openInPlex } from '#lib/demo.svelte.ts';
-	import { chatsIn, countOf, nouns } from '#lib/library/nouns.ts';
+	import { countOf, nouns } from '#lib/library/nouns.ts';
 	import { driftNote, kindLabel, type OutputDetail } from '#lib/outputs/drift.ts';
 	import PosterStack from '../poster/PosterStack.svelte';
 	import RelativeTime from '../poster/RelativeTime.svelte';
@@ -79,7 +79,7 @@
 				Open in Plex
 			</a>
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
-			{#if chatsIn(output.mediaType)}<OutputChat {output} />{/if}
+			<OutputChat {output} />
 			<OutputMore
 				actions={[
 					{

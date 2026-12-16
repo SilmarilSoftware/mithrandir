@@ -5,7 +5,6 @@
 	import { subscribeJobs, type Job } from '#lib/events.ts';
 	import { greeting, librariesLine, waitingLine, type HomeLibrary } from '#lib/home/home.ts';
 	import { libraryNames } from '#lib/library/names.ts';
-	import { chatsIn } from '#lib/library/nouns.ts';
 	import { refreshNav, offeredLibraries } from '#lib/shell/nav.svelte.ts';
 	import EmptyState from '../shell/EmptyState.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
@@ -35,11 +34,10 @@
 	let failure = $state('');
 	let approving = $state('');
 
-	// Home is about every library: the ask box offers the film libraries
-	// Mithrandir organises (all of them when none is on; TV libraries have no
-	// chat yet) and the cards cover every library. The top bar's selection
-	// plays no part.
-	const choices = $derived(offeredLibraries(libs.filter((l) => chatsIn(l.mediaType))));
+	// Home is about every library: the ask box offers the libraries
+	// Mithrandir organises (all of them when none is on) and the cards cover
+	// every library. The top bar's selection plays no part.
+	const choices = $derived(offeredLibraries(libs));
 	const names = $derived(libraryNames(libs));
 
 	let loads = 0;
