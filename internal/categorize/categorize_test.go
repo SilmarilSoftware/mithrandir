@@ -1096,6 +1096,8 @@ func TestASeriesMostlyInAnAdoptedCollectionIsProposedAsAnAddition(t *testing.T) 
 
 // A TV library is categorized in its own words: the model hears about
 // shows and networks, each card counts seasons, and nothing says movie.
+// An embed model is picked, as on a default install, yet the sync does not
+// wait for an index: a TV library has none, since it has no chat yet.
 func TestATVLibraryIsCategorizedAsShows(t *testing.T) {
 	ctx := context.Background()
 	show := func(key, title string, year int, network string, seasons int) fakeplex.Show {
@@ -1110,7 +1112,7 @@ func TestATVLibraryIsCategorizedAsShows(t *testing.T) {
 			show("504", "Low Tide", 2011, "Stubvision", 3),
 		}}}
 	}
-	e := setupFixture(t, store.PlexRoleOwner, map[string]string{ai.ModelRoleCategorize: "judge"}, onlyShows,
+	e := setupFixture(t, store.PlexRoleOwner, map[string]string{ai.ModelRoleCategorize: "judge", ai.ModelRoleEmbed: "judge"}, onlyShows,
 		answer("All 2 share the title root 'harbor patrol'. Are they one franchise: a show with its spin-offs",
 			`{"keep": true, "members": [1, 2], "title": "Harbor Patrol", "type": "series", "reason": "A show and its spin-off."}`),
 		answer("All 3 are from the network Stubvision. Is this a network or streaming service",
