@@ -29,8 +29,8 @@ test('the owner organises a TV library: browses its shows, gets suggestions and 
 	await pick.getByRole('button', { name: 'Continue with 1 library' }).click();
 	await expect(pick).toContainText('Organising TV Shows.');
 
-	// A TV library has no chat, so nothing indexes it: First look is done once
-	// it has synced, and the owner asks for suggestions there.
+	// A TV library is indexed like a film one but has no chat yet, so First
+	// look does not call it ready for chat; the owner asks for suggestions.
 	await page
 		.getByRole('region', { name: 'Choose an AI model' })
 		.getByRole('button', { name: 'Continue', exact: true })
