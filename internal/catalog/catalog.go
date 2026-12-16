@@ -1,9 +1,11 @@
-// Package catalog syncs the movie libraries of a user's connected Plex
-// servers into the store. A sync is a background job: it pages each movie
+// Package catalog syncs the movie and show libraries of a user's connected
+// Plex servers into the store. A sync is a background job: it pages each
 // section with GUIDs, cast and crew, studio, labels and summary in the page,
-// records the section's existing collections and the user's own playlists,
-// and soft-deletes items it no longer sees. It reads only enabled libraries. A movie section the server
-// no longer lists marks its library gone, which hides it but keeps its items
+// records the section's existing collections and, for a movie library, the
+// user's own playlists, and soft-deletes items it no longer sees. A show is
+// one item with its season and episode counts; seasons and episodes are
+// never read. It reads only enabled libraries. A section the server no
+// longer lists marks its library gone, which hides it but keeps its items
 // and proposals.
 package catalog
 
@@ -36,15 +38,18 @@ const DefaultPageSize = 500
 // movies Plex reported, so the section's catalog is left as it was.
 var ErrShortRead = errors.New("plex ended the movie listing early")
 
-// mediaMovie is the media type of movie sections and their items. v1 syncs
-// movies only.
-const mediaMovie = "movie"
+// The media types of the sections a sync reads, and of their items.
+const (
+	mediaMovie = "movie"
+	mediaShow  = "show"
+)
 
 // PMS is what a sync reads from a Plex Media Server. *plex.PMSClient is
 // one; tests wrap it to act in the middle of a sync.
 type PMS interface {
 	Sections(ctx context.Context) ([]plex.Section, error)
 	Movies(ctx context.Context, sectionKey string, start, size int) (plex.MoviePage, error)
+	Shows(ctx context.Context, sectionKey string, start, size int) (plex.MoviePage, error)
 	Collections(ctx context.Context, sectionKey string) ([]plex.Collection, error)
 	CollectionItems(ctx context.Context, ratingKey string) ([]plex.Movie, error)
 	Playlists(ctx context.Context) ([]plex.Playlist, error)
@@ -74,6 +79,9 @@ type Service struct {
 	Wake func()
 	// PageSize is the movies read per request. Zero means DefaultPageSize.
 	PageSize int
+	// Shows turns on the sync of show sections. Off, a sync reads movie
+	// sections only, as before TV libraries were supported.
+	Shows bool
 	// AfterSync, if set, runs once a sync read every library it reads,
 	// such as queueing auto-categorization, with the IDs of those libraries:
 	// every enabled library of the connection, or the one library a
@@ -192,16 +200,19 @@ func (s *Service) SyncLibrary(ctx context.Context, j *jobs.Job) error {
 	if err != nil {
 		return err
 	}
-	i := slices.IndexFunc(sections, func(sec plex.Section) bool { return sec.Type == mediaMovie && sec.Key == lib.SectionKey })
+	i := slices.IndexFunc(sections, func(sec plex.Section) bool { return s.reads(sec) && sec.Key == lib.SectionKey })
 	if i < 0 {
 		return nil
 	}
-	if lib, err = tn.SaveLibrary(ctx, conn.ID, lib.SectionKey, sections[i].Title, mediaMovie, false); err != nil {
+	if lib, err = tn.SaveLibrary(ctx, conn.ID, lib.SectionKey, sections[i].Title, sections[i].Type, false); err != nil {
 		return err
 	}
-	pls, err := readPlaylists(ctx, pms)
-	if err != nil {
-		return err
+	// A TV library keeps no playlists, so its sync reads none.
+	var pls []store.CatalogPlaylist
+	if lib.MediaType != mediaShow {
+		if pls, err = readPlaylists(ctx, pms); err != nil {
+			return err
+		}
 	}
 	if err := s.syncLibrary(ctx, tn, pms, lib, pls, j, &progress{j: j}); err != nil {
 		return fmt.Errorf("sync section %s: %w", lib.SectionKey, err)
@@ -224,7 +235,7 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 	if err != nil {
 		return err
 	}
-	// Every movie section is recorded before any is read, so a sync that
+	// Every section is recorded before any is read, so a sync that
 	// fails part way still records the whole server. An admin's libraries
 	// start off and are listed but not read until the admin turns them on.
 	// A member cannot turn libraries on, so all of theirs are on: new ones
@@ -242,10 +253,10 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 	var libs []store.Library
 	var seen []string
 	for _, sec := range sections {
-		if sec.Type != mediaMovie {
+		if !s.reads(sec) {
 			continue
 		}
-		lib, err := tn.SaveLibrary(ctx, conn.ID, sec.Key, sec.Title, mediaMovie, member)
+		lib, err := tn.SaveLibrary(ctx, conn.ID, sec.Key, sec.Title, sec.Type, member)
 		if err != nil {
 			return err
 		}
@@ -298,6 +309,11 @@ func (s *Service) Sync(ctx context.Context, j *jobs.Job) error {
 	return s.after(ctx, tn, j, conn.ID, order)
 }
 
+// reads reports whether a sync reads a section of this type.
+func (s *Service) reads(sec plex.Section) bool {
+	return sec.Type == mediaMovie || s.Shows && sec.Type == mediaShow
+}
+
 // after runs AfterSync for the libraries a sync read, in order, then
 // AfterNewItems for each that it added items to.
 func (s *Service) after(ctx context.Context, tn *store.Tenant, j *jobs.Job, connectionID string, order []string) error {
@@ -347,18 +363,24 @@ type progress struct {
 	added, changed, removed int64
 }
 
-// syncLibrary reads one library's movies and collections, and records the
-// user's playlists pls under it. The library's sync is recorded as started
-// when the job did: pls was read then, before any library.
+// syncLibrary reads one library's movies or shows and its collections, and
+// records the user's playlists pls under a movie library. A playlist of a
+// show library holds episodes, which a sync never reads. The library's sync
+// is recorded as started when the job did: pls was read then, before any
+// library.
 func (s *Service) syncLibrary(ctx context.Context, tn *store.Tenant, pms PMS, lib store.Library, pls []store.CatalogPlaylist, j *jobs.Job, p *progress) error {
 	syncID := j.ID
 	size := s.PageSize
 	if size <= 0 {
 		size = DefaultPageSize
 	}
+	list := pms.Movies
+	if lib.MediaType == mediaShow {
+		list = pms.Shows
+	}
 	start, total := 0, 0
 	for {
-		page, err := pms.Movies(ctx, lib.SectionKey, start, size)
+		page, err := list(ctx, lib.SectionKey, start, size)
 		if err != nil {
 			return err
 		}
@@ -367,7 +389,7 @@ func (s *Service) syncLibrary(ctx context.Context, tn *store.Tenant, pms PMS, li
 		}
 		items := make([]store.CatalogItem, 0, len(page.Movies))
 		for _, m := range page.Movies {
-			items = append(items, catalogItem(m))
+			items = append(items, catalogItem(m, lib.MediaType))
 		}
 		saved, err := tn.SyncLibraryItems(ctx, lib.ID, syncID, items)
 		if err != nil {
@@ -399,6 +421,9 @@ func (s *Service) syncLibrary(ctx context.Context, tn *store.Tenant, pms PMS, li
 		return err
 	}
 	p.removed += removed
+	if lib.MediaType == mediaShow {
+		return nil
+	}
 	return tn.SaveLibraryPlaylists(ctx, lib.ID, syncID, pls)
 }
 
@@ -453,11 +478,12 @@ func readCollections(ctx context.Context, pms PMS, sectionKey string) ([]store.C
 	return out, nil
 }
 
-func catalogItem(m plex.Movie) store.CatalogItem {
+func catalogItem(m plex.Movie, mediaType string) store.CatalogItem {
 	return store.CatalogItem{
-		RatingKey: m.RatingKey, MediaType: mediaMovie, PlexGUID: m.GUID, Title: m.Title, Year: m.Year,
+		RatingKey: m.RatingKey, MediaType: mediaType, PlexGUID: m.GUID, Title: m.Title, Year: m.Year,
 		GUIDs: m.ExternalIDs, Directors: m.Directors, Genres: m.Genres, Cast: m.Cast,
 		Studio: m.Studio, Summary: m.Summary, Labels: m.Labels, Thumb: m.Thumb, Duration: m.Duration,
+		Seasons: m.Seasons, Episodes: m.Episodes,
 	}
 }
 

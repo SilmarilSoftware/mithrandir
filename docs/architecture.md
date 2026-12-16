@@ -403,3 +403,8 @@ The Unraid Community Applications listing is `deploy/unraid/mithrandir.xml`
 plus `ca_profile.xml` at the root. CA reads both from main, so a merge
 updates the listing; `unraid_test.go` checks them against the image, the
 release tags and the install guide.
+The homepage, https://silmarilsoftware.github.io/mithrandir/, is `site/`
+plus the README's media, built by `make site`. `pages.yml` publishes it to
+GitHub Pages when either changes on main and after each release, so it names
+the newest version; `site_test.go` checks it against the README, the media
+and the app's wizard.

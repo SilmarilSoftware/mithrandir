@@ -54,14 +54,27 @@
 								<span class="truncate text-xs text-muted-fg">{labels.get(c.id)}</span>
 							{/if}
 						</div>
+						<!-- A trash can alone: the label names the chat, the title shows on hover. -->
 						<Button
 							variant="ghost"
-							size="sm"
-							class="relative z-10"
+							size="icon"
+							class="relative z-10 mr-1 size-8 text-muted-fg hover:text-fg"
 							aria-label={`Delete ${name(c)}`}
+							title="Delete"
 							onclick={() => ondelete(c)}
 						>
-							Delete
+							<svg
+								aria-hidden="true"
+								viewBox="0 0 24 24"
+								class="size-4"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+							>
+								<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" />
+							</svg>
 						</Button>
 					</li>
 				{/each}

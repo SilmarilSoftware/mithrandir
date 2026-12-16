@@ -46,6 +46,11 @@ type CatalogItem struct {
 	Thumb string
 	// Duration is the item's runtime, or zero when Plex has none.
 	Duration time.Duration
+	// Seasons and Episodes count a show's seasons and episodes; both are
+	// zero for a film. They are left out of the hashes' encoding when zero,
+	// so adding them changed no film's hash.
+	Seasons  int `json:",omitempty"`
+	Episodes int `json:",omitempty"`
 }
 
 // Facet kinds stored in item_facets.
@@ -81,11 +86,12 @@ const sharedHashVersion = "shared-details-v1\n"
 func (it CatalogItem) detailsHash() string { return hex.EncodeToString(it.hash(detailsHashVersion)) }
 
 // sharedHash identifies the details users share: every field of
-// the item but its rating key, poster path and runtime, which belong to one
-// server and stay on the user's own item row. Items with the same hash link
-// to the same details row, so a new poster in Plex moves nothing shared.
+// the item but its rating key, poster path, runtime and a show's counts,
+// which belong to one server or change with each episode and stay on the
+// user's own item row. Items with the same hash link to the same details
+// row, so a new poster or episode in Plex moves nothing shared.
 func (it CatalogItem) sharedHash() []byte {
-	it.RatingKey, it.Thumb, it.Duration = "", "", 0
+	it.RatingKey, it.Thumb, it.Duration, it.Seasons, it.Episodes = "", "", 0, 0, 0
 	return it.hash(sharedHashVersion)
 }
 
@@ -309,7 +315,7 @@ func (t *Tenant) SyncLibraryItems(ctx context.Context, libraryID, syncID string,
 			id, err := q.UpsertLibraryItem(ctx, db.UpsertLibraryItemParams{
 				ID: newID, RatingKey: it.RatingKey, MediaType: it.MediaType, PlexGuid: it.PlexGUID,
 				Title: it.Title, SearchTitle: searchKey(it.Title), Year: int64(it.Year), Summary: it.Summary, Thumb: it.Thumb,
-				DurationMs: it.Duration.Milliseconds(), DetailsHash: hashes[i], DetailsID: details[shared[n]], GenreKeys: genreKeys(it.Genres), SyncID: syncID, Now: t.s.nowMillis(),
+				DurationMs: it.Duration.Milliseconds(), SeasonCount: int64(it.Seasons), EpisodeCount: int64(it.Episodes), DetailsHash: hashes[i], DetailsID: details[shared[n]], GenreKeys: genreKeys(it.Genres), SyncID: syncID, Now: t.s.nowMillis(),
 				LibraryID: libraryID, UserID: t.userID,
 			})
 			if err != nil {

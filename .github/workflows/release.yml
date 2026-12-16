@@ -42,6 +42,10 @@ jobs:
   image:
     if: github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      actions: write # to start pages.yml
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-qemu-action@v4
@@ -62,6 +66,12 @@ jobs:
           tags: |
             ghcr.io/silmarilsoftware/mithrandir:${{ github.event.release.tag_name }}
             ${{ !github.event.release.prerelease && 'ghcr.io/silmarilsoftware/mithrandir:latest' || '' }}
+      # The homepage names the newest release, so publish it again now the
+      # image is out. It runs from main: the Pages environment takes main only.
+      - if: ${{ !github.event.release.prerelease }}
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/pages.yml/dispatches" -f ref=main
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   # ghcr.io/silmarilsoftware/mithrandir:edge, rebuilt from every main push.
   # The image stage cross-compiles, so no emulation is needed. A newer push cancels an

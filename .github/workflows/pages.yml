@@ -1,0 +1,68 @@
+name: pages
+
+# Publishes the homepage, https://silmarilsoftware.github.io/mithrandir/, to
+# GitHub Pages: site/ plus the README's media, built by `make site`. It
+# publishes when the page or what it copies changes on main, and after each
+# release, when release.yml starts it so the page names the new version. A
+# pull request that touches the page builds it without publishing; the built
+# site is the run's artifact. Needs Settings › Pages › Source set to GitHub
+# Actions.
+on:
+  push:
+    branches: [main]
+    paths:
+      - site/**
+      - docs/media/**
+      - web/static/brand/**
+      - scripts/site.sh
+      - .github/workflows/pages.yml
+  pull_request:
+    paths:
+      - site/**
+      - docs/media/**
+      - web/static/brand/**
+      - scripts/site.sh
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One publish at a time, and a newer one never cancels a publish halfway.
+concurrency:
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # The fonts come from web/'s packages.
+      - uses: ./.github/actions/setup-web
+      # The newest published release, which the page names. Drafts and
+      # pre-releases don't count.
+      - id: release
+        run: echo "version=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: make site
+        env:
+          SITE_VERSION: ${{ steps.release.outputs.version }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: bin/site
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

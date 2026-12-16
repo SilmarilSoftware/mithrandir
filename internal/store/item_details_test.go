@@ -3,6 +3,7 @@ package store
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"reflect"
 	"regexp"
 	"slices"
@@ -311,7 +312,7 @@ func TestCleanUpDeletesUnlinkedDetailsInBatches(t *testing.T) {
 // user's own: a field added later has to be put on one side.
 func TestSharedHashCoversEveryFieldButTheUsersOwn(t *testing.T) {
 	t.Parallel()
-	own := map[string]bool{"RatingKey": true, "Thumb": true, "Duration": true}
+	own := map[string]bool{"RatingKey": true, "Thumb": true, "Duration": true, "Seasons": true, "Episodes": true}
 	base := CatalogItem{}
 	typ := reflect.TypeOf(base)
 	for i := range typ.NumField() {
@@ -334,6 +335,42 @@ func TestSharedHashCoversEveryFieldButTheUsersOwn(t *testing.T) {
 		if changes := !bytes.Equal(it.sharedHash(), base.sharedHash()); changes == own[f.Name] {
 			t.Errorf("changing %s changes the shared hash: %v, want %v", f.Name, changes, !own[f.Name])
 		}
+	}
+}
+
+// A show's season and episode counts are its user's own: a new episode
+// rewrites the item but keeps it on the details it shares.
+func TestAShowsCountsStayOnItsOwnRow(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	a, b, libA, libB := twoUsersOneServer(t, s)
+	show := CatalogItem{RatingKey: "30", MediaType: "show", Title: "Harbor Patrol", Studio: "Fixture Network", Seasons: 2, Episodes: 20}
+	syncAll(t, a, libA.ID, "sync-a1", show)
+	before := detailsOf(t, s, libA.ID)["Harbor Patrol"]
+	show.Episodes = 21
+	syncAll(t, a, libA.ID, "sync-a2", show)
+	syncAll(t, b, libB.ID, "sync-b1", CatalogItem{RatingKey: "30", MediaType: "show", Title: "Harbor Patrol", Studio: "Fixture Network", Seasons: 3, Episodes: 30})
+	if after := detailsOf(t, s, libA.ID)["Harbor Patrol"]; after != before || detailsOf(t, s, libB.ID)["Harbor Patrol"] != before {
+		t.Errorf("details rows %d, %d after new episodes; want both still on %d", after, detailsOf(t, s, libB.ID)["Harbor Patrol"], before)
+	}
+	items, err := a.LibraryItems(ctx, libA.ID)
+	if err != nil || len(items) != 1 || items[0].Seasons != 2 || items[0].Episodes != 21 || items[0].MediaType != "show" {
+		t.Errorf("LibraryItems = %+v, %v; want the show with 2 seasons, 21 episodes", items, err)
+	}
+}
+
+// A film's hashes are the ones it had before shows came: a new field left
+// out of a film's encoding rewrites no item and re-embeds nothing.
+func TestAFilmsHashesStayAsTheyWere(t *testing.T) {
+	t.Parallel()
+	it := CatalogItem{RatingKey: "2000", MediaType: "movie", PlexGUID: "plex://movie/fake-2000", Title: "The Silent Harbor", Year: 1950,
+		Studio: "Stubworks", GUIDs: []string{"imdb://tt9002000"}, Directors: []string{"Ada Fixture"}, Genres: []string{"Drama"}, Thumb: "/t", Duration: 88 * time.Minute}
+	if got, want := it.detailsHash(), "7a3748b9e17662364ea78459aa3b641d89ab908381a9d489ff03018893bce8bb"; got != want {
+		t.Errorf("details hash = %s; want %s", got, want)
+	}
+	if got, want := hex.EncodeToString(it.sharedHash()), "0c305c92795252649e514735e0d46feaeee0000b3ecf3ce9cae80d3b1a669f40"; got != want {
+		t.Errorf("shared hash = %s; want %s", got, want)
 	}
 }
 

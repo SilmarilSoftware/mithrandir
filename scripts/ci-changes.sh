@@ -38,6 +38,12 @@ else
       *.go | cmd/* | internal/* | testdata/* | sqlc.yaml | .golangci.yml | \
         deploy/unraid/* | ca_profile.xml)
         go=true ;;
+      # site_test.go checks the homepage against the README, its media and
+      # the app's wizard.
+      site/* | scripts/site.sh | docs/media/* | README.md)
+        go=true ;;
+      web/src/lib/components/shell/Wizard.svelte)
+        go=true web=true ;;
       web/*)
         web=true ;;
       # Nothing in ci.yml reads these on a pull request. Codex still reviews
@@ -47,7 +53,7 @@ else
         ;;
       docs/* | *.md | .claude/* | .github/ISSUE_TEMPLATE/* | .github/CODEOWNERS | \
         .github/dependabot.yml | .github/MAINTAINERS | \
-        .github/workflows/nightly.yml | .railway/* | deploy/* | scripts/dev.sh | scripts/setup-env.sh | \
+        .github/workflows/nightly.yml | .github/workflows/pages.yml | .railway/* | deploy/* | scripts/dev.sh | scripts/setup-env.sh | \
         scripts/plex-seed-media.sh)
         ;;
       *)
