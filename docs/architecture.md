@@ -222,8 +222,9 @@ abandoned apply claims to `apply_uncertain`, starts schedules, then serves.
 - **TV libraries are read at show level.** A show is one item with its season
   and episode counts; episodes are never stored. The counts live on the
   user's own item row, out of the shared details hash, so a new episode
-  rewrites no shared details or vectors. TV libraries have no playlists, no
-  chat and no chat index yet; their collections are Plex type 2 collections.
+  rewrites no shared details or vectors. TV libraries are indexed like
+  film libraries but have no playlists and no chat yet; their collections are
+  Plex type 2 collections.
 - Item tables carry a media type, so other library kinds need no redesign.
 - **One media-type seam.** `internal/media` lists the kinds of library
   (`media.Kinds`: films, shows) and what differs between them: the words

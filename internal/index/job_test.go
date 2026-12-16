@@ -296,11 +296,17 @@ func TestSyncIndexesTheLibraryAndPublishesIt(t *testing.T) {
 func TestASecondUserOfTheServerEmbedsNothing(t *testing.T) {
 	ctx := context.Background()
 	e := setup(t, map[string]string{ai.ModelRoleEmbed: "fake-embed"})
+	// The second user, a member, gets every library on, so the first user
+	// turns on the TV library too.
+	tv, err := e.tn.SaveLibrary(ctx, e.conn.ID, "2", "TV Shows", "show", true)
+	if err != nil {
+		t.Fatal(err)
+	}
 	e.sync(t)
 	lib := e.library(t)
-	live := len(e.liveItems(t, lib.ID))
-	if e.texts != 1+live {
-		t.Fatalf("the first user's index embedded %d documents, want the probe and %d films", e.texts, live)
+	live, shows := len(e.liveItems(t, lib.ID)), len(e.liveItems(t, tv.ID))
+	if e.texts != 2+live+shows {
+		t.Fatalf("the first user's indexes embedded %d documents, want two probes, %d films and %d shows", e.texts, live, shows)
 	}
 
 	u, err := e.st.CreateUser(ctx, store.NewUser{PlexUUID: "plex-b", Role: store.RoleMember})
@@ -317,8 +323,8 @@ func TestASecondUserOfTheServerEmbedsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.drain(t)
-	if e.texts != 1 {
-		t.Errorf("the second user's index embedded %d documents, want only the dimension probe", e.texts)
+	if e.texts != 2 {
+		t.Errorf("the second user's indexes embedded %d documents, want only a dimension probe each", e.texts)
 	}
 	libs, err := other.Libraries(ctx)
 	libs = movieLibraries(libs)
@@ -538,8 +544,9 @@ func TestADisabledLibraryIsNotIndexed(t *testing.T) {
 	}
 }
 
-// Chat is not offered in TV libraries yet, so a sync of one queues no index.
-func TestATVLibraryIsNotIndexed(t *testing.T) {
+// Chat works in TV libraries too, so a sync of one indexes its shows, and
+// the first ready index hands it to AfterIndex as a film library's does.
+func TestATVLibraryIsIndexedByItsShows(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	e := setup(t, map[string]string{ai.ModelRoleEmbed: "fake-embed"})
@@ -551,9 +558,21 @@ func TestATVLibraryIsNotIndexed(t *testing.T) {
 	if items := e.liveItems(t, tv.ID); len(items) != 3 {
 		t.Fatalf("TV library has %d shows after a sync, want 3", len(items))
 	}
-	runs := e.indexRuns(t)
-	if len(runs) != 1 || string(runs[0].Payload) == tv.ID {
-		t.Errorf("index runs = %+v, want one, for the movie library", runs)
+	var tvRuns []store.JobRun
+	for _, r := range e.indexRuns(t) {
+		if string(r.Payload) == tv.ID {
+			tvRuns = append(tvRuns, r)
+		}
+	}
+	if len(tvRuns) != 1 || tvRuns[0].Status != store.JobSucceeded {
+		t.Fatalf("TV library's index runs = %+v, want one that succeeded", tvRuns)
+	}
+	idx, err := e.tn.ReadyEmbeddingIndex(ctx, tv.ID)
+	if err != nil || idx.ItemsTotal != 3 || idx.ItemsEmbedded != 3 {
+		t.Errorf("TV library's ready index = %+v, %v; want one of its 3 shows", idx, err)
+	}
+	if !slices.Contains(e.indexed, tv.ID) {
+		t.Errorf("AfterIndex ran for %v, want the TV library among them", e.indexed)
 	}
 }
 
