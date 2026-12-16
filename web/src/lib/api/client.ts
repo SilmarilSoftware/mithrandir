@@ -4,7 +4,7 @@ import { resolve } from '$app/paths';
 import { isDemoRefusal, showDemoRefusal } from '#lib/demo.svelte.ts';
 import { csrfToken, session, setSession } from '#lib/session.svelte.ts';
 import { signInPath } from '#lib/signin.ts';
-import type { paths } from './schema';
+import type { components, paths } from './schema';
 
 const unsafe = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -66,7 +66,9 @@ async function signedOut(request: Request): Promise<Response | undefined> {
 }
 
 // The public demo refuses the changes it keeps the same for everyone with a
-// 403 the pop-up explains, whatever page made the call.
+// 403 the pop-up explains, whatever page made the call. Any other 403 on the
+// demo most likely means another tab joined a fresh demo, which changed the
+// CSRF token under this one: catch up with it.
 async function refused(response: Response): Promise<undefined> {
 	const body: unknown = await response
 		.clone()
@@ -74,7 +76,7 @@ async function refused(response: Response): Promise<undefined> {
 		.catch(() => null);
 	if (body && typeof body === 'object' && 'detail' in body && isDemoRefusal(body.detail)) {
 		showDemoRefusal(body.detail);
-	}
+	} else if (session.demo) void checkDemo();
 }
 
 // The message to show for a failed call: the API's problem detail when it
@@ -92,24 +94,22 @@ let joining: Promise<boolean> | null = null;
 
 /**
  * Signs a visitor in to the public demo and loads their session, once for
- * any number of callers at a time, and reports whether it did. Anywhere
- * else it does nothing.
- *
- * A visitor who was in the demo already finds it started afresh: whatever
- * the open page shows is gone, so they start again from Home, and the app
- * layout redraws the page for the new demo.
+ * any number of callers at a time, and reports whether it did. A session
+ * another tab already joined is shared rather than replaced. Anywhere else
+ * it does nothing.
  */
 export function joinDemo(): Promise<boolean> {
 	joining ??= (async () => {
-		const again = session.demo !== null;
 		if (!(await isPublicDemo().catch(() => false))) return false;
-		const { response } = await api.POST('/api/v1/auth/demo');
-		if (!response.ok) return false;
-		const { data } = await api.GET('/api/v1/auth/session');
-		if (!data) return false;
+		let { data } = await api.GET('/api/v1/auth/session');
+		if (!data) {
+			const { response } = await api.POST('/api/v1/auth/demo');
+			if (!response.ok) return false;
+			({ data } = await api.GET('/api/v1/auth/session'));
+			if (!data) return false;
+		}
 		joins++;
-		setSession(data.user, data.csrfToken, data.demo ?? null);
-		if (again) void goto(resolve(''), { invalidateAll: true });
+		catchUp(data);
 		return true;
 	})().finally(() => (joining = null));
 	return joining;
@@ -118,19 +118,31 @@ export function joinDemo(): Promise<boolean> {
 let checking: Promise<void> | null = null;
 
 /**
- * On the public demo, checks the session after an event stream dropped,
- * which a stream cannot explain: if the demo started afresh, joins the new
- * one. Anywhere else it does nothing.
+ * On the public demo, checks the session when something hints the demo
+ * changed under the page, such as an event stream that dropped, which
+ * cannot say why: catches up with a session another tab joined, or joins
+ * a fresh demo. Anywhere else it does nothing.
  */
 export function checkDemo(): Promise<void> {
 	if (!session.demo) return Promise.resolve();
 	checking ??= (async () => {
-		const { response } = await api.GET('/api/v1/auth/session');
-		if (response.status === 401) await joinDemo();
+		const { data, response } = await api.GET('/api/v1/auth/session');
+		if (data) catchUp(data);
+		else if (response.status === 401) await joinDemo();
 	})()
 		.catch(() => {})
 		.finally(() => (checking = null));
 	return checking;
+}
+
+// catchUp takes the demo session there is now. A visitor who was in an
+// earlier demo finds it started afresh: whatever the open page shows is
+// gone, so they start again from Home, and the app layout redraws the page
+// for the new demo.
+function catchUp(data: components['schemas']['SessionOutputBody']): void {
+	const before = session.demo?.resetsAt;
+	setSession(data.user, data.csrfToken, data.demo ?? null);
+	if (before && before !== data.demo?.resetsAt) void goto(resolve(''), { invalidateAll: true });
 }
 
 // readAgain sends a read once more, under the session there is now.

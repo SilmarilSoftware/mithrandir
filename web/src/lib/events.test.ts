@@ -197,7 +197,14 @@ describe('an event stream on the public demo', () => {
 		});
 		try {
 			const seen = stubApi({
-				'GET /api/v1/auth/session': { status: 200, body: { user: {}, csrfToken: 'tok' } }
+				'GET /api/v1/auth/session': {
+					status: 200,
+					body: {
+						user: { id: 'u1', username: 'mike', displayName: 'Mike', role: 'admin' },
+						csrfToken: 'tok',
+						demo: { resetsAt: '2026-12-16T03:00:00Z', prompts: [] }
+					}
+				}
 			});
 			const close = subscribeJobs(
 				() => {},

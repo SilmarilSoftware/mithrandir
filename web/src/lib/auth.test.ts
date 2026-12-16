@@ -43,6 +43,7 @@ describe('requireSession', () => {
 		const seen = stubApi({
 			'GET /api/v1/auth/session': [
 				{ status: 401, body: { detail: 'sign in' } },
+				{ status: 401, body: { detail: 'sign in' } },
 				{ status: 200, body: { user, csrfToken: 'tok', demo } }
 			],
 			'GET /api/v1/setup': { status: 200, body: { publicDemo: true } },
