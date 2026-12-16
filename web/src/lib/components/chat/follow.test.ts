@@ -5,6 +5,7 @@ import { followEnd } from './follow';
 // height in a window of a given height, which the reader scrolls and whose
 // watched element grows.
 let grown: (() => void)[] = [];
+let frames: (() => void)[] = [];
 
 class FakeResizeObserver {
 	constructor(private changed: () => void) {}
@@ -27,6 +28,7 @@ function page(height: number, view = 600) {
 		scrollTo: vi.fn(({ top }: { top: number }) => {
 			win.scrollY = Math.max(0, Math.min(top, root.scrollHeight - view));
 		}),
+		requestAnimationFrame: (f: () => void) => frames.push(f),
 		addEventListener: (_: string, f: () => void) => scrolled.add(f),
 		removeEventListener: (_: string, f: () => void) => scrolled.delete(f)
 	};
@@ -44,12 +46,27 @@ function page(height: number, view = 600) {
 			root.scrollHeight += by;
 			grown.forEach((f) => f());
 		},
-		end: () => root.scrollHeight - view
+		end: () => root.scrollHeight - view,
+		/** The page's height changes and changes back within one frame,
+		 * which a resize observer never reports. */
+		blink(height: number, during: () => void) {
+			const was = root.scrollHeight;
+			root.scrollHeight = height;
+			during();
+			root.scrollHeight = was;
+		},
+		/** The next frame is drawn. */
+		frame() {
+			const now = frames;
+			frames = [];
+			now.forEach((f) => f());
+		}
 	};
 }
 
 beforeEach(() => {
 	grown = [];
+	frames = [];
 	vi.stubGlobal('ResizeObserver', FakeResizeObserver);
 });
 
@@ -58,6 +75,17 @@ describe('followEnd', () => {
 		const p = page(2000);
 		p.follow.watch(p.el);
 		p.follow.jump();
+		expect(p.win.scrollY).toBe(p.end());
+	});
+
+	it('lands on the end when the page was short for a moment as it opened', () => {
+		// Switching chats can empty the page and fill it again before the
+		// next frame: the jump lands near the top and no resize is reported.
+		const p = page(2000);
+		p.follow.watch(p.el);
+		p.blink(601, () => p.follow.jump());
+		expect(p.win.scrollY).toBe(1);
+		p.frame();
 		expect(p.win.scrollY).toBe(p.end());
 	});
 
