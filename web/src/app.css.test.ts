@@ -133,6 +133,12 @@ describe('design tokens', () => {
 		expect(html.indexOf('/theme.js')).toBeLessThan(html.indexOf('%sveltekit.head%'));
 	});
 
+	it('shows the hand cursor on every enabled button', () => {
+		expect(css).toMatch(
+			/button:not\(:disabled\),\s*\[role='button'\]:not\(\[aria-disabled='true'\]\)\s*\{\s*cursor:\s*pointer;/
+		);
+	});
+
 	it('bundles Inter and Inter Tight instead of loading them at runtime', () => {
 		expect(css).toContain("@import '@fontsource-variable/inter'");
 		expect(css).toContain("@import '@fontsource-variable/inter-tight'");

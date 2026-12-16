@@ -551,8 +551,20 @@ test('the owner asks chat for Christmas movies and stages the draft into the rev
 	await expect(listed.getByRole('link', { name: 'Christmas movies', exact: true })).toBeVisible();
 	// Movies is the only library turned on, so the row names no library.
 	await expect(listed).toHaveText(/^\s*Christmas movies\s*$/);
-	// Its delete button is a trash icon that names the chat.
-	await expect(listed.getByRole('button', { name: 'Delete Christmas movies' })).toBeVisible();
+	// Its delete button is a trash icon that names the chat. Under the pointer
+	// it shows the hand and turns the theme's danger red.
+	const trash = listed.getByRole('button', { name: 'Delete Christmas movies' });
+	await expect(trash).toBeVisible();
+	const danger = await page.evaluate(() => {
+		const probe = document.body.appendChild(document.createElement('span'));
+		probe.style.color = 'var(--danger)';
+		const { color } = getComputedStyle(probe);
+		probe.remove();
+		return color;
+	});
+	await trash.hover();
+	await expect(trash).toHaveCSS('cursor', 'pointer');
+	await expect(trash).toHaveCSS('color', danger);
 	await expect(page.getByRole('heading', { name: 'Christmas movies', exact: true })).toBeVisible();
 
 	// Reloading the address opens the same conversation.

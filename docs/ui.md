@@ -156,6 +156,10 @@ Shared building blocks live in `web/src/lib/components`: `ui` for primitives
 `PosterStack` and `PosterGrid`, `shell` for the frame and brand, and a folder
 per area for the rest. Read the component before adding a new one.
 
+**Buttons** show the hand cursor, from a base rule in `app.css` (Tailwind 4
+leaves them with the arrow). An icon button that deletes turns `danger` on
+`danger-soft` under the pointer.
+
 **Dropdowns** are all `ui/Dropdown` (bits-ui Select), never a native
 `<select>`, so every list looks like the app's menus: a surface panel with a
 border and shadow, rows that highlight in `raised`, a coral tick on the

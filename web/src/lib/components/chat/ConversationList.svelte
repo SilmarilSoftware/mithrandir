@@ -54,11 +54,12 @@
 								<span class="truncate text-xs text-muted-fg">{labels.get(c.id)}</span>
 							{/if}
 						</div>
-						<!-- A trash can alone: the label names the chat, the title shows on hover. -->
+						<!-- A trash can alone: the label names the chat, the title shows on hover,
+						     and it turns red under the pointer because it deletes. -->
 						<Button
 							variant="ghost"
 							size="icon"
-							class="relative z-10 mr-1 size-8 text-muted-fg hover:text-fg"
+							class="relative z-10 mr-1 size-8 text-muted-fg hover:bg-danger-soft hover:text-danger"
 							aria-label={`Delete ${name(c)}`}
 							title="Delete"
 							onclick={() => ondelete(c)}
