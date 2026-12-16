@@ -444,7 +444,7 @@ func readPlaylists(ctx context.Context, pms PMS) ([]store.CatalogPlaylist, error
 		}
 		entries := make([]store.PlaylistEntry, 0, len(items))
 		for _, it := range items {
-			entries = append(entries, store.PlaylistEntry{PlaylistItemID: it.PlaylistItemID, RatingKey: it.Movie.RatingKey})
+			entries = append(entries, store.PlaylistEntry{PlaylistItemID: it.PlaylistItemID, RatingKey: it.Item.RatingKey})
 		}
 		out = append(out, store.CatalogPlaylist{RatingKey: pl.RatingKey, Title: pl.Title, Entries: entries})
 	}

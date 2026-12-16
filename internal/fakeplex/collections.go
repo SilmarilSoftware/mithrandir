@@ -59,7 +59,7 @@ func (f *Fake) initCollections() {
 	for _, u := range append([]User{f.fx.User}, f.fx.Members...) {
 		for _, p := range u.Playlists {
 			note(p.RatingKey)
-			f.newPlaylist(p.RatingKey, u.ID, p.Title, p.Items, p.AddedAt)
+			f.newPlaylist(p.RatingKey, u.ID, p.Title, f.entriesOf(p.Items), p.AddedAt)
 		}
 	}
 	f.nextKey = highest + 1
@@ -93,8 +93,9 @@ func mustAtoi(s string) int {
 
 // itemsFromURI reads a server://{machineIdentifier}/com.plexapp.plugins.library/library/metadata/{keys}
 // URI and returns its keys if each is a movie or show in section, or a
-// movie in any section when section is "".
-func (f *Fake) itemsFromURI(uri, section string) ([]string, bool) {
+// movie in any section when section is "". With episodes, a key may also be
+// a show, season or episode with episodes, for a playlist.
+func (f *Fake) itemsFromURI(uri, section string, episodes bool) ([]string, bool) {
 	prefix := "server://" + f.fx.Server.MachineIdentifier + "/com.plexapp.plugins.library/library/metadata/"
 	rest, ok := strings.CutPrefix(uri, prefix)
 	if !ok || rest == "" {
@@ -102,7 +103,7 @@ func (f *Fake) itemsFromURI(uri, section string) ([]string, bool) {
 	}
 	keys := strings.Split(rest, ",")
 	for _, k := range keys {
-		if !f.inSection(k, section) {
+		if !f.inSection(k, section) && (!episodes || len(f.tv.episodesOf(k)) == 0) {
 			return nil, false
 		}
 	}
@@ -135,7 +136,7 @@ func (f *Fake) createCollection(w http.ResponseWriter, r *http.Request) {
 	section := q.Get("sectionId")
 	s, ok := f.section(section)
 	title := strings.TrimSpace(q.Get("title"))
-	items, itemsOK := f.itemsFromURI(q.Get("uri"), section)
+	items, itemsOK := f.itemsFromURI(q.Get("uri"), section, false)
 	if !ok || collectionTypes[s.Type] == "" || q.Get("type") != collectionTypes[s.Type] || title == "" || q.Get("smart") == "1" || !itemsOK {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
@@ -166,7 +167,7 @@ func (f *Fake) addToCollection(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	items, ok := f.itemsFromURI(r.URL.Query().Get("uri"), c.section)
+	items, ok := f.itemsFromURI(r.URL.Query().Get("uri"), c.section, false)
 	if !ok {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return

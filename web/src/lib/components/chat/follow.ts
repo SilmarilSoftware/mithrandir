@@ -30,10 +30,18 @@ export function followEnd(win: Window = window) {
 	}
 
 	return {
-		/** Scrolls to the end and follows it. */
+		/**
+		 * Scrolls to the end and follows it. It scrolls again after the next
+		 * frame: switching chats can empty the page and fill it again before
+		 * then, which leaves the jump near the top while a resize observer,
+		 * seeing the same size from frame to frame, reports nothing.
+		 */
 		jump() {
 			following = true;
 			toEnd();
+			win.requestAnimationFrame(() => {
+				if (following) toEnd();
+			});
 		},
 		/** An attachment: follows the end while the element grows. */
 		watch(el: HTMLElement) {

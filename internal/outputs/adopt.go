@@ -77,7 +77,7 @@ func liveKeys(ctx context.Context, pms *plex.PMSClient, collection bool, ratingK
 		return nil, err
 	}
 	for _, e := range entries {
-		keys = append(keys, e.Movie.RatingKey)
+		keys = append(keys, e.Item.RatingKey)
 	}
 	return keys, nil
 }

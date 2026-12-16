@@ -194,9 +194,9 @@ func plexWriter(ctx context.Context, o store.ManagedOutput, conn store.PlexConne
 	// every entry.
 	byKey := map[string][]string{}
 	for _, e := range entries {
-		w.live[e.Movie.RatingKey] = true
-		w.films[e.Movie.RatingKey] = store.Film{Title: e.Movie.Title, Year: e.Movie.Year}
-		byKey[e.Movie.RatingKey] = append(byKey[e.Movie.RatingKey], e.PlaylistItemID)
+		w.live[e.Item.RatingKey] = true
+		w.films[e.Item.RatingKey] = store.Film{Title: e.Item.Title, Year: e.Item.Year}
+		byKey[e.Item.RatingKey] = append(byKey[e.Item.RatingKey], e.PlaylistItemID)
 	}
 	w.add = func(ctx context.Context, keys []string) error { return pms.AddToPlaylist(ctx, o.RatingKey, keys) }
 	w.remove = func(ctx context.Context, key string) error {

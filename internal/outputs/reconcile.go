@@ -152,7 +152,7 @@ func findPlaylist(ctx context.Context, pms *plex.PMSClient, title string, keys [
 		}
 		got := make([]string, 0, len(items))
 		for _, it := range items {
-			got = append(got, it.Movie.RatingKey)
+			got = append(got, it.Item.RatingKey)
 		}
 		slices.Sort(got)
 		if slices.Equal(got, want) {
