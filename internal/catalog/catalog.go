@@ -199,12 +199,9 @@ func (s *Service) SyncLibrary(ctx context.Context, j *jobs.Job) error {
 	if lib, err = tn.SaveLibrary(ctx, conn.ID, lib.SectionKey, sections[i].Title, sections[i].Type, false); err != nil {
 		return err
 	}
-	// A TV library keeps no playlists, so its sync reads none.
-	var pls []store.CatalogPlaylist
-	if lib.MediaType != media.Show.Type {
-		if pls, err = readPlaylists(ctx, pms); err != nil {
-			return err
-		}
+	pls, err := readPlaylists(ctx, pms)
+	if err != nil {
+		return err
 	}
 	if err := s.syncLibrary(ctx, tn, pms, lib, pls, j, &progress{j: j}); err != nil {
 		return fmt.Errorf("sync section %s: %w", lib.SectionKey, err)
@@ -357,9 +354,9 @@ type progress struct {
 }
 
 // syncLibrary reads one library's movies or shows and its collections, and
-// records the user's playlists pls under a movie library. A playlist of a
-// show library holds episodes, which a sync never reads. The library's sync
-// is recorded as started when the job did: pls was read then, before any
+// records the user's playlists pls under it: each playlist that plays one
+// of its items, a show for any of its episodes. The library's sync is
+// recorded as started when the job did: pls was read then, before any
 // library.
 func (s *Service) syncLibrary(ctx context.Context, tn *store.Tenant, pms PMS, lib store.Library, pls []store.CatalogPlaylist, j *jobs.Job, p *progress) error {
 	syncID := j.ID
@@ -414,9 +411,6 @@ func (s *Service) syncLibrary(ctx context.Context, tn *store.Tenant, pms PMS, li
 		return err
 	}
 	p.removed += removed
-	if lib.MediaType == media.Show.Type {
-		return nil
-	}
 	return tn.SaveLibraryPlaylists(ctx, lib.ID, syncID, pls)
 }
 

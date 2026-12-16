@@ -134,8 +134,9 @@ func findCollection(ctx context.Context, pms *plex.PMSClient, sectionKey, title 
 }
 
 // findPlaylist returns the rating key of the user's regular playlist titled
-// title whose entries are exactly keys, in any order. pms holds the user's
-// own token, so only their playlists are searched.
+// title whose entries play exactly the items of keys, in any order, a show
+// once for each of its episodes. pms holds the user's own token, so only
+// their playlists are searched.
 func findPlaylist(ctx context.Context, pms *plex.PMSClient, title string, keys []string) (string, bool, error) {
 	all, err := pms.Playlists(ctx)
 	if err != nil {
@@ -143,7 +144,7 @@ func findPlaylist(ctx context.Context, pms *plex.PMSClient, title string, keys [
 	}
 	want := slices.Sorted(slices.Values(keys))
 	for _, p := range all {
-		if p.Title != title || p.Smart || p.LeafCount != len(want) {
+		if p.Title != title || p.Smart || p.LeafCount < len(want) {
 			continue
 		}
 		items, err := pms.PlaylistItems(ctx, p.RatingKey)
@@ -155,6 +156,7 @@ func findPlaylist(ctx context.Context, pms *plex.PMSClient, title string, keys [
 			got = append(got, it.Item.RatingKey)
 		}
 		slices.Sort(got)
+		got = slices.Compact(got)
 		if slices.Equal(got, want) {
 			return p.RatingKey, true, nil
 		}

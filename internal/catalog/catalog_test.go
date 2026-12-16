@@ -193,11 +193,17 @@ func TestSyncReadsMoviesAndCollections(t *testing.T) {
 
 // With show sections on, a sync records the TV section as a show library,
 // off for an admin like any library, and once it is on reads each show
-// once with its counts, and its collections of shows. A show library gets
-// no playlists: Plex fills them with episodes.
+// once with its counts, its collections of shows, and the playlists that
+// play its shows' episodes, an entry per episode.
 func TestSyncReadsShowSections(t *testing.T) {
 	ctx := context.Background()
 	e := setup(t)
+	// Binge plays Harbor Patrol's two episodes and a film; Night Shift
+	// plays all of a show that lists only counts.
+	e.fx.User.Playlists = append(e.fx.User.Playlists,
+		fakeplex.Collection{RatingKey: "9103", Title: "Binge", Items: []string{"3000", "2001"}},
+		fakeplex.Collection{RatingKey: "9104", Title: "Night Shift", Items: []string{"3010"}})
+	e.serve(t, e.fx)
 	if run := e.sync(t); run.Status != store.JobSucceeded || run.ProgressTotal != 125 {
 		t.Fatalf("first sync = %+v, want only the 125 movies read", run)
 	}
@@ -233,17 +239,25 @@ func TestSyncReadsShowSections(t *testing.T) {
 	if err != nil || len(cols) != 1 || cols[0].Subtype != "show" || !slices.Equal(cols[0].ItemRatingKeys, []string{"3000", "3010"}) {
 		t.Errorf("TV collections = %+v, %v", cols, err)
 	}
-	if pls, err := e.tn.PlexPlaylists(ctx, tv.ID); err != nil || len(pls) != 0 {
-		t.Errorf("TV playlists = %+v, %v; want none", pls, err)
+	pls, err := e.tn.PlexPlaylists(ctx, tv.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shows := map[string][]string{}
+	for _, p := range pls {
+		for _, en := range p.Entries {
+			shows[p.Title] = append(shows[p.Title], en.RatingKey)
+		}
+	}
+	if len(pls) != 2 || !slices.Equal(shows["Binge"], []string{"3000", "3000"}) || len(shows["Night Shift"]) != 154 || shows["Night Shift"][0] != "3010" {
+		t.Errorf("TV playlists = %v, %v; want Binge with Harbor Patrol's 2 episodes and Night Shift's 154", shows, err)
+	}
+	movies, _ := e.library(t)
+	if mpls, err := e.tn.PlexPlaylists(ctx, movies.ID); err != nil || !slices.ContainsFunc(mpls, func(p store.PlexPlaylist) bool { return p.Title == "Binge" }) {
+		t.Errorf("movie playlists = %+v, %v; want Binge, which plays a film too", mpls, err)
 	}
 
-	// A webhook's sync of the TV library reads its shows alone. It reads no
-	// playlists, so one Plex cannot list does not fail it.
-	newPMS := e.svc.NewPMS
-	e.svc.NewPMS = func(baseURL, token string) (PMS, error) {
-		pms, err := newPMS(baseURL, token)
-		return noPlaylistsPMS{PMS: pms}, err
-	}
+	// A webhook's sync of the TV library reads its shows alone.
 	run, started, err := e.svc.StartLibrarySync(ctx, e.tn, tv.ID)
 	if err != nil || !started {
 		t.Fatalf("StartLibrarySync = %v, %v", started, err)
@@ -692,13 +706,6 @@ func TestSyncReadsOnlyEnabledLibraries(t *testing.T) {
 	if l := byTitle()["Later"]; !l.Enabled || l.SyncedAt.IsZero() || liveCount(l) != 1 {
 		t.Errorf("Later after turning it on = %+v with %d items, want synced with 1", l, liveCount(l))
 	}
-}
-
-// noPlaylistsPMS fails to list playlists.
-type noPlaylistsPMS struct{ PMS }
-
-func (noPlaylistsPMS) Playlists(context.Context) ([]plex.Playlist, error) {
-	return nil, errors.New("playlists unavailable")
 }
 
 // hookPMS calls onMovies before each movie page it reads.

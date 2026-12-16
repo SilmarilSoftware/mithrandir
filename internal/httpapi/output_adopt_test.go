@@ -9,18 +9,23 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
 )
 
-// withShowSection is the small fixture plus a TV section holding item 900,
-// which fakeplex lists as an item of that section so a playlist can mix in
-// something that is not a film of the movie library.
-func withShowSection(t *testing.T) fakeplex.Fixture {
+// withOtherSections is the small fixture plus a TV section holding item 900
+// and a music section, which Mithrandir does not read, holding item 901, so
+// a playlist can mix in something that is not a film of the movie library.
+func withOtherSections(t *testing.T) fakeplex.Fixture {
 	t.Helper()
 	fx, err := fakeplex.LoadFile("../../testdata/fakeplex/small.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	fx.Sections = append(slices.Clone(fx.Sections), fakeplex.Section{Key: "2", Title: "TV Shows", Type: "show", Movies: []fakeplex.Movie{
-		{RatingKey: "900", GUID: "plex://episode/fake-900", Title: "Pilot", Year: 2001},
-	}})
+	fx.Sections = append(slices.Clone(fx.Sections),
+		fakeplex.Section{Key: "2", Title: "TV Shows", Type: "show", Movies: []fakeplex.Movie{
+			{RatingKey: "900", GUID: "plex://show/fake-900", Title: "Pilot", Year: 2001},
+		}},
+		fakeplex.Section{Key: "4", Title: "Music", Type: "artist", Movies: []fakeplex.Movie{
+			{RatingKey: "901", GUID: "plex://track/fake-901", Title: "Overture", Year: 2001},
+		}},
+	)
 	return fx
 }
 
@@ -117,7 +122,7 @@ func TestAdoptAnExistingCollection(t *testing.T) {
 func TestSharedUserAdoptsOnlyTheirOwnPlaylists(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	e := newAuthEnvWith(t, testOrigin, withShowSection(t))
+	e := newAuthEnvWith(t, testOrigin, withOtherSections(t))
 	owner := e.newReviewer(t, "plex-a", fakeAccountToken)
 	friend := e.newReviewer(t, "plex-friend", "fake-friend-token")
 	keys := ratingKeys(t, owner, owner.items[0], owner.items[1])
@@ -135,7 +140,14 @@ func TestSharedUserAdoptsOnlyTheirOwnPlaylists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mixed, err := fp.CreatePlaylist(ctx, "With an episode", []string{keys[0], "900"})
+	// A playlist of a film and a show is in two libraries, so in neither to
+	// adopt; one with a track is in the film library alone, but holds an
+	// item that is not in it.
+	twoLibraries, err := fp.CreatePlaylist(ctx, "With a show", []string{keys[0], "900"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mixed, err := fp.CreatePlaylist(ctx, "With a track", []string{keys[0], "901"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +156,7 @@ func TestSharedUserAdoptsOnlyTheirOwnPlaylists(t *testing.T) {
 
 	adoptPath := "/api/v1/libraries/" + friend.libraryID + "/outputs"
 	status, body := e.review(t, friend.s, "GET", adoptPath+"/adoptable", nil)
-	if got := adoptableKinds(body); status != http.StatusOK || !slices.Equal(got, []string{"playlist Friend picks", "playlist With an episode"}) {
+	if got := adoptableKinds(body); status != http.StatusOK || !slices.Equal(got, []string{"playlist Friend picks", "playlist With a track"}) {
 		t.Fatalf("friend GET adoptable = %d %v", status, got)
 	}
 	cases := []struct {
@@ -154,7 +166,8 @@ func TestSharedUserAdoptsOnlyTheirOwnPlaylists(t *testing.T) {
 	}{
 		{"the owner's collection", "collection", col.RatingKey, http.StatusConflict},
 		{"the owner's playlist", "playlist", ownerPL.RatingKey, http.StatusNotFound},
-		{"a playlist holding an episode", "playlist", mixed.RatingKey, http.StatusUnprocessableEntity},
+		{"a playlist in two libraries", "playlist", twoLibraries.RatingKey, http.StatusNotFound},
+		{"a playlist holding a track", "playlist", mixed.RatingKey, http.StatusUnprocessableEntity},
 		{"a key that is not in the library", "playlist", "424242", http.StatusNotFound},
 	}
 	for _, c := range cases {
