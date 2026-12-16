@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { components } from '#lib/api/schema.js';
+	import { countOf } from '#lib/library/nouns.js';
 	import { toast } from '../ui/toast.svelte';
 	import List from '../ui/List.svelte';
 	import ListItem from '../ui/ListItem.svelte';
@@ -30,7 +31,7 @@
 			? `${lib.serverName} · off`
 			: lib.syncState === 'syncing'
 				? `${lib.serverName} · syncing`
-				: `${lib.serverName} · ${lib.itemCount} movies`;
+				: `${lib.serverName} · ${countOf(lib.itemCount, lib.mediaType)}`;
 </script>
 
 <!-- Every library on the connected servers, each with an on/off switch. -->

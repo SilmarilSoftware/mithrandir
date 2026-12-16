@@ -10932,7 +10932,7 @@
             "description": "Internal Server Error"
           }
         },
-        "summary": "Sync a connected server's movie libraries in the background",
+        "summary": "Sync a connected server's movie and TV libraries in the background",
         "tags": [
           "connections"
         ]

@@ -186,7 +186,7 @@ address first, then add the public name, or set
 The welcome page walks you through the rest, and you can change all of it
 later under **Settings**:
 
-1. Connect your Plex server and choose which movie libraries to use. The
+1. Connect your Plex server and choose which movie and TV libraries to use. The
    first sync starts straight away.
 2. Add a model provider and pick a model for **Chat** and for
    **Categorize** (later, under **Settings › AI models**). Each job shows a

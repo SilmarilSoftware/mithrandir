@@ -9,9 +9,9 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
 )
 
-// withShowSection is the small fixture plus a TV section, which Mithrandir
-// does not sync, holding item 900, so a playlist can mix in something that
-// is not a film of the movie library.
+// withShowSection is the small fixture plus a TV section holding item 900,
+// which fakeplex lists as an item of that section so a playlist can mix in
+// something that is not a film of the movie library.
 func withShowSection(t *testing.T) fakeplex.Fixture {
 	t.Helper()
 	fx, err := fakeplex.LoadFile("../../testdata/fakeplex/small.json")

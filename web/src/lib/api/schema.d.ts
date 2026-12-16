@@ -857,7 +857,7 @@ export interface paths {
 		get?: never;
 		put?: never;
 		/**
-		 * Sync a connected server's movie libraries in the background
+		 * Sync a connected server's movie and TV libraries in the background
 		 * @description Queues a sync job. If one is already queued or running for this connection, returns that job with started false.
 		 */
 		post: operations['syncConnection'];

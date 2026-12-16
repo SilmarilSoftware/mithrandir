@@ -1118,7 +1118,6 @@ func TestATVLibraryIsCategorizedAsShows(t *testing.T) {
 		answer("All 3 are from the network Stubvision. Is this a network or streaming service",
 			`{"keep": true, "members": [1, 2, 3], "title": "Stubvision Originals", "type": "studio", "reason": "One network."}`),
 	)
-	e.cat.Shows = true
 	if _, err := e.tn.SaveLibrary(ctx, e.conn.ID, "5", "TV Shows", "show", true); err != nil {
 		t.Fatal(err)
 	}

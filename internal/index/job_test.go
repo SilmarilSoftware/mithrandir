@@ -184,6 +184,7 @@ func (e *env) drain(t *testing.T) {
 func (e *env) library(t *testing.T) store.Library {
 	t.Helper()
 	libs, err := e.tn.Libraries(context.Background())
+	libs = movieLibraries(libs)
 	if err != nil || len(libs) != 1 {
 		t.Fatalf("Libraries = %v, %v", libs, err)
 	}
@@ -320,6 +321,7 @@ func TestASecondUserOfTheServerEmbedsNothing(t *testing.T) {
 		t.Errorf("the second user's index embedded %d documents, want only the dimension probe", e.texts)
 	}
 	libs, err := other.Libraries(ctx)
+	libs = movieLibraries(libs)
 	if err != nil || len(libs) != 1 {
 		t.Fatalf("Libraries = %v, %v", libs, err)
 	}
@@ -541,7 +543,6 @@ func TestATVLibraryIsNotIndexed(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	e := setup(t, map[string]string{ai.ModelRoleEmbed: "fake-embed"})
-	e.cat.Shows = true
 	tv, err := e.tn.SaveLibrary(ctx, e.conn.ID, "2", "TV Shows", "show", true)
 	if err != nil {
 		t.Fatal(err)
@@ -554,6 +555,11 @@ func TestATVLibraryIsNotIndexed(t *testing.T) {
 	if len(runs) != 1 || string(runs[0].Payload) == tv.ID {
 		t.Errorf("index runs = %+v, want one, for the movie library", runs)
 	}
+}
+
+// movieLibraries leaves out the fixture's TV library.
+func movieLibraries(libs []store.Library) []store.Library {
+	return slices.DeleteFunc(libs, func(l store.Library) bool { return l.MediaType != "movie" })
 }
 
 // pickLibraries turns on the fixture's movie libraries before the first

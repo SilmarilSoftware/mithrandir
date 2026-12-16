@@ -96,7 +96,7 @@ func registerConnections(api huma.API, d Deps) {
 		OperationID:   "syncConnection",
 		Method:        http.MethodPost,
 		Path:          "/api/v1/connections/{id}/sync",
-		Summary:       "Sync a connected server's movie libraries in the background",
+		Summary:       "Sync a connected server's movie and TV libraries in the background",
 		Description:   "Queues a sync job. If one is already queued or running for this connection, returns that job with started false.",
 		Tags:          tags,
 		DefaultStatus: http.StatusAccepted,

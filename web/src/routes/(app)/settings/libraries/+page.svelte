@@ -35,7 +35,7 @@
 {:else if libraries.length === 0}
 	<EmptyState title="No libraries yet">
 		Connect a server in <a class="underline" href={resolve('settings/servers')}>Plex servers</a>,
-		and its movie libraries show here.
+		and its movie and TV libraries show here.
 	</EmptyState>
 {:else}
 	<LibrarySwitches {libraries} onchange={setEnabled} />

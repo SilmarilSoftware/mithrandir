@@ -128,6 +128,10 @@ a twilight tile in both themes.
 
 - Plain, short and in the person's terms: films, collections, playlists,
   libraries. Not items, outputs, runs or jobs.
+- A TV library says shows where a film library says films, and network
+  where it says studio. Take the words from the library's media type
+  (`web/src/lib/library/nouns.ts`); mixed counts name each ("38 films and
+  10 shows").
 - Say what will happen in Plex before it happens, and name the thing ("This
   adds 3 films to the collection _Kung Fu_ in Plex").
 - Errors say what went wrong and what to do, in one sentence. The host's raw

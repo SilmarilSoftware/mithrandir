@@ -12,6 +12,14 @@
       "reply": {"text": "{\"keep\": true, \"members\": [1, 2, 3], \"title\": \"The Lord of the Rings\", \"type\": \"series\", \"reason\": \"Peter Jackson's trilogy, Fellowship to Return of the King.\"}"}
     },
     {
+      "expect": {"model": "demo-chat", "lastUserContains": "title root 'star trek'"},
+      "reply": {"text": "{\"keep\": true, \"members\": [1, 2, 3], \"title\": \"Star Trek\", \"type\": \"series\", \"reason\": \"Three Star Trek series, from The Next Generation to Voyager.\"}"}
+    },
+    {
+      "expect": {"model": "demo-chat", "lastUserContains": "are from the network HBO"},
+      "reply": {"text": "{\"keep\": true, \"members\": [1, 2, 3], \"title\": \"HBO\", \"type\": \"studio\", \"reason\": \"HBO's dramas people look for by name.\"}"}
+    },
+    {
       "expect": {"model": "demo-chat", "lastUserContains": "playlist for movie night"},
       "reply": {"toolCalls": [{"name": "filter_library", "arguments": {"studio": "Marvel Studios"}}]}
     },
@@ -104,5 +112,5 @@
       "reply": {"text": "{\"sum\": 5}"}
     }
   ],
-  "fallback": {"text": "{\"keep\": false, \"members\": [], \"title\": \"\", \"type\": \"series\", \"reason\": \"The demo model keeps only Harry Potter and The Lord of the Rings.\"}"}
+  "fallback": {"text": "{\"keep\": false, \"members\": [], \"title\": \"\", \"type\": \"series\", \"reason\": \"The demo model keeps only Harry Potter, The Lord of the Rings, Star Trek and HBO.\"}"}
 }

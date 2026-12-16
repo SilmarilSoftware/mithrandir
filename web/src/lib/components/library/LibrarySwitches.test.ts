@@ -26,7 +26,7 @@ describe('LibrarySwitches', () => {
 			libraries: [lib('l1', 'Movies', true), lib('l2', 'Kids', false)],
 			onchange
 		});
-		expect(screen.getByRole('listitem', { name: 'Movies' })).toHaveTextContent('20 movies');
+		expect(screen.getByRole('listitem', { name: 'Movies' })).toHaveTextContent('20 films');
 		expect(screen.getByRole('listitem', { name: 'Kids' })).toHaveTextContent('Basement · off');
 		const kids = screen.getByRole('switch', { name: 'Organise Kids' });
 		expect(kids).toHaveAttribute('aria-checked', 'false');
@@ -37,6 +37,16 @@ describe('LibrarySwitches', () => {
 		await fireEvent.click(screen.getByRole('switch', { name: 'Organise Movies' }));
 		expect(onchange).toHaveBeenLastCalledWith('l1', false);
 		expect(toasts).toHaveLength(0);
+	});
+
+	it('counts a TV library in shows', () => {
+		render(LibrarySwitches, {
+			libraries: [{ ...lib('l3', 'TV Shows', true), mediaType: 'show', itemCount: 9 }],
+			onchange: async () => ''
+		});
+		expect(screen.getByRole('listitem', { name: 'TV Shows' })).toHaveTextContent(
+			'Basement · 9 shows'
+		);
 	});
 
 	it('says why a change failed', async () => {

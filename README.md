@@ -57,6 +57,10 @@ instead. Each proposal says why it was suggested. Rename it, add or remove
 films, then add it to Plex or reject it. Nothing reaches Plex until you press
 **Add to Plex**.
 
+TV libraries work the same way, show by show: a franchise and its spin-offs,
+a network's shows, a Plex label. Chat and playlists in TV libraries come
+later.
+
 ![Reviewing the proposed Harry Potter collection and adding it to Plex](docs/media/review.gif)
 
 ### Bring the collections you already have
