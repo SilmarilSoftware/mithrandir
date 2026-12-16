@@ -185,6 +185,9 @@ func (d Deps) createConversation(ctx context.Context, in *createConversationInpu
 	if err != nil {
 		return nil, err
 	}
+	if d.PublicDemo != nil && in.Body.Title != "" {
+		return nil, demoRefused(demoRenameMessage)
+	}
 	// Chat speaks of films for now; a TV library gets it in a later pass.
 	if lib, err := p.Tenant.Library(ctx, in.LibraryID); err != nil {
 		return nil, internalError(ctx, d, "get library", err)

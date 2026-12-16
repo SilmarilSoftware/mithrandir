@@ -27,7 +27,10 @@
 	{#snippet actions()}
 		<AccountMenu name={data.user.displayName || data.user.username} onsignout={signOut} />
 	{/snippet}
-	{@render children()}
+	<!-- A fresh public demo has new everything: redraw the page for it. -->
+	{#key session.demo?.resetsAt}
+		{@render children()}
+	{/key}
 </AppShell>
 <Toaster />
 <DemoRefusal />

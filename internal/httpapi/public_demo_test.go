@@ -100,6 +100,7 @@ func TestPublicDemoRefusesWhatItKeepsTheSameForEveryone(t *testing.T) {
 		// Only the demo's questions, and only a proposal's films: no text a
 		// visitor wrote reaches the next one.
 		{http.MethodPost, messages, map[string]any{"text": "Heists?"}},
+		{http.MethodPost, "/api/v1/libraries/" + r.libraryID + "/conversations", map[string]any{"title": "Mine now"}},
 		{http.MethodPatch, "/api/v1/proposals/" + r.collection, map[string]any{"title": "Mine now"}},
 		{http.MethodPatch, "/api/v1/proposals/" + r.collection, map[string]any{"explanation": "Mine now"}},
 	}

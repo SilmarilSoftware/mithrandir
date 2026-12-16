@@ -43,7 +43,7 @@ func (p *PublicDemo) asks(text string) bool {
 // disconnecting and keys.
 var demoAllowed = map[string]bool{
 	"startDemoSession":   true,
-	"createConversation": true,
+	"createConversation": true, // only untitled
 	"sendChatMessage":    true, // only the demo's prompts
 	"stageChatDraft":     true,
 	"editProposal":       true, // only its films
