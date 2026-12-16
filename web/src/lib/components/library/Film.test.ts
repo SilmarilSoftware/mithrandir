@@ -14,6 +14,9 @@ afterEach(() => {
 const item = {
 	id: 'i1',
 	libraryId: 'l1',
+	mediaType: 'movie',
+	seasons: 0,
+	episodes: 0,
 	ratingKey: '101',
 	title: 'Sherlock Jr.',
 	year: 1924,
@@ -38,6 +41,22 @@ describe('Film', () => {
 	it('leaves out an unknown year', () => {
 		render(Film, { item: { ...item, year: 0 } });
 		expect(screen.getByRole('article')).not.toHaveTextContent('0');
+	});
+
+	it('shows a show’s seasons and episodes and offers no chat', () => {
+		const show = {
+			...item,
+			title: 'Harbor Patrol',
+			year: 1990,
+			mediaType: 'show',
+			seasons: 4,
+			episodes: 1
+		};
+		render(Film, { item: show });
+		expect(screen.getByRole('article', { name: 'Harbor Patrol' })).toHaveTextContent(
+			'1990 · 4 seasons · 1 episode'
+		);
+		expect(screen.queryByRole('button', { name: /Chat/ })).not.toBeInTheDocument();
 	});
 
 	it('starts a chat seeded with the film and opens it with a suggestion', async () => {

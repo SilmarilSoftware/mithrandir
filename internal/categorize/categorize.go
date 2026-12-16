@@ -397,8 +397,8 @@ func itemsByID(in candidates.Library) map[string]candidates.Item {
 // an earlier run still waiting for review is left alone, so syncs do not
 // fill the review queue while nobody is looking: the next batch is the
 // user's to ask for. Once the semantic index exists (an embed model is
-// picked), a library with no ready index waits for its first one:
-// AfterIndex queues it then.
+// picked), a film library with no ready index waits for its first one:
+// AfterIndex queues it then. TV libraries are not indexed and never wait.
 func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID string, libraryIDs []string) error {
 	if on, err := s.Store.CategorizeAfterSync(ctx); err != nil || !on {
 		return err
@@ -423,7 +423,9 @@ func (s *Service) AfterSync(ctx context.Context, tn *store.Tenant, connectionID 
 		if !slices.Contains(libraryIDs, l.ID) || l.SyncedAt.IsZero() || !l.Enabled {
 			continue
 		}
-		if indexed {
+		// Only film libraries are indexed: a TV library has no chat yet, so
+		// it has no index to wait for (index.Service.AfterSync).
+		if indexed && l.MediaType == "movie" {
 			_, err := tn.ReadyEmbeddingIndex(ctx, l.ID)
 			if errors.Is(err, store.ErrNotFound) {
 				continue

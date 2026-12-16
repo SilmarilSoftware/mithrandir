@@ -5,6 +5,9 @@ import ItemFacts from './ItemFacts.svelte';
 const item = {
 	id: 'i1',
 	libraryId: 'l1',
+	mediaType: 'movie',
+	seasons: 0,
+	episodes: 0,
 	ratingKey: '101',
 	title: 'Sherlock Jr.',
 	year: 1924,

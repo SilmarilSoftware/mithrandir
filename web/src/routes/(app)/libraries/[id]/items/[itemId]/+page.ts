@@ -8,6 +8,6 @@ export const load: PageLoad = async ({ params }) => {
 	return {
 		libraryId: params.id,
 		item: data,
-		failure: data ? '' : problemDetail(error, 'Could not load this movie.')
+		failure: data ? '' : problemDetail(error, 'Could not load this title.')
 	};
 };

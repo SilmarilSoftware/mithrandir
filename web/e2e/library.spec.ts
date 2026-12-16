@@ -107,7 +107,7 @@ test('the owner sets Mithrandir up, is guided through connecting, picking librar
 	// The library offers filters based on the films it holds.
 	await library.getByRole('link', { name: 'Browse' }).click();
 	await expect(page.getByText('38 films · Demo Plex Server')).toBeVisible();
-	const grid = page.getByRole('list', { name: 'Movies' }).getByRole('listitem');
+	const grid = page.getByRole('list', { name: 'Films' }).getByRole('listitem');
 	await expect(grid).toHaveCount(38);
 	const filters = page.getByRole('navigation', { name: 'Filters' });
 	await filters.getByRole('button', { name: 'Filters' }).click();
@@ -286,7 +286,7 @@ test('categorization stages proposals; the owner edits one and adds it to Plex',
 	await page.getByRole('link', { name: 'Apply filters' }).click();
 	await expect(page.getByRole('link', { name: 'Remove Family' })).toBeVisible();
 	const waiting = page
-		.getByRole('list', { name: 'Movies' })
+		.getByRole('list', { name: 'Films' })
 		.getByRole('listitem')
 		.filter({ hasText: 'In a proposal' });
 	await expect(waiting).toHaveCount(8);

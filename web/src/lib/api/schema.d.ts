@@ -1779,6 +1779,11 @@ export interface components {
 			id: string;
 			/** @description Whether the item is in one of the user's proposals waiting for review */
 			inProposal: boolean;
+			/**
+			 * Format: int64
+			 * @description How many seasons a show has; 0 for a film
+			 */
+			seasons: number;
 			title: string;
 			/**
 			 * Format: int64
@@ -2591,15 +2596,30 @@ export interface components {
 			/** @description Titles of the Plex collections the item is in */
 			collections: string[] | null;
 			directors: string[] | null;
+			/**
+			 * Format: int64
+			 * @description How many episodes a show has; 0 for a film
+			 */
+			episodes: number;
 			genres: string[] | null;
 			/** @description External IDs, such as imdb://tt0013442 */
 			guids: string[] | null;
 			id: string;
 			libraryId: string;
+			/**
+			 * @description movie for a film, show for a TV show
+			 * @example movie
+			 */
+			mediaType: string;
 			/** @description The user's proposals the item is in, newest first, leaving out rejected ones */
 			proposals: components['schemas']['ItemProposal'][] | null;
 			/** @description The item's key on its Plex server */
 			ratingKey: string;
+			/**
+			 * Format: int64
+			 * @description How many seasons a show has; 0 for a film
+			 */
+			seasons: number;
 			title: string;
 			/**
 			 * Format: int64

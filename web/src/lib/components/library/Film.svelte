@@ -3,15 +3,27 @@
 	import { resolve } from '$app/paths';
 	import { api, problemDetail } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/schema.js';
+	import { chatsIn, counted } from '#lib/library/nouns.ts';
 	import Poster from '../poster/Poster.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
 	import Button from '../ui/Button.svelte';
 	import ItemFacts from './ItemFacts.svelte';
 
-	// A film page: a large poster beside its title, year, people, genres, and
-	// the proposals and Plex collections it is in. On a phone the poster sits
-	// above.
+	// A film or show page: a large poster beside its title, year (and a
+	// show's seasons and episodes), people, genres, and the proposals and Plex
+	// collections it is in. On a phone the poster sits above. Chat is for
+	// films only until TV libraries get it.
 	let { item }: { item: components['schemas']['ItemDetail'] } = $props();
+
+	const line = $derived(
+		[
+			item.year || '',
+			item.seasons ? counted(item.seasons, 'season') : '',
+			item.episodes ? counted(item.episodes, 'episode') : ''
+		]
+			.filter(Boolean)
+			.join(' · ')
+	);
 
 	// What the composer of a chat started here says, ready to send or edit.
 	const suggestion = 'More like this';
@@ -47,12 +59,14 @@
 	<div class="flex min-w-0 flex-1 flex-col gap-6">
 		<header class="flex flex-col gap-1">
 			<h2 id="film-title" class="text-3xl font-bold tracking-tight">{item.title}</h2>
-			{#if item.year}<p class="text-muted-fg">{item.year}</p>{/if}
+			{#if line}<p class="text-muted-fg">{line}</p>{/if}
 		</header>
-		<div class="flex flex-col gap-3">
-			<Button class="self-start" onclick={chat} disabled={starting}>Chat about this film</Button>
-			{#if failure}<ErrorState message={failure} />{/if}
-		</div>
+		{#if chatsIn(item.mediaType)}
+			<div class="flex flex-col gap-3">
+				<Button class="self-start" onclick={chat} disabled={starting}>Chat about this film</Button>
+				{#if failure}<ErrorState message={failure} />{/if}
+			</div>
+		{/if}
 		<ItemFacts {item} />
 	</div>
 </article>

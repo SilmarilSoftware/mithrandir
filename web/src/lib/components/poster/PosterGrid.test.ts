@@ -27,6 +27,21 @@ describe('PosterGrid', () => {
 		expect(untitled).not.toHaveTextContent('0');
 	});
 
+	it('shows a show’s seasons in place of directors', () => {
+		const shows = [
+			{ id: 'item-3', title: 'Harbor Patrol', year: 1990, directors: [], seasons: 4 },
+			{ id: 'item-4', title: 'Low Tide', year: 2001, seasons: 1 }
+		];
+		render(PosterGrid, { items: shows, label: 'Shows' });
+		const list = screen.getByRole('list', { name: 'Shows' });
+		expect(within(list).getByRole('listitem', { name: 'Harbor Patrol' })).toHaveTextContent(
+			'1990 · 4 seasons'
+		);
+		expect(within(list).getByRole('listitem', { name: 'Low Tide' })).toHaveTextContent(
+			'2001 · 1 season'
+		);
+	});
+
 	it('links each film when given a link', () => {
 		render(PosterGrid, { items: films, href: (f) => `/films/${f.id}`, label: 'Keaton' });
 		const list = screen.getByRole('list', { name: 'Keaton' });
