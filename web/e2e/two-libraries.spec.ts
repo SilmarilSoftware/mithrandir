@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { signInWithPlex } from './demo';
+import { fitsTheScreen, signInWithPlex } from './demo';
 
 // Nothing auto-categorizes on its own (#401), and Auto-categorize on one
 // library's card runs that library only (#396). On its own fresh demo
@@ -94,6 +94,40 @@ test('Auto-categorize on one library leaves the other library alone', async ({ p
 	await page.goBack();
 	await expect(proposal).toHaveAttribute('aria-current', 'page');
 	await expect(add).toBeVisible();
+
+	// On Collections, changing libraries keeps the other filters. Alien Night
+	// belongs to Movies, so it drops out in Shorts and returns with Back.
+	await page.setViewportSize({ width: 768, height: 844 });
+	await fitsTheScreen(page);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page
+		.getByRole('navigation', { name: 'Tabs' })
+		.getByRole('link', { name: 'Collections' })
+		.click();
+	await expect(library).toHaveText('All libraries');
+	const playlists = page.getByRole('button', { name: 'Playlists' });
+	await playlists.click();
+	const search = page.getByRole('searchbox', { name: 'Find a playlist' });
+	await search.fill('alien');
+	const alien = page.getByRole('button', { name: 'Adopt Alien Night' });
+	await expect(alien).toBeVisible();
+	await fitsTheScreen(page);
+
+	await library.click();
+	await page.getByRole('option', { name: 'Shorts', exact: true }).click();
+	await expect(page).toHaveURL(/\/collections\?library=[^&]+$/);
+	await expect(library).toHaveText('Shorts');
+	await expect(library).toBeFocused();
+	await expect(playlists).toHaveAttribute('aria-pressed', 'true');
+	await expect(search).toHaveValue('alien');
+	await expect(alien).toHaveCount(0);
+	await expect(page.getByText('Nothing matches')).toBeVisible();
+	await fitsTheScreen(page);
+
+	await page.goBack();
+	await expect(page).toHaveURL(/\/collections$/);
+	await expect(library).toHaveText('All libraries');
+	await expect(alien).toBeVisible();
 });
 
 /** Whether nothing covers or clips the bottom edge of the element. */

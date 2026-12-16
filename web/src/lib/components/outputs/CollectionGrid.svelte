@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import {
 		collectionsHref,
@@ -12,12 +13,12 @@
 	} from '#lib/outputs/collections.ts';
 	import { libraryNames } from '#lib/library/names.ts';
 	import { nouns } from '#lib/library/nouns.ts';
-	import { cn } from '#lib/utils.ts';
-	import FilterChips from '../library/FilterChips.svelte';
 	import EmptyState from '../shell/EmptyState.svelte';
 	import PageHeader from '../shell/PageHeader.svelte';
 	import { buttonVariants } from '../ui/button.ts';
+	import FilterChoices from '../ui/FilterChoices.svelte';
 	import Input from '../ui/Input.svelte';
+	import LibraryPicker from '../ui/LibraryPicker.svelte';
 	import CollectionCard from './CollectionCard.svelte';
 	import OutputAdopt from './OutputAdopt.svelte';
 
@@ -30,7 +31,7 @@
 	}: {
 		outputs: CollectionRow[];
 		adoptable?: AdoptableRow[];
-		/** The libraries the chips offer; with one or none the chips are hidden. */
+		/** Offer a filter only when there are multiple libraries. */
 		libraries: { id: string; title: string; serverName?: string; mediaType?: string }[];
 		/** The library the page shows, or '' for every library. */
 		library?: string;
@@ -39,7 +40,7 @@
 	let kind = $state<KindFilter>('');
 	let q = $state('');
 
-	const search = $derived(kind ? `Find a ${kind}` : 'Search collections and playlists');
+	const search = $derived(kind ? `Find a ${kind}` : 'Search titles');
 	const chatQuery = $derived.by(() => {
 		const params = new SvelteURLSearchParams();
 		if (library) params.set('library', library);
@@ -50,17 +51,13 @@
 	// What the picked library holds: Browse shows in a TV library. Across
 	// libraries the button browses films.
 	const picked = $derived(libraries.find((l) => l.id === browse)?.mediaType);
-	const base = resolve('collections');
+
+	function pickLibrary(id: string) {
+		void goto(resolve(collectionsHref('collections', id)), { reset: false });
+	}
+
 	// With libraries on two or more servers a name says the server too.
 	const names = $derived(libraryNames(libraries));
-	const chips = $derived([
-		{ label: 'All libraries', href: base, current: library === '' },
-		...libraries.map((l) => ({
-			label: names.get(l.id) ?? l.title,
-			href: collectionsHref(base, l.id),
-			current: l.id === library
-		}))
-	]);
 	const filter = $derived({ library, kind, q });
 	const named = <T extends CollectionRow | AdoptableRow>(o: T) => ({
 		...o,
@@ -93,53 +90,53 @@
 	</EmptyState>
 {:else}
 	<div class="flex flex-col gap-4">
-		<div class="flex flex-col gap-3 lg:flex-row lg:items-center">
-			{#if libraries.length > 1}
-				<div class="min-w-0 lg:flex-1">
-					<FilterChips {chips} label="Libraries" />
+		<div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+			<FilterChoices label="Kind" options={kindOptions} value={kind} onpick={(v) => (kind = v)} />
+			<div class="flex min-w-0 items-center gap-2 md:gap-3">
+				{#if libraries.length > 1}
+					<LibraryPicker
+						{libraries}
+						value={library}
+						label="Library"
+						all="All libraries"
+						class="h-10 flex-1 md:w-56 md:flex-none"
+						onpick={pickLibrary}
+					/>
+				{/if}
+				<div class="relative min-w-0 flex-1 md:w-72 md:flex-initial">
+					<svg
+						aria-hidden="true"
+						class="pointer-events-none absolute top-3 left-3 hidden size-4 fill-none stroke-current stroke-2 text-muted-fg sm:block"
+						viewBox="0 0 24 24"
+						stroke-linecap="round"
+					>
+						<circle cx="10" cy="10" r="7" />
+						<path d="m15 15 6 6" />
+					</svg>
+					<Input
+						type="search"
+						bind:value={q}
+						aria-label={search}
+						placeholder={search}
+						class="h-10 sm:pl-9"
+					/>
 				</div>
-			{/if}
-			<div class="flex flex-wrap items-center gap-3 lg:ml-auto lg:flex-nowrap">
-				<div
-					role="group"
-					aria-label="Kind"
-					class="flex shrink-0 gap-0.5 rounded-full bg-raised p-1"
-				>
-					{#each kindOptions as option (option.value)}
-						<button
-							type="button"
-							aria-pressed={kind === option.value}
-							class={cn(
-								'h-8 rounded-full px-3 text-sm sm:px-3.5',
-								kind === option.value
-									? 'bg-surface font-semibold text-fg shadow-sm'
-									: 'text-muted-fg hover:text-fg'
-							)}
-							onclick={() => (kind = option.value)}
-						>
-							{option.label}
-						</button>
-					{/each}
-				</div>
-				<Input
-					type="search"
-					bind:value={q}
-					aria-label={search}
-					placeholder={search}
-					class="h-10 min-w-64 flex-1 lg:w-72 lg:flex-none"
-				/>
 			</div>
 		</div>
-		<p class="text-sm text-muted-fg" aria-live="polite">
+		<p class="text-sm text-pretty wrap-anywhere text-muted-fg" aria-live="polite">
 			{#if library}{names.get(library)} ·
 			{/if}
 			{#if shown.length || !made.length}
 				<span>{countLine(shown, kind)}</span>
 				{#if made.length}
-					managed ·
+					managed <span class="hidden sm:inline">·</span>
 				{/if}
 			{/if}
-			{#if made.length}{made.length} made in Plex{/if}
+			{#if made.length}
+				<span class={[shown.length && 'block sm:inline', 'whitespace-nowrap']}>
+					{made.length} made in Plex
+				</span>
+			{/if}
 		</p>
 		{#if !shown.length && !made.length}
 			<EmptyState title="Nothing matches">Try another library, kind or title.</EmptyState>

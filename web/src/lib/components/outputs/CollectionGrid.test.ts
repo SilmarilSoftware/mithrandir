@@ -1,7 +1,11 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { goto } from '$app/navigation';
 import type { CollectionRow } from '#lib/outputs/collections.ts';
+import { dropdownOptions, openDropdown, pickOption } from '#lib/testing/dropdown.ts';
 import CollectionGrid from './CollectionGrid.svelte';
+
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 
 const row = (
 	over: Partial<CollectionRow> & Pick<CollectionRow, 'id' | 'title'>
@@ -66,17 +70,11 @@ describe('CollectionGrid', () => {
 		).toBeInTheDocument();
 	});
 
-	it('offers a chip per library, each a link, and shows only the picked library', () => {
+	it('offers every library in one picker and shows only the picked library', async () => {
 		render(CollectionGrid, { outputs, libraries, library: 'anime' });
-		const chips = within(screen.getByRole('navigation', { name: 'Libraries' }));
-		expect(
-			chips.getAllByRole('link').map((a) => [a.textContent?.trim(), a.getAttribute('href')])
-		).toEqual([
-			['All libraries', '/collections'],
-			['Movies', '/collections?library=movies'],
-			['Anime', '/collections?library=anime']
-		]);
-		expect(chips.getByRole('link', { name: 'Anime' })).toHaveAttribute('aria-current', 'true');
+		const picker = screen.getByRole('combobox', { name: 'Library' });
+		expect(picker).toHaveTextContent('Anime');
+		expect(await dropdownOptions(picker)).toEqual(['All libraries', 'Movies', 'Anime']);
 		expect(screen.getByRole('link', { name: 'Browse films' })).toHaveAttribute(
 			'href',
 			'/libraries/anime'
@@ -87,23 +85,40 @@ describe('CollectionGrid', () => {
 			'Collection · 22 films'
 		);
 		expect(screen.getByText('1 collection and 0 playlists')).toBeInTheDocument();
+		await pickOption(picker, 'Movies');
+		expect(goto).toHaveBeenLastCalledWith('/collections?library=movies', { reset: false });
+		await pickOption(picker, 'All libraries');
+		expect(goto).toHaveBeenLastCalledWith('/collections', { reset: false });
 	});
 
-	it('names the server of each library when they come from two servers', () => {
-		const two = [
+	it('distinguishes duplicate titles by server even with dozens of libraries', async () => {
+		const many = [
 			{ id: 'movies', title: 'Movies', serverName: 'choicetv' },
+			...Array.from({ length: 30 }, (_, i) => ({
+				id: `lib${i}`,
+				title: `Library ${i}`,
+				serverName: 'choicetv'
+			})),
 			{ id: 'anime', title: 'Movies', serverName: 'JVision' }
 		];
-		render(CollectionGrid, { outputs, libraries: two });
-		const chips = within(screen.getByRole('navigation', { name: 'Libraries' }));
-		expect(chips.getAllByRole('link').map((a) => a.textContent?.trim())).toEqual([
-			'All libraries',
-			'Movies · choicetv',
-			'Movies · JVision'
-		]);
+		const { rerender } = render(CollectionGrid, { outputs, libraries: many });
+		const picker = screen.getByRole('combobox', { name: 'Library' });
+		expect(picker).toHaveTextContent('All libraries');
+		expect(screen.queryByRole('navigation', { name: 'Libraries' })).not.toBeInTheDocument();
+		expect(grid().getByRole('link', { name: 'Star Trek' })).toHaveAccessibleDescription(
+			/Movies · choicetv/
+		);
 		expect(grid().getByRole('link', { name: 'Studio Ghibli' })).toHaveAccessibleDescription(
 			'Collection · 22 films · Movies · JVision'
 		);
+		const list = within(await openDropdown(picker));
+		expect(list.getAllByRole('option')).toHaveLength(33);
+		const server = within(list.getByRole('group', { name: 'JVision' }));
+		await fireEvent.pointerUp(server.getByRole('option', { name: 'Movies' }));
+		expect(goto).toHaveBeenLastCalledWith('/collections?library=anime', { reset: false });
+		await rerender({ library: 'anime' });
+		expect(picker).toHaveTextContent('Movies · JVision');
+		expect(cards()).toEqual(['Studio Ghibli']);
 	});
 
 	it('switches between collections, playlists and both', async () => {
@@ -124,7 +139,8 @@ describe('CollectionGrid', () => {
 
 	it('searches titles, and says when nothing matches', async () => {
 		render(CollectionGrid, { outputs, libraries });
-		const search = screen.getByRole('searchbox', { name: 'Search collections and playlists' });
+		const search = screen.getByRole('searchbox', { name: 'Search titles' });
+		expect(search).toHaveAttribute('placeholder', 'Search titles');
 		await fireEvent.input(search, { target: { value: 'star' } });
 		expect(cards()).toEqual(['Star Trek']);
 		await fireEvent.input(search, { target: { value: 'zzz' } });
@@ -169,8 +185,9 @@ describe('CollectionGrid', () => {
 		expect(screen.getByText('Nothing matches')).toBeVisible();
 	});
 
-	it('hides the library chips and names no library with only one library', () => {
+	it('hides the library picker and names no library with only one library', () => {
 		render(CollectionGrid, { outputs: [outputs[0], outputs[2]], libraries: libraries.slice(0, 1) });
+		expect(screen.queryByRole('combobox', { name: 'Library' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('navigation', { name: 'Libraries' })).not.toBeInTheDocument();
 		expect(grid().getByRole('link', { name: 'Rainy Sunday' })).toHaveAccessibleDescription(
 			'Playlist · 1 film'

@@ -89,7 +89,7 @@
 		{#snippet children({ selected })}
 			<span class="flex min-w-0 flex-1 flex-col gap-0.5">
 				<span class="flex min-w-0 items-baseline gap-2">
-					<span class={['truncate', selected && 'font-medium']}>{o.label}</span>
+					<span class={['wrap-anywhere', selected && 'font-medium']}>{o.label}</span>
 					{#if o.tag}<span class="shrink-0 text-xs text-muted-fg">{o.tag}</span>{/if}
 				</span>
 				{#if o.detail}<span class="truncate text-xs text-muted-fg">{o.detail}</span>{/if}
@@ -110,9 +110,26 @@
 	</Select.Item>
 {/snippet}
 
+{#snippet chevron(up = false)}
+	<svg
+		aria-hidden="true"
+		class={['size-3.5 shrink-0 text-muted-fg', up && 'rotate-180']}
+		viewBox="0 0 24 24"
+		fill="none"
+		stroke="currentColor"
+		stroke-width="2.2"
+		stroke-linecap="round"
+		stroke-linejoin="round"
+	>
+		<path d="m6 9 6 6 6-6" />
+	</svg>
+{/snippet}
+
+<!-- Keep the keyboard highlight clear of the sticky group heading. -->
 <Select.Root
 	type="single"
 	{value}
+	scrollAlignment={groups.length ? 'center' : 'nearest'}
 	onValueChange={(v) => v !== value && onpick(v)}
 	{disabled}
 	items={all.map((o) => ({ value: o.value, label: o.label, disabled: o.disabled }))}
@@ -128,18 +145,7 @@
 	>
 		<span class={['flex-1 truncate', !picked && !shown && 'text-muted-fg']}>{text}</span>
 		{#if description}<span class="sr-only" id={descriptionId}>{description}</span>{/if}
-		<svg
-			aria-hidden="true"
-			class="size-3.5 shrink-0 text-muted-fg"
-			viewBox="0 0 24 24"
-			fill="none"
-			stroke="currentColor"
-			stroke-width="2.2"
-			stroke-linecap="round"
-			stroke-linejoin="round"
-		>
-			<path d="m6 9 6 6 6-6" />
-		</svg>
+		{@render chevron()}
 	</Select.Trigger>
 	<Select.Portal>
 		<!-- Above dialogs (z-50), so a dropdown in a dialog opens over it. -->
@@ -147,19 +153,27 @@
 			sideOffset={6}
 			collisionPadding={12}
 			{align}
-			class="z-[60] max-h-[min(22rem,var(--bits-floating-available-height))] w-max max-w-[min(24rem,calc(100vw-1.5rem))] min-w-[max(12rem,var(--bits-floating-anchor-width))] overflow-y-auto rounded-lg border bg-surface p-1.5 text-fg shadow-lg outline-none"
+			class="z-[60] max-h-[min(26rem,var(--bits-floating-available-height))] w-max max-w-[min(24rem,calc(100vw-1.5rem))] min-w-[max(12rem,var(--bits-floating-anchor-width))] overflow-y-auto rounded-lg border bg-surface p-1.5 text-fg shadow-lg outline-none"
 		>
-			<Select.Viewport>
+			<Select.ScrollUpButton class="grid h-5 place-items-center">
+				{@render chevron(true)}
+			</Select.ScrollUpButton>
+			<Select.Viewport class="overscroll-contain">
 				{#each options as o (o.value)}{@render item(o)}{/each}
 				{#each groups as g (g.heading)}
 					<Select.Group>
-						<Select.GroupHeading class="px-3 pt-2.5 pb-1 text-xs font-medium text-muted-fg">
+						<Select.GroupHeading
+							class="sticky top-0 bg-surface px-3 py-2 text-xs font-semibold wrap-anywhere text-muted-fg"
+						>
 							{g.heading}
 						</Select.GroupHeading>
 						{#each g.options as o (o.value)}{@render item(o)}{/each}
 					</Select.Group>
 				{/each}
 			</Select.Viewport>
+			<Select.ScrollDownButton class="grid h-5 place-items-center">
+				{@render chevron()}
+			</Select.ScrollDownButton>
 			{#if footer}
 				<div class="mt-1 border-t px-3 pt-2.5 pb-1.5 text-xs text-muted-fg">
 					{@render footer()}
