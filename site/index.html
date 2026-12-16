@@ -109,6 +109,7 @@
 					</p>
 					<div class="actions">
 						<a class="btn btn-primary" href="#install">Install Mithrandir</a>
+						<a class="btn" href="https://mithrandir-demo.up.railway.app">Try the live demo</a>
 						<a class="btn" href="https://github.com/SilmarilSoftware/mithrandir">
 							<svg aria-hidden="true"><use href="#github" /></svg>View on GitHub
 						</a>
@@ -405,8 +406,12 @@
 						<div class="card step">
 							<h3>Try the demo</h3>
 							<p>
-								The demo runs against a bundled fake Plex server and model, so it needs no setup
-								and touches nothing real.
+								The quickest way is the <a href="https://mithrandir-demo.up.railway.app">live demo</a>: nothing to install, nothing
+								to sign in to. Visitors share it, and it starts afresh every hour.
+							</p>
+							<p>
+								To run the demo yourself, start it against the bundled fake Plex server and model.
+								It needs no setup and touches nothing real.
 							</p>
 							<pre><code>docker run --rm -p 8080:8080 -e MITHRANDIR_DEMO=true ghcr.io/silmarilsoftware/mithrandir:latest</code></pre>
 							<p>Open http://localhost:8080 and sign in as <strong>Demo Owner</strong>.</p>
@@ -522,6 +527,7 @@ volumes:
 					<h2>Give your Plex library a curator.</h2>
 					<div class="actions">
 						<a class="btn btn-primary" href="#install">Install Mithrandir</a>
+						<a class="btn" href="https://mithrandir-demo.up.railway.app">Try the live demo</a>
 						<a class="btn" href="https://github.com/SilmarilSoftware/mithrandir">
 							<svg aria-hidden="true"><use href="#github" /></svg>Star on GitHub
 						</a>
@@ -534,6 +540,7 @@ volumes:
 			<div class="wrap foot-in">
 				<nav aria-label="Project">
 					<a href="https://github.com/SilmarilSoftware/mithrandir">GitHub</a>
+					<a href="https://mithrandir-demo.up.railway.app">Live demo</a>
 					<a href="https://github.com/SilmarilSoftware/mithrandir/releases">Releases</a>
 					<a href="https://github.com/SilmarilSoftware/mithrandir/blob/main/docs/install.md">Install guide</a>
 					<a href="https://github.com/SilmarilSoftware/mithrandir/issues">Issues</a>

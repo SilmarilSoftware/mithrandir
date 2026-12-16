@@ -304,7 +304,8 @@ Infrastructure as Code format: the public demo `mithrandir-demo` and the
 test harness's three services in the `production` environment
 (`plex-test`, `ollama-test` and `mithrandirtest`). Only `mithrandir-demo`
 and `mithrandirtest` have public domains; the others are on Railway's
-private network only. The demo builds main's `Dockerfile` with
+private network only. The demo, at https://mithrandir-demo.up.railway.app
+(the README and the homepage link it), builds main's `Dockerfile` with
 `MITHRANDIR_PUBLIC_DEMO=true` and keeps nothing between restarts. PR
 environments are off for the project. To change a service, edit the file, then run
 `railway config plan` and `railway config apply` from a machine linked to

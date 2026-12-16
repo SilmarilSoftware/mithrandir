@@ -22,6 +22,10 @@ playlists, and lets you chat with your library to find something to watch.
 Every change waits for a person to approve it, and it runs as one small
 container next to Plex.
 
+**[Try the live demo](https://mithrandir-demo.up.railway.app)** in your browser, with nothing to install
+and no sign-in. It runs on a pretend Plex server and a scripted model, and
+starts afresh every hour.
+
 > [!NOTE]
 > Mithrandir is new, so expect rough edges and please
 > [open an issue](https://github.com/SilmarilSoftware/mithrandir/issues) when
@@ -152,8 +156,11 @@ posters.</sub>
 
 ### Try the demo
 
-The demo runs against a bundled fake Plex server and model, so it needs no
-setup and touches nothing real:
+The quickest way is the live demo at https://mithrandir-demo.up.railway.app: nothing to install,
+nothing to sign in to. Visitors share it, and it starts afresh every hour.
+
+To run the demo yourself, start it against the bundled fake Plex server and
+model. It needs no setup and touches nothing real:
 
 ```sh
 docker run --rm -p 8080:8080 -e MITHRANDIR_DEMO=true ghcr.io/silmarilsoftware/mithrandir:latest
