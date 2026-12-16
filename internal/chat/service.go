@@ -11,6 +11,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/candidates"
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
+	"github.com/SilmarilSoftware/mithrandir/internal/media"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
@@ -267,9 +268,10 @@ func (s *Service) turn(ctx context.Context, tn *store.Tenant, conv store.Convers
 		return nil, err
 	}
 	owner := conn.Role == store.PlexRoleOwner
-	tools, base := append(LibraryTools(), TurnTools()...), SystemPrompt
+	kind := media.Of(lib.MediaType)
+	tools, base := append(LibraryTools(), TurnTools()...), SystemPromptFor(kind)
 	if owner {
-		tools, base = append(tools, CollectionTools()...), SystemPrompt+"\n"+AdditionPrompt
+		tools, base = append(tools, CollectionTools()...), base+"\n"+AdditionPromptFor(kind)
 	}
 	reg, err := NewRegistry(tools...)
 	if err != nil {
@@ -278,6 +280,7 @@ func (s *Service) turn(ctx context.Context, tn *store.Tenant, conv store.Convers
 	window := model.Capabilities().ContextTokens
 	sess := NewSession(tn, conv.LibraryID, window, NewAliases(ids...))
 	sess.Owner = owner
+	sess.Kind = kind
 	sess.Embed = s.Embed
 	sess.Vectors = s.Vectors
 	saved, err := tn.ChatDrafts(ctx, conv.ID)
@@ -340,7 +343,7 @@ func seedPrompt(ctx context.Context, tn *store.Tenant, conv store.Conversation, 
 		return "", fmt.Errorf("chat seed: %w", err)
 	}
 	card := candidates.Card(sess.Aliases.Alias(d.ID), candidateItem(d.LibraryItem), sess.Tier)
-	return prompt + "\nThe user started this chat from this item; \"this\" and \"this film\" mean it:\n" + card, nil
+	return prompt + "\nThe user started this chat from this item; \"this\" and \"this " + sess.Kind.One + "\" mean it:\n" + card, nil
 }
 
 func storeMessage(conversationID string, m ai.Message, u ai.Usage) store.NewChatMessage {

@@ -15,6 +15,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/ai"
 	"github.com/SilmarilSoftware/mithrandir/internal/candidates"
 	"github.com/SilmarilSoftware/mithrandir/internal/categorize"
+	"github.com/SilmarilSoftware/mithrandir/internal/media"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
@@ -78,6 +79,8 @@ type Session struct {
 	// Owner is whether Plex reports the user as the server owner, who alone
 	// may draft collections or additions to them.
 	Owner bool
+	// Kind is the library's kind, whose words the tools' results use.
+	Kind media.Kind
 	// Drafts are the conversation's current drafts, oldest first (see
 	// CurrentDrafts). The turn adds the ones it saves.
 	Drafts []SavedDraft
@@ -102,7 +105,7 @@ func NewSession(cat Catalog, libraryID string, window int, aliases *Aliases) *Se
 	return &Session{
 		Catalog: cat, LibraryID: libraryID, Tier: candidates.TierFor(window),
 		ItemTokens: min(candidates.NewBudget(window, fixedTokens).Items, maxResultTokens),
-		Limits:     Limits{Args: DefaultArgBytes, Result: DefaultResultBytes}, Aliases: aliases,
+		Limits:     Limits{Args: DefaultArgBytes, Result: DefaultResultBytes}, Aliases: aliases, Kind: media.Movie,
 	}
 }
 

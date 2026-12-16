@@ -9,14 +9,20 @@ import (
 	"unicode/utf8"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/candidates"
+	"github.com/SilmarilSoftware/mithrandir/internal/media"
 	"github.com/SilmarilSoftware/mithrandir/internal/proposals"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
-// AdditionPrompt is added to the system prompt of a user who may add to the
-// library's collections: the server owner.
-const AdditionPrompt = `The library already has collections. When the user asks to add films to one of them, call list_collections to find it and draft_addition with its title, instead of drafting a new collection.
-If films might also suit an existing collection the user has not named, suggest it and ask the user before you call draft_addition.`
+// AdditionPromptFor is added to the system prompt of a user who may add to
+// the library's collections, the server owner, in the words of its kind.
+func AdditionPromptFor(k media.Kind) string {
+	return `The library already has collections. When the user asks to add ` + k.Many + ` to one of them, call list_collections to find it and draft_addition with its title, instead of drafting a new collection.
+If ` + k.Many + ` might also suit an existing collection the user has not named, suggest it and ask the user before you call draft_addition.`
+}
+
+// AdditionPrompt is the addition prompt of a film library.
+var AdditionPrompt = AdditionPromptFor(media.Movie)
 
 // maxListCollections is the most collections one list_collections call
 // shows; sampleFilms is how many of each collection's films it names.
@@ -65,14 +71,14 @@ func (s *Session) draftsNamed(q string) string {
 	if len(names) == 0 {
 		return ""
 	}
-	return "Drafts in this chat, not collections yet: " + strings.Join(names, ", ") + ". To add films to one, call revise_draft with its title."
+	return "Drafts in this chat, not collections yet: " + strings.Join(names, ", ") + ". To add " + s.Kind.Many + " to one, call revise_draft with its title."
 }
 
 // ListCollections lists the collections Mithrandir manages in the library.
 func ListCollections() Tool {
 	return Define("list_collections",
-		"List the library's existing collections that films can be added to, one per line: title, number of films and a few of its films. "+
-			"Pass part of a title to narrow it. Use filter_library with collection set to the title to see all its films.",
+		"List the library's existing collections that items can be added to, one per line: title, number of items and a few of its items. "+
+			"Pass part of a title to narrow it. Use filter_library with collection set to the title to see all its items.",
 		listCollections)
 }
 
@@ -96,7 +102,7 @@ func listCollections(ctx context.Context, s *Session, in CollectionsInput) (any,
 		if err != nil {
 			return nil, err
 		}
-		line := collectionLine(o.Title, items)
+		line := s.collectionLine(o.Title, items)
 		if c := candidates.EstimateTokens(line + "\n"); cost+c <= s.ItemTokens {
 			lines = append(lines, line)
 			cost += c
@@ -118,8 +124,8 @@ func listCollections(ctx context.Context, s *Session, in CollectionsInput) (any,
 // collectionLine renders a collection as list_collections shows it:
 //
 //	Kung Fu | 12 films | e.g. Enter the Dragon (1973), Fist of Legend (1994), Ip Man (2008)
-func collectionLine(title string, items []store.ProposalItem) string {
-	f := []string{title, films(len(items))}
+func (s *Session) collectionLine(title string, items []store.ProposalItem) string {
+	f := []string{title, s.Kind.Count(len(items))}
 	if len(items) > 0 {
 		sample := make([]string, 0, sampleFilms)
 		for _, it := range items[:min(sampleFilms, len(items))] {
@@ -128,13 +134,6 @@ func collectionLine(title string, items []store.ProposalItem) string {
 		f = append(f, "e.g. "+strings.Join(sample, ", "))
 	}
 	return strings.Join(f, " | ")
-}
-
-func films(n int) string {
-	if n == 1 {
-		return "1 film"
-	}
-	return fmt.Sprintf("%d films", n)
 }
 
 // collections returns the library's live managed collections, newest first.
@@ -149,15 +148,15 @@ func (s *Session) collections(ctx context.Context) ([]store.ManagedOutput, error
 // AdditionInput is the input of draft_addition.
 type AdditionInput struct {
 	Collection  string `json:"collection" jsonschema_description:"The title of an existing collection, from list_collections"`
-	Items       []int  `json:"items" jsonschema_description:"Aliases of the films to add, from earlier results"`
-	Explanation string `json:"explanation" jsonschema_description:"One or two sentences on why the films belong in the collection"`
+	Items       []int  `json:"items" jsonschema_description:"Aliases of the items to add, from earlier results"`
+	Explanation string `json:"explanation" jsonschema_description:"One or two sentences on why the items belong in the collection"`
 }
 
 // DraftAddition checks a draft that adds films to an existing collection
 // and keeps it for the turn to save. It stages nothing.
 func DraftAddition() Tool {
 	return Define(additionToolName,
-		"Draft adding films to one of the library's existing collections, for the user to review. Films already in it are left out. "+
+		"Draft adding items to one of the library's existing collections, for the user to review. Items already in it are left out. "+
 			"Call it only for a collection the user named or agreed to. Nothing changes until the user stages and approves it.",
 		func(ctx context.Context, s *Session, in AdditionInput) (any, error) {
 			d, err := s.DraftAddition(ctx, in)
@@ -215,11 +214,11 @@ func (s *Session) DraftAddition(ctx context.Context, in AdditionInput) (Draft, e
 		d.Items = append(d.Items, id)
 	}
 	if len(d.Items) == 0 {
-		return Draft{}, fmt.Errorf("every one of these films is already in %s", o.Title)
+		return Draft{}, fmt.Errorf("every one of these %s is already in %s", s.Kind.Many, o.Title)
 	}
 	what := first
 	if len(d.Items) > 1 {
-		what = films(len(d.Items))
+		what = s.Kind.Count(len(d.Items))
 	}
 	d.Title = fmt.Sprintf("Add %s to %s", what, o.Title)
 	if utf8.RuneCountInString(d.Title) > 200 {
@@ -307,12 +306,12 @@ func (s *Session) OutputSeed(ctx context.Context, outputID string) (string, erro
 	if collection {
 		kind = "collection"
 	}
-	part := fmt.Sprintf("The user started this chat from their %s %q, which has %s; \"this %s\" means it.", kind, o.Title, films(len(held)), kind)
+	part := fmt.Sprintf("The user started this chat from their %s %q, which has %s; \"this %s\" means it.", kind, o.Title, s.Kind.Count(len(held)), kind)
 	if len(lines) > 0 {
-		part += " Some of its films:\n" + strings.Join(lines, "\n")
+		part += " Some of its " + s.Kind.Many + ":\n" + strings.Join(lines, "\n")
 	}
 	if collection {
-		part += fmt.Sprintf("\nTo add films to it, call draft_addition with collection %q.", o.Title)
+		part += fmt.Sprintf("\nTo add %s to it, call draft_addition with collection %q.", s.Kind.Many, o.Title)
 	}
 	return part, nil
 }

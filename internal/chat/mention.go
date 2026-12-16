@@ -89,7 +89,7 @@ func (s *Session) mentionNote(ctx context.Context, o store.ManagedOutput, outs [
 	if err != nil {
 		return "", err
 	}
-	note := fmt.Sprintf("(@%s is the user's %s %q in this library, with %s", o.Title, o.Kind, o.Title, films(len(items)))
+	note := fmt.Sprintf("(@%s is the user's %s %q in this library, with %s", o.Title, o.Kind, o.Title, s.Kind.Count(len(items)))
 	if len(items) > 0 {
 		sample := make([]string, 0, sampleFilms)
 		for _, it := range items[:min(sampleFilms, len(items))] {
@@ -103,9 +103,9 @@ func (s *Session) mentionNote(ctx context.Context, o store.ManagedOutput, outs [
 			return x.ID != o.ID && x.Kind == o.Kind && strings.EqualFold(strings.TrimSpace(x.Title), strings.TrimSpace(o.Title))
 		})
 		if shared {
-			note += fmt.Sprintf(" Another collection has the same title, so to add films to this one, call draft_addition with collection %q.", o.ID)
+			note += fmt.Sprintf(" Another collection has the same title, so to add %s to this one, call draft_addition with collection %q.", s.Kind.Many, o.ID)
 		} else {
-			note += fmt.Sprintf(" To add films to it, call draft_addition with collection %q.", o.Title)
+			note += fmt.Sprintf(" To add %s to it, call draft_addition with collection %q.", s.Kind.Many, o.Title)
 		}
 	}
 	return note + ")", nil

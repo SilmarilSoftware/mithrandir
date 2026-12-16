@@ -45,7 +45,7 @@ type SearchResult struct {
 // SearchLibrary finds the library's items closest in meaning to a query.
 func SearchLibrary() Tool {
 	return Define("search_library",
-		"Search the library by meaning, such as \"heist films with a twist\" or \"quiet films about grief\". "+
+		"Search the library by meaning, such as \"heists with a twist\" or \"quiet stories about grief\". "+
 			"Returns item cards, one per line, starting with the item's alias, most relevant first.",
 		searchLibrary)
 }

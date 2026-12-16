@@ -141,7 +141,7 @@ func registerChat(api huma.API, d Deps) {
 	errs := []int{http.StatusUnauthorized, http.StatusNotFound, http.StatusBadGateway}
 	huma.Register(api, huma.Operation{
 		OperationID: "createConversation", Method: http.MethodPost, Path: "/api/v1/libraries/{id}/conversations",
-		Summary: "Start a conversation about a library", Tags: tags, Errors: append(errs, http.StatusUnprocessableEntity), DefaultStatus: http.StatusCreated,
+		Summary: "Start a conversation about a library", Tags: tags, Errors: errs, DefaultStatus: http.StatusCreated,
 	}, d.createConversation)
 
 	huma.Register(api, huma.Operation{
@@ -187,12 +187,6 @@ func (d Deps) createConversation(ctx context.Context, in *createConversationInpu
 	}
 	if d.PublicDemo != nil && in.Body.Title != "" {
 		return nil, demoRefused(demoRenameMessage)
-	}
-	// Chat speaks of films for now; a TV library gets it in a later pass.
-	if lib, err := p.Tenant.Library(ctx, in.LibraryID); err != nil {
-		return nil, internalError(ctx, d, "get library", err)
-	} else if lib.MediaType != "movie" {
-		return nil, huma.Error422UnprocessableEntity("chat is not available in TV libraries yet")
 	}
 	if in.Body.SeedOutputID != "" {
 		// A collection exists only for the server owner, as on its own page.

@@ -20,6 +20,9 @@ type Kind struct {
 	Studio string
 	// Sequel is an item that plainly continues others, for prompts.
 	Sequel string
+	// Notes are what a chat model must know about these items that their
+	// words do not say, as sentences. Films need none.
+	Notes string
 }
 
 // The kinds. Movie is also the kind of a library with no media type, as
@@ -32,6 +35,8 @@ var (
 	Show = Kind{
 		Type: "show", Library: "TV library", One: "show", Many: "shows", Studio: "network",
 		Sequel: "a spin-off of a show",
+		Notes: "Every item in it is a TV show, never an episode. A show's runtime is one episode's, its studio is its network, " +
+			"and a playlist of a show plays all of its episodes.",
 	}
 )
 

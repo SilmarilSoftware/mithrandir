@@ -222,16 +222,16 @@ abandoned apply claims to `apply_uncertain`, starts schedules, then serves.
 - **TV libraries are read at show level.** A show is one item with its season
   and episode counts; episodes are never stored. The counts live on the
   user's own item row, out of the shared details hash, so a new episode
-  rewrites no shared details or vectors. TV libraries are indexed like
-  film libraries but have no chat yet; their collections are Plex type 2
+  rewrites no shared details or vectors. TV libraries are indexed and
+  chatted with like film libraries; their collections are Plex type 2
   collections. A Plex playlist holds episodes, never shows: adding a show
   puts in all its episodes, and each entry counts as its show, so a
   playlist records, compares and edits by show like a film playlist.
 - Item tables carry a media type, so other library kinds need no redesign.
 - **One media-type seam.** `internal/media` lists the kinds of library
   (`media.Kinds`: films, shows) and what differs between them: the words
-  prompts use, what Plex's studio field means, which Plex sections a sync
-  reads. Code asks `media.Of(mediaType)` instead of comparing type strings,
+  prompts use, what a chat model must be told about the items, what Plex's
+  studio field means, which Plex sections a sync reads. Code asks `media.Of(mediaType)` instead of comparing type strings,
   and each package's tests check that every kind has what it needs, so a new
   kind is one more entry. The web app's words live in
   `web/src/lib/library/nouns.ts` and match it.

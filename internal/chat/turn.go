@@ -13,17 +13,28 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/ai"
 	"github.com/SilmarilSoftware/mithrandir/internal/candidates"
 	"github.com/SilmarilSoftware/mithrandir/internal/events"
+	"github.com/SilmarilSoftware/mithrandir/internal/media"
 	"github.com/SilmarilSoftware/mithrandir/internal/proposals"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
-// SystemPrompt is what the chat model is told on every call of a turn.
-const SystemPrompt = `You help the user build collections and playlists from their own movie library.
+// SystemPromptFor is what the chat model is told on every call of a turn in
+// a library of the kind, followed by the kind's notes.
+func SystemPromptFor(k media.Kind) string {
+	p := `You help the user build collections and playlists from their own ` + k.Library + `.
 Find items with the tools; never name an item you have not seen in a tool result.
-Each item card starts with the item's alias, a number. Use aliases only in tool calls; in your reply, name films by title, adding the year when two share a title, and never show an alias.
+Each item card starts with the item's alias, a number. Use aliases only in tool calls; in your reply, name ` + k.Many + ` by title, adding the year when two share a title, and never show an alias.
 When you have a good set, call draft_proposal. It creates nothing: the user reviews the draft and stages it.
 If the request is unclear, call ask_user with one short question.
 Keep replies short.`
+	if k.Notes != "" {
+		p += "\n" + k.Notes
+	}
+	return p
+}
+
+// SystemPrompt is the system prompt of a film library's chat.
+var SystemPrompt = SystemPromptFor(media.Movie)
 
 // MaxRounds is the most model calls one turn makes before it gives up.
 const MaxRounds = 8
