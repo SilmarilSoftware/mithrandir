@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { nouns } from '#lib/library/nouns.ts';
 	import { collectionMeta, type CollectionRow } from '#lib/outputs/collections.ts';
 	import PosterStack from '../poster/PosterStack.svelte';
 	import Badge from '../ui/Badge.svelte';
@@ -11,6 +12,7 @@
 	let { output, showLibrary = false }: { output: CollectionRow; showLibrary?: boolean } = $props();
 
 	const id = $derived(`collection-${output.id}`);
+	const auto = $derived(`New ${nouns(output.mediaType).many} that fit are added automatically`);
 	// Up to three posters, and no empty slots, so the fan sits in the middle.
 	const fan = $derived(Math.min(3, Math.max(1, output.posters?.length ?? 0)));
 </script>
@@ -26,12 +28,8 @@
 			<PosterStack items={output.posters ?? []} total={output.itemCount} max={fan} size="lg" />
 		</span>
 		{#if output.autoApply}
-			<span id={`${id}-auto`} class="sr-only">New films that fit are added automatically.</span>
-			<span
-				aria-hidden="true"
-				title="New films that fit are added automatically"
-				class="absolute top-2 left-2 z-10 sm:top-3 sm:left-3"
-			>
+			<span id={`${id}-auto`} class="sr-only">{auto}.</span>
+			<span aria-hidden="true" title={auto} class="absolute top-2 left-2 z-10 sm:top-3 sm:left-3">
 				<Badge tone="accent">Auto-add on</Badge>
 			</span>
 		{/if}

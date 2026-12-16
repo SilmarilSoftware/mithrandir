@@ -142,8 +142,12 @@ export function waitingLine(libs: HomeLibrary[]): string {
 	return libs.some(categorizing) ? `${count} · auto-categorize is running` : count;
 }
 
-/** "Collection · director" for a proposal card. */
-export function proposalKind(target: string, type: string): string {
+/**
+ * "Collection · director" for a proposal card. A TV library's studios are
+ * its networks, so a show's studio group reads "network".
+ */
+export function proposalKind(target: string, type: string, mediaType = 'movie'): string {
 	const t = target.charAt(0).toUpperCase() + target.slice(1);
-	return type ? `${t} · ${type}` : t;
+	const named = type === 'studio' && mediaType === 'show' ? 'network' : type;
+	return named ? `${t} · ${named}` : t;
 }

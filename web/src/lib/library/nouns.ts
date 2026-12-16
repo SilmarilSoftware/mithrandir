@@ -8,13 +8,16 @@ const words: Record<string, Nouns> = {
 	show: { one: 'show', many: 'shows' }
 };
 
-/** A library's words for one of its items and for many: film and films, show and shows. */
-export function nouns(mediaType: string): Nouns {
-	return words[mediaType] ?? { one: 'item', many: 'items' };
+/**
+ * A library's words for one of its items and for many: film and films, show
+ * and shows. A type left out means a film, as every library was before TV.
+ */
+export function nouns(mediaType: string | undefined): Nouns {
+	return words[mediaType ?? 'movie'] ?? { one: 'item', many: 'items' };
 }
 
 /** A count in a library's own words: "21 films", "1 show". */
-export function countOf(n: number, mediaType: string): string {
+export function countOf(n: number, mediaType: string | undefined): string {
 	const w = nouns(mediaType);
 	return counted(n, w.one, w.many);
 }
@@ -30,6 +33,6 @@ export function capitalized(word: string): string {
 }
 
 /** Whether chat is offered in a library of this type. TV libraries get it later. */
-export function chatsIn(mediaType: string): boolean {
-	return mediaType === 'movie';
+export function chatsIn(mediaType: string | undefined): boolean {
+	return (mediaType ?? 'movie') === 'movie';
 }

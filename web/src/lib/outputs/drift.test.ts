@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { driftNote, films } from './drift';
+import { driftNote } from './drift';
 
 describe('driftNote', () => {
 	it.each([
@@ -43,9 +43,10 @@ describe('driftNote', () => {
 	});
 });
 
-describe('films', () => {
-	it('counts films', () => {
-		expect(films(1)).toBe('1 film');
-		expect(films(7)).toBe('7 films');
+describe('driftNote in a TV library', () => {
+	it('speaks of shows', () => {
+		expect(driftNote({ status: 'in_sync' }, 'collection', 'show').text).toBe(
+			'Plex holds exactly the shows Mithrandir added.'
+		);
 	});
 });

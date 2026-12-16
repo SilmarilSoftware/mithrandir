@@ -33,6 +33,7 @@ const row = (
 ): Adoptable => ({
 	libraryId,
 	libraryTitle,
+	mediaType: 'movie',
 	kind,
 	ratingKey,
 	title,

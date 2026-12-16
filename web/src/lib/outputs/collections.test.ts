@@ -69,12 +69,23 @@ describe('countLine', () => {
 });
 
 describe('collectionMeta', () => {
-	const star = { kind: 'collection' as const, itemCount: 13, libraryTitle: 'Movies' };
+	const star = {
+		kind: 'collection' as const,
+		itemCount: 13,
+		libraryTitle: 'Movies',
+		mediaType: 'movie'
+	};
 
 	it('names the library only when asked', () => {
 		expect(collectionMeta(star, true)).toBe('Collection · 13 films · Movies');
 		expect(collectionMeta({ ...star, kind: 'playlist', itemCount: 1 }, false)).toBe(
 			'Playlist · 1 film'
+		);
+	});
+
+	it('counts shows in a TV library', () => {
+		expect(collectionMeta({ ...star, itemCount: 2, mediaType: 'show' }, false)).toBe(
+			'Collection · 2 shows'
 		);
 	});
 });

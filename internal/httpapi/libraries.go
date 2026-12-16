@@ -262,22 +262,28 @@ func toLibrary(l store.LibrarySummary, serverName string, syncing bool) Library 
 // if the library is theirs and their access to its server is fresh. A
 // foreign library is 404.
 func libraryAccess(ctx context.Context, d Deps, libraryID string) (auth.Principal, store.PlexConnection, error) {
+	p, _, conn, err := libraryAccessOf(ctx, d, libraryID)
+	return p, conn, err
+}
+
+// libraryAccessOf is libraryAccess that also returns the library.
+func libraryAccessOf(ctx context.Context, d Deps, libraryID string) (auth.Principal, store.Library, store.PlexConnection, error) {
 	p, ok := auth.PrincipalFrom(ctx)
 	if !ok {
-		return p, store.PlexConnection{}, huma.Error401Unauthorized("sign in to continue")
+		return p, store.Library{}, store.PlexConnection{}, huma.Error401Unauthorized("sign in to continue")
 	}
 	lib, err := p.Tenant.Library(ctx, libraryID)
 	if errors.Is(err, store.ErrNotFound) {
-		return p, store.PlexConnection{}, huma.Error404NotFound("no such library")
+		return p, store.Library{}, store.PlexConnection{}, huma.Error404NotFound("no such library")
 	}
 	if err != nil {
-		return p, store.PlexConnection{}, internalError(ctx, d, "get library", err)
+		return p, store.Library{}, store.PlexConnection{}, internalError(ctx, d, "get library", err)
 	}
 	conn, err := entitled(ctx, d, p, lib.ConnectionID)
 	if err != nil {
-		return p, store.PlexConnection{}, err
+		return p, store.Library{}, store.PlexConnection{}, err
 	}
-	return p, conn, nil
+	return p, lib, conn, nil
 }
 
 func nonNilStrings(s []string) []string {

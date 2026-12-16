@@ -9,6 +9,7 @@ const adoptable: AdoptableRow[] = [
 	{
 		libraryId: 'l1',
 		libraryTitle: 'Movies',
+		mediaType: 'movie',
 		kind: 'collection',
 		ratingKey: '70',
 		title: 'Westerns',
@@ -21,6 +22,7 @@ const adoptable: AdoptableRow[] = [
 	{
 		libraryId: 'l2',
 		libraryTitle: 'Anime',
+		mediaType: 'movie',
 		kind: 'playlist',
 		ratingKey: '80',
 		title: 'Friday',

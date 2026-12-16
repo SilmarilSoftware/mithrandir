@@ -2852,6 +2852,13 @@
           "libraryTitle": {
             "type": "string"
           },
+          "mediaType": {
+            "description": "Its library's media type: movie, or show for a TV library",
+            "examples": [
+              "movie"
+            ],
+            "type": "string"
+          },
           "posters": {
             "description": "Its first four films, in order, for a poster stack",
             "items": {
@@ -2873,6 +2880,7 @@
         "required": [
           "libraryId",
           "libraryTitle",
+          "mediaType",
           "kind",
           "ratingKey",
           "title",
@@ -2952,6 +2960,13 @@
           "libraryTitle": {
             "type": "string"
           },
+          "mediaType": {
+            "description": "Its library's media type: movie, or show for a TV library",
+            "examples": [
+              "movie"
+            ],
+            "type": "string"
+          },
           "plexUrl": {
             "description": "Where to open it in Plex Web",
             "format": "uri",
@@ -2973,6 +2988,7 @@
         },
         "required": [
           "libraryTitle",
+          "mediaType",
           "id",
           "libraryId",
           "kind",
@@ -3011,6 +3027,13 @@
             "type": "string"
           },
           "libraryTitle": {
+            "type": "string"
+          },
+          "mediaType": {
+            "description": "Its library's media type: movie, or show for a TV library",
+            "examples": [
+              "movie"
+            ],
             "type": "string"
           },
           "outputId": {
@@ -3077,6 +3100,7 @@
         },
         "required": [
           "libraryTitle",
+          "mediaType",
           "source",
           "posters",
           "id",
@@ -3975,6 +3999,13 @@
             "description": "The name of the library it belongs to",
             "type": "string"
           },
+          "mediaType": {
+            "description": "Its library's media type: movie, or show for a TV library",
+            "examples": [
+              "movie"
+            ],
+            "type": "string"
+          },
           "plexUrl": {
             "description": "Where to open it in Plex Web",
             "format": "uri",
@@ -4000,6 +4031,7 @@
         },
         "required": [
           "libraryTitle",
+          "mediaType",
           "items",
           "drift",
           "autoApplySetAt",
@@ -4292,6 +4324,13 @@
           "libraryId": {
             "type": "string"
           },
+          "mediaType": {
+            "description": "Its library's media type: movie, or show for a TV library",
+            "examples": [
+              "movie"
+            ],
+            "type": "string"
+          },
           "outputId": {
             "description": "For a proposal to add films to an existing managed collection, that collection; absent for one that creates a new collection or playlist",
             "type": "string"
@@ -4361,6 +4400,7 @@
           }
         },
         "required": [
+          "mediaType",
           "items",
           "why",
           "id",

@@ -867,7 +867,7 @@ func (q *Queries) ListRejectedProposalIDs(ctx context.Context, arg ListRejectedP
 }
 
 const listTenantProposals = `-- name: ListTenantProposals :many
-SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, p.output_id, r.source, r.library_id, l.title AS library_title,
+SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, p.output_id, r.source, r.library_id, l.title AS library_title, l.media_type AS library_media_type,
     (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count,
     CAST(COALESCE(o.title, '') AS TEXT) AS output_title
 FROM proposals p
@@ -897,25 +897,26 @@ type ListTenantProposalsParams struct {
 }
 
 type ListTenantProposalsRow struct {
-	ID           string
-	UserID       string
-	RunID        string
-	Type         string
-	Title        string
-	Explanation  string
-	Target       string
-	State        string
-	CreatedAt    int64
-	UpdatedAt    int64
-	OutputID     sql.NullString
-	Source       string
-	LibraryID    string
-	LibraryTitle string
-	ItemCount    int64
-	OutputTitle  string
+	ID               string
+	UserID           string
+	RunID            string
+	Type             string
+	Title            string
+	Explanation      string
+	Target           string
+	State            string
+	CreatedAt        int64
+	UpdatedAt        int64
+	OutputID         sql.NullString
+	Source           string
+	LibraryID        string
+	LibraryTitle     string
+	LibraryMediaType string
+	ItemCount        int64
+	OutputTitle      string
 }
 
-// Proposals of every live library, newest first, with their library's title,
+// Proposals of every live library, newest first, with their library's title and media type,
 // item counts and the title of the managed collection an addition adds to. A collection proposal is listed only on a server Plex
 // last reported the user owns, as CountStagedProposalsByLibrary counts them.
 // An empty @library_id, @state, @target or @run_id matches every value.
@@ -951,6 +952,7 @@ func (q *Queries) ListTenantProposals(ctx context.Context, arg ListTenantProposa
 			&i.Source,
 			&i.LibraryID,
 			&i.LibraryTitle,
+			&i.LibraryMediaType,
 			&i.ItemCount,
 			&i.OutputTitle,
 		); err != nil {

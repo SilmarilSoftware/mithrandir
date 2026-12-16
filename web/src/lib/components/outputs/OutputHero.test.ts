@@ -15,6 +15,7 @@ const detail = (over: Partial<OutputDetail> = {}): OutputDetail => ({
 	id: 'o1',
 	libraryId: 'l1',
 	libraryTitle: 'Movies',
+	mediaType: 'movie',
 	kind: 'collection',
 	title: 'Keaton at His Best',
 	itemCount: 2,

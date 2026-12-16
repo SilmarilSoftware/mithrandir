@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { api, problemDetail } from '#lib/api/client.ts';
 	import { JobFollower, notConnected, type Job } from '#lib/events.ts';
-	import { films, type OutputDetail } from '#lib/outputs/drift.ts';
+	import { countOf, nouns } from '#lib/library/nouns.ts';
+	import type { OutputDetail } from '#lib/outputs/drift.ts';
 	import Button from '../ui/Button.svelte';
 	import Dialog from '../ui/Dialog.svelte';
 	import { toast } from '../ui/toast.svelte';
@@ -102,8 +103,9 @@
 		<p class={['min-w-0 flex-1 text-muted-fg', menu ? 'text-xs' : 'text-sm']} role="status">
 			{#if phase === 'starting'}Deleting…{:else if phase === 'running'}{job?.status === 'running'
 					? 'Deleting it from Plex…'
-					: 'Waiting to delete it from Plex…'}{:else if !menu}Delete this {noun} from Plex. The films
-				in it stay in your library.{/if}
+					: 'Waiting to delete it from Plex…'}{:else if !menu}Delete this {noun} from Plex. The {nouns(
+					output.mediaType
+				).many} in it stay in your library.{/if}
 		</p>
 		{#if !menu}
 			<Button variant="danger" disabled={busy} onclick={ask}>Delete {noun}</Button>
@@ -117,7 +119,7 @@
 <Dialog
 	bind:open={confirming}
 	title={`Delete “${output.title}” from Plex?`}
-	description={`The ${noun} goes from Plex for good. The ${films(count)} in it stay in your library.`}
+	description={`The ${noun} goes from Plex for good. The ${countOf(count, output.mediaType)} in it stay in your library.`}
 >
 	{#snippet footer()}
 		<Button variant="outline" onclick={() => (confirming = false)}>Cancel</Button>

@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { subscribeJobs, type Job } from '#lib/events.ts';
 	import { libraryNames } from '#lib/library/names.ts';
+	import { countOf } from '#lib/library/nouns.ts';
 	import type { ReviewQueue } from '#lib/proposals/queue.svelte.ts';
 	import {
 		reviewTabs,
@@ -71,7 +72,6 @@
 	// Rows say their state only where the tab does not: approved among the
 	// waiting ones, and an apply still running or unconfirmed.
 	const badged = (s: ProposalState) => s !== 'staged' && s !== 'applied' && s !== 'rejected';
-	const films = (n: number) => (n === 1 ? '1 film' : `${n} films`);
 	const empty: Record<ReviewTab, string> = {
 		waiting:
 			'Nothing is waiting. New proposals appear here after auto-categorize runs or when you send a chat draft to review.',
@@ -193,7 +193,7 @@
 							<span id={`row-${p.id}`} class="text-xs text-muted-fg">
 								{#if named}{`${names.get(p.libraryId) ?? p.libraryTitle} · `}{/if}{sourceLabel[
 									p.source
-								]} · {films(p.itemCount)}{#if badged(p.state)}<span class="sr-only">
+								]} · {countOf(p.itemCount, p.mediaType)}{#if badged(p.state)}<span class="sr-only">
 										, {stateLabel[p.state]}
 									</span>{/if}
 							</span>
