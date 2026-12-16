@@ -407,6 +407,33 @@ func TestDiscoverAdditions(t *testing.T) {
 	}
 }
 
+// In a show library the evidence speaks of shows and a studio is a
+// network.
+func TestDiscoverInAShowLibrary(t *testing.T) {
+	show := func(title string, year, seasons int, network string) Item {
+		it := film(title, year)
+		it.Seasons, it.Studio = seasons, network
+		return it
+	}
+	trek := []Item{show("Star Trek", 1966, 3, "NBC"), show("Star Trek: The Next Generation", 1987, 7, "Syndication"),
+		show("Star Trek: Voyager", 1995, 7, "UPN")}
+	hbo := []Item{show("The Wire", 2002, 5, "HBO"), show("The Sopranos", 1999, 6, "HBO"), show("Succession", 2018, 4, "HBO")}
+	fleet := Collection{ID: "c1", Title: "Starfleet", Items: []string{trek[0].ID, trek[1].ID}, OutputID: "o1"}
+	got := Discover(Library{MediaType: "show", Items: slices.Concat(trek, hbo), Collections: []Collection{fleet}})
+	var evidence []string
+	for _, g := range got {
+		evidence = append(evidence, g.Evidence)
+	}
+	want := []string{
+		"The collection 'Starfleet' has 2 shows, among them Star Trek (1966); Star Trek: The Next Generation (1987). " +
+			"It holds 2 of the 3 shows that share the title root 'star trek'; the other one is listed below",
+		"All 3 are from the network HBO",
+	}
+	if !slices.Equal(evidence, want) {
+		t.Errorf("evidence:\n%s\nwant:\n%s", strings.Join(evidence, "\n"), strings.Join(want, "\n"))
+	}
+}
+
 func withOutput(c Collection, outputID string) Collection {
 	c.OutputID = outputID
 	return c

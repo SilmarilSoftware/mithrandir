@@ -38,6 +38,8 @@ type Item struct {
 	// Minutes is the runtime, shown after the year when set. Chat sets it;
 	// categorization leaves it out.
 	Minutes int
+	// Seasons is a show's season count, shown after the year when set.
+	Seasons int
 }
 
 // Collection is a collection Plex already has, including one Mithrandir
@@ -67,8 +69,10 @@ type Existing struct {
 	Items []string
 }
 
-// Library is the input to Discover.
+// Library is the input to Discover. MediaType is the library's, "movie"
+// or "show", and picks the words of the groups' evidence.
 type Library struct {
+	MediaType   string
 	Items       []Item
 	Collections []Collection
 	Existing    []Existing
@@ -215,6 +219,7 @@ type coverage struct {
 	items       map[string]Item
 	collections []namedCollection
 	existing    []Existing
+	words       Words
 }
 
 // namedCollection is a Plex collection with the words that name it: the words of
@@ -228,7 +233,7 @@ type namedCollection struct {
 }
 
 func newCoverage(lib Library) *coverage {
-	c := &coverage{items: make(map[string]Item, len(lib.Items)), existing: lib.Existing}
+	c := &coverage{items: make(map[string]Item, len(lib.Items)), existing: lib.Existing, words: WordsFor(lib.MediaType)}
 	for _, it := range lib.Items {
 		c.items[it.ID] = it
 	}
@@ -354,7 +359,7 @@ const sampleFilms = 5
 // addition turns a series whose home is the collection into the question
 // whether the films it lacks belong in it. It returns false when the
 // collection has them all, or Mithrandir does not manage it: then the
-// series is covered. what completes "the movies that ...".
+// series is covered. what completes "the movies that ..." (or shows).
 func (c *coverage) addition(g Group, what string, home Collection) (Group, bool) {
 	var missing, in []string
 	for _, id := range g.Items {
@@ -382,8 +387,8 @@ func (c *coverage) addition(g Group, what string, home Collection) (Group, bool)
 	return Group{
 		Key: "into:" + home.OutputID + ":" + g.Key, Type: g.Type, Score: g.Score, Items: missing,
 		Into: home.OutputID, IntoTitle: home.Title,
-		Evidence: fmt.Sprintf("The collection '%s' has %d movies, among them %s. It holds %d of the %d movies that %s; %s",
-			home.Title, len(home.Items), strings.Join(sample, "; "), len(in), len(g.Items), what, rest),
+		Evidence: fmt.Sprintf("The collection '%s' has %d %s, among them %s. It holds %d of the %d %s that %s; %s",
+			home.Title, len(home.Items), c.words.Many, strings.Join(sample, "; "), len(in), len(g.Items), c.words.Many, what, rest),
 	}, true
 }
 

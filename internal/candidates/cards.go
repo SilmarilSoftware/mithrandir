@@ -82,7 +82,7 @@ func (t Tier) style() cardStyle {
 func Card(alias int, it Item, tier Tier) string { return card(alias, it, tier.style()) }
 
 func card(alias int, it Item, s cardStyle) string {
-	f := []string{strconv.Itoa(alias), TitleLine(it.Title, it.Year, it.Minutes)}
+	f := []string{strconv.Itoa(alias), ItemLine(it)}
 	if s.genres && len(it.Genres) > 0 {
 		f = append(f, strings.Join(it.Genres[:min(3, len(it.Genres))], ", "))
 	}
@@ -156,14 +156,30 @@ func fitted(items []Item, lines []string, tokens, of int) (Fitted, bool) {
 // "Alien (1979, 117 min)", "Alien (1979)" or "Alien".
 func TitleLine(title string, year, minutes int) string {
 	var in []string
-	if year > 0 {
-		in = append(in, strconv.Itoa(year))
-	}
 	if minutes > 0 {
 		in = append(in, strconv.Itoa(minutes)+" min")
 	}
-	if len(in) == 0 {
+	return titleWith(title, year, in)
+}
+
+// ItemLine is TitleLine for an item: a show's seasons stand where a film's
+// runtime does, "The Wire (2002, 5 seasons)".
+func ItemLine(it Item) string {
+	switch {
+	case it.Seasons == 1:
+		return titleWith(it.Title, it.Year, []string{"1 season"})
+	case it.Seasons > 1:
+		return titleWith(it.Title, it.Year, []string{strconv.Itoa(it.Seasons) + " seasons"})
+	}
+	return TitleLine(it.Title, it.Year, it.Minutes)
+}
+
+func titleWith(title string, year int, after []string) string {
+	if year > 0 {
+		after = append([]string{strconv.Itoa(year)}, after...)
+	}
+	if len(after) == 0 {
 		return title
 	}
-	return title + " (" + strings.Join(in, ", ") + ")"
+	return title + " (" + strings.Join(after, ", ") + ")"
 }

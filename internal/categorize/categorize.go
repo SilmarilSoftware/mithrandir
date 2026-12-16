@@ -200,7 +200,7 @@ func (s *Service) Status(ctx context.Context, tn *store.Tenant, libraryID string
 				if err != nil {
 					return st, err
 				}
-				e = estimate(batch, byID, q.ContextTokens)
+				e = estimate(promptsFor(lib.MediaType), batch, byID, q.ContextTokens)
 				s.estimates.put(key, e)
 			}
 			e.Price = q.Price
@@ -591,7 +591,7 @@ func (s *Service) Run(ctx context.Context, j *jobs.Job) error {
 		if err != nil {
 			return err
 		}
-		err = judgeAll(ctx, model, groups, order, itemsByID(in), func(i int, res store.CategorizeResult) error {
+		err = judgeAll(ctx, model, promptsFor(in.MediaType), groups, order, itemsByID(in), func(i int, res store.CategorizeResult) error {
 			res.JobID, res.LibraryID, res.Position = j.ID, libraryID, i
 			if err := tn.SaveCategorizeResult(ctx, res); err != nil {
 				return err
@@ -656,7 +656,7 @@ func stage(groups []candidates.Group, lib candidates.Library, judged map[string]
 					return slices.Contains(judged[r.GroupKey], id) || waiting(g.Into, id)
 				})
 				if len(r.ItemIDs) > 0 {
-					r.OutputID, r.Title = g.Into, additionTitle(r.ItemIDs, titles, g.IntoTitle)
+					r.OutputID, r.Title = g.Into, additionTitle(r.ItemIDs, titles, g.IntoTitle, lib.MediaType)
 					additions = append(additions, r)
 				}
 				continue
@@ -685,10 +685,15 @@ func stage(groups []candidates.Group, lib candidates.Library, judged map[string]
 	return store.CategorizeStage{Groups: found, Pick: pick}
 }
 
-// additionTitle names a proposal to add films to a collection: "Add Heat to
-// Crime" or "Add 2 films to Crime", cut to candidates.MaxTitle.
-func additionTitle(items []string, titles map[string]string, collection string) string {
-	title := fmt.Sprintf("Add %d films to %s", len(items), collection)
+// additionTitle names a proposal to add films or shows to a collection:
+// "Add Heat to Crime" or "Add 2 films to Crime", cut to
+// candidates.MaxTitle.
+func additionTitle(items []string, titles map[string]string, collection, mediaType string) string {
+	noun := "films"
+	if mediaType == "show" {
+		noun = "shows"
+	}
+	title := fmt.Sprintf("Add %d %s to %s", len(items), noun, collection)
 	if len(items) == 1 {
 		title = fmt.Sprintf("Add %s to %s", titles[items[0]], collection)
 	}
@@ -758,6 +763,7 @@ func LibraryInput(ctx context.Context, tn Source, libraryID string) (candidates.
 			continue
 		}
 		byKey[it.RatingKey] = it.ID
+		in.MediaType = it.MediaType // A library's items all have its media type.
 		in.Items = append(in.Items, candidateItem(it))
 	}
 	cols, err := tn.PlexCollections(ctx, libraryID)
@@ -800,56 +806,84 @@ func LibraryInput(ctx context.Context, tn Source, libraryID string) (candidates.
 func candidateItem(it store.LibraryItem) candidates.Item {
 	return candidates.Item{
 		ID: it.ID, Title: it.Title, Year: it.Year, Genres: it.Genres, Directors: it.Directors,
-		Actors: it.Cast, Studio: it.Studio, Labels: it.Labels, Summary: it.Summary,
+		Actors: it.Cast, Studio: it.Studio, Labels: it.Labels, Summary: it.Summary, Seasons: it.Seasons,
 	}
 }
 
-// systemPrompt is the fixed part of every categorize call.
-var systemPrompt = `You help organize a movie library into collections. You get one candidate group: a line saying what its movies share, a question about them, then one line per movie that starts with its number.
+// prompts are the fixed parts of a library's categorize calls, in its
+// words (see candidates.Words).
+type prompts struct {
+	// system starts every call about a group, and addition every call
+	// about an addition (see candidates.Group.Into), with additionQuestion
+	// after its evidence.
+	system, addition, additionQuestion string
+	// questions is what the model is asked about a group, by the group's
+	// type. A group that shares a real trait is nearly always kept when the
+	// question is only whether it makes a good collection, so each question
+	// names what would make this kind of group a bad one.
+	questions map[proposals.Type]string
+}
+
+// moviePrompts and showPrompts are the prompts of movie and show libraries.
+var (
+	moviePrompts = newPrompts(candidates.WordsFor("movie"), map[proposals.Type]string{
+		proposals.TypeSeries:   "Are they one film series or franchise? Leave out any movie that only has a similar title.",
+		proposals.TypeDirector: "Is this a director whose films people look for by name?",
+		proposals.TypeStudio:   "Is this a studio people look for by name, with a style of its own, and not only the company that paid for or released the movies?",
+		proposals.TypeLabel:    labelQuestion,
+	})
+	showPrompts = newPrompts(candidates.WordsFor("show"), map[proposals.Type]string{
+		proposals.TypeSeries:   "Are they one franchise: a show with its spin-offs, sequels or remakes? Leave out any show that only has a similar title.",
+		proposals.TypeDirector: "Is this a director whose shows people look for by name?",
+		proposals.TypeStudio:   "Is this a network or streaming service people look for by name, with a style of its own, and not only the company that made or aired the shows?",
+		proposals.TypeLabel:    labelQuestion,
+	})
+)
+
+const labelQuestion = "The library's owner set this label. Is it something to browse by, and not a note such as a quality or to-watch tag?"
+
+// promptsFor returns the prompts of a library of the media type.
+func promptsFor(mediaType string) prompts {
+	if mediaType == "show" {
+		return showPrompts
+	}
+	return moviePrompts
+}
+
+func newPrompts(w candidates.Words, questions map[proposals.Type]string) prompts {
+	return prompts{
+		system: `You help organize a ` + w.Library + ` into collections. You get one candidate group: a line saying what its ` + w.Many + ` share, a question about them, then one line per ` + w.One + ` that starts with its number.
 Answer the question with JSON only:
-- keep: true if the answer is yes. false if it is no, or if the movies only belong together for another reason than the one given.
-- members: the numbers of the movies that belong. Use only numbers from the list, each once. You may leave movies out but never add any. Keep at least 2.
+- keep: true if the answer is yes. false if it is no, or if the ` + w.Many + ` only belong together for another reason than the one given.
+- members: the numbers of the ` + w.Many + ` that belong. Use only numbers from the list, each once. You may leave ` + w.Many + ` out but never add any. Keep at least 2.
 - title: a short collection title, at most 80 characters.
-- type: what the movies you kept have in common, one of ` + typeList() + `.
-- reason: one sentence on why.`
-
-// additionPrompt is the fixed part of every call about an addition (see
-// candidates.Group.Into).
-const additionPrompt = `You help keep the collections of a movie library complete. You get one collection the library already has, with some of the movies in it, then one line per movie that might belong in it too, each starting with its number.
+- type: what the ` + w.Many + ` you kept have in common, one of ` + typeList() + `.
+- reason: one sentence on why.`,
+		addition: `You help keep the collections of a ` + w.Library + ` complete. You get one collection the library already has, with some of the ` + w.Many + ` in it, then one line per ` + w.One + ` that might belong in it too, each starting with its number.
 Answer with JSON only:
-- keep: true if at least one listed movie belongs in the collection. false if none does.
-- members: the numbers of the movies that belong in it. Use only numbers from the list, each once.
-- reason: one sentence on why.`
-
-// additionQuestion is what the model is asked about an addition.
-const additionQuestion = "Which of these movies belong in that collection? Leave out any movie that only has a similar title."
+- keep: true if at least one listed ` + w.One + ` belongs in the collection. false if none does.
+- members: the numbers of the ` + w.Many + ` that belong in it. Use only numbers from the list, each once.
+- reason: one sentence on why.`,
+		additionQuestion: "Which of these " + w.Many + " belong in that collection? Leave out any " + w.One + " that only has a similar title.",
+		questions:        questions,
+	}
+}
 
 // system is the fixed part of every call about the group.
-func system(g candidates.Group) string {
+func (p prompts) systemFor(g candidates.Group) string {
 	if g.Into != "" {
-		return additionPrompt
+		return p.addition
 	}
-	return systemPrompt
-}
-
-// questions is what the model is asked about a group, by the group's type.
-// A group that shares a real trait is nearly always kept when the question
-// is only whether it makes a good collection, so each question names what
-// would make this kind of group a bad one.
-var questions = map[proposals.Type]string{
-	proposals.TypeSeries:   "Are they one film series or franchise? Leave out any movie that only has a similar title.",
-	proposals.TypeDirector: "Is this a director whose films people look for by name?",
-	proposals.TypeStudio:   "Is this a studio people look for by name, with a style of its own, and not only the company that paid for or released the movies?",
-	proposals.TypeLabel:    "The library's owner set this label. Is it something to browse by, and not a note such as a quality or to-watch tag?",
+	return p.system
 }
 
 // ask is the lines of a prompt before the cards: the group's evidence and
 // the question for its type.
-func ask(g candidates.Group) string {
+func (p prompts) ask(g candidates.Group) string {
 	if g.Into != "" {
-		return g.Evidence + ". " + additionQuestion
+		return g.Evidence + ". " + p.additionQuestion
 	}
-	return g.Evidence + ". " + questions[g.Type]
+	return g.Evidence + ". " + p.questions[g.Type]
 }
 
 func typeList() string {
@@ -875,13 +909,13 @@ var errNotJSON = errors.New("the reply was not JSON in the requested format")
 // the collection's title. A group whose answer is invalid twice, or that
 // does not fit the context window, is skipped with the reason. Only a
 // failed call is an error.
-func judge(ctx context.Context, m ai.Model, g candidates.Group, byID map[string]candidates.Item) (store.CategorizeResult, error) {
+func judge(ctx context.Context, m ai.Model, p prompts, g candidates.Group, byID map[string]candidates.Item) (store.CategorizeResult, error) {
 	res := store.CategorizeResult{GroupKey: g.Key, Outcome: store.CategorizeSkipped}
 	items := make([]candidates.Item, 0, len(g.Items))
 	for _, id := range g.Items {
 		items = append(items, byID[id])
 	}
-	question, sys := ask(g), system(g)
+	question, sys := p.ask(g), p.systemFor(g)
 	budget := candidates.NewBudget(m.Capabilities().ContextTokens, candidates.EstimateTokens(sys+"\n"+question)+answerTokens)
 	fit, ok := candidates.Fit(items, candidates.TierFor(budget.Window), budget.Items)
 	if !ok {
@@ -937,7 +971,7 @@ func judge(ctx context.Context, m ai.Model, g candidates.Group, byID map[string]
 // The first failed call or save stops the calls not yet sent and is returned
 // once the calls in flight end. Every result that arrived is saved, so a
 // rerun takes them over.
-func judgeAll(ctx context.Context, m ai.Model, groups []candidates.Group, order []int, byID map[string]candidates.Item, save func(int, store.CategorizeResult) error) error {
+func judgeAll(ctx context.Context, m ai.Model, p prompts, groups []candidates.Group, order []int, byID map[string]candidates.Item, save func(int, store.CategorizeResult) error) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	next := make(chan int, len(order))
@@ -956,7 +990,7 @@ func judgeAll(ctx context.Context, m ai.Model, groups []candidates.Group, order 
 				if ctx.Err() != nil {
 					return
 				}
-				res, err := judge(ctx, m, groups[i], byID)
+				res, err := judge(ctx, m, p, groups[i], byID)
 				mu.Lock()
 				if err == nil {
 					err = save(i, res)

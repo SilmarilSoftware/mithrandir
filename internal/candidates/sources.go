@@ -95,12 +95,13 @@ func buckets(lib Library) []*bucket {
 		return b
 	}
 	facetMin := max(minFacetItems, len(items)/facetShare)
+	studio := WordsFor(lib.MediaType).Studio
 	for _, it := range items {
 		for _, d := range it.Directors {
 			get("director:"+fold(d), proposals.TypeDirector, strengthDirector, facetMin, "were directed by "+d).add(it)
 		}
 		if it.Studio != "" {
-			get("studio:"+fold(it.Studio), proposals.TypeStudio, strengthStudio, facetMin, "are from the studio "+it.Studio).add(it)
+			get("studio:"+fold(it.Studio), proposals.TypeStudio, strengthStudio, facetMin, "are from the "+studio+" "+it.Studio).add(it)
 		}
 		for _, l := range it.Labels {
 			get("label:"+fold(l), proposals.TypeLabel, strengthLabel, MinItems, fmt.Sprintf("have the Plex label '%s'", l)).add(it)
