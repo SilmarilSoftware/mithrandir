@@ -1,10 +1,13 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
+	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
 
 // tvFixture is the small fixture with a TV section of three shows, and a
@@ -111,5 +114,92 @@ func TestATVLibrarysProposalsAndCollectionsSayTheyHoldShows(t *testing.T) {
 	}
 	if status, out := e.review(t, r.s, "GET", "/api/v1/outputs/"+o.ID, nil); status != http.StatusOK || out["mediaType"] != "show" {
 		t.Errorf("GET output = %d %v; want mediaType show", status, out)
+	}
+}
+
+// A playlist proposal in a TV library makes a Plex playlist of every
+// episode of its shows. The next sync finds it in step with what was
+// recorded, an update that drops a show takes out every episode of it, and
+// Sync from Plex records each show once.
+func TestATVPlaylistPlaysEveryEpisodeOfItsShows(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newAuthEnvWith(t, testOrigin, tvFixture(t))
+	r := e.newReviewer(t, "plex-a", fakeAccountToken)
+	keys := ratingKeys(t, r, r.items[:2]...)
+	episodesOf := func(title string) map[string]int {
+		t.Helper()
+		n := map[string]int{}
+		for _, k := range e.playlistsOf(t, r)[title] {
+			n[k]++
+		}
+		return n
+	}
+
+	status, body := e.review(t, r.s, "POST", "/api/v1/proposals/"+r.playlist+"/add-to-plex", nil)
+	if status != http.StatusAccepted {
+		t.Fatalf("add a playlist of shows = %d %v", status, body)
+	}
+	e.drainApplies(t)
+	if run := e.applyJob(t, r, body); run.Status != store.JobSucceeded {
+		t.Fatalf("apply job = %s %q, want succeeded", run.Status, run.Error)
+	}
+	if got := episodesOf("A playlist"); len(got) != 2 || got[keys[0]] != 20 || got[keys[1]] != 20 {
+		t.Fatalf("Plex playlist plays %v; want the 20 episodes of each of %v", got, keys)
+	}
+	outs, err := r.tn.ManagedOutputs(ctx)
+	if err != nil || len(outs) != 1 || outs[0].Kind != "playlist" {
+		t.Fatalf("ManagedOutputs = %+v, %v; want the playlist", outs, err)
+	}
+	path := "/api/v1/outputs/" + outs[0].ID
+
+	e.syncThenAfterSync(t, r)
+	if _, body := e.review(t, r.s, "GET", path, nil); body["drift"].(map[string]any)["status"] != "in_sync" {
+		t.Errorf("drift after a sync = %v, want in_sync", body["drift"])
+	}
+
+	if status, body := e.review(t, r.s, "PUT", path+"/items", map[string]any{"itemIds": r.items[1:2]}); status != http.StatusAccepted {
+		t.Fatalf("PUT items = %d %v", status, body)
+	}
+	e.drainUpdates(t)
+	if run := e.updateJob(t, r, outs[0].ID); run.Status != store.JobSucceeded {
+		t.Fatalf("update job = %+v", run)
+	}
+	if got := episodesOf("A playlist"); len(got) != 1 || got[keys[1]] != 20 {
+		t.Errorf("Plex playlist after dropping a show plays %v; want only the 20 episodes of %s", got, keys[1])
+	}
+
+	if status, _ := e.review(t, r.s, "POST", path+"/pull", nil); status != http.StatusAccepted {
+		t.Fatal("POST pull")
+	}
+	e.drainPulls(t)
+	if _, body := e.review(t, r.s, "GET", path, nil); !slices.Equal(idsOf(body["items"]), r.items[1:2]) {
+		t.Errorf("recorded items after Sync from Plex = %v, want the one show once", idsOf(body["items"]))
+	}
+}
+
+// A playlist of shows holds an entry per episode, so a lost answer's
+// reconcile still finds it by the shows its entries play.
+func TestReconcileFindsAPlaylistOfShows(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newAuthEnvWith(t, testOrigin, tvFixture(t))
+	r := e.newReviewer(t, "plex-a", fakeAccountToken)
+	path := "/api/v1/proposals/" + r.playlist
+	if status, _ := e.review(t, r.s, "POST", path+"/state", map[string]any{"state": "approved"}); status != http.StatusOK {
+		t.Fatal("approve")
+	}
+	restore := e.dropCreateAnswers()
+	_, body := e.review(t, r.s, "POST", path+"/apply", nil)
+	e.drainOutputs(t)
+	restore()
+	if run := e.applyJob(t, r, body); run.Status != store.JobFailed {
+		t.Errorf("apply job = %s %q, want failed as uncertain", run.Status, run.Error)
+	}
+	if got := r.state(t, r.playlist); got != "applied" {
+		t.Errorf("state = %s, want applied: the reconcile should find the playlist of 40 episodes", got)
+	}
+	if outs, err := r.tn.ManagedOutputs(ctx); err != nil || len(outs) != 1 || e.playlistCreates() != 1 {
+		t.Errorf("ManagedOutputs = %v, %v after %d creates; want the one found playlist", outs, err, e.playlistCreates())
 	}
 }

@@ -20,15 +20,16 @@ var ErrNotAdoptable = errors.New("no such collection or playlist to adopt")
 var ErrPlexRead = errors.New("could not read it in Plex")
 
 // Adopt brings an existing Plex collection, or one of the user's own
-// playlists, under management: it reads the films Plex holds in it now and
-// records them as a managed output. It never writes to Plex. A collection
+// playlists, under management: it reads the films or shows Plex holds in it
+// now (a playlist's show for each of its episodes) and records them as a
+// managed output. It never writes to Plex. A collection
 // needs Plex to report the user as the server owner (ErrServerOwnerRequired
 // otherwise); a playlist is read with the user's own token. The target must
 // be one the library's last sync saw and Mithrandir does not manage
 // (ErrNotAdoptable otherwise). If Plex holds something that is not a live
-// film of the library, such as a film added since the last sync or an
-// episode in a playlist, it returns store.ErrUnknownItem and records
-// nothing, since a later re-sync would remove it.
+// item of the library, such as a film added since the last sync or an
+// episode of a show in another library, it returns store.ErrUnknownItem
+// and records nothing, since a later re-sync would remove it.
 func (s *Service) Adopt(ctx context.Context, tn *store.Tenant, libraryID, kind, ratingKey string) (store.ManagedOutput, error) {
 	_, conn, pms, err := s.libraryClient(ctx, tn, libraryID)
 	if err != nil {
@@ -58,8 +59,9 @@ func (s *Service) Adopt(ctx context.Context, tn *store.Tenant, libraryID, kind, 
 	})
 }
 
-// liveKeys reads the rating keys Plex holds in a collection or playlist
-// now, in Plex's order.
+// liveKeys reads the rating keys of the items Plex holds in a collection or
+// playlist now, in Plex's order, once each: a playlist holds a show once
+// for each of its episodes.
 func liveKeys(ctx context.Context, pms *plex.PMSClient, collection bool, ratingKey string) ([]string, error) {
 	var keys []string
 	if collection {
@@ -77,7 +79,9 @@ func liveKeys(ctx context.Context, pms *plex.PMSClient, collection bool, ratingK
 		return nil, err
 	}
 	for _, e := range entries {
-		keys = append(keys, e.Item.RatingKey)
+		if !slices.Contains(keys, e.Item.RatingKey) {
+			keys = append(keys, e.Item.RatingKey)
+		}
 	}
 	return keys, nil
 }
