@@ -207,9 +207,12 @@ func (s *Service) SyncLibrary(ctx context.Context, j *jobs.Job) error {
 	if lib, err = tn.SaveLibrary(ctx, conn.ID, lib.SectionKey, sections[i].Title, sections[i].Type, false); err != nil {
 		return err
 	}
-	pls, err := readPlaylists(ctx, pms)
-	if err != nil {
-		return err
+	// A TV library keeps no playlists, so its sync reads none.
+	var pls []store.CatalogPlaylist
+	if lib.MediaType != mediaShow {
+		if pls, err = readPlaylists(ctx, pms); err != nil {
+			return err
+		}
 	}
 	if err := s.syncLibrary(ctx, tn, pms, lib, pls, j, &progress{j: j}); err != nil {
 		return fmt.Errorf("sync section %s: %w", lib.SectionKey, err)

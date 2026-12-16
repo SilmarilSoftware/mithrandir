@@ -232,7 +232,13 @@ func TestSyncReadsShowSections(t *testing.T) {
 		t.Errorf("TV playlists = %+v, %v; want none", pls, err)
 	}
 
-	// A webhook's sync of the TV library reads its shows alone.
+	// A webhook's sync of the TV library reads its shows alone. It reads no
+	// playlists, so one Plex cannot list does not fail it.
+	newPMS := e.svc.NewPMS
+	e.svc.NewPMS = func(baseURL, token string) (PMS, error) {
+		pms, err := newPMS(baseURL, token)
+		return noPlaylistsPMS{PMS: pms}, err
+	}
 	run, started, err := e.svc.StartLibrarySync(ctx, e.tn, tv.ID)
 	if err != nil || !started {
 		t.Fatalf("StartLibrarySync = %v, %v", started, err)
@@ -647,6 +653,13 @@ func TestSyncReadsOnlyEnabledLibraries(t *testing.T) {
 	if l := byTitle()["Later"]; !l.Enabled || l.SyncedAt.IsZero() || liveCount(l) != 1 {
 		t.Errorf("Later after turning it on = %+v with %d items, want synced with 1", l, liveCount(l))
 	}
+}
+
+// noPlaylistsPMS fails to list playlists.
+type noPlaylistsPMS struct{ PMS }
+
+func (noPlaylistsPMS) Playlists(context.Context) ([]plex.Playlist, error) {
+	return nil, errors.New("playlists unavailable")
 }
 
 // hookPMS calls onMovies before each movie page it reads.
