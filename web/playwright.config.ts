@@ -97,7 +97,11 @@ function plexRealConfig(): PlaywrightTestConfig {
 					MITHRANDIR_DATABASE_PATH: join(mkdtempSync(join(tmpdir(), 'mithrandir-plex-real-')), 'db')
 				},
 				reuseExistingServer: false,
-				timeout: 30_000
+				timeout: 30_000,
+				// Stop it as a host would, so a binary built with -cover (the
+				// harness's) writes what it ran before it exits. Playwright's
+				// default, SIGKILL, would lose it.
+				gracefulShutdown: { signal: 'SIGTERM', timeout: 15_000 }
 			}
 		]
 	};
