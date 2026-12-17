@@ -76,6 +76,36 @@ func TestReviseDraft(t *testing.T) {
 	}
 }
 
+// labelCatalog gives every item the label.
+type labelCatalog struct {
+	Catalog
+	label string
+}
+
+func (c labelCatalog) Item(ctx context.Context, libraryID, id string) (store.ItemDetail, error) {
+	it, err := c.Catalog.Item(ctx, libraryID, id)
+	it.Labels = append(it.Labels, c.label)
+	return it, err
+}
+
+// A draft's title loses a last word Plex already shows, when it is drafted
+// and when it is renamed, unless its films' label or studio has the word.
+func TestDraftTitlesDropTheWordCollection(t *testing.T) {
+	ctx := context.Background()
+	s, _, alias := draftSession(t)
+	out, errText := call[map[string]any](t, DraftProposal(), s, fmt.Sprintf(`{"title":"Frontier Collection","type":"genre","items":[%d,%d]}`, alias(4), alias(5)))
+	if errText != "" || out["title"] != "Frontier" || s.drafts[0].Title != "Frontier" {
+		t.Errorf("draft_proposal = %v %q, draft %+v; want it titled Frontier", out, errText, s.drafts)
+	}
+	if d, err := s.Revise(ctx, ReviseInput{Draft: "Fourth of July", Title: "Fireworks Playlist"}); err != nil || d.Title != "Fireworks" {
+		t.Errorf("renamed = %+v, %v; want Fireworks", d, err)
+	}
+	s.Catalog = labelCatalog{Catalog: s.Catalog, label: "Criterion Collection"}
+	if d, err := s.Draft(ctx, DraftInput{Title: "Criterion Collection", Type: "label", Items: []int{alias(6), alias(7)}}); err != nil || d.Title != "Criterion Collection" {
+		t.Errorf("label draft = %+v, %v; want the label's own name", d, err)
+	}
+}
+
 func TestNewDraftsDoNotDuplicateOpenOnes(t *testing.T) {
 	s, _, alias := draftSession(t)
 	in := fmt.Sprintf(`{"title":"FOURTH of July","type":"genre","items":[%d,%d]}`, alias(4), alias(5))
