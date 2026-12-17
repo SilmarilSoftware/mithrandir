@@ -355,12 +355,13 @@ func TestCollectionOverlaps(t *testing.T) {
 }
 
 // Migration 0060 drops a last word "Collection" or "Playlist" from the
-// titles of proposals waiting for review, as proposals.CleanTitle does for
-// new ones, and leaves every other title as it was.
+// titles of staged proposals nobody has touched, as proposals.CleanTitle
+// does for new ones, and leaves every other title as it was: a person's
+// edit, an approved proposal's, an addition's.
 func TestMigrationDropsTheCollectionWordFromWaitingTitles(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	s, _ := openIdentity(t)
+	s, now := openIdentity(t)
 	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
 	conn := mustConnection(t, tn, "conn-a")
 	lib, err := tn.SaveLibrary(ctx, conn.ID, "1", "Movies", "movie", true)
@@ -393,12 +394,15 @@ func TestMigrationDropsTheCollectionWordFromWaitingTitles(t *testing.T) {
 	for _, c := range []struct {
 		title, target, state, output string
 		items                        []string
+		edit                         string
 		want                         string
 	}{
 		{title: "Evangelion Collection", want: "Evangelion"},
 		{title: "Demon Slayer: Kimetsu no Yaiba COLLECTION", want: "Demon Slayer: Kimetsu no Yaiba"},
 		{title: "Night Drives - Playlist", target: "playlist", want: "Night Drives"},
-		{title: "Glimmerfall Collection", state: "approved", want: "Glimmerfall"},
+		{title: "Glimmerfall Collection", state: "approved", want: "Glimmerfall Collection"},
+		{title: "Family Night", edit: "Family Collection", want: "Family Collection"},
+		{title: "Kids Collection", edit: "Kids Collection", want: "Kids Collection"},
 		{title: "The Criterion Collection", items: []string{"Alpha", "Gamma"}, want: "The Criterion Collection"},
 		{title: "Road Trip Playlist", target: "playlist", items: []string{"Beta", "Delta"}, want: "Road Trip Playlist"},
 		{title: "Beta Collection", items: []string{"Beta", "Delta"}, want: "Beta"},
@@ -420,9 +424,15 @@ func TestMigrationDropsTheCollectionWordFromWaitingTitles(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.db.ExecContext(ctx, `UPDATE proposals SET state = ?, output_id = nullif(?, '') WHERE id = ?`,
-			cmp.Or(c.state, "staged"), c.output, p.ID); err != nil {
+		if _, err := s.db.ExecContext(ctx, `UPDATE proposals SET state = ?, output_id = nullif(?, ''), updated_at = created_at + ? WHERE id = ?`,
+			cmp.Or(c.state, "staged"), c.output, len(c.state), p.ID); err != nil {
 			t.Fatal(err)
+		}
+		if c.edit != "" {
+			*now = now.Add(time.Second)
+			if err := tn.EditProposal(ctx, p.ID, ProposalEdit{Title: &c.edit}); err != nil {
+				t.Fatal(err)
+			}
 		}
 		checks = append(checks, check{p.ID, c.title, c.want})
 	}

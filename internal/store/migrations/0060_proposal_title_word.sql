@@ -1,7 +1,12 @@
 -- Titles a model gives lose a last word "Collection" or "Playlist", which
 -- Plex already shows (proposals.CleanTitle). This applies the rule to the
--- proposals already waiting for review, staged or approved:
--- "Evangelion Collection" becomes "Evangelion".
+-- proposals already waiting for review: "Evangelion Collection" becomes
+-- "Evangelion".
+--
+-- Only a staged proposal nobody has touched since it was staged
+-- (updated_at = created_at) still has the model's title. Every edit and
+-- state change moves updated_at, so a title a person typed is never
+-- changed, and neither is an approved proposal.
 --
 -- A title keeps the word when a studio or label of one of its items has it
 -- ("The Criterion Collection"), or when only an article or a possessive
@@ -13,7 +18,7 @@
 -- +goose Up
 UPDATE proposals
 SET title = rtrim(substr(title, 1, length(title) - length('collection')), ' -:,|–—·')
-WHERE state IN ('staged', 'approved') AND output_id IS NULL
+WHERE state = 'staged' AND updated_at = created_at AND output_id IS NULL
     AND lower(title) LIKE '% collection'
     AND lower(trim(rtrim(substr(title, 1, length(title) - length('collection')), ' -:,|–—·'))) NOT IN (
         '', 'a', 'an', 'the', 'my', 'our', 'your', 'their', 'his', 'her', 'this'
@@ -29,7 +34,7 @@ WHERE state IN ('staged', 'approved') AND output_id IS NULL
 
 UPDATE proposals
 SET title = rtrim(substr(title, 1, length(title) - length('playlist')), ' -:,|–—·')
-WHERE state IN ('staged', 'approved') AND output_id IS NULL
+WHERE state = 'staged' AND updated_at = created_at AND output_id IS NULL
     AND lower(title) LIKE '% playlist'
     AND lower(trim(rtrim(substr(title, 1, length(title) - length('playlist')), ' -:,|–—·'))) NOT IN (
         '', 'a', 'an', 'the', 'my', 'our', 'your', 'their', 'his', 'her', 'this'
