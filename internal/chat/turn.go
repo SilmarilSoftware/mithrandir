@@ -71,7 +71,7 @@ func AskUser() Tool {
 
 // DraftInput is the input of draft_proposal.
 type DraftInput struct {
-	Title       string `json:"title" jsonschema_description:"A short title for the collection or playlist"`
+	Title       string `json:"title" jsonschema_description:"A short title for the collection or playlist, without the word collection or playlist: Evangelion, not Evangelion Collection"`
 	Type        string `json:"type" jsonschema_description:"One of series, universe, actor, director, genre, decade, year, studio, label, plex_collection"`
 	Items       []int  `json:"items" jsonschema_description:"Aliases of the items, from earlier results"`
 	Explanation string `json:"explanation" jsonschema_description:"One or two sentences on why the items belong together"`
@@ -109,12 +109,14 @@ func DraftProposal() Tool {
 				return nil, err
 			}
 			s.drafts = append(s.drafts, d)
-			return map[string]any{"drafted": true, "items": len(d.Items)}, nil
+			return map[string]any{"drafted": true, "title": d.Title, "items": len(d.Items)}, nil
 		})
 }
 
 // Draft checks a draft_proposal input and maps its aliases to item IDs of
-// the session's library. Its errors are written for the model.
+// the session's library. Its title is cleaned (see proposals.CleanTitle),
+// keeping a word the items' studios or labels have. Its errors are written
+// for the model.
 func (s *Session) Draft(ctx context.Context, in DraftInput) (Draft, error) {
 	d := Draft{Title: strings.TrimSpace(in.Title), Type: proposals.Type(in.Type), Explanation: strings.TrimSpace(in.Explanation),
 		Target: proposals.Target(in.Target)}
@@ -136,6 +138,7 @@ func (s *Session) Draft(ctx context.Context, in DraftInput) (Draft, error) {
 	case d.Target != proposals.TargetCollection && d.Target != proposals.TargetPlaylist:
 		return Draft{}, fmt.Errorf("unknown target %q; use collection or playlist", in.Target)
 	}
+	var names []string
 	for _, alias := range in.Items {
 		id, ok := s.Aliases.ID(alias)
 		if !ok {
@@ -144,13 +147,16 @@ func (s *Session) Draft(ctx context.Context, in DraftInput) (Draft, error) {
 		if slices.Contains(d.Items, id) {
 			continue
 		}
-		if _, err := s.Catalog.Item(ctx, s.LibraryID, id); errors.Is(err, store.ErrNotFound) {
+		it, err := s.Catalog.Item(ctx, s.LibraryID, id)
+		if errors.Is(err, store.ErrNotFound) {
 			return Draft{}, fmt.Errorf("item %d is not in this library", alias)
 		} else if err != nil {
 			return Draft{}, err
 		}
 		d.Items = append(d.Items, id)
+		names = append(append(names, it.Studio), it.Labels...)
 	}
+	d.Title = proposals.CleanTitle(d.Title, names...)
 	return d, nil
 }
 

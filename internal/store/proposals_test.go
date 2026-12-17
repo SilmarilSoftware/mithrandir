@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"reflect"
@@ -350,5 +351,104 @@ func TestCollectionOverlaps(t *testing.T) {
 	}
 	if got := collectionOverlaps(nil); got.InCollection != 0 || got.Collections == nil || len(got.Collections) != 0 {
 		t.Errorf("collectionOverlaps(nil) = %+v, want zero with an empty list", got)
+	}
+}
+
+// Migration 0060 drops a last word "Collection" or "Playlist" from the
+// titles of staged proposals nobody has touched, as proposals.CleanTitle
+// does for new ones, and leaves every other title as it was: a person's
+// edit, an approved proposal's, an addition's.
+func TestMigrationDropsTheCollectionWordFromWaitingTitles(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, now := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleAdmin)
+	conn := mustConnection(t, tn, "conn-a")
+	lib, err := tn.SaveLibrary(ctx, conn.ID, "1", "Movies", "movie", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tn.SaveLibraryItems(ctx, lib.ID, "sync-1", []CatalogItem{
+		{RatingKey: "a", MediaType: "movie", Title: "Alpha", Studio: "The Criterion Collection"},
+		{RatingKey: "b", MediaType: "movie", Title: "Beta", Labels: []string{"Road Trip Playlist"}},
+		{RatingKey: "c", MediaType: "movie", Title: "Gamma"},
+		{RatingKey: "d", MediaType: "movie", Title: "Delta"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := tn.LibraryItems(ctx, lib.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]string{}
+	for _, it := range stored {
+		ids[it.Title] = it.ID
+	}
+	run, err := tn.CreateProposalRun(ctx, lib.ID, "auto")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain := []string{"Gamma", "Delta"}
+	type check struct{ id, title, want string }
+	var checks []check
+	for _, c := range []struct {
+		title, target, state, output string
+		items                        []string
+		edit                         string
+		want                         string
+	}{
+		{title: "Evangelion Collection", want: "Evangelion"},
+		{title: "Demon Slayer: Kimetsu no Yaiba COLLECTION", want: "Demon Slayer: Kimetsu no Yaiba"},
+		{title: "Night Drives - Playlist", target: "playlist", want: "Night Drives"},
+		{title: "Glimmerfall Collection", state: "approved", want: "Glimmerfall Collection"},
+		{title: "Family Night", edit: "Family Collection", want: "Family Collection"},
+		{title: "Kids Collection", edit: "Kids Collection", want: "Kids Collection"},
+		{title: "The Criterion Collection", items: []string{"Alpha", "Gamma"}, want: "The Criterion Collection"},
+		{title: "Road Trip Playlist", target: "playlist", items: []string{"Beta", "Delta"}, want: "Road Trip Playlist"},
+		{title: "Beta Collection", items: []string{"Beta", "Delta"}, want: "Beta"},
+		{title: "My Collection", want: "My Collection"},
+		{title: "Recollection", want: "Recollection"},
+		{title: "Harbor Watch Collection", state: "rejected", want: "Harbor Watch Collection"},
+		{title: "Moon Lantern Collection", state: "applied", want: "Moon Lantern Collection"},
+		{title: "Add Gamma to Star Wars Collection", output: "o-star-wars", want: "Add Gamma to Star Wars Collection"},
+	} {
+		if c.items == nil {
+			c.items = plain
+		}
+		var items []string
+		for _, title := range c.items {
+			items = append(items, ids[title])
+		}
+		p, err := tn.CreateProposal(ctx, NewProposal{RunID: run.ID, Type: "series", Title: c.title,
+			Target: cmp.Or(c.target, "collection"), ItemIDs: items})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.db.ExecContext(ctx, `UPDATE proposals SET state = ?, output_id = nullif(?, ''), updated_at = created_at + ? WHERE id = ?`,
+			cmp.Or(c.state, "staged"), c.output, len(c.state), p.ID); err != nil {
+			t.Fatal(err)
+		}
+		if c.edit != "" {
+			*now = now.Add(time.Second)
+			if err := tn.EditProposal(ctx, p.ID, ProposalEdit{Title: &c.edit}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		checks = append(checks, check{p.ID, c.title, c.want})
+	}
+	p, err := newProvider(s.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.DownTo(ctx, 59); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range checks {
+		if got, err := tn.Proposal(ctx, c.id); err != nil || got.Title != c.want {
+			t.Errorf("%q after migrating = %q, %v; want %q", c.title, got.Title, err, c.want)
+		}
 	}
 }

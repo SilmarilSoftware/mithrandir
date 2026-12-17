@@ -849,7 +849,7 @@ func newPrompts(w media.Kind, questions map[proposals.Type]string) prompts {
 Answer the question with JSON only:
 - keep: true if the answer is yes. false if it is no, or if the ` + w.Many + ` only belong together for another reason than the one given.
 - members: the numbers of the ` + w.Many + ` that belong. Use only numbers from the list, each once. You may leave ` + w.Many + ` out but never add any. Keep at least 2.
-- title: a short collection title, at most 80 characters.
+- title: a short collection title, at most 80 characters. Name what they share, without the word collection: "Evangelion", not "Evangelion Collection".
 - type: what the ` + w.Many + ` you kept have in common, one of ` + typeList() + `.
 - reason: one sentence on why.`,
 		addition: `You help keep the collections of a ` + w.Library + ` complete. You get one collection the library already has, with some of the ` + w.Many + ` in it, then one line per ` + w.One + ` that might belong in it too, each starting with its number.
@@ -899,7 +899,8 @@ var errNotJSON = errors.New("the reply was not JSON in the requested format")
 // error when the answer is invalid. A kept group keeps its own type, and an
 // answer that keeps it as another type is a drop (see candidates.Validate).
 // An addition is kept with the films that belong in its collection, under
-// the collection's title. A group whose answer is invalid twice, or that
+// the collection's title. Any other kept group's title is cleaned (see
+// proposals.CleanTitle). A group whose answer is invalid twice, or that
 // does not fit the context window, is skipped with the reason. Only a
 // failed call is an error.
 func judge(ctx context.Context, m ai.Model, p prompts, g candidates.Group, byID map[string]candidates.Item) (store.CategorizeResult, error) {
@@ -950,6 +951,11 @@ func judge(ctx context.Context, m ai.Model, p prompts, g candidates.Group, byID 
 		}
 		if g.Into != "" {
 			v.Title = g.IntoTitle
+		} else {
+			// The key names the group by its source, such as a studio,
+			// whose own name may end in "Collection".
+			_, name, _ := strings.Cut(g.Key, ":")
+			v.Title = proposals.CleanTitle(v.Title, name)
 		}
 		res.Outcome, res.Type, res.Title, res.ItemIDs = store.CategorizeKept, string(v.Type), v.Title, v.Items
 		return res, nil

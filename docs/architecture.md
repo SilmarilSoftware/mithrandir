@@ -300,6 +300,10 @@ title and exactly its items.
   name films by title. Drafts stage nothing until the user presses Send to
   review; nothing is staged by parsing the user's words. One AI request per
   user at a time.
+- **Titles.** A title the model gives, in Categorize or Chat, loses a last
+  word Plex already shows (`proposals.CleanTitle`): "Evangelion", not
+  "Evangelion Collection". It keeps one that its films' studio or label has
+  ("The Criterion Collection"). A title a person types is theirs.
 - **New media.** After a sync adds films to a library with managed
   collections, `outputs.new_media` asks the categorize model which collection
   each new film fits. A collection with auto-apply on gets it added; others

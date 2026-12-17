@@ -417,6 +417,39 @@ func TestSyncCategorizesAndStagesValidAnswers(t *testing.T) {
 	e.checkRequests(t)
 }
 
+// A model often ends a title with "Collection", which Plex already shows.
+// The word goes, unless the studio or label the group is named for has it.
+func TestKeptTitlesDropTheWordCollection(t *testing.T) {
+	criterion := func(fx *fakeplex.Fixture) {
+		for i, m := range fx.Sections[0].Movies {
+			if m.Studio == "Tidewater Films" {
+				fx.Sections[0].Movies[i].Studio = "The Tidewater Collection"
+			}
+		}
+	}
+	e := setupFixture(t, store.PlexRoleOwner, map[string]string{ai.ModelRoleCategorize: "judge"}, criterion,
+		answer(harbor, `{"keep": true, "members": [1, 2, 3, 4], "title": "Harbor Watch Collection", "type": "series", "reason": "Sequels."}`),
+		answer(glimmer, dropped),
+		answer(dev, `{"keep": true, "members": [1, 2], "title": "Dev Sample: Collection", "type": "director", "reason": "One director."}`),
+		answer(eli, dropped),
+		answer("from the studio The Tidewater Collection", `{"keep": true, "members": [1, 2, 3], "title": "The Tidewater Collection", "type": "studio", "reason": "One studio."}`),
+		answer(rewatch, dropped),
+	)
+	e.sync(t)
+	var got []string
+	for _, p := range e.staged(t) {
+		title, _, _ := strings.Cut(p, " [")
+		got = append(got, title)
+	}
+	slices.Sort(got)
+	if want := []string{"Dev Sample", "Harbor Watch", "The Tidewater Collection"}; !slices.Equal(got, want) {
+		t.Errorf("staged titles = %q, want %q", got, want)
+	}
+	if err := e.llm.AssertDone(); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestARunJudgesOneBatch(t *testing.T) {
 	ctx := context.Background()
 	e := setup(t, store.PlexRoleOwner,
