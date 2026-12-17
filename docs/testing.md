@@ -244,6 +244,12 @@ with its own.
 - Mithrandir reaches Plex as it would in a home, through the connections
   plex.tv lists. The journey approves the plex.tv PIN as Plex Web with the
   test owner's token; sign-in has no test-only path.
+- Every suite but `perf` runs with coverage on (`go test -coverpkg=./...`,
+  or a binary built with `-cover` for the journey) and counts it against all
+  product code. The run's summary page shows each suite's coverage per
+  package as a notice, and the log keeps the blocks that ran in a folded
+  group, so a report can find what only real Plex and real models reach.
+  `perf` stays uninstrumented: coverage slows what it times.
 - Railway ends a stream after 15 minutes, so a suite must fit in that. Next:
   the live `providers` contracts.
 

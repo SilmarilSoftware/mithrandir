@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -85,10 +86,11 @@ func TestReport(t *testing.T) {
 		want          bool
 		wantInSummary string
 	}{
-		{"passes", result{changedStmts: 10, changedCovered: 9, covered: 90, all: 100}, 90, 87, true, "90.0% (9 of 10"},
-		{"too few changed lines covered", result{changedStmts: 10, changedCovered: 8, covered: 90, all: 100}, 90, 87, false, "Below the minimum"},
+		{"passes", result{diffed: true, changedStmts: 10, changedCovered: 9, covered: 90, all: 100}, 90, 87, true, "90.0% (9 of 10"},
+		{"too few changed lines covered", result{diffed: true, changedStmts: 10, changedCovered: 8, covered: 90, all: 100}, 90, 87, false, "Below the minimum"},
 		{"below the floor", result{covered: 86, all: 100}, 90, 87, false, "Below the floor"},
-		{"no changed statements", result{covered: 90, all: 100}, 90, 87, true, "no changed statements"},
+		{"no changed statements", result{diffed: true, covered: 90, all: 100}, 90, 87, true, "no changed statements"},
+		{"no base, no floor", result{covered: 30, all: 100}, 90, 0, true, "30.0% (30 of 100 statements)\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -101,6 +103,59 @@ func TestReport(t *testing.T) {
 				t.Errorf("summary lacks %q:\n%s", tt.wantInSummary, b.String())
 			}
 		})
+	}
+}
+
+// A harness suite's profile counts against every product block, which the
+// second profile lists unrun: per package, as a GitHub notice and block by
+// block for the coverage report.
+func TestSuiteReport(t *testing.T) {
+	t.Parallel()
+	suite, err := readProfile(strings.NewReader(`mode: set
+github.com/SilmarilSoftware/mithrandir/internal/plex/pms.go:10.2,12.3 3 1
+github.com/SilmarilSoftware/mithrandir/internal/fakeplex/fake.go:1.1,9.2 50 1
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, err := readProfile(strings.NewReader(`mode: set
+github.com/SilmarilSoftware/mithrandir/internal/plex/pms.go:10.2,12.3 3 0
+github.com/SilmarilSoftware/mithrandir/internal/plex/pms.go:20.2,21.3 1 0
+github.com/SilmarilSoftware/mithrandir/internal/store/store.go:5.2,8.3 4 0
+github.com/SilmarilSoftware/mithrandir/cmd/mithrandir/main.go:3.2,4.3 2 0
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := profile{}
+	p.merge(suite)
+	p.merge(all)
+
+	if got, want := p.byPackage(), []pkgCoverage{
+		{"internal/plex", 3, 4}, {"internal/store", 0, 4}, {"cmd/mithrandir", 0, 2},
+	}; !slices.Equal(got, want) {
+		t.Errorf("byPackage = %v, want %v", got, want)
+	}
+
+	var table strings.Builder
+	packageTable(&table, p)
+	if !strings.Contains(table.String(), "| internal/plex | 75.0% | 4 |") {
+		t.Errorf("table lacks internal/plex:\n%s", table.String())
+	}
+
+	// Packages nothing ran in are left out. The percent signs and line
+	// breaks are escaped, as GitHub reads them, and so are the title's colon
+	// and comma.
+	want := "::notice title=Harness coverage%3A plex%2C real::Product code 30.0%25 (3 of 10 statements)%0Aplex 75.0%25"
+	if got := notice("Harness coverage: plex, real", p); got != want {
+		t.Errorf("notice =\n%s\nwant\n%s", got, want)
+	}
+
+	var blocks strings.Builder
+	writeBlocks(&blocks, "plex", p)
+	wantBlocks := "::group::Covered blocks (plex)\ncoverage: covered blocks of plex begin\ninternal/plex/pms.go 10 12 3\ncoverage: covered blocks of plex end\n::endgroup::\n"
+	if blocks.String() != wantBlocks {
+		t.Errorf("blocks =\n%s\nwant\n%s", blocks.String(), wantBlocks)
 	}
 }
 

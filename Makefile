@@ -77,8 +77,10 @@ release-smoke:
 	scripts/release-smoke.sh dist $(MODEL_ARCHIVE)
 
 ## contract-plex: the Plex contract suites; fakeplex unless MITHRANDIR_CONTRACT_PLEX_TOKEN is set (writes also need MITHRANDIR_CONTRACT_PLEX_WRITES=disposable, test server only)
+# TESTFLAGS adds go test flags, such as the harness's coverage flags.
+TESTFLAGS ?=
 contract-plex:
-	go test -race -count=1 -run '^TestContract' -v ./internal/plex/
+	go test -race -count=1 $(TESTFLAGS) -run '^TestContract' -v ./internal/plex/
 
 ## contract-providers: the model provider contract suites; recordings unless a provider key is set
 contract-providers:
@@ -152,9 +154,11 @@ secrets:
 
 ## build: build bin/mithrandir
 # GOEXPERIMENT=simd makes the builtin embedder several times faster on amd64,
-# as in the image and release builds. Tests run without it.
+# as in the image and release builds. Tests run without it. BUILDFLAGS adds
+# go build flags, such as -cover for the harness's plex-journey suite.
+BUILDFLAGS ?=
 build: web
-	CGO_ENABLED=0 GOEXPERIMENT=simd go build -trimpath -ldflags "$(LDFLAGS)" -o bin/mithrandir ./cmd/mithrandir
+	CGO_ENABLED=0 GOEXPERIMENT=simd go build -trimpath $(BUILDFLAGS) -ldflags "$(LDFLAGS)" -o bin/mithrandir ./cmd/mithrandir
 
 ## budgets: rewrite the query budgets (statements per API read) in testdata/budgets/queries.json
 budgets:

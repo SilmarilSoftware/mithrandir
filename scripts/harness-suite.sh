@@ -60,6 +60,28 @@ private_plex() {
 		<<<"X-Plex-Token: $PLEX_TEST_OWNER_TOKEN" >/dev/null
 }
 
+# Each suite but perf runs with coverage on, so the report shows what real
+# Plex and real models reach. report_coverage prints a suite's product
+# coverage per package as a notice on the GitHub run, and the blocks that ran
+# in a folded group of the log. Coverage never fails a suite. perf stays
+# uninstrumented: coverage slows what it times.
+cover_dir="$PWD/bin/harness-coverage"
+mkdir -p "$cover_dir"
+report_coverage() {
+	go run ./internal/buildtools/cmd/coverage -profile "$2" -packages \
+		-notice "Harness coverage: $1" -blocks "$1" ||
+		echo "harness: could not report the $1 suite's coverage" >&2
+}
+
+# all_blocks writes every product block, none run, to all.out, so a go test
+# suite counts against all product code, not only the packages its tests
+# link: a test binary of cmd/mithrandir links it all, and here runs nothing.
+# It takes the suite's go test flags, to reuse the suite's build cache.
+all_blocks() {
+	go test -count=1 "$@" -coverpkg=./... -coverprofile="$cover_dir/all.out" -run '^$' ./cmd/mithrandir/ >/dev/null ||
+		echo "harness: could not list every product block" >&2
+}
+
 case "${1:?usage: make harness-suite SUITE=<suite>}" in
 plex)
 	private_plex
@@ -70,7 +92,9 @@ plex)
 	MITHRANDIR_CONTRACT_PLEX_TOKEN="$PLEX_TEST_OWNER_TOKEN" \
 		MITHRANDIR_CONTRACT_PLEX_SERVER="$PLEX_TEST_SERVER" \
 		MITHRANDIR_CONTRACT_PLEX_WRITES=disposable \
-		make contract-plex
+		make contract-plex TESTFLAGS="-coverpkg=./... -coverprofile=$cover_dir/plex.out"
+	all_blocks -race
+	report_coverage plex "$cover_dir/plex.out,$cover_dir/all.out"
 	;;
 model)
 	prepare_models
@@ -78,7 +102,10 @@ model)
 	MITHRANDIR_CONTRACT_OLLAMA_URL="$OLLAMA_URL" \
 		MITHRANDIR_CONTRACT_OLLAMA_MODEL="$chat" \
 		MITHRANDIR_CONTRACT_OLLAMA_EMBED_MODELS="$embedders" \
-		go test -count=1 -timeout 30m -run '^TestContractOllama' -v ./internal/ai/
+		go test -count=1 -timeout 30m -coverpkg=./... -coverprofile="$cover_dir/model.out" \
+		-run '^TestContractOllama' -v ./internal/ai/
+	all_blocks
+	report_coverage model "$cover_dir/model.out,$cover_dir/all.out"
 	;;
 plex-journey)
 	# The owner's browser journey (web/e2e/plex-real.spec.ts) with nothing
@@ -90,6 +117,7 @@ plex-journey)
 	go run ./cmd/plexseed -server "$PLEX_TEST_URL"
 	prepare_models
 	start_ticker plex-journey
+	mkdir -p "$cover_dir/plex-journey"
 	make web-deps >/dev/null
 	# The image holds Playwright's Chromium; this downloads one only if web/
 	# moved to a newer Playwright since the image was built.
@@ -98,7 +126,14 @@ plex-journey)
 		PLEX_REAL_CHAT_MODEL="$chat:latest" \
 		PLEX_REAL_EMBED_MODEL="${embedders%%,*}:latest" \
 		PLEX_REAL_RUN_ID="harness$(date +%s)" \
-		CI=1 make e2e-plex-real
+		GOCOVERDIR="$cover_dir/plex-journey" \
+		CI=1 make e2e-plex-real BUILDFLAGS="-cover -coverpkg=./..."
+	# The binary links all product code, so its profile lists every block.
+	if go tool covdata textfmt -i="$cover_dir/plex-journey" -o="$cover_dir/plex-journey.out"; then
+		report_coverage plex-journey "$cover_dir/plex-journey.out"
+	else
+		echo "harness: the plex-journey suite recorded no coverage" >&2
+	fi
 	;;
 perf)
 	# The load test at one size on this fixed-size service. The report's raw
