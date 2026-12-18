@@ -119,12 +119,23 @@ describe('AccountMenu', () => {
 		await fireEvent.click(button);
 		expect(screen.getByRole('link', { name: 'Activity' })).toHaveAttribute('href', '/activity');
 		expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
+		screen.getByRole('link', { name: 'Activity' }).focus();
 		await fireEvent.keyDown(window, { key: 'Escape' });
+		expect(button).toHaveFocus();
 		expect(button).toHaveAttribute('aria-expanded', 'false');
 		await fireEvent.click(button);
 		await fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
 		expect(onsignout).toHaveBeenCalledOnce();
 		expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
+	});
+
+	it('closes without taking focus back when tabbing out of the menu', async () => {
+		render(AccountMenu, { name: 'Mike', onsignout: vi.fn() });
+		const trigger = screen.getByRole('button', { name: 'Account' });
+		await fireEvent.click(trigger);
+		const last = screen.getByRole('button', { name: 'Sign out' });
+		await fireEvent.focusOut(last, { relatedTarget: document.body });
+		expect(trigger).toHaveAttribute('aria-expanded', 'false');
 	});
 
 	it('switches the theme without closing', async () => {

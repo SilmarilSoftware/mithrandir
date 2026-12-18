@@ -8,6 +8,8 @@
 	import { refreshNav, offeredLibraries } from '#lib/shell/nav.svelte.ts';
 	import EmptyState from '../shell/EmptyState.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
+	import { toast } from '../ui/toast.svelte.ts';
+	import Horizon from './Horizon.svelte';
 	import AskBox from './AskBox.svelte';
 	import LibraryTable from './LibraryTable.svelte';
 	import ProposalCard from './ProposalCard.svelte';
@@ -68,6 +70,7 @@
 	}
 
 	async function approve(p: Proposal) {
+		failure = '';
 		approving = p.id;
 		const { error, response } = await api.POST('/api/v1/proposals/{id}/state', {
 			params: { path: { id: p.id } },
@@ -75,6 +78,7 @@
 		});
 		approving = '';
 		if (!response.ok) failure = problemDetail(error, 'Could not approve the proposal.');
+		else toast(`“${p.title}” approved for later. Nothing changed in Plex.`, 'success');
 		void loadProposals();
 		void reload();
 		void refreshNav();
@@ -101,15 +105,25 @@
 	$effect(() => void loadProposals());
 </script>
 
-<div class="flex flex-col gap-14 py-4">
-	<section aria-labelledby="home-ask" class="flex flex-col gap-5">
-		<h1 id="home-ask" class="text-3xl leading-tight font-bold tracking-tight sm:text-5xl">
-			<span class="hidden sm:inline">{greeting(now(), name)}<br /></span>
-			<span class="sm:text-muted-fg">What are we watching?</span>
-		</h1>
-		{#if choices.length}
-			<AskBox libraries={choices} />
-		{/if}
+<div class="flex flex-col gap-7 sm:gap-10 sm:py-3">
+	<section aria-labelledby="home-ask" class="relative isolate lg:py-2">
+		<Horizon />
+		<div class="flex max-w-2xl flex-col gap-3 sm:gap-4 lg:w-7/12">
+			<h1
+				id="home-ask"
+				class="text-3xl leading-tight font-bold tracking-tight max-sm:w-[60%] sm:text-4xl lg:text-5xl"
+			>
+				<span
+					class="mb-1 block font-sans text-sm font-medium tracking-normal wrap-anywhere text-muted-fg sm:mb-2 sm:text-base"
+				>
+					{greeting(now(), name)}
+				</span>
+				What are we watching?
+			</h1>
+			{#if choices.length}
+				<AskBox libraries={choices} />
+			{/if}
+		</div>
 	</section>
 
 	{#if failure}<ErrorState message={failure} />{/if}
@@ -118,15 +132,22 @@
 		<section aria-labelledby="home-waiting" class="flex flex-col gap-4">
 			<div class="flex flex-wrap items-end justify-between gap-3">
 				<div class="flex flex-col gap-1">
-					<h2 id="home-waiting" class="text-2xl font-semibold">Waiting for you</h2>
+					<h2 id="home-waiting" class="text-2xl font-semibold tracking-tight sm:text-3xl">
+						Waiting for you
+					</h2>
 					<p class="text-sm text-muted-fg">{waitingLine(libs)}</p>
 				</div>
 				<div class="flex items-center gap-4">
-					<a href={resolve('review')} class="text-sm text-muted-fg hover:text-fg">All proposals</a>
+					<a
+						href={resolve('review')}
+						class="inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-accent underline-offset-4 hover:underline"
+					>
+						All proposals <span aria-hidden="true">→</span>
+					</a>
 				</div>
 			</div>
 			{#if proposals.length}
-				<div class="grid gap-5 md:grid-cols-2">
+				<div class="grid gap-4 md:grid-cols-2 sm:gap-5">
 					{#each proposals as p (p.id)}
 						<ProposalCard
 							proposal={p}
@@ -143,12 +164,17 @@
 	<section aria-labelledby="home-libraries" class="flex flex-col gap-4">
 		<div class="flex flex-wrap items-end justify-between gap-3">
 			<div class="flex flex-col gap-1">
-				<h2 id="home-libraries" class="text-2xl font-semibold">Your libraries</h2>
+				<h2 id="home-libraries" class="text-2xl font-semibold tracking-tight sm:text-3xl">
+					Your libraries
+				</h2>
 				{#if libs.length}<p class="text-sm text-muted-fg">{librariesLine(libs)}</p>{/if}
 			</div>
 			{#if admin}
-				<a href={resolve('settings/libraries')} class="text-sm text-muted-fg hover:text-fg">
-					Manage in Settings
+				<a
+					href={resolve('settings/libraries')}
+					class="inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-accent underline-offset-4 hover:underline"
+				>
+					Manage in Settings <span aria-hidden="true">→</span>
 				</a>
 			{/if}
 		</div>

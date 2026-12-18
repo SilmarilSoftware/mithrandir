@@ -771,13 +771,20 @@ test('Home shows what waits for review and each library, and asks in a new chat'
 	await mainNav(page).getByRole('link', { name: 'Home' }).click();
 
 	// Approve straight from Home.
-	await potter.getByRole('button', { name: 'Approve' }).click();
+	await potter.getByRole('button', { name: 'Approve for later' }).click();
+	await expect(page.getByRole('status')).toContainText(
+		'“Harry Potter” approved for later. Nothing changed in Plex.'
+	);
 	await expect(potter).toHaveCount(0);
 	await expect(waiting).toContainText('1 proposal waiting in Movies');
 
 	// The library's card; Home shows no row of posters.
 	const movies = page.getByRole('article', { name: 'Movies' });
 	await expect(movies).toContainText('38 of 38');
+	// At the desktop breakpoint the library name still needs room beside its count.
+	await page.setViewportSize({ width: 768, height: 900 });
+	const browse = movies.getByRole('link', { name: 'Browse Movies' });
+	expect(await browse.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 	await expect(page.getByRole('heading', { name: 'From your library' })).toHaveCount(0);
 
 	// Asking opens a new chat with the question on its way. (The demo model

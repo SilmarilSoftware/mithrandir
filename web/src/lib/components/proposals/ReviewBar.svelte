@@ -48,7 +48,7 @@
 </script>
 
 <div
-	class="sticky bottom-14 z-10 -mx-4 flex flex-col gap-3 border-t bg-surface px-4 py-4 md:bottom-4 md:mx-0 md:rounded-lg md:border md:px-5 md:shadow-lg"
+	class="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 -mx-4 flex flex-col gap-3 border-t bg-surface px-4 py-3 md:bottom-4 md:mx-0 md:rounded-lg md:border md:px-5 md:py-4 md:shadow-lg"
 >
 	{#if apply.active}
 		<div class="flex flex-col gap-2" role="status" aria-label="Apply progress">
@@ -104,47 +104,51 @@
 					: 'Nothing was written to Plex.'}
 			</p>
 		{/if}
-		<div class="flex flex-wrap items-center gap-2">
-			<p class="min-w-60 flex-1 text-sm text-muted-fg">
+		<div class="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
+			<p class="text-center text-sm text-balance text-muted-fg md:min-w-60 md:flex-1 md:text-left">
 				{#if p.state === 'approved'}Approved for later.{:else if p.state === 'rejected'}Rejected.{/if}
 				Nothing changes in Plex until you add it.
 			</p>
-			{#if p.state === 'rejected'}
-				<Button
-					variant="ghost"
-					class="text-danger underline"
-					{disabled}
-					onclick={() => (deleting = true)}
-				>
-					Delete
-				</Button>
-				<Button variant="secondary" {disabled} onclick={() => editor.setState('staged')}>
-					Move back to Waiting
-				</Button>
-			{:else}
-				<Button
-					variant="ghost"
-					class="text-muted-fg underline"
-					{disabled}
-					onclick={() => editor.setState('rejected')}
-				>
-					Reject
-				</Button>
-				{#if p.state === 'staged'}
-					<Button variant="secondary" {disabled} onclick={() => editor.setState('approved')}>
-						Approve for later
+			<div
+				class="flex gap-2 max-md:*:h-auto max-md:*:min-h-11 max-md:*:flex-auto max-md:*:px-2 max-md:*:text-balance max-md:*:whitespace-normal md:ml-auto"
+			>
+				{#if p.state === 'rejected'}
+					<Button
+						variant="ghost"
+						class="text-danger underline"
+						{disabled}
+						onclick={() => (deleting = true)}
+					>
+						Delete
 					</Button>
-				{:else}
 					<Button variant="secondary" {disabled} onclick={() => editor.setState('staged')}>
 						Move back to Waiting
 					</Button>
-				{/if}
-				{#if addable}
-					<Button {disabled} onclick={() => (confirming = true)}>
-						{addsTo ? 'Add to collection' : 'Add to Plex'}
+				{:else}
+					<Button
+						variant="ghost"
+						class="text-muted-fg underline"
+						{disabled}
+						onclick={() => editor.setState('rejected')}
+					>
+						Reject
 					</Button>
+					{#if p.state === 'staged'}
+						<Button variant="secondary" {disabled} onclick={() => editor.setState('approved')}>
+							Approve for later
+						</Button>
+					{:else}
+						<Button variant="secondary" {disabled} onclick={() => editor.setState('staged')}>
+							Move back to Waiting
+						</Button>
+					{/if}
+					{#if addable}
+						<Button {disabled} onclick={() => (confirming = true)}>
+							{addsTo ? 'Add to collection' : 'Add to Plex'}
+						</Button>
+					{/if}
 				{/if}
-			{/if}
+			</div>
 		</div>
 	{/if}
 </div>

@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { api, problemDetail } from '#lib/api/client.ts';
 	import { plainMentions } from '#lib/components/chat/mentions.ts';
+	import { demoChatRefusal, showDemoRefusal } from '#lib/demo.svelte.ts';
 	import { suggestions } from '#lib/home/home.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { libraryNames } from '#lib/library/names.ts';
@@ -11,7 +12,13 @@
 	import Button from '../ui/Button.svelte';
 	import LibraryPicker from '../ui/LibraryPicker.svelte';
 
-	type Choice = { id: string; title: string; enabled: boolean; serverName?: string };
+	type Choice = {
+		id: string;
+		title: string;
+		enabled: boolean;
+		mediaType: string;
+		serverName?: string;
+	};
 
 	// Home's ask box: sending starts a new chat in the picked library and opens
 	// it, with the question already on its way. It opens on the library this
@@ -32,18 +39,24 @@
 	// The public demo's chat answers only its own questions. The ask box
 	// sends plain text, so it offers those that mention nothing.
 	const ideas = $derived(
-		session.demo ? (session.demo.prompts ?? []).filter((p) => plainMentions(p) === p) : suggestions
+		session.demo
+			? (session.demo.prompts ?? []).filter((p) => plainMentions(p) === p)
+			: suggestions(library?.mediaType)
 	);
 
 	let text = $state('');
 	let sending = $state(false);
 	let failure = $state('');
-	let input: HTMLInputElement | undefined = $state();
+	let input: HTMLTextAreaElement | undefined = $state();
 
 	async function ask(e: Event) {
 		e.preventDefault();
 		const body = text.trim();
 		if (!body || !libraryId || sending) return;
+		if (session.demo && !ideas.includes(body)) {
+			showDemoRefusal(demoChatRefusal);
+			return;
+		}
 		[sending, failure] = [true, ''];
 		const started = await api.POST('/api/v1/libraries/{id}/conversations', {
 			params: { path: { id: libraryId } },
@@ -75,32 +88,46 @@
 <div class="flex flex-col gap-3">
 	<form
 		onsubmit={ask}
-		class="flex max-w-3xl items-center gap-2 rounded-2xl border bg-surface p-2 sm:pl-5"
+		class="composer grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 p-2 sm:gap-2 sm:p-2.5 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
 	>
-		<span class="hidden shrink-0 text-base text-muted-fg sm:inline">Ask about</span>
-		<LibraryPicker {libraries} value={libraryId} label="Ask about" onpick={pick} />
-		<input
+		<textarea
 			bind:this={input}
 			bind:value={text}
 			aria-label={`Ask about ${libraryTitle}`}
-			placeholder="a mood, a theme, a person…"
-			class="h-11 min-w-0 flex-1 bg-transparent text-base placeholder:text-muted-fg focus:outline-none"
-		/>
-		<Button
-			type="submit"
-			class="h-11 rounded-xl px-5"
-			disabled={sending || !text.trim() || !libraryId}
-		>
-			Ask
+			rows="1"
+			placeholder={session.demo ? 'Try a suggestion below…' : 'Ask about a mood, genre or actor…'}
+			class="col-span-full field-sizing-content max-h-40 min-h-11 w-full resize-none bg-transparent px-2 py-2.5 text-base placeholder:text-muted-fg focus:outline-none sm:col-span-1"
+			onkeydown={(event) => {
+				if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) void ask(event);
+			}}></textarea>
+		<div class="flex min-w-0 items-center gap-2 sm:order-first sm:border-r sm:pr-3">
+			<LibraryPicker
+				{libraries}
+				value={libraryId}
+				label="Ask about"
+				onpick={pick}
+				class="rounded-full"
+			/>
+		</div>
+		<Button type="submit" class="h-11 px-4" disabled={sending || !text.trim() || !libraryId}>
+			{sending ? 'Asking…' : 'Ask'}
+			<svg
+				aria-hidden="true"
+				class="size-4"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M4 12h16m-7-7 7 7-7 7" />
+			</svg>
 		</Button>
 	</form>
-	<div class="flex flex-wrap gap-2" aria-label="Suggestions" role="group">
+	<div class="flex flex-wrap gap-1.5 sm:gap-2" aria-label="Suggestions" role="group">
 		{#each ideas as s (s)}
-			<button
-				type="button"
-				onclick={() => suggest(s)}
-				class="rounded-full border px-3.5 py-1.5 text-sm text-muted-fg hover:bg-raised hover:text-fg"
-			>
+			<button type="button" onclick={() => suggest(s)} disabled={sending} class="suggestion">
 				{s}
 			</button>
 		{/each}

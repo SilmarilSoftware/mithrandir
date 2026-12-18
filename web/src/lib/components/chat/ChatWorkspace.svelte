@@ -241,7 +241,7 @@
 
 	// The public demo's chat answers only its own questions, so it offers
 	// them all.
-	const ideas = $derived(session.demo?.prompts ?? suggestions.slice(0, 3));
+	const ideas = $derived(session.demo?.prompts ?? suggestions(library?.mediaType).slice(0, 3));
 
 	// An idea fills the composer, its mentions written as picked ones.
 	function suggest(idea: string) {
@@ -615,11 +615,11 @@
 		>
 			<div
 				class={[
-					'relative gap-2 rounded-2xl border bg-surface has-[textarea:focus]:border-ring',
+					'composer relative gap-2',
 					welcome
 						? choosing
-							? 'grid grid-cols-[minmax(0,1fr)_auto_auto] items-center p-3 shadow-sm'
-							: 'grid grid-cols-[minmax(0,1fr)_auto] items-center p-3 shadow-sm'
+							? 'grid grid-cols-[minmax(0,1fr)_auto_auto] items-center p-3'
+							: 'grid grid-cols-[minmax(0,1fr)_auto] items-center p-3'
 						: choosing
 							? 'flex flex-wrap items-end p-2 sm:flex-nowrap'
 							: 'flex items-end p-2'
@@ -637,7 +637,9 @@
 					onsubmit={send}
 					class={choosing && !welcome ? 'order-first basis-full sm:order-none sm:basis-auto' : ''}
 					placeholder={welcome
-						? 'Ask about a mood, genre or actor…'
+						? session.demo
+							? 'Try a suggestion below…'
+							: 'Ask about a mood, genre or actor…'
 						: messages.length
 							? 'Reply, or ask for changes…'
 							: `Ask about ${library?.title ?? 'this library'}`}
@@ -664,7 +666,7 @@
 					{#each ideas as idea (idea)}
 						<button
 							type="button"
-							class="min-h-10 rounded-full border px-3.5 text-sm text-muted-fg hover:bg-raised hover:text-fg"
+							class="suggestion"
 							disabled={starting}
 							onclick={() => suggest(idea)}
 						>

@@ -98,6 +98,18 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 	await draft.getByRole('link', { name: 'Open in Review' }).click();
 	await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Christmas Classics');
 	await expect(page.getByText('Nothing changes in Plex until you add it.')).toBeVisible();
+	// The page can fit even while the description scrolls inside its field.
+	const description = page.getByRole('textbox', { name: 'Description' });
+	expect(
+		await description.evaluate(
+			(el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight
+		)
+	).toBe(true);
+	const actionTop = (name: string) =>
+		page
+			.getByRole('button', { name, exact: true })
+			.evaluate((el) => el.getBoundingClientRect().top);
+	expect(await actionTop('Reject')).toBe(await actionTop('Add to Plex'));
 	await fitsTheScreen(page);
 	await page.getByRole('button', { name: 'Add to Plex' }).click();
 	await page

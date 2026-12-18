@@ -150,6 +150,18 @@ describe('CollectionGrid', () => {
 		expect(screen.getByText('Nothing matches')).toBeInTheDocument();
 	});
 
+	it('clears title, kind and library together when nothing matches', async () => {
+		const { rerender } = render(CollectionGrid, { outputs, libraries, library: 'movies' });
+		await fireEvent.click(screen.getByRole('button', { name: 'Playlists' }));
+		await fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'zzz' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+		expect(goto).toHaveBeenLastCalledWith('/collections', { reset: false });
+		await rerender({ library: '' });
+		expect(screen.getByRole('searchbox')).toHaveValue('');
+		expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+		expect(cards()).toEqual(['Star Trek', 'Studio Ghibli', 'Rainy Sunday']);
+	});
+
 	it('matches the search and editable Chat prompt to the chosen kind and library', async () => {
 		render(CollectionGrid, { outputs, libraries, library: 'movies' });
 		expect(screen.getByRole('link', { name: 'Ask in Chat' })).toHaveAttribute(

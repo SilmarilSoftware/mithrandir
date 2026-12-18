@@ -56,6 +56,12 @@
 		void goto(resolve(collectionsHref('collections', id)), { reset: false });
 	}
 
+	function clearFilters() {
+		q = '';
+		kind = '';
+		if (library) pickLibrary('');
+	}
+
 	// With libraries on two or more servers a name says the server too.
 	const names = $derived(libraryNames(libraries));
 	const filter = $derived({ library, kind, q });
@@ -106,7 +112,7 @@
 				<div class="relative min-w-0 flex-1 md:w-72 md:flex-initial">
 					<svg
 						aria-hidden="true"
-						class="pointer-events-none absolute top-3 left-3 hidden size-4 fill-none stroke-current stroke-2 text-muted-fg sm:block"
+						class="pointer-events-none absolute top-3 left-3 size-4 fill-none stroke-current stroke-2 text-muted-fg"
 						viewBox="0 0 24 24"
 						stroke-linecap="round"
 					>
@@ -118,7 +124,7 @@
 						bind:value={q}
 						aria-label={search}
 						placeholder={search}
-						class="h-10 sm:pl-9"
+						class="h-10 pl-9"
 					/>
 				</div>
 			</div>
@@ -139,7 +145,16 @@
 			{/if}
 		</p>
 		{#if !shown.length && !made.length}
-			<EmptyState title="Nothing matches">Try another library, kind or title.</EmptyState>
+			<EmptyState title="Nothing matches">
+				<p>Try another library, kind or title.</p>
+				<button
+					type="button"
+					class={buttonVariants({ variant: 'secondary', class: 'mt-4' })}
+					onclick={clearFilters}
+				>
+					Clear filters
+				</button>
+			</EmptyState>
 		{:else if shown.length}
 			<ul
 				aria-label="Collections and playlists"

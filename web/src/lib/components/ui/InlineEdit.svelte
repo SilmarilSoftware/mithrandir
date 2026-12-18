@@ -9,6 +9,7 @@
 		value,
 		onsave,
 		required = false,
+		multiline = false,
 		maxlength,
 		placeholder,
 		disabled = false,
@@ -21,6 +22,8 @@
 		onsave: (value: string) => Promise<boolean>;
 		/** Whether an empty value is refused (it then reverts). */
 		required?: boolean;
+		/** Wrap a description to its content. Enter still saves it. */
+		multiline?: boolean;
 		maxlength?: number;
 		placeholder?: string;
 		disabled?: boolean;
@@ -47,7 +50,8 @@
 	}
 
 	function onkeydown(event: KeyboardEvent) {
-		const input = event.currentTarget as HTMLInputElement;
+		if (event.isComposing || (multiline && event.shiftKey && event.key === 'Enter')) return;
+		const input = event.currentTarget as HTMLInputElement | HTMLTextAreaElement;
 		if (event.key === 'Enter') {
 			event.preventDefault();
 			input.blur();
@@ -57,19 +61,25 @@
 			input.blur();
 		}
 	}
+
+	const field = $derived({
+		'aria-label': label,
+		maxlength,
+		placeholder,
+		disabled,
+		required,
+		onblur: commit,
+		onkeydown,
+		class: cn(
+			'-ml-2.5 w-full min-w-0 rounded-md border border-transparent bg-transparent px-2.5 py-1 placeholder:text-muted-fg hover:border-border focus:border-ring focus:bg-surface focus:outline-none disabled:opacity-60',
+			multiline && 'field-sizing-content resize-none',
+			className
+		)
+	});
 </script>
 
-<input
-	bind:value={draft}
-	aria-label={label}
-	{maxlength}
-	{placeholder}
-	{disabled}
-	{required}
-	onblur={commit}
-	{onkeydown}
-	class={cn(
-		'-ml-2.5 w-full min-w-0 rounded-md border border-transparent bg-transparent px-2.5 py-1 placeholder:text-muted-fg hover:border-border focus:border-border focus:bg-surface focus:outline-none disabled:opacity-60',
-		className
-	)}
-/>
+{#if multiline}
+	<textarea {...field} bind:value={draft}></textarea>
+{:else}
+	<input {...field} bind:value={draft} />
+{/if}

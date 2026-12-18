@@ -12,8 +12,10 @@ The app should feel like a screening room, not an admin console for its own
 plumbing. That means:
 
 - **Chat is the main feature.** Home and a new chat put the ask box and
-  editable suggestions together. Chat keeps the wizard and composer centred
-  until the first send, then keeps the composer below the conversation.
+  editable suggestions together. Suggestions follow the library's media type.
+  On a phone the question has its own row above the library and send button.
+  Chat keeps the wizard and composer centred until the first send, then
+  keeps the composer below the conversation.
   Opening a chat lands on its latest message, and the page follows what
   arrives while the reader stays at the end. A reply reads top to bottom:
   its quiet tool line, its words, then any draft it made, last. A message
@@ -39,6 +41,8 @@ plumbing. That means:
   snapshot to read and copy from Settings.
 - **Say why, then act.** A proposal says why Mithrandir suggested it, and
   "Add to Plex" approves and applies in one step after one confirmation.
+  On Home, the poster and title open the proposal in Review. The separate
+  "Approve for later" action confirms that Plex is unchanged.
   "Nothing changes in Plex until you add it" stays visible wherever a
   proposal can be applied.
 - **An addition never reads as a new collection.** A proposal that adds
@@ -72,6 +76,7 @@ themes, and `src/app.css.test.ts` checks the values and contrast pairs.
 | `success`, `success-soft`             | Good outcomes (connected, applied, all good)                                                                                           |
 | `danger`, `danger-soft`               | Errors and destructive actions, at least 4.5:1 on `surface`                                                                            |
 | `ring`                                | Focus outlines (coral)                                                                                                                 |
+| `sun` `horizon` `dusk` `silhouette`   | Home’s landscape, from the setting sun to the foreground                                                                               |
 | `chart-1` to `chart-4`, `chart-other` | Chart series in that fixed order (coral, teal, gold, violet), then grey for "Other". Marks only, never text; at least 3:1 on `surface` |
 
 **Type.** Inter Tight (600, 700) for headings, Inter (400 to 600) for body
@@ -87,9 +92,10 @@ Tailwind's default scale.
 from the same shape. `Wizard` in `web/src/lib/components/shell` draws it inline
 in `currentColor`. The logo is the wizard in the accent colour beside the name
 in lowercase. A larger wizard heads the signed-out pages, a new chat and
-Settings › About. The tagline is "Your personal AI curator for Plex." The
-favicon and home-screen icons in `web/static/brand` are the wizard in linen on
-a twilight tile in both themes.
+Settings › About. Home pairs its greeting and question with an illustrated
+mountain horizon in the current theme. The tagline is "Your personal AI
+curator for Plex." The favicon and home-screen icons in `web/static/brand`
+are the wizard in linen on a twilight tile in both themes.
 
 ## Layout
 
@@ -120,7 +126,8 @@ a twilight tile in both themes.
 - **Browsing films.** Keep “Not in a collection” beside Filters. Collection
   status, decade and genre combine with the title search. Each choice can
   be cleared on its own. On Collections, the library, kind and title apply
-  to both managed titles and those made in Plex.
+  to both managed titles and those made in Plex. When nothing matches,
+  "Clear filters" resets all three.
 - **Review** keeps an open proposal when it matches the chosen library and
   tab. Changing either filter closes a proposal it excludes. Side by side,
   with nothing open, the first proposal in the tab opens, replacing /review

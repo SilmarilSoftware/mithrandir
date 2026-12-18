@@ -50,15 +50,36 @@
 		return [link.match ?? link.href, ...(link.also ?? [])].some(under);
 	}
 
+	const tabIcons: Record<string, string> = {
+		Home: 'M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z',
+		Chat: 'M21 11a9 8.5 0 0 1-9 8.5 10 10 0 0 1-4-.8L3 21l1.4-5.3A8.5 8.5 0 0 1 3 11a9 8.5 0 0 1 18 0ZM8 9h8m-8 4h5',
+		Review: 'M6 3h12q2 0 2 2v14q0 2-2 2H6q-2 0-2-2V5q0-2 2-2ZM8 12l3 3 5-6',
+		Collections: 'M3 4v16m5-16v16m4-16v16m4-15 5 14'
+	};
 	const tabs = $derived(nav.filter((link) => !link.desktopOnly));
 </script>
+
+{#snippet tabIcon(label: string)}
+	<svg
+		class="size-5"
+		aria-hidden="true"
+		viewBox="0 0 24 24"
+		fill="none"
+		stroke="currentColor"
+		stroke-width="1.8"
+		stroke-linecap="round"
+		stroke-linejoin="round"
+	>
+		<path d={tabIcons[label]} />
+	</svg>
+{/snippet}
 
 {#snippet badge(count: number | undefined, tab: boolean)}
 	{#if count}
 		<span
 			class={[
 				'rounded-full bg-accent px-1.5 text-xs leading-5 font-semibold text-accent-fg',
-				tab && 'absolute top-1 left-1/2 ml-3'
+				tab && 'absolute top-1 left-1/2 ml-2 ring-2 ring-surface'
 			]}
 		>
 			{count > 99 ? '99+' : count}
@@ -69,15 +90,17 @@
 <div class="flex min-h-screen flex-col">
 	{@render notice?.()}
 	<header class="sticky top-0 z-30 border-b bg-bg/95 backdrop-blur">
-		<div class="mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-4 md:gap-6 md:px-6">
+		<div
+			class="mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-4 md:gap-4 md:px-6 lg:gap-8"
+		>
 			<a
 				href={resolve('')}
-				class="flex shrink-0 items-center gap-1.5 font-display text-lg font-semibold tracking-tight lowercase"
+				class="flex shrink-0 items-center gap-2 font-display text-xl font-semibold tracking-tight lowercase"
 			>
 				<Wizard class="w-8.5 text-accent" />
 				Mithrandir
 			</a>
-			<nav aria-label="Main" class="hidden items-center gap-1 md:flex">
+			<nav aria-label="Main" class="mx-auto hidden items-center gap-1 md:flex lg:gap-2">
 				{#each nav as link (link.label)}
 					<!-- Callers pass hrefs already built with resolve(). -->
 					<!-- eslint-disable svelte/no-navigation-without-resolve -->
@@ -85,14 +108,14 @@
 						href={link.href}
 						aria-current={isCurrent(link) ? 'page' : undefined}
 						aria-label={name(link)}
-						class="flex items-center gap-2 rounded-full px-3 py-1.5 text-sm text-muted-fg hover:bg-raised hover:text-fg aria-[current=page]:bg-raised aria-[current=page]:font-medium aria-[current=page]:text-fg"
+						class="flex items-center gap-1.5 rounded-full px-2 py-2 text-sm font-medium text-muted-fg transition-colors hover:bg-raised hover:text-fg aria-[current=page]:bg-accent/15 aria-[current=page]:font-semibold aria-[current=page]:text-fg lg:px-3.5"
 					>
 						{link.label}{@render badge(link.badge, false)}
 					</a>
 					<!-- eslint-enable svelte/no-navigation-without-resolve -->
 				{/each}
 			</nav>
-			<div class="ml-auto flex min-w-0 items-center gap-2">
+			<div class="ml-auto flex min-w-0 items-center gap-2 md:ml-0">
 				{@render actions?.()}
 			</div>
 		</div>
@@ -122,9 +145,9 @@
 				href={link.href}
 				aria-current={isCurrent(link) ? 'page' : undefined}
 				aria-label={name(link)}
-				class="relative flex h-14 items-center justify-center text-sm text-muted-fg aria-[current=page]:font-semibold aria-[current=page]:text-accent"
+				class="relative flex h-14 flex-col items-center justify-center gap-1 text-xs font-medium text-muted-fg aria-[current=page]:font-semibold aria-[current=page]:text-accent"
 			>
-				{link.label}{@render badge(link.badge, true)}
+				{@render tabIcon(link.label)}{link.label}{@render badge(link.badge, true)}
 			</a>
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		{/each}

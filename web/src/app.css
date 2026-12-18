@@ -15,6 +15,11 @@
 	color-scheme: dark;
 
 	--bg: #3a3140;
+	/* Home's illustrated horizon, back to front. */
+	--sun: #fff1c8;
+	--horizon: #ffb482;
+	--dusk: #be6875;
+	--silhouette: #221c30;
 	--surface: #463c4d;
 	--raised: #54495b;
 	--border: #665a6b;
@@ -48,6 +53,10 @@
 	color-scheme: light;
 
 	--bg: #f4eee6;
+	--sun: #fffcde;
+	--horizon: #ffae71;
+	--dusk: #dc8170;
+	--silhouette: #533745;
 	--surface: #fffcf7;
 	--raised: #e9e0d4;
 	--border: #d8cbba;
@@ -133,5 +142,17 @@
 	button:not(:disabled),
 	[role='button']:not([aria-disabled='true']) {
 		cursor: pointer;
+	}
+}
+
+@layer components {
+	.composer {
+		@apply rounded-lg border bg-surface shadow-md transition-shadow;
+	}
+	.composer:has(textarea:focus) {
+		@apply border-ring ring-2 ring-ring/30;
+	}
+	.suggestion {
+		@apply inline-flex min-h-9 items-center justify-center rounded-full border bg-surface/70 px-3.5 py-1.5 text-sm sm:min-h-10 text-muted-fg transition-colors hover:border-muted-fg/60 hover:bg-raised hover:text-fg;
 	}
 }

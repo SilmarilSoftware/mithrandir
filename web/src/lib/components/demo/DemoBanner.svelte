@@ -19,14 +19,17 @@
 
 <aside
 	aria-label="Demo"
-	class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-accent px-4 py-2 text-center text-sm text-accent-fg"
+	class="bg-accent px-4 py-1.5 text-center text-xs text-balance text-accent-fg sm:text-sm"
 >
-	<p>
-		This is a demo on a pretend Plex server. Try anything: it starts afresh in
-		{minutes === 1 ? 'a minute' : `${minutes} minutes`}.
-	</p>
-	<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- another site -->
-	<a href={projectURL} class="font-semibold underline underline-offset-2" rel="noopener">
+	This demo runs on a pretend Plex server and starts afresh in
+	{minutes === 1 ? 'a minute' : `${minutes} minutes`}.
+	<!-- eslint-disable svelte/no-navigation-without-resolve -- another site -->
+	<a
+		href={projectURL}
+		class="ml-1 inline-block font-semibold underline underline-offset-2 sm:ml-2"
+		rel="noopener"
+	>
 		Get Mithrandir
 	</a>
+	<!-- eslint-enable svelte/no-navigation-without-resolve -->
 </aside>
