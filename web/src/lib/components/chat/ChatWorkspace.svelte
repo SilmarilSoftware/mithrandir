@@ -16,7 +16,7 @@
 	import Poster from '../poster/Poster.svelte';
 	import EmptyState from '../shell/EmptyState.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
-	import ChatSky from './ChatSky.svelte';
+	import Wizard from '../shell/Wizard.svelte';
 	import ChatStarters from './ChatStarters.svelte';
 	import LibraryInspiration from './LibraryInspiration.svelte';
 	import Button from '../ui/Button.svelte';
@@ -614,10 +614,8 @@
 			{#if failure}<ErrorState message={failure} onretry={() => ((failure = ''), onready())} />{/if}
 
 			{#if welcome}
-				<ChatSky />
-				<h2
-					class="-mt-3 text-center text-2xl font-semibold tracking-tight text-balance sm:text-4xl"
-				>
+				<Wizard class="mx-auto w-17 text-accent sm:w-20" />
+				<h2 class="text-center text-2xl font-semibold tracking-tight text-balance sm:text-4xl">
 					What would you like to watch?
 				</h2>
 			{:else if messages.length || turn || waiting.length}
