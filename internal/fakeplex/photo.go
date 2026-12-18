@@ -11,8 +11,8 @@ import (
 // allocate a huge image.
 const maxPhotoSide = 2000
 
-// transcodePhoto serves Plex's photo transcoder for movie posters: a PNG of
-// the requested size for any url that is a movie's thumb, showing the film's
+// transcodePhoto serves Plex's photo transcoder for posters: a PNG of the
+// requested size for any url that is a movie's or a show's thumb, showing its
 // title in a colourway picked from the poster path (see poster).
 func (f *Fake) transcodePhoto(w http.ResponseWriter, r *http.Request) {
 	if _, ok := f.reader(w, r); !ok {
@@ -20,7 +20,7 @@ func (f *Fake) transcodePhoto(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	thumb := q.Get("url")
-	movie, ok := f.thumbMovie(thumb)
+	title, year, ok := f.thumbTitle(thumb)
 	if !ok {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
@@ -35,7 +35,7 @@ func (f *Fake) transcodePhoto(w http.ResponseWriter, r *http.Request) {
 	f.photos++
 	f.mu.Unlock()
 	var buf bytes.Buffer
-	if err := png.Encode(&buf, poster(width, height, thumb, movie.Title, movie.Year)); err != nil {
+	if err := png.Encode(&buf, poster(width, height, thumb, title, year)); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -50,19 +50,25 @@ func (f *Fake) Photos() int {
 	return f.photos
 }
 
-// thumbMovie is the movie whose poster path is thumb.
-func (f *Fake) thumbMovie(thumb string) (Movie, bool) {
+// thumbTitle is the title and year of the movie or show whose poster path is
+// thumb.
+func (f *Fake) thumbTitle(thumb string) (string, int, bool) {
 	if thumb == "" {
-		return Movie{}, false
+		return "", 0, false
 	}
 	f.secMu.RLock()
 	defer f.secMu.RUnlock()
 	for _, s := range f.fx.Sections {
 		for _, m := range s.Movies {
 			if m.Thumb == thumb {
-				return m, true
+				return m.Title, m.Year, true
+			}
+		}
+		for _, sh := range s.Shows {
+			if sh.Thumb == thumb {
+				return sh.Title, sh.Year, true
 			}
 		}
 	}
-	return Movie{}, false
+	return "", 0, false
 }

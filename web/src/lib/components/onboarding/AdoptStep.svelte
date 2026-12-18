@@ -100,8 +100,8 @@
      closed drawer per library. -->
 <p class="text-sm">
 	Mithrandir can look after the collections and playlists you already made in Plex, alongside its
-	own. Adopting changes nothing in Plex; from then on, a sync puts back changes made to them in
-	Plex.
+	own. Adopting changes nothing in Plex. If one of them changes in Plex later, Mithrandir shows you
+	what differs and lets you choose which side to keep.
 </p>
 
 {#if listing}

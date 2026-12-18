@@ -58,9 +58,12 @@ After the container starts, open the WebUI at your server's IP address and sign 
     <TagDescription>Newest build of main, before it is released. Expect rough edges.</TagDescription>
   </Branch>
   <Screenshot>https://raw.githubusercontent.com/SilmarilSoftware/mithrandir/main/docs/media/hero.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/SilmarilSoftware/mithrandir/main/docs/media/chat.gif</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/SilmarilSoftware/mithrandir/main/docs/media/chat-welcome-dark.png</Screenshot>
   <Screenshot>https://raw.githubusercontent.com/SilmarilSoftware/mithrandir/main/docs/media/chat-light.png</Screenshot>
   <Screenshot>https://raw.githubusercontent.com/SilmarilSoftware/mithrandir/main/docs/media/review-dark.png</Screenshot>
   <Screenshot>https://raw.githubusercontent.com/SilmarilSoftware/mithrandir/main/docs/media/collection-dark.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/SilmarilSoftware/mithrandir/main/docs/media/activity-light.png</Screenshot>
   <Config Name="WebUI" Target="8080" Default="8484" Mode="tcp" Description="Port for the web interface. 8080 is busy on many Unraid servers, so the host side defaults to 8484." Type="Port" Display="always" Required="true" Mask="false">8484</Config>
   <Config Name="Appdata" Target="/config" Default="/mnt/user/appdata/mithrandir" Mode="rw" Description="The database and deployment.key, the key that encrypts Plex tokens and API keys. Back this folder up; one is no use without the other." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/mithrandir</Config>
   <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User Mithrandir runs as and gives the appdata folder to. 99 is Unraid's nobody." Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
