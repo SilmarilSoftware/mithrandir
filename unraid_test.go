@@ -103,14 +103,19 @@ func TestUnraidTemplateFields(t *testing.T) {
 
 // Unraid shows <Changes> as the app's change log, each "### date" heading
 // as a bar above its items. Entries are dated, newest first, and each one
-// links its release notes.
+// links its release notes. Only the last few releases stay, so the log
+// stays short.
 func TestUnraidChangeLogIsNewestFirst(t *testing.T) {
+	const keep = 3
 	var tpl unraidTemplate
 	readXML(t, templatePath, &tpl)
 
 	entries := strings.Split("\n"+strings.TrimSpace(tpl.Changes), "\n### ")
 	if entries[0] != "" {
 		t.Fatalf("<Changes> starts with %q, want a ### YYYY-MM-DD heading", entries[0])
+	}
+	if n := len(entries) - 1; n == 0 || n > keep {
+		t.Errorf("<Changes> has %d entries, want 1 to %d: drop the oldest when adding a release", n, keep)
 	}
 	var newer time.Time
 	for _, entry := range entries[1:] {

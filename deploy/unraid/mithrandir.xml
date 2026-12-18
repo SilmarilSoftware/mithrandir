@@ -49,10 +49,6 @@ After the container starts, open the WebUI at your server's IP address and sign 
 - Settings › Usage shows admins how the instance is used, counted from your own database.
 - Back up your appdata folder before updating: the database upgrades itself on start.
 - Release notes: https://github.com/SilmarilSoftware/mithrandir/releases/tag/v1.1.0
-
-### 2026-12-13
-- First listing in Community Applications, for Mithrandir 1.0.0.
-- Release notes: https://github.com/SilmarilSoftware/mithrandir/releases
   </Changes>
   <Date>2026-12-13</Date>
   <DefaultTagDescription>Latest release</DefaultTagDescription>
