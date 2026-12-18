@@ -29,6 +29,14 @@ After the container starts, open the WebUI at your server's IP address and sign 
   <Requires>A Plex Media Server and the Plex account that owns it. A model to talk to: Ollama or another OpenAI-compatible server on your network, or an API key for Anthropic, OpenAI, Google Gemini or OpenRouter.</Requires>
   <License>Apache-2.0</License>
   <Changes>
+### 2026-12-18
+- Mithrandir 1.2.1 makes Chat easier to start, with ideas and posters from your own library and follow-up questions after each reply.
+- Chat replies show the films or shows they found as posters you can open.
+- Titles the AI suggests no longer end in "Collection" or "Playlist".
+- Home has a fresh look, and Approve for later now says that nothing changes in Plex.
+- Back up your appdata folder before updating: the database upgrades itself on start.
+- Release notes: https://github.com/SilmarilSoftware/mithrandir/releases/tag/v1.2.1
+
 ### 2026-12-17
 - Mithrandir 1.2.0 adds TV libraries. Auto-categorize, collections, playlists and chat work with shows too, show by show.
 - TV libraries appear after the next sync. Turn them on in Settings › Libraries.
@@ -42,13 +50,6 @@ After the container starts, open the WebUI at your server's IP address and sign 
 - The README is refreshed for 1.1, with new screenshots.
 - No database changes, so going back to 1.1.0 is safe.
 - Release notes: https://github.com/SilmarilSoftware/mithrandir/releases/tag/v1.1.1
-
-### 2026-12-14
-- Mithrandir 1.1.0 lets admins offer several chat models, and people pick one beside Send.
-- A new Activity page lists every change Mithrandir makes to your collections and playlists, with Undo for films added automatically.
-- Settings › Usage shows admins how the instance is used, counted from your own database.
-- Back up your appdata folder before updating: the database upgrades itself on start.
-- Release notes: https://github.com/SilmarilSoftware/mithrandir/releases/tag/v1.1.0
   </Changes>
   <Date>2026-12-13</Date>
   <DefaultTagDescription>Latest release</DefaultTagDescription>
