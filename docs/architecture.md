@@ -423,7 +423,9 @@ runs (`cmd/mithrandir/user.go`); with `--user` it starts as that user.
 The Unraid Community Applications listing is `deploy/unraid/mithrandir.xml`
 plus `ca_profile.xml` at the root. CA reads both from main, so a merge
 updates the listing; `unraid_test.go` checks them against the image, the
-release tags and the install guide.
+release tags and the install guide. The template's `<Changes>` block is the
+change log Unraid shows. Nothing fills it in, so each release adds a dated
+entry at the top with a few highlights and a link to its release notes.
 The homepage, https://silmarilsoftware.github.io/mithrandir/, is `site/`
 plus the README's media, built by `make site`. `pages.yml` publishes it to
 GitHub Pages when either changes on main and after each release, so it names
