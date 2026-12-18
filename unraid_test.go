@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The Unraid template and the Community Applications profile are read from
@@ -33,6 +34,7 @@ type unraidTemplate struct {
 	WebUI       string   `xml:"WebUI"`
 	Overview    string   `xml:"Overview"`
 	Category    string   `xml:"Category"`
+	Changes     string   `xml:"Changes"`
 	Screenshots []string `xml:"Screenshot"`
 	Branches    []struct {
 		Tag string `xml:"Tag"`
@@ -96,6 +98,45 @@ func TestUnraidTemplateFields(t *testing.T) {
 	}
 	if want := rawBase + templatePath; tpl.TemplateURL != want {
 		t.Errorf("TemplateURL = %q, want this file's raw URL %q", tpl.TemplateURL, want)
+	}
+}
+
+// Unraid shows <Changes> as the app's change log, each "### date" heading
+// as a bar above its items. Entries are dated, newest first, and each one
+// links its release notes. Only the last few releases stay, so the log
+// stays short.
+func TestUnraidChangeLogIsNewestFirst(t *testing.T) {
+	const keep = 3
+	var tpl unraidTemplate
+	readXML(t, templatePath, &tpl)
+
+	entries := strings.Split("\n"+strings.TrimSpace(tpl.Changes), "\n### ")
+	if entries[0] != "" {
+		t.Fatalf("<Changes> starts with %q, want a ### YYYY-MM-DD heading", entries[0])
+	}
+	if n := len(entries) - 1; n == 0 || n > keep {
+		t.Errorf("<Changes> has %d entries, want 1 to %d: drop the oldest when adding a release", n, keep)
+	}
+	var newer time.Time
+	for _, entry := range entries[1:] {
+		day, items, _ := strings.Cut(entry, "\n")
+		date, err := time.Parse(time.DateOnly, day)
+		if err != nil {
+			t.Errorf("heading %q is not a YYYY-MM-DD date", day)
+			continue
+		}
+		if !newer.IsZero() && !date.Before(newer) {
+			t.Errorf("%s comes after %s, want newest first", day, newer.Format(time.DateOnly))
+		}
+		newer = date
+		for line := range strings.SplitSeq(strings.TrimSpace(items), "\n") {
+			if !strings.HasPrefix(line, "- ") {
+				t.Errorf("%s: %q is not a - item", day, line)
+			}
+		}
+		if !strings.Contains(items, "\n- Release notes: https://github.com/SilmarilSoftware/mithrandir/releases") {
+			t.Errorf("%s: no \"- Release notes:\" link to this repository's releases", day)
+		}
 	}
 }
 
