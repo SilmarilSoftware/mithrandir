@@ -236,7 +236,10 @@ median of the last 14 nights (`internal/loadtest/cmd/perfcheck`, history kept
 30 days in the Actions cache). One more than 15% slower, and past a floor of
 2 seconds for a phase or 50 ms for a probe, fails the night. Railway's run
 service is several times slower than a laptop, so compare its numbers only
-with its own.
+with its own. Railway's machines are shared, so each run also times a fixed
+hashing job before the app starts and after it stops. When that ran more
+than 15% slower than the median of earlier runs, the machine was busy: the
+night is reported but not judged, and its timings stay out of later medians.
 
 - The plex.tv accounts are throwaway and own nothing but the test server.
 - Write tests name what they create `mithrandir-test-<run id>-…` and delete

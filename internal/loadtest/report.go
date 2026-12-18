@@ -15,7 +15,11 @@ func Markdown(w io.Writer, reps []*Report) {
 	for _, r := range reps {
 		p("## %s movies, %s shows (%s episodes), %s embedder", count(r.Movies), count(r.Shows), count(r.Episodes), r.Embed)
 		p("")
-		p("App peak memory %.0f MB, CPU %s in all. Started %s.", r.AppPeakRSSMB, r.AppCPU.Round(time.Second), r.Started.Format(time.RFC3339))
+		host := ""
+		if r.HostSpeed > 0 {
+			host = fmt.Sprintf(" The host hashed %.0f MiB/s.", r.HostSpeed)
+		}
+		p("App peak memory %.0f MB, CPU %s in all. Started %s.%s", r.AppPeakRSSMB, r.AppCPU.Round(time.Second), r.Started.Format(time.RFC3339), host)
 		p("")
 		p("### Phases")
 		p("")

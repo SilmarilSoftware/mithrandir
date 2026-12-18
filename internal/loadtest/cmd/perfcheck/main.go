@@ -60,8 +60,8 @@ func run(args []string, stdout io.Writer, now time.Time) error {
 	}
 	slower := false
 	for _, r := range nowReps {
-		ms := trend.Compare(past, r)
-		loadtest.TrendMarkdown(stdout, r, ms)
+		host, ms := trend.Compare(past, r)
+		loadtest.TrendMarkdown(stdout, r, host, ms)
 		_, _ = fmt.Fprintln(stdout)
 		for _, m := range ms {
 			slower = slower || m.Regressed

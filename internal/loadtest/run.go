@@ -100,7 +100,11 @@ type Report struct {
 	Builtin      *BuiltinSpeed `json:",omitempty"`
 	AppPeakRSSMB float64
 	AppCPU       time.Duration
-	Notes        []string
+	// HostSpeed is the median of the host speed readings taken before the
+	// app starts and after it stops, in MiB a second (host.go). Reports from
+	// before it was measured have none.
+	HostSpeed float64 `json:",omitempty"`
+	Notes     []string
 }
 
 func (r *Report) note(format string, args ...any) {
@@ -144,6 +148,9 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 	}
 	defer stopLLM()
 
+	// The host's speed, read with the app not yet running and again once it
+	// stops, so the readings never slow the phases they judge.
+	readings := hostReadings()
 	builtinDir := ""
 	if o.Embed == EmbedBuiltin {
 		builtinDir = o.ModelDir
@@ -169,6 +176,8 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 	}
 	a.stop()
 	stopped = true
+	rep.HostSpeed = medianOf(append(readings, hostReadings()...))
+	logf("host speed %.0f MiB/s", rep.HostSpeed)
 	if runErr != nil {
 		return rep, fmt.Errorf("%w\napp log:\n%s", runErr, tail(a.log.String(), 4000))
 	}
