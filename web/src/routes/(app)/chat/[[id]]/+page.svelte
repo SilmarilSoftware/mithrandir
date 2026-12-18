@@ -20,6 +20,7 @@
 	<ChatWorkspace
 		conversationId={data.conversationId}
 		libraries={data.libraries}
+		ownedConnections={data.ownedConnections}
 		wanted={data.wanted}
 		prompt={data.prompt}
 		debug={data.debug}

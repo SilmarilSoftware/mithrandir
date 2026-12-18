@@ -14,11 +14,17 @@ plumbing. That means:
 - **Chat is the main feature.** Home and a new chat put the ask box and
   editable suggestions together. Suggestions follow the library's media type.
   On a phone the question has its own row above the library and send button.
-  Chat keeps the wizard and composer centred until the first send, then
-  keeps the composer below the conversation.
+  Chat centres the wizard above the composer. Starting points cover
+  discovery, building a collection (a playlist on a shared server) and
+  organising the library. A small sample of posters changes daily. Pick a
+  title to ask for more like it or a collection to mention it by name.
+  The composer stays below the conversation after the first send.
   Opening a chat lands on its latest message, and the page follows what
   arrives while the reader stays at the end. A reply reads top to bottom:
-  its quiet tool line, its words, then any draft it made, last. A message
+  its quiet tool line, its words, then a draft or up to six linked titles
+  from the search. A draft shows which titles it includes. Sending it to
+  Review leaves Plex unchanged. Follow-up questions fill the empty composer
+  for editing and wait for Send. A message
   sent while a reply runs waits below it, outlined, with Edit and Remove,
   and goes when the reply ends; several waiting ones go as one message.
   Every page that needs a library offers its own picker.
@@ -140,7 +146,8 @@ are the wizard in linen on a twilight tile in both themes.
   A change it keeps the same for everyone (a delete, a setting, Sign out,
   Open in Plex, a question it has no answer for) opens one "You're in the
   demo" pop-up instead of the page's own error. Chat offers every demo
-  question as a suggestion.
+  question as a suggestion. Each scripted follow-up opens in a new chat.
+  Individual posters on the welcome screen open their film or show page.
 
 ## Words
 

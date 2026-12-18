@@ -508,12 +508,19 @@ test('the owner asks chat for Christmas movies and stages the draft into the rev
 	// Demo mode embedded the library after its first sync, so chat starts
 	// with the semantic index ready.
 	await expect(page.getByText(/38 of 38 films ready for chat/)).toBeVisible();
+	const elf = (await page.getByRole('link', { name: /^Elf\b/ }).getAttribute('href')) ?? '';
 	await mainNav(page).getByRole('link', { name: 'Chat' }).click();
 	await expect(page.getByRole('heading', { name: 'What would you like to watch?' })).toBeVisible();
 	await expect(page.getByText('Movies · 38 films')).toBeVisible();
 	// With one library the composer names it instead of offering a choice.
 	await expect(page.getByRole('combobox', { name: 'Chat about' })).toHaveCount(0);
-	await page.getByRole('textbox', { name: 'Message' }).fill('Find me some Christmas movies');
+	// A starting point leaves the question ready to edit before the first send.
+	await page.getByRole('button', { name: /Find something to watch/ }).click();
+	const message = page.getByRole('textbox', { name: 'Message' });
+	await expect(message).toBeFocused();
+	await expect(message).toHaveValue('A thriller for tonight');
+	await expect(page).toHaveURL(/\/chat$/);
+	await message.fill('Find me some Christmas movies');
 	await page.getByRole('button', { name: 'Send' }).click();
 
 	// The new chat gets its own address.
@@ -545,6 +552,7 @@ test('the owner asks chat for Christmas movies and stages the draft into the rev
 	const items = draft.getByRole('list', { name: 'Items' }).getByRole('listitem');
 	await expect(items).toHaveCount(7);
 	await expect(items).toContainText(['Elf (2003)']);
+	await expect(items.getByRole('link', { name: 'Elf (2003)' })).toHaveAttribute('href', elf);
 	await expect(items.first().locator('img')).toHaveAttribute('src', /\/api\/v1\/items\/.+\/poster/);
 	const conversations = page.getByRole('navigation', { name: 'Conversations' });
 	const listed = conversations.getByRole('region', { name: 'Today' }).getByRole('listitem');

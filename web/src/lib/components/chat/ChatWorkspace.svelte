@@ -1,12 +1,11 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, problemDetail } from '#lib/api/client.ts';
 	import { demoChatRefusal, showDemoRefusal } from '#lib/demo.svelte.ts';
 	import type { components } from '#lib/api/schema.js';
 	import { subscribeChat, type ChatEvent, type Job } from '#lib/events.ts';
-	import { suggestions } from '#lib/home/home.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import {
 		defaultLibrary,
@@ -17,7 +16,9 @@
 	import Poster from '../poster/Poster.svelte';
 	import EmptyState from '../shell/EmptyState.svelte';
 	import ErrorState from '../shell/ErrorState.svelte';
-	import Wizard from '../shell/Wizard.svelte';
+	import ChatSky from './ChatSky.svelte';
+	import ChatStarters from './ChatStarters.svelte';
+	import LibraryInspiration from './LibraryInspiration.svelte';
 	import Button from '../ui/Button.svelte';
 	import Dialog from '../ui/Dialog.svelte';
 	import LibraryPicker from '../ui/LibraryPicker.svelte';
@@ -31,7 +32,7 @@
 	import { followEnd } from './follow';
 	import IndexNotice from './IndexNotice.svelte';
 	import MentionInput from './MentionInput.svelte';
-	import { encodeMentions, plainMentions, unsendMentions, type Mention } from './mentions';
+	import { encodeMentions, unsendMentions, type Mention } from './mentions';
 	import MessageView from './MessageView.svelte';
 	import { applyChat, newTurn, type Turn } from './turn';
 	import { busyJob, nextBatch, type Queued } from './queue';
@@ -47,6 +48,7 @@
 	let {
 		conversationId,
 		libraries,
+		ownedConnections = [],
 		wanted = '',
 		prompt = '',
 		debug = false,
@@ -58,6 +60,8 @@
 		conversationId: string;
 		/** Every library of the user, for the header and the picker. */
 		libraries: Library[];
+		/** Only a server owner can make collections. Other users can make playlists. */
+		ownedConnections?: string[];
 		/** The library a ?library= link names for a new chat, or ''. */
 		wanted?: string;
 		/** Text a ?prompt= link puts in the composer, ready to send or edit. */
@@ -95,6 +99,8 @@
 	let text = $state(prompt);
 	// The collections and playlists picked with @ in the composer.
 	let mentions = $state<Mention[]>([]);
+	let mentionInput: MentionInput;
+	let suggested = '';
 	let composer: HTMLTextAreaElement | undefined = $state();
 	// A new chat is being started for the first message.
 	let starting = $state(false);
@@ -218,13 +224,23 @@
 		);
 	}
 
+	// A prompt belongs to the chat and library it came from. Keep the
+	// person's own words, but never transfer a picked collection ID.
+	function leaveSuggestion() {
+		if (text === suggested) text = '';
+		suggested = '';
+		mentions = [];
+	}
+
 	function open(id: string) {
+		leaveSuggestion();
 		[current, messages, drafts, turn, sendError] = [id, [], [], null, ''];
 		opened = { libraryId: '', title: '' };
 		if (subscribed) void loadConversation();
 	}
 
 	function startNew() {
+		leaveSuggestion();
 		[current, messages, drafts, turn, sendError] = ['', [], [], null, ''];
 		opened = { libraryId: '', title: '' };
 		loads++;
@@ -233,20 +249,25 @@
 	// Picking another library starts a new chat in it, and becomes the
 	// default next time.
 	function pickLibrary(id: string) {
-		const switching = current && id !== libraryId;
+		if (id === libraryId) return;
+		leaveSuggestion();
+		const switching = current;
 		picked = id;
 		rememberLibrary(id);
 		if (switching) void goto(resolve('chat'));
 	}
 
-	// The public demo's chat answers only its own questions, so it offers
-	// them all.
-	const ideas = $derived(session.demo?.prompts ?? suggestions(library?.mediaType).slice(0, 3));
+	const demoPrompts = $derived(session.demo ? (session.demo.prompts ?? []) : undefined);
 
-	// An idea fills the composer, its mentions written as picked ones.
-	function suggest(idea: string) {
+	// Suggestions only fill the box. In the public demo each scripted question
+	// uses its own conversation, so an existing reply offers a fresh chat.
+	async function suggest(idea: string) {
+		if (current && session.demo) await goto(resolve('chat'), { reset: false });
 		({ text, mentions } = unsendMentions(idea));
+		suggested = text;
+		await tick();
 		composer?.focus();
+		composer?.setSelectionRange(text.length, text.length);
 	}
 
 	async function send(e: Event) {
@@ -282,7 +303,7 @@
 			void goto(resolve(`chat/${data.id}`), { reset: false });
 		}
 		queue = [...queue, { id: ++queued, conversationId: current, text: sent, sending: false }];
-		[text, mentions] = ['', []];
+		[text, mentions, suggested] = ['', [], ''];
 		void flush();
 	}
 
@@ -429,7 +450,9 @@
 	// Opening a chat, from the list, a link, back or a reload, lands on its
 	// latest message, and stays there as the conversation loads and lays out.
 	const follow = followEnd();
-	afterNavigate(() => follow.jump());
+	afterNavigate(() => {
+		if (!welcome) follow.jump();
+	});
 
 	// A prefilled composer gets the cursor, after its text.
 	$effect(() => {
@@ -470,12 +493,23 @@
 {/snippet}
 
 {#snippet picker()}
+	{#if welcome}
+		<span class="pointer-events-none absolute left-2.5 text-muted-fg">
+			{@render icon(
+				library?.mediaType === 'show'
+					? 'M4 4h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V6q0-2 2-2Zm4 17h8'
+					: 'M4 4h16q1 0 1 1v14q0 1-1 1H4q-1 0-1-1V5q0-1 1-1Zm4 0v16m8-16v16M3 9h5m8 0h5M3 15h5m8 0h5M8 12h8'
+			)}
+		</span>
+	{/if}
 	<LibraryPicker
 		libraries={choices}
 		value={libraryId}
 		label="Chat about"
 		detail={welcome && library && (wide || !choosing) ? librarySize(library) : ''}
-		class={welcome ? 'max-w-full justify-self-start rounded-full' : ''}
+		class={welcome
+			? 'max-w-full bg-transparent pl-9 pr-2'
+			: 'max-w-[35%] rounded-full bg-raised sm:max-w-48'}
 		onpick={pickLibrary}
 	/>
 {/snippet}
@@ -495,7 +529,11 @@
 	</svg>
 {/snippet}
 
-<div class={showHistory ? 'grid gap-8 md:grid-cols-[15rem_minmax(0,1fr)]' : ''}>
+<div
+	class={showHistory
+		? 'grid gap-6 md:grid-cols-[12rem_minmax(0,1fr)] lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8'
+		: ''}
+>
 	{#if showHistory}
 		<aside
 			class="hidden md:sticky md:top-20 md:block md:max-h-[calc(100dvh-6rem)] md:self-start md:overflow-y-auto"
@@ -507,7 +545,7 @@
 	<section
 		aria-label="Chat"
 		class="flex min-h-[calc(100dvh-12rem)] min-w-0 flex-col md:min-h-[calc(100dvh-7.5rem)]"
-		{@attach follow.watch}
+		{@attach welcome ? undefined : follow.watch}
 	>
 		{#if showHistory}
 			<header
@@ -569,19 +607,24 @@
 		<div
 			class={[
 				'mx-auto flex w-full flex-col gap-4',
-				welcome ? 'mt-auto max-w-2xl py-6' : 'max-w-3xl flex-1 py-6'
+				welcome ? 'mt-auto max-w-3xl pb-5 sm:pb-6' : 'max-w-3xl flex-1 py-5'
 			]}
 		>
 			{#if index && libraryId}<IndexNotice {libraryId} status={index} />{/if}
 			{#if failure}<ErrorState message={failure} onretry={() => ((failure = ''), onready())} />{/if}
 
 			{#if welcome}
-				<Wizard class="mx-auto w-17 text-accent sm:w-20" />
-				<h2 class="text-center text-2xl font-semibold tracking-tight text-balance sm:text-4xl">
+				<ChatSky />
+				<h2
+					class="-mt-3 text-center text-2xl font-semibold tracking-tight text-balance sm:text-4xl"
+				>
 					What would you like to watch?
 				</h2>
 			{:else if messages.length || turn || waiting.length}
 				<MessageView
+					{libraryId}
+					{demoPrompts}
+					onsuggest={text.trim() ? undefined : suggest}
 					{messages}
 					{drafts}
 					{turn}
@@ -607,26 +650,25 @@
 		<form
 			onsubmit={send}
 			class={[
-				'mx-auto w-full',
+				'@container/composer mx-auto w-full',
 				welcome
-					? 'mb-auto max-w-2xl pb-12'
-					: 'sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] max-w-3xl bg-bg pt-2 pb-3 md:bottom-0 md:pb-6'
+					? 'mb-auto max-w-3xl pb-5'
+					: 'sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 max-w-3xl bg-bg pt-2 pb-2 md:bottom-0 md:pb-1'
 			]}
 		>
 			<div
 				class={[
 					'composer relative gap-2',
 					welcome
-						? choosing
-							? 'grid grid-cols-[minmax(0,1fr)_auto_auto] items-center p-3'
-							: 'grid grid-cols-[minmax(0,1fr)_auto] items-center p-3'
+						? 'flex flex-wrap items-center p-2.5 sm:p-3'
 						: choosing
-							? 'flex flex-wrap items-end p-2 sm:flex-nowrap'
+							? 'flex flex-wrap items-end p-2 @2xl/composer:flex-nowrap'
 							: 'flex items-end p-2'
 				]}
 			>
 				{#if !welcome}{@render picker()}{/if}
 				<MentionInput
+					bind:this={mentionInput}
 					bind:element={composer}
 					bind:value={text}
 					bind:mentions
@@ -635,16 +677,47 @@
 					library={library?.title}
 					mediaType={library?.mediaType}
 					onsubmit={send}
-					class={choosing && !welcome ? 'order-first basis-full sm:order-none sm:basis-auto' : ''}
+					class={welcome
+						? choosing
+							? 'basis-full pl-1.5 pr-12 @xl/composer:pr-1.5 sm:min-h-14 sm:text-lg'
+							: 'basis-full px-1.5 sm:min-h-14 sm:text-lg'
+						: choosing
+							? 'order-first basis-full @2xl/composer:order-none @2xl/composer:basis-auto'
+							: ''}
 					placeholder={welcome
 						? session.demo
 							? 'Try a suggestion below…'
 							: 'Ask about a mood, genre or actor…'
 						: messages.length
-							? 'Reply, or ask for changes…'
+							? 'Reply or refine…'
 							: `Ask about ${library?.title ?? 'this library'}`}
 				/>
-				{#if welcome}{@render picker()}{/if}
+				{#if welcome}
+					<div class="relative mr-auto flex min-w-0 flex-1 items-center">
+						<div
+							class="relative flex min-w-0 items-center rounded-full bg-raised/75 has-[button]:hover:bg-raised"
+						>
+							{@render picker()}
+						</div>
+					</div>
+					{#if !session.demo}
+						<button
+							type="button"
+							class={[
+								'flex h-11 min-w-10 items-center justify-center gap-1 rounded-md text-sm text-muted-fg hover:bg-raised hover:text-fg sm:px-2',
+								choosing &&
+									'@max-xl/composer:absolute @max-xl/composer:top-2 @max-xl/composer:right-2'
+							]}
+							aria-label="Mention a collection or playlist"
+							title="Mention a collection or playlist"
+							onclick={() => mentionInput.mention()}
+						>
+							<span class="text-lg font-medium">@</span><span class="hidden @xl/composer:inline">
+								Mention
+							</span>
+						</button>
+					{/if}
+				{/if}
 				<ChatModelPicker
 					bind:models
 					bind:saving={picking}
@@ -655,30 +728,33 @@
 					type="submit"
 					size="icon"
 					aria-label="Send"
-					class="size-11 rounded-xl"
+					class="size-11 shrink-0 rounded-full"
 					disabled={starting || picking || !text.trim() || !libraryId}
 				>
 					{@render icon('M12 19V5M5 12l7-7 7 7')}
 				</Button>
 			</div>
 			{#if welcome}
-				<div class="mt-4 flex flex-wrap justify-center gap-2" role="group" aria-label="Suggestions">
-					{#each ideas as idea (idea)}
-						<button
-							type="button"
-							class="suggestion"
-							disabled={starting}
-							onclick={() => suggest(idea)}
-						>
-							{plainMentions(idea)}
-						</button>
-					{/each}
-				</div>
-				<p class="mt-4 text-center text-xs text-muted-fg">
-					Type @ to mention a collection or playlist.
-				</p>
+				<ChatStarters
+					mediaType={library?.mediaType}
+					owner={!!library && ownedConnections.includes(library.connectionId)}
+					{demoPrompts}
+					onsuggest={suggest}
+					disabled={starting}
+				/>
+				<LibraryInspiration
+					{libraryId}
+					mediaType={library?.mediaType}
+					itemCount={library?.itemCount}
+					{now}
+					{demoPrompts}
+					onsuggest={suggest}
+					disabled={starting}
+				/>
 			{:else}
-				<p class="mt-2 hidden px-1 text-xs text-muted-fg md:block">
+				<p
+					class="mt-2 hidden px-1 text-xs text-muted-fg md:block [@media(max-height:650px)]:hidden"
+				>
 					Each chat talks to one library. Picking another library starts a new chat. Type @ to name
 					one of its collections or playlists.
 				</p>

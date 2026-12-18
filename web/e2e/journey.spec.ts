@@ -87,6 +87,17 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 	await expect(draft.getByRole('list', { name: 'Items' }).getByRole('listitem')).toHaveCount(7);
 	await expect(page.getByRole('textbox', { name: 'Message' })).toBeInViewport();
 	await fitsTheScreen(page);
+	// Picking a follow-up puts it in the phone composer without sending a second message.
+	await page
+		.getByRole('group', { name: 'Follow-up questions' })
+		.getByRole('button', { name: 'Find similar films' })
+		.click();
+	const reply = page.getByRole('textbox', { name: 'Message' });
+	await expect(reply).toBeFocused();
+	await expect(reply).toHaveValue('Find more films like these in my library.');
+	await expect(page.getByRole('listitem', { name: 'You', exact: true })).toHaveCount(1);
+	await fitsTheScreen(page);
+	await reply.clear();
 	await page.getByRole('button', { name: 'Conversations' }).click();
 	const drawer = page.getByRole('dialog', { name: 'Conversations' });
 	await expect(drawer.getByRole('link', { name: 'Christmas movies', exact: true })).toBeVisible();
