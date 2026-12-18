@@ -1,8 +1,13 @@
 package fakeplex
 
 import (
+	"context"
 	"image"
 	"image/color"
+	"image/png"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"testing"
 )
 
@@ -68,4 +73,53 @@ func inPalette(c color.Color) bool {
 		}
 	}
 	return false
+}
+
+func TestTranscoderDrawsMovieAndShowPosters(t *testing.T) {
+	fx := Generate(GenerateOptions{Movies: 1, Shows: 1, Seed: 1})
+	var movie, show string
+	for _, s := range fx.Sections {
+		for _, m := range s.Movies {
+			movie = m.Thumb
+		}
+		for _, sh := range s.Shows {
+			show = sh.Thumb
+		}
+	}
+	if movie == "" || show == "" {
+		t.Fatalf("fixture has movie thumb %q and show thumb %q, want both", movie, show)
+	}
+	srv := httptest.NewServer(New(fx, Options{}))
+	t.Cleanup(srv.Close)
+	for _, tc := range []struct {
+		name, thumb string
+		want        int
+	}{
+		{"a movie's poster", movie, http.StatusOK},
+		{"a show's poster", show, http.StatusOK},
+		{"an unknown thumb", "/library/metadata/0/thumb/1", http.StatusNotFound},
+		{"no thumb", "", http.StatusNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			u := srv.URL + "/photo/:/transcode?width=40&height=60&url=" + url.QueryEscape(tc.thumb)
+			resp, err := do(context.Background(), t, http.MethodGet, u, fx.Server.AccessToken)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = resp.Body.Close() }()
+			if resp.StatusCode != tc.want {
+				t.Fatalf("status = %d, want %d", resp.StatusCode, tc.want)
+			}
+			if tc.want != http.StatusOK {
+				return
+			}
+			img, err := png.Decode(resp.Body)
+			if err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			if got := img.Bounds(); got != image.Rect(0, 0, 40, 60) {
+				t.Errorf("bounds = %v, want 40x60", got)
+			}
+		})
+	}
 }

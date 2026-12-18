@@ -39,6 +39,8 @@ Ask for "Christmas movies", "a thriller for tonight" or "something like
 Aliens". Mithrandir searches your own films, not the whole internet, explains
 what it found and can turn the answer into a draft collection or playlist in
 one step. Keep talking to change the draft before you send it to review.
+A new chat offers a few places to start and titles from your own library,
+and replies show what they found as posters you can open.
 
 ![Asking for Christmas movies, getting a draft collection, sending it to review and adding it to Plex](docs/media/chat.gif)
 
@@ -61,11 +63,15 @@ instead. Each proposal says why it was suggested. Rename it, add or remove
 films, then add it to Plex or reject it. Nothing reaches Plex until you press
 **Add to Plex**.
 
+![Reviewing the proposed Harry Potter collection and adding it to Plex](docs/media/review.gif)
+
+### TV libraries too
+
 TV libraries work the same way, show by show: a franchise and its spin-offs,
 a network's shows, a Plex label. Chat in a TV library finds shows, and a
 playlist of shows plays every episode of each in Plex.
 
-![Reviewing the proposed Harry Potter collection and adding it to Plex](docs/media/review.gif)
+![Review showing a suggested Star Trek collection of three shows from a TV library](docs/media/review-dark.png)
 
 ### Bring the collections you already have
 
@@ -140,7 +146,7 @@ anywhere.
     <td><img src="docs/media/library-light.png" alt="The film library in the light Linen theme"></td>
   </tr>
   <tr>
-    <td><img src="docs/media/review-dark.png" alt="A proposal under review in the dark theme"></td>
+    <td><img src="docs/media/chat-welcome-dark.png" alt="A new chat in the dark theme, with places to start and titles from the library"></td>
     <td><img src="docs/media/chat-light.png" alt="A chat that drafted a collection, in the light theme"></td>
   </tr>
 </table>
