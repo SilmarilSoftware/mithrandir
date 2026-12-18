@@ -9,7 +9,7 @@ harness_name() { echo "harness/${1//:/-}"; }
 # Ollama is private, sleeps when idle and wakes on the first request. Pulling
 # a model it already has only checks it, so this is quick after the first
 # run; the models live on its volume. Sets chat and embedders to the names the
-# suites use.
+# suites use, and check to the pull that start_ticker repeats.
 prepare_models() {
 	: "${OLLAMA_URL:?the harness needs OLLAMA_URL}"
 	local model="${OLLAMA_MODEL:-qwen3:1.7b}"
@@ -33,6 +33,7 @@ prepare_models() {
 				'{model: $n, from: $m, parameters: {num_thread: $t}, stream: false}')" | jq -r .status
 	done
 	chat=$(harness_name "$model")
+	check=$(jq -cn --arg m "$model" '{model: $m, stream: false}')
 	embedders=""
 	for m in ${embeds//,/ }; do embedders="${embedders:+$embedders,}$(harness_name "$m")"; done
 	# Load the chat model before the clock of the first test starts.
@@ -42,11 +43,24 @@ prepare_models() {
 }
 
 # A reply on a CPU can take minutes with nothing printed; say so each minute,
-# or Railway's edge closes the quiet stream. sleep gets no copy of the log's
-# stdout or stderr, so killing the loop leaves nothing holding the stream
-# open when the suite ends.
+# or Railway's edge closes the quiet stream.
+#
+# Railway also puts Ollama to sleep 5 to 10 minutes after the last packet
+# Ollama sends out, and its answers to the suite on the private network do
+# not count: only its pulls from the registry do. On 2026-12-16 it stopped
+# Ollama in the middle of the journey's chat reply, 7 minutes after the
+# suite's pulls (#660). So each minute Ollama checks the chat model with its
+# registry too, which for a model it has fetches only the manifest. Run after
+# prepare_models.
+#
+# Neither sleep nor curl gets a copy of the log's stdout or stderr, so killing
+# the loop leaves nothing holding the stream open when the suite ends.
 start_ticker() {
-	(while sleep 60 </dev/null >/dev/null 2>&1; do echo "harness: $1 suite still running"; done) &
+	(while sleep 60 </dev/null >/dev/null 2>&1; do
+		echo "harness: $1 suite still running"
+		curl -fsS --max-time 30 "$OLLAMA_URL/api/pull" -d "$check" </dev/null >/dev/null 2>&1 ||
+			echo "harness: Ollama did not check its model, so Railway may put it to sleep"
+	done) &
 	ticker=$!
 	trap 'kill $ticker 2>/dev/null' EXIT
 }
