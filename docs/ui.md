@@ -14,7 +14,8 @@ plumbing. That means:
 - **Chat is the main feature.** Home and a new chat put the ask box and
   editable suggestions together. Suggestions follow the library's media type.
   On a phone the question has its own row above the library and send button.
-  Chat centres the wizard above the composer. Starting points cover
+  [A new chat](media/chat-welcome-dark.png) centres the wizard above
+  the composer. Starting points cover
   discovery, building a collection (a playlist on a shared server) and
   organising the library. A small sample of posters changes daily. Pick a
   title to ask for more like it or a collection to mention it by name.
@@ -22,16 +23,16 @@ plumbing. That means:
   Opening a chat lands on its latest message, and the page follows what
   arrives while the reader stays at the end. A reply reads top to bottom:
   its quiet tool line, its words, then a draft or up to six linked titles
-  from the search. A draft shows which titles it includes. Sending it to
-  Review leaves Plex unchanged. Follow-up questions fill the empty composer
-  for editing and wait for Send. A message
-  sent while a reply runs waits below it, outlined, with Edit and Remove,
-  and goes when the reply ends; several waiting ones go as one message.
+  from the search. Sending a draft to Review leaves Plex unchanged.
+  Follow-up questions fill the empty composer for editing and wait for
+  Send. A message sent while a reply runs waits below it in an outlined
+  box with Edit and Remove. Waiting messages go together when the reply ends.
   Every page that needs a library offers its own picker.
-- **Posters carry the colour.** Groups of films show as posters. The
-  overlapping poster stack is the preview for any group (a proposal, a
-  collection, a chat draft). A tile with the title's initials stands in while
-  a poster loads or when it fails.
+- **Posters carry the colour.** Proposals and collections use overlapping
+  posters for a compact preview. [A chat draft](media/chat-draft-phone.png)
+  shows a row of individual posters so you can browse the titles and open
+  each one. A tile with the title's initials stands in while a poster loads
+  or when it fails.
 - **Places, not system objects.** Navigation is Home, Chat, Review,
   Collections, Activity and Settings. Setup things (servers, models, people)
   live in Settings, not beside daily pages.
