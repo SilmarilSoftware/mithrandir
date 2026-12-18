@@ -55,7 +55,7 @@
 </script>
 
 <article class="flex flex-col gap-7">
-	<header class="flex flex-col gap-2">
+	<header class="flex flex-col gap-2 wrap-anywhere">
 		<p class="flex flex-wrap items-center gap-2 text-xs tracking-wider text-muted-fg uppercase">
 			<span>
 				{#if p.outputId}
@@ -91,29 +91,22 @@
 					class="font-display text-3xl font-bold tracking-tight md:text-4xl"
 				/>
 			</h2>
-			<InlineEdit
-				label="Description"
-				value={p.explanation}
-				maxlength={1000}
-				placeholder="Add a description"
-				disabled={busy}
-				onsave={(d) => editor.describe(d)}
-				class="text-base text-muted-fg"
-			/>
-		{:else if p.editable}
-			<h2 class="font-display text-3xl font-bold tracking-tight md:text-4xl">{p.title}</h2>
-			<InlineEdit
-				label="Description"
-				value={p.explanation}
-				maxlength={1000}
-				placeholder="Add a description"
-				disabled={busy}
-				onsave={(d) => editor.describe(d)}
-				class="text-base text-muted-fg"
-			/>
 		{:else}
 			<h2 class="font-display text-3xl font-bold tracking-tight md:text-4xl">{p.title}</h2>
-			{#if p.explanation}<p class="text-muted-fg">{p.explanation}</p>{/if}
+		{/if}
+		{#if p.editable}
+			<InlineEdit
+				label="Description"
+				multiline
+				value={p.explanation}
+				maxlength={1000}
+				placeholder="Add a description"
+				disabled={busy}
+				onsave={(d) => editor.describe(d)}
+				class="text-base text-muted-fg"
+			/>
+		{:else if p.explanation}
+			<p class="whitespace-pre-line text-muted-fg">{p.explanation}</p>
 		{/if}
 	</header>
 

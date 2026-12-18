@@ -2084,6 +2084,8 @@ export interface components {
 			inputTokens: number;
 			/** Format: int64 */
 			outputTokens: number;
+			/** @description Up to six live library items from the search or inspection results of a recent tool message, in result order */
+			results?: components['schemas']['ItemSummary'][] | null;
 			/** @enum {string} */
 			role: 'user' | 'assistant' | 'tool';
 			text: string;

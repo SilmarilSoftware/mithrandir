@@ -69,7 +69,7 @@
 		}))}
 		onpick={pick}
 		disabled={saving}
-		class="ml-auto shrink-0"
+		class="ml-auto max-w-[30%] shrink-0 sm:max-w-44"
 	>
 		{#snippet footer()}
 			<p class="max-w-72">

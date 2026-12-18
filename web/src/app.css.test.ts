@@ -5,6 +5,10 @@ import html from './app.html?raw';
 // The two palettes: Twilight (dark) and Linen (light).
 const twilight: Record<string, string> = {
 	bg: '#3a3140',
+	sun: '#fff1c8',
+	horizon: '#ffb482',
+	dusk: '#be6875',
+	silhouette: '#221c30',
 	surface: '#463c4d',
 	raised: '#54495b',
 	border: '#665a6b',
@@ -21,6 +25,10 @@ const twilight: Record<string, string> = {
 };
 const linen: Record<string, string> = {
 	bg: '#f4eee6',
+	sun: '#fffcde',
+	horizon: '#ffae71',
+	dusk: '#dc8170',
+	silhouette: '#533745',
 	surface: '#fffcf7',
 	raised: '#e9e0d4',
 	border: '#d8cbba',

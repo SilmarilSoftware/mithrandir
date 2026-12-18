@@ -48,6 +48,40 @@ describe('DraftCard', () => {
 		expect(within(card).getByRole('button', { name: 'Edit' })).toBeEnabled();
 	});
 
+	it('links available titles to their library without staging the draft', () => {
+		const onstaged = vi.fn();
+		render(DraftCard, { draft: draft(), libraryId: 'l7', onstaged });
+		const film = screen.getByRole('link', { name: 'Rififi (1955)' });
+		expect(film).toHaveAttribute('href', '/libraries/l7/items/i1');
+		expect(film.querySelector('img')).toBeInTheDocument();
+		expect(screen.getByText('You confirm changes in Review.')).toBeVisible();
+		expect(onstaged).not.toHaveBeenCalled();
+	});
+
+	it('offers paging only when more posters are out of view', async () => {
+		render(DraftCard, { draft: draft(), onstaged: () => {} });
+		const rail = screen.getByRole('list', { name: 'Items' });
+		expect(within(rail).queryByRole('link')).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Next films' })).not.toBeInTheDocument();
+		Object.defineProperties(rail, {
+			clientWidth: { value: 100 },
+			scrollWidth: { value: 200 },
+			scrollBy: { value: vi.fn() }
+		});
+		await fireEvent.scroll(rail);
+		const next = screen.getByRole('button', { name: 'Next films' });
+		const previous = screen.getByRole('button', { name: 'Previous films' });
+		expect(previous).toBeDisabled();
+		await fireEvent.click(next);
+		expect(rail.scrollBy).toHaveBeenCalledWith({ left: 100 });
+		rail.scrollLeft = 100;
+		await fireEvent.scroll(rail);
+		expect(previous).toBeEnabled();
+		expect(next).toBeDisabled();
+		await fireEvent.click(previous);
+		expect(rail.scrollBy).toHaveBeenCalledWith({ left: -100 });
+	});
+
 	it('counts the shows of a TV library’s draft', () => {
 		render(DraftCard, { draft: draft(), mediaType: 'show', onstaged: () => {} });
 		const card = screen.getByRole('article', { name: 'Draft: Heist Night' });

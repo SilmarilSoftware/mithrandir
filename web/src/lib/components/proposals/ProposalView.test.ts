@@ -225,6 +225,24 @@ describe('ProposalView', () => {
 		expect(await bodyOf(seen[0])).toEqual({ explanation: 'Ridley Scott and after.' });
 	});
 
+	it('keeps the full description across lines and restores it on Escape', async () => {
+		const explanation = 'The Alien films.\nFrom Alien to Aliens.';
+		const seen = stubApi({});
+		render(ProposalView, { proposal: detail({ explanation }) });
+		const input = screen.getByRole('textbox', { name: 'Description' });
+		expect(input).toHaveValue(explanation);
+		input.focus();
+		await fireEvent.input(input, { target: { value: 'Changed' } });
+		await fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+		expect(input).toHaveFocus();
+		await fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
+		expect(input).toHaveFocus();
+		await fireEvent.keyDown(input, { key: 'Escape' });
+		await fireEvent.blur(input);
+		expect(input).toHaveValue(explanation);
+		expect(seen).toHaveLength(0);
+	});
+
 	it('puts the old title back when a rename is refused', async () => {
 		stubApi({
 			[patch]: { status: 409, body: { detail: 'This proposal can no longer be edited.' } },

@@ -117,7 +117,14 @@ test('the owner organises a TV library: browses its shows, gets suggestions, add
 	// every episode of each in Plex.
 	await page.goto('/');
 	await page.getByRole('article', { name: 'TV Shows' }).getByRole('link', { name: 'Chat' }).click();
-	await page.getByRole('textbox', { name: 'Message' }).fill('Make me a playlist of crime dramas');
+	// The collection just added to this library can start a question about shows.
+	await page
+		.getByRole('region', { name: 'From your library' })
+		.getByRole('button', { name: 'Explore Star Trek', exact: true })
+		.click();
+	const message = page.getByRole('textbox', { name: 'Message' });
+	await expect(message).toHaveValue('Which shows would fit in @Star Trek?');
+	await message.fill('Make me a playlist of crime dramas');
 	await page.getByRole('button', { name: 'Send' }).click();
 	const answer = page
 		.getByRole('list', { name: 'Messages' })

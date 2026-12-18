@@ -12,18 +12,27 @@ The app should feel like a screening room, not an admin console for its own
 plumbing. That means:
 
 - **Chat is the main feature.** Home and a new chat put the ask box and
-  editable suggestions together. Chat keeps the wizard and composer centred
-  until the first send, then keeps the composer below the conversation.
+  editable suggestions together. Suggestions follow the library's media type.
+  On a phone the question has its own row above the library and send button.
+  [A new chat](media/chat-welcome-dark.png) centres the wizard above
+  the composer. Starting points cover
+  discovery, building a collection (a playlist on a shared server) and
+  organising the library. A small sample of posters changes daily. Pick a
+  title to ask for more like it or a collection to mention it by name.
+  The composer stays below the conversation after the first send.
   Opening a chat lands on its latest message, and the page follows what
   arrives while the reader stays at the end. A reply reads top to bottom:
-  its quiet tool line, its words, then any draft it made, last. A message
-  sent while a reply runs waits below it, outlined, with Edit and Remove,
-  and goes when the reply ends; several waiting ones go as one message.
+  its quiet tool line, its words, then a draft or up to six linked titles
+  from the search. Sending a draft to Review leaves Plex unchanged.
+  Follow-up questions fill the empty composer for editing and wait for
+  Send. A message sent while a reply runs waits below it in an outlined
+  box with Edit and Remove. Waiting messages go together when the reply ends.
   Every page that needs a library offers its own picker.
-- **Posters carry the colour.** Groups of films show as posters. The
-  overlapping poster stack is the preview for any group (a proposal, a
-  collection, a chat draft). A tile with the title's initials stands in while
-  a poster loads or when it fails.
+- **Posters carry the colour.** Proposals and collections use overlapping
+  posters for a compact preview. [A chat draft](media/chat-draft-phone.png)
+  shows a row of individual posters so you can browse the titles and open
+  each one. A tile with the title's initials stands in while a poster loads
+  or when it fails.
 - **Places, not system objects.** Navigation is Home, Chat, Review,
   Collections, Activity and Settings. Setup things (servers, models, people)
   live in Settings, not beside daily pages.
@@ -39,6 +48,8 @@ plumbing. That means:
   snapshot to read and copy from Settings.
 - **Say why, then act.** A proposal says why Mithrandir suggested it, and
   "Add to Plex" approves and applies in one step after one confirmation.
+  On Home, the poster and title open the proposal in Review. The separate
+  "Approve for later" action confirms that Plex is unchanged.
   "Nothing changes in Plex until you add it" stays visible wherever a
   proposal can be applied.
 - **An addition never reads as a new collection.** A proposal that adds
@@ -72,6 +83,7 @@ themes, and `src/app.css.test.ts` checks the values and contrast pairs.
 | `success`, `success-soft`             | Good outcomes (connected, applied, all good)                                                                                           |
 | `danger`, `danger-soft`               | Errors and destructive actions, at least 4.5:1 on `surface`                                                                            |
 | `ring`                                | Focus outlines (coral)                                                                                                                 |
+| `sun` `horizon` `dusk` `silhouette`   | Home’s landscape, from the setting sun to the foreground                                                                               |
 | `chart-1` to `chart-4`, `chart-other` | Chart series in that fixed order (coral, teal, gold, violet), then grey for "Other". Marks only, never text; at least 3:1 on `surface` |
 
 **Type.** Inter Tight (600, 700) for headings, Inter (400 to 600) for body
@@ -87,9 +99,10 @@ Tailwind's default scale.
 from the same shape. `Wizard` in `web/src/lib/components/shell` draws it inline
 in `currentColor`. The logo is the wizard in the accent colour beside the name
 in lowercase. A larger wizard heads the signed-out pages, a new chat and
-Settings › About. The tagline is "Your personal AI curator for Plex." The
-favicon and home-screen icons in `web/static/brand` are the wizard in linen on
-a twilight tile in both themes.
+Settings › About. Home pairs its greeting and question with an illustrated
+mountain horizon in the current theme. The tagline is "Your personal AI
+curator for Plex." The favicon and home-screen icons in `web/static/brand`
+are the wizard in linen on a twilight tile in both themes.
 
 ## Layout
 
@@ -120,7 +133,8 @@ a twilight tile in both themes.
 - **Browsing films.** Keep “Not in a collection” beside Filters. Collection
   status, decade and genre combine with the title search. Each choice can
   be cleared on its own. On Collections, the library, kind and title apply
-  to both managed titles and those made in Plex.
+  to both managed titles and those made in Plex. When nothing matches,
+  "Clear filters" resets all three.
 - **Review** keeps an open proposal when it matches the chosen library and
   tab. Changing either filter closes a proposal it excludes. Side by side,
   with nothing open, the first proposal in the tab opens, replacing /review
@@ -133,7 +147,8 @@ a twilight tile in both themes.
   A change it keeps the same for everyone (a delete, a setting, Sign out,
   Open in Plex, a question it has no answer for) opens one "You're in the
   demo" pop-up instead of the page's own error. Chat offers every demo
-  question as a suggestion.
+  question as a suggestion. Each scripted follow-up opens in a new chat.
+  Individual posters on the welcome screen open their film or show page.
 
 ## Words
 

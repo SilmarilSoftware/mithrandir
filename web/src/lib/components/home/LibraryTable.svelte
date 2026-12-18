@@ -54,4 +54,10 @@
 		column-gap: 1rem;
 		align-items: center;
 	}
+	@media (width < 64rem) {
+		:global(.libraries-grid) {
+			grid-template-columns: minmax(0, 1.4fr) 3.5rem minmax(0, 1fr) 5rem 6rem 5.5rem 6.5rem;
+			column-gap: 0.75rem;
+		}
+	}
 </style>

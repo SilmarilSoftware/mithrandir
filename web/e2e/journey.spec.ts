@@ -87,6 +87,17 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 	await expect(draft.getByRole('list', { name: 'Items' }).getByRole('listitem')).toHaveCount(7);
 	await expect(page.getByRole('textbox', { name: 'Message' })).toBeInViewport();
 	await fitsTheScreen(page);
+	// Picking a follow-up puts it in the phone composer without sending a second message.
+	await page
+		.getByRole('group', { name: 'Follow-up questions' })
+		.getByRole('button', { name: 'Find similar films' })
+		.click();
+	const reply = page.getByRole('textbox', { name: 'Message' });
+	await expect(reply).toBeFocused();
+	await expect(reply).toHaveValue('Find more films like these in my library.');
+	await expect(page.getByRole('listitem', { name: 'You', exact: true })).toHaveCount(1);
+	await fitsTheScreen(page);
+	await reply.clear();
 	await page.getByRole('button', { name: 'Conversations' }).click();
 	const drawer = page.getByRole('dialog', { name: 'Conversations' });
 	await expect(drawer.getByRole('link', { name: 'Christmas movies', exact: true })).toBeVisible();
@@ -98,6 +109,18 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 	await draft.getByRole('link', { name: 'Open in Review' }).click();
 	await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Christmas Classics');
 	await expect(page.getByText('Nothing changes in Plex until you add it.')).toBeVisible();
+	// The page can fit even while the description scrolls inside its field.
+	const description = page.getByRole('textbox', { name: 'Description' });
+	expect(
+		await description.evaluate(
+			(el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight
+		)
+	).toBe(true);
+	const actionTop = (name: string) =>
+		page
+			.getByRole('button', { name, exact: true })
+			.evaluate((el) => el.getBoundingClientRect().top);
+	expect(await actionTop('Reject')).toBe(await actionTop('Add to Plex'));
 	await fitsTheScreen(page);
 	await page.getByRole('button', { name: 'Add to Plex' }).click();
 	await page

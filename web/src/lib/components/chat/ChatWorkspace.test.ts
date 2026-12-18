@@ -63,6 +63,10 @@ function routes(
 		'GET /api/v1/conversations': list(conv('c1', 'Heists')),
 		'GET /api/v1/libraries/l1/index': ready,
 		'GET /api/v1/libraries/l2/index': ready,
+		'GET /api/v1/libraries/l1/items': { status: 200, body: { items: [] } },
+		'GET /api/v1/libraries/l2/items': { status: 200, body: { items: [] } },
+		'GET /api/v1/libraries/l1/outputs': { status: 200, body: { outputs: [] } },
+		'GET /api/v1/libraries/l2/outputs': { status: 200, body: { outputs: [] } },
 		...extra
 	});
 }
@@ -90,6 +94,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('ChatWorkspace', () => {
 	it('keeps a prefilled new chat ready to edit in the chosen library', () => {
+		routes();
 		render(ChatWorkspace, {
 			conversationId: '',
 			wanted: 'l2',
@@ -118,7 +123,9 @@ describe('ChatWorkspace', () => {
 		await start();
 		const suggestions = screen.getByRole('group', { name: 'Suggestions' });
 		expect(within(suggestions).getAllByRole('button')).toHaveLength(3);
-		const idea = within(suggestions).getByRole('button', { name: 'A thriller for tonight' });
+		const idea = within(suggestions).getByRole('button', {
+			name: 'Find something to watch A thriller for tonight'
+		});
 		await fireEvent.click(idea);
 		const message = screen.getByRole('textbox', { name: 'Message' });
 		expect(message).toHaveValue('A thriller for tonight');
@@ -127,6 +134,116 @@ describe('ChatWorkspace', () => {
 			target: { value: 'A thriller for tonight under 90 minutes' }
 		});
 		expect(suggestions).toBeInTheDocument();
+		expect(seen.some((r) => r.method === 'POST')).toBe(false);
+	});
+
+	it('matches each starting point to the selected library and server permissions', async () => {
+		const seen = routes();
+		const shows = { ...libraries[1], connectionId: 'shared', mediaType: 'show' };
+		render(ChatWorkspace, {
+			conversationId: '',
+			libraries: [libraries[0], shows],
+			ownedConnections: ['conn1']
+		});
+		const message = screen.getByRole('textbox', { name: 'Message' });
+		const choose = (name: RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+		await choose(/^Build a collection/);
+		expect(message).toHaveValue('Make a collection of space documentaries');
+		await choose(/^Organize my library/);
+		expect(message).toHaveValue('Which films are missing from a collection?');
+		await pickOption(screen.getByRole('combobox', { name: 'Chat about' }), 'Anime');
+		expect(message).toHaveValue('');
+		expect(screen.queryByRole('button', { name: /Build a collection/ })).toBeNull();
+		await choose(/^Build a playlist/);
+		expect(message).toHaveValue('Make a playlist of crime dramas');
+		await choose(/^Find something to watch/);
+		expect(message).toHaveValue('A show for tonight');
+		await fireEvent.input(message, { target: { value: 'I want something short' } });
+		await pickOption(screen.getByRole('combobox', { name: 'Chat about' }), 'Movies');
+		expect(message).toHaveValue('I want something short');
+		expect(seen.filter((r) => r.method === 'POST')).toHaveLength(0);
+	});
+
+	it('preserves the picked collection ID when editing an inspiration prompt', async () => {
+		const seen = routes({
+			'GET /api/v1/libraries/l1/outputs': {
+				status: 200,
+				body: {
+					outputs: [
+						{
+							id: 'o1',
+							libraryId: 'l1',
+							title: 'Heists',
+							kind: 'collection',
+							posters: [{ id: 'a', title: 'Rififi' }],
+							itemCount: 1
+						}
+					]
+				}
+			},
+			'POST /api/v1/libraries/l1/conversations': { status: 201, body: conv('c2') },
+			'POST /api/v1/conversations/c2/messages': { status: 500 }
+		});
+		await start();
+		await fireEvent.click(await screen.findByRole('button', { name: 'Explore Heists' }));
+		const message = screen.getByRole('textbox', { name: 'Message' });
+		expect(message).toHaveFocus();
+		expect(message).toHaveValue('Which films would fit in @Heists?');
+		await fireEvent.input(message, {
+			target: { value: 'Which films would fit in @Heists? Only comedies.' }
+		});
+		await fireEvent.keyDown(message, { key: 'Enter' });
+		await waitFor(() => expect(seen.filter((r) => r.method === 'POST')).toHaveLength(2));
+		const sent = seen.find((r) => r.url.endsWith('/c2/messages'))!;
+		expect(await sent.json()).toEqual({
+			text: 'Which films would fit in @[Heists](output:o1)? Only comedies.'
+		});
+	});
+
+	it('leaves a selected collection behind when opening another library’s conversation', async () => {
+		const elsewhere = conv('c2', 'Ghibli', 'l2');
+		routes({
+			'GET /api/v1/conversations': list(elsewhere),
+			'GET /api/v1/conversations/c2': {
+				status: 200,
+				body: { ...elsewhere, messages: [], drafts: [] }
+			},
+			'GET /api/v1/libraries/l1/outputs': {
+				status: 200,
+				body: {
+					outputs: [
+						{
+							id: 'o1',
+							libraryId: 'l1',
+							title: 'Heists',
+							kind: 'collection',
+							posters: [{ id: 'a', title: 'Rififi' }],
+							itemCount: 1
+						}
+					]
+				}
+			}
+		});
+		const { view } = await start();
+		await fireEvent.click(await screen.findByRole('button', { name: 'Explore Heists' }));
+		const message = screen.getByRole('textbox', { name: 'Message' });
+		expect(message).toHaveValue('Which films would fit in @Heists?');
+		await view.rerender({ conversationId: 'c2' });
+		await screen.findByRole('heading', { name: 'Ghibli' });
+		expect(message).toHaveValue('');
+	});
+
+	it('opens mentions from the composer without losing an existing question', async () => {
+		const seen = routes();
+		await start();
+		const message = screen.getByRole('textbox', { name: 'Message' });
+		await fireEvent.input(message, { target: { value: 'More for' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Mention a collection or playlist' }));
+		expect(message).toHaveValue('More for @');
+		expect(message).toHaveFocus();
+		expect(
+			await screen.findByText('Movies has no collections or playlists from Mithrandir yet.')
+		).toBeVisible();
 		expect(seen.some((r) => r.method === 'POST')).toBe(false);
 	});
 
@@ -150,12 +267,15 @@ describe('ChatWorkspace', () => {
 		try {
 			await start();
 			const suggestions = screen.getByRole('group', { name: 'Suggestions' });
-			expect(
-				within(suggestions)
-					.getAllByRole('button')
-					.map((b) => b.textContent?.trim())
-			).toEqual(['Find me some Christmas movies', '@Alien Anthology add the prequels and Romulus']);
-			await fireEvent.click(within(suggestions).getByRole('button', { name: /^@Alien Anthology/ }));
+			const buttons = within(suggestions).getAllByRole('button');
+			expect(buttons).toHaveLength(2);
+			expect(buttons[0]).toHaveAccessibleName(
+				'Find something to watch Find me some Christmas movies'
+			);
+			expect(buttons[1]).toHaveAccessibleName(
+				'Expand a collection @Alien Anthology add the prequels and Romulus'
+			);
+			await fireEvent.click(buttons[1]);
 			expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue(
 				'@Alien Anthology add the prequels and Romulus'
 			);
@@ -165,6 +285,30 @@ describe('ChatWorkspace', () => {
 			);
 			const sent = seen.find((r) => r.url.endsWith('/conversations/c1/messages'))!;
 			expect(await sent.json()).toMatchObject({ text: prompts[1] });
+		} finally {
+			setSession(null);
+		}
+	});
+
+	it('opens a fresh chat for a scripted demo follow-up and leaves it unsent', async () => {
+		const prompts = ['Find me some Christmas movies', 'Make me a playlist for movie night'];
+		setSession({ id: 'u1', username: 'mike', displayName: 'Mike', role: 'admin' }, 'tok', {
+			resetsAt: at,
+			prompts
+		});
+		const seen = routes({
+			'GET /api/v1/conversations/c1': detail('c1', [
+				msg('m1', 'user', prompts[0]),
+				msg('m2', 'assistant', 'Try Elf.')
+			])
+		});
+		try {
+			await start('c1');
+			const next = await screen.findByRole('group', { name: 'Follow-up questions' });
+			await fireEvent.click(within(next).getByRole('button', { name: prompts[1] }));
+			expect(goto).toHaveBeenCalledWith('/chat', { reset: false });
+			expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue(prompts[1]);
+			expect(seen.some((r) => r.method === 'POST')).toBe(false);
 		} finally {
 			setSession(null);
 		}

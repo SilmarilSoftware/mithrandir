@@ -1147,6 +1147,16 @@
             "format": "int64",
             "type": "integer"
           },
+          "results": {
+            "description": "Up to six live library items from the search or inspection results of a recent tool message, in result order",
+            "items": {
+              "$ref": "#/components/schemas/ItemSummary"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "role": {
             "enum": [
               "user",

@@ -16,12 +16,20 @@ export function greeting(now: Date, name: string): string {
 }
 
 /** Ideas for the ask box; picking one fills it in. */
-export const suggestions = [
-	'Something silent and funny',
-	'A thriller for tonight',
-	'Films under 90 minutes',
-	'What is missing a collection?'
-];
+export const suggestions = (mediaType?: string) =>
+	mediaType === 'show'
+		? [
+				'A show for tonight',
+				'Short comedy series',
+				'Sci-fi from the 90s',
+				'Which shows need a collection?'
+			]
+		: [
+				'Something silent and funny',
+				'A thriller for tonight',
+				'Films under 90 minutes',
+				'What is missing a collection?'
+			];
 
 const syncJob = 'plex.sync';
 

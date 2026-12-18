@@ -81,6 +81,21 @@
 
 	// The text as the mentions last saw it, so an edit moves them along.
 	let seen = '';
+	// Suggestions and edits to queued messages set the text and its mentions
+	// together from outside the textbox. The next keystroke starts there.
+	$effect(() => {
+		seen = value;
+	});
+
+	export async function mention() {
+		dismissed = -1;
+		if (!value.endsWith('@')) value += value && !/\s$/.test(value) ? ' @' : '@';
+		await tick();
+		element?.focus();
+		element?.setSelectionRange(value.length, value.length);
+		update();
+	}
+
 	function update() {
 		if (value !== seen) [mentions, seen] = [shiftMentions(seen, value, mentions), value];
 		const caret = element?.selectionStart ?? value.length;

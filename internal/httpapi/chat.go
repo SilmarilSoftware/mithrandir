@@ -54,6 +54,7 @@ type chatMessageJSON struct {
 	Text         string             `json:"text"`
 	ToolCalls    []store.ToolCall   `json:"toolCalls" doc:"The tool calls an assistant message made"`
 	ToolResults  []store.ToolResult `json:"toolResults" doc:"The results a tool message carries"`
+	Results      []itemSummary      `json:"results,omitempty" doc:"Up to six live library items from the search or inspection results of a recent tool message, in result order"`
 	InputTokens  int64              `json:"inputTokens"`
 	OutputTokens int64              `json:"outputTokens"`
 	ChatModel    string             `json:"chatModel,omitempty" doc:"On a person's message, the name of the chat model it was sent to; absent on older messages"`
@@ -290,6 +291,9 @@ func (d Deps) getConversation(ctx context.Context, in *conversationIDInput) (*co
 	out.Body.Messages = make([]chatMessageJSON, 0, len(msgs))
 	for _, m := range msgs {
 		out.Body.Messages = append(out.Body.Messages, toChatMessageJSON(m))
+	}
+	if err := addChatResults(ctx, p.Tenant, c, out.Body.Messages); err != nil {
+		return nil, internalError(ctx, d, "list chat result items", err)
 	}
 	out.Body.Drafts, err = draftsJSON(ctx, p.Tenant, c.LibraryID, drafts)
 	if err != nil {

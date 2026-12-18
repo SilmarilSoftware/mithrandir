@@ -84,7 +84,7 @@
 	<a
 		href={resolve(`libraries/${lib.id}`)}
 		aria-label={`Browse ${name}`}
-		class="group flex min-w-0 flex-1 items-center gap-1 font-semibold"
+		class="group flex min-h-9 min-w-0 flex-1 items-center gap-1 font-semibold"
 	>
 		<span class="truncate group-hover:underline">{lib.title}</span>
 		<svg

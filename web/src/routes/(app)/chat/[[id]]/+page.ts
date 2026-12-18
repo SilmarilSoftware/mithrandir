@@ -8,12 +8,17 @@ import type { PageLoad } from './$types';
 // models an admin offers fill the picker beside Send; without them it hides.
 export const load: PageLoad = async ({ url, params, parent }) => {
 	const { user } = await parent();
-	const [{ data, error }, debug, models] = await Promise.all([
+	const [{ data, error }, debug, models, servers] = await Promise.all([
 		api.GET('/api/v1/libraries'),
 		user.role === 'admin' ? api.GET('/api/v1/admin/chat-debug') : null,
-		api.GET('/api/v1/chat/models')
+		api.GET('/api/v1/chat/models'),
+		// A server owner can build a collection. A friend can build a playlist.
+		params.id ? null : api.GET('/api/v1/connections')
 	]);
 	return {
+		ownedConnections: (servers?.data?.connections ?? [])
+			.filter((c) => c.role === 'owner')
+			.map((c) => c.id),
 		debug: debug?.data?.enabled ?? false,
 		admin: user.role === 'admin',
 		models: models.data?.models ?? [],

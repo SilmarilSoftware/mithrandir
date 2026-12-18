@@ -21,9 +21,11 @@
 	href={resolve(`collections/${output.id}`)}
 	aria-label={output.title}
 	aria-describedby={output.autoApply ? `${id} ${id}-auto` : id}
-	class="group flex flex-col overflow-hidden rounded-lg border bg-surface transition hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-2 focus-visible:outline-ring"
+	class="group flex flex-col overflow-hidden rounded-lg border bg-surface transition motion-safe:hover:-translate-y-0.5 hover:border-muted-fg/60 hover:shadow-lg focus-visible:outline-2 focus-visible:outline-ring"
 >
-	<span class="relative flex h-28 items-center justify-center bg-raised sm:h-44">
+	<span
+		class="relative flex h-28 items-center justify-center bg-linear-to-b from-raised to-surface sm:h-44"
+	>
 		<span aria-hidden="true" class="flex">
 			<PosterStack items={output.posters ?? []} total={output.itemCount} max={fan} size="lg" />
 		</span>
@@ -34,8 +36,10 @@
 			</span>
 		{/if}
 	</span>
-	<span class="flex min-w-0 flex-col gap-0.5 px-3 pt-2.5 pb-3 sm:px-4 sm:pt-3.5 sm:pb-4">
-		<span class="line-clamp-2 text-sm font-semibold wrap-anywhere sm:text-base">
+	<span class="flex min-w-0 flex-col gap-1 px-3 pt-1 pb-3 sm:px-4 sm:pb-4">
+		<span
+			class="line-clamp-2 font-display text-base font-semibold tracking-tight wrap-anywhere sm:text-lg"
+		>
 			{output.title}
 		</span>
 		<span {id} class="text-xs text-muted-fg sm:text-sm">{collectionMeta(output, showLibrary)}</span>

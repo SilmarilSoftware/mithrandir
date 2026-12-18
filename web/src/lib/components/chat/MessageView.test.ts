@@ -18,6 +18,125 @@ const messages = [message('m1', 'user', 'Find heist films'), message('m2', 'assi
 afterEach(() => vi.unstubAllGlobals());
 
 describe('MessageView', () => {
+	const search = {
+		...message('search', 'assistant', ''),
+		role: 'tool' as const,
+		results: [
+			{ id: 'i1', title: 'The Killing', year: 2011 },
+			{ id: 'i2', title: 'Money Heist', year: 0 }
+		]
+	};
+
+	it('links up to six distinct library matches from a saved answer, in search order', async () => {
+		const onsuggest = vi.fn();
+		render(MessageView, {
+			messages: [
+				messages[0],
+				search,
+				{
+					...search,
+					id: 'more',
+					results: [
+						search.results[0],
+						...[3, 4, 5, 6, 7].map((n) => ({ id: 'i' + n, title: 'Show ' + n, year: 0 }))
+					]
+				},
+				messages[1]
+			],
+			turn: null,
+			library: 'TV',
+			libraryId: 'l1',
+			mediaType: 'show',
+			onsuggest
+		});
+
+		const matches = within(screen.getByRole('list', { name: 'Shows found in TV' }));
+		expect(matches.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(
+			[1, 2, 3, 4, 5, 6].map((n) => '/libraries/l1/items/i' + n)
+		);
+		expect(
+			matches.getByRole('link', { name: 'The Killing (2011)' }).querySelector('img')
+		).toHaveAttribute('src', '/api/v1/items/i1/poster?w=160');
+		expect(matches.getByRole('link', { name: 'Money Heist' })).toBeVisible();
+		expect(onsuggest).not.toHaveBeenCalled();
+		await fireEvent.click(screen.getByRole('button', { name: 'Make a playlist' }));
+		expect(onsuggest).toHaveBeenCalledWith('Draft a playlist from these shows.');
+	});
+
+	it('shows a draft once and offers to narrow it down only before staging', async () => {
+		const onsuggest = vi.fn();
+		const draft = {
+			id: 'd1',
+			messageId: 'm2',
+			createdAt: messages[1].createdAt,
+			draft: { title: 'Heist Night', target: 'playlist', items: ['i1', 'i2', 'i3', 'i4'] },
+			items: [
+				...search.results,
+				{ id: 'i3', title: 'Rififi', year: 1955 },
+				{ id: 'i4', title: 'Heat', year: 1995 }
+			]
+		};
+		const props = {
+			messages: [messages[0], search, messages[1]],
+			turn: null,
+			drafts: [draft],
+			libraryId: 'l1',
+			onsuggest
+		};
+		const view = render(MessageView, props);
+		expect(screen.queryByRole('list', { name: /found in/ })).toBeNull();
+		const questions = within(screen.getByRole('group', { name: 'Follow-up questions' }));
+		await fireEvent.click(questions.getByRole('button', { name: 'Narrow it down' }));
+		expect(onsuggest).toHaveBeenCalledWith(
+			'Revise this draft to keep only the three strongest matches.'
+		);
+		await view.rerender({ ...props, drafts: [{ ...draft, proposalId: 'p1' }] });
+		expect(screen.queryByRole('button', { name: 'Narrow it down' })).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Find similar films' }));
+		expect(onsuggest).toHaveBeenLastCalledWith('Find more films like these in my library.');
+	});
+
+	it('offers only supported demo follow-ups and preserves a picked mention', async () => {
+		const mention = '@[Alien](output:o1) add the prequels';
+		const onsuggest = vi.fn();
+		const view = render(MessageView, {
+			messages,
+			turn: null,
+			demoPrompts: [messages[0].text, mention],
+			onsuggest
+		});
+		const questions = within(screen.getByRole('group', { name: 'Follow-up questions' }));
+		expect(questions.getByText('Ask in a new chat')).toBeVisible();
+		expect(questions.getAllByRole('button')).toHaveLength(1);
+		await fireEvent.click(questions.getByRole('button', { name: '@Alien add the prequels' }));
+		expect(onsuggest).toHaveBeenCalledWith(mention);
+		await view.rerender({ messages, turn: null, demoPrompts: [], onsuggest });
+		expect(screen.queryByRole('group', { name: 'Follow-up questions' })).toBeNull();
+	});
+
+	it('keeps follow-ups off incomplete replies and queued messages', async () => {
+		const props = { messages, turn: null, onsuggest: vi.fn() };
+		const view = render(MessageView, props);
+		const questions = () => screen.queryByRole('group', { name: 'Follow-up questions' });
+		expect(questions()).toBeVisible();
+		await view.rerender({
+			...props,
+			queued: [{ id: 1, conversationId: 'c1', text: 'More', sending: true }]
+		});
+		expect(questions()).toBeNull();
+		await view.rerender({
+			...props,
+			queued: [],
+			messages: [...messages, message('m3', 'user', 'More')]
+		});
+		expect(questions()).toBeNull();
+		await view.rerender({
+			...props,
+			turn: { messageId: 'm1', text: 'Answering', tools: [], error: '', done: false }
+		});
+		expect(questions()).toBeNull();
+	});
+
 	it('offers Debug on each finished turn and saves a snapshot of the chat', async () => {
 		const seen = stubApi({
 			'POST /api/v1/admin/chat-debug/snapshots': {

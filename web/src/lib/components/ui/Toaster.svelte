@@ -8,7 +8,7 @@
 <div
 	role="status"
 	aria-live="polite"
-	class="fixed right-4 bottom-4 z-50 flex w-[min(24rem,calc(100%-2rem))] flex-col gap-2"
+	class="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-50 md:bottom-4 flex w-[min(24rem,calc(100%-2rem))] flex-col gap-2"
 >
 	{#each toasts as t (t.id)}
 		<div
@@ -17,10 +17,10 @@
 				tones[t.tone]
 			)}
 		>
-			<p class="flex-1">{t.message}</p>
+			<p class="min-w-0 flex-1 wrap-anywhere">{t.message}</p>
 			<button
 				type="button"
-				class="text-muted-fg hover:text-fg"
+				class="-m-1.5 grid size-9 place-items-center rounded-md text-muted-fg hover:bg-raised hover:text-fg"
 				aria-label="Dismiss"
 				onclick={() => dismiss(t.id)}
 			>

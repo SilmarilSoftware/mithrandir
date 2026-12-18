@@ -13,35 +13,55 @@
 
 	let open = $state(false);
 	let root: HTMLDivElement;
+	let trigger: HTMLButtonElement;
 
 	function outside(event: MouseEvent) {
 		if (open && !root.contains(event.target as Node)) open = false;
 	}
 	function escape(event: KeyboardEvent) {
-		if (open && event.key === 'Escape') open = false;
+		if (open && event.key === 'Escape') {
+			open = false;
+			trigger.focus();
+		}
 	}
 </script>
 
 <svelte:window onclick={outside} onkeydown={escape} />
 
-<div class="relative" bind:this={root}>
+<div
+	class="relative"
+	bind:this={root}
+	onfocusout={(event) => {
+		if (event.relatedTarget instanceof Node && !root.contains(event.relatedTarget)) open = false;
+	}}
+>
 	<button
 		type="button"
+		bind:this={trigger}
 		aria-label="Account"
 		aria-expanded={open}
 		aria-controls="account-menu"
-		class="flex h-9 items-center gap-2 rounded-full border bg-surface pr-1 pl-1 text-sm hover:bg-raised lg:pr-3"
+		class="flex min-h-10 items-center gap-2 rounded-full p-1 text-sm hover:bg-raised aria-expanded:bg-raised lg:pr-2"
 		onclick={() => (open = !open)}
 	>
 		<span
 			aria-hidden="true"
-			class="flex size-7 items-center justify-center rounded-full bg-raised font-semibold uppercase"
+			class="flex size-8 items-center justify-center rounded-full bg-accent/15 font-semibold uppercase"
 		>
 			{name.slice(0, 1)}
 		</span>
 		<span class="hidden max-w-32 truncate font-medium lg:inline" data-testid="signed-in-user">
 			{name}
 		</span>
+		<svg class="hidden size-4 text-muted-fg lg:block" viewBox="0 0 24 24" aria-hidden="true">
+			<path
+				d="m6 9 6 6 6-6"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				fill="none"
+			/>
+		</svg>
 	</button>
 	{#if open}
 		<div

@@ -1,6 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
+import { demoRefusal } from '#lib/demo.svelte.ts';
+import { setSession } from '#lib/session.svelte.ts';
+import { toasts } from '../ui/toast.svelte.ts';
 import type { HomeLibrary } from '#lib/home/home.ts';
 import { FakeEventSource } from '#lib/testing/eventsource.ts';
 import { stubApi, type Reply } from '#lib/testing/fetch.ts';
@@ -115,7 +118,12 @@ beforeEach(() => {
 	localStorage.clear();
 	vi.stubGlobal('EventSource', FakeEventSource);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+	vi.unstubAllGlobals();
+	setSession(null);
+	demoRefusal.open = false;
+	toasts.length = 0;
+});
 
 describe('Home', () => {
 	it('greets the user and shows each library with its state and actions', async () => {
@@ -124,6 +132,9 @@ describe('Home', () => {
 		expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
 			'Good evening, Mike. What are we watching?'
 		);
+		// The illustrated sky stays out of the page's reading order.
+		const ask = within(screen.getByRole('region', { name: /What are we watching/ }));
+		expect(ask.queryByRole('img')).not.toBeInTheDocument();
 		expect(screen.getByText('1 library organised · 1 not organised yet')).toBeInTheDocument();
 		const server = within(screen.getByRole('region', { name: 'Basement' }));
 		expect(server.getByText('Synced 2 minutes ago')).toBeInTheDocument();
@@ -170,8 +181,12 @@ describe('Home', () => {
 		expect(waiting.queryByRole('article', { name: `Group ${cards + 1}` })).not.toBeInTheDocument();
 	});
 
-	it('shows staged proposals; Approve approves one and Look closer opens it', async () => {
+	it('opens a proposal for review or approves it for later without applying it', async () => {
 		const seen = stub({
+			'GET /api/v1/proposals': [
+				{ status: 200, body: { proposals: [{ ...keaton, libraryTitle: 'Movies' }] } },
+				{ status: 200, body: { proposals: [] } }
+			],
 			'POST /api/v1/proposals/p1/state': { status: 200, body: { ...keaton, state: 'approved' } }
 		});
 		await show();
@@ -184,7 +199,7 @@ describe('Home', () => {
 		expect(card.getByRole('img', { name: 'Sherlock Jr. and The General' })).toBeInTheDocument();
 		expect(card.getByRole('link', { name: 'Look closer' })).toHaveAttribute('href', '/review/p1');
 
-		await fireEvent.click(card.getByRole('button', { name: 'Approve' }));
+		await fireEvent.click(card.getByRole('button', { name: 'Approve for later' }));
 		await waitFor(() =>
 			expect(seen.some((r) => r.method === 'POST' && r.url.endsWith('/proposals/p1/state'))).toBe(
 				true
@@ -192,6 +207,15 @@ describe('Home', () => {
 		);
 		const post = seen.find((r) => r.method === 'POST')!;
 		expect(await post.json()).toEqual({ state: 'approved' });
+		await waitFor(() =>
+			expect(toasts[0]?.message).toBe(
+				'“Buster Keaton Comedies” approved for later. Nothing changed in Plex.'
+			)
+		);
+		await waitFor(() =>
+			expect(screen.queryByRole('article', { name: keaton.title })).not.toBeInTheDocument()
+		);
+		expect(seen.filter((r) => r.method === 'POST')).toHaveLength(1);
 	});
 
 	it('starts auto-categorize from a library’s menu, not from the Waiting header', async () => {
@@ -343,6 +367,33 @@ describe('Home', () => {
 		expect(screen.getByText('2 libraries organised on 2 servers')).toBeInTheDocument();
 	});
 
+	it('names the destination when a proposal adds to an existing collection', async () => {
+		stub({
+			'GET /api/v1/proposals/p1': {
+				status: 200,
+				body: { ...keaton, outputId: 'o1', outputTitle: 'Silent film' }
+			}
+		});
+		await show();
+		expect(screen.getByText('Adds to Silent film')).toBeVisible();
+	});
+
+	it('leaves an unsupported demo question editable without creating an empty chat', async () => {
+		setSession({ id: 'u1', username: 'mike', displayName: 'Mike', role: 'admin' }, 'tok', {
+			resetsAt: minutesAgo(0),
+			prompts: ['Christmas movies']
+		});
+		const seen = stub();
+		const view = await show();
+		const box = screen.getByRole('textbox', { name: 'Ask about Movies' });
+		await fireEvent.input(box, { target: { value: 'Heist films' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+		expect(demoRefusal.open).toBe(true);
+		expect(box).toHaveValue('Heist films');
+		expect(seen.some((r) => r.method === 'POST')).toBe(false);
+		view.unmount();
+	});
+
 	it('asks a question in a new chat in its only library', async () => {
 		const seen = stub({
 			'POST /api/v1/libraries/l1/conversations': {
@@ -359,6 +410,7 @@ describe('Home', () => {
 		const box = screen.getByRole('textbox', { name: 'Ask about Movies' });
 		await fireEvent.click(screen.getByRole('button', { name: 'Something silent and funny' }));
 		expect(box).toHaveValue('Something silent and funny');
+		expect(box).toHaveFocus();
 		await fireEvent.input(box, { target: { value: 'Heist films' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
 		await waitFor(() => expect(goto).toHaveBeenCalledWith('/chat/c9'));
@@ -373,6 +425,12 @@ describe('Home', () => {
 		await screen.findByRole('article', { name: 'Buster Keaton Comedies' });
 		const picker = screen.getByRole('combobox', { name: 'Ask about' });
 		expect(await dropdownOptions(picker)).toEqual(['Movies', 'TV Shows']);
+		await pickOption(picker, 'TV Shows');
+		await fireEvent.click(screen.getByRole('button', { name: 'A show for tonight' }));
+		expect(screen.getByRole('textbox', { name: 'Ask about TV Shows' })).toHaveValue(
+			'A show for tonight'
+		);
+		expect(screen.queryByText('Films under 90 minutes')).not.toBeInTheDocument();
 	});
 
 	it('picks the library to ask about in the box and remembers it', async () => {
