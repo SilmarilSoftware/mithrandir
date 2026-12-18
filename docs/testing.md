@@ -250,6 +250,11 @@ with its own.
   package as a notice, and the log keeps the blocks that ran in a folded
   group, so a report can find what only real Plex and real models reach.
   `perf` stays uninstrumented: coverage slows what it times.
+- Railway's hosts are shared, and on a busy one the small model can run at
+  a quarter of its usual speed. Before the journey, the harness times a
+  short reply. Under 8 tokens a second (`OLLAMA_MIN_TOKENS_PER_SEC`), it
+  measures twice more a minute apart, then fails with an error that names
+  the slow host instead of a timeout deep in the journey.
 - Railway ends a stream after 15 minutes, so a suite must fit in that. Next:
   the live `providers` contracts.
 

@@ -65,6 +65,39 @@ start_ticker() {
 	trap 'kill $ticker 2>/dev/null' EXIT
 }
 
+# Railway's hosts are shared, and on a busy one the chat model generates a
+# fraction of its usual speed. On 2026-12-18 it managed 2 to 7 tokens a
+# second where the week's other runs managed 14 to 43, and the journey's
+# tools check timed out (#667); the job log showed only that timeout. The
+# journey needs about 8 tokens a second to fit its waits. So time a short
+# reply first. On a slow host, measure twice more a minute apart, which rides
+# out a short spell, then stop with an error that names the host. Any longer
+# wait would not fit Railway's 15-minute stream. Run after start_ticker,
+# which keeps Ollama awake while this waits.
+check_model_speed() {
+	local floor="${OLLAMA_MIN_TOKENS_PER_SEC:-8}" probe rate i
+	probe=$(jq -cn --arg m "$chat" '{model: $m, prompt: "Count from one to one hundred in words.",
+		stream: false, options: {num_predict: 64, temperature: 0}}')
+	for i in 1 2 3; do
+		rate=$(curl -fsS --max-time 120 "$OLLAMA_URL/api/generate" -d "$probe" |
+			jq -r 'if (.eval_duration // 0) > 0 then .eval_count * 1e9 / .eval_duration | floor else 0 end') ||
+			rate=""
+		if [ -z "$rate" ]; then
+			echo "harness: Ollama did not answer the speed check"
+		else
+			echo "harness: $chat generates $rate tokens a second; the journey needs $floor"
+			[ "$rate" -ge "$floor" ] && return 0
+		fi
+		[ "$i" = 3 ] || sleep 60
+	done
+	if [ -z "$rate" ]; then
+		echo "::error title=Ollama did not answer::Ollama did not answer the harness's last speed check, though it had just loaded the chat model."
+	else
+		echo "::error title=Railway's host is too slow::Ollama generated $rate tokens a second, under the $floor the journey needs, for two minutes. Railway's shared host was busy, so the journey would have timed out; Mithrandir was not at fault. Run the harness again later."
+	fi
+	exit 1
+}
+
 # The test server has no public address and advertises none of its own:
 # Mithrandir reaches it as it reaches a home server behind NAT, through the
 # connections plex.tv lists. Plex keeps a custom address in its preferences
@@ -131,6 +164,7 @@ plex-journey)
 	go run ./cmd/plexseed -server "$PLEX_TEST_URL"
 	prepare_models
 	start_ticker plex-journey
+	check_model_speed
 	mkdir -p "$cover_dir/plex-journey"
 	make web-deps >/dev/null
 	# The image holds Playwright's Chromium; this downloads one only if web/
