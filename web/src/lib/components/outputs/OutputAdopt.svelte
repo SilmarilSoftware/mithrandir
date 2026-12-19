@@ -50,8 +50,8 @@
 		<div class="flex flex-col gap-1">
 			<h2 id="adopt-heading" class="text-lg font-semibold">Made in Plex</h2>
 			<p class="text-sm text-muted-fg">
-				Adopt one to manage it here without changing Plex. If you remove a title in Plex later,
-				choosing Re-sync here puts it back.
+				Adopt one to manage it here without changing Plex. If it changes in Plex later, Mithrandir
+				shows you what differs and lets you choose which side to keep.
 			</p>
 		</div>
 		{#if failure}
