@@ -144,11 +144,28 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 			.getByRole('link', { name: 'Christmas Classics' })
 	).toBeVisible();
 	await fitsTheScreen(page);
+	const search = page.getByRole('searchbox', { name: 'Search titles' });
+	await search.fill('christmas');
+	await page.getByRole('button', { name: 'List view' }).click();
+	const table = page.getByRole('table', { name: 'Collections and playlists' });
+	await expect(table.getByRole('link', { name: 'Christmas Classics' })).toBeVisible();
+	await expect(search).toHaveValue('christmas');
+	await fitsTheScreen(page);
+	await page.getByRole('button', { name: 'Grid view' }).click();
+	await expect(search).toHaveValue('christmas');
+	await search.clear();
 	await page.getByRole('button', { name: 'Playlists' }).click();
-	await page.getByRole('link', { name: 'Ask for a playlist' }).click();
+	await expect(page.getByRole('link', { name: 'Ask for a playlist' })).toHaveCount(0);
+
+	// A bookmarked Chat prompt still opens with its editable text.
+	await page.goto('/chat?prompt=Make+a+playlist+of+');
 	await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue('Make a playlist of ');
 	await page.goBack();
-	await page.getByRole('list', { name: 'Libraries' }).getByRole('link', { name: 'Movies' }).click();
+	await page.getByRole('button', { name: 'Browse media' }).click();
+	const movies = page.getByRole('link', { name: 'Movies', exact: true });
+	await expect(movies).toBeVisible();
+	await fitsTheScreen(page);
+	await movies.click();
 	const grid = page.getByRole('list', { name: 'Films' }).getByRole('listitem');
 	await expect(grid).toHaveCount(38);
 	await fitsTheScreen(page);

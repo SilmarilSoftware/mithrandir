@@ -130,11 +130,15 @@ are the wizard in linen on a twilight tile in both themes.
   data, then its Continue button turns on, or stays off with a one-line
   reason. Optional steps say so and are left out of the count.
 - **Times** are relative ("2 minutes ago") with the full time on hover.
-- **Browsing films.** Keep “Not in a collection” beside Filters. Collection
-  status, decade and genre combine with the title search. Each choice can
-  be cleared on its own. On Collections, the library, kind and title apply
-  to both managed titles and those made in Plex. When nothing matches,
-  "Clear filters" resets all three.
+- **Collections** shows the same results as a poster gallery or a compact
+  table. Title search, library, kind and sort apply to both managed titles
+  and those made in Plex. The three kind counts include both groups and
+  follow the other filters. Filters can narrow by source or by auto-add
+  status for managed collections. Clear filters keeps the view and sort order.
+  The table's Title and Items headers change the same order as Sort by.
+- **Browse media** opens a library from the Collections header. In a library,
+  keep “Not in a collection” beside Filters. Collection status, decade and
+  genre combine with the title search. Each choice can be cleared on its own.
 - **Review** keeps an open proposal when it matches the chosen library and
   tab. Changing either filter closes a proposal it excludes. Side by side,
   with nothing open, the first proposal in the tab opens, replacing /review

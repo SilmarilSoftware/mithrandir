@@ -55,6 +55,15 @@ describe('PosterStack', () => {
 		expect([...stack.children].every((s) => s.matches('.w-14'))).toBe(true);
 	});
 
+	it('brings the centre poster forward in a three-poster gallery fan', () => {
+		render(PosterStack, { items: films, max: 3, size: 'gallery' });
+		const stack = screen.getByRole('img');
+		expect(stack.querySelectorAll('img')).toHaveLength(3);
+		const layers = [...stack.children].map((p) => Number((p as HTMLElement).style.zIndex));
+		expect(layers[1]).toBeGreaterThan(layers[0]);
+		expect(layers[1]).toBeGreaterThan(layers[2]);
+	});
+
 	it('draws an empty frame for no films', () => {
 		render(PosterStack, { items: [] });
 		expect(screen.getByRole('img', { name: 'No films' })).toBeInTheDocument();

@@ -1,172 +1,276 @@
 <script lang="ts">
-	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import type { components } from '#lib/api/schema.js';
+	import { libraryNames } from '#lib/library/names.ts';
 	import {
 		collectionsHref,
+		countKinds,
 		countLine,
 		filterCollections,
-		kindOptions,
+		sortCollections,
+		sortOptions,
 		type AdoptableRow,
 		type CollectionRow,
+		type CollectionSort,
 		type KindFilter
 	} from '#lib/outputs/collections.ts';
-	import { libraryNames } from '#lib/library/names.ts';
-	import { nouns } from '#lib/library/nouns.ts';
+	import BrowseMedia from '../library/BrowseMedia.svelte';
 	import EmptyState from '../shell/EmptyState.svelte';
 	import PageHeader from '../shell/PageHeader.svelte';
-	import { buttonVariants } from '../ui/button.ts';
+	import Button from '../ui/Button.svelte';
+	import Dropdown from '../ui/Dropdown.svelte';
 	import FilterChoices from '../ui/FilterChoices.svelte';
 	import Input from '../ui/Input.svelte';
 	import LibraryPicker from '../ui/LibraryPicker.svelte';
-	import CollectionCard from './CollectionCard.svelte';
+	import CollectionResults from './CollectionResults.svelte';
 	import OutputAdopt from './OutputAdopt.svelte';
 
-	// One set of filters for the managed cards and those made in Plex.
 	let {
 		outputs,
 		adoptable = [],
 		libraries,
-		library = ''
+		library = '',
+		plexUnavailable = false
 	}: {
 		outputs: CollectionRow[];
 		adoptable?: AdoptableRow[];
-		/** Offer a filter only when there are multiple libraries. */
-		libraries: { id: string; title: string; serverName?: string; mediaType?: string }[];
-		/** The library the page shows, or '' for every library. */
+		libraries: components['schemas']['Library'][];
 		library?: string;
+		plexUnavailable?: boolean;
 	} = $props();
 
 	let kind = $state<KindFilter>('');
 	let q = $state('');
+	let source = $state('');
+	let auto = $state('');
+	let expanded = $state(false);
+	let sort = $state<CollectionSort>('title');
+	let list = $state(false);
 
 	const search = $derived(kind ? `Find a ${kind}` : 'Search titles');
-	const chatQuery = $derived.by(() => {
-		const params = new SvelteURLSearchParams();
-		if (library) params.set('library', library);
-		if (kind) params.set('prompt', `Make a ${kind} of `);
-		return params.toString();
-	});
-	const browse = $derived(library || (libraries.length === 1 && libraries[0].id));
-	// What the picked library holds: Browse shows in a TV library. Across
-	// libraries the button browses films.
-	const picked = $derived(libraries.find((l) => l.id === browse)?.mediaType);
+	const active = $derived(Number(!!source) + Number(!!auto));
+	const sources = [
+		{ value: '', label: 'All sources' },
+		{ value: 'managed', label: 'Managed' },
+		{ value: 'plex', label: 'Made in Plex' }
+	];
+	const automatic = [
+		{ value: '', label: 'Any status' },
+		{ value: 'on', label: 'On' },
+		{ value: 'off', label: 'Off' }
+	];
 
 	function pickLibrary(id: string) {
 		void goto(resolve(collectionsHref('collections', id)), { reset: false });
 	}
 
+	function pickSource(value: string) {
+		source = value;
+		if (value === 'plex') auto = '';
+	}
+
 	function clearFilters() {
 		q = '';
 		kind = '';
+		source = '';
+		auto = '';
 		if (library) pickLibrary('');
 	}
 
-	// With libraries on two or more servers a name says the server too.
+	// Count matches across both sources before narrowing to one kind.
+	// Only managed collections support auto-add.
+	const filter = $derived({ library, q, kind: '' as const });
+	const managed = $derived(
+		source === 'plex'
+			? []
+			: filterCollections(outputs, filter).filter(
+					(o) => !auto || (o.kind === 'collection' && o.autoApply === (auto === 'on'))
+				)
+	);
+	const available = $derived(
+		source === 'managed' || auto ? [] : filterCollections(adoptable, filter)
+	);
+	const tabs = $derived(countKinds([...managed, ...available]));
 	const names = $derived(libraryNames(libraries));
-	const filter = $derived({ library, kind, q });
-	const named = <T extends CollectionRow | AdoptableRow>(o: T) => ({
-		...o,
-		libraryTitle: names.get(o.libraryId) ?? o.libraryTitle
-	});
-	const shown = $derived(filterCollections(outputs, filter).map(named));
-	const made = $derived(filterCollections(adoptable, filter).map(named));
-	const showLibrary = $derived(library === '' && libraries.length > 1);
+	const showLibrary = $derived(!library && libraries.length > 1);
+
+	function results<T extends CollectionRow | AdoptableRow>(rows: T[]) {
+		const selected = kind ? rows.filter((o) => o.kind === kind) : rows;
+		return sortCollections(selected, sort).map((o) => ({
+			...o,
+			libraryTitle: names.get(o.libraryId) ?? o.libraryTitle
+		}));
+	}
+
+	const shown = $derived(results(managed));
+	const made = $derived(results(available));
 </script>
 
-<PageHeader title="Collections">
+<PageHeader title="Collections" compact>
 	{#snippet actions()}
-		{#if libraries.length}
-			<a
-				href={browse ? resolve(`libraries/${browse}`) : '#browse-heading'}
-				class={buttonVariants({ variant: 'outline' })}
-			>
-				Browse {nouns(picked).many}
-			</a>
-		{/if}
-		<a href={resolve(chatQuery ? `chat?${chatQuery}` : 'chat')} class={buttonVariants()}>
-			{kind ? `Ask for a ${kind}` : 'Ask in Chat'}
-		</a>
+		<BrowseMedia {libraries} />
 	{/snippet}
 </PageHeader>
+
+{#if plexUnavailable}
+	<p role="alert" class="mb-4 text-sm text-danger">
+		Could not load Made in Plex. Reload the page to try again.
+	</p>
+{/if}
+
 {#if !outputs.length && !adoptable.length}
-	<EmptyState title="Nothing in Plex yet">
-		Collections and playlists you add to Plex from
-		<a href={resolve('review')} class="underline">Review</a> appear here.
-	</EmptyState>
+	{#if !plexUnavailable}
+		<EmptyState title="Nothing in Plex yet">
+			Collections and playlists you add to Plex from
+			<a href={resolve('review')} class="underline">Review</a> appear here.
+		</EmptyState>
+	{/if}
 {:else}
-	<div class="flex flex-col gap-4">
-		<div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-			<FilterChoices label="Kind" options={kindOptions} value={kind} onpick={(v) => (kind = v)} />
-			<div class="flex min-w-0 items-center gap-2 md:gap-3">
-				{#if libraries.length > 1}
-					<LibraryPicker
-						{libraries}
-						value={library}
-						label="Library"
-						all="All libraries"
-						class="h-10 flex-1 md:w-56 md:flex-none"
-						onpick={pickLibrary}
-					/>
+	<div class="flex flex-col gap-5">
+		<div class="border-b">
+			<FilterChoices label="Kind" options={tabs} value={kind} onpick={(v) => (kind = v)} />
+		</div>
+		<div
+			class={[
+				'grid gap-2 lg:flex lg:gap-3',
+				libraries.length > 1
+					? 'grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_auto_10rem_auto]'
+					: 'grid-cols-[auto_minmax(0,1fr)_auto]'
+			]}
+		>
+			<div class="relative col-span-full min-w-0 lg:flex-1">
+				<svg
+					aria-hidden="true"
+					class="pointer-events-none absolute top-3.5 left-3.5 size-4 fill-none stroke-current stroke-2 text-muted-fg"
+					viewBox="0 0 24 24"
+					stroke-linecap="round"
+				>
+					<circle cx="10" cy="10" r="7" />
+					<path d="m15 15 6 6" />
+				</svg>
+				<Input
+					type="search"
+					bind:value={q}
+					aria-label={search}
+					placeholder={search}
+					class="h-11 pl-10"
+				/>
+			</div>
+			{#if libraries.length > 1}
+				<LibraryPicker
+					{libraries}
+					value={library}
+					label="Library"
+					all="All libraries"
+					class="h-11 lg:w-52"
+					onpick={pickLibrary}
+				/>
+			{/if}
+			<Button
+				variant="outline"
+				aria-expanded={expanded}
+				aria-controls="collection-filters"
+				class="h-11 px-3 aria-expanded:bg-raised sm:px-4"
+				onclick={() => (expanded = !expanded)}
+			>
+				<svg
+					aria-hidden="true"
+					viewBox="0 0 24 24"
+					class="size-4 fill-none stroke-current stroke-2"
+					stroke-linecap="round"
+				>
+					<path d="M3 7h3m6 0h9M3 17h9m6 0h3" />
+					<circle cx="9" cy="7" r="3" />
+					<circle cx="15" cy="17" r="3" />
+				</svg>
+				Filters
+				{#if active}
+					<span class="rounded-full bg-accent px-1.5 text-xs text-accent-fg">{active}</span>
 				{/if}
-				<div class="relative min-w-0 flex-1 md:w-72 md:flex-initial">
-					<svg
-						aria-hidden="true"
-						class="pointer-events-none absolute top-3 left-3 size-4 fill-none stroke-current stroke-2 text-muted-fg"
-						viewBox="0 0 24 24"
-						stroke-linecap="round"
+			</Button>
+			<Dropdown
+				label="Sort by"
+				options={sortOptions}
+				value={sort}
+				onpick={(value) => (sort = value as CollectionSort)}
+				class="h-11 lg:w-40"
+			/>
+			<div
+				role="group"
+				aria-label="View"
+				class="flex justify-self-end rounded-md border bg-surface"
+			>
+				{#each [false, true] as rows (rows)}
+					<button
+						type="button"
+						aria-label={rows ? 'List view' : 'Grid view'}
+						aria-pressed={list === rows}
+						class="grid h-10.5 w-11 place-items-center text-muted-fg first:rounded-l-md last:rounded-r-md hover:bg-raised aria-pressed:bg-accent/15 aria-pressed:text-accent"
+						onclick={() => (list = rows)}
 					>
-						<circle cx="10" cy="10" r="7" />
-						<path d="m15 15 6 6" />
-					</svg>
-					<Input
-						type="search"
-						bind:value={q}
-						aria-label={search}
-						placeholder={search}
-						class="h-10 pl-9"
-					/>
-				</div>
+						<svg
+							aria-hidden="true"
+							viewBox="0 0 24 24"
+							class="size-5 fill-none stroke-current stroke-2"
+							stroke-linejoin="round"
+							stroke-linecap="round"
+						>
+							{#if rows}
+								<path d="M3 5h1m5 0h12M3 12h1m5 0h12M3 19h1m5 0h12" />
+							{:else}
+								<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" />
+							{/if}
+						</svg>
+					</button>
+				{/each}
 			</div>
 		</div>
-		<p class="text-sm text-pretty wrap-anywhere text-muted-fg" aria-live="polite">
-			{#if library}{names.get(library)} ·
-			{/if}
+		<div
+			id="collection-filters"
+			hidden={!expanded}
+			class={['grid-cols-2 items-end gap-3', expanded ? 'grid sm:flex' : 'hidden']}
+		>
+			<div class="min-w-0 sm:w-48">
+				<p class="mb-1 text-sm font-medium">Source</p>
+				<Dropdown label="Source" value={source} options={sources} onpick={pickSource} />
+			</div>
+			<div class="min-w-0 sm:w-44">
+				<p class="mb-1 text-sm font-medium">Auto-add</p>
+				<Dropdown
+					label="Auto-add"
+					value={auto}
+					options={automatic}
+					disabled={source === 'plex'}
+					onpick={(value) => (auto = value)}
+				/>
+			</div>
+			<Button variant="ghost" onclick={clearFilters}>Clear filters</Button>
+		</div>
+		<p class="sr-only" aria-live="polite">
+			{#if library}{names.get(library)} ·{/if}
 			{#if shown.length || !made.length}
 				<span>{countLine(shown, kind)}</span>
-				{#if made.length}
-					managed <span class="hidden sm:inline">·</span>
-				{/if}
+				{#if made.length}managed ·{/if}
 			{/if}
-			{#if made.length}
-				<span class={[shown.length && 'block sm:inline', 'whitespace-nowrap']}>
-					{made.length} made in Plex
-				</span>
-			{/if}
+			{#if made.length}<span>{made.length} made in Plex</span>{/if}
 		</p>
 		{#if !shown.length && !made.length}
 			<EmptyState title="Nothing matches">
-				<p>Try another library, kind or title.</p>
-				<button
-					type="button"
-					class={buttonVariants({ variant: 'secondary', class: 'mt-4' })}
-					onclick={clearFilters}
-				>
-					Clear filters
-				</button>
+				<p>Try a different title or change your filters.</p>
+				{#if !expanded}
+					<Button variant="secondary" class="mt-4" onclick={clearFilters}>Clear filters</Button>
+				{/if}
 			</EmptyState>
 		{:else if shown.length}
-			<ul
-				aria-label="Collections and playlists"
-				class="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] sm:gap-5"
-			>
-				{#each shown as output (output.id)}
-					<li class="flex min-w-0 flex-col *:flex-1">
-						<CollectionCard {output} {showLibrary} />
-					</li>
-				{/each}
-			</ul>
+			<CollectionResults
+				outputs={shown}
+				{showLibrary}
+				{list}
+				{sort}
+				onsort={(value) => (sort = value)}
+			/>
 		{/if}
-		<OutputAdopt adoptable={made} {showLibrary} />
+		<OutputAdopt adoptable={made} {showLibrary} {list} />
 	</div>
 {/if}

@@ -124,6 +124,18 @@ test('Auto-categorize on one library leaves the other library alone', async ({ p
 	await expect(page.getByText('Nothing matches')).toBeVisible();
 	await fitsTheScreen(page);
 
+	// Browse media is independent of the library filter, even without results.
+	const browse = page.getByRole('button', { name: 'Browse media' });
+	await browse.click();
+	const links = page.getByRole('list', { name: 'Libraries' });
+	await expect(links.getByRole('link', { name: 'Movies' })).toBeVisible();
+	await expect(links.getByRole('link', { name: 'Shorts' })).toBeVisible();
+	await fitsTheScreen(page);
+	await page.keyboard.press('Escape');
+	await expect(browse).toBeFocused();
+	await expect(links).toBeHidden();
+	await expect(library).toHaveText('Shorts');
+
 	await page.goBack();
 	await expect(page).toHaveURL(/\/collections$/);
 	await expect(library).toHaveText('All libraries');
