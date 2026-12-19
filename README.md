@@ -80,6 +80,20 @@ Mithrandir looks after them alongside its own and never suggests them again.
 
 ![The setup step that offers to adopt existing Plex collections and playlists](docs/media/onboarding-adopt-light.png)
 
+### Every collection in one place
+
+**Collections** shows every collection and playlist Mithrandir looks after,
+across all your libraries, as a poster gallery or a sortable list. Search by
+name, filter by library, sort by title or size, and see which collections add
+new films on their own. **Browse media** opens any library's films and shows.
+
+<table>
+  <tr>
+    <td><img src="docs/media/collections-dark.png" alt="The Collections page as a poster gallery of eight collections and playlists, in the dark theme"></td>
+    <td><img src="docs/media/collections-list-light.png" alt="The same collections as a sortable list with type, library, size and auto-add, in the light theme"></td>
+  </tr>
+</table>
+
 ### Collections that keep up
 
 Mithrandir syncs on a schedule, or the moment Plex tells it about a new film
