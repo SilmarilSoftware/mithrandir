@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
 	collectionMeta,
 	collectionsHref,
+	countKinds,
 	countLine,
 	filterCollections,
-	pickedLibrary
+	pickedLibrary,
+	sortCollections
 } from './collections';
 
 const row = (title: string, libraryId: string, kind: 'collection' | 'playlist') => ({
@@ -53,6 +55,35 @@ describe('filterCollections', () => {
 		expect(filterCollections(rows, { library: 'anime', kind: 'collection', q: 'trek' })).toEqual(
 			[]
 		);
+	});
+});
+
+describe('sortCollections', () => {
+	const set = [
+		{ title: 'The Wizard', itemCount: 8 },
+		{ title: 'An Adventure 10', itemCount: 4 },
+		{ title: 'adventure 2', itemCount: 4 }
+	];
+
+	it('sorts titles naturally, ignoring leading articles, without reordering the source', () => {
+		expect(sortCollections(set, 'title')).toEqual([set[2], set[1], set[0]]);
+		expect(sortCollections(set, 'title-desc')).toEqual(set);
+		expect(set[0].title).toBe('The Wizard');
+	});
+
+	it('uses ascending title order for equal sizes in either direction', () => {
+		expect(sortCollections(set, 'most')).toEqual([set[0], set[2], set[1]]);
+		expect(sortCollections(set, 'fewest')).toEqual([set[2], set[1], set[0]]);
+	});
+});
+
+describe('countKinds', () => {
+	it('keeps every tab visible, even when one has no matches', () => {
+		expect(countKinds(rows.slice(0, 2))).toEqual([
+			{ value: '', label: 'All', count: 2 },
+			{ value: 'collection', label: 'Collections', count: 2 },
+			{ value: 'playlist', label: 'Playlists', count: 0 }
+		]);
 	});
 });
 

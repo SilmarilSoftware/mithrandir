@@ -37,10 +37,18 @@ const outputs = [
 	}),
 	row({ id: 'o3', title: 'Rainy Sunday', kind: 'playlist', itemCount: 1 })
 ];
-const libraries = [
-	{ id: 'movies', title: 'Movies' },
-	{ id: 'anime', title: 'Anime' }
-];
+const library = (id: string, title: string, serverName = 'Basement', mediaType = 'movie') => ({
+	id,
+	title,
+	serverName,
+	mediaType,
+	enabled: true,
+	itemCount: 30,
+	connectionId: 'c1',
+	syncedAt: null,
+	syncState: 'never' as const
+});
+const libraries = [library('movies', 'Movies'), library('anime', 'Anime')];
 
 const grid = () => within(screen.getByRole('list', { name: 'Collections and playlists' }));
 const cards = () =>
@@ -75,10 +83,7 @@ describe('CollectionGrid', () => {
 		const picker = screen.getByRole('combobox', { name: 'Library' });
 		expect(picker).toHaveTextContent('Anime');
 		expect(await dropdownOptions(picker)).toEqual(['All libraries', 'Movies', 'Anime']);
-		expect(screen.getByRole('link', { name: 'Browse films' })).toHaveAttribute(
-			'href',
-			'/libraries/anime'
-		);
+		expect(screen.getByRole('button', { name: 'Browse media' })).toBeVisible();
 		expect(cards()).toEqual(['Studio Ghibli']);
 		// One library is showing, so the cards leave its name out.
 		expect(grid().getByRole('link', { name: 'Studio Ghibli' })).toHaveAccessibleDescription(
@@ -93,13 +98,9 @@ describe('CollectionGrid', () => {
 
 	it('distinguishes duplicate titles by server even with dozens of libraries', async () => {
 		const many = [
-			{ id: 'movies', title: 'Movies', serverName: 'choicetv' },
-			...Array.from({ length: 30 }, (_, i) => ({
-				id: `lib${i}`,
-				title: `Library ${i}`,
-				serverName: 'choicetv'
-			})),
-			{ id: 'anime', title: 'Movies', serverName: 'JVision' }
+			library('movies', 'Movies', 'choicetv'),
+			...Array.from({ length: 30 }, (_, i) => library(`lib${i}`, `Library ${i}`, 'choicetv')),
+			library('anime', 'Movies', 'JVision')
 		];
 		const { rerender } = render(CollectionGrid, { outputs, libraries: many });
 		const picker = screen.getByRole('combobox', { name: 'Library' });
@@ -124,15 +125,15 @@ describe('CollectionGrid', () => {
 	it('switches between collections, playlists and both', async () => {
 		render(CollectionGrid, { outputs, libraries });
 		const kinds = within(screen.getByRole('group', { name: 'Kind' }));
-		expect(kinds.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
-		await fireEvent.click(kinds.getByRole('button', { name: 'Playlists' }));
-		expect(kinds.getByRole('button', { name: 'Playlists' })).toHaveAttribute(
+		expect(kinds.getByRole('button', { name: 'All 3' })).toHaveAttribute('aria-pressed', 'true');
+		await fireEvent.click(kinds.getByRole('button', { name: 'Playlists 1' }));
+		expect(kinds.getByRole('button', { name: 'Playlists 1' })).toHaveAttribute(
 			'aria-pressed',
 			'true'
 		);
 		expect(cards()).toEqual(['Rainy Sunday']);
 		expect(screen.getByText('1 playlist')).toBeInTheDocument();
-		await fireEvent.click(kinds.getByRole('button', { name: 'Collections' }));
+		await fireEvent.click(kinds.getByRole('button', { name: 'Collections 2' }));
 		expect(cards()).toEqual(['Star Trek', 'Studio Ghibli']);
 		expect(screen.getByText('2 collections')).toBeInTheDocument();
 	});
@@ -152,33 +153,73 @@ describe('CollectionGrid', () => {
 
 	it('clears title, kind and library together when nothing matches', async () => {
 		const { rerender } = render(CollectionGrid, { outputs, libraries, library: 'movies' });
-		await fireEvent.click(screen.getByRole('button', { name: 'Playlists' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Playlists 1' }));
 		await fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'zzz' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
 		expect(goto).toHaveBeenLastCalledWith('/collections', { reset: false });
 		await rerender({ library: '' });
 		expect(screen.getByRole('searchbox')).toHaveValue('');
-		expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
-		expect(cards()).toEqual(['Star Trek', 'Studio Ghibli', 'Rainy Sunday']);
+		expect(screen.getByRole('button', { name: 'All 3' })).toHaveAttribute('aria-pressed', 'true');
+		expect(cards()).toEqual(['Rainy Sunday', 'Star Trek', 'Studio Ghibli']);
 	});
 
-	it('matches the search and editable Chat prompt to the chosen kind and library', async () => {
+	it('matches search to the chosen kind and keeps creation in Chat', async () => {
 		render(CollectionGrid, { outputs, libraries, library: 'movies' });
-		expect(screen.getByRole('link', { name: 'Ask in Chat' })).toHaveAttribute(
-			'href',
-			'/chat?library=movies'
-		);
 		for (const kind of ['playlist', 'collection']) {
 			await fireEvent.click(screen.getByRole('button', { name: new RegExp(kind, 'i') }));
 			expect(screen.getByRole('searchbox', { name: `Find a ${kind}` })).toHaveAttribute(
 				'placeholder',
 				`Find a ${kind}`
 			);
-			const ask = screen.getByRole('link', { name: `Ask for a ${kind}` });
-			const params = new URL((ask as HTMLAnchorElement).href).searchParams;
-			expect(params.get('library')).toBe('movies');
-			expect(params.get('prompt')).toBe(`Make a ${kind} of `);
+			expect(screen.queryByRole('link', { name: /Ask/ })).not.toBeInTheDocument();
 		}
+	});
+
+	it('keeps the title search and sort in both views, including header changes', async () => {
+		render(CollectionGrid, { outputs, libraries });
+		const sort = screen.getByRole('combobox', { name: 'Sort by' });
+		expect(sort).toHaveTextContent('Title A–Z');
+		expect(cards()).toEqual(['Rainy Sunday', 'Star Trek', 'Studio Ghibli']);
+		await fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'st' } });
+		await pickOption(sort, 'Most items');
+		expect(cards()).toEqual(['Studio Ghibli', 'Star Trek']);
+		await fireEvent.click(screen.getByRole('button', { name: 'List view' }));
+		const table = within(screen.getByRole('table', { name: 'Collections and playlists' }));
+		expect(table.getAllByRole('link')[0]).toHaveAttribute('href', '/collections/o2');
+		await fireEvent.click(table.getByRole('button', { name: 'Items' }));
+		expect(sort).toHaveTextContent('Fewest items');
+		await fireEvent.click(screen.getByRole('button', { name: 'Grid view' }));
+		expect(cards()).toEqual(['Star Trek', 'Studio Ghibli']);
+		expect(screen.getByRole('searchbox')).toHaveValue('st');
+	});
+
+	it('counts both sources and filters them by management and auto-add', async () => {
+		const adoptable = [{ ...outputs[2], ratingKey: '1', title: 'Alien Night' }];
+		render(CollectionGrid, { outputs, libraries, adoptable });
+		const kinds = within(screen.getByRole('group', { name: 'Kind' }));
+		expect(kinds.getByRole('button', { name: 'All 4' })).toBeVisible();
+		expect(kinds.getByRole('button', { name: 'Playlists 2' })).toBeVisible();
+		await fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+		const source = screen.getByRole('combobox', { name: 'Source' });
+		await pickOption(source, 'Managed');
+		expect(kinds.getByRole('button', { name: 'All 3' })).toBeVisible();
+		const auto = screen.getByRole('combobox', { name: 'Auto-add' });
+		await pickOption(auto, 'On');
+		expect(cards()).toEqual(['Star Trek']);
+		await pickOption(auto, 'Off');
+		expect(cards()).toEqual(['Studio Ghibli']);
+		await pickOption(source, 'Made in Plex');
+		expect(auto).toBeDisabled();
+		expect(kinds.getByRole('button', { name: 'Collections 0' })).toBeVisible();
+		expect(screen.getByRole('button', { name: 'Adopt Alien Night' })).toBeVisible();
+		await fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+		expect(kinds.getByRole('button', { name: 'All 4' })).toBeVisible();
+	});
+
+	it('keeps managed results when Plex titles could not be loaded', () => {
+		render(CollectionGrid, { outputs, libraries, plexUnavailable: true });
+		expect(screen.getByRole('alert')).toHaveTextContent('Made in Plex');
+		expect(cards()).toHaveLength(3);
 	});
 
 	it('searches managed and Plex titles together, including Plex-only matches', async () => {
@@ -189,10 +230,10 @@ describe('CollectionGrid', () => {
 		expect(cards()).toEqual(['Star Trek']);
 		expect(screen.queryByRole('list', { name: 'Made in Plex' })).not.toBeInTheDocument();
 		await fireEvent.input(search, { target: { value: 'alien' } });
-		expect(screen.getByText('1 made in Plex')).toBeVisible();
+		expect(screen.getByText('1 made in Plex')).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Adopt Alien Night' })).toBeVisible();
 		expect(screen.queryByText('Nothing matches')).not.toBeInTheDocument();
-		await fireEvent.click(screen.getByRole('button', { name: 'Collections' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Collections 0' }));
 		expect(screen.queryByRole('list', { name: 'Made in Plex' })).not.toBeInTheDocument();
 		expect(screen.getByText('Nothing matches')).toBeVisible();
 	});
@@ -206,7 +247,7 @@ describe('CollectionGrid', () => {
 		);
 	});
 
-	it('browses shows and offers chat in a TV library', () => {
+	it('offers Browse media and counts shows in a TV library', () => {
 		const tv = row({
 			id: 'o4',
 			title: 'Harbor Patrol',
@@ -216,27 +257,20 @@ describe('CollectionGrid', () => {
 		});
 		render(CollectionGrid, {
 			outputs: [tv],
-			libraries: [...libraries, { id: 'tv', title: 'TV Shows', mediaType: 'show' }],
+			libraries: [...libraries, library('tv', 'TV Shows', 'Basement', 'show')],
 			library: 'tv'
 		});
-		expect(screen.getByRole('link', { name: 'Browse shows' })).toHaveAttribute(
-			'href',
-			'/libraries/tv'
-		);
-		expect(screen.getByRole('link', { name: 'Ask in Chat' })).toHaveAttribute(
-			'href',
-			'/chat?library=tv'
-		);
+		expect(screen.getByRole('button', { name: 'Browse media' })).toBeVisible();
 		expect(grid().getByRole('link', { name: 'Harbor Patrol' })).toHaveAccessibleDescription(
 			'Collection · 2 shows'
 		);
 	});
 
-	it('points at Review and Chat when nothing is in Plex yet', () => {
+	it('points at Review and Browse media when nothing is in Plex yet', () => {
 		render(CollectionGrid, { outputs: [], libraries });
 		expect(screen.getByText('Nothing in Plex yet')).toBeInTheDocument();
 		expect(screen.getByRole('link', { name: 'Review' })).toHaveAttribute('href', '/review');
-		expect(screen.getByRole('link', { name: 'Ask in Chat' })).toHaveAttribute('href', '/chat');
+		expect(screen.getByRole('button', { name: 'Browse media' })).toBeVisible();
 		expect(screen.queryByRole('group', { name: 'Kind' })).not.toBeInTheDocument();
 	});
 });

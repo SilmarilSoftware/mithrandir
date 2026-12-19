@@ -17,17 +17,31 @@
 		max?: number;
 		/** How many films the group has, when items holds only its first few. */
 		total?: number;
-		/** sm for a list row, md for a card, lg for a collection card's cover, xl for a collection page. */
-		size?: 'sm' | 'md' | 'lg' | 'xl';
+		/** A gallery fan fills its card. Other stacks have a fixed width per size. */
+		size?: 'sm' | 'md' | 'lg' | 'xl' | 'gallery';
 	} = $props();
 	const widths = {
 		sm: 'w-8 not-first:-ml-5',
 		md: 'w-12 not-first:-ml-5 sm:w-14 sm:not-first:-ml-6',
 		lg: 'w-14 not-first:-ml-5 sm:w-20 sm:not-first:-ml-7',
-		xl: 'w-20 not-first:-ml-7 sm:w-28 sm:not-first:-ml-10'
+		xl: 'w-20 not-first:-ml-7 sm:w-28 sm:not-first:-ml-10',
+		gallery: 'w-[42%] not-first:-ml-[17%]'
 	};
-	const frames = { sm: 'w-8', md: 'w-12 sm:w-14', lg: 'w-14 sm:w-20', xl: 'w-20 sm:w-28' };
-	const sizes = { sm: '2rem', md: '3.5rem', lg: '5rem', xl: '7rem' };
+	const frames = {
+		sm: 'w-8',
+		md: 'w-12 sm:w-14',
+		lg: 'w-14 sm:w-20',
+		xl: 'w-20 sm:w-28',
+		gallery: 'w-[42%]'
+	};
+	const sizes = {
+		sm: '2rem',
+		md: '3.5rem',
+		lg: '5rem',
+		xl: '7rem',
+		gallery: '(min-width: 1024px) 10vw, (min-width: 768px) 13vw, 20vw'
+	};
+	const gallery = $derived(size === 'gallery');
 	const width = $derived(widths[size]);
 
 	const shown = $derived(items.slice(0, max));
@@ -44,15 +58,19 @@
 	});
 
 	// Each poster leans a little more than the last, around the middle one.
-	const tilt = (i: number) => (i - (shown.length - 1) / 2) * 4;
+	const tilt = (i: number) => (i - (shown.length - 1) / 2) * (gallery ? 7 : 4);
 </script>
 
-<div role="img" aria-label={label} class="flex items-end py-1 pl-1">
+<div
+	role="img"
+	aria-label={label}
+	class={['flex items-end py-1', gallery ? 'w-full justify-center' : 'pl-1']}
+>
 	{#each shown as film, i (film.id)}
 		<div
 			class={['shrink-0 rounded-md shadow-lg ring-2 ring-surface', width]}
 			style:transform={`rotate(${tilt(i)}deg)`}
-			style:z-index={shown.length - i}
+			style:z-index={gallery && i === 1 ? shown.length + 1 : shown.length - i}
 		>
 			<Poster itemId={film.id} title={film.title} sizes={sizes[size]} />
 		</div>

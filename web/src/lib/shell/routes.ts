@@ -6,8 +6,8 @@ import { resolve } from '$app/paths';
 
 /**
  * The app's main places, in top bar order, with the review count on Review.
- * Collections stays current on a library's pages, which its Browse films
- * section opens.
+ * Collections stays current on a library's pages, which open from
+ * Browse media.
  * Activity and Settings are tabs on desktop only: the phone tab bar keeps
  * four places and reaches them from the account menu.
  */

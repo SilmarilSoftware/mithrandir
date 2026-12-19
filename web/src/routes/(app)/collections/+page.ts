@@ -19,6 +19,7 @@ export const load: PageLoad = async ({ url }) => {
 		library,
 		outputs: outputs.data?.outputs ?? [],
 		adoptable: adoptable.data?.adoptable ?? [],
+		plexUnavailable: !adoptable.data,
 		failure: outputs.data
 			? ''
 			: problemDetail(outputs.error, 'Could not load your collections and playlists.')

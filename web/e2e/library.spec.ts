@@ -248,7 +248,12 @@ test('categorization stages proposals; the owner edits one and adds it to Plex',
 	await expect(outputs.getByRole('link', { name: 'Middle-earth' })).toHaveAccessibleDescription(
 		'Collection · 2 films'
 	);
-	await expect(page.getByText('1 collection and 0 playlists')).toBeVisible();
+	// The counts include the collection here and the playlist waiting for adoption.
+	const kind = page.getByRole('group', { name: 'Kind' });
+	await expect(kind.getByRole('button', { name: 'All 2' })).toBeVisible();
+	await expect(kind.getByRole('button', { name: 'Collections 1' })).toBeVisible();
+	await expect(kind.getByRole('button', { name: 'Playlists 1' })).toBeVisible();
+	await expect(outputs.getByRole('link')).toHaveCount(1);
 
 	// A playlist the owner made in Plex can be adopted without changing Plex.
 	const madeInPlex = page.getByRole('list', { name: 'Made in Plex' });
@@ -257,12 +262,23 @@ test('categorization stages proposals; the owner edits one and adds it to Plex',
 		'Playlist · 2 films'
 	);
 	await expect(madeInPlex).toHaveCount(0);
-	await page
-		.getByRole('group', { name: 'Kind' })
-		.getByRole('button', { name: 'Playlists' })
-		.click();
+	await kind.getByRole('button', { name: 'Playlists 1' }).click();
 	await expect(outputs.getByRole('link')).toHaveCount(1);
-	await page.getByRole('group', { name: 'Kind' }).getByRole('button', { name: 'All' }).click();
+	await kind.getByRole('button', { name: 'All 2' }).click();
+
+	// Sort and view are independent. Both modes keep the current title order.
+	const sort = page.getByRole('combobox', { name: 'Sort by' });
+	await sort.click();
+	await page.getByRole('option', { name: 'Title Z–A' }).click();
+	const table = page.getByRole('table', { name: 'Collections and playlists' });
+	await page.getByRole('button', { name: 'List view' }).click();
+	await expect(sort).toHaveText('Title Z–A');
+	await expect(table.getByRole('link').first()).toHaveAccessibleName('Middle-earth');
+	await table.getByRole('button', { name: 'Title' }).click();
+	await expect(sort).toHaveText('Title A–Z');
+	await expect(table.getByRole('link').first()).toHaveAccessibleName('Alien Night');
+	await page.getByRole('button', { name: 'Grid view' }).click();
+	await expect(outputs.getByRole('link').first()).toHaveAccessibleName('Alien Night');
 	await outputs.getByRole('link', { name: 'Middle-earth' }).click();
 	await expect(page).toHaveURL(/\/collections\/[^/]+$/);
 	await expect(page.getByRole('heading', { name: 'Middle-earth' })).toBeVisible();
@@ -277,9 +293,11 @@ test('categorization stages proposals; the owner edits one and adds it to Plex',
 	await page.getByRole('link', { name: '← Collections' }).click();
 	await expect(page).toHaveURL(/\/collections$/);
 
-	// Browse films opens the library, where the films still waiting for
+	// Browse media opens the library, where the films still waiting for
 	// review carry a badge, and a film's page links to its proposal.
+	await page.getByRole('button', { name: 'Browse media' }).click();
 	await page.getByRole('list', { name: 'Libraries' }).getByRole('link', { name: 'Movies' }).click();
+	await expect(page).toHaveURL(/\/libraries\/[^/]+$/);
 	await page.getByRole('button', { name: 'Filters' }).click();
 	await page.getByRole('combobox', { name: 'Genre' }).click();
 	await page.getByRole('option', { name: 'Family' }).click();
@@ -681,6 +699,7 @@ test('the top bar has no library picker, old links still work, and the version i
 	await expect(topBar.getByRole('link', { name: 'Settings' })).toHaveCount(1);
 	await mainNav(page).getByRole('link', { name: 'Collections' }).click();
 	await expect(page).toHaveURL(/\/collections$/);
+	await page.getByRole('button', { name: 'Browse media' }).click();
 	await page.getByRole('list', { name: 'Libraries' }).getByRole('link', { name: 'Movies' }).click();
 	await expect(page).toHaveURL(/\/libraries\/[^/]+$/);
 	await expect(page.getByRole('heading', { name: 'Movies', exact: true })).toBeVisible();

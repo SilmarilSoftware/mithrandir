@@ -18,11 +18,44 @@ export type CollectionFilter = {
 	q: string;
 };
 
-export const kindOptions: { value: KindFilter; label: string }[] = [
+const kindOptions: { value: KindFilter; label: string }[] = [
 	{ value: '', label: 'All' },
 	{ value: 'collection', label: 'Collections' },
 	{ value: 'playlist', label: 'Playlists' }
 ];
+
+/** Count both sources before applying the selected kind. */
+export function countKinds(rows: { kind: OutputKind }[]) {
+	const collections = rows.filter((r) => r.kind === 'collection').length;
+	const counts = { '': rows.length, collection: collections, playlist: rows.length - collections };
+	return kindOptions.map((o) => ({ ...o, count: counts[o.value] }));
+}
+
+export type CollectionSort = 'title' | 'title-desc' | 'most' | 'fewest';
+
+export const sortOptions: { value: CollectionSort; label: string }[] = [
+	{ value: 'title', label: 'Title A–Z' },
+	{ value: 'title-desc', label: 'Title Z–A' },
+	{ value: 'most', label: 'Most items' },
+	{ value: 'fewest', label: 'Fewest items' }
+];
+
+// Keep leading articles out of the sort key, as Plex does.
+const byTitle = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+const key = (title: string) => title.trim().replace(/^(the|an|a)\s+(?=\S)/i, '');
+
+/** The same order in both views, without changing the loader's rows. */
+export function sortCollections<R extends { title: string; itemCount: number }>(
+	rows: R[],
+	sort: CollectionSort
+): R[] {
+	return rows.toSorted((a, b) => {
+		if (sort === 'most' && a.itemCount !== b.itemCount) return b.itemCount - a.itemCount;
+		if (sort === 'fewest' && a.itemCount !== b.itemCount) return a.itemCount - b.itemCount;
+		const title = byTitle.compare(key(a.title), key(b.title)) || byTitle.compare(a.title, b.title);
+		return sort === 'title-desc' ? -title : title;
+	});
+}
 
 const matches = (title: string, q: string) =>
 	title.toLocaleLowerCase().includes(q.trim().toLocaleLowerCase());

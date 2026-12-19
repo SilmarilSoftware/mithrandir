@@ -52,6 +52,14 @@ describe('OutputAdopt', () => {
 		expect(await sent.json()).toEqual({ kind: 'playlist', ratingKey: '80' });
 	});
 
+	it('keeps the same adoption targets and TV counts in list view', () => {
+		const tv = { ...adoptable[1], mediaType: 'show' };
+		render(OutputAdopt, { adoptable: [tv], list: true });
+		const row = screen.getByRole('listitem', { name: 'Friday' });
+		expect(row).toHaveTextContent('Playlist · 1 show');
+		expect(within(row).getByRole('button', { name: 'Adopt Friday' })).toBeEnabled();
+	});
+
 	it('says why an adoption was refused', async () => {
 		stubApi({
 			[post]: {
