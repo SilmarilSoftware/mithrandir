@@ -29,6 +29,13 @@ After the container starts, open the WebUI at your server's IP address and sign 
   <Requires>A Plex Media Server and the Plex account that owns it. A model to talk to: Ollama or another OpenAI-compatible server on your network, or an API key for Anthropic, OpenAI, Google Gemini or OpenRouter.</Requires>
   <License>Apache-2.0</License>
   <Changes>
+### 2026-12-19
+- Mithrandir 1.2.2 redesigns Collections: a gallery of bigger posters, or a compact list you can sort by title or size.
+- New filters narrow Collections to managed or Made in Plex, and to auto-add on or off.
+- Browse media opens any library from a menu at the top of Collections.
+- No database changes, so going back to 1.2.1 is safe.
+- Release notes: https://github.com/SilmarilSoftware/mithrandir/releases/tag/v1.2.2
+
 ### 2026-12-18
 - Mithrandir 1.2.1 makes Chat easier to start, with ideas and posters from your own library and follow-up questions after each reply.
 - Chat replies show the films or shows they found as posters you can open.
@@ -44,12 +51,6 @@ After the container starts, open the WebUI at your server's IP address and sign 
 - Syncs keep working after you remove a library in Plex.
 - Back up your appdata folder before updating: the database upgrades itself on start.
 - Release notes: https://github.com/SilmarilSoftware/mithrandir/releases/tag/v1.2.0
-
-### 2026-12-15
-- Mithrandir 1.1.1 makes the wizard the app's icon, in the browser tab, on a phone's home screen and in the top bar.
-- The README is refreshed for 1.1, with new screenshots.
-- No database changes, so going back to 1.1.0 is safe.
-- Release notes: https://github.com/SilmarilSoftware/mithrandir/releases/tag/v1.1.1
   </Changes>
   <Date>2026-12-13</Date>
   <DefaultTagDescription>Latest release</DefaultTagDescription>
