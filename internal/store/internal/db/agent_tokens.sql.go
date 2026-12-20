@@ -67,6 +67,7 @@ SELECT a.id, a.user_id, a.name, a.token_hash, a.last_used_at, a.created_at, u.id
 FROM agent_tokens a
 JOIN tenant_users t ON t.id = a.user_id
 JOIN users u ON u.id = a.user_id
+JOIN plex_credentials c ON c.user_id = a.user_id
 WHERE a.token_hash = ?1
 `
 

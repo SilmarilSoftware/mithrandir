@@ -72,7 +72,10 @@ func (t *Tenant) TouchAgentToken(ctx context.Context, id string) error {
 }
 
 // AgentTokenByHash returns the agent token with the hash, the scope of its
-// user and the user, if the user is active, in one query.
+// user and the user, in one query, if the user is active and still signed
+// in to Plex: when Plex refuses their account token, RevokePlexAccess
+// deletes their credential, and their agent tokens stop working until they
+// sign in again.
 func (s *Store) AgentTokenByHash(ctx context.Context, tokenHash []byte) (AgentToken, *Tenant, User, error) {
 	row, err := s.q.GetLiveAgentTokenByHash(ctx, tokenHash)
 	if err != nil {

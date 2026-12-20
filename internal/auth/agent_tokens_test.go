@@ -65,6 +65,9 @@ func (e *tokenEnv) user(t *testing.T, plexUUID string, role store.Role) (store.U
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := tn.SavePlexCredential(ctx, store.PlexCredential{AccountTokenSealed: []byte("sealed"), VerifiedAt: e.clock()}); err != nil {
+		t.Fatal(err)
+	}
 	return u, tn
 }
 

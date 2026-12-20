@@ -15,6 +15,10 @@ func TestAgentTokens(t *testing.T) {
 	_, admin := mustUser(t, s, "plex-a", RoleAdmin)
 	member, tn := mustUser(t, s, "plex-b", RoleMember)
 	_, other := mustUser(t, s, "plex-c", RoleMember)
+	signedIn := PlexCredential{AccountTokenSealed: []byte("sealed"), VerifiedAt: t0}
+	if err := tn.SavePlexCredential(ctx, signedIn); err != nil {
+		t.Fatal(err)
+	}
 
 	laptop, err := tn.CreateAgentToken(ctx, NewAgentToken{Name: "Claude Code on laptop", TokenHash: hash("laptop")})
 	if err != nil {
@@ -55,6 +59,20 @@ func TestAgentTokens(t *testing.T) {
 	}
 	if got, _, _, _ := s.AgentTokenByHash(ctx, hash("laptop")); !got.LastUsedAt.Equal(t0.Add(time.Hour)) {
 		t.Errorf("LastUsedAt after a touch = %v", got.LastUsedAt)
+	}
+
+	// A user Plex signed out has no working tokens until they sign in again.
+	if err := tn.RevokePlexAccess(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := s.AgentTokenByHash(ctx, hash("laptop")); !errors.Is(err, ErrNotFound) {
+		t.Errorf("AgentTokenByHash of a user Plex signed out = %v, want ErrNotFound", err)
+	}
+	if err := tn.SavePlexCredential(ctx, signedIn); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, _, err := s.AgentTokenByHash(ctx, hash("laptop")); err != nil || got.ID != laptop.ID {
+		t.Errorf("AgentTokenByHash after signing in again = %+v, %v", got, err)
 	}
 
 	// Another user's token reads as missing.

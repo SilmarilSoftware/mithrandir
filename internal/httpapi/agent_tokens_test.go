@@ -17,7 +17,7 @@ func TestAgentTokensAPI(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	e := newAuthEnv(t, testOrigin)
-	s := e.signIn(t, "plex-a", store.RoleMember)
+	s := e.signInWithPlex(t, "plex-a")
 	other := e.signIn(t, "plex-b", store.RoleMember)
 	post := func(s auth.Started, body string) req {
 		return req{method: "POST", path: "/api/v1/agent-tokens", token: s.Token, origin: testOrigin, csrf: s.CSRFToken, body: body}
