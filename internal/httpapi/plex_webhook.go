@@ -145,8 +145,8 @@ func registerPlexWebhook(api huma.API, d Deps, limits *publicLimits) {
 		OperationID: "receivePlexWebhook", Method: http.MethodPost, Path: plexWebhookPrefix + "{secret}",
 		Summary: "Receive a Plex webhook",
 		Description: "Plex posts multipart form data whose `payload` field is the event as JSON. " +
-			"On `library.new` for an enabled library of the webhook admin's servers it queues a sync of that server, " +
-			"at most once a minute per library; every other event is ignored. A wrong secret is 404.",
+			"On `library.new` for an enabled library of the webhook admin's servers it queues a sync of that library, " +
+			"unless one is still waiting to start; every other event is ignored. A wrong secret is 404.",
 		Tags: []string{"webhooks"}, DefaultStatus: http.StatusOK,
 		Errors:      []int{http.StatusBadRequest, http.StatusNotFound, http.StatusTooManyRequests},
 		Middlewares: limits.middlewares(api, func(p *publicLimits) *limiter { return p.webhook }),

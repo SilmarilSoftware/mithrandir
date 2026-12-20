@@ -135,14 +135,17 @@ func (s *Service) enqueueSync(ctx context.Context, tn *store.Tenant, connectionI
 }
 
 // StartLibrarySync queues a sync of one of the user's libraries, as a Plex
-// webhook does; the run records that Mithrandir queued it. If one of the
-// library is already queued or running, it returns that run and started is
-// false. A foreign or unknown library is store.ErrNotFound.
+// webhook does; the run records that Mithrandir queued it. If a sync of the
+// library is still waiting to start, it returns that run and started is
+// false: that sync will read whatever Plex just added. A running one does
+// not stand in, since it may have read the library before the addition, so
+// a sync is queued behind it. A foreign or unknown library is
+// store.ErrNotFound.
 func (s *Service) StartLibrarySync(ctx context.Context, tn *store.Tenant, libraryID string) (run store.JobRun, started bool, err error) {
 	if _, err := tn.Library(ctx, libraryID); err != nil {
 		return store.JobRun{}, false, err
 	}
-	run, started, err = tn.EnqueueScheduledJobOnce(ctx, SyncLibraryJobType, []byte(libraryID))
+	run, started, err = tn.EnqueueScheduledJobUnlessQueued(ctx, SyncLibraryJobType, []byte(libraryID))
 	if started && s.Wake != nil {
 		s.Wake()
 	}

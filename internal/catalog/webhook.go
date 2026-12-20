@@ -8,16 +8,10 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"sync"
-	"time"
 
 	"github.com/SilmarilSoftware/mithrandir/internal/auth/seal"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 )
-
-// WebhookDebounce is how long after a webhook queues a library's sync
-// another webhook for that library queues none.
-const WebhookDebounce = time.Minute
 
 // EventLibraryNew is the only Plex webhook event that queues a sync.
 const EventLibraryNew = "library.new"
@@ -49,14 +43,9 @@ type Webhook struct {
 	Store   *store.Store
 	Sealer  *seal.Sealer
 	Catalog *Service
-	Clock   func() time.Time
 	// Random supplies secrets; crypto/rand.Reader outside tests.
 	Random io.Reader
 	Logger *slog.Logger
-
-	mu sync.Mutex
-	// queued is when a webhook last queued each library's sync.
-	queued map[string]time.Time
 }
 
 // Rotate makes a new webhook secret owned by the admin, replacing any
@@ -117,9 +106,12 @@ func (w *Webhook) Check(ctx context.Context, secret string) (*store.Tenant, erro
 
 // Receive records that an event arrived and, for library.new on an enabled
 // library of one of the admin's connections, queues a sync of that library
-// alone unless a webhook queued one for that library within WebhookDebounce. It
-// reports whether it queued one. Any other event, server or library is
-// ignored.
+// alone. It reports whether it queued one. Every library.new leads to a
+// sync that starts after it arrived, however many came before: a sync still
+// waiting stands in for the new one, and one already running gets one
+// queued behind it (see Service.StartLibrarySync), so a burst of new movies
+// costs at most one sync running and one waiting. Any other event, server or
+// library is ignored.
 func (w *Webhook) Receive(ctx context.Context, tn *store.Tenant, ev WebhookEvent) (bool, error) {
 	if err := w.Store.TouchPlexWebhook(ctx); err != nil {
 		return false, err
@@ -131,15 +123,11 @@ func (w *Webhook) Receive(ctx context.Context, tn *store.Tenant, ev WebhookEvent
 	if err != nil || lib.ID == "" {
 		return false, err
 	}
-	if !w.due(lib.ID) {
-		return false, nil
-	}
 	_, started, err := w.Catalog.StartLibrarySync(ctx, tn, lib.ID)
 	if err != nil {
 		return false, err
 	}
 	if started {
-		w.mark(lib.ID)
 		w.Logger.InfoContext(ctx, "plex webhook queued a sync", "library_id", lib.ID, "connection_id", lib.ConnectionID)
 	}
 	return started, nil
@@ -172,30 +160,4 @@ func (w *Webhook) library(ctx context.Context, tn *store.Tenant, ev WebhookEvent
 	}
 	w.Logger.InfoContext(ctx, "plex webhook for an unknown or turned off library ignored", "connection_id", connID)
 	return store.Library{}, nil
-}
-
-// due reports whether no webhook queued the library's sync within
-// WebhookDebounce.
-func (w *Webhook) due(libraryID string) bool {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	last, ok := w.queued[libraryID]
-	return !ok || w.Clock().Sub(last) >= WebhookDebounce
-}
-
-// mark records that a webhook queued the library's sync now, and forgets
-// libraries whose debounce has passed.
-func (w *Webhook) mark(libraryID string) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	now := w.Clock()
-	if w.queued == nil {
-		w.queued = map[string]time.Time{}
-	}
-	for id, at := range w.queued {
-		if now.Sub(at) >= WebhookDebounce {
-			delete(w.queued, id)
-		}
-	}
-	w.queued[libraryID] = now
 }

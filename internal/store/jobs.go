@@ -103,6 +103,16 @@ func (t *Tenant) EnqueueJobOnceUnless(ctx context.Context, jobType string, paylo
 // does not: it may have read its data before the change the caller wants
 // picked up, so a new one is queued behind it.
 func (t *Tenant) EnqueueJobUnlessQueued(ctx context.Context, jobType string, payload []byte) (run JobRun, created bool, err error) {
+	return t.enqueueJobUnlessQueued(ctx, jobType, payload, false)
+}
+
+// EnqueueScheduledJobUnlessQueued is EnqueueJobUnlessQueued for a job
+// Mithrandir queues on its own; the run records that it was scheduled.
+func (t *Tenant) EnqueueScheduledJobUnlessQueued(ctx context.Context, jobType string, payload []byte) (run JobRun, created bool, err error) {
+	return t.enqueueJobUnlessQueued(ctx, jobType, payload, true)
+}
+
+func (t *Tenant) enqueueJobUnlessQueued(ctx context.Context, jobType string, payload []byte, scheduled bool) (JobRun, bool, error) {
 	waiting := func(q *db.Queries) (string, error) {
 		row, err := q.GetQueuedTenantJobRun(ctx, db.GetQueuedTenantJobRunParams{
 			UserID: nullString(t.userID), Type: jobType, Payload: nonNil(payload),
@@ -115,7 +125,7 @@ func (t *Tenant) EnqueueJobUnlessQueued(ctx context.Context, jobType string, pay
 		}
 		return row.ID, nil
 	}
-	return t.s.enqueueJob(ctx, jobType, waiting, t.insertJobRun(ctx, jobType, payload, false))
+	return t.s.enqueueJob(ctx, jobType, waiting, t.insertJobRun(ctx, jobType, payload, scheduled))
 }
 
 func (t *Tenant) enqueueJobOnce(ctx context.Context, jobType string, payload []byte, scheduled bool) (JobRun, bool, error) {

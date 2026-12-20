@@ -680,7 +680,7 @@ func (w wiring) handler(ctx context.Context, s *services) (http.Handler, error) 
 		Random:       opts.Random,
 		Catalog:      s.catalog,
 		PlexWebhook: &catalog.Webhook{
-			Store: st, Sealer: w.sealer, Catalog: s.catalog, Clock: opts.Clock, Random: opts.Random, Logger: w.log,
+			Store: st, Sealer: w.sealer, Catalog: s.catalog, Random: opts.Random, Logger: w.log,
 		},
 		SyncInterval:                  s.syncInterval,
 		Posters:                       &catalog.Posters{Sealer: w.sealer, NewPMS: s.newPMS},
