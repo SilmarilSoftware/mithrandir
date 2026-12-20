@@ -132,3 +132,63 @@ func TestJobsRecordStoreFailures(t *testing.T) {
 		})
 	}
 }
+
+// TestMCPStoreFailuresStayOnTheServer breaks each table in turn and calls
+// every MCP tool. Each call answers 401 or 500 before any tool runs, or a
+// tool result; never a crash or a protocol error. A failure the MCP server
+// meets itself answers its plain message, naming nothing of the store.
+// (A chat tool's own error text reaches the client's model as it reaches
+// the chat's model.)
+func TestMCPStoreFailuresStayOnTheServer(t *testing.T) {
+	t.Parallel()
+	probe := newMCPEnv(t)
+	for _, table := range storetest.Tables(t, probe.st) {
+		t.Run(table, func(t *testing.T) {
+			t.Parallel()
+			e := newMCPEnv(t)
+			r := e.newReviewer(t, "plex-a", fakeAccountToken)
+			token := e.agentToken(t, r.tn)
+			storetest.BreakTable(t, e.st, table)
+			lib := r.libraryID
+			for _, c := range []struct {
+				tool string
+				args map[string]any
+			}{
+				{"list_libraries", nil},
+				{"filter_library", map[string]any{"library": lib, "limit": 3}},
+				{"inspect_items", map[string]any{"library": lib, "items": []int{1}}},
+				{"similar_items", map[string]any{"library": lib, "item": 1}},
+				{"search_library", map[string]any{"library": lib, "query": "heists"}},
+				{"suggest_candidates", map[string]any{"library": lib}},
+				{"list_collections", map[string]any{"library": lib}},
+			} {
+				status, res, rpcErr := e.rpc(t, mcpReq{token: token, method: "tools/call", params: map[string]any{"name": c.tool, "arguments": c.args}})
+				if status == http.StatusUnauthorized || status == http.StatusInternalServerError {
+					continue // The token's lookup needs the table.
+				}
+				if status != http.StatusOK || rpcErr != nil {
+					t.Errorf("%s with %s broken = %d %v", c.tool, table, status, rpcErr)
+					continue
+				}
+				raw, _ := json.Marshal(res)
+				if surelyMCP[table] == c.tool && !strings.Contains(string(raw), "error on its side") {
+					t.Errorf("%s with %s broken = %s, want the server's own failure", c.tool, table, raw)
+				}
+				if strings.Contains(string(raw), "error on its side") {
+					for _, w := range leaks {
+						if strings.Contains(string(raw), w) {
+							t.Errorf("%s = %s, which shows the store failure (%q)", c.tool, raw, w)
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+// surelyMCP names, for some tables, a tool the MCP server cannot answer
+// without it.
+var surelyMCP = map[string]string{
+	"agent_token_aliases": "filter_library",
+	"libraries":           "list_libraries",
+}

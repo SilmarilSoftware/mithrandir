@@ -10,6 +10,33 @@ import (
 	"database/sql"
 )
 
+const addAgentTokenAlias = `-- name: AddAgentTokenAlias :execrows
+INSERT INTO agent_token_aliases (token_id, user_id, alias, item_id)
+SELECT ?1, t.id, ?2, ?3
+FROM tenant_users t
+WHERE t.id = ?4
+`
+
+type AddAgentTokenAliasParams struct {
+	TokenID string
+	Alias   int64
+	ItemID  string
+	UserID  string
+}
+
+func (q *Queries) AddAgentTokenAlias(ctx context.Context, arg AddAgentTokenAliasParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, addAgentTokenAlias,
+		arg.TokenID,
+		arg.Alias,
+		arg.ItemID,
+		arg.UserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const createAgentToken = `-- name: CreateAgentToken :execrows
 INSERT INTO agent_tokens (id, user_id, name, token_hash, created_at)
 SELECT ?1, t.id, ?2, ?3, ?4
@@ -100,6 +127,42 @@ func (q *Queries) GetLiveAgentTokenByHash(ctx context.Context, tokenHash []byte)
 		&i.User.UpdatedAt,
 	)
 	return i, err
+}
+
+const listAgentTokenAliases = `-- name: ListAgentTokenAliases :many
+SELECT a.item_id
+FROM agent_token_aliases a
+JOIN tenant_users t ON t.id = a.user_id
+WHERE a.token_id = ?1 AND a.user_id = ?2
+ORDER BY a.alias
+`
+
+type ListAgentTokenAliasesParams struct {
+	TokenID string
+	UserID  string
+}
+
+func (q *Queries) ListAgentTokenAliases(ctx context.Context, arg ListAgentTokenAliasesParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listAgentTokenAliases, arg.TokenID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var item_id string
+		if err := rows.Scan(&item_id); err != nil {
+			return nil, err
+		}
+		items = append(items, item_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listAgentTokens = `-- name: ListAgentTokens :many

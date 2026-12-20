@@ -31,6 +31,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/httpapi"
 	"github.com/SilmarilSoftware/mithrandir/internal/index"
 	"github.com/SilmarilSoftware/mithrandir/internal/jobs"
+	"github.com/SilmarilSoftware/mithrandir/internal/mcpserver"
 	"github.com/SilmarilSoftware/mithrandir/internal/metrics"
 	"github.com/SilmarilSoftware/mithrandir/internal/outputs"
 	"github.com/SilmarilSoftware/mithrandir/internal/plex"
@@ -661,6 +662,10 @@ func (w wiring) handler(ctx context.Context, s *services) (http.Handler, error) 
 	if err != nil {
 		return nil, err
 	}
+	agents, err := mcpserver.New(s.conns, s.chats.Embed, s.vectors, w.log)
+	if err != nil {
+		return nil, err
+	}
 	st, migrated, opts := w.st, w.migrated, w.opts
 	return httpapi.New(httpapi.Deps{
 		Ready: func(ctx context.Context) error {
@@ -674,6 +679,7 @@ func (w wiring) handler(ctx context.Context, s *services) (http.Handler, error) 
 		Web:          web.Handler(web.Dist()),
 		Sessions:     s.sessions,
 		AgentTokens:  s.agentTokens,
+		MCP:          agents.Handler(),
 		Addresses:    s.addresses,
 		PublicOrigin: auth.Origin(w.cfg.Server.PublicURL),
 		Events:       s.broker,

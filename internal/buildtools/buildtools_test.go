@@ -117,8 +117,21 @@ func TestCIUsesPinnedTools(t *testing.T) {
 // TestOnlyInternalAIImportsGenkit enforces the boundary in AGENTS.md: the rest
 // of the app uses Mithrandir's own ai interface, never Genkit directly.
 func TestOnlyInternalAIImportsGenkit(t *testing.T) {
+	onlyImportedBy(t, "github.com/firebase/genkit", filepath.Join("internal", "ai"))
+}
+
+// TestOnlyMCPServerImportsTheMCPSDK keeps the MCP protocol in one package,
+// as docs/architecture.md says.
+func TestOnlyMCPServerImportsTheMCPSDK(t *testing.T) {
+	onlyImportedBy(t, "github.com/modelcontextprotocol/go-sdk", filepath.Join("internal", "mcpserver"))
+}
+
+// onlyImportedBy fails for any Go file outside dir that imports a package
+// under prefix.
+func onlyImportedBy(t *testing.T, prefix, dir string) {
+	t.Helper()
 	root := filepath.Join("..", "..")
-	allowed := filepath.Join(root, "internal", "ai") + string(filepath.Separator)
+	allowed := filepath.Join(root, dir) + string(filepath.Separator)
 	fset := token.NewFileSet()
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -139,8 +152,8 @@ func TestOnlyInternalAIImportsGenkit(t *testing.T) {
 			return err
 		}
 		for _, imp := range f.Imports {
-			if strings.HasPrefix(strings.Trim(imp.Path.Value, `"`), "github.com/firebase/genkit") {
-				t.Errorf("%s imports %s; only internal/ai may import Genkit", path, imp.Path.Value)
+			if strings.HasPrefix(strings.Trim(imp.Path.Value, `"`), prefix) {
+				t.Errorf("%s imports %s; only %s may import it", path, imp.Path.Value, dir)
 			}
 		}
 		return nil

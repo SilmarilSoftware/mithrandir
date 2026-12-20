@@ -139,3 +139,54 @@ func TestAgentTokensAreCapped(t *testing.T) {
 		t.Errorf("token after revoking one = %v", err)
 	}
 }
+
+func TestAgentTokenAliases(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _ := openIdentity(t)
+	_, tn := mustUser(t, s, "plex-a", RoleMember)
+	_, other := mustUser(t, s, "plex-b", RoleMember)
+	at, err := tn.CreateAgentToken(ctx, NewAgentToken{Name: "Claude Code", TokenHash: hash("a")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids, err := tn.AgentTokenAliases(ctx, at.ID); err != nil || len(ids) != 0 {
+		t.Fatalf("aliases of a new token = %v, %v", ids, err)
+	}
+	if err := tn.AddAgentTokenAliases(ctx, at.ID, 1, []string{"item-1", "item-2"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tn.AddAgentTokenAliases(ctx, at.ID, 3, []string{"item-9"}); err != nil {
+		t.Fatal(err)
+	}
+	if ids, err := tn.AgentTokenAliases(ctx, at.ID); err != nil || !sameList(ids, []string{"item-1", "item-2", "item-9"}) {
+		t.Fatalf("aliases = %v, %v", ids, err)
+	}
+	// An alias or item that already has a number is refused, all or nothing.
+	if err := tn.AddAgentTokenAliases(ctx, at.ID, 4, []string{"item-4", "item-1"}); err == nil {
+		t.Error("giving an item a second alias succeeded")
+	}
+	if err := tn.AddAgentTokenAliases(ctx, at.ID, 3, []string{"item-3"}); err == nil {
+		t.Error("reusing an alias succeeded")
+	}
+	if ids, _ := tn.AgentTokenAliases(ctx, at.ID); len(ids) != 3 {
+		t.Errorf("aliases after refused adds = %v, want the three", ids)
+	}
+
+	// Another user can neither read nor add to them.
+	if ids, err := other.AgentTokenAliases(ctx, at.ID); err != nil || len(ids) != 0 {
+		t.Errorf("another user's aliases = %v, %v; want none", ids, err)
+	}
+	if err := other.AddAgentTokenAliases(ctx, at.ID, 4, []string{"item-4"}); err == nil {
+		t.Error("another user added an alias")
+	}
+
+	// Revoking the token deletes them.
+	if err := tn.DeleteAgentToken(ctx, at.ID); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM agent_token_aliases`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("aliases left after revoking = %d, %v", n, err)
+	}
+}

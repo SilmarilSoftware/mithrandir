@@ -47,8 +47,12 @@ type Deps struct {
 	Web http.Handler
 	// Sessions checks session cookies for the signed-in and admin groups.
 	Sessions *auth.Sessions
-	// AgentTokens makes the tokens MCP clients act as their user with.
+	// AgentTokens makes the tokens MCP clients act as their user with, and
+	// checks them on MCPPath.
 	AgentTokens *auth.AgentTokens
+	// MCP serves MCP clients at MCPPath, behind an agent token. Nil serves
+	// nothing there.
+	MCP http.Handler
 	// Addresses are the origins allowed on unsafe requests; the one a
 	// request's Host matches picks its cookies and HSTS. Nil means
 	// PublicOrigin alone.
@@ -193,6 +197,10 @@ func build(d Deps) (*chi.Mux, *groups) {
 	r.Get(MetricsPath, serveMetrics(d.Metrics, gate, trusted))
 	if d.DemoPlexAuth != nil {
 		r.Handle(DemoPlexAuthPath, d.DemoPlexAuth)
+	}
+	if d.MCP != nil {
+		tokens := func() *auth.AgentTokens { return d.AgentTokens }
+		r.With(mcpOrigin(d.Addresses), auth.RequireAgentToken(tokens, d.Logger)).Handle(MCPPath, d.MCP)
 	}
 
 	cfg := huma.DefaultConfig("Mithrandir API", version.Version)
