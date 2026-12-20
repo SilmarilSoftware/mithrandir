@@ -19,9 +19,9 @@
   <Icon>https://raw.githubusercontent.com/SilmarilSoftware/mithrandir/main/deploy/unraid/icon.png</Icon>
   <!-- [PORT:8080] names the container port; Unraid opens the host port mapped to it (8484 by default). -->
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
-  <Overview>Your personal AI curator for Plex. Mithrandir reads your Plex film and TV libraries and uses an AI model you choose to suggest collections and playlists, keep them up to date as new films arrive, and chat with you about what to watch. Nothing changes in Plex until you approve it.
+  <Overview>Your personal AI curator for Plex. Mithrandir helps you curate your Plex collections and playlists, and keeps them up to date for you. Got a big library? It helps you rediscover what's in there and turn it into collections worth browsing. Chat with your movie and TV libraries to find something to watch. Nothing changes in Plex until you approve it.
 
-Use Ollama or another OpenAI-compatible server on your network, or an API key for Anthropic, OpenAI, Google Gemini or OpenRouter. A small model in your homelab is enough, and search uses an embedding model built into the image.
+Run a model at home with Ollama, such as Qwen 4 or Meta's Muse Glimmer, or use another OpenAI-compatible server, or an API key for Anthropic, OpenAI, Google Gemini or OpenRouter. A small model is enough, even with a 4k context window, and search uses an embedding model built into the image.
 
 After the container starts, open the WebUI at your server's IP address and sign in with the Plex account that owns your Plex server. That account becomes the admin, and the rest of the setup happens in the app.</Overview>
   <Category>MediaApp:Video AI:</Category>

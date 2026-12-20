@@ -102,10 +102,9 @@
 					<p class="eyebrow">Free, open source and self-hosted</p>
 					<h1>Your personal AI curator for Plex.</h1>
 					<p class="lead">
-						Mithrandir reads your film and TV libraries, uses an AI model of your choosing to
-						suggest collections and playlists, and lets you chat with your library to find
-						something to watch. Every change waits for a person to approve it, and it runs as one
-						small container next to Plex.
+						Mithrandir helps you curate your Plex collections and playlists, and keeps them up to
+						date for you. Got a big library? It helps you rediscover what’s in there and turn it
+						into collections worth browsing.
 					</p>
 					<div class="actions">
 						<a class="btn btn-primary" href="#install">Install Mithrandir</a>
@@ -137,8 +136,8 @@
 				<div class="card">
 					<h2>Runs on your network</h2>
 					<p>
-						Use Ollama or any OpenAI-compatible server at home. Every request fits a 4k-token
-						context, so qwen3:1.7b on a CPU with 8&nbsp;GB of RAM is enough.
+						Use Ollama or any OpenAI-compatible server at home. A small model is enough, even with
+						a 4k context window.
 					</p>
 				</div>
 				<div class="card">
@@ -173,13 +172,9 @@
 							<h3>Chat with your library</h3>
 							<p>
 								Ask for “Christmas movies”, “a thriller for tonight” or “something like Aliens”.
-								Mithrandir searches your own films, not the whole internet, explains what it found
-								and can turn the answer into a draft collection or playlist in one step. Keep
-								talking to change the draft before you send it to review.
-							</p>
-							<p>
-								A new chat offers a few places to start and titles from your own library, and
-								replies show what they found as posters you can open.
+								Mithrandir searches your library, not the internet, and shows what it found as
+								posters. Like the list? Turn it into a collection or playlist, keep chatting to
+								tweak it, then send it to review.
 							</p>
 						</div>
 						<figure class="shot">
@@ -195,12 +190,12 @@
 
 					<article class="feature">
 						<div class="feature-text">
-							<h3>Add to the collections you already have</h3>
+							<h3>Add to the collections you have</h3>
 							<p>
-								Type <strong>@</strong> in chat to name one of your collections, then say what
-								belongs in it: “@Alien Anthology add the prequels and Romulus”. Mithrandir finds
-								the films, leaves out the ones already there and drafts an addition. Plex changes
-								only when you press <strong>Add to collection</strong>.
+								Type <strong>@</strong> to pick a collection and say what’s missing: “@Alien
+								Anthology add the prequels and Romulus”. Mithrandir finds them, skips what’s
+								already there, and drafts the addition. Plex changes only when you press
+								<strong>Add to collection</strong>.
 							</p>
 						</div>
 						<figure class="shot">
@@ -209,18 +204,20 @@
 								width="960"
 								height="600"
 								loading="lazy"
-								alt="Mentioning the Alien Anthology collection in chat, getting a draft that adds three films, and adding them in Review"
+								alt="Mentioning the Alien Anthology collection in chat, getting a draft that adds three movies, and adding them in Review"
 							/>
 						</figure>
 					</article>
 
 					<article class="feature">
 						<div class="feature-text">
-							<h3>Collection suggestions you approve</h3>
+							<h3>Suggestions you approve</h3>
 							<p>
-								Ask Mithrandir to take a first look at a library and it proposes collections: a
-								director's run of films, a series, a theme. Each proposal says why it was
-								suggested. Rename it, add or remove films, then add it to Plex or reject it.
+								Let Mithrandir look over a library and it suggests collections: a director’s work,
+								a series, a theme. Each one says why. Already have most of a series in a
+								collection it manages? It suggests the rest instead. Rename, add or remove movies,
+								then add it to Plex or toss it. Nothing reaches Plex until you press
+								<strong>Add to Plex</strong>.
 							</p>
 						</div>
 						<figure class="shot">
@@ -236,11 +233,11 @@
 
 					<article class="feature">
 						<div class="feature-text">
-							<h3>TV libraries too</h3>
+							<h3>TV shows too</h3>
 							<p>
 								TV libraries work the same way, show by show: a franchise and its spin-offs, a
-								network's shows, a Plex label. Chat in a TV library finds shows, and a playlist of
-								shows plays every episode of each in Plex.
+								network’s shows, a Plex label. Chat finds shows, and a playlist of shows plays
+								every episode in Plex.
 							</p>
 						</div>
 						<figure class="shot">
@@ -256,12 +253,30 @@
 
 					<article class="feature">
 						<div class="feature-text">
+							<h3>Bring your own collections</h3>
+							<p>
+								Already made collections and playlists in Plex? Adopt them on day one.
+								Mithrandir manages them alongside its own and won’t suggest them again.
+							</p>
+						</div>
+						<figure class="shot">
+							<img
+								src="media/onboarding-adopt-light.png"
+								width="1600"
+								height="1000"
+								loading="lazy"
+								alt="The setup step that offers to adopt existing Plex collections and playlists"
+							/>
+						</figure>
+					</article>
+
+					<article class="feature">
+						<div class="feature-text">
 							<h3>Every collection in one place</h3>
 							<p>
-								<strong>Collections</strong> shows every collection and playlist Mithrandir looks
-								after, across all your libraries, as a poster gallery or a sortable list. Search by
-								name, filter by library, sort by title or size, and see which collections add new
-								films on their own.
+								<strong>Collections</strong> shows everything Mithrandir manages, across all your
+								libraries, as a poster gallery or a sortable list. Search, filter by library, and
+								see which collections add new movies on their own.
 							</p>
 						</div>
 						<figure class="shot">
@@ -279,41 +294,62 @@
 						<div class="feature-text">
 							<h3>Collections that keep up</h3>
 							<p>
-								Mithrandir syncs on a schedule, or the moment Plex tells it about a new film
-								through a webhook. It checks new films against your collections and proposes
-								additions. For a collection you trust, turn on
-								<strong>Add new films that fit</strong> and the next film in a series joins it
-								without asking, and can be undone.
+								Mithrandir syncs on a schedule, or the moment Plex says something is new (webhooks
+								need Plex Pass), and suggests where new movies belong. Trust a collection? Turn on
+								<strong>Add new films that fit</strong> and the next movie in a series joins on its
+								own. It only ever adds to that one collection, and anything it adds can be undone.
 							</p>
 							<p>
-								If someone changes a collection in Plex, Mithrandir shows you what differs and
-								lets you keep either side.
+								Changed a collection in Plex by hand? Mithrandir leaves your edit alone, shows you
+								what’s different, and lets you keep either side with <strong>Sync from Plex</strong>
+								or <strong>Sync to Plex</strong>.
 							</p>
 						</div>
 						<figure class="shot">
 							<img
 								src="media/collection-dark.png"
 								width="1600"
-								height="1175"
+								height="1019"
 								loading="lazy"
-								alt="A collection page showing a film removed in Plex, with Sync from Plex and Sync to Plex buttons"
+								alt="The Harry Potter collection page with Add new films that fit turned on"
 							/>
 						</figure>
 					</article>
 
 					<article class="feature">
 						<div class="feature-text">
-							<h3>Any model, including your own</h3>
+							<h3>Every change in one place</h3>
 							<p>
-								Use Ollama or any OpenAI-compatible server on your own network, or an API key for
-								Anthropic, OpenAI, Gemini or OpenRouter. Chat and auto-categorize can use
-								different models, and Mithrandir suggests one that fits your hardware.
+								<strong>Activity</strong> lists everything Mithrandir has done to your collections
+								and playlists. Anything it added on its own has an <strong>Undo</strong> button
+								right there.
+							</p>
+						</div>
+						<figure class="shot">
+							<img
+								src="media/activity-light.png"
+								width="1600"
+								height="1000"
+								loading="lazy"
+								alt="The Activity page listing movies added to collections, new collections and a sync from Plex"
+							/>
+						</figure>
+					</article>
+
+					<article class="feature">
+						<div class="feature-text">
+							<h3>Any model, even a small one</h3>
+							<p>
+								Run a model at home with Ollama, such as Qwen 4 or Meta’s Muse Glimmer, or use any
+								OpenAI-compatible server. Or bring an API key for Anthropic, OpenAI, Gemini or
+								OpenRouter. Chat and suggestions can use different models, and Mithrandir
+								recommends one for your hardware.
 							</p>
 							<p>
-								Search uses a small embedding model built into Mithrandir, so finding films by
-								what they are about works without sending your library anywhere. An admin can
-								offer several chat models, and each says whether it runs on your network or in
-								the cloud.
+								A small model is enough, even with a 4k context window. Search uses an embedding
+								model built into Mithrandir, so finding movies by what they’re about never sends
+								your library anywhere. Admins can offer several chat models, and each one says
+								whether it runs on your network or in the cloud.
 							</p>
 						</div>
 						<figure class="shot">
@@ -329,51 +365,12 @@
 
 					<article class="feature">
 						<div class="feature-text">
-							<h3>Bring the collections you already have</h3>
+							<h3>See how it’s used</h3>
 							<p>
-								Collections and playlists you made in Plex can be adopted on day one, so
-								Mithrandir looks after them alongside its own and never suggests them again.
-							</p>
-						</div>
-						<figure class="shot">
-							<img
-								src="media/onboarding-adopt-light.png"
-								width="1600"
-								height="1000"
-								loading="lazy"
-								alt="The setup step that offers to adopt existing Plex collections and playlists"
-							/>
-						</figure>
-					</article>
-
-					<article class="feature">
-						<div class="feature-text">
-							<h3>Every change in one place</h3>
-							<p>
-								<strong>Activity</strong> lists everything Mithrandir has done to your collections
-								and playlists, newest first. Films it added on its own have an
-								<strong>Undo</strong> button right there.
-							</p>
-						</div>
-						<figure class="shot">
-							<img
-								src="media/activity-light.png"
-								width="1600"
-								height="1000"
-								loading="lazy"
-								alt="The Activity page listing films added to collections, new collections and a sync from Plex"
-							/>
-						</figure>
-					</article>
-
-					<article class="feature">
-						<div class="feature-text">
-							<h3>See how it's used</h3>
-							<p>
-								<strong>Settings › Usage</strong> shows the admin who uses Mithrandir and how:
-								people active each day, chats, model tokens, reply times and how many proposals
-								were approved. It is counted from Mithrandir's own database, and nothing is sent
-								anywhere.
+								<strong>Settings › Usage</strong> shows admins who uses Mithrandir and how: people
+								active each day, chats, model tokens, reply times, how often each model’s
+								suggestions get approved, and how syncs are going. It’s counted from Mithrandir’s
+								own database, and nothing is sent anywhere.
 							</p>
 						</div>
 						<figure class="shot">
@@ -389,18 +386,11 @@
 
 					<div class="more">
 						<div class="card">
-							<h3>Playlists for everyone you share with</h3>
+							<h3>Share with friends</h3>
 							<p>
-								Owners and admins manage collections. Friends you share a library with sign in
-								with their own Plex account, build their own playlists and only see the libraries
-								Plex lets them see.
-							</p>
-						</div>
-						<div class="card">
-							<h3>Light, dark and on your phone</h3>
-							<p>
-								Mithrandir follows your system theme, and you can pick one in your account menu.
-								Every page works on a phone.
+								Owners and admins manage collections. Friends you share libraries with sign in with
+								their own Plex account, build their own playlists, and only see what Plex lets them
+								see.
 							</p>
 						</div>
 						<div class="card">
@@ -411,30 +401,9 @@
 							</p>
 						</div>
 					</div>
-
-					<div class="themes">
-						<figure class="shot">
-							<img
-								src="media/library-dark.png"
-								width="1600"
-								height="1000"
-								loading="lazy"
-								alt="The film library in the dark Twilight theme"
-							/>
-						</figure>
-						<figure class="shot">
-							<img
-								src="media/library-light.png"
-								width="1600"
-								height="1000"
-								loading="lazy"
-								alt="The film library in the light Linen theme"
-							/>
-						</figure>
-					</div>
 					<p class="note">
-						Screenshots come from the built-in demo library, whose posters are generated from each
-						film's title. Your own library shows its Plex posters.
+						Screenshots use the built-in demo library, with posters generated from each title.
+						Your library shows your own Plex posters.
 					</p>
 				</div>
 			</section>
@@ -451,12 +420,9 @@
 						<div class="card step">
 							<h3>Try the demo</h3>
 							<p>
-								The quickest way is the <a href="https://mithrandir-demo.up.railway.app">live demo</a>: nothing to install, nothing
-								to sign in to. Visitors share it, and it starts afresh every hour.
-							</p>
-							<p>
-								To run the demo yourself, start it against the bundled fake Plex server and model.
-								It needs no setup and touches nothing real.
+								Use the <a href="https://mithrandir-demo.up.railway.app">live demo</a>: nothing to install,
+								no sign-in, and it resets every hour. Or run it yourself. It uses a bundled fake Plex
+								server and model, needs no setup and touches nothing real.
 							</p>
 							<pre><code>docker run --rm -p 8080:8080 -e MITHRANDIR_DEMO=true ghcr.io/silmarilsoftware/mithrandir:latest</code></pre>
 							<p>Open http://localhost:8080 and sign in as <strong>Demo Owner</strong>.</p>
@@ -478,17 +444,17 @@ volumes:
 							<p>
 								Run <code>docker compose up -d</code>, open <code>http://&lt;server IP&gt;:8080</code>
 								and sign in with the Plex account that owns your server. That account becomes the
-								admin, and the welcome page walks you through the rest. Everything Mithrandir keeps
-								lives in the <code>/config</code> volume.
+								admin, and setup walks you through the rest. There’s no config file, and everything
+								Mithrandir keeps lives in the <code>/config</code> volume.
 							</p>
 						</div>
 
 						<div class="card step">
 							<h3>Unraid</h3>
 							<p>
-								Install Mithrandir from the <strong>Apps</strong> tab (Community Applications).
+								Install Mithrandir from the <strong>Apps</strong> tab.
 								<a href="https://github.com/SilmarilSoftware/mithrandir/blob/main/docs/install.md#on-unraid">The install guide</a>
-								has the details and how to add it by hand.
+								has the details.
 							</p>
 						</div>
 					</div>
@@ -504,11 +470,10 @@ volumes:
 			<section id="privacy" class="wrap privacy" aria-labelledby="privacy-title">
 				<h2 id="privacy-title" class="section-title">Your library stays yours</h2>
 				<p>
-					Mithrandir talks to plex.tv (to sign people in and find your servers), your Plex server,
-					and the model providers you add, and nothing else. No film data goes to a model host until
-					you add one, and a local model such as Ollama keeps everything on your network. A cloud
-					provider receives film titles, summaries and cast, and your chat messages. Mithrandir has
-					no telemetry.
+					Mithrandir talks to plex.tv (to sign you in and find your servers), your Plex server and
+					the model providers you add. Nothing else. With a local model such as Ollama, everything
+					stays on your network. A cloud provider sees movie titles, summaries and cast, and your
+					chat messages. There’s no telemetry.
 				</p>
 			</section>
 
@@ -519,24 +484,24 @@ volumes:
 					<p>
 						No. It proposes, and a person approves: nothing reaches Plex until someone presses
 						<strong>Add to Plex</strong> or <strong>Add to collection</strong>. The one exception is
-						a rule you turn on yourself for a collection you trust, which lets the next film in a
-						series join that collection. It only ever adds to that one collection, and every film it
+						a rule you turn on yourself for a collection you trust, which lets the next movie in a
+						series join that collection. It only ever adds to that one collection, and anything it
 						adds can be undone.
 					</p>
 				</details>
 				<details>
 					<summary>Which AI models does it work with?</summary>
 					<p>
-						Ollama or any OpenAI-compatible server on your own network, or an API key for Anthropic,
-						OpenAI, Gemini or OpenRouter. Chat and auto-categorize can use different models.
+						Ollama, with models such as Qwen 4 or Meta’s Muse Glimmer, or any OpenAI-compatible
+						server on your own network. Or an API key for Anthropic, OpenAI, Gemini or OpenRouter.
+						Chat and suggestions can use different models.
 					</p>
 				</details>
 				<details>
 					<summary>Do I need a GPU?</summary>
 					<p>
-						No. Mithrandir never sends your whole library in one prompt, so every request fits a
-						4k-token context window. Its real-model tests run the whole journey on qwen3:1.7b in
-						Ollama, on a CPU with 8&nbsp;GB of RAM.
+						No. A small model is enough, even with a 4k context window. Our tests run the whole app
+						on qwen3:1.7b in Ollama, on a CPU with 8&nbsp;GB of RAM.
 					</p>
 				</details>
 				<details>
@@ -556,8 +521,8 @@ volumes:
 				<details>
 					<summary>Does it work with TV shows?</summary>
 					<p>
-						Yes. TV libraries work the same way as films, show by show: collections, playlists and
-						chat. A playlist of shows plays every episode of each in Plex.
+						Yes. TV libraries work the same way as movies, show by show: collections, playlists and
+						chat. A playlist of shows plays every episode in Plex.
 					</p>
 				</details>
 				<details>

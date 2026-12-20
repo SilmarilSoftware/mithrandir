@@ -398,12 +398,6 @@ h1 {
 	margin: 2.5rem 0 3rem;
 }
 
-.themes {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
-	gap: 1rem;
-}
-
 .note {
 	color: var(--muted-fg);
 	font-size: 0.85rem;
