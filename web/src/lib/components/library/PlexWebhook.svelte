@@ -4,6 +4,7 @@
 	import RelativeTime from '../poster/RelativeTime.svelte';
 	import Button from '../ui/Button.svelte';
 	import Card from '../ui/Card.svelte';
+	import WebhookSteps from './WebhookSteps.svelte';
 	import WebhookUrl from './WebhookUrl.svelte';
 
 	type Status = components['schemas']['PlexWebhookStatus'];
@@ -36,17 +37,18 @@
 
 <Card
 	title="Plex webhook"
-	description="Paste this URL into Plex under Settings › Webhooks, and new movies and shows sync as soon as Plex adds them. Webhooks need Plex Pass and a URL your Plex server can reach. Without them, the scheduled sync finds new ones."
+	description="Plex can tell Mithrandir the moment it adds a movie or show, so new ones sync right away. Webhooks need Plex Pass and a URL your Plex server can reach. Without them, the scheduled sync finds new ones."
 >
 	{#if url}
 		<WebhookUrl {url}>
 			<Button variant="outline" size="sm" disabled={busy} onclick={rotate}>Rotate</Button>
 		</WebhookUrl>
+		<WebhookSteps />
 		<p class="text-sm text-muted-fg">
 			{#if shown.lastEventAt}
 				Last event from Plex <RelativeTime at={shown.lastEventAt} {now} />.
 			{:else}
-				No event from Plex yet.
+				No event from Plex yet. Play anything in Plex to test it.
 			{/if}
 			Rotating makes a new URL and the old one stops working.
 		</p>

@@ -449,6 +449,29 @@ func TestEnqueueJobUnlessQueued(t *testing.T) {
 	}
 }
 
+func TestEnqueueScheduledJobUnlessQueuedRecordsTheSchedule(t *testing.T) {
+	t.Parallel()
+	s, _ := openIdentity(t)
+	ctx := context.Background()
+	_, a := mustUser(t, s, "plex-a", RoleAdmin)
+	lib := []byte("library-1")
+
+	first, created, err := a.EnqueueScheduledJobUnlessQueued(ctx, "plex.sync_library", lib)
+	if err != nil || !created || !first.Scheduled {
+		t.Fatalf("first = %+v, %v, %v; want a scheduled job", first, created, err)
+	}
+	if again, created, err := a.EnqueueScheduledJobUnlessQueued(ctx, "plex.sync_library", lib); err != nil || created || again.ID != first.ID {
+		t.Errorf("while one waits = %+v, %v, %v; want the waiting one", again, created, err)
+	}
+	if got, ok, err := s.ReceiveJobFrom(ctx, "plex"); err != nil || !ok || got.ID != first.ID {
+		t.Fatalf("ReceiveJobFrom = %+v, %v, %v", got, ok, err)
+	}
+	second, created, err := a.EnqueueScheduledJobUnlessQueued(ctx, "plex.sync_library", lib)
+	if err != nil || !created || second.ID == first.ID || !second.Scheduled {
+		t.Errorf("while one runs = %+v, %v, %v; want a new scheduled job behind it", second, created, err)
+	}
+}
+
 // A job queued before queues existed moves from the one old queue to its own.
 func TestMigrationMovesWaitingJobsToTheirQueues(t *testing.T) {
 	t.Parallel()

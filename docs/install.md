@@ -340,10 +340,17 @@ shows as soon as it adds them:
 1. In Mithrandir, open **Settings › Plex servers** and copy the URL on the
    **Plex webhook** card.
 2. In Plex Web, open **Settings › Webhooks**, choose **Add Webhook**, paste
-   the URL and save.
+   the URL and press **Save Changes**.
+3. Still in Plex's Settings, open **Network** under your server, tick
+   **Webhooks** and press **Save Changes**. Plex sends no webhooks at all
+   while this is off.
 
-Plex has to be able to reach Mithrandir's public URL for this. The URL holds
-a secret; use **Rotate** on the card if it leaks.
+The card builds the URL from the address you opened Mithrandir at, and Plex
+has to be able to reach it, so open Mithrandir at an address your Plex server
+can reach, such as its LAN address (`http://192.168.1.10:8484`), not
+`localhost`. To test it, play anything in
+Plex for a few seconds: the card then says when the last event from Plex
+arrived. The URL holds a secret; use **Rotate** on the card if it leaks.
 
 After each sync, Mithrandir checks new movies against your existing
 collections and proposes additions for you to review. On a collection's page

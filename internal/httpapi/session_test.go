@@ -144,7 +144,7 @@ func newAuthEnvDeps(t *testing.T, publicOrigin string, fx fakeplex.Fixture, deps
 	e.index = &index.Service{Store: st, Clock: e.clock}
 	e.catalog = &catalog.Service{Store: st, Sealer: sealer, NewPMS: catalog.Client(newPMS), AfterSync: e.categorize.AfterSync}
 	e.webhook = &catalog.Webhook{
-		Store: st, Sealer: sealer, Catalog: e.catalog, Clock: e.clock, Random: rnd,
+		Store: st, Sealer: sealer, Catalog: e.catalog, Random: rnd,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
 	e.plexTransport = plexSrv.Client().Transport

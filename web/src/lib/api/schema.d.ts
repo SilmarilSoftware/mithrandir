@@ -1541,7 +1541,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Receive a Plex webhook
-		 * @description Plex posts multipart form data whose `payload` field is the event as JSON. On `library.new` for an enabled library of the webhook admin's servers it queues a sync of that server, at most once a minute per library; every other event is ignored. A wrong secret is 404.
+		 * @description Plex posts multipart form data whose `payload` field is the event as JSON. On `library.new` for an enabled library of the webhook admin's servers it queues a sync of that library, unless one is still waiting to start; every other event is ignored. A wrong secret is 404.
 		 */
 		post: operations['receivePlexWebhook'];
 		delete?: never;
