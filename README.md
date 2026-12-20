@@ -16,10 +16,12 @@
 
 ![Mithrandir's home page, half in the dark Twilight theme and half in the light Linen theme](docs/media/hero.png)
 
-Big Plex library, no time to organize it? Mithrandir reads your movie and TV
-libraries, suggests collections and playlists, and helps you find something
-to watch, using the AI model you choose. You approve every change, and it
-runs as one small container next to Plex.
+Mithrandir helps you curate your Plex collections and playlists, and keeps
+them up to date for you. Got a big library? It helps you rediscover what's in
+there and turn it into collections worth browsing.
+
+It works with the AI model you choose, you approve every change, and it runs
+as one small container next to Plex.
 
 **[Try the live demo](https://mithrandir-demo.up.railway.app)**. Nothing to
 install, no sign-in. It runs on a pretend Plex server and resets every hour.
