@@ -60,7 +60,9 @@ jobs:
           elif [ "$EVENT" != pull_request ]; then
             suites="plex model plex-journey perf"
           else
-            changed=$(git diff --name-only HEAD^1 HEAD)
+            # Ignore Markdown even inside a suite's tree, but keep the old
+            # path when a source file is renamed into documentation.
+            changed=$(git diff --name-only --no-renames HEAD^1 HEAD -- . ':(exclude)*.md')
             suites=""
             harness='^(cmd/mithrandirtest/|deploy/harness/|scripts/harness|\.github/workflows/railway-test-harness\.yml)'
             if grep -qE "$harness|^(internal/(plex|fakeplex|connections)/|cmd/plexseed/|deploy/plex-test/|testdata/plex-seed/|scripts/plex-test-health)" <<<"$changed"; then

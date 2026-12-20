@@ -9,7 +9,7 @@ IMAGE ?= mithrandir:dev
 # Extra docker buildx flags, such as the layer cache CI passes.
 BUILDX_FLAGS ?=
 
-.PHONY: dev dev-demo dev-public-demo dev-reset check fmt fmt-check lint test coverage model model-archive release-smoke contract-plex contract-providers eval-embeddings loadtest harness harness-suite gen gen-check migrate-check web web-deps web-check web-audit secrets build image image-smoke image-scan budgets image-multiarch e2e e2e-plex-real site clean
+.PHONY: dev dev-demo dev-public-demo dev-reset check fmt fmt-check lint repo-check test coverage model model-archive release-smoke contract-plex contract-providers eval-embeddings loadtest harness harness-suite gen gen-check migrate-check web web-deps web-check web-audit secrets build image image-smoke image-scan budgets image-multiarch e2e e2e-plex-real site clean
 
 ## dev: run the real setup locally with a live-reloading UI at http://localhost:5173; settings in .env, made on first run
 dev:
@@ -41,6 +41,10 @@ fmt-check:
 lint:
 	go vet ./...
 	go tool golangci-lint run ./...
+
+## repo-check: check the site, Unraid template, harness and build rules without fetching the model
+repo-check:
+	go test -race -count=1 . ./internal/buildtools
 
 ## test: Go tests with the race detector (fetches the builtin model first).
 ## The 20-minute package timeout is headroom for a busy shared runner.
