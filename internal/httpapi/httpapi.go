@@ -47,6 +47,8 @@ type Deps struct {
 	Web http.Handler
 	// Sessions checks session cookies for the signed-in and admin groups.
 	Sessions *auth.Sessions
+	// AgentTokens makes the tokens MCP clients act as their user with.
+	AgentTokens *auth.AgentTokens
 	// Addresses are the origins allowed on unsafe requests; the one a
 	// request's Host matches picks its cookies and HSTS. Nil means
 	// PublicOrigin alone.
@@ -264,6 +266,7 @@ func build(d Deps) (*chi.Mux, *groups) {
 	registerOutputAutoApply(g.signedIn, d)
 	registerAutoAdditionUndo(g.signedIn, d)
 	registerActivity(g.signedIn, d)
+	registerAgentTokens(g.signedIn, d)
 	registerCategorize(g.signedIn, d)
 	registerIndex(g.signedIn, d)
 	registerAdmin(g.admin, d)

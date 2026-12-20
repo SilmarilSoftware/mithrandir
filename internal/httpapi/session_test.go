@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -55,10 +57,29 @@ func (c *counter) Read(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// distinct is a deterministic random source that never repeats a 32-byte
+// block, for a test that makes more tokens than counter's cycle allows.
+type distinct struct {
+	mu sync.Mutex
+	n  uint64
+}
+
+func (d *distinct) Read(p []byte) (int, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for i := 0; i < len(p); i += sha256.Size {
+		d.n++
+		h := sha256.Sum256(binary.BigEndian.AppendUint64(nil, d.n))
+		copy(p[i:], h[:])
+	}
+	return len(p), nil
+}
+
 type authEnv struct {
 	srv        *httptest.Server
 	st         *store.Store
 	sessions   *auth.Sessions
+	tokens     *auth.AgentTokens
 	events     *events.Broker
 	plex       *fakeplex.Fake
 	plexURL    string
@@ -123,6 +144,7 @@ func newAuthEnvDeps(t *testing.T, publicOrigin string, fx fakeplex.Fixture, deps
 	}
 	e.st, e.sealer = st, sealer
 	e.sessions = &auth.Sessions{Store: st, Sealer: sealer, Clock: e.clock, NewID: newID, Random: rnd}
+	e.tokens = &auth.AgentTokens{Store: st, Clock: e.clock, Random: &distinct{}}
 	e.events = events.NewBroker()
 	e.plex = fakeplex.New(fx, fakeplex.Options{})
 	plexSrv := httptest.NewServer(e.plex)
@@ -169,6 +191,7 @@ func newAuthEnvDeps(t *testing.T, publicOrigin string, fx fakeplex.Fixture, deps
 		NewID:        newID,
 		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Sessions:     e.sessions,
+		AgentTokens:  e.tokens,
 		Events:       e.events,
 		PublicOrigin: publicOrigin,
 		Clock:        e.clock,

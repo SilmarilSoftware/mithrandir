@@ -46,7 +46,7 @@ Plex (`output.pull` records what Plex holds) or Sync to Plex
 | Embeddings | Builtin `granite-embedding-small-english-r2` in pure Go (hugot) by default | Search works with no model server and no data leaves the box; Apache 2.0 |
 | Vector search | Exact cosine scan in Go over float32 vectors | The pure-Go driver cannot load `sqlite-vec`; exact is fast enough at homelab sizes |
 | Plex | Hand-written plex.tv and PMS clients | No usable official spec; plexgo did not fit |
-| Auth | Plex PIN sign-in, opaque cookie sessions, standard-library crypto | No passwords to store; Plex already knows who may do what |
+| Auth | Plex PIN sign-in, opaque cookie sessions, bearer agent tokens for MCP clients, standard-library crypto | No passwords to store; Plex already knows who may do what |
 | Observability | `slog` JSON, Prometheus `/metrics`, optional OTLP export | Homelab-friendly by default, standard when wanted |
 | Build | Go `tool` directive for pinned tools, pnpm with a frozen lockfile, GoReleaser, distroless multi-arch image | Reproducible builds and releases |
 
@@ -115,8 +115,8 @@ purpose, and change this list in the same pull request.
     secure cookies.
 11. **Secrets are sealed and never leave.** Plex tokens, model API keys, CSRF
     tokens and PIN codes are sealed with AES-256-GCM bound to their table,
-    column and row, under one deployment key. Capabilities and session tokens
-    are stored only as SHA-256 hashes. None is logged, put in a span or
+    column and row, under one deployment key. Capabilities, session tokens
+    and agent tokens are stored only as SHA-256 hashes. None is logged, put in a span or
     returned to the browser. A model API key only goes to the host it was
     entered for.
 12. **Outbound calls are guarded.** Plex-advertised URLs must be public,
@@ -150,7 +150,7 @@ user's stored, verified connection.
 | `app` | Wiring, startup, shutdown, demo mode |
 | `config` | Bootstrap environment variables and the deployment key file |
 | `httpapi` | chi route groups (public, signed in, admin), Huma operations, middleware, SSE. The only package that imports Huma |
-| `auth` | Plex PIN sign-in, sessions, CSRF, invitations, roles, sealing (`auth/seal`) |
+| `auth` | Plex PIN sign-in, sessions, CSRF, invitations, roles, agent tokens, sealing (`auth/seal`) |
 | `plex` | plex.tv and PMS clients, endpoint verification |
 | `netguard` | The dial-time address guard shared by Plex and model clients |
 | `connections` | Server discovery, connect, entitlement freshness, owner or shared role |
