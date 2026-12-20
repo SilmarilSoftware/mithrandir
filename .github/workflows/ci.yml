@@ -8,9 +8,8 @@ on:
 permissions:
   contents: read
 
-# A newer push cancels an older pull request run. Runs on main are never
-# cancelled, so every merged commit gets the image and release checks and
-# saves caches.
+# A newer push cancels an older pull request run. Each push to main gets
+# its own checks, even if another push lands before they finish.
 concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || 'pr' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -19,32 +18,45 @@ concurrency:
 # repositories. These jobs get no secrets, and must keep it that way, because
 # they run pull request code, from forks too.
 jobs:
-  # Decides which jobs below this run needs, from the files a pull request
-  # changes against its base. Pushes to main run everything. The required
-  # checks below count a job skipped by its `if` as passing, so a skipped job
-  # never blocks a merge. If this job fails, its
-  # outputs are empty, every `!= 'false'` test below is true, and every job
-  # runs.
+  # Keep required checks on every pull request. GitHub counts a job skipped
+  # by its if as passing. If selection fails, empty outputs pass the != 'false'
+  # guards so all applicable jobs run.
   changes:
     runs-on: ubuntu-latest
     outputs:
       go: ${{ steps.decide.outputs.go }}
+      golint: ${{ steps.decide.outputs.golint }}
       web: ${{ steps.decide.outputs.web }}
-      app: ${{ steps.decide.outputs.app }}
+      repo: ${{ steps.decide.outputs.repo }}
+      generated: ${{ steps.decide.outputs.generated }}
       migrations: ${{ steps.decide.outputs.migrations }}
+      providers: ${{ steps.decide.outputs.providers }}
+      audit: ${{ steps.decide.outputs.audit }}
+      e2e: ${{ steps.decide.outputs.e2e }}
+      release: ${{ steps.decide.outputs.release }}
     steps:
-      # A pull request run checks out the merge of the pull request into its
-      # base, so the first parent is the base and the diff is the pull
-      # request's own changes.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
       - id: decide
+        env:
+          BEFORE: ${{ github.event.before }}
         run: |
+          # The PR merge's first parent is its base. A push can span several
+          # commits, so fetch the previous tip if the shallow clone lacks it.
+          base=$BEFORE
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
+            base=HEAD^1
+          elif [ "$base" = 0000000000000000000000000000000000000000 ]; then
+            base=
+          elif [ -n "$base" ] && ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$base" || base=
+          fi
+          # Count both the old and new paths of a rename.
+          if [ -n "$base" ] && git diff --no-renames --name-only "$base" HEAD -- > "$RUNNER_TEMP/changed.txt"; then
             scripts/ci-changes.sh < "$RUNNER_TEMP/changed.txt" > "$RUNNER_TEMP/decide.txt"
           else
+            echo "::warning::No reliable diff, running all checks"
             scripts/ci-changes.sh --all > "$RUNNER_TEMP/decide.txt"
           fi
           cat "$RUNNER_TEMP/decide.txt" >> "$GITHUB_OUTPUT"
@@ -57,20 +69,20 @@ jobs:
 
   lint:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
+    if: ${{ !cancelled() && (needs.changes.outputs.golint != 'false' || needs.changes.outputs.web != 'false') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - if: needs.changes.outputs.go != 'false'
+      - if: needs.changes.outputs.golint != 'false'
         uses: ./.github/actions/setup-go
         with:
           extra-paths: ~/.cache/golangci-lint
       - if: needs.changes.outputs.web != 'false'
         uses: ./.github/actions/setup-web
-      - if: needs.changes.outputs.go != 'false'
+      - if: needs.changes.outputs.golint != 'false'
         run: make fmt-check
       # golangci-lint is pinned in go.mod and runs through go tool.
-      - if: needs.changes.outputs.go != 'false'
+      - if: needs.changes.outputs.golint != 'false'
         run: make lint
       # Prettier, ESLint and svelte-check for web/.
       - if: needs.changes.outputs.web != 'false'
@@ -78,7 +90,7 @@ jobs:
 
   generated:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.generated != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -115,13 +127,9 @@ jobs:
         if: ${{ !cancelled() && hashFiles('bin/coverage.md') != '' }}
         run: cat bin/coverage.md >> "$GITHUB_STEP_SUMMARY"
 
-  # Builds, smoke-tests and scans the image on main pushes only. On a pull
-  # request the job is skipped, which the `image` required check counts as
-  # passing, so a Dockerfile or image break shows up on main's run, not on
-  # the pull request. Keep the job and its name: removing it would leave the
-  # required check waiting forever on every pull request.
+  # Build and check the image on every push to main, including docs-only
+  # merges. Keep the required check on PRs, where a skipped job passes.
   image:
-    needs: changes
     if: ${{ !cancelled() && github.event_name == 'push' }}
     runs-on: ubuntu-latest
     env:
@@ -154,11 +162,11 @@ jobs:
   # A release dry run (#389): goreleaser builds every release archive, with
   # its hooks building the web UI and the builtin model archive, publishes
   # nothing, and release-smoke runs this machine's binary from its archive.
-  # It runs on main pushes only, since four cross-compiles and the model
+  # It runs when release inputs change on main. Four cross-compiles and the model
   # download take minutes. It is not a required check.
   release-dry-run:
     needs: changes
-    if: ${{ !cancelled() && github.event_name == 'push' }}
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.changes.outputs.release != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -189,20 +197,22 @@ jobs:
       # gitleaks is pinned in go.mod and runs through go tool.
       - run: make secrets
       # govulncheck is pinned in go.mod and runs through go tool.
-      - if: needs.changes.outputs.go != 'false'
+      - if: needs.changes.outputs.go != 'false' && needs.changes.outputs.golint != 'false'
         run: go tool govulncheck ./...
       # pnpm audit of web/'s shipped dependencies. Accepted advisories, each
       # with its reason, are in web/pnpm-workspace.yaml.
       # pnpm audit reads only the lockfile, so there is no store to cache.
-      - if: needs.changes.outputs.web != 'false'
+      - if: needs.changes.outputs.audit != 'false'
         uses: ./.github/actions/setup-web
         with:
           cache: "false"
-      - if: needs.changes.outputs.web != 'false'
+      - if: needs.changes.outputs.audit != 'false'
         run: make web-audit
+      # Reuse this checkout and Go setup for repository checks when the
+      # full suite (which includes them) would otherwise be skipped.
+      - if: needs.changes.outputs.repo == 'true' && needs.changes.outputs.go == 'false'
+        run: make repo-check
 
-  # The jobs below are placeholders so the required check names exist from day
-  # one. Each is filled in by the milestone 1 issue that adds what it tests.
   migrations:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.migrations != 'false' }}
@@ -214,7 +224,7 @@ jobs:
 
   e2e:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.e2e != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -235,7 +245,7 @@ jobs:
   # network; nightly.yml runs the same suites live.
   provider-contract:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.go != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.providers != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

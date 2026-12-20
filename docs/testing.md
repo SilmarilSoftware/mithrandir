@@ -21,9 +21,9 @@ flowchart LR
         p3[Codex review]
     end
     subgraph M [Every push to main]
-        m1[Required CI]
-        m2[Image build, smoke, Grype scan]
-        m3[Release dry run]
+        m1[CI checks for changed files]
+        m2[Image build, smoke test and Grype scan]
+        m3[Dry run for release changes]
     end
     subgraph N [Nightly]
         n1[Every harness suite]
@@ -42,8 +42,9 @@ flowchart LR
 - **Every pull request:** required CI proves the change works, stays fast and
   stays secure (below). The harness runs the real-server suites the change
   touches. Codex reviews the diff against the rules in `AGENTS.md`.
-- **Every push to main:** the image is built, smoke-tested and scanned, and
-  every release archive is built without publishing.
+- **Every push to main** builds, smoke-tests and scans the image, including
+  docs-only merges. Changes to the app or its release tooling also trigger
+  a release dry run. Other checks follow the same file rules as pull requests.
 - **Nightly:** every harness suite runs against real Plex and real models. A
   failure opens or updates one issue. The `perf` suite runs the load test
   at 50,000 films and fails on a slowdown, so real timings are tracked
@@ -80,11 +81,16 @@ flowchart LR
     W & F & S & R --> M([Merge])
 ```
 
-A pull request runs only the jobs its files touch (the `changes` job), and
-should finish in about ten minutes. Required checks: lint, generated, go-test,
-coverage, migrations, image, e2e, provider-contract, security, harness.
-Every Codex review thread must be resolved too. `harness` runs only the real-server suites the change touches.
-`image` runs on main pushes only, and a skipped job counts as passing.
+The `changes` job selects [checks by file](factory.md#ci-speed). Secret
+scanning always runs. For changes to the README, install guide, homepage or
+Unraid template, `make repo-check` checks their consistency without fetching
+the model or running the full Go suite.
+
+A pull request should finish in about ten minutes. The required checks are
+`lint`, `generated`, `go-test`, `coverage`, `migrations`, `image`, `e2e`,
+`provider-contract`, `security` and `harness`. A skipped job counts as passing.
+`harness` runs only the real-server suites the change touches. `image` runs
+only on main. Every Codex review thread must be resolved too.
 
 **The proof** is the checks list on the pull request. The `coverage` job's
 summary page shows the changed lines' coverage and any changed line no test

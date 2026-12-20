@@ -143,36 +143,37 @@ before Codex sees the new commits.
   job and one build cache per job, both keyed on the Go version and `go.sum`.
   Main saves them; pull requests only read them. The `image` job exports
   Docker layers from main only, and its Go build layer holds just the binary.
-- The `image` job runs on main pushes only: it builds amd64, runs the smoke
-  test and the Grype scan, then builds both release platforms, reusing Docker
-  layers from the Actions cache. On a pull request it is skipped, which the
-  required check counts as passing, so a Dockerfile, image or new
-  vulnerability break shows up on main's `ci` run after merge. Revert and fix.
-- The `release-dry-run` job runs `goreleaser release --snapshot` and then
-  `make release-smoke`, on main pushes only. It is not a required check, so a
-  break shows up on main's `ci` run before the next tag.
-- Runs on main are never cancelled by a newer merge.
-- The `security` job runs `govulncheck` for Go and `make web-audit`
-  (`pnpm audit --prod --audit-level high`) for `web/`. To accept an advisory
-  that cannot apply to what ships, add its GHSA to `auditConfig.ignoreGhsas`
-  in `web/pnpm-workspace.yaml` with a comment giving the reason and what
-  removes it. Dependabot opens weekly update pull requests for Go modules,
-  Actions, the Docker base image and `web/`.
-- A pull request runs only the jobs its files need. The `changes` job feeds
-  the diff to `scripts/ci-changes.sh`, and each job runs or is skipped on
-  its answer:
+- Every push to `main`, including docs-only merges, runs `image` (build,
+  smoke test, Grype scan and multi-platform build). The separate `release.yml`
+  workflow publishes `edge` on each push to `main`.
+- The `release-dry-run` job runs a GoReleaser snapshot and `make release-smoke`
+  on `main` when the app or release tooling changes. Both CI jobs skip pull
+  requests. A newer merge never cancels either check.
+- The `security` job scans every change for secrets, including docs. It runs
+  `govulncheck` for Go code and `make web-audit` for web dependency changes.
+  To accept an advisory that cannot apply to what ships, add its GHSA to
+  `auditConfig.ignoreGhsas` in `web/pnpm-workspace.yaml` with a comment
+  giving the reason and what removes it. Dependabot opens weekly update pull
+  requests for Go modules, Actions, the Docker base image and `web/`.
+- The `changes` job compares a pull request's merge to its first parent or
+  a push to `main` to the previous tip. `scripts/ci-changes.sh` combines the
+  checks for all changed files, counting both paths of a rename.
 
-  | Changed | Jobs that run |
+  | Changed | Checks selected by file |
   | --- | --- |
-  | Go code, `internal/`, `cmd/`, `testdata/`, `api/`, `deploy/unraid/`, `ca_profile.xml` | `lint` (Go half), `generated`, `go-test`, `security`, `provider-contract`, `e2e` |
-  | `web/` | `lint` (web half), `generated`, `security` (web half), `e2e` |
-  | `internal/store/migrations/` | the Go jobs and `migrations` |
-  | `ci.yml`, `.github/actions/`, `Makefile`, `go.mod`, `go.sum`, or any file the script does not know | everything but `image` and `release-dry-run` |
-  | `docs/`, Markdown, `.claude/`, other workflows, `.railway/`, `deploy/`, `Dockerfile`, the image and release scripts and config | nothing |
+  | Ordinary Markdown, docs and project metadata | None |
+  | README, install guide, security policy, homepage, media, Unraid files | `make repo-check` in `security`, unless the full Go suite covers it |
+  | Go sources | Go lint, tests, coverage and generated files. App changes also run browser tests |
+  | Go fixtures | Go tests and coverage. The browser fixture also runs browser tests |
+  | AI, chat or provider recordings | Also `provider-contract` |
+  | Migrations | Go checks, browser tests and `migrations` |
+  | Web app | Web lint and unit tests, plus browser tests for app and Playwright changes |
+  | Web dependencies or generated client | Also check generated files |
+  | CI workflow, shared actions, selector, Makefile or unknown input | All checks for the event |
 
-  GitHub counts a job skipped this way as a passing required check. If the
-  `changes` job fails, every job but `image` and `release-dry-run` runs.
-  Pushes to `main` always run everything. When a new kind of file appears, add it to the script.
+  A skipped job satisfies its required check. If the diff or selector fails,
+  CI runs all checks for that event. Add new file types to the script and
+  `internal/buildtools/ci_changes_test.go`.
 
 ## Branches and pull requests
 
@@ -197,7 +198,7 @@ before Codex sees the new commits.
 Plex Media Server clients. It checks shapes and invariants (fields present,
 paging consistent, the server's identity matching its plex.tv resource), not
 library contents. Without a token it runs against fakeplex, as part of
-`make test` on every pull request. With a token it runs against real plex.tv
+`make test` when the Go suite runs. With a token it runs against real plex.tv
 and the server the token owns. It only reads, and it redacts every token it reports.
 `TestContractPlexWrites` checks collection and playlist create, add, remove
 and delete. It runs against fakeplex, even with a token set, unless
@@ -267,11 +268,11 @@ recordings from the live run; they store paths and bodies only, never headers,
 so no key reaches the repository. The leading space keeps the key out of shell
 history.
 
-The `provider-contract` job in `ci.yml` runs `make contract-providers` on every
-pull request with no keys, so it only replays the recordings. The
-`provider-contract` job in `nightly.yml` runs on a GitHub-hosted runner and
-calls each provider live whose secret is set (Settings, Secrets and variables,
-Actions):
+The `provider-contract` job in `ci.yml` runs `make contract-providers` for
+AI, chat, recording and Go dependency changes. It has no keys, so it only
+replays the recordings. The `provider-contract` job in `nightly.yml` runs on
+a GitHub-hosted runner and calls each provider live whose secret is set in
+Settings under Secrets and variables → Actions.
 
 | Name | Kind | Purpose |
 | --- | --- | --- |

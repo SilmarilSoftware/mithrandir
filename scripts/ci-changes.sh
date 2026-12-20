@@ -1,71 +1,91 @@
 #!/usr/bin/env bash
-# Decides which ci.yml jobs a pull request needs. Reads the changed paths, one
-# per line, on stdin and prints lines for $GITHUB_OUTPUT:
-#
-#   go=true|false          Go code, its fixtures, schema or generated API
-#   web=true|false         the SvelteKit app
-#   app=true|false         go or web: anything that ends up in the binary
-#   migrations=true|false  internal/store/migrations
-#
-# The image and release-dry-run jobs run on main pushes only, so nothing here
-# decides them.
-#
-# With --all it prints true for everything, which is what main pushes use.
-# A path this script does not recognise also runs everything, so a new kind of
-# file is tested until it is added here. Only paths nothing in ci.yml reads
-# (docs, Markdown, other workflows, deploy config) run nothing.
+# Read changed paths, one per line, and emit ci.yml's job and step switches.
+# Mixed changes take the union. An unknown input or --all runs every check.
 set -euo pipefail
 
-go=false web=false migrations=false
-all() { go=true web=true migrations=true; }
+go=false golint=false web=false repo=false generated=false migrations=false
+providers=false audit=false e2e=false release=false
+
+# Even a test-only Go import can change go mod tidy.
+go_code() { go=true golint=true generated=true; }
+# The browser tests and release archives both build the app.
+app() { e2e=true release=true; }
+all() {
+  go_code
+  app
+  web=true repo=true migrations=true providers=true audit=true
+}
 
 if [ "${1:-}" = "--all" ]; then
   all
 else
-  while IFS= read -r path; do
-    [ -n "$path" ] || continue
+  while IFS= read -r path || [ -n "$path" ]; do
+    # Root tests check the homepage, Unraid template and harness. Static
+    # assets ship with the app. Handle these before generic Markdown.
     case "$path" in
-      # The toolchain and the build itself: everything.
-      .github/workflows/ci.yml | .github/actions/* | scripts/ci-changes.sh | \
-        Makefile | go.mod | go.sum)
+      README.md | docs/install.md | SECURITY.md | site/* | scripts/site.sh | \
+        docs/media/* | deploy/unraid/* | ca_profile.xml | scripts/harness-suite.sh)
+        repo=true; continue ;;
+      web/src/lib/components/shell/Wizard.svelte | web/static/brand/*)
+        repo=true web=true; app; continue ;;
+      web/static/*) web=true; app; continue ;;
+      "" | *.md) continue ;;
+    esac
+
+    case "$path" in
+      internal/ai/* | internal/chat/* | testdata/providers/*) providers=true ;;
+    esac
+
+    case "$path" in
+      .github/workflows/ci.yml | .github/actions/* | scripts/ci-changes.sh | Makefile)
         all ;;
+      go.mod | go.sum)
+        go_code; app; migrations=true providers=true ;;
+      .golangci.yml) golint=true ;;
       internal/store/migrations/*)
-        go=true migrations=true ;;
-      # The OpenAPI document is generated from Go and generates the web client.
+        go_code; app; migrations=true ;;
+      internal/store/queries/* | sqlc.yaml)
+        go=true generated=true ;;
       api/*)
-        go=true web=true ;;
-      # unraid_test.go checks the Unraid template and the CA profile.
-      *.go | cmd/* | internal/* | testdata/* | sqlc.yaml | .golangci.yml | \
-        deploy/unraid/* | ca_profile.xml)
-        go=true ;;
-      # site_test.go checks the homepage against the README, its media and
-      # the app's wizard.
-      site/* | scripts/site.sh | docs/media/* | README.md)
-        go=true ;;
-      web/src/lib/components/shell/Wizard.svelte)
-        go=true web=true ;;
-      web/*)
+        go=true web=true generated=true; app ;;
+      *_test.go | internal/buildtools/* | internal/loadtest/* | cmd/plexseed/* | \
+        cmd/mithrandirtest/* | cmd/fakellm/*)
+        go_code ;;
+      cmd/fakeplex/*)
+        go_code; e2e=true ;;
+      *.go | cmd/* | internal/* | LICENSE | NOTICE | THIRD_PARTY_NOTICES)
+        go_code; app ;;
+      testdata/fakeplex/small.json) go=true e2e=true ;;
+      testdata/*) go=true ;;
+
+      # Only the dependency files affect pnpm audit. The generated client
+      # also depends on the generator and formatting configuration.
+      web/package.json | web/pnpm-lock.yaml | web/pnpm-workspace.yaml | web/.npmrc)
+        web=true generated=true audit=true; app ;;
+      web/.prettier*) web=true generated=true ;;
+      web/src/lib/api/schema.d.ts) web=true generated=true; app ;;
+      web/src/*.test.ts | web/src/test-setup.ts | web/eslint.config.js | \
+        web/.gitignore | web/e2e/plex-real.spec.ts)
         web=true ;;
-      # Nothing in ci.yml reads these on a pull request. Codex still reviews
-      # every pull request. The image and release files are checked on main.
-      Dockerfile | .dockerignore | scripts/image-smoke.sh | scripts/image-scan.sh | \
-        .goreleaser.yaml | .github/workflows/release.yml | scripts/release-smoke.sh)
+      web/e2e/* | web/playwright.config.ts) web=true e2e=true ;;
+      web/*) web=true; app ;;
+
+      # The image job runs on every main push. Root tests also read Dockerfile.
+      Dockerfile) repo=true ;;
+      .dockerignore | scripts/image-smoke.sh | scripts/image-scan.sh) ;;
+      .goreleaser.yaml | .github/workflows/release.yml) repo=true release=true ;;
+      scripts/release-smoke.sh) release=true ;;
+      docs/* | .gitignore | .claude/* | .github/ISSUE_TEMPLATE/* | .github/CODEOWNERS | \
+        .github/dependabot.yml | .github/MAINTAINERS | .github/workflows/nightly.yml | \
+        .github/workflows/pages.yml | .github/workflows/railway-test-harness.yml | \
+        .railway/* | deploy/* | scripts/dev.sh | scripts/setup-env.sh | scripts/harness.sh | \
+        scripts/plex-test-health.sh | scripts/plex-seed-media.sh | .gitleaksignore)
         ;;
-      docs/* | *.md | .claude/* | .github/ISSUE_TEMPLATE/* | .github/CODEOWNERS | \
-        .github/dependabot.yml | .github/MAINTAINERS | \
-        .github/workflows/nightly.yml | .github/workflows/pages.yml | .railway/* | deploy/* | scripts/dev.sh | scripts/setup-env.sh | \
-        scripts/plex-seed-media.sh)
-        ;;
-      *)
-        all ;;
+      *) all ;;
     esac
   done
 fi
 
-app=false
-if [ "$go" = true ] || [ "$web" = true ]; then app=true; fi
-
-echo "go=$go"
-echo "web=$web"
-echo "app=$app"
-echo "migrations=$migrations"
+for key in go golint web repo generated migrations providers audit e2e release; do
+  echo "$key=${!key}"
+done
