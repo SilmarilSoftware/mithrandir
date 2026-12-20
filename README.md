@@ -105,8 +105,7 @@ shows you what's different, and lets you keep either side with
 ### Every change in one place
 
 **Activity** lists everything Mithrandir has done to your collections and
-playlists, newest first. Anything it added on its own has an **Undo** button
-right there.
+playlists. Anything it added on its own has an **Undo** button right there.
 
 ![The Activity page listing movies added to collections, new collections and a sync from Plex](docs/media/activity-light.png)
 
