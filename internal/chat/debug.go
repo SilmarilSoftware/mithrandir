@@ -16,8 +16,13 @@ type TurnDebug struct {
 	// Messages are the conversation after budgeting, as the first round
 	// sent it.
 	Messages []ai.Message `json:"messages"`
-	Rounds   []RoundDebug `json:"rounds"`
-	Error    string       `json:"error,omitempty"`
+	// Window and History are the turn's budget: the model's context window
+	// and the room it left for earlier turns, both in tokens. Turns saved
+	// before they were recorded have neither.
+	Window  int          `json:"window,omitempty"`
+	History int          `json:"history,omitempty"`
+	Rounds  []RoundDebug `json:"rounds"`
+	Error   string       `json:"error,omitempty"`
 }
 
 // RoundDebug is one model call of a turn.

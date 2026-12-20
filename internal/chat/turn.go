@@ -226,7 +226,7 @@ func (t *Turn) Run(ctx context.Context, history []ai.Message) error {
 	}
 	request := msgs[len(msgs)-1].Text
 	tools := t.Tools.AITools(t.Session)
-	t.Debug = TurnDebug{System: t.system(), Messages: slices.Clone(msgs)}
+	t.Debug = TurnDebug{System: t.system(), Messages: slices.Clone(msgs), Window: t.Budget.Window, History: t.Budget.History}
 	for _, tool := range tools {
 		t.Debug.Tools = append(t.Debug.Tools, tool.Name)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -703,6 +704,95 @@ func TestOwnerDraftsAnAddition(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A later turn is sent the earlier turns' questions and replies, however
+// much their tool results took: when the results no longer fit the history
+// room, their cards are cut to alias and title first, so "add both" still
+// finds the two movies the last reply named, and their aliases. Before, the
+// whole earlier turn was dropped and the model asked which movies the user
+// meant (Mike's Christmas chat, 2026-12-20).
+func TestALaterTurnKeepsTheRepliesOfABusyTurn(t *testing.T) {
+	fx, err := fakeplex.LoadFile("../../testdata/fakeplex/small.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range fx.Sections[0].Movies {
+		m := &fx.Sections[0].Movies[i]
+		m.Cast = []string{"Actor One", "Actor Two", "Actor Three", "Actor Four"}
+		m.Summary = strings.Repeat("A silent picture full of chases, stunts and quiet moments that audiences still love. ", 6)
+	}
+	const reply = "The General (1926) and Sherlock Jr. (1924) would suit it. Add both?"
+	e := setupTurnOn(t, fx, store.PlexRoleOwner, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{
+		{Reply: fakellm.Reply{ToolCalls: []fakellm.ToolCall{
+			{Name: "filter_library", Arguments: json.RawMessage(`{"limit":50}`)},
+			{Name: "filter_library", Arguments: json.RawMessage(`{"limit":50,"offset":0,"decade":1920}`)},
+		}}},
+		{Reply: fakellm.Reply{Text: reply}},
+		{Reply: fakellm.Reply{Text: "Which collection?"}},
+	}}, store.AIProvider{ContextTokens: 16384})
+	for _, text := range []string{"Which silent comedies should I add?", "Add both"} {
+		if run := e.send(t, text); run.Status != store.JobSucceeded {
+			t.Fatalf("turn %q = %s %q", text, run.Status, run.Error)
+		}
+	}
+	// The first turn's question and results, as its second call sent them,
+	// and its reply.
+	full := len(reply) / 3
+	for _, m := range e.llm.Requests()[1].Messages {
+		if m.Role != "system" {
+			full += len(m.Text) / 3
+		}
+	}
+	if room := chat.NewBudget(16384, 1000).History; full <= room {
+		t.Fatalf("the first turn is about %d tokens, within the %d of history room: the test proves nothing", full, room)
+	}
+
+	sent := e.llm.Requests()[2].Messages
+	var texts []string
+	var results string
+	for _, m := range sent {
+		texts = append(texts, m.Role+": "+m.Text)
+		if m.Role == "tool" {
+			results += m.Text
+		}
+	}
+	all := strings.Join(texts, "\n")
+	for _, want := range []string{"user: Which silent comedies should I add?", "assistant: " + reply, "user: Add both"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("second turn sent:\n%s\nwant it to include %q", all, want)
+		}
+	}
+	for _, want := range []string{e.card(t, "The General", 1926), e.card(t, "Sherlock Jr.", 1924)} {
+		if !strings.Contains(results, want) {
+			t.Errorf("second turn's tool results = %.400s, want the card %q", results, want)
+		}
+	}
+	if strings.Contains(results, "quiet moments") {
+		t.Errorf("second turn's tool results kept the summaries: %.400s", results)
+	}
+}
+
+// card is how a shortened card of the conversation's movie with title
+// starts: its alias, its title and its year.
+func (e *turnEnv) card(t *testing.T, title string, year int) string {
+	t.Helper()
+	ctx := context.Background()
+	page, err := e.tn.FilterItems(ctx, e.conv.LibraryID, store.ItemFilter{}, 0, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, err := e.tn.ChatAliases(ctx, e.conv.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range page.Items {
+		if alias := slices.Index(ids, it.ID) + 1; it.Title == title && alias > 0 {
+			return fmt.Sprintf("%d | %s (%d", alias, title, year)
+		}
+	}
+	t.Fatalf("%s has no alias in this chat", title)
+	return ""
 }
 
 // A mention reaches the model as @Title with a note naming the collection,

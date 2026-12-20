@@ -299,7 +299,10 @@ title and exactly its items.
   aliases that keep meaning the same film for the whole conversation; replies
   name films by title. Drafts stage nothing until the user presses Send to
   review; nothing is staged by parsing the user's words. One AI request per
-  user at a time.
+  user at a time. Each turn may use the model's whole context window. When
+  earlier turns no longer fit, they shed detail oldest first: tool results
+  are cut to each card's alias and title, then tool rounds go, and only then
+  whole turns, so the user's questions and the replies are sent the longest.
 - **Titles.** A title the model gives, in Categorize or Chat, loses a last
   word Plex already shows (`proposals.CleanTitle`): "Evangelion", not
   "Evangelion Collection". It keeps one that its films' studio or label has

@@ -3,6 +3,7 @@
 package chat
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,65 +16,58 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/candidates"
 )
 
-// The POC's chat budgets, in bytes, converted to tokens with the same
-// estimate as everything else (characters divided by 3). They were set for
-// large cloud models, so they are the ceiling: NewBudget scales them down for
-// smaller windows and never above.
+// The POC's per-message chat budgets, in bytes, converted to tokens with the
+// same estimate as everything else (characters divided by 3). They bound one
+// message, not the conversation, so they are a ceiling: NewBudget scales them
+// down for windows smaller than pocWindow and never above. The prompt and
+// the history are not capped: they use the whole window the provider has.
 const (
 	pocUserMessage  = 8 * 1024 / 3  // 8 KiB per user message
 	pocToolArgument = 16 * 1024 / 3 // 16 KiB per tool call's input
 	pocToolResult   = 32 * 1024 / 3 // 32 KiB per tool result
-	pocHistory      = 64 * 1024 / 3 // 64 KiB of earlier messages
-	pocPrompt       = 80 * 1024 / 3 // 80 KiB for the whole prompt
-
-	// A count, so it does not scale with the window. The POC also capped
-	// tool calls per model response at 4; that cap is gone, because GPT-6
-	// models pass it looking up a handful of films at once and the prompt
-	// is what needs bounding: FitToolResults keeps a round's results within
-	// it, and MaxRounds bounds the turn.
-	pocHistoryMessages = 48 // messages sent, the last user message included
+	// pocWindow is the prompt the POC's per-message budgets were set for,
+	// 80 KiB: a smaller prompt gets them scaled down in proportion.
+	pocWindow = 80 * 1024 / 3
 )
 
 // Budget bounds one chat turn. Token values are estimates from
-// candidates.EstimateTokens.
+// candidates.EstimateTokens. Nothing counts messages or tool calls: tokens
+// bound the prompt (FitToolResults keeps a round within it, FitHistory the
+// earlier turns) and MaxRounds bounds the turn.
 type Budget struct {
 	Window int // the model's context window, or candidates.DefaultWindow
 	Fixed  int // the system prompt and tool definitions, sent on every call
 	// Prompt is the most the model may be sent in one call: the window less
-	// the answer reserve and estimate margin from candidates.NewBudget, and
-	// at most the POC's 80 KiB.
+	// the answer reserve and estimate margin from candidates.NewBudget.
 	Prompt int
 
 	UserMessage  int // one user message
 	ToolArgument int // one tool call's input
 	ToolResult   int // one tool result
-	// History is the room for messages before the last user message. It is
-	// the POC's share of Prompt, but always leaves room for the fixed
-	// prompt, a full user message and one full tool result, so a turn never
-	// starts already out of space.
-	History         int
-	HistoryMessages int // messages sent, the last user message included
+	// History is the room for messages before the last user message: the
+	// prompt less the fixed prompt, a full user message and one full tool
+	// result, so a turn never starts already out of space.
+	History int
 }
 
-// NewBudget scales the POC's budgets to a context window of window tokens
-// (candidates.DefaultWindow when unknown) for an agent whose system prompt
-// and tool definitions take fixed tokens. Each size is the POC's value times
-// Prompt over the POC's prompt cap, so a large window gets exactly the POC's
-// values and a 4k window about a tenth of them.
+// NewBudget splits a context window of window tokens (candidates.DefaultWindow
+// when unknown) for an agent whose system prompt and tool definitions take
+// fixed tokens. Prompt and History grow with the window, however large; the
+// per-message sizes are the POC's values times Prompt over pocWindow, at
+// most the POC's values, so a 4k window gets about a tenth of them.
 func NewBudget(window, fixed int) Budget {
 	cb := candidates.NewBudget(window, fixed)
-	prompt := min(pocPrompt, max(0, cb.Window-cb.Reserve-cb.Margin))
-	scale := func(poc int) int { return poc * prompt / pocPrompt }
+	prompt := max(0, cb.Window-cb.Reserve-cb.Margin)
+	scale := func(poc int) int { return poc * min(prompt, pocWindow) / pocWindow }
 	b := Budget{
-		Window:          cb.Window,
-		Fixed:           fixed,
-		Prompt:          prompt,
-		UserMessage:     scale(pocUserMessage),
-		ToolArgument:    scale(pocToolArgument),
-		ToolResult:      scale(pocToolResult),
-		HistoryMessages: pocHistoryMessages,
+		Window:       cb.Window,
+		Fixed:        fixed,
+		Prompt:       prompt,
+		UserMessage:  scale(pocUserMessage),
+		ToolArgument: scale(pocToolArgument),
+		ToolResult:   scale(pocToolResult),
 	}
-	b.History = max(0, min(scale(pocHistory), prompt-fixed-b.UserMessage-b.ToolResult))
+	b.History = max(0, prompt-fixed-b.UserMessage-b.ToolResult)
 	return b
 }
 
@@ -166,13 +160,26 @@ func (b Budget) FitToolResults(msgs []ai.Message, results []ai.ToolResult) []ai.
 }
 
 // FitHistory returns the messages to send for a turn: the last user message
-// and as many whole turns before it as fit History and HistoryMessages,
-// newest first. A turn is a user message and every message after it, so a
-// tool result is never sent without its call. Older turns are dropped first;
-// the last user message is always kept. The system prompt is not a message
-// and is never dropped. Persisted history is not changed. A turn calls it once
-// on the stored conversation, before its own tool rounds are added, and then
-// CheckPrompt before each model call.
+// and the turns before it, shrunk to fit History. A turn is a user message and
+// every message after it. When the turns do not fit as stored, they shed
+// detail in three steps. Each step is taken turn by turn, oldest first, only
+// until the turns fit, and the next step starts only once every turn has
+// taken the one before:
+//
+//  1. Tool results keep only each item card's alias and title (compactTurn),
+//     so the model still knows which items it showed and can pass their
+//     aliases to a tool.
+//  2. Tool calls and results go, leaving the user's message and the
+//     assistant's text (textTurn).
+//  3. Whole turns go.
+//
+// So what the user asked and what the model answered outlast the tool
+// results behind them, and a turn is dropped only when even its text does not
+// fit. A tool result is never sent without its call. The last user message is
+// always kept; messages before the first user message never are. The system
+// prompt is not a message and is never dropped. Persisted history is not
+// changed. A turn calls it once on the stored conversation, before its own
+// tool rounds are added, and then CheckPrompt before each model call.
 func (b Budget) FitHistory(msgs []ai.Message) []ai.Message {
 	last := -1
 	for i := len(msgs) - 1; i >= 0; i-- {
@@ -184,17 +191,157 @@ func (b Budget) FitHistory(msgs []ai.Message) []ai.Message {
 	if last < 0 {
 		return nil
 	}
-	start, used := last, 0
-	for i := last - 1; i >= 0; i-- {
-		used += messageTokens(msgs[i])
-		if used > b.History || last-i+1 > b.HistoryMessages {
-			break
-		}
-		if msgs[i].Role == ai.RoleUser {
-			start = i
+	turns := splitTurns(msgs[:last])
+	cost := make([]int, len(turns))
+	total := 0
+	for i, t := range turns {
+		cost[i] = turnTokens(t)
+		total += cost[i]
+	}
+	drop := func([]ai.Message) []ai.Message { return nil }
+	for _, shrink := range []func([]ai.Message) []ai.Message{compactTurn, textTurn, drop} {
+		for i := 0; i < len(turns) && total > b.History; i++ {
+			t := shrink(turns[i])
+			c := turnTokens(t)
+			total += c - cost[i]
+			turns[i], cost[i] = t, c
 		}
 	}
-	return msgs[start : last+1]
+	return append(slices.Concat(turns...), msgs[last])
+}
+
+// splitTurns splits msgs into turns, each a user message and the messages
+// after it up to the next user message. Messages before the first user
+// message belong to no turn and are left out.
+func splitTurns(msgs []ai.Message) [][]ai.Message {
+	var turns [][]ai.Message
+	for i, m := range msgs {
+		switch {
+		case m.Role == ai.RoleUser:
+			turns = append(turns, msgs[i:i+1:i+1])
+		case len(turns) > 0:
+			turns[len(turns)-1] = append(turns[len(turns)-1], m)
+		}
+	}
+	return turns
+}
+
+func turnTokens(turn []ai.Message) int {
+	n := 0
+	for _, m := range turn {
+		n += messageTokens(m)
+	}
+	return n
+}
+
+// compactTurn is a turn whose tool results keep only each item card's alias
+// and title (compactResult). Its user message, tool calls and replies are
+// kept as they are.
+func compactTurn(turn []ai.Message) []ai.Message {
+	out := slices.Clone(turn)
+	for i, m := range out {
+		if len(m.ToolResults) == 0 {
+			continue
+		}
+		m.ToolResults = slices.Clone(m.ToolResults)
+		for j := range m.ToolResults {
+			m.ToolResults[j].Output = compactResult(m.ToolResults[j].Output)
+		}
+		out[i] = m
+	}
+	return out
+}
+
+// textTurn is a turn without its tool calls and results: its user message
+// and the assistant's text, joined into one reply so that roles still
+// alternate. A turn with no text reply is its user message alone.
+func textTurn(turn []ai.Message) []ai.Message {
+	if len(turn) == 0 {
+		return nil
+	}
+	var reply []string
+	for _, m := range turn[1:] {
+		if m.Role == ai.RoleAssistant && strings.TrimSpace(m.Text) != "" {
+			reply = append(reply, m.Text)
+		}
+	}
+	out := []ai.Message{turn[0]}
+	if len(reply) > 0 {
+		out = append(out, ai.Message{Role: ai.RoleAssistant, Text: strings.Join(reply, "\n\n")})
+	}
+	return out
+}
+
+// shortenedNote marks a tool result that compactResult cut.
+const shortenedNote = "older result; cards cut to alias and title"
+
+// compactResult cuts every item card in a tool result to its alias and
+// title, "3 | Alien (1979, 117 min)", wherever the card sits in the result's
+// JSON, and adds a "shortened" note to a result that is an object. A result
+// with no card to cut, or that would not get shorter, comes back as it is.
+func compactResult(out json.RawMessage) json.RawMessage {
+	dec := json.NewDecoder(bytes.NewReader(out))
+	dec.UseNumber() // numbers come back exactly as they were
+	var v any
+	if dec.Decode(&v) != nil {
+		return out
+	}
+	v, cut := shortenCards(v)
+	if !cut {
+		return out
+	}
+	if m, ok := v.(map[string]any); ok {
+		m["shortened"] = shortenedNote
+	}
+	raw, err := json.Marshal(v)
+	if err != nil || len(raw) >= len(out) {
+		return out
+	}
+	return raw
+}
+
+// shortenCards cuts the item cards in every string of a decoded JSON value,
+// reporting whether it cut any.
+func shortenCards(v any) (any, bool) {
+	cut := false
+	switch x := v.(type) {
+	case string:
+		lines := strings.Split(x, "\n")
+		for i, line := range lines {
+			if short, ok := shortCard(line); ok {
+				lines[i], cut = short, true
+			}
+		}
+		return strings.Join(lines, "\n"), cut
+	case map[string]any:
+		for k, e := range x {
+			if s, ok := shortenCards(e); ok {
+				x[k], cut = s, true
+			}
+		}
+	case []any:
+		for i, e := range x {
+			if s, ok := shortenCards(e); ok {
+				x[i], cut = s, true
+			}
+		}
+	}
+	return v, cut
+}
+
+// shortCard cuts an item card, "3 | Alien (1979, 117 min) | Sci-Fi | ...",
+// to its alias and title. ok is false for a line that is not a card, or is
+// a card with nothing after its title.
+func shortCard(line string) (string, bool) {
+	alias, rest, ok := strings.Cut(line, " | ")
+	if !ok || alias == "" || strings.Trim(alias, "0123456789") != "" {
+		return line, false
+	}
+	title, _, ok := strings.Cut(rest, " | ")
+	if !ok {
+		return line, false
+	}
+	return alias + " | " + title, true
 }
 
 // CheckPrompt checks that the fixed prompt and msgs, which include any tool

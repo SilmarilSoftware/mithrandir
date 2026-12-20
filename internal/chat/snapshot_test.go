@@ -66,7 +66,7 @@ func TestSnapshotTextGivesTheLastTurnInFull(t *testing.T) {
 		Messages: []ai.Message{{Role: ai.RoleUser, Text: "Comedies?"}},
 		Rounds: []chat.RoundDebug{{Reply: ai.Message{Role: ai.RoleAssistant, Text: "Here."},
 			Usage: chat.UsageDebug{InputTokens: 100, OutputTokens: 5}}}}
-	last := chat.TurnDebug{System: "new system", Tools: []string{"filter_library"},
+	last := chat.TurnDebug{System: "new system", Tools: []string{"filter_library"}, Window: 262144, History: 168850,
 		Messages: []ai.Message{{Role: ai.RoleUser, Text: "Comedies?"}, {Role: ai.RoleAssistant, Text: "Here."}, {Role: ai.RoleUser, Text: "Older ones?"}},
 		Rounds: []chat.RoundDebug{
 			{Reply: ai.Message{Role: ai.RoleAssistant, ToolCalls: []ai.ToolCall{{ID: "c1", Name: "filter_library", Input: json.RawMessage(`{ "decade": 1920 }`)}}},
@@ -96,7 +96,8 @@ func TestSnapshotTextGivesTheLastTurnInFull(t *testing.T) {
 		"=== Turn 2 of 3 ===\nAsked: Comedies?\n1 model call, 100 input and 5 output tokens\n\n--- System prompt ---\nold system\n\n--- Call 1",
 		"=== Turn 3 of 3 ===\nAsked: Older ones?\n2 model calls, 620 input and 16 output tokens, of the input 200 read from the prompt cache and 0 written to it\nError: the model gave up\n",
 		"--- System prompt ---\nnew system\n\n--- Tools ---\nfilter_library\n",
-		"--- Conversation sent (after budgeting, as the first call sent it) ---\n[user] Comedies?\n[assistant] Here.\n[user] Older ones?\n",
+		// The budget it was sent with says how much room earlier turns had.
+		"--- Conversation sent (after budgeting, as the first call sent it) ---\nContext window 262,144 tokens, room for earlier turns about 168,850\n[user] Comedies?\n[assistant] Here.\n[user] Older ones?\n",
 		"[assistant]\n  call filter_library {\"decade\":1920}\n[tool]\n  result filter_library {\"cards\":[]}\n",
 		"Sent without tools, instead of the conversation:\n[user] Draft it as JSON.\n[assistant] None, sorry.\n",
 	} {
