@@ -3,8 +3,10 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"slices"
@@ -94,8 +96,9 @@ func (e *authEnv) drainSyncs(t *testing.T) {
 	}
 }
 
-func TestPlexWebhookQueuesOneSyncOfTheLibraryAMinute(t *testing.T) {
+func TestPlexWebhookQueuesASyncOfTheLibrary(t *testing.T) {
 	t.Parallel()
+	ctx := context.Background()
 	e := newAuthEnv(t, testOrigin)
 	admin := e.newReviewerAs(t, "plex-a", fakeAccountToken, store.RoleAdmin)
 	path := e.rotateWebhook(t, admin)
@@ -107,24 +110,51 @@ func TestPlexWebhookQueuesOneSyncOfTheLibraryAMinute(t *testing.T) {
 	if len(runs) != 1 || string(runs[0].Payload) != admin.libraryID || !runs[0].Scheduled {
 		t.Fatalf("queued syncs = %+v, want one automatic sync of the library alone", runs)
 	}
+	first := runs[0]
 	_, body := e.review(t, admin.s, "GET", "/api/v1/admin/plex-webhook", nil)
 	if body["path"] != path || body["lastEventAt"] != t0.Format(time.RFC3339) {
 		t.Errorf("GET webhook = %v, want its path and the event's time", body)
 	}
 
-	// The sync ran; another event within the minute queues none.
-	e.drainSyncs(t)
-	e.advance(catalog.WebhookDebounce - time.Second)
-	if status := e.sendWebhook(t, path, catalog.EventLibraryNew); status != http.StatusOK {
-		t.Fatalf("second library.new = %d, want 200", status)
-	}
-	if runs := queuedSyncs(t, admin.tn); len(runs) != 0 {
-		t.Errorf("queued syncs within the minute = %+v, want none", runs)
-	}
-	e.advance(time.Second)
+	// The waiting sync will read whatever Plex adds next, so another event
+	// queues none.
 	e.sendWebhook(t, path, catalog.EventLibraryNew)
-	if runs := queuedSyncs(t, admin.tn); len(runs) != 1 {
-		t.Errorf("queued syncs a minute later = %+v, want one", runs)
+	if runs := queuedSyncs(t, admin.tn); len(runs) != 1 || runs[0].ID != first.ID {
+		t.Errorf("queued syncs while one waits = %+v, want only %s", runs, first.ID)
+	}
+
+	// Once it runs it may have read the library already, so the next event
+	// queues a sync behind it.
+	if got, ok, err := e.st.ReceiveJobFrom(ctx, store.JobQueue(catalog.SyncLibraryJobType)); err != nil || !ok || got.ID != first.ID {
+		t.Fatalf("ReceiveJobFrom = %+v, %v, %v; want the queued sync", got, ok, err)
+	}
+	e.sendWebhook(t, path, catalog.EventLibraryNew)
+	if runs := queuedSyncs(t, admin.tn); len(runs) != 1 || runs[0].ID == first.ID || !runs[0].Scheduled {
+		t.Errorf("queued syncs while one runs = %+v, want a new one behind it", runs)
+	}
+}
+
+// Every movie of a burst syncs, however soon after the last sync Plex
+// announces it.
+func TestPlexWebhookSyncsEachMovieOfABurst(t *testing.T) {
+	t.Parallel()
+	e := newAuthEnv(t, testOrigin)
+	admin := e.newReviewerAs(t, "plex-a", fakeAccountToken, store.RoleAdmin)
+	path := e.rotateWebhook(t, admin)
+
+	for i, title := range []string{"The Phantom Carriage", "Häxan", "Nosferatu"} {
+		e.advance(10 * time.Second)
+		movie := fakeplex.Movie{GUID: fmt.Sprintf("plex://movie/fake-burst-%d", i), Title: title, Year: 1921 + i}
+		if _, err := e.plex.AddMovie("1", movie); err != nil {
+			t.Fatal(err)
+		}
+		if status := e.sendWebhook(t, path, catalog.EventLibraryNew); status != http.StatusOK {
+			t.Fatalf("library.new for %s = %d", title, status)
+		}
+		e.drainSyncs(t)
+		if !slices.Contains(slices.Collect(maps.Values(titlesOf(t, admin))), title) {
+			t.Errorf("after its webhook, %s is not in the library", title)
+		}
 	}
 }
 

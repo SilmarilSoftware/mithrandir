@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { untrack } from 'svelte';
 	import type { SetupFlow } from '#lib/onboarding/flow.svelte.ts';
+	import WebhookSteps from '../library/WebhookSteps.svelte';
 	import WebhookUrl from '../library/WebhookUrl.svelte';
 	import Button from '../ui/Button.svelte';
 
@@ -42,10 +43,7 @@
 </p>
 {#if url}
 	<WebhookUrl {url} />
-	<ol class="list-decimal space-y-1 pl-5 text-sm">
-		<li>In Plex, open Settings › Webhooks and choose Add Webhook.</li>
-		<li>Paste the URL above and press Save Changes.</li>
-	</ol>
+	<WebhookSteps />
 	<p
 		role="status"
 		aria-label="Webhook check"

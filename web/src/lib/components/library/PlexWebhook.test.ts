@@ -22,7 +22,7 @@ describe('PlexWebhook', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Make webhook URL' }));
 
 		expect(await screen.findByTestId('webhook-url')).toHaveTextContent(location.origin + path);
-		expect(screen.getByText(/No event from Plex yet/)).toBeInTheDocument();
+		expect(screen.getByText(/No event from Plex yet/)).toHaveTextContent('Play anything in Plex');
 		expect(seen[0].headers.get('X-CSRF-Token')).toBe('tok');
 	});
 
@@ -36,6 +36,10 @@ describe('PlexWebhook', () => {
 		});
 		expect(screen.getByTestId('webhook-url')).toHaveTextContent(location.origin + path);
 		expect(screen.getByText(/Last event from Plex/)).toHaveTextContent('2 minutes ago');
+		// Plex sends nothing until the URL is added and the server may send webhooks.
+		const steps = screen.getByRole('region', { name: 'Two things to do in Plex' });
+		expect(steps).toHaveTextContent('Open Settings › Webhooks, choose Add Webhook');
+		expect(steps).toHaveTextContent('open Network under your server, tick Webhooks');
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
 

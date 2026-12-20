@@ -690,6 +690,7 @@ describe('SetupFlow', () => {
 		await fireEvent.click(hook.getByRole('button', { name: 'Copy' }));
 		expect(writeText).toHaveBeenCalledWith(location.origin + hookPath);
 		expect(hook.getByText(/Settings › Webhooks/)).toBeInTheDocument();
+		expect(hook.getByText(/open Network under your server, tick Webhooks/)).toBeInTheDocument();
 		expect(hook.getByRole('link', { name: 'Settings › Plex servers' })).toHaveAttribute(
 			'href',
 			'/settings/servers'

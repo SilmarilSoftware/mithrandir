@@ -343,10 +343,12 @@ title and exactly its items.
 - Freshness: a scheduled sync of each server (default every 6 hours) plus an
   optional Plex webhook (`POST /api/v1/webhooks/plex/{secret}`, needs Plex
   Pass). Its `library.new` re-reads only the library it names
-  (`plex.sync_library`, at most once a minute per library), since the new
-  film's details must come from Plex before new-media handling or
-  categorizing can judge it. Only a server sync finds libraries added,
-  removed or turned on.
+  (`plex.sync_library`), since the new film's details must come from Plex
+  before new-media handling or categorizing can judge it. A sync of the
+  library still waiting stands in for a new one; a running one does not, as
+  it may have read the library before the addition, so no `library.new` is
+  lost and a burst costs one sync running and one waiting. Only a server
+  sync finds libraries added, removed or turned on.
 - Entitlements are revalidated every 15 minutes and fail closed. A Plex 401
   revokes the credential and its sessions.
 
