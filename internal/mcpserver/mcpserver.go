@@ -4,8 +4,9 @@
 // the context), through that user's tenancy scope, and every library a tool
 // names is checked with Plex as the web API checks it. The tools are the
 // chat's own (internal/chat), each given a library argument, so the two
-// stay one implementation. They read the library; none writes to Plex.
-// Only this package imports the MCP SDK.
+// stay one implementation. They read the library, and two of them send a
+// proposal to the person's Review; none writes to Plex. Only this package
+// imports the MCP SDK.
 package mcpserver
 
 import (
@@ -37,7 +38,9 @@ const agentWindow = 128_000
 const instructions = "Mithrandir curates the signed-in person's Plex libraries. " +
 	"Start with list_libraries: every other tool takes a library id from it. " +
 	"Item results are cards that start with a number, the item's alias. An item keeps its alias across calls, " +
-	"so pass aliases to inspect_items, similar_items and the rest. These tools only read: nothing here changes Plex."
+	"so pass aliases to inspect_items, similar_items and the rest. " +
+	"propose and propose_addition send a proposal to the person's Review in Mithrandir, where they approve or reject it. " +
+	"Nothing here changes Plex: only the person's approval in Mithrandir does."
 
 // Messages a tool answers with when it cannot run.
 const (
@@ -59,8 +62,9 @@ type Server struct {
 	// Logger reports failures the client only sees as serverTrouble.
 	Logger *slog.Logger
 
-	tools []tool
-	books books
+	tools   []tool
+	stagers []stager
+	books   books
 }
 
 // tool is a chat tool served with a library argument.
@@ -72,39 +76,87 @@ type tool struct {
 	ownerOnly bool
 }
 
+// stager is a tool that stages a proposal in the person's Review, from a
+// draft the chat's own checks make.
+type stager struct {
+	def       *mcp.Tool
+	draft     func(ctx context.Context, s *chat.Session, raw json.RawMessage) (chat.Draft, error)
+	ownerOnly bool
+}
+
+// ownerNote ends the description of a tool only the owner of the
+// library's Plex server can use.
+const ownerNote = " Only for the owner of the library's Plex server."
+
 // New returns a server for the chat's library tools.
 func New(conns *connections.Service, embed func(ctx context.Context) (ai.EmbedModel, error), vectors *chat.Vectors, logger *slog.Logger) (*Server, error) {
 	s := &Server{Connections: conns, Embed: embed, Vectors: vectors, Logger: logger}
-	for _, t := range chat.LibraryTools() {
-		def, err := toolDef(t)
+	reads := append(chat.LibraryTools(), chat.ListCollections())
+	for _, t := range reads {
+		def, err := toolDef(t.Name, t.Description, t.Input(), readOnly)
 		if err != nil {
 			return nil, err
 		}
-		s.tools = append(s.tools, tool{def: def, chat: t})
+		owner := t.Name == "list_collections"
+		if owner {
+			def.Description += ownerNote
+		}
+		s.tools = append(s.tools, tool{def: def, chat: t, ownerOnly: owner})
 	}
-	list := chat.ListCollections()
-	def, err := toolDef(list)
-	if err != nil {
-		return nil, err
+	for _, st := range []struct {
+		name, description string
+		input             any
+		draft             func(ctx context.Context, s *chat.Session, raw json.RawMessage) (chat.Draft, error)
+		ownerOnly         bool
+	}{
+		{"propose", "Send a new collection or playlist to the person's Review in Mithrandir, where they approve or reject it. " +
+			"Nothing changes in Plex unless they approve it there. Only the owner of the library's Plex server can have collections; " +
+			"for anyone else, propose a playlist. Proposing the same title again while the first waits in Review stages nothing new.",
+			chat.DraftInput{}, drafter((*chat.Session).Draft), false},
+		{"propose_addition", "Send adding items to one of the library's existing collections, from list_collections, to the person's Review " +
+			"in Mithrandir. Items already in it are left out. Nothing changes in Plex unless they approve it there." + ownerNote,
+			chat.AdditionInput{}, drafter((*chat.Session).DraftAddition), true},
+	} {
+		def, err := toolDef(st.name, st.description, st.input, stages)
+		if err != nil {
+			return nil, err
+		}
+		s.stagers = append(s.stagers, stager{def: def, draft: st.draft, ownerOnly: st.ownerOnly})
 	}
-	def.Description += " Only for the owner of the library's Plex server."
-	s.tools = append(s.tools, tool{def: def, chat: list, ownerOnly: true})
 	return s, nil
 }
+
+// drafter decodes a stager's arguments for one of the chat's draft checks.
+func drafter[In any](draft func(*chat.Session, context.Context, In) (chat.Draft, error)) func(context.Context, *chat.Session, json.RawMessage) (chat.Draft, error) {
+	return func(ctx context.Context, s *chat.Session, raw json.RawMessage) (chat.Draft, error) {
+		var in In
+		if err := json.Unmarshal(raw, &in); err != nil {
+			return chat.Draft{}, fmt.Errorf("the arguments do not fit the schema: %w", err)
+		}
+		return draft(s, ctx, in)
+	}
+}
+
+// Tool annotations: the read tools change nothing; the stagers add a
+// proposal to Review, and repeating one stages nothing new.
+var (
+	readOnly = &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)}
+	stages   = &mcp.ToolAnnotations{IdempotentHint: true, DestructiveHint: new(false), OpenWorldHint: new(false)}
+)
 
 // libraryArg is the argument every library tool adds.
 const libraryArg = "library"
 
-// toolDef describes a chat tool to MCP clients: its own input schema with a
+// toolDef describes a tool to MCP clients: the schema of its input with a
 // required library argument added.
-func toolDef(t chat.Tool) (*mcp.Tool, error) {
-	schema := ai.InputSchema(t.Input())
+func toolDef(name, description string, input any, ann *mcp.ToolAnnotations) (*mcp.Tool, error) {
+	schema := ai.InputSchema(input)
 	props, _ := schema["properties"].(map[string]any)
 	if props == nil {
 		props = map[string]any{}
 	}
 	if _, taken := props[libraryArg]; taken {
-		return nil, fmt.Errorf("mcpserver: %s already has a %s argument", t.Name, libraryArg)
+		return nil, fmt.Errorf("mcpserver: %s already has a %s argument", name, libraryArg)
 	}
 	props[libraryArg] = map[string]any{"type": "string", "description": "The library's id, from list_libraries"}
 	schema["properties"] = props
@@ -112,12 +164,9 @@ func toolDef(t chat.Tool) (*mcp.Tool, error) {
 	schema["required"] = append([]string{libraryArg}, required...)
 	raw, err := json.Marshal(schema)
 	if err != nil {
-		return nil, fmt.Errorf("mcpserver: schema of %s: %w", t.Name, err)
+		return nil, fmt.Errorf("mcpserver: schema of %s: %w", name, err)
 	}
-	return &mcp.Tool{
-		Name: t.Name, Description: t.Description, InputSchema: json.RawMessage(raw),
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
-	}, nil
+	return &mcp.Tool{Name: name, Description: description, InputSchema: json.RawMessage(raw), Annotations: ann}, nil
 }
 
 var listLibrariesDef = &mcp.Tool{
@@ -126,7 +175,7 @@ var listLibrariesDef = &mcp.Tool{
 		"Pass an id as the library of every other tool. On a library whose role is owner, the person owns the Plex server " +
 		"and can see its collections; on a shared one, only their own playlists.",
 	InputSchema: json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
-	Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
+	Annotations: readOnly,
 }
 
 // Handler serves MCP at the path it is mounted on. It expects the agent
@@ -156,6 +205,9 @@ func (s *Server) serverFor(r *http.Request) *mcp.Server {
 	srv.AddTool(listLibrariesDef, c.listLibraries)
 	for _, t := range s.tools {
 		srv.AddTool(t.def, c.handler(t))
+	}
+	for _, st := range s.stagers {
+		srv.AddTool(st.def, c.stage(st))
 	}
 	return srv
 }
@@ -257,7 +309,7 @@ func (c *caller) handler(t tool) mcp.ToolHandler {
 			return failed(msg), nil
 		}
 		if t.ownerOnly && !sess.Owner {
-			return failed("only the owner of this library's Plex server can use " + t.def.Name), nil
+			return failed(ownerOnly(t.def.Name)), nil
 		}
 		out := t.chat.Call(ctx, sess, args)
 		// The aliases a result shows are saved before the client sees them.
@@ -273,6 +325,78 @@ func (c *caller) handler(t tool) mcp.ToolHandler {
 		}
 		return res, nil
 	}
+}
+
+// ownerOnly is the answer of an owner-only tool to anyone else.
+func ownerOnly(tool string) string {
+	return "only the owner of this library's Plex server can use " + tool
+}
+
+// stage serves a stager: the chat's checks make a draft, which goes to the
+// person's Review as a proposal named for the agent token.
+func (c *caller) stage(st stager) mcp.ToolHandler {
+	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		libraryID, args, err := splitLibrary(req.Params.Arguments)
+		if err != nil {
+			return failed(err.Error()), nil
+		}
+		sess, _, msg, err := c.session(ctx, libraryID)
+		if err != nil {
+			return c.trouble(ctx, "open library", err), nil
+		}
+		if msg != "" {
+			return failed(msg), nil
+		}
+		if st.ownerOnly && !sess.Owner {
+			return failed(ownerOnly(st.def.Name)), nil
+		}
+		if len(args) > sess.Limits.Args {
+			return failed(fmt.Sprintf("the %s input is %d bytes, over the limit of %d", st.def.Name, len(args), sess.Limits.Args)), nil
+		}
+		d, err := st.draft(ctx, sess, args)
+		if err != nil {
+			return failed(err.Error()), nil
+		}
+		agent, err := c.agentName(ctx)
+		if err != nil {
+			return c.trouble(ctx, "get agent token", err), nil
+		}
+		p, created, err := c.p.Tenant.StageAgentProposal(ctx, libraryID, agent, store.NewProposal{
+			Type: string(d.Type), Title: d.Title, Explanation: d.Explanation, Target: string(d.Target), ItemIDs: d.Items, OutputID: d.OutputID,
+		})
+		switch {
+		case errors.Is(err, store.ErrUnknownItem):
+			return failed("an item is no longer in this library; search again"), nil
+		case errors.Is(err, store.ErrUnknownOutput):
+			return failed("Mithrandir no longer manages that collection; call list_collections"), nil
+		case err != nil:
+			return c.trouble(ctx, "stage proposal", err), nil
+		}
+		note := "It waits in Mithrandir's Review. Nothing changes in Plex unless the person approves it there."
+		if !created {
+			note = "Review already has this proposal, waiting for the person, so nothing new was staged."
+		}
+		// A proposal of strings and ints always marshals.
+		raw, _ := json.Marshal(map[string]any{
+			"proposal": p.ID, "title": p.Title, "target": p.Target, "items": len(p.ItemIDs), "staged": created, "note": note,
+		})
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(raw)}}}, nil
+	}
+}
+
+// agentName is the name of the request's agent token, which a proposal
+// it stages carries into Review.
+func (c *caller) agentName(ctx context.Context) (string, error) {
+	tokens, err := c.p.Tenant.AgentTokens(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, t := range tokens {
+		if t.ID == c.p.AgentTokenID {
+			return t.Name, nil
+		}
+	}
+	return "", fmt.Errorf("agent token %s: %w", c.p.AgentTokenID, store.ErrNotFound)
 }
 
 // splitLibrary takes the library argument out of a tool's arguments, and

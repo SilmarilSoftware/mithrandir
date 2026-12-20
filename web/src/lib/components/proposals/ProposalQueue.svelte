@@ -6,7 +6,7 @@
 	import type { ReviewQueue } from '#lib/proposals/queue.svelte.ts';
 	import {
 		reviewTabs,
-		sourceLabel,
+		sourceText,
 		stateLabel,
 		type ProposalState,
 		type ReviewTab
@@ -184,9 +184,10 @@
 								<AdditionTag id={`adds-${p.id}`} title={p.outputTitle} />
 							{/if}
 							<span id={`row-${p.id}`} class="text-xs text-muted-fg">
-								{#if named}{`${names.get(p.libraryId) ?? p.libraryTitle} · `}{/if}{sourceLabel[
-									p.source
-								]} · {countOf(p.itemCount, p.mediaType)}{#if badged(p.state)}<span class="sr-only">
+								{#if named}{`${names.get(p.libraryId) ?? p.libraryTitle} · `}{/if}{sourceText(p)} · {countOf(
+									p.itemCount,
+									p.mediaType
+								)}{#if badged(p.state)}<span class="sr-only">
 										, {stateLabel[p.state]}
 									</span>{/if}
 							</span>

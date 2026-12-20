@@ -3181,6 +3181,10 @@
       "LibraryProposalItem": {
         "additionalProperties": false,
         "properties": {
+          "agent": {
+            "description": "For source agent, the name of the agent token that staged it",
+            "type": "string"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -3234,10 +3238,11 @@
             "type": "string"
           },
           "source": {
-            "description": "Auto-categorization or a chat draft",
+            "description": "Auto-categorization, a chat draft, or an agent harness over MCP",
             "enum": [
               "auto",
-              "chat"
+              "chat",
+              "agent"
             ],
             "type": "string"
           },
@@ -4648,6 +4653,10 @@
       "ProposalListItem": {
         "additionalProperties": false,
         "properties": {
+          "agent": {
+            "description": "For source agent, the name of the agent token that staged it",
+            "type": "string"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -4691,10 +4700,11 @@
             "type": "string"
           },
           "source": {
-            "description": "Auto-categorization or a chat draft",
+            "description": "Auto-categorization, a chat draft, or an agent harness over MCP",
             "enum": [
               "auto",
-              "chat"
+              "chat",
+              "agent"
             ],
             "type": "string"
           },
@@ -4761,6 +4771,10 @@
             "readOnly": true,
             "type": "string"
           },
+          "agent": {
+            "description": "For source agent, the name of the agent token that staged it",
+            "type": "string"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -4784,7 +4798,8 @@
           "source": {
             "enum": [
               "auto",
-              "chat"
+              "chat",
+              "agent"
             ],
             "type": "string"
           }
@@ -4881,6 +4896,10 @@
       "ProposalWhy": {
         "additionalProperties": false,
         "properties": {
+          "agent": {
+            "description": "For source agent, the name of the agent token that staged it",
+            "type": "string"
+          },
           "collections": {
             "description": "Existing Plex collections that hold some of its films, most films first; the collection this proposal created is left out",
             "items": {
@@ -4904,10 +4923,11 @@
             "type": "integer"
           },
           "source": {
-            "description": "Auto-categorization or a chat draft",
+            "description": "Auto-categorization, a chat draft, or an agent harness over MCP",
             "enum": [
               "auto",
-              "chat"
+              "chat",
+              "agent"
             ],
             "type": "string"
           },

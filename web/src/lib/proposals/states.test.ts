@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countByState, kindLabel, moves, tabOf } from './states';
+import { countByState, kindLabel, moves, sourceText, tabOf } from './states';
 
 describe('countByState', () => {
 	it('counts every state, including empty ones', () => {
@@ -47,5 +47,14 @@ describe('kindLabel', () => {
 	it('calls a TV library’s studio groups networks', () => {
 		expect(kindLabel('studio', 'show')).toBe('by network');
 		expect(kindLabel('studio')).toBe('by studio');
+	});
+});
+
+describe('sourceText', () => {
+	it('names the agent that staged a proposal over MCP', () => {
+		expect(sourceText({ source: 'agent', agent: 'Claude Code' })).toBe('Claude Code');
+		expect(sourceText({ source: 'agent' })).toBe('Agent');
+		expect(sourceText({ source: 'chat' })).toBe('Chat');
+		expect(sourceText({ source: 'auto' })).toBe('Auto-categorize');
 	});
 });

@@ -32,6 +32,31 @@ FROM libraries l
 JOIN tenant_users t ON t.id = l.user_id
 WHERE l.id = @library_id AND l.user_id = @user_id;
 
+-- name: CreateAgentProposalRun :execrows
+-- The run of a proposal an agent token's MCP client staged keeps the
+-- token's name, as its agent and its model.
+INSERT INTO proposal_runs (id, user_id, library_id, source, provider, model, agent, created_at, updated_at)
+SELECT @id, l.user_id, l.id, 'chat', 'MCP', @agent, @agent, @now, @now
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+WHERE l.id = @library_id AND l.user_id = @user_id;
+
+-- name: FindStagedProposal :one
+-- A staged proposal of the library that a new one would repeat: one adding
+-- to the same managed collection, or a new one of the same target titled
+-- the same, ignoring case.
+SELECT p.id
+FROM proposals p
+JOIN tenant_users t ON t.id = p.user_id
+JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
+WHERE p.user_id = @user_id AND r.library_id = @library_id AND p.state = 'staged'
+    AND (
+        (CAST(@output_id AS TEXT) <> '' AND p.output_id = @output_id)
+        OR (CAST(@output_id AS TEXT) = '' AND p.output_id IS NULL AND p.target = @target AND p.title = @title COLLATE NOCASE)
+    )
+ORDER BY p.created_at, p.id
+LIMIT 1;
+
 -- name: GetProposalRun :one
 SELECT r.*
 FROM proposal_runs r
@@ -117,7 +142,7 @@ WHERE proposals.id = @id AND proposals.user_id = @user_id AND proposals.state IN
 -- A library's proposals, newest first, with their item counts and the
 -- title of the managed collection an addition adds to. An empty
 -- @state, @target or @run_id matches every value.
-SELECT p.*, r.source, (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count,
+SELECT p.*, r.source, r.agent, (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count,
     CAST(COALESCE(o.title, '') AS TEXT) AS output_title
 FROM proposals p
 JOIN tenant_users t ON t.id = p.user_id
@@ -135,7 +160,7 @@ LIMIT @lim OFFSET @off;
 -- item counts and the title of the managed collection an addition adds to. A collection proposal is listed only on a server Plex
 -- last reported the user owns, as CountStagedProposalsByLibrary counts them.
 -- An empty @library_id, @state, @target or @run_id matches every value.
-SELECT p.*, r.source, r.library_id, l.title AS library_title, l.media_type AS library_media_type,
+SELECT p.*, r.source, r.agent, r.library_id, l.title AS library_title, l.media_type AS library_media_type,
     (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count,
     CAST(COALESCE(o.title, '') AS TEXT) AS output_title
 FROM proposals p

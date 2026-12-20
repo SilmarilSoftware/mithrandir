@@ -377,6 +377,40 @@ func (t *Tenant) ChatDraft(ctx context.Context, id string) (ChatDraft, string, e
 	}, r.LibraryID, nil
 }
 
+// stageInRun creates a staged proposal from np in a run, with its items:
+// a proposal to add them to np.OutputID when that is set. It returns
+// ErrUnknownItem if an item is not in the run's library, and
+// ErrUnknownOutput if np.OutputID is not a live managed collection of it.
+func (t *Tenant) stageInRun(ctx context.Context, q *db.Queries, runID string, now int64, np NewProposal) (string, error) {
+	id := t.s.newID()
+	if np.OutputID != "" {
+		n, err := q.CreateAddProposal(ctx, db.CreateAddProposalParams{
+			ID: id, Title: np.Title, Explanation: np.Explanation, Now: now,
+			RunID: runID, UserID: t.userID, OutputID: np.OutputID,
+		})
+		if err != nil {
+			return "", fmt.Errorf("create add proposal: %w", err)
+		}
+		if n == 0 {
+			return "", ErrUnknownOutput
+		}
+	} else {
+		n, err := q.CreateProposal(ctx, db.CreateProposalParams{
+			ID: id, Type: np.Type, Title: np.Title, Explanation: np.Explanation, Target: np.Target,
+			Now: now, RunID: runID, UserID: t.userID,
+		})
+		if err := rowsOrNotFound("create proposal", n, err); err != nil {
+			return "", err
+		}
+	}
+	if err := t.insertProposalItems(ctx, q, id, np.ItemIDs); errors.Is(err, ErrNotFound) {
+		return "", ErrUnknownItem
+	} else if err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
 // errAlreadyStaged rolls back a staging that lost to another request.
 var errAlreadyStaged = errors.New("chat draft already staged")
 
@@ -405,30 +439,7 @@ func (t *Tenant) StageChatDraft(ctx context.Context, draftID string, np NewPropo
 		if err := rowsOrNotFound("create proposal run", n, err); err != nil {
 			return err
 		}
-		proposalID = t.s.newID()
-		if np.OutputID != "" {
-			n, err = q.CreateAddProposal(ctx, db.CreateAddProposalParams{
-				ID: proposalID, Title: np.Title, Explanation: np.Explanation, Now: now,
-				RunID: runID, UserID: t.userID, OutputID: np.OutputID,
-			})
-			if err != nil {
-				return fmt.Errorf("create add proposal: %w", err)
-			}
-			if n == 0 {
-				return ErrUnknownOutput
-			}
-		} else {
-			n, err = q.CreateProposal(ctx, db.CreateProposalParams{
-				ID: proposalID, Type: np.Type, Title: np.Title, Explanation: np.Explanation, Target: np.Target,
-				Now: now, RunID: runID, UserID: t.userID,
-			})
-			if err := rowsOrNotFound("create proposal", n, err); err != nil {
-				return err
-			}
-		}
-		if err := t.insertProposalItems(ctx, q, proposalID, np.ItemIDs); errors.Is(err, ErrNotFound) {
-			return ErrUnknownItem
-		} else if err != nil {
+		if proposalID, err = t.stageInRun(ctx, q, runID, now, np); err != nil {
 			return err
 		}
 		n, err = q.LinkChatProposal(ctx, db.LinkChatProposalParams{ProposalID: nullString(proposalID), Now: now, ID: draftID, UserID: t.userID})

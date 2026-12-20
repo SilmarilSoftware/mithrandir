@@ -16,6 +16,9 @@ describe('whyLines', () => {
 		expect(whyLines(why({ source: 'chat', itemCount: 2 }), 'Space')[0]).toBe(
 			'Drafted in chat, to add 2 movies to Space.'
 		);
+		expect(whyLines(why({ source: 'agent', agent: 'Claude Code', itemCount: 2 }), 'Space')[0]).toBe(
+			'Drafted by Claude Code, to add 2 movies to Space.'
+		);
 		expect(whyLines(why({ itemCount: 1 }), 'Space')[0]).toBe(
 			'New in Plex, and it looks like it belongs in Space.'
 		);
@@ -30,6 +33,13 @@ describe('whyLines', () => {
 			'Drafted in chat, with 1 movie.',
 			'It is not in a Plex collection yet.'
 		]);
+	});
+
+	it('names the agent that drafted it over MCP', () => {
+		expect(whyLines(why({ source: 'agent', agent: 'Cursor' }))[0]).toBe(
+			'Drafted by Cursor, with 3 movies.'
+		);
+		expect(whyLines(why({ source: 'agent' }))[0]).toBe('Drafted by an agent, with 3 movies.');
 	});
 
 	it('counts shows in a TV library', () => {

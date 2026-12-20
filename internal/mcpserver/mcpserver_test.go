@@ -18,7 +18,7 @@ func TestToolDefRefusesALibraryArgument(t *testing.T) {
 	}
 	taken := chat.Define("taken", "A tool with its own library argument.",
 		func(context.Context, *chat.Session, input) (any, error) { return nil, nil })
-	if _, err := toolDef(taken); err == nil || !strings.Contains(err.Error(), "taken") {
+	if _, err := toolDef(taken.Name, taken.Description, taken.Input(), readOnly); err == nil || !strings.Contains(err.Error(), "taken") {
 		t.Errorf("toolDef of a tool with a library argument = %v, want an error naming it", err)
 	}
 }

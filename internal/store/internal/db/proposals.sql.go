@@ -11,6 +11,38 @@ import (
 	"strings"
 )
 
+const createAgentProposalRun = `-- name: CreateAgentProposalRun :execrows
+INSERT INTO proposal_runs (id, user_id, library_id, source, provider, model, agent, created_at, updated_at)
+SELECT ?1, l.user_id, l.id, 'chat', 'MCP', ?2, ?2, ?3, ?3
+FROM libraries l
+JOIN tenant_users t ON t.id = l.user_id
+WHERE l.id = ?4 AND l.user_id = ?5
+`
+
+type CreateAgentProposalRunParams struct {
+	ID        string
+	Agent     string
+	Now       int64
+	LibraryID string
+	UserID    string
+}
+
+// The run of a proposal an agent token's MCP client staged keeps the
+// token's name, as its agent and its model.
+func (q *Queries) CreateAgentProposalRun(ctx context.Context, arg CreateAgentProposalRunParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, createAgentProposalRun,
+		arg.ID,
+		arg.Agent,
+		arg.Now,
+		arg.LibraryID,
+		arg.UserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const createChatProposalRun = `-- name: CreateChatProposalRun :execrows
 INSERT INTO proposal_runs (id, user_id, library_id, source, provider, model, created_at, updated_at)
 SELECT ?1, l.user_id, l.id, 'chat', ?2, ?3, ?4, ?4
@@ -167,6 +199,44 @@ func (q *Queries) DeleteRejectedProposal(ctx context.Context, arg DeleteRejected
 	return result.RowsAffected()
 }
 
+const findStagedProposal = `-- name: FindStagedProposal :one
+SELECT p.id
+FROM proposals p
+JOIN tenant_users t ON t.id = p.user_id
+JOIN proposal_runs r ON r.id = p.run_id AND r.user_id = p.user_id
+WHERE p.user_id = ?1 AND r.library_id = ?2 AND p.state = 'staged'
+    AND (
+        (CAST(?3 AS TEXT) <> '' AND p.output_id = ?3)
+        OR (CAST(?3 AS TEXT) = '' AND p.output_id IS NULL AND p.target = ?4 AND p.title = ?5 COLLATE NOCASE)
+    )
+ORDER BY p.created_at, p.id
+LIMIT 1
+`
+
+type FindStagedProposalParams struct {
+	UserID    string
+	LibraryID string
+	OutputID  string
+	Target    string
+	Title     string
+}
+
+// A staged proposal of the library that a new one would repeat: one adding
+// to the same managed collection, or a new one of the same target titled
+// the same, ignoring case.
+func (q *Queries) FindStagedProposal(ctx context.Context, arg FindStagedProposalParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, findStagedProposal,
+		arg.UserID,
+		arg.LibraryID,
+		arg.OutputID,
+		arg.Target,
+		arg.Title,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getProposal = `-- name: GetProposal :one
 SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, p.output_id
 FROM proposals p
@@ -199,7 +269,7 @@ func (q *Queries) GetProposal(ctx context.Context, arg GetProposalParams) (Propo
 }
 
 const getProposalRun = `-- name: GetProposalRun :one
-SELECT r.id, r.user_id, r.library_id, r.source, r.created_at, r.updated_at, r.provider, r.model
+SELECT r.id, r.user_id, r.library_id, r.source, r.created_at, r.updated_at, r.provider, r.model, r.agent
 FROM proposal_runs r
 JOIN tenant_users t ON t.id = r.user_id
 WHERE r.id = ?1 AND r.user_id = ?2
@@ -222,6 +292,7 @@ func (q *Queries) GetProposalRun(ctx context.Context, arg GetProposalRunParams) 
 		&i.UpdatedAt,
 		&i.Provider,
 		&i.Model,
+		&i.Agent,
 	)
 	return i, err
 }
@@ -441,7 +512,7 @@ func (q *Queries) ListLibraryProposalPosters(ctx context.Context, arg ListLibrar
 }
 
 const listLibraryProposals = `-- name: ListLibraryProposals :many
-SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, p.output_id, r.source, (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count,
+SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, p.output_id, r.source, r.agent, (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count,
     CAST(COALESCE(o.title, '') AS TEXT) AS output_title
 FROM proposals p
 JOIN tenant_users t ON t.id = p.user_id
@@ -478,6 +549,7 @@ type ListLibraryProposalsRow struct {
 	UpdatedAt   int64
 	OutputID    sql.NullString
 	Source      string
+	Agent       string
 	ItemCount   int64
 	OutputTitle string
 }
@@ -515,6 +587,7 @@ func (q *Queries) ListLibraryProposals(ctx context.Context, arg ListLibraryPropo
 			&i.UpdatedAt,
 			&i.OutputID,
 			&i.Source,
+			&i.Agent,
 			&i.ItemCount,
 			&i.OutputTitle,
 		); err != nil {
@@ -725,7 +798,7 @@ func (q *Queries) ListProposalPosters(ctx context.Context, arg ListProposalPoste
 }
 
 const listProposalRuns = `-- name: ListProposalRuns :many
-SELECT r.id, r.user_id, r.library_id, r.source, r.created_at, r.updated_at, r.provider, r.model
+SELECT r.id, r.user_id, r.library_id, r.source, r.created_at, r.updated_at, r.provider, r.model, r.agent
 FROM proposal_runs r
 JOIN tenant_users t ON t.id = r.user_id
 WHERE r.library_id = ?1 AND r.user_id = ?2
@@ -755,6 +828,7 @@ func (q *Queries) ListProposalRuns(ctx context.Context, arg ListProposalRunsPara
 			&i.UpdatedAt,
 			&i.Provider,
 			&i.Model,
+			&i.Agent,
 		); err != nil {
 			return nil, err
 		}
@@ -867,7 +941,7 @@ func (q *Queries) ListRejectedProposalIDs(ctx context.Context, arg ListRejectedP
 }
 
 const listTenantProposals = `-- name: ListTenantProposals :many
-SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, p.output_id, r.source, r.library_id, l.title AS library_title, l.media_type AS library_media_type,
+SELECT p.id, p.user_id, p.run_id, p.type, p.title, p.explanation, p.target, p.state, p.created_at, p.updated_at, p.output_id, r.source, r.agent, r.library_id, l.title AS library_title, l.media_type AS library_media_type,
     (SELECT count(*) FROM proposal_items pi WHERE pi.proposal_id = p.id AND pi.user_id = p.user_id) AS item_count,
     CAST(COALESCE(o.title, '') AS TEXT) AS output_title
 FROM proposals p
@@ -909,6 +983,7 @@ type ListTenantProposalsRow struct {
 	UpdatedAt        int64
 	OutputID         sql.NullString
 	Source           string
+	Agent            string
 	LibraryID        string
 	LibraryTitle     string
 	LibraryMediaType string
@@ -950,6 +1025,7 @@ func (q *Queries) ListTenantProposals(ctx context.Context, arg ListTenantProposa
 			&i.UpdatedAt,
 			&i.OutputID,
 			&i.Source,
+			&i.Agent,
 			&i.LibraryID,
 			&i.LibraryTitle,
 			&i.LibraryMediaType,

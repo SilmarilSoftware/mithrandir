@@ -103,7 +103,13 @@ export function kindLabel(type: string, mediaType = 'movie'): string {
 	return kinds[type] ?? type.replaceAll('_', ' ');
 }
 
-export const sourceLabel: Record<'auto' | 'chat', string> = {
+export const sourceLabel: Record<'auto' | 'chat' | 'agent', string> = {
 	auto: 'Auto-categorize',
-	chat: 'Chat'
+	chat: 'Chat',
+	agent: 'Agent'
 };
+
+/** Where a proposal came from, naming the agent that staged it over MCP. */
+export function sourceText(p: { source: 'auto' | 'chat' | 'agent'; agent?: string }): string {
+	return (p.source === 'agent' && p.agent) || sourceLabel[p.source];
+}

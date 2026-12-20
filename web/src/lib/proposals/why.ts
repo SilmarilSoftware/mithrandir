@@ -6,11 +6,14 @@ export type ProposalWhy = components['schemas']['ProposalWhy'];
 /** Where the proposal came from. addsTo names the collection an addition adds to. */
 function firstLine(why: ProposalWhy, addsTo: string, mediaType: string): string {
 	const n = countOf(why.itemCount, mediaType);
+	const agent = why.agent || 'an agent';
+	if (addsTo && why.source === 'agent') return `Drafted by ${agent}, to add ${n} to ${addsTo}.`;
 	if (addsTo && why.source === 'chat') return `Drafted in chat, to add ${n} to ${addsTo}.`;
 	if (addsTo) {
 		const fits = why.itemCount === 1 ? 'it looks like it belongs' : 'they look like they belong';
 		return `New in Plex, and ${fits} in ${addsTo}.`;
 	}
+	if (why.source === 'agent') return `Drafted by ${agent}, with ${n}.`;
 	if (why.source === 'chat') return `Drafted in chat, with ${n}.`;
 	return `Auto-categorize found ${n} that belong together.`;
 }
