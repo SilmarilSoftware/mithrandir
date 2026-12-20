@@ -30,6 +30,10 @@ After the container starts, open the WebUI at your server's IP address and sign 
   <License>Apache-2.0</License>
   <Changes>
 ### 2026-12-20
+- Mithrandir 1.2.4 fixes Chat forgetting what it had just suggested, so a follow-up like "add all 3" works again.
+- Chat now uses your model's whole context window, as set on the provider, instead of a small fixed cap.
+- No database changes, so going back to 1.2.3 is safe.
+- Release notes: https://github.com/SilmarilSoftware/mithrandir/releases/tag/v1.2.4
 - Mithrandir 1.2.3 says "movies" instead of "films" everywhere, in US English, and the AI's suggestions and chat replies say movies too.
 - Activity words a TV collection's changes in shows, and Settings › Usage counts movies and shows together as titles.
 - A shorter README, and new screenshots here, in the README and on the homepage.
