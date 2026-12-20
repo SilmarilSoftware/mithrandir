@@ -41,7 +41,14 @@ plumbing. That means:
   which only admins see. One exception: when an admin offers more than one
   chat model, the chat box shows the picked model's name beside Send, its
   menu gives each model's name, note and where it runs, and a quiet
-  "Switched to" line marks where a chat changed model. Tool calls collapse to one quiet line per turn ("Looked
+  "Switched to" line marks where a chat changed model. A second: in a
+  chat, a small gauge and percent sit between the model and Send, coral
+  from 80%. It opens what the next message sends (instructions and
+  tools, messages and replies, search results, free, kept for the reply)
+  as shares of the room; only admins see token counts, the model's window
+  and a link to Settings. Once older turns give up detail to fit, it says
+  what went, and a quiet line in the chat marks the newest trimmed turn.
+  Tool calls collapse to one quiet line per turn ("Looked
   through Movies for comedies before 1930 · 7 movies"). Debug is off until an admin
   turns it on for themselves in Settings › Debug. Then a quiet Debug button
   sits on the assistant's message, never inside the user's, and saves a

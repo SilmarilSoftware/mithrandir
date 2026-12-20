@@ -16,7 +16,8 @@
 		models = $bindable(),
 		admin = false,
 		saving = $bindable(false),
-		onfailure
+		onfailure,
+		onpicked
 	}: {
 		/** The offered chat models, by name, as GET /api/v1/chat/models gives them. */
 		models: ChatModel[];
@@ -24,6 +25,8 @@
 		admin?: boolean;
 		saving?: boolean;
 		onfailure: (message: string) => void;
+		/** Called once a new pick is saved. */
+		onpicked?: () => void;
 	} = $props();
 
 	const current = $derived(models.find((m) => m.picked) ?? models.find((m) => m.default));
@@ -39,7 +42,7 @@
 		saving = true;
 		try {
 			const { error, response } = await api.PUT('/api/v1/chat/model', { body: { id } });
-			if (response.ok) return;
+			if (response.ok) return onpicked?.();
 			models = before;
 			onfailure(
 				response.status === 404

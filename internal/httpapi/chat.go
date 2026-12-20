@@ -83,6 +83,35 @@ type conversationDetailOutput struct {
 		SeedOut  *seedOutputJSON   `json:"seedOutput,omitempty" doc:"The managed collection or playlist the conversation was started from, while Mithrandir manages it and the user may see it"`
 		Messages []chatMessageJSON `json:"messages" doc:"In order"`
 		Drafts   []chatDraftJSON   `json:"drafts" doc:"Oldest first"`
+		Context  *chatContextJSON  `json:"context,omitempty" doc:"How the next message would fill the picked chat model's context window; absent when no chat model is picked"`
+	}
+}
+
+// chatContextJSON is how a conversation's next message would fill the
+// picked chat model's context window, in estimated tokens.
+type chatContextJSON struct {
+	Percent        int    `json:"percent" doc:"How full the room for the instructions and earlier messages is, 0 to 100; at 100 older messages shed detail"`
+	Model          string `json:"model" doc:"The picked chat model's name"`
+	Window         int    `json:"window" doc:"The picked chat model's context window"`
+	WindowSet      bool   `json:"windowSet" doc:"False when the model's provider has no context window set and Mithrandir assumes one"`
+	Instructions   int    `json:"instructions" doc:"The system prompt and tools, as the chat budget counts them"`
+	Words          int    `json:"words" doc:"Earlier messages' text, as the next message would send it"`
+	Tools          int    `json:"tools" doc:"Earlier tool calls and results, such as search results, as the next message would send them"`
+	Room           int    `json:"room" doc:"The most that earlier messages may take before older ones shed detail"`
+	Reserved       int    `json:"reserved" doc:"The rest of the window, kept for the next message, its tool results and the reply"`
+	Titles         int    `json:"titles" doc:"Earlier turns whose search results are cut to titles"`
+	WordsOnly      int    `json:"wordsOnly" doc:"Earlier turns sent without their tool calls and results"`
+	Dropped        int    `json:"dropped" doc:"Earliest turns left out"`
+	TrimmedThrough string `json:"trimmedThrough,omitempty" doc:"The person's message whose turn is the newest to lose detail; absent when none has"`
+}
+
+func toChatContextJSON(u chat.Usage) *chatContextJSON {
+	b := u.Budget
+	return &chatContextJSON{
+		Percent: u.Used(), Model: u.Model, Window: b.Window, WindowSet: u.WindowSet,
+		Instructions: b.Fixed, Words: u.Words, Tools: u.Tools, Room: b.History,
+		Reserved: max(0, b.Window-b.Fixed-b.History), Titles: u.Count(chat.KeptTitles),
+		WordsOnly: u.Count(chat.KeptWords), Dropped: u.Count(chat.KeptNone), TrimmedThrough: u.TrimmedThrough,
 	}
 }
 
@@ -298,6 +327,15 @@ func (d Deps) getConversation(ctx context.Context, in *conversationIDInput) (*co
 	out.Body.Drafts, err = draftsJSON(ctx, p.Tenant, c.LibraryID, drafts)
 	if err != nil {
 		return nil, internalError(ctx, d, "list chat draft items", err)
+	}
+	if d.Chat != nil {
+		switch u, err := d.Chat.Usage(ctx, p.Tenant, msgs); {
+		case errors.Is(err, chat.ErrNoModel):
+		case err != nil:
+			return nil, internalError(ctx, d, "measure chat context", err)
+		default:
+			out.Body.Context = toChatContextJSON(u)
+		}
 	}
 	return out, nil
 }

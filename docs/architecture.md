@@ -303,6 +303,8 @@ title and exactly its items.
   earlier turns no longer fit, they shed detail oldest first: tool results
   are cut to each card's alias and title, then tool rounds go, and only then
   whole turns, so the user's questions and the replies are sent the longest.
+  A conversation's detail measures its next message the same way
+  (`chat.Budget.Context`), for the gauge beside Send.
 - **Titles.** A title the model gives, in Categorize or Chat, loses a last
   word Plex already shows (`proposals.CleanTitle`): "Evangelion", not
   "Evangelion Collection". It keeps one that its films' studio or label has
