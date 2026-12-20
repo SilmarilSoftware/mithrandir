@@ -5,7 +5,7 @@ import type { PageLoad } from './$types';
 // composer's default; /chat/{id} opens one of the user's conversations. A
 // ?prompt= link, such as a film page's, prefills the composer. An admin who
 // turned Debug on in Settings gets a Debug button on each turn. The chat
-// models an admin offers fill the picker beside Send; without them it hides.
+// models an admin offers fill the picker under the chat box; without them it hides.
 export const load: PageLoad = async ({ url, params, parent }) => {
 	const { user } = await parent();
 	const [{ data, error }, debug, models, servers] = await Promise.all([

@@ -24,7 +24,7 @@
 	// coral tick on the current choice, an optional second line). Pass
 	// options, or groups for headed sections. look picks the button: a form
 	// field, a pill such as the library in the chat box, or quiet text such
-	// as the chat model beside Send. shown replaces the picked option's label
+	// as the chat model under the chat box. shown replaces the picked option's label
 	// on the button, such as "Movies · 1036 films". footer is a quiet note
 	// under the choices.
 	let {

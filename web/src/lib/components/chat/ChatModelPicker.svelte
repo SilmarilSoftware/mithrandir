@@ -6,8 +6,8 @@
 
 	type ChatModel = components['schemas']['ChatModelChoice'];
 
-	// The chat model beside Send: quiet text that opens the models an admin
-	// offers, each with its note and where it runs. It shows only when there
+	// The chat model, under the chat box: quiet text that opens the models an
+	// admin offers, each with its note and where it runs. It shows only when there
 	// is more than one to pick. A pick is the person's, not the chat's: it
 	// is saved for them and answers their next message, in this chat and the
 	// next. saving is true until the pick is saved, so a message sent at once
@@ -72,7 +72,7 @@
 		}))}
 		onpick={pick}
 		disabled={saving}
-		class="ml-auto max-w-[30%] shrink-0 sm:max-w-44"
+		class="h-8 max-w-48 rounded-md px-2 text-xs text-muted-fg hover:text-fg data-[state=open]:text-fg sm:max-w-64"
 	>
 		{#snippet footer()}
 			<p class="max-w-72">

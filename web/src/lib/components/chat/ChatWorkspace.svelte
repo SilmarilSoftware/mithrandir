@@ -70,7 +70,7 @@
 		prompt?: string;
 		/** Whether each turn offers a Debug button, for an admin who turned it on. */
 		debug?: boolean;
-		/** The chat models an admin offers; with more than one, Send gets a picker. */
+		/** The chat models an admin offers; with more than one, a picker shows under the box. */
 		models?: ChatModel[];
 		/** Whether the user is an admin, who can change which models are offered. */
 		admin?: boolean;
@@ -130,18 +130,6 @@
 	let models = $state(offered);
 	// A picked model is saved before a message can go to it.
 	let picking = $state(false);
-	const choosing = $derived(models.length > 1);
-	// On a phone a new chat's library pill drops its film count when the
-	// model picker shares its row, so neither is cut short.
-	let wide = $state(true);
-	$effect(() => {
-		if (typeof matchMedia !== 'function') return;
-		const q = matchMedia('(min-width: 40rem)');
-		const update = () => (wide = q.matches);
-		update();
-		q.addEventListener('change', update);
-		return () => q.removeEventListener('change', update);
-	});
 	let deleting = $state<Conversation | null>(null);
 	let confirming = $state(false);
 	// On a phone the conversation list is a drawer opened from the header.
@@ -159,6 +147,9 @@
 	const library = $derived(libraries.find((l) => l.id === libraryId));
 	// Starting a conversation moves the composer. Typing or prefilling it does not.
 	const welcome = $derived(!current && !conversationId);
+	// The line under the box holds the chat model, when there is a choice,
+	// and how full an open chat is.
+	const controls = $derived(models.length > 1 || (!welcome && !!context));
 	const waiting = $derived(queue.filter((q) => q.conversationId === current));
 	const showHistory = $derived(!welcome || conversations.length > 0);
 	const title = $derived(current ? listed?.title || opened.title || 'New chat' : 'New chat');
@@ -511,7 +502,7 @@
 		libraries={choices}
 		value={libraryId}
 		label="Chat about"
-		detail={welcome && library && (wide || !choosing) ? librarySize(library) : ''}
+		detail={welcome && library ? librarySize(library) : ''}
 		class={welcome
 			? 'max-w-full bg-transparent pl-9 pr-2'
 			: 'max-w-[35%] rounded-full bg-raised sm:max-w-48'}
@@ -664,11 +655,7 @@
 			<div
 				class={[
 					'composer relative gap-2',
-					welcome
-						? 'flex flex-wrap items-center p-2.5 sm:p-3'
-						: choosing
-							? 'flex flex-wrap items-end p-2 @2xl/composer:flex-nowrap'
-							: 'flex items-end p-2'
+					welcome ? 'flex flex-wrap items-center p-2.5 sm:p-3' : 'flex items-end p-2'
 				]}
 			>
 				{#if !welcome}{@render picker()}{/if}
@@ -682,13 +669,7 @@
 					library={library?.title}
 					mediaType={library?.mediaType}
 					onsubmit={send}
-					class={welcome
-						? choosing
-							? 'basis-full pl-1.5 pr-12 @xl/composer:pr-1.5 sm:min-h-14 sm:text-lg'
-							: 'basis-full px-1.5 sm:min-h-14 sm:text-lg'
-						: choosing
-							? 'order-first basis-full @2xl/composer:order-none @2xl/composer:basis-auto'
-							: ''}
+					class={welcome ? 'basis-full px-1.5 sm:min-h-14 sm:text-lg' : ''}
 					placeholder={welcome
 						? session.demo
 							? 'Try a suggestion below…'
@@ -708,11 +689,7 @@
 					{#if !session.demo}
 						<button
 							type="button"
-							class={[
-								'flex h-11 min-w-10 items-center justify-center gap-1 rounded-md text-sm text-muted-fg hover:bg-raised hover:text-fg sm:px-2',
-								choosing &&
-									'@max-xl/composer:absolute @max-xl/composer:top-2 @max-xl/composer:right-2'
-							]}
+							class="flex h-11 min-w-10 items-center justify-center gap-1 rounded-md text-sm text-muted-fg hover:bg-raised hover:text-fg sm:px-2"
 							aria-label="Mention a collection or playlist"
 							title="Mention a collection or playlist"
 							onclick={() => mentionInput.mention()}
@@ -722,16 +699,6 @@
 							</span>
 						</button>
 					{/if}
-				{/if}
-				<ChatModelPicker
-					bind:models
-					bind:saving={picking}
-					{admin}
-					onfailure={(m) => (sendError = m)}
-					onpicked={() => void loadConversation()}
-				/>
-				{#if !welcome && context}
-					<ContextGauge usage={context} {admin} mediaType={library?.mediaType} />
 				{/if}
 				<Button
 					type="submit"
@@ -743,6 +710,37 @@
 					{@render icon('M12 19V5M5 12l7-7 7 7')}
 				</Button>
 			</div>
+			<!-- The chat model and how full the chat is sit on a line under the
+			box, so the box keeps its room for words. -->
+			{#if controls || !welcome}
+				<div
+					class={[
+						'mt-1.5 flex items-center gap-3 px-1',
+						!controls && 'hidden md:flex [@media(max-height:650px)]:hidden'
+					]}
+				>
+					{#if !welcome}
+						<p
+							class="hidden min-w-0 flex-1 text-xs text-muted-fg md:block [@media(max-height:650px)]:hidden"
+						>
+							Each chat talks to one library. Picking another library starts a new chat. Type @ to
+							name one of its collections or playlists.
+						</p>
+					{/if}
+					<div class="ml-auto flex shrink-0 items-center">
+						<ChatModelPicker
+							bind:models
+							bind:saving={picking}
+							{admin}
+							onfailure={(m) => (sendError = m)}
+							onpicked={() => void loadConversation()}
+						/>
+						{#if !welcome && context}
+							<ContextGauge usage={context} {admin} mediaType={library?.mediaType} />
+						{/if}
+					</div>
+				</div>
+			{/if}
 			{#if welcome}
 				<ChatStarters
 					mediaType={library?.mediaType}
@@ -760,13 +758,6 @@
 					onsuggest={suggest}
 					disabled={starting}
 				/>
-			{:else}
-				<p
-					class="mt-2 hidden px-1 text-xs text-muted-fg md:block [@media(max-height:650px)]:hidden"
-				>
-					Each chat talks to one library. Picking another library starts a new chat. Type @ to name
-					one of its collections or playlists.
-				</p>
 			{/if}
 		</form>
 	</section>

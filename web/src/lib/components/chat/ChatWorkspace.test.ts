@@ -1395,15 +1395,47 @@ describe('ChatWorkspace', () => {
 			expect(picker).toBeEnabled();
 		});
 
-		it('puts the message box on its own row in a chat on a phone', async () => {
-			routes({ 'GET /api/v1/conversations/c1': detail('c1', [msg('m1', 'user', 'Hi')]) });
+		it('puts the model under the chat box, leaving the box to the library, words and Send', async () => {
+			routes();
+			await startWith({ models });
+			const box = screen.getByRole('button', { name: 'Send' }).parentElement!;
+			expect(box).toContainElement(screen.getByRole('textbox', { name: 'Message' }));
+			expect(box).not.toContainElement(screen.getByRole('combobox', { name: 'Chat model' }));
+		});
+
+		it('keeps the model and how full the chat is on one line under the box in a chat', async () => {
+			routes({
+				'GET /api/v1/conversations/c1': {
+					status: 200,
+					body: {
+						...detail('c1', [msg('m1', 'user', 'Hi')]).body,
+						context: {
+							percent: 26,
+							model: 'Claude Sonnet',
+							window: 16384,
+							windowSet: true,
+							instructions: 1000,
+							words: 90,
+							tools: 427,
+							room: 5737,
+							reserved: 10647,
+							titles: 0,
+							wordsOnly: 0,
+							dropped: 0
+						}
+					}
+				}
+			});
 			render(ChatWorkspace, { conversationId: 'c1', libraries, now, models });
 			FakeEventSource.last!.send('ready', {});
-			await screen.findByText('Hi');
-			expect(screen.getByRole('textbox', { name: 'Message' })).toHaveClass(
-				'order-first',
-				'basis-full'
-			);
+			const gauge = await screen.findByRole('button', { name: 'Context 26% full' });
+			const picker = screen.getByRole('combobox', { name: 'Chat model' });
+			const box = screen.getByRole('button', { name: 'Send' }).parentElement!;
+			expect(box).not.toContainElement(picker);
+			expect(box).not.toContainElement(gauge);
+			expect(gauge.parentElement).toContainElement(picker);
+			expect(picker.compareDocumentPosition(gauge) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+			expect(screen.getByRole('textbox', { name: 'Message' })).not.toHaveClass('basis-full');
 		});
 	});
 });
