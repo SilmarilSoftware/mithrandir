@@ -42,7 +42,7 @@
 			<span class="text-sm text-muted-fg">{detail(lib)}</span>
 			{#snippet actions()}
 				<Switch
-					label="Organise {lib.title}"
+					label="Organize {lib.title}"
 					checked={lib.enabled}
 					disabled={busy === lib.id}
 					onchange={(on) => change(lib, on)}

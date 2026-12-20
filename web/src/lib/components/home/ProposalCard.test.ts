@@ -20,11 +20,11 @@ const proposal = (n: number) => ({
 
 describe('ProposalCard', () => {
 	it.each([
-		[1, 'Collection · director · 1 film'],
-		[3, 'Collection · director · 3 films'],
-		[6, 'Collection · director · 6 films']
+		[1, 'Collection · director · 1 movie'],
+		[3, 'Collection · director · 3 movies'],
+		[6, 'Collection · director · 6 movies']
 	])(
-		'says how many films a proposal with %i has, and no count beside the posters',
+		'says how many movies a proposal with %i has, and no count beside the posters',
 		(n, eyebrow) => {
 			// @ts-expect-error the fixture leaves out fields the card does not read
 			render(ProposalCard, { proposal: proposal(n), onapprove: () => {} });

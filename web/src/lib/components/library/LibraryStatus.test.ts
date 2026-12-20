@@ -48,7 +48,7 @@ describe('LibraryStatus', () => {
 			progressDone: 21,
 			progressTotal: 21
 		});
-		expect(await screen.findByText(/21 of 21 films ready for chat/)).toBeInTheDocument();
+		expect(await screen.findByText(/21 of 21 movies ready for chat/)).toBeInTheDocument();
 	});
 
 	it('says how much of a TV library chat can search, in shows', async () => {
@@ -65,7 +65,7 @@ describe('LibraryStatus', () => {
 		expect(await screen.findByText(/9 of 10 shows ready for chat/)).toBeInTheDocument();
 	});
 
-	it('drops a film library’s index on moving to a TV library', async () => {
+	it('drops a movie library’s index on moving to a TV library', async () => {
 		let answer!: (reply: Reply) => void;
 		stubApi({
 			[path]: [index({ state: 'ready', itemsEmbedded: 21, itemsTotal: 21 })],
@@ -73,7 +73,7 @@ describe('LibraryStatus', () => {
 		});
 		const at = new Date().toISOString();
 		const view = render(LibraryStatus, { libraryId: 'l1', syncedAt: at });
-		expect(await screen.findByText(/21 of 21 films ready for chat/)).toBeInTheDocument();
+		expect(await screen.findByText(/21 of 21 movies ready for chat/)).toBeInTheDocument();
 
 		// The library page reuses this line when it moves to another library:
 		// the film library's count goes at once, before the TV one arrives.

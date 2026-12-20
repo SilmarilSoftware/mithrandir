@@ -33,7 +33,7 @@ export const jobs: Record<Role['role'], { label: string; what: string }> = {
 	},
 	embed: {
 		label: 'Search index',
-		what: 'Describes each film so chat can find it by what it is about.'
+		what: 'Describes each movie and show so chat can find it by what it is about.'
 	}
 };
 
@@ -48,11 +48,11 @@ export function indexHealth(indexes: IndexSummary[]): Health {
 	if (indexes.some((i) => i.state === 'failed'))
 		return { tone: 'bad', text: 'Indexing failed. Open the library to see why.' };
 	if (indexes.some((i) => i.state === 'building'))
-		return { tone: 'quiet', text: `Indexing: ${embedded} of ${total} films` };
+		return { tone: 'quiet', text: `Indexing: ${embedded} of ${total} titles` };
 	if (total === 0) return { tone: 'quiet', text: 'Nothing indexed yet' };
 	return {
 		tone: embedded === total ? 'good' : 'quiet',
-		text: `${embedded} of ${total} films indexed`
+		text: `${embedded} of ${total} titles indexed`
 	};
 }
 

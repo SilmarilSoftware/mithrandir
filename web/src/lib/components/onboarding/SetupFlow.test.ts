@@ -117,8 +117,8 @@ function renderFlow(init: Partial<ConstructorParameters<typeof SetupFlow>[0]> = 
 const step = (name: string) => screen.getByRole('region', { name });
 const header = (name: string) => within(step(name)).getByRole('button', { name: new RegExp(name) });
 const isOpen = (name: string) => header(name).getAttribute('aria-expanded') === 'true';
-const pick = 'Pick the libraries to organise';
-const webhookStep = 'Get new films right away';
+const pick = 'Pick the libraries to organize';
+const webhookStep = 'Get new movies and shows right away';
 const adoptStep = 'Your collections and playlists in Plex';
 const adoptable = (...rows: object[]): Reply => ({ status: 200, body: { adoptable: rows } });
 const hookPath = '/api/v1/webhooks/plex/s3cret';
@@ -167,7 +167,7 @@ describe('SetupFlow', () => {
 		FakeEventSource.last!.send('job', job('succeeded'));
 
 		// The sync listed the library off; the step stays open until the admin confirms.
-		const toggle = await within(step(pick)).findByRole('switch', { name: 'Organise Movies' });
+		const toggle = await within(step(pick)).findByRole('switch', { name: 'Organize Movies' });
 		expect(toggle).toHaveAttribute('aria-checked', 'false');
 		expect(isOpen(pick)).toBe(true);
 		expect(screen.getByText('1 of 4 steps done')).toBeInTheDocument();
@@ -191,7 +191,7 @@ describe('SetupFlow', () => {
 		});
 		renderFlow({ servers: [{ ...server, connectionId: 'c1' }], libraries: [off, kids] });
 		expect(isOpen(pick)).toBe(true);
-		const toggle = within(step(pick)).getByRole('switch', { name: 'Organise Movies' });
+		const toggle = within(step(pick)).getByRole('switch', { name: 'Organize Movies' });
 		expect(toggle).toHaveAttribute('aria-checked', 'false');
 
 		// Picking changes nothing in the API yet.
@@ -210,7 +210,7 @@ describe('SetupFlow', () => {
 			'/api/v1/admin/libraries/l1'
 		]);
 		expect(await puts[0].json()).toEqual({ enabled: true });
-		expect(header(pick)).toHaveTextContent('Organising Movies.');
+		expect(header(pick)).toHaveTextContent('Organizing Movies.');
 	});
 
 	it('still says so when a later picked library fails to turn on', async () => {
@@ -231,8 +231,8 @@ describe('SetupFlow', () => {
 			'GET /api/v1/home': home()
 		});
 		renderFlow({ servers: [{ ...server, connectionId: 'c1' }], libraries: [off, kids] });
-		await fireEvent.click(within(step(pick)).getByRole('switch', { name: 'Organise Movies' }));
-		await fireEvent.click(within(step(pick)).getByRole('switch', { name: 'Organise Kids' }));
+		await fireEvent.click(within(step(pick)).getByRole('switch', { name: 'Organize Movies' }));
+		await fireEvent.click(within(step(pick)).getByRole('switch', { name: 'Organize Kids' }));
 		await fireEvent.click(
 			within(step(pick)).getByRole('button', { name: 'Continue with 2 libraries' })
 		);
@@ -243,7 +243,7 @@ describe('SetupFlow', () => {
 			expect(toasts.map((t) => t.message)).toEqual(['Kids stayed off. Plex did not answer.'])
 		);
 		expect(isOpen(pick)).toBe(true);
-		expect(within(step(pick)).getByRole('switch', { name: 'Organise Kids' })).toHaveAttribute(
+		expect(within(step(pick)).getByRole('switch', { name: 'Organize Kids' })).toHaveAttribute(
 			'aria-checked',
 			'false'
 		);
@@ -420,7 +420,7 @@ describe('SetupFlow', () => {
 		// One server: no server names.
 		expect(look.queryByRole('heading', { name: /Basement/ })).toBeNull();
 		expect(look.getByRole('status', { name: 'Movies status' })).toHaveTextContent(
-			'20 films · ready for chat'
+			'20 movies · ready for chat'
 		);
 		expect(look.queryByRole('button', { name: 'Not now' })).toBeNull();
 		// Nothing ran on its own: the box starts unticked and the step is done without it.
@@ -455,7 +455,7 @@ describe('SetupFlow', () => {
 			id: 'c9',
 			type: 'proposals.categorize'
 		});
-		await waitFor(() => expect(row).toHaveTextContent('20 films · 2 proposals waiting in Review'));
+		await waitFor(() => expect(row).toHaveTextContent('20 movies · 2 proposals waiting in Review'));
 	});
 
 	it('groups libraries by server when there are several, and only the owner can tick', async () => {
@@ -513,7 +513,7 @@ describe('SetupFlow', () => {
 		expect(jvision.queryByRole('checkbox')).toBeNull();
 		expect(jvision.getByText("Only JVision's owner can add collections")).toBeVisible();
 		expect(jvision.getByRole('status', { name: 'Movies status' })).toHaveTextContent(
-			'4,397 films · ready for chat'
+			'4,397 movies · ready for chat'
 		);
 
 		await fireEvent.click(

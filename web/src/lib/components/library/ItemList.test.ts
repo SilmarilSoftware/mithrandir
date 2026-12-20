@@ -17,7 +17,7 @@ const filters = { decades: [1920, 1960], genres: ['Comedy', 'Horror'] };
 const query = { q: '', decade: 0, genre: '', collection: '', offset: 0 } as const;
 
 describe('ItemList', () => {
-	it('offers uncollected films up front and groups filters without a scrolling strip', async () => {
+	it('offers uncollected movies up front and groups filters without a scrolling strip', async () => {
 		render(ItemList, {
 			libraryId: 'l1',
 			query: { ...query, q: 'movie', decade: 1920, offset: 50 },
@@ -27,21 +27,21 @@ describe('ItemList', () => {
 			'href',
 			'/libraries/l1?q=movie&decade=1920&collection=none'
 		);
-		expect(screen.getByRole('status')).toHaveTextContent('51 films matching “movie”');
+		expect(screen.getByRole('status')).toHaveTextContent('51 movies matching “movie”');
 		expect(screen.getByRole('link', { name: 'Clear search' })).toHaveAttribute(
 			'href',
 			'/libraries/l1?decade=1920'
 		);
 		await fireEvent.click(screen.getByRole('button', { name: 'Filters (1)' }));
-		const sheet = within(await screen.findByRole('dialog', { name: 'Filter films' }));
+		const sheet = within(await screen.findByRole('dialog', { name: 'Filter movies' }));
 		const decade = sheet.getByRole('combobox', { name: 'Decade' });
 		const genre = sheet.getByRole('combobox', { name: 'Genre' });
 		const status = sheet.getByRole('combobox', { name: 'Collection status' });
 		expect(decade).toHaveTextContent('1920s');
 		expect(genre).toHaveTextContent('All genres');
-		expect(status).toHaveTextContent('All films');
+		expect(status).toHaveTextContent('All movies');
 		expect(await dropdownOptions(status)).toEqual([
-			'All films',
+			'All movies',
 			'In a collection',
 			'Not in a collection'
 		]);
@@ -49,13 +49,13 @@ describe('ItemList', () => {
 		expect(await dropdownOptions(genre)).toEqual(['All genres', 'Comedy', 'Horror']);
 	});
 
-	it('shows posters linking to each film, with a badge on films in a proposal', () => {
+	it('shows posters linking to each movie, with a badge on movies in a proposal', () => {
 		render(ItemList, {
 			libraryId: 'l1',
 			query,
 			page: { items: items(0, 2), total: 2, offset: 0, limit: 50, filters }
 		});
-		const grid = screen.getByRole('list', { name: 'Films' });
+		const grid = screen.getByRole('list', { name: 'Movies' });
 		const first = within(grid).getByRole('link', { name: /Movie 0/ });
 		expect(first).toHaveAttribute('href', '/libraries/l1/items/i0');
 		expect(first).toHaveTextContent('1920 · Buster Keaton');
@@ -102,7 +102,7 @@ describe('ItemList', () => {
 	it('says when a filter matches nothing', () => {
 		const empty = { items: [], total: 0, offset: 0, limit: 50, filters };
 		render(ItemList, { libraryId: 'l1', query: { ...query, collection: 'in' }, page: empty });
-		expect(screen.getByText('No films match this filter.')).toBeInTheDocument();
+		expect(screen.getByText('No movies match this filter.')).toBeInTheDocument();
 	});
 
 	it('speaks of shows in a TV library, with their seasons', async () => {

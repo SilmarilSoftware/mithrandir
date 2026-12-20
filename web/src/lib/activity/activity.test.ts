@@ -40,12 +40,12 @@ describe('sentence', () => {
 			'Elf joined Christmas'
 		],
 		[entry({ kind: 'added', added: 1, addedFilms: [film('Elf')] }), 'Added Elf to Christmas'],
-		[entry({ kind: 'added', added: 3 }), 'Added 3 films to Christmas'],
+		[entry({ kind: 'added', added: 3 }), 'Added 3 movies to Christmas'],
 		[
 			entry({ kind: 'edited', removed: 1, removedFilms: [film('Cats')] }),
 			'Took Cats out of Christmas'
 		],
-		[entry({ kind: 'edited', added: 1, removed: 2 }), 'Changed the films in Christmas'],
+		[entry({ kind: 'edited', added: 1, removed: 2 }), 'Changed the movies in Christmas'],
 		[entry({ kind: 'synced_to_plex', added: 1 }), 'Synced Christmas to Plex'],
 		[entry({ kind: 'synced_from_plex', removed: 1 }), 'Synced Christmas from Plex'],
 		[
@@ -53,22 +53,39 @@ describe('sentence', () => {
 			'Started managing the playlist Christmas'
 		],
 		[entry({ kind: 'deleted' }), 'Deleted the collection Christmas from Plex'],
-		[entry({ kind: 'auto_apply_on' }), 'Started adding new films that fit to Christmas'],
-		[entry({ kind: 'auto_apply_off' }), 'Stopped adding new films to Christmas'],
+		[entry({ kind: 'auto_apply_on' }), 'Started adding new movies that fit to Christmas'],
+		[entry({ kind: 'auto_apply_off' }), 'Stopped adding new movies to Christmas'],
 		[
 			entry({ kind: 'auto_apply_off', automatic: true, reason: 'drifted' }),
-			'Stopped adding new films to Christmas because someone changed it in Plex'
+			'Stopped adding new movies to Christmas because someone changed it in Plex'
 		]
 	])('words %o', (e, want) => {
 		expect(text(e)).toBe(want);
 	});
 
-	it('marks the film and the collection', () => {
+	it('marks the movie and the collection', () => {
 		const parts = sentence(entry({ kind: 'auto_added', added: 1, addedFilms: [film('Elf')] }));
 		expect(parts.filter((p) => p.role).map((p) => [p.role, p.text])).toEqual([
 			['film', 'Elf'],
 			['output', 'Christmas']
 		]);
+	});
+
+	it('words a TV library’s changes in shows', () => {
+		const words = (e: ActivityEntry) =>
+			sentence(e, 'show')
+				.map((p) => p.text)
+				.join('');
+		expect(words(entry({ kind: 'added', added: 3, title: 'Star Trek' }))).toBe(
+			'Added 3 shows to Star Trek'
+		);
+		expect(words(entry({ kind: 'edited', added: 1, removed: 2, title: 'Star Trek' }))).toBe(
+			'Changed the shows in Star Trek'
+		);
+		expect(words(entry({ kind: 'auto_apply_on', title: 'Star Trek' }))).toBe(
+			'Started adding new shows that fit to Star Trek'
+		);
+		expect(note(entry({ kind: 'adopted', added: 1 }), 'show')).toBe('1 show');
 	});
 });
 
@@ -101,7 +118,7 @@ describe('filmNames', () => {
 });
 
 describe('filmLines', () => {
-	it('names the films a change added and removed, with what each side means', () => {
+	it('names the movies a change added and removed, with what each side means', () => {
 		expect(
 			filmLines(
 				entry({
@@ -121,7 +138,7 @@ describe('filmLines', () => {
 		).toEqual([{ sign: '+', label: '', text: 'Elf and Up' }]);
 	});
 
-	it('leaves out a film the sentence names, and an adoption', () => {
+	it('leaves out a movie the sentence names, and an adoption', () => {
 		expect(filmLines(entry({ kind: 'auto_added', added: 1, addedFilms: [film('Elf')] }))).toEqual(
 			[]
 		);
@@ -134,7 +151,7 @@ describe('note', () => {
 		expect(note(entry({ kind: 'auto_added', automatic: true, undone: true }))).toBe(
 			'Automatic · Undone'
 		);
-		expect(note(entry({ kind: 'adopted', added: 24 }))).toBe('24 films');
+		expect(note(entry({ kind: 'adopted', added: 24 }))).toBe('24 movies');
 		expect(note(entry({ kind: 'deleted' }))).toBe('');
 	});
 });

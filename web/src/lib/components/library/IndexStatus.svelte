@@ -50,7 +50,7 @@
 
 <Card
 	title="Semantic index"
-	description="Mithrandir describes each film in a short text and embeds it with your embedding model, so chat can find films by what they are about. It catches up after each sync."
+	description="Mithrandir describes each movie or show in a short text and embeds it with your embedding model, so chat can find them by what they are about. It catches up after each sync."
 >
 	{#if failure}
 		<ErrorState message={failure} onretry={() => void load()} />
@@ -73,7 +73,7 @@
 				<span>Waiting to start.</span>
 			{:else if job.progressTotal > 0}
 				<span>
-					{job.progressDone} of {job.progressTotal} changed films embedded{left ? `, ${left}` : ''}
+					{job.progressDone} of {job.progressTotal} changed titles embedded{left ? `, ${left}` : ''}
 				</span>
 				<Progress label="Indexing progress" value={job.progressDone} max={job.progressTotal} />
 			{:else}
@@ -89,7 +89,7 @@
 		{/if}
 	{:else if status?.state === 'ready'}
 		<p role="status" class="text-sm">
-			Ready. {status.itemsTotal} films indexed{status.model ? ` with ${status.model}` : ''}.
+			Ready. {status.itemsTotal} titles indexed{status.model ? ` with ${status.model}` : ''}.
 		</p>
 	{:else if status?.state === 'none' && !status.unavailable}
 		<p class="text-sm text-muted-fg">Not indexed yet. The index is built after the next sync.</p>

@@ -61,7 +61,7 @@
 		>
 			<path d="m6 9 6 6 6-6" />
 		</svg>
-		Not organised · {count}
+		Not organized · {count}
 		<span class="font-normal text-muted-fg">
 			{admin
 				? 'switch one on to sync it and get it ready for chat'
@@ -74,7 +74,7 @@
 				<div class="flex flex-col gap-1.5">
 					{#if groups.length > 1}<p class="text-xs text-muted-fg">{g.server}</p>{/if}
 					<ul
-						aria-label={`Not organised on ${g.server}`}
+						aria-label={`Not organized on ${g.server}`}
 						class="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-4"
 					>
 						{#each g.libraries as lib (lib.id)}
@@ -84,7 +84,7 @@
 								<span class="truncate text-sm">{lib.title}</span>
 								{#if admin}
 									<Switch
-										label={`Organise ${names.get(lib.id) ?? lib.title}`}
+										label={`Organize ${names.get(lib.id) ?? lib.title}`}
 										checked={false}
 										disabled={busy === lib.id}
 										onchange={() => turnOn(lib)}

@@ -35,22 +35,22 @@ func TestRenderMentions(t *testing.T) {
 			name: "a collection says how to add to it",
 			in:   "Add more films to my @[westerns](output:o-west) collection",
 			want: "Add more films to my @Westerns collection\n\n" +
-				`(@Westerns is the user's collection "Westerns" in this library, with 2 films, ` + sample +
-				`. To add films to it, call draft_addition with collection "Westerns".)`,
+				`(@Westerns is the user's collection "Westerns" in this library, with 2 movies, ` + sample +
+				`. To add movies to it, call draft_addition with collection "Westerns".)`,
 		},
 		{
 			name: "a playlist is described",
 			in:   "What else fits @[Late night](output:o-late)?",
 			want: "What else fits @Late night?\n\n" +
-				`(@Late night is the user's playlist "Late night" in this library, with 0 films.)`,
+				`(@Late night is the user's playlist "Late night" in this library, with 0 movies.)`,
 		},
 		{
 			name: "one note per output, in order",
 			in:   "@[Space](output:o-space) or @[Westerns](output:o-west)? Not @[Space](output:o-space)",
 			want: "@Space or @Westerns? Not @Space\n\n" +
-				`(@Space is the user's collection "Space" in this library, with 0 films. To add films to it, call draft_addition with collection "Space".)` + "\n" +
-				`(@Westerns is the user's collection "Westerns" in this library, with 2 films, ` + sample +
-				`. To add films to it, call draft_addition with collection "Westerns".)`,
+				`(@Space is the user's collection "Space" in this library, with 0 movies. To add movies to it, call draft_addition with collection "Space".)` + "\n" +
+				`(@Westerns is the user's collection "Westerns" in this library, with 2 movies, ` + sample +
+				`. To add movies to it, call draft_addition with collection "Westerns".)`,
 		},
 		{
 			name: "another library's output is plain text",
@@ -96,8 +96,8 @@ func TestRenderMentionsSharedTitle(t *testing.T) {
 	ctx := context.Background()
 
 	got, err := s.RenderMentions(ctx, "@[westerns](output:o-west2)")
-	want := "@westerns\n\n" + `(@westerns is the user's collection "westerns" in this library, with 0 films. ` +
-		`Another collection has the same title, so to add films to this one, call draft_addition with collection "o-west2".)`
+	want := "@westerns\n\n" + `(@westerns is the user's collection "westerns" in this library, with 0 movies. ` +
+		`Another collection has the same title, so to add movies to this one, call draft_addition with collection "o-west2".)`
 	if err != nil || got != want {
 		t.Errorf("RenderMentions = %q, %v\nwant %q", got, err, want)
 	}

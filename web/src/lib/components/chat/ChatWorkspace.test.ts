@@ -103,7 +103,7 @@ describe('ChatWorkspace', () => {
 		});
 		expect(screen.getByRole('heading', { name: 'What would you like to watch?' })).toBeVisible();
 		expect(screen.getByRole('combobox', { name: 'Chat about' })).toHaveAccessibleDescription(
-			'9 films'
+			'9 movies'
 		);
 		const message = screen.getByRole('textbox', { name: 'Message' });
 		expect(message).toHaveFocus();
@@ -150,7 +150,7 @@ describe('ChatWorkspace', () => {
 		await choose(/^Build a collection/);
 		expect(message).toHaveValue('Make a collection of space documentaries');
 		await choose(/^Organize my library/);
-		expect(message).toHaveValue('Which films are missing from a collection?');
+		expect(message).toHaveValue('Which movies are missing from a collection?');
 		await pickOption(screen.getByRole('combobox', { name: 'Chat about' }), 'Anime');
 		expect(message).toHaveValue('');
 		expect(screen.queryByRole('button', { name: /Build a collection/ })).toBeNull();
@@ -188,15 +188,15 @@ describe('ChatWorkspace', () => {
 		await fireEvent.click(await screen.findByRole('button', { name: 'Explore Heists' }));
 		const message = screen.getByRole('textbox', { name: 'Message' });
 		expect(message).toHaveFocus();
-		expect(message).toHaveValue('Which films would fit in @Heists?');
+		expect(message).toHaveValue('Which movies would fit in @Heists?');
 		await fireEvent.input(message, {
-			target: { value: 'Which films would fit in @Heists? Only comedies.' }
+			target: { value: 'Which movies would fit in @Heists? Only comedies.' }
 		});
 		await fireEvent.keyDown(message, { key: 'Enter' });
 		await waitFor(() => expect(seen.filter((r) => r.method === 'POST')).toHaveLength(2));
 		const sent = seen.find((r) => r.url.endsWith('/c2/messages'))!;
 		expect(await sent.json()).toEqual({
-			text: 'Which films would fit in @[Heists](output:o1)? Only comedies.'
+			text: 'Which movies would fit in @[Heists](output:o1)? Only comedies.'
 		});
 	});
 
@@ -227,7 +227,7 @@ describe('ChatWorkspace', () => {
 		const { view } = await start();
 		await fireEvent.click(await screen.findByRole('button', { name: 'Explore Heists' }));
 		const message = screen.getByRole('textbox', { name: 'Message' });
-		expect(message).toHaveValue('Which films would fit in @Heists?');
+		expect(message).toHaveValue('Which movies would fit in @Heists?');
 		await view.rerender({ conversationId: 'c2' });
 		await screen.findByRole('heading', { name: 'Ghibli' });
 		expect(message).toHaveValue('');
@@ -323,13 +323,13 @@ describe('ChatWorkspace', () => {
 		try {
 			await start();
 			const message = screen.getByRole('textbox', { name: 'Message' });
-			await fireEvent.input(message, { target: { value: 'The best heist film' } });
+			await fireEvent.input(message, { target: { value: 'The best heist movie' } });
 			await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 			expect(demoRefusal).toEqual({
 				open: true,
 				message: "The demo's chat answers only the suggested questions."
 			});
-			expect(message).toHaveValue('The best heist film');
+			expect(message).toHaveValue('The best heist movie');
 			expect(seen.some((r) => r.method === 'POST')).toBe(false);
 		} finally {
 			setSession(null);
@@ -347,10 +347,10 @@ describe('ChatWorkspace', () => {
 			await start('c1');
 			await screen.findByRole('heading', { name: 'Heists' });
 			const message = screen.getByRole('textbox', { name: 'Message' });
-			await fireEvent.input(message, { target: { value: 'The best heist film' } });
+			await fireEvent.input(message, { target: { value: 'The best heist movie' } });
 			await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 			expect(demoRefusal.open).toBe(true);
-			expect(message).toHaveValue('The best heist film');
+			expect(message).toHaveValue('The best heist movie');
 			expect(seen.some((r) => r.method === 'POST')).toBe(false);
 		} finally {
 			setSession(null);
@@ -451,7 +451,7 @@ describe('ChatWorkspace', () => {
 	it('opens a conversation with its messages and one quiet line for the tool calls', async () => {
 		routes({
 			'GET /api/v1/conversations/c1': detail('c1', [
-				msg('m1', 'user', 'Find heist films'),
+				msg('m1', 'user', 'Find heist movies'),
 				msg('m2', 'assistant', '', [
 					{ id: 't1', name: 'search_library', input: { query: 'heist' } }
 				]),
@@ -467,10 +467,10 @@ describe('ChatWorkspace', () => {
 		await start('c1');
 		const view = await screen.findByRole('list', { name: 'Messages' });
 		expect(within(view).getByRole('listitem', { name: 'You' })).toHaveTextContent(
-			'Find heist films'
+			'Find heist movies'
 		);
 		const answer = within(view).getByRole('listitem', { name: 'Mithrandir' });
-		expect(answer).toHaveTextContent('Searched Movies for “heist” · 3 films');
+		expect(answer).toHaveTextContent('Searched Movies for “heist” · 3 movies');
 		expect(answer).toHaveTextContent('Here are three.');
 		expect(view).not.toHaveTextContent('search_library');
 		expect(within(view).queryByText('raw result')).not.toBeInTheDocument();
@@ -522,15 +522,15 @@ describe('ChatWorkspace', () => {
 		stream.send('chat', chat('token', { text: 'Padd' }));
 		const live = await screen.findByRole('listitem', { name: 'Reply in progress' });
 		await waitFor(() => expect(live).toHaveTextContent('Try Padd'));
-		expect(live).toHaveTextContent('Searched Movies for “cosy” · 12 films');
+		expect(live).toHaveTextContent('Searched Movies for “cosy” · 12 movies');
 		expect(live).not.toHaveTextContent('search_library');
 
-		stream.send('chat', chat('title', { title: 'Cosy films' }));
-		expect(await screen.findByRole('link', { name: 'Cosy films' })).toHaveAttribute(
+		stream.send('chat', chat('title', { title: 'Cosy movies' }));
+		expect(await screen.findByRole('link', { name: 'Cosy movies' })).toHaveAttribute(
 			'href',
 			'/chat/c1'
 		);
-		expect(screen.getByRole('heading', { name: 'Cosy films' })).toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: 'Cosy movies' })).toBeInTheDocument();
 
 		stream.send('chat', chat('finished'));
 		expect(await screen.findByText('Try Paddington.')).toBeInTheDocument();
@@ -646,18 +646,18 @@ describe('ChatWorkspace', () => {
 					if (++loads === 1) return detail('c1', []);
 					await held;
 					return detail('c1', [
-						msg('m1', 'user', 'Exploring films?'),
+						msg('m1', 'user', 'Exploring movies?'),
 						msg('m2', 'assistant', question)
 					]);
 				},
 				'POST /api/v1/conversations/c1/messages': [
-					accepted('m1', 'Exploring films?', 'j1'),
+					accepted('m1', 'Exploring movies?', 'j1'),
 					accepted('m3', 'Fictional adventures', 'j2')
 				]
 			});
 			const { stream } = await start('c1');
 			await screen.findByRole('heading', { name: 'Heists' });
-			await type('Exploring films?');
+			await type('Exploring movies?');
 			await screen.findByText('Thinking…');
 			stream.send('job', job('j1', 'running'));
 			stream.send('chat', chat('token', { text: question }));
@@ -670,21 +670,21 @@ describe('ChatWorkspace', () => {
 			expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
 			expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
-			stream.send('chat', chat('title', { title: 'Exploring films' }));
+			stream.send('chat', chat('title', { title: 'Exploring movies' }));
 			stream.send('chat', chat('finished'));
-			await screen.findByRole('heading', { name: 'Exploring films' });
-			expect(await posts(seen)).toEqual(['Exploring films?']);
+			await screen.findByRole('heading', { name: 'Exploring movies' });
+			expect(await posts(seen)).toEqual(['Exploring movies?']);
 
 			// The job ends before the reload lands: the message waits for it, so
 			// the finished reply stays in view.
 			stream.send('job', job('j1', 'succeeded'));
 			await waitFor(() => expect(loads).toBe(2));
-			expect(await posts(seen)).toEqual(['Exploring films?']);
+			expect(await posts(seen)).toEqual(['Exploring movies?']);
 			expect(screen.getByText(question)).toBeInTheDocument();
 
 			land();
 			await waitFor(async () =>
-				expect(await posts(seen)).toEqual(['Exploring films?', 'Fictional adventures'])
+				expect(await posts(seen)).toEqual(['Exploring movies?', 'Fictional adventures'])
 			);
 			await waitFor(() =>
 				expect(screen.getAllByRole('listitem', { name: 'You' }).at(-1)).toHaveTextContent(
@@ -1020,12 +1020,12 @@ describe('ChatWorkspace', () => {
 		});
 		await start('c2');
 		expect(await screen.findByRole('heading', { name: 'Ghibli' })).toBeInTheDocument();
-		expect(screen.getByText('Anime · 9 films')).toBeInTheDocument();
+		expect(screen.getByText('Anime · 9 movies')).toBeInTheDocument();
 		expect(screen.getByRole('combobox', { name: 'Chat about' })).toHaveTextContent('Anime');
 		expect(screen.getByRole('link', { name: 'Ghibli' })).toHaveAttribute('aria-current', 'page');
 	});
 
-	it('heads a chat started from a film with its poster, and prefills the composer', async () => {
+	it('heads a chat started from a movie with its poster, and prefills the composer', async () => {
 		routes({
 			'GET /api/v1/conversations': list(conv('c3', '')),
 			'GET /api/v1/conversations/c3': {
@@ -1090,9 +1090,9 @@ describe('ChatWorkspace', () => {
 			'POST /api/v1/conversations/c9/messages': { status: 409, body: { detail: 'busy' } }
 		});
 		await start();
-		expect(screen.getByText('Movies · 21 films')).toBeInTheDocument();
+		expect(screen.getByText('Movies · 21 movies')).toBeInTheDocument();
 		await pickOption(screen.getByRole('combobox', { name: 'Chat about' }), 'Anime');
-		expect(await screen.findByText('Anime · 9 films')).toBeInTheDocument();
+		expect(await screen.findByText('Anime · 9 movies')).toBeInTheDocument();
 		expect(goto).not.toHaveBeenCalledWith('/chat');
 		await fireEvent.input(screen.getByRole('textbox', { name: 'Message' }), {
 			target: { value: 'Something by Ghibli' }
@@ -1107,7 +1107,7 @@ describe('ChatWorkspace', () => {
 		localStorage.setItem('mithrandir.library', 'l2');
 		const first = await start();
 		expect(screen.getByRole('combobox', { name: 'Chat about' })).toHaveTextContent('Anime');
-		expect(screen.getByText('Anime · 9 films')).toBeInTheDocument();
+		expect(screen.getByText('Anime · 9 movies')).toBeInTheDocument();
 		first.view.unmount();
 
 		await start('', 'l1');
@@ -1189,7 +1189,7 @@ describe('ChatWorkspace', () => {
 		expect(within(menu).getAllByRole('option')).toHaveLength(3);
 		expect(screen.getByText('Collections and playlists in Movies')).toBeInTheDocument();
 		expect(within(menu).getByRole('option', { name: /Late night/ })).toHaveTextContent(
-			'Playlist · 1 film'
+			'Playlist · 1 movie'
 		);
 
 		await fireEvent.input(box, { target: { value: 'Add more to my @am' } });

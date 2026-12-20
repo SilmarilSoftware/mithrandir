@@ -7,8 +7,8 @@
 </script>
 
 <p class="text-sm">
-	Mithrandir reads your films and shows from Plex. Connect the server that holds them. These are the
-	servers your Plex account owns or that friends share with you.
+	Mithrandir reads your movies and shows from Plex. Connect the server that holds them. These are
+	the servers your Plex account owns or that friends share with you.
 </p>
 {#if flow.serverFailure}
 	<ErrorState message={flow.serverFailure} onretry={() => flow.loadServers()} />

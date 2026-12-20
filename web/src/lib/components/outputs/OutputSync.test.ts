@@ -95,11 +95,11 @@ describe('OutputSync from Plex', () => {
 			job('output.pull', {
 				status: 'failed',
 				error:
-					'some films in it in Plex are not in Mithrandir yet; sync the library, then try again'
+					'some movies in it in Plex are not in Mithrandir yet; sync the library, then try again'
 			})
 		);
 		expect(await screen.findByRole('alert')).toHaveTextContent(
-			'The collection was not synced from Plex: some films in it in Plex are not in Mithrandir yet'
+			'The collection was not synced from Plex: some movies in it in Plex are not in Mithrandir yet'
 		);
 		expect(onsynced).not.toHaveBeenCalled();
 	});
@@ -153,7 +153,7 @@ describe('OutputSync to Plex', () => {
 			dialog.getByText('Make “Keaton at His Best” in Plex match Mithrandir?')
 		).toBeInTheDocument();
 		expect(
-			dialog.getByText(/Plex gets exactly the 2 films Mithrandir has for this collection/)
+			dialog.getByText(/Plex gets exactly the 2 movies Mithrandir has for this collection/)
 		).toBeInTheDocument();
 		expect(seen).toHaveLength(0);
 		await fireEvent.click(dialog.getByRole('button', { name: 'Sync to Plex' }));
@@ -183,12 +183,12 @@ describe('OutputSync to Plex', () => {
 		component.start();
 		expect(
 			await screen.findByText(
-				'As of the last sync, this puts back 1 film and takes out 2 films added in Plex. Films stay in your library.'
+				'As of the last sync, this puts back 1 movie and takes out 2 movies added in Plex. Movies stay in your library.'
 			)
 		).toBeInTheDocument();
 	});
 
-	it('does nothing when cancelled', async () => {
+	it('does nothing when canceled', async () => {
 		const seen = stubApi({});
 		const { component } = render(OutputSync, {
 			output: detail(),

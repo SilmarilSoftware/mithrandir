@@ -64,14 +64,14 @@ async function more() {
 }
 
 describe('OutputHero', () => {
-	it('names the kind, library, title, films and when it was added', () => {
+	it('names the kind, library, title, movies and when it was added', () => {
 		render(OutputHero, props());
 		const hero = within(screen.getByRole('region', { name: 'Keaton at His Best' }));
 		expect(hero.getByRole('heading', { name: 'Keaton at His Best' })).toBeInTheDocument();
 		expect(hero.getByText('Collection · Movies')).toBeInTheDocument();
 		expect(hero.getByRole('img', { name: 'Sherlock Jr. and The General' })).toBeInTheDocument();
-		expect(hero.getByText(/^2 films/).closest('p')).toHaveTextContent(
-			/2 films · added to Plex 2 days ago · in step with Plex/
+		expect(hero.getByText(/^2 movies/).closest('p')).toHaveTextContent(
+			/2 movies · added to Plex 2 days ago · in step with Plex/
 		);
 		expect(hero.getByRole('link', { name: 'Open in Plex' })).toHaveAttribute(
 			'href',
@@ -94,13 +94,13 @@ describe('OutputHero', () => {
 
 	it('leaves out when it was added before Mithrandir wrote it', () => {
 		render(OutputHero, props({ lastSyncedAt: null }));
-		expect(screen.getByText(/^2 films/).closest('p')).not.toHaveTextContent(/added to Plex/);
+		expect(screen.getByText(/^2 movies/).closest('p')).not.toHaveTextContent(/added to Plex/);
 	});
 
 	it('has the auto-apply row on a collection only', () => {
 		const { unmount } = render(OutputHero, props());
 		expect(
-			screen.getByRole('switch', { name: 'Add new films that fit automatically' })
+			screen.getByRole('switch', { name: 'Add new movies that fit automatically' })
 		).toBeInTheDocument();
 		unmount();
 		render(
@@ -116,8 +116,8 @@ describe('OutputHero', () => {
 	});
 
 	it.each([
-		['with films', {}],
-		['with no films', { items: [], itemCount: 0, posters: [] }]
+		['with movies', {}],
+		['with no movies', { items: [], itemCount: 0, posters: [] }]
 	])('chats about the collection itself in a new chat in the library, %s', async (_, over) => {
 		const seen = stubApi({
 			'POST /api/v1/libraries/l1/conversations': { status: 201, body: { id: 'c9' } }
@@ -126,7 +126,7 @@ describe('OutputHero', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Chat about it' }));
 		await vi.waitFor(() =>
 			expect(goto).toHaveBeenCalledWith(
-				`/chat/c9?prompt=${encodeURIComponent('More films that fit “Keaton at His Best”')}`
+				`/chat/c9?prompt=${encodeURIComponent('More movies that fit “Keaton at His Best”')}`
 			)
 		);
 		expect(await seen[0].json()).toEqual({ seedOutputId: 'o1' });
@@ -153,7 +153,7 @@ describe('OutputHero', () => {
 		render(OutputHero, p);
 		const menu = await more();
 		expect(menu.getByRole('button', { name: /^Sync from Plex/ })).toHaveTextContent(
-			'Keep the films the collection has in Plex now'
+			'Keep the movies the collection has in Plex now'
 		);
 		await fireEvent.click(menu.getByRole('button', { name: /^Sync from Plex/ }));
 		expect(screen.queryByRole('group', { name: 'More actions' })).not.toBeInTheDocument();
@@ -181,7 +181,7 @@ describe('OutputHero', () => {
 		render(OutputHero, p);
 		const menu = await more();
 		expect(menu.getByRole('button', { name: /^Sync to Plex/ })).toHaveTextContent(
-			"Make Plex match Mithrandir's films"
+			"Make Plex match Mithrandir's movies"
 		);
 		await fireEvent.click(menu.getByRole('button', { name: /^Sync to Plex/ }));
 		const dialog = within(await screen.findByRole('dialog'));

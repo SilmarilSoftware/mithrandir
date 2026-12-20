@@ -43,7 +43,7 @@ describe('lookRow', () => {
 	it('follows the sync, then the index, and can be ticked all along', () => {
 		expect(words(lib())).toBe('Not synced yet (waiting, tick)');
 		expect(words(lib({ jobs: [job('plex.sync', 'running', 5, 21)] }))).toBe(
-			'Reading films: 5 of 21 (working, tick, 5/21)'
+			'Reading movies: 5 of 21 (working, tick, 5/21)'
 		);
 		expect(
 			words(lib({ ...synced, itemCount: 1031, jobs: [job('index.library', 'running', 640, 1031)] }))
@@ -51,7 +51,7 @@ describe('lookRow', () => {
 		expect(words(lib({ ...synced, jobs: [job('index.library', 'queued')] }))).toBe(
 			'Waiting to start (working, tick)'
 		);
-		expect(words(lib(indexed))).toBe('21 films · ready for chat (done, tick)');
+		expect(words(lib(indexed))).toBe('21 movies · ready for chat (done, tick)');
 	});
 
 	it('reads and counts a TV library in shows, and gets it ready for chat', () => {
@@ -71,22 +71,22 @@ describe('lookRow', () => {
 		);
 		const ran = { jobId: 'c1', status: 'succeeded' as const, finishedAt: '2026-11-26T10:05:00Z' };
 		expect(words(lib({ ...indexed, lastCategorize: ran, stagedProposals: 2 }))).toBe(
-			'21 films · 2 proposals waiting in Review (done, none)'
+			'21 movies · 2 proposals waiting in Review (done, none)'
 		);
 		expect(words(lib({ ...indexed, lastCategorize: ran, stagedProposals: 1 }))).toBe(
-			'21 films · 1 proposal waiting in Review (done, none)'
+			'21 movies · 1 proposal waiting in Review (done, none)'
 		);
 		expect(words(lib({ ...indexed, lastCategorize: { ...ran, status: 'failed' } }))).toBe(
-			'21 films · looking for collections failed; try again from Home (failed, none)'
+			'21 movies · looking for collections failed; try again from Home (failed, none)'
 		);
 	});
 
 	it('shows a stopped index, and gives a member and a shared server no box', () => {
 		expect(
 			words(lib({ ...synced, index: { state: 'failed', itemsEmbedded: 3, itemsTotal: 21 } }))
-		).toBe('21 films · indexing stopped; it continues after the next sync (failed, tick)');
-		expect(words(lib(indexed), false)).toBe('21 films · ready for chat (done, none)');
-		expect(words(lib(indexed), true, false)).toBe('21 films · ready for chat (done, owner)');
+		).toBe('21 movies · indexing stopped; it continues after the next sync (failed, tick)');
+		expect(words(lib(indexed), false)).toBe('21 movies · ready for chat (done, none)');
+		expect(words(lib(indexed), true, false)).toBe('21 movies · ready for chat (done, owner)');
 	});
 });
 

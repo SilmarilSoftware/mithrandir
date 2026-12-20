@@ -36,7 +36,7 @@
 	const on = $derived(flow.libraries.filter((l) => l.enabled));
 	const summaries = $derived({
 		server: connectedSummary(flow.servers),
-		libraries: on.length ? `Organising ${titles(on)}.` : '',
+		libraries: on.length ? `Organizing ${titles(on)}.` : '',
 		models: flow.done('models') ? 'Every job has a model.' : '',
 		'first-look': librarySummary(on),
 		adopt: flow.done('adopt') ? adoptSummary(flow.adoptable?.length ?? 0) : '',

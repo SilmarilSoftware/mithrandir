@@ -18,11 +18,11 @@ test('Auto-categorize on one library leaves the other library alone', async ({ p
 		.getByRole('region', { name: 'Connect your Plex server' })
 		.getByRole('button', { name: 'Continue', exact: true })
 		.click();
-	const pick = page.getByRole('region', { name: 'Pick the libraries to organise' });
-	await pick.getByRole('switch', { name: 'Organise Movies' }).click();
-	await pick.getByRole('switch', { name: 'Organise Shorts' }).click();
+	const pick = page.getByRole('region', { name: 'Pick the libraries to organize' });
+	await pick.getByRole('switch', { name: 'Organize Movies' }).click();
+	await pick.getByRole('switch', { name: 'Organize Shorts' }).click();
 	await pick.getByRole('button', { name: 'Continue with 2 libraries' }).click();
-	await expect(pick).toContainText('Organising 2 libraries.');
+	await expect(pick).toContainText('Organizing 2 libraries.');
 
 	// Nothing auto-categorizes on its own once each library synced and indexed.
 	// Two libraries take a while, so wait for each card to finish.

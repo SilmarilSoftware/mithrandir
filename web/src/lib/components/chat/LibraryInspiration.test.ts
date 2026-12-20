@@ -32,10 +32,10 @@ describe('LibraryInspiration', () => {
 		expect(screen.queryByRole('button', { name: 'Find more like Alien' })).toBeNull();
 		await fireEvent.click(collection);
 		expect(p.onsuggest).toHaveBeenCalledWith(
-			'Which films would fit in @[Alien Anthology](output:o1)?'
+			'Which movies would fit in @[Alien Anthology](output:o1)?'
 		);
 		await fireEvent.click(screen.getByRole('button', { name: 'Find more like Arrival' }));
-		expect(p.onsuggest).toHaveBeenCalledWith('Find more films like Arrival (2016).');
+		expect(p.onsuggest).toHaveBeenCalledWith('Find more movies like Arrival (2016).');
 		expect(seen.map((r) => r.method)).toEqual(['GET', 'GET']);
 	});
 

@@ -48,7 +48,7 @@ describe('IndexStatus', () => {
 
 		const stream = FakeEventSource.last!;
 		stream.send('job', job('running', 10, 40));
-		expect(await screen.findByText('10 of 40 changed films embedded')).toBeInTheDocument();
+		expect(await screen.findByText('10 of 40 changed titles embedded')).toBeInTheDocument();
 		expect(screen.getByRole('progressbar', { name: 'Indexing progress' })).toHaveAttribute(
 			'aria-valuenow',
 			'10'
@@ -56,7 +56,7 @@ describe('IndexStatus', () => {
 
 		stream.send('job', job('succeeded', 40, 40));
 		expect(
-			await screen.findByText('Ready. 90 films indexed with nomic-embed-text.')
+			await screen.findByText('Ready. 90 titles indexed with nomic-embed-text.')
 		).toBeInTheDocument();
 	});
 
@@ -68,9 +68,9 @@ describe('IndexStatus', () => {
 			]
 		});
 		render(IndexStatus, { libraryId: 'l1' });
-		expect(await screen.findByText('1 of 4 changed films embedded')).toBeInTheDocument();
+		expect(await screen.findByText('1 of 4 changed titles embedded')).toBeInTheDocument();
 		FakeEventSource.last!.send('ready', {});
-		expect(await screen.findByText(/Ready\. 4 films indexed/)).toBeInTheDocument();
+		expect(await screen.findByText(/Ready\. 4 titles indexed/)).toBeInTheDocument();
 		expect(seen.length).toBeGreaterThanOrEqual(2);
 	});
 

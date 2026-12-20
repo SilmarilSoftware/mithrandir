@@ -14,20 +14,20 @@ const why = (over: Partial<ProposalWhy> = {}): ProposalWhy => ({
 describe('whyLines', () => {
 	it('says what an addition adds to', () => {
 		expect(whyLines(why({ source: 'chat', itemCount: 2 }), 'Space')[0]).toBe(
-			'Drafted in chat, to add 2 films to Space.'
+			'Drafted in chat, to add 2 movies to Space.'
 		);
 		expect(whyLines(why({ itemCount: 1 }), 'Space')[0]).toBe(
 			'New in Plex, and it looks like it belongs in Space.'
 		);
 	});
 
-	it('says where the proposal came from and that no film is in a collection', () => {
+	it('says where the proposal came from and that no movie is in a collection', () => {
 		expect(whyLines(why())).toEqual([
-			'Auto-categorize found 3 films that belong together.',
+			'Auto-categorize found 3 movies that belong together.',
 			'None of them are in a Plex collection yet.'
 		]);
 		expect(whyLines(why({ source: 'chat', itemCount: 1 }))).toEqual([
-			'Drafted in chat, with 1 film.',
+			'Drafted in chat, with 1 movie.',
 			'It is not in a Plex collection yet.'
 		]);
 	});
@@ -38,7 +38,7 @@ describe('whyLines', () => {
 		);
 	});
 
-	it('names up to three collections that already hold its films, most first', () => {
+	it('names up to three collections that already hold its movies, most first', () => {
 		const collections = [
 			{ title: 'Keaton', itemCount: 3 },
 			{ title: 'Silents', itemCount: 2 },

@@ -92,7 +92,7 @@ library, and see which collections add new movies on their own.
 
 Mithrandir syncs on a schedule, or the moment Plex says something is new
 (webhooks need Plex Pass), and suggests where new movies belong. Trust a
-collection? Turn on **Add new films that fit** and the next movie in a series
+collection? Turn on **Add new movies that fit** and the next movie in a series
 joins on its own. It only ever adds to that one collection, and anything it
 adds can be undone.
 
@@ -100,7 +100,7 @@ Changed a collection in Plex by hand? Mithrandir leaves your edit alone,
 shows you what's different, and lets you keep either side with
 **Sync from Plex** or **Sync to Plex**.
 
-![The Harry Potter collection page with Add new films that fit turned on](docs/media/collection-dark.png)
+![The Harry Potter collection page with Add new movies that fit turned on](docs/media/collection-dark.png)
 
 ### Every change in one place
 

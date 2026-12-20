@@ -29,44 +29,44 @@ describe('turnLine', () => {
 		);
 		expect(
 			stepLine(step('draft_addition', { collection: 'Kung Fu' }, { count: 2 }), 'Movies')
-		).toBe('Drafted films to add to Kung Fu · 2 films');
+		).toBe('Drafted movies to add to Kung Fu · 2 movies');
 		const steps = [
 			step('filter_library', { genre: 'Action' }, { count: 9 }),
 			step('draft_addition', { collection: 'Kung Fu' }, { count: 2 })
 		];
-		expect(turnLine(steps, 'Movies')).toBe('Looked through Movies for action films · 9 films');
+		expect(turnLine(steps, 'Movies')).toBe('Looked through Movies for action movies · 9 movies');
 	});
 
-	it('words a filter and the films it found', () => {
+	it('words a filter and the movies it found', () => {
 		const steps = [
 			step('filter_library', { genre: 'Comedy', yearTo: 1929 }, { count: 7 }),
 			step('draft_proposal', { title: 'Silent Comedies' }, { count: 7 })
 		];
 		expect(turnLine(steps, 'Movies')).toBe(
-			'Looked through Movies for comedy films before 1930 · 7 films'
+			'Looked through Movies for comedy movies before 1930 · 7 movies'
 		);
 	});
 
 	it.each([
-		[{ director: 'Buster Keaton' }, 'Looked through Movies for films by Buster Keaton'],
+		[{ director: 'Buster Keaton' }, 'Looked through Movies for movies by Buster Keaton'],
 		[
 			{ actor: 'Toshiro Mifune', yearFrom: 1950, yearTo: 1959 },
-			'Looked through Movies for films with Toshiro Mifune from 1950 to 1959'
+			'Looked through Movies for movies with Toshiro Mifune from 1950 to 1959'
 		],
 		[
 			{ studio: 'Ghibli', yearFrom: 2000 },
-			'Looked through Movies for films from Ghibli from 2000 on'
+			'Looked through Movies for movies from Ghibli from 2000 on'
 		],
 		[
 			{ label: 'Halloween', year: 1978 },
-			'Looked through Movies for films labelled Halloween from 1978'
+			'Looked through Movies for movies labeled Halloween from 1978'
 		],
-		[{ genre: 'Western' }, 'Looked through Movies for western films'],
-		[{ maxMinutes: 90 }, 'Looked through Movies for films of 90 minutes or less'],
-		[{ minMinutes: 150 }, 'Looked through Movies for films of 150 minutes or more'],
+		[{ genre: 'Western' }, 'Looked through Movies for western movies'],
+		[{ maxMinutes: 90 }, 'Looked through Movies for movies of 90 minutes or less'],
+		[{ minMinutes: 150 }, 'Looked through Movies for movies of 150 minutes or more'],
 		[
 			{ genre: 'Thriller', minMinutes: 80, maxMinutes: 100 },
-			'Looked through Movies for thriller films of 80 to 100 minutes'
+			'Looked through Movies for thriller movies of 80 to 100 minutes'
 		],
 		[{}, 'Looked through Movies']
 	])('words filter %j', (input, want) => {
@@ -84,11 +84,11 @@ describe('turnLine', () => {
 			step('something_new', {})
 		].map((s) => stepLine(s, 'Movies'));
 		expect(lines).toEqual([
-			'Searched Movies for “heists” · 1 film',
-			'Found films in Movies like this one · 4 films',
-			'Checked the details of 2 films',
+			'Searched Movies for “heists” · 1 movie',
+			'Found movies in Movies like this one · 4 movies',
+			'Checked the details of 2 movies',
 			'Looked at director groups in Movies',
-			'Drafted Heist Night · 3 films',
+			'Drafted Heist Night · 3 movies',
 			'Asked you a question',
 			'Looked something up'
 		]);
@@ -125,7 +125,7 @@ describe('turnLine', () => {
 
 	it('uses the draft’s count when the main call found none', () => {
 		const steps = [step('inspect_items', { items: [1] }), step('draft_proposal', {}, { count: 2 })];
-		expect(turnLine(steps, 'Movies')).toBe('Checked the details of 1 film · 2 films');
+		expect(turnLine(steps, 'Movies')).toBe('Checked the details of 1 movie · 2 movies');
 		expect(turnLine([], 'Movies')).toBe('');
 	});
 });

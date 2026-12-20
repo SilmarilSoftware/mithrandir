@@ -103,7 +103,7 @@ export function setupSteps(f: SetupFacts): Step[] {
 		steps.push(
 			step(
 				'libraries',
-				'Pick the libraries to organise',
+				'Pick the libraries to organize',
 				f.libraries.some((l) => l.enabled),
 				'Turn on at least one library to continue.'
 			),
@@ -125,7 +125,9 @@ export function setupSteps(f: SetupFacts): Step[] {
 		)
 	);
 	if (admin) {
-		steps.push(step('webhook', 'Get new films right away', !!f.webhookEventAt, '', true));
+		steps.push(
+			step('webhook', 'Get new movies and shows right away', !!f.webhookEventAt, '', true)
+		);
 	}
 	return steps;
 }

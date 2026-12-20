@@ -69,8 +69,8 @@
 				<p class="max-w-prose text-sm text-muted-fg">
 					When on, each answer in your chats has a Debug button. It saves what the chat sent to the
 					model so far: the prompt, the tools offered, the conversation and every model call with
-					its tokens. Only you see your snapshots. They hold your chat and film titles, never API
-					keys or Plex tokens.
+					its tokens. Only you see your snapshots. They hold your chat and the titles in your
+					library, never API keys or Plex tokens.
 				</p>
 			</div>
 			<Switch checked={on} label="Debug button in chat" disabled={saving} onchange={toggle} />

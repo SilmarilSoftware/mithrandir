@@ -1093,8 +1093,8 @@ func TestASeriesMostlyInAnAdoptedCollectionIsProposedAsAnAddition(t *testing.T) 
 	lacking := func(fx *fakeplex.Fixture) { fx.Sections[0].Collections[0].Items = []string{"3010", "3011"} }
 	e := setupFixture(t, store.PlexRoleOwner, map[string]string{ai.ModelRoleCategorize: "judge"}, lacking,
 		answer(harbor, dropped),
-		answer("The collection 'Moon Lantern Saga' has 2 films, among them The Moon Lantern (2001); The Moon Lantern Part II (2002). "+
-			"It holds 2 of the 3 films that share the title root 'moon lantern'",
+		answer("The collection 'Moon Lantern Saga' has 2 movies, among them The Moon Lantern (2001); The Moon Lantern Part II (2002). "+
+			"It holds 2 of the 3 movies that share the title root 'moon lantern'",
 			`{"keep": true, "members": [1], "reason": "The third part of the saga."}`),
 	)
 	setAfterSync(t, e.tn, false)
@@ -1273,7 +1273,7 @@ func TestAdditionTitle(t *testing.T) {
 		want      string
 	}{
 		{[]string{"a"}, "movie", "Add Heat to Crime"},
-		{[]string{"a", "b"}, "movie", "Add 2 films to Crime"},
+		{[]string{"a", "b"}, "movie", "Add 2 movies to Crime"},
 		{[]string{"s"}, "show", "Add Star Trek: Voyager to Crime"},
 		{[]string{"s", "a"}, "show", "Add 2 shows to Crime"},
 	}

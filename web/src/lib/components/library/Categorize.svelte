@@ -150,7 +150,7 @@
 		</p>
 	{:else if status && status.judgedBefore > 0}
 		<p class="text-sm text-muted-fg">
-			Every group found in this library has been judged. New films are picked up after a sync.
+			Every group found in this library has been judged. New titles are picked up after a sync.
 		</p>
 	{/if}
 

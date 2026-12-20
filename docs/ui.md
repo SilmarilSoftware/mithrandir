@@ -17,7 +17,7 @@ plumbing. That means:
   [A new chat](media/chat-welcome-dark.png) centres the wizard above
   the composer. Starting points cover
   discovery, building a collection (a playlist on a shared server) and
-  organising the library. A small sample of posters changes daily. Pick a
+  organizing the library. A small sample of posters changes daily. Pick a
   title to ask for more like it or a collection to mention it by name.
   The composer stays below the conversation after the first send.
   Opening a chat lands on its latest message, and the page follows what
@@ -42,7 +42,7 @@ plumbing. That means:
   chat model, the chat box shows the picked model's name beside Send, its
   menu gives each model's name, note and where it runs, and a quiet
   "Switched to" line marks where a chat changed model. Tool calls collapse to one quiet line per turn ("Looked
-  through Movies for comedies before 1930 · 7 films"). Debug is off until an admin
+  through Movies for comedies before 1930 · 7 movies"). Debug is off until an admin
   turns it on for themselves in Settings › Debug. Then a quiet Debug button
   sits on the assistant's message, never inside the user's, and saves a
   snapshot to read and copy from Settings.
@@ -53,9 +53,9 @@ plumbing. That means:
   "Nothing changes in Plex until you add it" stays visible wherever a
   proposal can be applied.
 - **An addition never reads as a new collection.** A proposal that adds
-  films to an existing collection carries a coral plus and an "Adds to …"
+  movies to an existing collection carries a coral plus and an "Adds to …"
   tag in lists, and its page shows that collection as it is now beside the
-  films it gains.
+  movies it gains.
 - **Never look like Plex.** No gold on charcoal.
 
 ## Visual system
@@ -115,7 +115,7 @@ are the wizard in linen on a twilight tile in both themes.
   Settings are in the account menu; chat's conversation list is a drawer.
 - **Activity** lists every change Mithrandir made to the person's
   collections and playlists, newest first under a heading per day, as a
-  sentence in their terms ("Elf joined Christmas"). Films joining carry the
+  sentence in their terms ("Elf joined Christmas"). Titles joining carry the
   coral plus; what Mithrandir did on its own says "Automatic". An auto
   addition offers Undo there, and only there: Home no longer lists them.
 - **Filters.** Collections and Review keep their three choices visible in
@@ -152,21 +152,24 @@ are the wizard in linen on a twilight tile in both themes.
   Open in Plex, a question it has no answer for) opens one "You're in the
   demo" pop-up instead of the page's own error. Chat offers every demo
   question as a suggestion. Each scripted follow-up opens in a new chat.
-  Individual posters on the welcome screen open their film or show page.
+  Individual posters on the welcome screen open their movie or show page.
 
 ## Words
 
-- Plain, short and in the person's terms: films, collections, playlists,
-  libraries. Not items, outputs, runs or jobs.
-- A TV library says shows where a film library says films, and network
+- Plain, short and in the person's terms: movies, collections, playlists,
+  libraries. Not items, outputs, runs or jobs. US English: movies (never
+  films), color, organize, license, canceled.
+- A TV library says shows where a movie library says movies, and network
   where it says studio. Take the words from the library's media type
-  (`web/src/lib/library/nouns.ts`); mixed counts name each ("38 films and
-  10 shows").
+  (`web/src/lib/library/nouns.ts`, and `internal/media` for the server);
+  mixed counts name each ("38 movies and 10 shows"). Where the type is
+  unknown or mixed, say "movies and shows" in a sentence and "titles" in a
+  label or count.
 - Say what will happen in Plex before it happens, and name the thing ("This
-  adds 3 films to the collection _Kung Fu_ in Plex").
+  adds 3 movies to the collection _Kung Fu_ in Plex").
 - Errors say what went wrong and what to do, in one sentence. The host's raw
   error goes to the server log, not the page.
-- Destructive actions ask once, naming what goes and what stays ("Its films
+- Destructive actions ask once, naming what goes and what stays ("Its movies
   stay in the library").
 
 ## Components

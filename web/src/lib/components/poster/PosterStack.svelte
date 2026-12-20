@@ -50,7 +50,7 @@
 	const spare = $derived(Array.from({ length: Math.max(0, max - Math.max(shown.length, 1)) }));
 
 	const label = $derived.by(() => {
-		if (items.length === 0) return 'No films';
+		if (items.length === 0) return 'No titles';
 		const names = shown.map((f) => f.title);
 		if (rest > 0) return `${names.join(', ')} and ${rest} more`;
 		if (names.length === 1) return names[0];

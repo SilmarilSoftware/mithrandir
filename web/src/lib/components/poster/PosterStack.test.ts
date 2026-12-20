@@ -31,7 +31,7 @@ describe('PosterStack', () => {
 		expect(stack).not.toHaveTextContent('+');
 	});
 
-	it('is as wide as max posters however many films it has', () => {
+	it('is as wide as max posters however many movies it has', () => {
 		for (const n of [0, 1, 2, 3, 6]) {
 			const { container, unmount } = render(PosterStack, { items: films.slice(0, n), max: 3 });
 			const slots = [...container.querySelector('[role="img"]')!.children];
@@ -64,8 +64,8 @@ describe('PosterStack', () => {
 		expect(layers[1]).toBeGreaterThan(layers[2]);
 	});
 
-	it('draws an empty frame for no films', () => {
+	it('draws an empty frame for no movies', () => {
 		render(PosterStack, { items: [] });
-		expect(screen.getByRole('img', { name: 'No films' })).toBeInTheDocument();
+		expect(screen.getByRole('img', { name: 'No titles' })).toBeInTheDocument();
 	});
 });

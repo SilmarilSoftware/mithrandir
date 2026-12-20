@@ -19,7 +19,7 @@
 	// 390px, more on wider screens.
 	let {
 		items,
-		label = 'Films',
+		label = 'Titles',
 		href,
 		badge,
 		extra

@@ -20,10 +20,10 @@ describe('indexPhrase', () => {
 	it.each([
 		[
 			status({ state: 'ready', itemsEmbedded: 21, itemsTotal: 21 }),
-			'21 of 21 films ready for chat'
+			'21 of 21 movies ready for chat'
 		],
 		[status({ state: 'building', job: job('queued') }), 'Indexing'],
-		[status({ state: 'building', job: job('running', 3, 10) }), 'Indexing: 3 of 10 changed films'],
+		[status({ state: 'building', job: job('running', 3, 10) }), 'Indexing: 3 of 10 changed movies'],
 		[
 			status({ state: 'failed', error: 'boom' }),
 			'Indexing stopped; it continues after the next sync'

@@ -25,7 +25,7 @@ var noneReply = fakellm.Reply{Text: `{"collections":[],"reason":"none fits"}`}
 // collection numbers picked.
 func pickStep(title string, picked ...int) fakellm.Step {
 	return fakellm.Step{
-		Expect: fakellm.Expect{LastUserContains: "New film: " + title},
+		Expect: fakellm.Expect{LastUserContains: "New movie: " + title},
 		Reply:  fakellm.Reply{Text: fmt.Sprintf(`{"collections":%s,"reason":"it fits"}`, jsonInts(picked))},
 	}
 }
@@ -332,6 +332,38 @@ func TestUndoTakesAnAutoAddedFilmBackOut(t *testing.T) {
 	}
 	if status, _ := e.review(t, r.s, "POST", undo, nil); status != http.StatusNotFound {
 		t.Errorf("second undo = %d, want 404", status)
+	}
+}
+
+func TestUndoNeverEmptiesTheCollection(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newAuthEnv(t, testOrigin)
+	r := e.newReviewer(t, "plex-a", fakeAccountToken)
+	col := e.applyCollection(t, r)
+	if _, err := r.tn.SetAutoApply(ctx, col.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	newFilm := r.items[4]
+	e.useCategorizeModel(t, pickStep(titlesOf(t, r)[newFilm], 1))
+	if err := e.outputs.QueueNewMedia(ctx, r.tn, r.libraryID, []string{newFilm}); err != nil {
+		t.Fatal(err)
+	}
+	e.drainNewMedia(t)
+	_, entries := e.activityKinds(t, r)
+	if len(entries) == 0 || entries[0]["autoAdditionId"] == nil {
+		t.Fatalf("activity = %v, want the addition first with Undo", entries)
+	}
+	undo := "/api/v1/auto-additions/" + entries[0]["autoAdditionId"].(string) + "/undo"
+
+	// The person keeps only the added title, so undoing it would empty the collection.
+	if status, body := e.review(t, r.s, "PUT", "/api/v1/outputs/"+col.ID+"/items", map[string]any{"itemIds": []string{newFilm}}); status != http.StatusAccepted {
+		t.Fatalf("PUT items = %d %v", status, body)
+	}
+	e.drainUpdates(t)
+	status, body := e.review(t, r.s, "POST", undo, nil)
+	if status != http.StatusConflict || body["detail"] != "this is the collection's only title; delete the collection instead" {
+		t.Errorf("undo of the only title = %d %v, want 409 saying to delete the collection", status, body)
 	}
 }
 

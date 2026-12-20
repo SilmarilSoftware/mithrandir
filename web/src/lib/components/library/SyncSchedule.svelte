@@ -42,7 +42,7 @@
 
 <Card
 	title="Sync schedule"
-	description="How often Mithrandir syncs each Plex server to find new and removed films. You can always sync by hand from Home."
+	description="How often Mithrandir syncs each Plex server to find new and removed movies and shows. You can always sync by hand from Home."
 >
 	<Field label="Sync with Plex">
 		<Dropdown

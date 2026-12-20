@@ -56,9 +56,9 @@ describe('ProposalQueue', () => {
 		const alien = rows.getByRole('link', { name: 'Alien' });
 		expect(alien).toHaveAttribute('href', '/review/p1');
 		expect(alien).toHaveAttribute('aria-current', 'page');
-		expect(alien).toHaveAccessibleDescription('Auto-categorize · 2 films');
+		expect(alien).toHaveAccessibleDescription('Auto-categorize · 2 movies');
 		expect(rows.getByRole('link', { name: 'Bond' })).toHaveAccessibleDescription(
-			'Chat · 2 films, Approved'
+			'Chat · 2 movies, Approved'
 		);
 		expect(rows.queryByText('Rocky')).not.toBeInTheDocument();
 
@@ -84,14 +84,14 @@ describe('ProposalQueue', () => {
 		expect(scrolled).toEqual(['Bond', 'Alien']);
 	});
 
-	it('draws a poster stack that counts every film in its label, and the count only in the text', async () => {
+	it('draws a poster stack that counts every movie in its label, and the count only in the text', async () => {
 		stubApi({ [route]: list(row({ itemCount: 9 })) });
 		render(ProposalQueue, { queue: new ReviewQueue() });
 		const link = await screen.findByRole('link', { name: 'Alien' });
 		expect(
 			within(link).getByRole('img', { hidden: true, name: /and 7 more$/ })
 		).toBeInTheDocument();
-		expect(link).toHaveTextContent('9 films');
+		expect(link).toHaveTextContent('9 movies');
 		expect(link).not.toHaveTextContent('+7');
 		expect(link.querySelectorAll('img')).toHaveLength(2);
 	});
@@ -107,7 +107,7 @@ describe('ProposalQueue', () => {
 		render(ProposalQueue, { queue: new ReviewQueue() });
 		const addition = await screen.findByRole('link', { name: 'Add Moon to Space' });
 		expect(addition).toHaveTextContent('Adds to Space');
-		expect(addition).toHaveAccessibleDescription('Adds to Space Auto-categorize · 2 films');
+		expect(addition).toHaveAccessibleDescription('Adds to Space Auto-categorize · 2 movies');
 		// A collection Mithrandir no longer manages still reads as an addition.
 		expect(screen.getByRole('link', { name: 'Add Up to Pixar' })).toHaveTextContent(
 			'Adds to a collection'
@@ -120,13 +120,13 @@ describe('ProposalQueue', () => {
 		const queue = new ReviewQueue();
 		render(ProposalQueue, { queue });
 		await screen.findByRole('link', { name: 'Alien' });
-		queue.update(detail({ title: 'Alien films', state: 'rejected', editable: false }));
+		queue.update(detail({ title: 'Alien movies', state: 'rejected', editable: false }));
 		await vi.waitFor(() =>
 			expect(within(show('Show')).getByRole('button', { name: 'Rejected 1' })).toBeInTheDocument()
 		);
-		expect(screen.queryByRole('link', { name: 'Alien films' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('link', { name: 'Alien movies' })).not.toBeInTheDocument();
 		await fireEvent.click(screen.getByRole('button', { name: 'Rejected 1' }));
-		expect(screen.getByRole('link', { name: 'Alien films' })).toBeInTheDocument();
+		expect(screen.getByRole('link', { name: 'Alien movies' })).toBeInTheDocument();
 		expect(seen).toHaveLength(1);
 	});
 
@@ -223,10 +223,10 @@ describe('ProposalQueue', () => {
 		expect(await dropdownOptions(filter)).toEqual(['All libraries', 'Movies', 'Anime']);
 		expect(within(show('Show')).getByRole('button', { name: 'Waiting 2' })).toBeInTheDocument();
 		expect(rows.getByRole('link', { name: 'Alien' })).toHaveAccessibleDescription(
-			'Movies · Auto-categorize · 2 films'
+			'Movies · Auto-categorize · 2 movies'
 		);
 		expect(rows.getByRole('link', { name: 'Akira' })).toHaveAccessibleDescription(
-			'Anime · Auto-categorize · 2 films'
+			'Anime · Auto-categorize · 2 movies'
 		);
 	});
 
@@ -243,7 +243,7 @@ describe('ProposalQueue', () => {
 		expect(list.getByRole('group', { name: 'choicetv' })).toHaveTextContent('Movies');
 		expect(list.getByRole('group', { name: 'JVision' })).toHaveTextContent('Anime');
 		expect(rows.getByRole('link', { name: 'Akira' })).toHaveAccessibleDescription(
-			'Anime · JVision · Auto-categorize · 2 films'
+			'Anime · JVision · Auto-categorize · 2 movies'
 		);
 	});
 
@@ -258,7 +258,7 @@ describe('ProposalQueue', () => {
 		expect(tabs.getByRole('button', { name: 'Rejected 1' })).toBeInTheDocument();
 		expect(screen.queryByRole('link', { name: 'Alien' })).not.toBeInTheDocument();
 		expect(screen.getByRole('link', { name: 'Akira' })).toHaveAccessibleDescription(
-			'Auto-categorize · 2 films'
+			'Auto-categorize · 2 movies'
 		);
 		expect(seen).toHaveLength(1);
 	});
@@ -280,7 +280,7 @@ describe('ProposalQueue', () => {
 		render(ProposalQueue, { queue: new ReviewQueue(), libraries: libraries.slice(0, 1) });
 		const alien = await screen.findByRole('link', { name: 'Alien' });
 		expect(screen.queryByRole('combobox', { name: 'Library' })).not.toBeInTheDocument();
-		expect(alien).toHaveAccessibleDescription('Auto-categorize · 2 films');
+		expect(alien).toHaveAccessibleDescription('Auto-categorize · 2 movies');
 	});
 
 	it('deletes every rejected proposal of the library picked, after asking once', async () => {

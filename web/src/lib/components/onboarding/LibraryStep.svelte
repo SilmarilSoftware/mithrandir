@@ -69,7 +69,7 @@
 				<span class="text-sm text-muted-fg">{lib.serverName}</span>
 				{#snippet actions()}
 					<Switch
-						label="Organise {lib.title}"
+						label="Organize {lib.title}"
 						checked={picked.includes(lib.id)}
 						disabled={saving}
 						onchange={(on) => pick(lib.id, on)}

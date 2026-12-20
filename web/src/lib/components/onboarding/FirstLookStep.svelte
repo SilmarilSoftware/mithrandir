@@ -86,8 +86,8 @@
 <p class="text-sm">
 	{#if admin && tickable.length}
 		Mithrandir reads each library you turned on and indexes it so chat can search by meaning. It can
-		also suggest collections: films that belong together, like a series or a director's work. Tick
-		the libraries you want suggestions for.
+		also suggest collections: movies or shows that belong together, like a series or a director's
+		work. Tick the libraries you want suggestions for.
 	{:else}
 		Mithrandir reads each library you turned on and indexes it so chat can search by meaning. A big
 		library takes a while; you can leave this page and come back.

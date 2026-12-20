@@ -7,7 +7,7 @@ describe('driftNote', () => {
 			'in_sync',
 			'collection',
 			'success',
-			'Plex holds exactly the films Mithrandir added.',
+			'Plex holds exactly the movies Mithrandir added.',
 			'in step with Plex'
 		],
 		[

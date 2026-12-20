@@ -36,8 +36,9 @@
 </script>
 
 <p class="text-sm">
-	Plex can tell Mithrandir the moment it adds a film, so new films show up right away. It needs Plex
-	Pass and a URL your Plex server can reach; without it, the scheduled sync still finds new films.
+	Plex can tell Mithrandir the moment it adds a movie or show, so new ones show up right away. It
+	needs Plex Pass and a URL your Plex server can reach; without it, the scheduled sync still finds
+	them.
 </p>
 {#if url}
 	<WebhookUrl {url} />

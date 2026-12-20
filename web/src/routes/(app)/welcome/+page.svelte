@@ -19,7 +19,7 @@
 
 <PageHeader
 	title="Welcome, {name}"
-	description="A few steps get Mithrandir ready to organise your libraries. You can change all of it later."
+	description="A few steps get Mithrandir ready to organize your libraries. You can change all of it later."
 />
 {#if data.failure}
 	<ErrorState message={data.failure} />

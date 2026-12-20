@@ -7,7 +7,7 @@
 	const licences = [
 		{ file: 'LICENSE', label: 'Apache License 2.0' },
 		{ file: 'NOTICE', label: 'Notice' },
-		{ file: 'THIRD_PARTY_NOTICES', label: 'Third-party licences' }
+		{ file: 'THIRD_PARTY_NOTICES', label: 'Third-party licenses' }
 	];
 </script>
 
@@ -21,8 +21,8 @@
 	<ServerVersion />
 </header>
 <Card
-	title="Licences"
-	description="Mithrandir is open source under the Apache License 2.0. It is built on open-source software from many people, whose licences and notices ship with every copy."
+	title="Licenses"
+	description="Mithrandir is open source under the Apache License 2.0. It is built on open-source software from many people, whose licenses and notices ship with every copy."
 >
 	<ul class="flex flex-col gap-1 text-sm">
 		{#each licences as l (l.file)}

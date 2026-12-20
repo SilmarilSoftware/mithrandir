@@ -29,8 +29,8 @@ async function connect(page: Page, admin: boolean) {
 		.click();
 	await connect.getByRole('button', { name: 'Continue', exact: true }).click();
 	if (admin) {
-		const pick = page.getByRole('region', { name: 'Pick the libraries to organise' });
-		await pick.getByRole('switch', { name: 'Organise Movies' }).click();
+		const pick = page.getByRole('region', { name: 'Pick the libraries to organize' });
+		await pick.getByRole('switch', { name: 'Organize Movies' }).click();
 		await pick.getByRole('button', { name: 'Continue with 1 library' }).click();
 		await page
 			.getByRole('region', { name: 'Choose an AI model' })
@@ -85,7 +85,7 @@ test('setup offers what was made in Plex: the owner adopts two collections, a fr
 	for (const name of ['Alien Anthology', 'Marvel Favourites', 'Alien Night']) {
 		await expect(movies.getByRole('checkbox', { name })).toBeChecked();
 	}
-	await expect(movies.getByRole('listitem', { name: 'Alien Anthology' })).toContainText('3 films');
+	await expect(movies.getByRole('listitem', { name: 'Alien Anthology' })).toContainText('3 movies');
 	await movies.getByRole('checkbox', { name: 'Alien Night' }).uncheck();
 	await adopt.getByRole('button', { name: 'Adopt 2 collections' }).click();
 
@@ -104,18 +104,18 @@ test('setup offers what was made in Plex: the owner adopts two collections, a fr
 	await look.getByRole('button', { name: 'Continue', exact: true }).click();
 	await expect(
 		page
-			.getByRole('region', { name: 'Get new films right away' })
-			.getByRole('button', { name: /Get new films/ })
+			.getByRole('region', { name: 'Get new movies and shows right away' })
+			.getByRole('button', { name: /Get new movies and shows/ })
 	).toHaveAttribute('aria-expanded', 'true');
 	await page.goto('/collections');
 	const outputs = page.getByRole('list', { name: 'Collections and playlists' });
 	await expect(outputs.getByRole('link')).toHaveCount(2);
 	await expect(outputs.getByRole('link', { name: 'Alien Anthology' })).toHaveAccessibleDescription(
-		'Collection · 3 films'
+		'Collection · 3 movies'
 	);
 	await expect(
 		outputs.getByRole('link', { name: 'Marvel Favourites' })
-	).toHaveAccessibleDescription('Collection · 3 films');
+	).toHaveAccessibleDescription('Collection · 3 movies');
 	await expect(
 		page.getByRole('list', { name: 'Made in Plex' }).getByRole('listitem', { name: 'Alien Night' })
 	).toBeVisible();
@@ -147,11 +147,11 @@ test('setup offers what was made in Plex: the owner adopts two collections, a fr
 	await expect(friendOutputs.getByRole('link')).toHaveCount(1);
 	await expect(
 		friendOutputs.getByRole('link', { name: 'Friday Night' })
-	).toHaveAccessibleDescription(/^Playlist · 2 films/);
+	).toHaveAccessibleDescription(/^Playlist · 2 movies/);
 	await friendContext.close();
 });
 
-test('the owner @ mentions an adopted collection in chat and adds the films chat finds to it', async ({
+test('the owner @ mentions an adopted collection in chat and adds the movies chat finds to it', async ({
 	page,
 	request
 }) => {
@@ -181,7 +181,7 @@ test('the owner @ mentions an adopted collection in chat and adds the films chat
 	await expect(
 		messages.getByRole('listitem', { name: 'You' }).getByRole('link', { name: '@Alien Anthology' })
 	).toBeVisible();
-	const draft = messages.getByRole('article', { name: /Add 3 films to Alien Anthology/ });
+	const draft = messages.getByRole('article', { name: /Add 3 movies to Alien Anthology/ });
 	await expect(draft.getByRole('list', { name: 'Items' }).getByRole('listitem')).toHaveText([
 		/Prometheus \(2012\)/,
 		/Alien: Covenant \(2017\)/,
@@ -191,7 +191,9 @@ test('the owner @ mentions an adopted collection in chat and adds the films chat
 	// Review marks it as an addition, and Plex changes only on Add it.
 	await draft.getByRole('button', { name: 'Send to review' }).click();
 	await draft.getByRole('link', { name: 'Open in Review' }).click();
-	await expect(page.getByRole('heading', { name: 'Add 3 films to Alien Anthology' })).toBeVisible();
+	await expect(
+		page.getByRole('heading', { name: 'Add 3 movies to Alien Anthology' })
+	).toBeVisible();
 	expect(
 		(await plexCollections(request, log)).find((c) => c.title === 'Alien Anthology')?.items
 	).toHaveLength(3);
@@ -200,7 +202,7 @@ test('the owner @ mentions an adopted collection in chat and adds the films chat
 		.getByRole('dialog', { name: 'Add to Plex?' })
 		.getByRole('button', { name: 'Add it' })
 		.click();
-	await expect(page.getByText('These films are in Alien Anthology in Plex.')).toBeVisible();
+	await expect(page.getByText('These movies are in Alien Anthology in Plex.')).toBeVisible();
 	const anthology = (await plexCollections(request, log)).find(
 		(c) => c.title === 'Alien Anthology'
 	);

@@ -14,9 +14,9 @@ const films = [
 ];
 
 describe('PosterGrid', () => {
-	it('shows each film with its poster, title, year and director', () => {
+	it('shows each movie with its poster, title, year and director', () => {
 		render(PosterGrid, { items: films });
-		const list = screen.getByRole('list', { name: 'Films' });
+		const list = screen.getByRole('list', { name: 'Titles' });
 		const general = within(list).getByRole('listitem', { name: 'The General' });
 		expect(general.querySelector('img')?.getAttribute('src')).toBe(
 			'/api/v1/items/item-1/poster?w=320'
@@ -42,16 +42,16 @@ describe('PosterGrid', () => {
 		);
 	});
 
-	it('links each film when given a link', () => {
-		render(PosterGrid, { items: films, href: (f) => `/films/${f.id}`, label: 'Keaton' });
+	it('links each movie when given a link', () => {
+		render(PosterGrid, { items: films, href: (f) => `/movies/${f.id}`, label: 'Keaton' });
 		const list = screen.getByRole('list', { name: 'Keaton' });
 		expect(within(list).getByRole('link', { name: /The General/ })).toHaveAttribute(
 			'href',
-			'/films/item-1'
+			'/movies/item-1'
 		);
 	});
 
-	it('renders per-film extras such as a remove button', () => {
+	it('renders per-movie extras such as a remove button', () => {
 		const extra = createRawSnippet((film: () => { title: string }) => ({
 			render: () => `<button>Remove ${film().title}</button>`
 		}));
@@ -59,11 +59,11 @@ describe('PosterGrid', () => {
 		expect(screen.getByRole('button', { name: 'Remove The General' })).toBeInTheDocument();
 	});
 
-	it("lays a badge over the poster, inside the film's link", () => {
+	it("lays a badge over the poster, inside the movie's link", () => {
 		const badge = createRawSnippet((film: () => { year?: number }) => ({
 			render: () => `<span>${film().year === 1926 ? 'In a proposal' : ''}</span>`
 		}));
-		render(PosterGrid, { items: films, href: (f) => `/films/${f.id}`, badge });
+		render(PosterGrid, { items: films, href: (f) => `/movies/${f.id}`, badge });
 		const link = screen.getByRole('link', { name: /The General/ });
 		expect(within(link).getByText('In a proposal')).toBeInTheDocument();
 	});

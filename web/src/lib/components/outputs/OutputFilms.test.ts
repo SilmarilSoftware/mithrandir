@@ -35,11 +35,11 @@ afterEach(() => {
 });
 
 async function editTo(add: string) {
-	await fireEvent.click(screen.getByRole('button', { name: 'Add or remove films' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Add or remove movies' }));
 	// Nothing to save until the films change.
 	expect(screen.getByRole('button', { name: 'Save to Plex' })).toBeDisabled();
 	await fireEvent.click(screen.getByRole('button', { name: 'Remove The General' }));
-	await fireEvent.click(screen.getByRole('button', { name: 'Add a film' }));
+	await fireEvent.click(screen.getByRole('button', { name: 'Add a movie' }));
 	await fireEvent.input(screen.getByRole('combobox', { name: 'Search the library' }), {
 		target: { value: 'seven' }
 	});
@@ -47,7 +47,7 @@ async function editTo(add: string) {
 }
 
 describe('OutputFilms', () => {
-	it('saves the edited films, follows the update job and reloads when it succeeds', async () => {
+	it('saves the edited movies, follows the update job and reloads when it succeeds', async () => {
 		const seen = stubApi({
 			'GET /api/v1/libraries/l1/items': {
 				status: 200,
@@ -81,7 +81,7 @@ describe('OutputFilms', () => {
 		FakeEventSource.last!.send('job', job({ status: 'succeeded' }));
 		await vi.waitFor(() => expect(onsaved).toHaveBeenCalledOnce());
 		expect(FakeEventSource.last!.closed).toBe(true);
-		expect(await screen.findByRole('button', { name: 'Add or remove films' })).toBeInTheDocument();
+		expect(await screen.findByRole('button', { name: 'Add or remove movies' })).toBeInTheDocument();
 	});
 
 	it('keeps the edit and says what happened when the update fails', async () => {

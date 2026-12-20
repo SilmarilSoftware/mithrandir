@@ -17,6 +17,7 @@ export const load: PageLoad = async () => {
 		entries: activity.data?.entries ?? [],
 		next: activity.data?.next,
 		libraries: named,
+		mediaTypes: new Map(libs.map((l) => [l.id, l.mediaType])),
 		failure: activity.data ? '' : problemDetail(activity.error, 'Could not load your activity.')
 	};
 };

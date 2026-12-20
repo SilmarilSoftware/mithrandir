@@ -103,7 +103,7 @@ func (d Deps) adoptOutput(ctx context.Context, in *adoptOutputInput) (*adoptOutp
 		return nil, huma.Error409Conflict("Mithrandir already manages this " + in.Body.Kind)
 	case errors.Is(err, store.ErrUnknownItem):
 		return nil, huma.Error422UnprocessableEntity("Plex holds something in this " + in.Body.Kind +
-			" that is not a film of this library; sync the library and try again (a playlist that mixes libraries cannot be adopted)")
+			" that is not a movie or show of this library; sync the library and try again (a playlist that mixes libraries cannot be adopted)")
 	case errors.Is(err, outputs.ErrNotAdoptable), errors.Is(err, store.ErrNotFound):
 		return nil, huma.Error404NotFound("no such collection or playlist to adopt")
 	case errors.Is(err, outputs.ErrPlexRead), errors.Is(err, connections.ErrCheckFailed):

@@ -63,11 +63,11 @@ describe('CollectionGrid', () => {
 		const trek = grid().getByRole('link', { name: 'Star Trek' });
 		expect(trek).toHaveAttribute('href', '/collections/o1');
 		expect(trek).toHaveAccessibleDescription(
-			'Collection · 13 films · Movies New films that fit are added automatically.'
+			'Collection · 13 movies · Movies New movies that fit are added automatically.'
 		);
 		expect(within(trek).getByText('Auto-add on')).toBeInTheDocument();
 		const rainy = grid().getByRole('link', { name: 'Rainy Sunday' });
-		expect(rainy).toHaveAccessibleDescription('Playlist · 1 film · Movies');
+		expect(rainy).toHaveAccessibleDescription('Playlist · 1 movie · Movies');
 		expect(within(rainy).queryByText('Auto-add on')).not.toBeInTheDocument();
 		// The cover is decoration: the card's name and description say it all.
 		expect(
@@ -87,7 +87,7 @@ describe('CollectionGrid', () => {
 		expect(cards()).toEqual(['Studio Ghibli']);
 		// One library is showing, so the cards leave its name out.
 		expect(grid().getByRole('link', { name: 'Studio Ghibli' })).toHaveAccessibleDescription(
-			'Collection · 22 films'
+			'Collection · 22 movies'
 		);
 		expect(screen.getByText('1 collection and 0 playlists')).toBeInTheDocument();
 		await pickOption(picker, 'Movies');
@@ -110,7 +110,7 @@ describe('CollectionGrid', () => {
 			/Movies · choicetv/
 		);
 		expect(grid().getByRole('link', { name: 'Studio Ghibli' })).toHaveAccessibleDescription(
-			'Collection · 22 films · Movies · JVision'
+			'Collection · 22 movies · Movies · JVision'
 		);
 		const list = within(await openDropdown(picker));
 		expect(list.getAllByRole('option')).toHaveLength(33);
@@ -243,7 +243,7 @@ describe('CollectionGrid', () => {
 		expect(screen.queryByRole('combobox', { name: 'Library' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('navigation', { name: 'Libraries' })).not.toBeInTheDocument();
 		expect(grid().getByRole('link', { name: 'Rainy Sunday' })).toHaveAccessibleDescription(
-			'Playlist · 1 film'
+			'Playlist · 1 movie'
 		);
 	});
 

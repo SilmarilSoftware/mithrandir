@@ -26,9 +26,9 @@ describe('LibraryList', () => {
 		expect(list.querySelectorAll('li')).toHaveLength(2);
 		const movies = screen.getByRole('link', { name: 'Movies' });
 		expect(movies).toHaveAttribute('href', '/libraries/l1');
-		expect(movies).toHaveAccessibleDescription('21 films · Basement · synced 2 hours ago');
+		expect(movies).toHaveAccessibleDescription('21 movies · Basement · synced 2 hours ago');
 		expect(screen.getByRole('link', { name: 'Anime' })).toHaveAccessibleDescription(
-			'1 film · Basement · not synced yet'
+			'1 movie · Basement · not synced yet'
 		);
 	});
 

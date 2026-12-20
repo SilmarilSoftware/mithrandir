@@ -347,7 +347,7 @@ a secret; use **Rotate** on the card if it leaks.
 
 After each sync, Mithrandir checks new movies against your existing
 collections and proposes additions for you to review. On a collection's page
-you can turn on **Add new films that fit**, so the next movie in a series
+you can turn on **Add new movies that fit**, so the next movie in a series
 joins its collection without asking. The rule only adds new movies, only to
 that collection, and you can turn it off whenever you like.
 

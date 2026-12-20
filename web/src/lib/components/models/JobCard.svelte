@@ -61,7 +61,7 @@
 	const builtinHint = $derived(
 		'The default. It runs inside Mithrandir, so nothing leaves your server.' +
 			(films >= builtinSlowFilms
-				? ` Your ${films.toLocaleString('en-US')} films take it about ${builtinIndexTime(films)} to index on a 4-core server; an embedding model on Ollama or a cloud provider is much faster.`
+				? ` Your ${films.toLocaleString('en-US')} movies and shows take it about ${builtinIndexTime(films)} to index on a 4-core server; an embedding model on Ollama or a cloud provider is much faster.`
 				: '')
 	);
 	const provider = $derived(settings.provider(providerId));
@@ -274,9 +274,11 @@
 			<div class="flex max-w-prose flex-col gap-1">
 				<p class="font-medium">Sharper search: {offer.model} on {offer.provider.name}</p>
 				<p class="text-muted-fg">
-					Embedding {films > 0 ? `your ${films.toLocaleString('en-US')}` : '10,000'} films costs
-					{cloudEmbedCost(films > 0 ? films : 10_000)}, once. Your films' titles, cast and summaries
-					are sent to {offer.provider.name}; later syncs send only the films that changed.
+					Embedding {films > 0 ? `your ${films.toLocaleString('en-US')}` : '10,000'} movies and shows
+					costs
+					{cloudEmbedCost(films > 0 ? films : 10_000)}, once. Their titles, cast and summaries are
+					sent to
+					{offer.provider.name}; later syncs send only the ones that changed.
 				</p>
 			</div>
 			<Button size="sm" variant="outline" onclick={() => use(offer.provider, offer.model)}>

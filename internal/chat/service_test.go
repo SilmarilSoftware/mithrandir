@@ -695,7 +695,7 @@ func TestOwnerDraftsAnAddition(t *testing.T) {
 				}
 				return
 			}
-			if len(d) != 1 || d[0].OutputID != col.ID || d[0].Title != "Add 2 films to Keaton" || !slices.Equal(d[0].Items, e.keaton[:2]) {
+			if len(d) != 1 || d[0].OutputID != col.ID || d[0].Title != "Add 2 movies to Keaton" || !slices.Equal(d[0].Items, e.keaton[:2]) {
 				t.Errorf("drafts = %+v, want one addition of two Keaton films to %s", d, col.ID)
 			}
 			if !strings.Contains(system, chat.AdditionPrompt) {
@@ -727,8 +727,8 @@ func TestMentionReachesTheModel(t *testing.T) {
 	}
 	msgs := e.llm.Requests()[0].Messages
 	got := msgs[len(msgs)-1].Text
-	want := "More for @Keaton please\n\n" + `(@Keaton is the user's collection "Keaton" in this library, with 0 films. ` +
-		`To add films to it, call draft_addition with collection "Keaton".)`
+	want := "More for @Keaton please\n\n" + `(@Keaton is the user's collection "Keaton" in this library, with 0 movies. ` +
+		`To add movies to it, call draft_addition with collection "Keaton".)`
 	if got != want {
 		t.Errorf("user message sent = %q\nwant %q", got, want)
 	}
@@ -766,7 +766,7 @@ func TestALaterTurnRevisesTheChatsDraft(t *testing.T) {
 	if first := reqs[0].Messages[0].Text; strings.Contains(first, "Fourth of July") {
 		t.Errorf("first turn's prompt = %q, want no drafts yet", first)
 	}
-	if system := reqs[2].Messages[0].Text; !strings.Contains(system, `- "Fourth of July", a new collection, 2 films: 1 `) {
+	if system := reqs[2].Messages[0].Text; !strings.Contains(system, `- "Fourth of July", a new collection, 2 movies: 1 `) {
 		t.Errorf("second turn's prompt = %q, want the draft listed", system)
 	}
 	// Both drafts are saved at the same clock time, so their order is not

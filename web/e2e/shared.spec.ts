@@ -52,8 +52,8 @@ test('a shared user drafts a playlist in chat, adds it to their Plex, edits and 
 		.getByRole('region', { name: 'Connect your Plex server' })
 		.getByRole('button', { name: 'Continue', exact: true })
 		.click();
-	const pick = owner.getByRole('region', { name: 'Pick the libraries to organise' });
-	await pick.getByRole('switch', { name: 'Organise Movies' }).click();
+	const pick = owner.getByRole('region', { name: 'Pick the libraries to organize' });
+	await pick.getByRole('switch', { name: 'Organize Movies' }).click();
 	await pick.getByRole('button', { name: 'Continue with 1 library' }).click();
 	await expect(owner.getByText('4 of 4 steps done')).toBeVisible();
 	await owner.goto('/');
@@ -94,7 +94,7 @@ test('a shared user drafts a playlist in chat, adds it to their Plex, edits and 
 	// Home sends a user with no server to setup, so wait for the connection.
 	await expect(shared).toContainText('Connected');
 	await places(page, isMobile).getByRole('link', { name: 'Home' }).click();
-	await expect(page.getByRole('article', { name: 'Movies' })).toContainText('38 films');
+	await expect(page.getByRole('article', { name: 'Movies' })).toContainText('38 movies');
 	await fitsTheScreen(page);
 
 	// The friend's own requests, as the browser would send them.
@@ -143,10 +143,10 @@ test('a shared user drafts a playlist in chat, adds it to their Plex, edits and 
 	// The reply appears only once the first model call ends, which a busy
 	// CI runner can hold past the default 5s.
 	await expect(answer).toContainText(
-		'Looked through Movies for films from Marvel Studios · 3 films',
+		'Looked through Movies for movies from Marvel Studios · 3 movies',
 		{ timeout: 15_000 }
 	);
-	await expect(answer).toContainText('I drafted Movie Night with three Marvel films.');
+	await expect(answer).toContainText('I drafted Movie Night with three Marvel movies.');
 	const draft = answer.getByRole('article', { name: 'Draft: Movie Night' });
 	await expect(draft.getByRole('list', { name: 'Items' }).getByRole('listitem')).toHaveCount(3);
 	await fitsTheScreen(page);
@@ -155,7 +155,7 @@ test('a shared user drafts a playlist in chat, adds it to their Plex, edits and 
 	await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Movie Night');
 	await page.getByRole('button', { name: 'Add to Plex' }).click();
 	const confirm = page.getByRole('dialog', { name: 'Add to Plex?' });
-	await expect(confirm).toContainText('your playlist “Movie Night” with 3 films');
+	await expect(confirm).toContainText('your playlist “Movie Night” with 3 movies');
 	await confirm.getByRole('button', { name: 'Add it' }).click();
 	await expect(page.getByText('This playlist is in Plex.')).toBeVisible();
 	await fitsTheScreen(page);
@@ -172,7 +172,7 @@ test('a shared user drafts a playlist in chat, adds it to their Plex, edits and 
 	const outputs = page.getByRole('list', { name: 'Collections and playlists' });
 	await expect(outputs.getByRole('listitem')).toHaveCount(1);
 	await expect(outputs.getByRole('link', { name: 'Movie Night' })).toHaveAccessibleDescription(
-		/^Playlist · 3 films/
+		/^Playlist · 3 movies/
 	);
 	await expect(page.getByRole('button', { name: 'Adopt The Lord of the Rings' })).toHaveCount(0);
 	await fitsTheScreen(page);
@@ -190,12 +190,12 @@ test('a shared user drafts a playlist in chat, adds it to their Plex, edits and 
 	await outputs.getByRole('link', { name: 'Movie Night' }).click();
 	await expect(page.getByRole('heading', { name: 'Movie Night' })).toBeVisible();
 	await fitsTheScreen(page);
-	await page.getByRole('button', { name: 'Add or remove films' }).click();
+	await page.getByRole('button', { name: 'Add or remove movies' }).click();
 	const remove = page.getByRole('button', { name: /^Remove / }).first();
 	const dropped = ((await remove.getAttribute('aria-label')) ?? '').replace(/^Remove /, '');
 	expect(dropped).not.toBe('');
 	await remove.click();
-	await expect(page.getByText('2 films', { exact: true })).toBeVisible();
+	await expect(page.getByText('2 movies', { exact: true })).toBeVisible();
 	await page.getByRole('button', { name: 'Save to Plex' }).click();
 	await expect(page.getByText('Saved to Plex.')).toBeVisible();
 	await expect(page.getByRole('list', { name: 'Titles' }).getByRole('listitem')).toHaveCount(2);
@@ -225,7 +225,7 @@ test('a shared user drafts a playlist in chat, adds it to their Plex, edits and 
 	await page.goto('/settings/servers');
 	await shared.getByRole('button', { name: 'Disconnect' }).click();
 	const disconnect = page.getByRole('dialog', { name: 'Disconnect “Demo Plex Server”?' });
-	await expect(disconnect).toContainText('Its libraries and films in Mithrandir');
+	await expect(disconnect).toContainText('Its libraries, movies and shows in Mithrandir');
 	await expect(disconnect).toContainText('Nothing changes in Plex');
 	await fitsTheScreen(page);
 	await disconnect.getByRole('button', { name: 'Disconnect and delete' }).click();

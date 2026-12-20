@@ -13,5 +13,10 @@
 {#if data.failure}
 	<ErrorState message={data.failure} />
 {:else}
-	<ActivityList entries={data.entries} next={data.next} libraries={data.libraries} />
+	<ActivityList
+		entries={data.entries}
+		next={data.next}
+		libraries={data.libraries}
+		mediaTypes={data.mediaTypes}
+	/>
 {/if}

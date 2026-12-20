@@ -108,9 +108,9 @@ describe('collectionMeta', () => {
 	};
 
 	it('names the library only when asked', () => {
-		expect(collectionMeta(star, true)).toBe('Collection · 13 films · Movies');
+		expect(collectionMeta(star, true)).toBe('Collection · 13 movies · Movies');
 		expect(collectionMeta({ ...star, kind: 'playlist', itemCount: 1 }, false)).toBe(
-			'Playlist · 1 film'
+			'Playlist · 1 movie'
 		);
 	});
 

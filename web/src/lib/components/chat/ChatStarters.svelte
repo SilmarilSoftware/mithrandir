@@ -66,8 +66,8 @@
 					idea(
 						'organize',
 						owner
-							? `Which ${shows ? 'shows' : 'films'} are missing from a collection?`
-							: `Group my ${shows ? 'shows' : 'films'} by mood for a playlist`
+							? `Which ${shows ? 'shows' : 'movies'} are missing from a collection?`
+							: `Group my ${shows ? 'shows' : 'movies'} by mood for a playlist`
 					)
 				]
 	);

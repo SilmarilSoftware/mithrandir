@@ -11,7 +11,7 @@ func TestSystemPromptKeepsAliasesInToolCalls(t *testing.T) {
 	for _, want := range []string{
 		"never name an item you have not seen in a tool result",
 		"Use aliases only in tool calls",
-		"in your reply, name films by title",
+		"in your reply, name movies by title",
 	} {
 		if !strings.Contains(SystemPrompt, want) {
 			t.Errorf("SystemPrompt does not say %q", want)

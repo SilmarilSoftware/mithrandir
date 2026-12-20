@@ -44,7 +44,7 @@ func TestCount(t *testing.T) {
 		k    Kind
 		n    int
 		want string
-	}{{Movie, 1, "1 film"}, {Movie, 12, "12 films"}, {Show, 0, "0 shows"}, {Show, 1, "1 show"}} {
+	}{{Movie, 1, "1 movie"}, {Movie, 12, "12 movies"}, {Show, 0, "0 shows"}, {Show, 1, "1 show"}} {
 		if got := tc.k.Count(tc.n); got != tc.want {
 			t.Errorf("%s Count(%d) = %q, want %q", tc.k.Type, tc.n, got, tc.want)
 		}

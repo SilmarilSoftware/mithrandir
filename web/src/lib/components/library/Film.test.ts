@@ -59,7 +59,7 @@ describe('Film', () => {
 		expect(screen.getByRole('button', { name: 'Chat about this show' })).toBeEnabled();
 	});
 
-	it('starts a chat seeded with the film and opens it with a suggestion', async () => {
+	it('starts a chat seeded with the movie and opens it with a suggestion', async () => {
 		const seen = stubApi({
 			'POST /api/v1/libraries/l1/conversations': {
 				status: 201,
@@ -67,7 +67,7 @@ describe('Film', () => {
 			}
 		});
 		render(Film, { item });
-		await fireEvent.click(screen.getByRole('button', { name: 'Chat about this film' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Chat about this movie' }));
 		await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/chat/c9?prompt=More%20like%20this'));
 		expect(seen).toHaveLength(1);
 		expect(await seen[0].json()).toEqual({ seedItemId: 'i1' });
@@ -81,9 +81,9 @@ describe('Film', () => {
 			}
 		});
 		render(Film, { item });
-		await fireEvent.click(screen.getByRole('button', { name: 'Chat about this film' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Chat about this movie' }));
 		expect(await screen.findByText(/no such library or item/)).toBeInTheDocument();
 		expect(goto).not.toHaveBeenCalled();
-		expect(screen.getByRole('button', { name: 'Chat about this film' })).toBeEnabled();
+		expect(screen.getByRole('button', { name: 'Chat about this movie' })).toBeEnabled();
 	});
 });

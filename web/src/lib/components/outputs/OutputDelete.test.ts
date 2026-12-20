@@ -37,7 +37,7 @@ async function confirm() {
 	expect(dialog.getByText('Delete “Keaton at His Best” from Plex?')).toBeInTheDocument();
 	expect(
 		dialog.getByText(
-			'The collection goes from Plex for good. The 2 films in it stay in your library.'
+			'The collection goes from Plex for good. The 2 movies in it stay in your library.'
 		)
 	).toBeInTheDocument();
 	await fireEvent.click(dialog.getByRole('button', { name: 'Delete' }));
