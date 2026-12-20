@@ -35,6 +35,13 @@ type AgentToken struct {
 	CreatedAt  int64
 }
 
+type AgentTokenAlias struct {
+	TokenID string
+	UserID  string
+	Alias   int64
+	ItemID  string
+}
+
 type AiProvider struct {
 	ID                 string
 	Type               string

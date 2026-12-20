@@ -42,12 +42,13 @@ func redactPath(p string) string {
 	return p
 }
 
-// skipOriginCheck runs check on every request but Plex's webhooks.
+// skipOriginCheck runs check on every request but Plex's webhooks and MCP
+// clients', which send no Origin. MCP has its own check (mcpOrigin).
 func skipOriginCheck(check func(http.Handler) http.Handler) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		checked := check(next)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasPrefix(r.URL.Path, plexWebhookPrefix) {
+			if strings.HasPrefix(r.URL.Path, plexWebhookPrefix) || r.URL.Path == MCPPath {
 				next.ServeHTTP(w, r)
 				return
 			}

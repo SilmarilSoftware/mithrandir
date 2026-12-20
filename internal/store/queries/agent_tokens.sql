@@ -31,3 +31,16 @@ DELETE FROM agent_tokens
 WHERE agent_tokens.id = @id
   AND agent_tokens.user_id = @user_id
   AND EXISTS (SELECT 1 FROM tenant_users t WHERE t.id = @user_id);
+
+-- name: ListAgentTokenAliases :many
+SELECT a.item_id
+FROM agent_token_aliases a
+JOIN tenant_users t ON t.id = a.user_id
+WHERE a.token_id = @token_id AND a.user_id = @user_id
+ORDER BY a.alias;
+
+-- name: AddAgentTokenAlias :execrows
+INSERT INTO agent_token_aliases (token_id, user_id, alias, item_id)
+SELECT @token_id, t.id, @alias, @item_id
+FROM tenant_users t
+WHERE t.id = @user_id;

@@ -47,6 +47,7 @@ Plex (`output.pull` records what Plex holds) or Sync to Plex
 | Vector search | Exact cosine scan in Go over float32 vectors | The pure-Go driver cannot load `sqlite-vec`; exact is fast enough at homelab sizes |
 | Plex | Hand-written plex.tv and PMS clients | No usable official spec; plexgo did not fit |
 | Auth | Plex PIN sign-in, opaque cookie sessions, bearer agent tokens for MCP clients, standard-library crypto | No passwords to store; Plex already knows who may do what |
+| MCP | The official Go SDK (`modelcontextprotocol/go-sdk`), stateless streamable HTTP | Claude Code, Cursor and other agent harnesses can use the library tools; a restart drops nothing |
 | Observability | `slog` JSON, Prometheus `/metrics`, optional OTLP export | Homelab-friendly by default, standard when wanted |
 | Build | Go `tool` directive for pinned tools, pnpm with a frozen lockfile, GoReleaser, distroless multi-arch image | Reproducible builds and releases |
 
@@ -160,6 +161,7 @@ user's stored, verified connection.
 | `proposals` | Proposal model, state machine, staging |
 | `categorize` | The categorize job |
 | `chat` | Agent loop, tool registry, budgets |
+| `mcpserver` | The MCP endpoint: the chat's library tools for agent harnesses. The only package that imports the MCP SDK |
 | `outputs` | Apply, update, re-sync, delete, adopt and reconcile; new media |
 | `ai` | Mithrandir's model interface, its Genkit providers, presets and suggested models |
 | `jobs` | The job runner and schedules |
@@ -415,6 +417,16 @@ database and fresh fakes, keeping its listener; old cookies then get a
   such as `server_owner_required`, are `errcode.Error` values, sent as
   `<code>: <message>`. List and summary endpoints read the store with a
   fixed number of queries.
+- **MCP**: `/mcp` on the same port serves the chat's library tools
+  (`internal/mcpserver`) to agent harnesses, each with a `library` argument,
+  plus `list_libraries`. A request carries an agent token
+  (`Authorization: Bearer mth_…`) and acts as its user through the tenancy
+  scope; every library a tool names is checked with Plex as the web API
+  checks it, and owner-only tools stay owner-only. It keeps no MCP session;
+  item aliases last per token (`agent_token_aliases`), so a number means
+  the same item across calls and restarts. The tools only read. It skips
+  the router's Origin check, since MCP clients send none, but refuses any
+  Origin that is not Mithrandir's own.
 - **UI**: a static SvelteKit build embedded in the binary. Its design
   language and rules are in [ui.md](ui.md).
 

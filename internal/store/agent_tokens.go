@@ -90,3 +90,34 @@ func agentTokenFromRow(r db.AgentToken) AgentToken {
 		CreatedAt: fromMillis(r.CreatedAt), LastUsedAt: nullMillis(r.LastUsedAt),
 	}
 }
+
+// AgentTokenAliases returns the item IDs of an agent token's aliases: alias
+// n is element n-1. Another user's token has none.
+func (t *Tenant) AgentTokenAliases(ctx context.Context, tokenID string) ([]string, error) {
+	ids, err := t.s.q.ListAgentTokenAliases(ctx, db.ListAgentTokenAliasesParams{TokenID: tokenID, UserID: t.userID})
+	if err != nil {
+		return nil, fmt.Errorf("list agent token aliases: %w", err)
+	}
+	return ids, nil
+}
+
+// AddAgentTokenAliases records new aliases of one of the user's agent
+// tokens, in one transaction: ids[i] is alias first+i.
+func (t *Tenant) AddAgentTokenAliases(ctx context.Context, tokenID string, first int, ids []string) error {
+	tx, err := t.s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("add agent token aliases: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	q := t.s.q.WithTx(tx)
+	for i, id := range ids {
+		n, err := q.AddAgentTokenAlias(ctx, db.AddAgentTokenAliasParams{TokenID: tokenID, Alias: int64(first + i), ItemID: id, UserID: t.userID})
+		if err := rowsOrNotFound("add agent token alias", n, err); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("add agent token aliases: %w", err)
+	}
+	return nil
+}
