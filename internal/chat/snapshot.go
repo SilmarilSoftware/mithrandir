@@ -142,6 +142,9 @@ func writeTurn(b *strings.Builder, d, last *TurnDebug) {
 	}
 	if full {
 		b.WriteString("\n--- Conversation sent (after budgeting, as the first call sent it) ---\n")
+		if d.Window > 0 {
+			fmt.Fprintf(b, "Context window %s tokens, room for earlier turns about %s\n", thousands(d.Window), thousands(d.History))
+		}
 		for _, m := range d.Messages {
 			writeMessage(b, m)
 		}

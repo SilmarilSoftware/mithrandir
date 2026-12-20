@@ -17,13 +17,15 @@ func TestNewBudget(t *testing.T) {
 		want          Budget
 	}{
 		// Unknown windows are 4,096 tokens, as for categorize.
-		{0, 600, Budget{Window: 4096, Fixed: 600, Prompt: 2868, UserMessage: 286, ToolArgument: 573, ToolResult: 1147, History: 835, HistoryMessages: 48}},
-		{4096, 600, Budget{Window: 4096, Fixed: 600, Prompt: 2868, UserMessage: 286, ToolArgument: 573, ToolResult: 1147, History: 835, HistoryMessages: 48}},
-		{32768, 1500, Budget{Window: 32768, Fixed: 1500, Prompt: 22939, UserMessage: 2293, ToolArgument: 4587, ToolResult: 9175, History: 9971, HistoryMessages: 48}},
-		// Large windows keep the POC's values.
-		{131072, 1500, Budget{Window: 131072, Fixed: 1500, Prompt: 27306, UserMessage: 2730, ToolArgument: 5461, ToolResult: 10922, History: 12154, HistoryMessages: 48}},
+		{0, 600, Budget{Window: 4096, Fixed: 600, Prompt: 2868, UserMessage: 286, ToolArgument: 573, ToolResult: 1147, History: 835}},
+		{4096, 600, Budget{Window: 4096, Fixed: 600, Prompt: 2868, UserMessage: 286, ToolArgument: 573, ToolResult: 1147, History: 835}},
+		{32768, 1500, Budget{Window: 32768, Fixed: 1500, Prompt: 22939, UserMessage: 2293, ToolArgument: 4587, ToolResult: 9175, History: 9971}},
+		// Large windows keep the POC's per-message values, and the prompt and
+		// history use the whole window, with no POC ceiling.
+		{131072, 1500, Budget{Window: 131072, Fixed: 1500, Prompt: 91751, UserMessage: 2730, ToolArgument: 5461, ToolResult: 10922, History: 76599}},
+		{262144, 1000, Budget{Window: 262144, Fixed: 1000, Prompt: 183502, UserMessage: 2730, ToolArgument: 5461, ToolResult: 10922, History: 168850}},
 		// A fixed prompt larger than the window leaves no history, never a negative one.
-		{2048, 5000, Budget{Window: 2048, Fixed: 5000, Prompt: 1332, UserMessage: 133, ToolArgument: 266, ToolResult: 532, History: 0, HistoryMessages: 48}},
+		{2048, 5000, Budget{Window: 2048, Fixed: 5000, Prompt: 1332, UserMessage: 133, ToolArgument: 266, ToolResult: 532, History: 0}},
 	}
 	for _, tt := range tests {
 		if got := NewBudget(tt.window, tt.fixed); got != tt.want {
@@ -229,39 +231,192 @@ func conversation(n, size int) []ai.Message {
 	return msgs
 }
 
+// turnShapes describes the turns FitHistory kept before the last message,
+// oldest first: F for a turn as stored, C for one whose tool results were
+// shortened, T for one cut to its text.
+func turnShapes(t *testing.T, kept []ai.Message) string {
+	t.Helper()
+	var b strings.Builder
+	for _, turn := range splitTurns(kept[:len(kept)-1]) {
+		shape := "T"
+		for _, m := range turn {
+			if m.Role == ai.RoleTool {
+				shape = "F"
+				for _, r := range m.ToolResults {
+					if strings.Contains(string(r.Output), shortenedNote) {
+						shape = "C"
+					}
+				}
+			}
+		}
+		b.WriteString(shape)
+	}
+	return b.String()
+}
+
+// checkFitted checks what holds for every history FitHistory returns: it
+// ends with the last user message and starts with a user message, fits
+// History unless only the last message is left, sends every tool result
+// right after its call, and keeps the newest turns' questions in order.
+func checkFitted(t *testing.T, b Budget, all, got []ai.Message) {
+	t.Helper()
+	if len(got) == 0 || got[len(got)-1].Text != all[len(all)-1].Text || got[len(got)-1].Role != ai.RoleUser {
+		t.Fatalf("the last user message was dropped: %+v", got)
+	}
+	if got[0].Role != ai.RoleUser {
+		t.Errorf("history starts with a %s message, want a whole turn", got[0].Role)
+	}
+	if n := turnTokens(got[:len(got)-1]); len(got) > 1 && n > b.History {
+		t.Errorf("history is about %d tokens, over its %d", n, b.History)
+	}
+	for i, m := range got {
+		for _, r := range m.ToolResults {
+			if i == 0 || !slices.ContainsFunc(got[i-1].ToolCalls, func(c ai.ToolCall) bool { return c.ID == r.ID }) {
+				t.Errorf("result %s is not sent right after its call", r.ID)
+			}
+		}
+	}
+	var asked, keptAsked []string
+	for _, m := range all {
+		if m.Role == ai.RoleUser {
+			asked = append(asked, m.Text)
+		}
+	}
+	for _, m := range got {
+		if m.Role == ai.RoleUser {
+			keptAsked = append(keptAsked, m.Text)
+		}
+	}
+	if !slices.Equal(keptAsked, asked[len(asked)-len(keptAsked):]) {
+		t.Errorf("kept questions %q, want the newest of %q in order", keptAsked, asked)
+	}
+}
+
 func TestFitHistory(t *testing.T) {
 	small, large := NewBudget(4096, 600), NewBudget(131072, 1500)
 	tests := []struct {
-		name      string
-		budget    Budget
-		msgs      []ai.Message
-		wantTurns int // whole turns kept, counted from the end
+		name   string
+		budget Budget
+		msgs   []ai.Message
+		want   string // turnShapes of the result
 	}{
-		{"empty", small, nil, 0},
-		{"short conversation fits", small, conversation(2, 50), 2},
-		{"4k keeps only recent turns", small, conversation(10, 100), 4},
-		{"large window keeps them all", large, conversation(10, 100), 10},
-		{"message count cap", large, conversation(20, 10), 11},
-		{"last user message kept even over budget", small, conversation(3, 4000), 0},
+		{"empty", small, nil, ""},
+		{"short conversation fits", small, conversation(2, 50), "FF"},
+		// Every older turn loses its tool round before any turn is dropped,
+		// and then only as many turns go as must.
+		{"4k sheds only as many tool rounds as it must", small, conversation(5, 100), "TFFFF"},
+		{"4k sheds tool rounds, then the oldest turns", small, conversation(10, 100), "TTTTTTTTT"},
+		{"large window keeps them all", large, conversation(10, 100), "FFFFFFFFFF"},
+		// A large window has no message count cap.
+		{"many short turns all fit", large, conversation(60, 10), strings.Repeat("F", 60)},
+		{"last user message kept even over budget", small, conversation(3, 4000), ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			msgs := append(slices.Clone(tt.msgs), user("and now?"))
 			got := tt.budget.FitHistory(msgs)
-			if len(got) == 0 || got[len(got)-1].Text != "and now?" {
-				t.Fatalf("the last user message was dropped: %+v", got)
+			checkFitted(t, tt.budget, msgs, got)
+			if shapes := turnShapes(t, got); shapes != tt.want {
+				t.Errorf("kept turns %q, want %q", shapes, tt.want)
 			}
-			if got[0].Role != ai.RoleUser {
-				t.Errorf("history starts with a %s message, want a whole turn", got[0].Role)
+			if strings.HasSuffix(tt.want, "F") && !equalTail(got[len(got)-5:len(got)-1], tt.msgs) {
+				t.Errorf("the newest turn was not kept as stored")
 			}
-			if turns := (len(got) - 1) / 4; turns != tt.wantTurns || (len(got)-1)%4 != 0 {
-				t.Errorf("kept %d messages, want %d whole turns plus the last message", len(got), tt.wantTurns)
+		})
+	}
+}
+
+// cardsResult is a filter_library result of n item cards from alias first,
+// each with a summary of about 400 characters, as chat sends on a large
+// window.
+func cardsResult(first, n int) json.RawMessage {
+	lines := make([]string, n)
+	for i := range n {
+		lines[i] = fmt.Sprintf("%d | Movie %d (1990, 101 min) | Comedy, Family | dir. Someone | Actor A, Actor B, Actor C | %s",
+			first+i, first+i, strings.Repeat("A family gets snowed in. ", 16))
+	}
+	raw, _ := json.Marshal(map[string]any{"total": 99, "cards": strings.Join(lines, "\n"), "nextOffset": first + n})
+	return raw
+}
+
+// The Christmas chat Mike hit on 2026-12-20: a first turn whose searches
+// filled most of the history room, a reply suggesting three movies, and
+// "Let's add all 3". The whole first turn was dropped, so the model could
+// not tell what "all 3" meant. Now the searches shrink first, and the
+// question and the reply are always sent.
+func TestFitHistoryKeepsRepliesWhenToolResultsAreLarge(t *testing.T) {
+	turn := []ai.Message{
+		user("Which movies are missing from Christmas?"),
+		{Role: ai.RoleAssistant, ToolCalls: []ai.ToolCall{toolCall(1, `{"collection":"Christmas"}`), toolCall(2, `{"query":"holiday"}`)}},
+		{Role: ai.RoleTool, ToolResults: []ai.ToolResult{
+			{ID: "c1", Name: "filter_library", Output: cardsResult(1, 40)},
+			{ID: "c2", Name: "search_library", Output: cardsResult(41, 40)},
+		}},
+		assistant("I found three to add: Movie 40 (1990), Movie 41 (1990) and Movie 43 (1990). Add all three?"),
+	}
+	reply := turn[3].Text
+	tests := []struct {
+		name   string
+		budget Budget
+		want   string
+	}{
+		// About 14,000 tokens of cards: over the room of a 32k window.
+		{"32k window shortens the cards", NewBudget(32768, 1000), "C"},
+		{"4k window keeps only the text", NewBudget(4096, 600), "T"},
+		{"256k window keeps it all", NewBudget(262144, 1000), "F"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			msgs := append(slices.Clone(turn), user("Let's add all 3"))
+			got := tt.budget.FitHistory(msgs)
+			checkFitted(t, tt.budget, msgs, got)
+			if shapes := turnShapes(t, got); shapes != tt.want {
+				t.Fatalf("kept turns %q, want %q", shapes, tt.want)
 			}
-			if tt.wantTurns > 0 && !equalTail(got[:len(got)-1], tt.msgs) {
-				t.Errorf("did not keep the newest turns in order")
+			if got[0].Text != turn[0].Text || got[len(got)-2].Text != reply {
+				t.Errorf("sent %+v, want the first question and the reply naming the three movies", got)
 			}
-			if len(got) > tt.budget.HistoryMessages {
-				t.Errorf("kept %d messages, cap is %d", len(got), tt.budget.HistoryMessages)
+			if tt.want != "C" {
+				return
+			}
+			out := string(got[2].ToolResults[0].Output)
+			if !strings.Contains(out, `39 | Movie 39 (1990, 101 min)\n40 | Movie 40 (1990, 101 min)`) || strings.Contains(out, "snowed in") {
+				t.Errorf("shortened result = %.300s, want each card cut to its alias and title", out)
+			}
+			var r struct {
+				Total      int `json:"total"`
+				NextOffset int `json:"nextOffset"`
+			}
+			if err := json.Unmarshal([]byte(out), &r); err != nil || r.Total != 99 || r.NextOffset != 41 {
+				t.Errorf("shortened result = %+v, %v; want its other fields kept", r, err)
+			}
+			if string(turn[2].ToolResults[0].Output) != string(cardsResult(1, 40)) {
+				t.Error("FitHistory changed the stored messages")
+			}
+		})
+	}
+}
+
+func TestCompactResult(t *testing.T) {
+	tests := []struct {
+		name, in, want string
+	}{
+		{"cards in a field", `{"cards":"1 | Alien (1979, 117 min) | Sci-Fi, Horror | dir. Ridley Scott | Sigourney Weaver, Tom Skerritt\n2 | Heat (1995, 170 min) | Crime | dir. Michael Mann | Al Pacino, Robert De Niro"}`,
+			`{"cards":"1 | Alien (1979, 117 min)\n2 | Heat (1995, 170 min)","shortened":"` + shortenedNote + `"}`},
+		{"cards in nested groups", `{"groups":[{"type":"director","items":"7 | Alien (1979, 117 min) | Sci-Fi, Horror | dir. Ridley Scott | Sigourney Weaver, Tom Skerritt, John Hurt"}]}`,
+			`{"groups":[{"items":"7 | Alien (1979, 117 min)","type":"director"}],"shortened":"` + shortenedNote + `"}`},
+		{"titles only are left alone", `{"items":"7 | Alien (1979)\n8 | Heat (1995)"}`, `{"items":"7 | Alien (1979)\n8 | Heat (1995)"}`},
+		{"collections are not cards", `{"collections":"Kung Fu | 12 movies | e.g. Enter the Dragon (1973)"}`, `{"collections":"Kung Fu | 12 movies | e.g. Enter the Dragon (1973)"}`},
+		{"a short cut that would not save room is left alone", `{"cards":"1 | Alien (1979) | Sci-Fi"}`, `{"cards":"1 | Alien (1979) | Sci-Fi"}`},
+		{"an error is left alone", `{"error":"no item has the alias 9"}`, `{"error":"no item has the alias 9"}`},
+		{"not JSON", `not json`, `not json`},
+		{"big numbers stay exact", `{"cards":"1 | Alien (1979, 117 min) | Sci-Fi, Horror | dir. Ridley Scott | Sigourney Weaver, Tom Skerritt, John Hurt","id":12345678901234567890}`,
+			`{"cards":"1 | Alien (1979, 117 min)","id":12345678901234567890,"shortened":"` + shortenedNote + `"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := string(compactResult(json.RawMessage(tt.in))); got != tt.want {
+				t.Errorf("compactResult =\n %s\nwant\n %s", got, tt.want)
 			}
 		})
 	}
@@ -291,7 +446,7 @@ func TestCheckPrompt(t *testing.T) {
 		{"fitted history on 4k", small, small.FitHistory(append(conversation(20, 100), user("hi"))), true},
 		{"unfitted history on 4k", small, append(conversation(20, 100), user("hi")), false},
 		{"same history on a large window", large, append(conversation(20, 100), user("hi")), true},
-		{"tool rounds past the cap", large, append(conversation(1, 10), ai.Message{Role: ai.RoleTool, ToolResults: []ai.ToolResult{{Output: json.RawMessage(`"` + strings.Repeat("z", 27306*3) + `"`)}}}), false},
+		{"tool rounds past the prompt", large, append(conversation(1, 10), ai.Message{Role: ai.RoleTool, ToolResults: []ai.ToolResult{{Output: json.RawMessage(`"` + strings.Repeat("z", large.Prompt*3) + `"`)}}}), false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
