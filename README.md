@@ -100,7 +100,7 @@ Changed a collection in Plex by hand? Mithrandir leaves your edit alone,
 shows you what's different, and lets you keep either side with
 **Sync from Plex** or **Sync to Plex**.
 
-![A collection page showing a movie removed in Plex, with Sync from Plex and Sync to Plex buttons](docs/media/collection-dark.png)
+![The Harry Potter collection page with Add new films that fit turned on](docs/media/collection-dark.png)
 
 ### Every change in one place
 
@@ -111,13 +111,13 @@ playlists. Anything it added on its own has an **Undo** button right there.
 
 ### Any model, even a small one
 
-Run Ollama or any OpenAI-compatible server at home, or bring an API key for
-Anthropic, OpenAI, Gemini or OpenRouter. Chat and suggestions can use
-different models, and Mithrandir recommends one for your hardware.
+Run a model at home with Ollama, such as Qwen 4 or Meta's Muse Glimmer, or
+use any OpenAI-compatible server. Or bring an API key for Anthropic, OpenAI,
+Gemini or OpenRouter. Chat and suggestions can use different models, and
+Mithrandir recommends one for your hardware.
 
-A small model is plenty. Mithrandir never sends your whole library in one
-prompt, so every request fits a 4k context. Our tests run the full journey
-on qwen3:1.7b in Ollama, on a CPU with 8 GB of RAM. Search uses an embedding
+A small model is enough, even with a 4k context window. Our tests run the
+whole app on qwen3:1.7b, on a CPU with 8 GB of RAM. Search uses an embedding
 model built into Mithrandir, so finding movies by what they're about never
 sends your library anywhere.
 
@@ -140,21 +140,6 @@ suggestions get approved, and how syncs are going. It's counted from
 Mithrandir's own database, and nothing is sent anywhere.
 
 ![The Usage page with people, chats and model tokens, and charts of active people and chats started](docs/media/usage-dark.png)
-
-### Light, dark and on your phone
-
-<table>
-  <tr>
-    <td><img src="docs/media/library-dark.png" alt="The movie library in the dark Twilight theme"></td>
-    <td><img src="docs/media/library-light.png" alt="The movie library in the light Linen theme"></td>
-  </tr>
-  <tr>
-    <td><img src="docs/media/chat-welcome-dark.png" alt="A new chat in the dark theme, with places to start and titles from the library"></td>
-    <td><img src="docs/media/chat-light.png" alt="A chat that drafted a collection, in the light theme"></td>
-  </tr>
-</table>
-
-Mithrandir follows your system theme, or you can pick one from your account menu.
 
 <sub>Screenshots use the built-in demo library, with posters generated from
 each title. Your library shows your own Plex posters.</sub>
