@@ -213,7 +213,7 @@ what has to be known before the database opens. None is required.
 | `MITHRANDIR_DATABASE_PATH` | `/config/mithrandir.db` in Docker | The SQLite file. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | none | Send traces, metrics and logs over OTLP/HTTP to this base URL, such as `http://otel-collector:4318`. The other standard `OTEL_EXPORTER_OTLP_*` variables apply too. |
 | `MITHRANDIR_DEMO` | `false` | Run the demo against the bundled fakes. |
-| `MITHRANDIR_PUBLIC_DEMO` | `false` | Run the demo for anyone to visit: nobody signs in, deletes, settings and sign-out show a pop-up instead, and it starts afresh every hour. |
+| `MITHRANDIR_PUBLIC_DEMO` | `false` | Run the demo for anyone to visit: nobody signs in, deletes, settings and sign-out show a pop-up instead, and it starts over every hour. |
 | `PUID`, `PGID` | `65532` in Docker | The user and group Mithrandir runs as and gives `/config` to. Apply only when the container starts as root, so not with `--user`. |
 | `UMASK` | Docker's `022` | The permission mask, in octal, for the files Mithrandir creates. |
 
@@ -321,8 +321,8 @@ Press **Test** on a provider before using it: it checks that the model can
 call tools and answer in the shape Mithrandir needs. You can set a monthly
 token cap per provider.
 
-A cloud provider receives film titles, summaries, cast and your chat
-messages. No film data goes to a model host until you add one. The built-in
+A cloud provider receives movie titles, summaries, cast and your chat
+messages. Nothing from your library goes to a model host until you add one. The built-in
 embedding model
 ([granite-embedding-small-english-r2](https://huggingface.co/ibm-granite/granite-embedding-small-english-r2)
 by IBM, Apache 2.0) runs inside the container on the CPU.
@@ -334,8 +334,8 @@ change that, or turn the schedule off, in Settings › Libraries, and you can
 sync by hand from the interface. (`MITHRANDIR_SYNC_INTERVAL` is no longer
 read; if it is still set, startup logs a warning.)
 
-With Plex Pass you can also have Plex tell Mithrandir about new films as soon
-as it adds them:
+With Plex Pass you can also have Plex tell Mithrandir about new movies and
+shows as soon as it adds them:
 
 1. In Mithrandir, open **Settings › Plex servers** and copy the URL on the
    **Plex webhook** card.
@@ -345,11 +345,11 @@ as it adds them:
 Plex has to be able to reach Mithrandir's public URL for this. The URL holds
 a secret; use **Rotate** on the card if it leaks.
 
-After each sync, Mithrandir checks new films against your existing
+After each sync, Mithrandir checks new movies against your existing
 collections and proposes additions for you to review. On a collection's page
-you can turn on **Add new films that fit automatically**, so the next film in
-a series joins its collection without asking. The rule only adds new films,
-only to that collection, and you can turn it off whenever you like.
+you can turn on **Add new films that fit**, so the next movie in a series
+joins its collection without asking. The rule only adds new movies, only to
+that collection, and you can turn it off whenever you like.
 
 ## Monitoring
 
@@ -382,8 +382,9 @@ Back up the `/config` volume. It holds the database and `deployment.key`,
 the key that encrypts the Plex tokens and API keys in it; one is no use
 without the other, and if the key is lost everyone has to sign in and add
 their keys again. If you set `MITHRANDIR_DEPLOYMENT_KEY` instead, the key is
-not in `/config`, so keep it somewhere safe beside your backups. Mithrandir is a single process on one SQLite file, so
-run one container per database.
+not in `/config`, so keep it somewhere safe beside your backups.
+Mithrandir is a single process on one SQLite file, so run one container per
+database.
 
 To upgrade, pull the new image and recreate the container
 (`docker compose pull && docker compose up -d`). The database schema upgrades
@@ -403,8 +404,8 @@ tar -xzf mithrandir-model-granite-embedding-small-english-r2.tar.gz   # unpacks 
 MITHRANDIR_SERVER_PUBLIC_URL=https://mithrandir.example.com ./mithrandir
 ```
 
-To build it from source instead, you need Go (the version in `go.mod`), Node 22 or
-newer and pnpm (`corepack enable` gives you the pinned one):
+To build it from source instead, you need Go (the version in `go.mod`), Node
+22.17 or later and pnpm (`corepack enable` gives you the pinned one):
 
 ```sh
 make build   # builds the web interface, then bin/mithrandir with it embedded
