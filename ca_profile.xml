@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <!-- Community Applications reads this profile and deploy/unraid/mithrandir.xml from main. -->
 <CommunityApplications>
-  <Profile>Mithrandir is your personal AI curator for Plex: it suggests collections and playlists for your film and TV libraries with a model you choose, and changes Plex only after you approve. It is open source under the Apache 2.0 licence, made by Silmaril Software, and this is its own repository. Ask for help or report a problem in GitHub issues.</Profile>
+  <Profile>Mithrandir is your personal AI curator for Plex: it suggests collections and playlists for your movie and TV libraries with a model you choose, and changes Plex only after you approve. It is open source under the Apache 2.0 license, made by Silmaril Software, and this is its own repository. Ask for help or report a problem in GitHub issues.</Profile>
   <Icon>https://raw.githubusercontent.com/SilmarilSoftware/mithrandir/main/deploy/unraid/icon.png</Icon>
   <WebPage>https://github.com/SilmarilSoftware/mithrandir</WebPage>
 </CommunityApplications>
