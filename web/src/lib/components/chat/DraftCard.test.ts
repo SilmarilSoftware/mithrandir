@@ -31,19 +31,19 @@ afterEach(() => {
 });
 
 describe('DraftCard', () => {
-	it('shows the title, target, posters, explanation and films that are gone', () => {
+	it('shows the title, target, posters, explanation and movies that are gone', () => {
 		render(DraftCard, { draft: draft(), onstaged: () => {} });
 		const card = screen.getByRole('article', { name: 'Draft: Heist Night' });
 		expect(within(card).getByText('Draft collection')).toBeInTheDocument();
 		expect(within(card).getByRole('heading', { name: 'Heist Night' })).toBeInTheDocument();
-		expect(card).toHaveTextContent('Crews, vaults and one last job. 3 films.');
+		expect(card).toHaveTextContent('Crews, vaults and one last job. 3 movies.');
 		const items = within(card).getByRole('list', { name: 'Items' });
 		const films = within(items).getAllByRole('listitem');
 		expect(films).toHaveLength(2);
 		expect(within(films[0]).getByText('Rififi (1955)')).toBeInTheDocument();
 		expect(within(films[1]).getByText('Heat (1995)')).toBeInTheDocument();
 		expect(films[0].querySelector('img')).toHaveAttribute('src', '/api/v1/items/i1/poster?w=160');
-		expect(card).toHaveTextContent('1 film is no longer in the library.');
+		expect(card).toHaveTextContent('1 movie is no longer in the library.');
 		expect(within(card).getByRole('button', { name: 'Send to review' })).toBeEnabled();
 		expect(within(card).getByRole('button', { name: 'Edit' })).toBeEnabled();
 	});
@@ -62,15 +62,15 @@ describe('DraftCard', () => {
 		render(DraftCard, { draft: draft(), onstaged: () => {} });
 		const rail = screen.getByRole('list', { name: 'Items' });
 		expect(within(rail).queryByRole('link')).not.toBeInTheDocument();
-		expect(screen.queryByRole('button', { name: 'Next films' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Next movies' })).not.toBeInTheDocument();
 		Object.defineProperties(rail, {
 			clientWidth: { value: 100 },
 			scrollWidth: { value: 200 },
 			scrollBy: { value: vi.fn() }
 		});
 		await fireEvent.scroll(rail);
-		const next = screen.getByRole('button', { name: 'Next films' });
-		const previous = screen.getByRole('button', { name: 'Previous films' });
+		const next = screen.getByRole('button', { name: 'Next movies' });
+		const previous = screen.getByRole('button', { name: 'Previous movies' });
 		expect(previous).toBeDisabled();
 		await fireEvent.click(next);
 		expect(rail.scrollBy).toHaveBeenCalledWith({ left: 100 });
@@ -168,7 +168,7 @@ describe('DraftCard', () => {
 	it('heads a draft that adds to an existing collection with that collection', () => {
 		const addition = draft({
 			draft: {
-				title: 'Add 2 films to Heists',
+				title: 'Add 2 movies to Heists',
 				type: 'plex_collection',
 				target: 'collection',
 				outputId: 'o1',
@@ -177,7 +177,7 @@ describe('DraftCard', () => {
 			}
 		});
 		render(DraftCard, { draft: addition, onstaged: () => {} });
-		const card = screen.getByRole('article', { name: 'Draft: Add 2 films to Heists' });
+		const card = screen.getByRole('article', { name: 'Draft: Add 2 movies to Heists' });
 		expect(within(card).getByText('Add to Heists')).toBeInTheDocument();
 		expect(within(card).queryByText('Draft collection')).not.toBeInTheDocument();
 		expect(within(card).getByRole('button', { name: 'Send to review' })).toBeEnabled();

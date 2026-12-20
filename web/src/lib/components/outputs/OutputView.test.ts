@@ -27,23 +27,23 @@ const detail = (over: Partial<OutputDetail> = {}): OutputDetail => ({
 });
 
 describe('OutputView', () => {
-	it('shows the hero, the films as posters and that Plex matches', () => {
+	it('shows the hero, the movies as posters and that Plex matches', () => {
 		render(OutputView, { output: detail(), now });
 		expect(screen.getByRole('heading', { name: 'Keaton at His Best' })).toBeInTheDocument();
 		expect(screen.getByText('Collection · Movies')).toBeInTheDocument();
 		const hero = within(screen.getByRole('region', { name: 'Keaton at His Best' }));
-		expect(hero.getByText(/^2 films/).closest('p')).toHaveTextContent(
-			/2 films · added to Plex 10 minutes ago · in step with Plex/
+		expect(hero.getByText(/^2 movies/).closest('p')).toHaveTextContent(
+			/2 movies · added to Plex 10 minutes ago · in step with Plex/
 		);
 		expect(screen.getByText('in step with Plex')).toHaveAttribute(
 			'title',
-			'Plex holds exactly the films Mithrandir added.'
+			'Plex holds exactly the movies Mithrandir added.'
 		);
 		expect(screen.getByRole('link', { name: 'Open in Plex' })).toHaveAttribute(
 			'href',
 			detail().plexUrl
 		);
-		expect(screen.getByRole('heading', { name: 'Films' })).toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: 'Movies' })).toBeInTheDocument();
 		const titles = within(screen.getByRole('list', { name: 'Titles' }));
 		expect(titles.getAllByRole('listitem')).toHaveLength(2);
 		expect(titles.getByRole('link', { name: /Sherlock Jr\./ })).toHaveAttribute(
@@ -51,7 +51,7 @@ describe('OutputView', () => {
 			'/libraries/l1/items/i1'
 		);
 		expect(
-			screen.getByRole('switch', { name: 'Add new films that fit automatically' })
+			screen.getByRole('switch', { name: 'Add new movies that fit automatically' })
 		).toBeInTheDocument();
 		// Nothing to explain while Plex matches.
 		expect(screen.queryByRole('region', { name: 'Compared with Plex' })).not.toBeInTheDocument();
@@ -105,7 +105,7 @@ describe('OutputView', () => {
 			compared.getByText('Someone changed this collection in Plex since Mithrandir added it.')
 		).toBeInTheDocument();
 		expect(screen.getByRole('region', { name: 'Compared with Plex' })).toHaveTextContent(
-			/Plex last read 5 minutes ago\. Keep the changes made in Plex, or put Mithrandir's films back\./
+			/Plex last read 5 minutes ago\. Keep the changes made in Plex, or put Mithrandir's movies back\./
 		);
 		expect(
 			within(compared.getByRole('list', { name: 'In Plex only' })).getByRole('listitem', {
@@ -137,7 +137,7 @@ describe('OutputView', () => {
 		const dialog = within(await screen.findByRole('dialog'));
 		expect(
 			dialog.getByText(
-				'As of the last sync, this takes out 1 film added in Plex. Films stay in your library.'
+				'As of the last sync, this takes out 1 movie added in Plex. Movies stay in your library.'
 			)
 		).toBeInTheDocument();
 		expect(seen).toHaveLength(0);

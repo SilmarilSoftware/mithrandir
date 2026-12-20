@@ -99,6 +99,23 @@ describe('ActivityList', () => {
 		expect(earlier.queryByRole('link')).toBeNull();
 	});
 
+	it('words each change in its library’s terms: movies or shows', () => {
+		stubApi({});
+		const added = { ...older, kind: 'added' as const, addedFilms: [] };
+		const shows = { ...added, id: 'e3', libraryId: 'l2', title: 'Star Trek' };
+		render(ActivityList, {
+			entries: [added, shows],
+			libraries,
+			mediaTypes: new Map([
+				['l1', 'movie'],
+				['l2', 'show']
+			]),
+			now
+		});
+		expect(screen.getByText('2 movies')).toBeInTheDocument();
+		expect(screen.getByText('2 shows')).toBeInTheDocument();
+	});
+
 	it('undoes an auto addition and reads the list again', async () => {
 		const seen = stubApi({
 			'POST /api/v1/auto-additions/x1/undo': { status: 202, body: { job } },

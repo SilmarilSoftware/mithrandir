@@ -40,10 +40,10 @@ describe('OutputAdopt', () => {
 		render(OutputAdopt, { adoptable, showLibrary: true, onadopted });
 		const rows = within(screen.getByRole('list', { name: 'Made in Plex' }));
 		expect(rows.getByRole('listitem', { name: 'Westerns' })).toHaveTextContent(
-			'Collection · 2 films · Movies'
+			'Collection · 2 movies · Movies'
 		);
 		expect(rows.getByRole('listitem', { name: 'Friday' })).toHaveTextContent(
-			'Playlist · 1 film · Anime'
+			'Playlist · 1 movie · Anime'
 		);
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Adopt Friday' }));
@@ -64,14 +64,14 @@ describe('OutputAdopt', () => {
 		stubApi({
 			[post]: {
 				status: 422,
-				body: { status: 422, detail: 'Plex holds something in this playlist that is not a film' }
+				body: { status: 422, detail: 'Plex holds something in this playlist that is not a movie' }
 			}
 		});
 		const onadopted = vi.fn();
 		render(OutputAdopt, { adoptable, onadopted });
 		expect(screen.getByRole('listitem', { name: 'Friday' })).not.toHaveTextContent('Anime');
 		await fireEvent.click(screen.getByRole('button', { name: 'Adopt Friday' }));
-		expect(await screen.findByRole('alert')).toHaveTextContent('not a film');
+		expect(await screen.findByRole('alert')).toHaveTextContent('not a movie');
 		expect(onadopted).not.toHaveBeenCalled();
 		expect(screen.getByRole('button', { name: 'Adopt Friday' })).toBeEnabled();
 	});

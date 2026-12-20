@@ -36,7 +36,7 @@
 
 <Card
 	title="Plex webhook"
-	description="Paste this URL into Plex under Settings › Webhooks, and new films sync as soon as Plex adds them. Webhooks need Plex Pass and a URL your Plex server can reach. Without them, the scheduled sync finds new films."
+	description="Paste this URL into Plex under Settings › Webhooks, and new movies and shows sync as soon as Plex adds them. Webhooks need Plex Pass and a URL your Plex server can reach. Without them, the scheduled sync finds new ones."
 >
 	{#if url}
 		<WebhookUrl {url}>

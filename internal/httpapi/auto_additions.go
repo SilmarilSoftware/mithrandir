@@ -63,7 +63,7 @@ func (d Deps) undoAutoAddition(ctx context.Context, in *autoAdditionInput) (*und
 	case errors.Is(err, outputs.ErrDeleteRunning):
 		return nil, huma.Error409Conflict("this collection is being deleted")
 	case errors.Is(err, outputs.ErrNoItems):
-		return nil, huma.Error409Conflict("this film is the collection's only one; delete the collection instead")
+		return nil, huma.Error409Conflict("this is the collection's only title; delete the collection instead")
 	case errors.Is(err, store.ErrNotFound):
 		return nil, huma.Error404NotFound("no such addition")
 	case err != nil:

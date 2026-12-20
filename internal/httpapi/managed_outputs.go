@@ -182,7 +182,7 @@ func (d Deps) updateOutputItems(ctx context.Context, in *updateOutputInput) (*up
 	case errors.Is(err, outputs.ErrDeleteRunning):
 		return nil, huma.Error409Conflict("this collection or playlist is being deleted")
 	case errors.Is(err, store.ErrUnknownItem):
-		return nil, huma.Error422UnprocessableEntity("a film is not in this library")
+		return nil, huma.Error422UnprocessableEntity("a title is not in this library")
 	case errors.Is(err, store.ErrNotFound):
 		return nil, huma.Error404NotFound("no such collection or playlist")
 	case err != nil:

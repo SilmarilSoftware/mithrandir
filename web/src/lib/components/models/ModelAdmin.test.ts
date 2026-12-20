@@ -216,8 +216,8 @@ describe('ModelAdmin', () => {
 	});
 
 	it.each([
-		[[{ state: 'ready', itemsEmbedded: 21, itemsTotal: 21 }], '21 of 21 films indexed'],
-		[[{ state: 'building', itemsEmbedded: 5, itemsTotal: 21 }], 'Indexing: 5 of 21 films'],
+		[[{ state: 'ready', itemsEmbedded: 21, itemsTotal: 21 }], '21 of 21 titles indexed'],
+		[[{ state: 'building', itemsEmbedded: 5, itemsTotal: 21 }], 'Indexing: 5 of 21 titles'],
 		[
 			[
 				{ state: 'ready', itemsEmbedded: 3, itemsTotal: 3 },
@@ -716,7 +716,7 @@ describe('ModelAdmin', () => {
 		const embed = within(screen.getByRole('form', { name: 'Search index job' }));
 		expect(
 			await embed.findByText(
-				/Your 200,000 films take it about 2 hours to index on a 4-core server; an embedding model on Ollama or a cloud provider is much faster\./
+				/Your 200,000 movies and shows take it about 2 hours to index on a 4-core server; an embedding model on Ollama or a cloud provider is much faster\./
 			)
 		).toBeInTheDocument();
 	});
@@ -741,7 +741,7 @@ describe('cloud embedding suggestion', () => {
 	};
 	const routerPreset = { ...presets[0], id: 'openrouter', name: 'OpenRouter' };
 
-	it('costs a cent or so per 10,000 films', () => {
+	it('costs a cent or so per 10,000 movies', () => {
 		expect(cloudEmbedCost(21)).toBe('under $0.01');
 		expect(cloudEmbedCost(10_000)).toBe('about $0.03');
 		expect(cloudEmbedCost(100_000)).toBe('about $0.26');
@@ -779,7 +779,7 @@ describe('cloud embedding suggestion', () => {
 		const offer = within(await embed.findByRole('region', { name: 'Suggested cloud model' }));
 		expect(offer.getByText(/openai\/text-embedding-3-small on OpenRouter/)).toBeInTheDocument();
 		expect(
-			offer.getByText(/Embedding your 4,200 films costs about \$0\.01, once\./)
+			offer.getByText(/Embedding your 4,200 movies and shows costs about \$0\.01, once\./)
 		).toBeInTheDocument();
 		expect(
 			offer.getByText(/titles, cast and summaries are sent to OpenRouter/)

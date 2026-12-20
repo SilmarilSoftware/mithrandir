@@ -687,7 +687,7 @@ func stage(groups []candidates.Group, lib candidates.Library, judged map[string]
 }
 
 // additionTitle names a proposal to add films or shows to a collection:
-// "Add Heat to Crime" or "Add 2 films to Crime", cut to
+// "Add Heat to Crime" or "Add 2 movies to Crime", cut to
 // candidates.MaxTitle.
 func additionTitle(items []string, titles map[string]string, collection, mediaType string) string {
 	title := fmt.Sprintf("Add %s to %s", media.Of(mediaType).Count(len(items)), collection)
@@ -825,9 +825,9 @@ type prompts struct {
 // kind's questions name what would make a group of its items a bad one.
 var kindPrompts = map[string]prompts{
 	media.Movie.Type: newPrompts(media.Movie, map[proposals.Type]string{
-		proposals.TypeSeries:   "Are they one film series or franchise? Leave out any film that only has a similar title.",
-		proposals.TypeDirector: "Is this a director whose films people look for by name?",
-		proposals.TypeStudio:   "Is this a studio people look for by name, with a style of its own, and not only the company that paid for or released the films?",
+		proposals.TypeSeries:   "Are they one movie series or franchise? Leave out any movie that only has a similar title.",
+		proposals.TypeDirector: "Is this a director whose movies people look for by name?",
+		proposals.TypeStudio:   "Is this a studio people look for by name, with a style of its own, and not only the company that paid for or released the movies?",
 		proposals.TypeLabel:    labelQuestion,
 	}),
 	media.Show.Type: newPrompts(media.Show, map[proposals.Type]string{

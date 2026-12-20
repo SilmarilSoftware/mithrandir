@@ -58,7 +58,7 @@ describe('LibraryTable', () => {
 		});
 		show([{ ...movies, jobs: [job('s', 'plex.sync'), job('i', 'index.library')] }]);
 		const row = within(screen.getByRole('article', { name: 'Movies' }));
-		expect(row.getByRole('status')).toHaveTextContent('Getting films ready for chat · 5 of 21');
+		expect(row.getByRole('status')).toHaveTextContent('Getting movies ready for chat · 5 of 21');
 		expect(screen.getByRole('status', { name: 'Sync of Basement' })).toHaveTextContent(
 			'Syncing · 5 of 21'
 		);
@@ -88,11 +88,11 @@ describe('LibraryTable', () => {
 
 	it('opens the libraries that are off when none is on', () => {
 		show([{ ...movies, enabled: false }]);
-		expect(screen.getByRole('button', { name: /Not organised · 1/ })).toHaveAttribute(
+		expect(screen.getByRole('button', { name: /Not organized · 1/ })).toHaveAttribute(
 			'aria-expanded',
 			'true'
 		);
-		expect(screen.getByRole('switch', { name: 'Organise Movies' })).toBeInTheDocument();
+		expect(screen.getByRole('switch', { name: 'Organize Movies' })).toBeInTheDocument();
 		expect(screen.queryByRole('region')).not.toBeInTheDocument();
 	});
 });

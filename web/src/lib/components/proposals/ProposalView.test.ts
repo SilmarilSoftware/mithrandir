@@ -14,7 +14,7 @@ beforeEach(() => vi.stubGlobal('EventSource', FakeEventSource));
 afterEach(() => vi.unstubAllGlobals());
 
 describe('ProposalView', () => {
-	it('shows the kind and source, the title and description to edit, why, and the films', () => {
+	it('shows the kind and source, the title and description to edit, why, and the movies', () => {
 		stubApi({});
 		render(ProposalView, {
 			proposal: detail({
@@ -32,13 +32,13 @@ describe('ProposalView', () => {
 		expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('Alien');
 		expect(screen.getByRole('textbox', { name: 'Description' })).toHaveValue('The Alien films.');
 		const why = screen.getByRole('region', { name: 'Why Mithrandir suggested this' });
-		expect(why).toHaveTextContent('Auto-categorize found 2 films that belong together.');
+		expect(why).toHaveTextContent('Auto-categorize found 2 movies that belong together.');
 		expect(why).toHaveTextContent('1 of them is already in a Plex collection: Sci-fi (1).');
-		expect(screen.getByRole('heading', { name: '2 films' })).toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: '2 movies' })).toBeInTheDocument();
 		const items = within(screen.getByRole('list', { name: 'Titles' }));
 		expect(items.getAllByRole('listitem')).toHaveLength(2);
 		expect(items.getByRole('listitem', { name: 'Aliens' })).toHaveTextContent('Aliens · 1986');
-		expect(screen.getByRole('button', { name: 'Add a film' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Add a movie' })).toBeInTheDocument();
 	});
 
 	it('speaks of shows in a TV library and calls a studio group a network', () => {
@@ -56,7 +56,7 @@ describe('ProposalView', () => {
 		render(ProposalView, {
 			proposal: detail({
 				type: 'plex_collection',
-				title: 'Add 2 films to Space',
+				title: 'Add 2 movies to Space',
 				outputId: 'o1',
 				outputTitle: 'Space',
 				outputItemCount: 5,
@@ -80,14 +80,14 @@ describe('ProposalView', () => {
 			within(target).getByRole('img', { name: 'Gravity, Moon and 3 more' })
 		).toBeInTheDocument();
 		expect(within(target).getByRole('img', { name: 'Alien and Aliens' })).toBeInTheDocument();
-		expect(target).toHaveTextContent('5 films now, 7 films once you add these');
+		expect(target).toHaveTextContent('5 movies now, 7 movies once you add these');
 		expect(screen.queryByRole('textbox', { name: 'Title' })).not.toBeInTheDocument();
-		expect(screen.getByRole('heading', { name: 'Add 2 films to Space' })).toBeInTheDocument();
-		expect(screen.getByRole('heading', { name: '2 films to add' })).toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: 'Add 2 movies to Space' })).toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: '2 movies to add' })).toBeInTheDocument();
 		expect(screen.getByRole('textbox', { name: 'Description' })).toBeInTheDocument();
 		const why = screen.getByRole('region', { name: 'Why Mithrandir suggested this' });
-		expect(why).toHaveTextContent('Drafted in chat, to add 2 films to Space.');
-		expect(screen.getByRole('button', { name: 'Add a film' })).toBeInTheDocument();
+		expect(why).toHaveTextContent('Drafted in chat, to add 2 movies to Space.');
+		expect(screen.getByRole('button', { name: 'Add a movie' })).toBeInTheDocument();
 	});
 
 	it('shows an applied addition with its collection as it is, and a gone one without it', () => {
@@ -105,8 +105,8 @@ describe('ProposalView', () => {
 			})
 		});
 		const target = screen.getByRole('region', { name: 'Existing collection' });
-		expect(target).toHaveTextContent(/6 films$/);
-		expect(screen.getByRole('heading', { name: '1 film' })).toBeInTheDocument();
+		expect(target).toHaveTextContent(/6 movies$/);
+		expect(screen.getByRole('heading', { name: '1 movie' })).toBeInTheDocument();
 		unmount();
 
 		// A collection Mithrandir no longer manages has no name or posters to show.
@@ -115,7 +115,7 @@ describe('ProposalView', () => {
 		expect(screen.queryByRole('region', { name: 'Existing collection' })).not.toBeInTheDocument();
 	});
 
-	it('removes a film by saving the remaining list, and tells the queue', async () => {
+	it('removes a movie by saving the remaining list, and tells the queue', async () => {
 		const changed = detail({ items: [{ id: 'i1', title: 'Alien', year: 1979 }], itemCount: 1 });
 		const seen = stubApi({ [patch]: { status: 200, body: changed } });
 		const onchange = vi.fn();
@@ -162,7 +162,7 @@ describe('ProposalView', () => {
 		expect(screen.queryByRole('listitem', { name: 'Aliens' })).not.toBeInTheDocument();
 	});
 
-	it('adds a film from the Add a film tile', async () => {
+	it('adds a movie from the Add a movie tile', async () => {
 		const added = detail({
 			items: [...detail().items!, { id: 'i3', title: 'Alien 3', year: 1992 }]
 		});
@@ -182,8 +182,8 @@ describe('ProposalView', () => {
 			[patch]: { status: 200, body: added }
 		});
 		render(ProposalView, { proposal: detail() });
-		await fireEvent.click(screen.getByRole('button', { name: 'Add a film' }));
-		const dialog = within(await screen.findByRole('dialog', { name: 'Add a film' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Add a movie' }));
+		const dialog = within(await screen.findByRole('dialog', { name: 'Add a movie' }));
 		await fireEvent.input(dialog.getByRole('combobox', { name: 'Search the library' }), {
 			target: { value: 'alien' }
 		});
@@ -204,14 +204,14 @@ describe('ProposalView', () => {
 	});
 
 	it('renames in place when Enter is pressed', async () => {
-		const seen = stubApi({ [patch]: { status: 200, body: detail({ title: 'Alien films' }) } });
+		const seen = stubApi({ [patch]: { status: 200, body: detail({ title: 'Alien movies' }) } });
 		render(ProposalView, { proposal: detail() });
 		const input = screen.getByRole('textbox', { name: 'Title' });
-		await fireEvent.input(input, { target: { value: 'Alien films' } });
+		await fireEvent.input(input, { target: { value: 'Alien movies' } });
 		await fireEvent.keyDown(input, { key: 'Enter' });
 		await fireEvent.blur(input);
-		expect(await bodyOf(seen[0])).toEqual({ title: 'Alien films' });
-		await vi.waitFor(() => expect(input).toHaveValue('Alien films'));
+		expect(await bodyOf(seen[0])).toEqual({ title: 'Alien movies' });
+		await vi.waitFor(() => expect(input).toHaveValue('Alien movies'));
 	});
 
 	it('edits the description in place', async () => {
@@ -261,7 +261,7 @@ describe('ProposalView', () => {
 		expect(screen.getByText('This proposal can no longer be edited.')).toBeInTheDocument();
 		expect(screen.getByRole('heading', { name: 'Alien' })).toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: /Remove/ })).not.toBeInTheDocument();
-		expect(screen.queryByRole('button', { name: 'Add a film' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Add a movie' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('textbox', { name: 'Title' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Approve for later' })).not.toBeInTheDocument();
 	});

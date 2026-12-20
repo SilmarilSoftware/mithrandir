@@ -6,7 +6,7 @@
   "steps": [
     {
       "expect": {"model": "demo-chat", "lastUserContains": "title root 'harry potter'"},
-      "reply": {"text": "{\"keep\": true, \"members\": [1, 2, 3, 4, 5, 6, 7, 8], \"title\": \"Harry Potter\", \"type\": \"series\", \"reason\": \"All eight Harry Potter films, from Sorcerer's Stone to Deathly Hallows.\"}"}
+      "reply": {"text": "{\"keep\": true, \"members\": [1, 2, 3, 4, 5, 6, 7, 8], \"title\": \"Harry Potter\", \"type\": \"series\", \"reason\": \"All eight Harry Potter movies, from Sorcerer's Stone to Deathly Hallows.\"}"}
     },
     {
       "expect": {"model": "demo-chat", "lastUserContains": "title root 'lord rings'"},
@@ -42,7 +42,7 @@
     },
     {
       "expect": {"model": "demo-chat", "lastUserContains": "playlist for movie night"},
-      "reply": {"toolCalls": [{"name": "draft_proposal", "arguments": {"title": "Movie Night", "type": "genre", "items": [1, 2, 3], "explanation": "Three Marvel films for one evening."}}]}
+      "reply": {"toolCalls": [{"name": "draft_proposal", "arguments": {"title": "Movie Night", "type": "genre", "items": [1, 2, 3], "explanation": "Three Marvel movies for one evening."}}]}
     },
     {
       "expect": {"model": "demo-chat", "lastUserContains": "Message: Make me a playlist for movie night"},
@@ -50,7 +50,7 @@
     },
     {
       "expect": {"model": "demo-chat", "lastUserContains": "playlist for movie night"},
-      "reply": {"text": "I drafted Movie Night with three Marvel films. Send it to review if it looks right."}
+      "reply": {"text": "I drafted Movie Night with three Marvel movies. Send it to review if it looks right."}
     },
     {
       "expect": {"model": "demo-chat", "lastUserContains": "Christmas movies"},
@@ -58,11 +58,11 @@
     },
     {
       "expect": {"model": "demo-chat", "lastUserContains": "Christmas movies"},
-      "reply": {"toolCalls": [{"name": "draft_proposal", "arguments": {"title": "Christmas Classics", "type": "genre", "items": [1, 2, 3, 4, 5, 6, 7], "explanation": "Seven Christmas favourites, from It's a Wonderful Life to Elf."}}]}
+      "reply": {"toolCalls": [{"name": "draft_proposal", "arguments": {"title": "Christmas Classics", "type": "genre", "items": [1, 2, 3, 4, 5, 6, 7], "explanation": "Seven Christmas favorites, from It's a Wonderful Life to Elf."}}]}
     },
     {
       "expect": {"model": "demo-chat", "lastUserContains": "Christmas movies"},
-      "reply": {"text": "I drafted Christmas Classics with the seven Christmas films in your library. Send it to review if it looks right."}
+      "reply": {"text": "I drafted Christmas Classics with the seven Christmas movies in your library. Send it to review if it looks right."}
     },
     {
       "expect": {"model": "demo-chat", "lastUserContains": "Message: Find me some Christmas movies"},
@@ -90,7 +90,7 @@
     },
     {
       "expect": {"model": "demo-chat", "lastUserContains": "More like this"},
-      "reply": {"toolCalls": [{"name": "draft_proposal", "arguments": {"title": "More Like This", "type": "genre", "items": [1, 2, 3, 4, 5], "explanation": "The film this chat started from and the four closest to it."}}]}
+      "reply": {"toolCalls": [{"name": "draft_proposal", "arguments": {"title": "More Like This", "type": "genre", "items": [1, 2, 3, 4, 5], "explanation": "The movie this chat started from and the four closest to it."}}]}
     },
     {
       "expect": {"model": "demo-chat", "lastUserContains": "Message: More like this"},
@@ -98,7 +98,7 @@
     },
     {
       "expect": {"model": "demo-chat", "lastUserContains": "More like this"},
-      "reply": {"text": "I drafted More Like This with the film you started from and the four closest to it. Send it to review if it looks right."}
+      "reply": {"text": "I drafted More Like This with the movie you started from and the four closest to it. Send it to review if it looks right."}
     },
     {
       "expect": {"model": "demo-chat", "lastUserContains": "Message: @Alien Anthology add the prequels"},

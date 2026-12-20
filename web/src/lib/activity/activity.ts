@@ -1,8 +1,10 @@
 import type { components } from '#lib/api/schema.js';
+import { countOf, nouns, type Nouns } from '#lib/library/nouns.ts';
 import { relativeTime } from '#lib/time.ts';
 
 // How the Activity page words each change Mithrandir made, as plain
-// functions over the entries the API lists.
+// functions over the entries the API lists. mediaType is the entry's
+// library's, for its words: movies or shows.
 
 export type ActivityEntry = components['schemas']['ActivityEntry'];
 type Film = components['schemas']['ActivityFilm'];
@@ -16,8 +18,6 @@ export type Part = { text: string; role?: 'film' | 'output' };
 /** Which mark an entry shows: films in, films out, both, or another change. */
 export type Mark = 'add' | 'remove' | 'change' | 'sync' | 'delete' | 'rule';
 
-const films = (n: number) => (n === 1 ? '1 film' : `${n} films`);
-
 /** "the collection" or "the playlist". */
 const noun = (e: ActivityEntry) => `the ${e.target}`;
 
@@ -30,27 +30,33 @@ const why: Record<NonNullable<ActivityEntry['reason']>, string> = {
 const named = (list: Film[] | null) => list ?? [];
 
 /** The films one change added, or removed, as a phrase: one by name, else a count. */
-function what(list: Film[] | null, count: number): Part {
+function what(list: Film[] | null, count: number, mediaType?: string): Part {
 	const one = named(list);
 	return count === 1 && one.length === 1
 		? { text: one[0].title, role: 'film' }
-		: { text: films(count) };
+		: { text: countOf(count, mediaType) };
 }
 
 /** The sentence that says what happened, in the person's terms. */
-export function sentence(e: ActivityEntry): Part[] {
+export function sentence(e: ActivityEntry, mediaType?: string): Part[] {
 	const out: Part = { text: e.title, role: 'output' };
+	const w: Nouns = nouns(mediaType);
 	switch (e.kind) {
 		case 'created':
 			return [{ text: `Added ${noun(e)} ` }, out, { text: ' to Plex' }];
 		case 'auto_added':
-			return [what(e.addedFilms, e.added), { text: ' joined ' }, out];
+			return [what(e.addedFilms, e.added, mediaType), { text: ' joined ' }, out];
 		case 'added':
 		case 'edited':
-			if (e.added && e.removed) return [{ text: 'Changed the films in ' }, out];
+			if (e.added && e.removed) return [{ text: `Changed the ${w.many} in ` }, out];
 			if (e.removed)
-				return [{ text: 'Took ' }, what(e.removedFilms, e.removed), { text: ' out of ' }, out];
-			return [{ text: 'Added ' }, what(e.addedFilms, e.added), { text: ' to ' }, out];
+				return [
+					{ text: 'Took ' },
+					what(e.removedFilms, e.removed, mediaType),
+					{ text: ' out of ' },
+					out
+				];
+			return [{ text: 'Added ' }, what(e.addedFilms, e.added, mediaType), { text: ' to ' }, out];
 		case 'synced_to_plex':
 			return [{ text: 'Synced ' }, out, { text: ' to Plex' }];
 		case 'synced_from_plex':
@@ -60,9 +66,9 @@ export function sentence(e: ActivityEntry): Part[] {
 		case 'deleted':
 			return [{ text: `Deleted ${noun(e)} ` }, out, { text: ' from Plex' }];
 		case 'auto_apply_on':
-			return [{ text: 'Started adding new films that fit to ' }, out];
+			return [{ text: `Started adding new ${w.many} that fit to ` }, out];
 		case 'auto_apply_off': {
-			const parts: Part[] = [{ text: 'Stopped adding new films to ' }, out];
+			const parts: Part[] = [{ text: `Stopped adding new ${w.many} to ` }, out];
 			if (e.automatic && e.reason) parts.push({ text: ` because ${why[e.reason]}` });
 			return parts;
 		}
@@ -123,11 +129,11 @@ export function filmLines(e: ActivityEntry): { sign: '+' | '−'; label: string;
 	return lines;
 }
 
-/** The quiet words before the time: who did it, and the film count of an adoption. */
-export function note(e: ActivityEntry): string {
+/** The quiet words before the time: who did it, and the item count of an adoption. */
+export function note(e: ActivityEntry, mediaType?: string): string {
 	return [
 		e.automatic ? 'Automatic' : '',
-		e.kind === 'adopted' ? films(e.added) : '',
+		e.kind === 'adopted' ? countOf(e.added, mediaType) : '',
 		e.undone ? 'Undone' : ''
 	]
 		.filter(Boolean)

@@ -128,7 +128,7 @@ describe('The review bar', () => {
 		await fireEvent.click(addButton());
 		const dialog = await screen.findByRole('dialog', { name: 'Add to Plex?' });
 		expect(dialog).toHaveTextContent(
-			'This creates your playlist “Alien” with 2 films in your Plex account.'
+			'This creates your playlist “Alien” with 2 movies in your Plex account.'
 		);
 		await fireEvent.click(within(dialog).getByRole('button', { name: 'Add it' }));
 
@@ -147,7 +147,7 @@ describe('The review bar', () => {
 		render(ProposalView, { proposal: detail() });
 		await fireEvent.click(addButton());
 		const dialog = await screen.findByRole('dialog', { name: 'Add to Plex?' });
-		expect(dialog).toHaveTextContent('“Alien” with 2 films');
+		expect(dialog).toHaveTextContent('“Alien” with 2 movies');
 		await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 		await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 		expect(seen).toHaveLength(0);
@@ -238,7 +238,7 @@ describe('The review bar', () => {
 		expect(addButton()).toBeEnabled();
 	});
 
-	it('does not claim nothing was written when adding films to a collection fails', async () => {
+	it('does not claim nothing was written when adding movies to a collection fails', async () => {
 		const addition = { outputId: 'o1', outputTitle: 'Space', state: 'approved' as const };
 		stubApi({
 			[applyRoute]: started,
@@ -253,7 +253,7 @@ describe('The review bar', () => {
 		const alert = await screen.findByRole('alert');
 		expect(alert).toHaveTextContent('failed: connection reset');
 		expect(alert).toHaveTextContent(
-			'Plex may already have some of the films; adding again adds only the ones Space lacks.'
+			'Plex may already have some of the movies; adding again adds only the ones Space lacks.'
 		);
 		expect(alert).not.toHaveTextContent('Nothing was written');
 		expect(screen.getByRole('button', { name: 'Add to collection' })).toBeEnabled();
@@ -338,13 +338,13 @@ describe('The review bar', () => {
 		render(ProposalView, { proposal: detail(addition) });
 		await fireEvent.click(screen.getByRole('button', { name: 'Add to collection' }));
 		const dialog = await screen.findByRole('dialog', { name: 'Add to Plex?' });
-		expect(dialog).toHaveTextContent('This adds 2 films to the collection “Space” in Plex.');
+		expect(dialog).toHaveTextContent('This adds 2 movies to the collection “Space” in Plex.');
 	});
 
-	it('says the films of an applied addition are in the collection', () => {
+	it('says the movies of an applied addition are in the collection', () => {
 		stubApi({});
 		const addition = { outputId: 'o1', outputTitle: 'Space', state: 'applied' as const };
 		render(ProposalView, { proposal: detail({ ...addition, editable: false, plexUrl }) });
-		expect(screen.getByText('These films are in Space in Plex.')).toBeInTheDocument();
+		expect(screen.getByText('These movies are in Space in Plex.')).toBeInTheDocument();
 	});
 });

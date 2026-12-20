@@ -40,7 +40,7 @@
 			<span class="font-medium text-danger">{changed} changed in Plex</span> since Mithrandir last
 			wrote {plex.changedCollections + plex.changedPlaylists === 1 ? 'it' : 'them'}.
 			<a href={resolve('collections')} class="underline">Open Collections</a> to keep the changes or put
-			Mithrandir's films back.
+			Mithrandir's version back.
 		</p>
 	{/if}
 	{#if syncs.length}
@@ -82,15 +82,15 @@
 	<Card
 		class="min-w-0"
 		title="Webhook events"
-		description="Events Plex sent when films were added or changed, if a server owner set up the webhook."
+		description="Events Plex sent when movies or shows were added or changed, if a server owner set up the webhook."
 	>
 		<BarChart label="Webhook events" unit="events" {buckets} {bucketDays} series={webhooks} />
 	</Card>
 	<Card
 		class="min-w-0"
-		title="Films written to Plex"
-		description="Films Mithrandir added to or removed from collections and playlists in Plex, after a person approved."
+		title="Titles written to Plex"
+		description="Movies and shows Mithrandir added to or removed from collections and playlists in Plex, after a person approved."
 	>
-		<BarChart label="Films written to Plex" unit="films" {buckets} {bucketDays} series={writes} />
+		<BarChart label="Titles written to Plex" unit="titles" {buckets} {bucketDays} series={writes} />
 	</Card>
 </div>

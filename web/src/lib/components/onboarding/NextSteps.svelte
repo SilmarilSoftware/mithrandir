@@ -8,7 +8,7 @@
 		{
 			href: resolve(''),
 			title: 'Browse your libraries',
-			text: 'Search your synced libraries and see what Mithrandir knows about each film and show.'
+			text: 'Search your synced libraries and see what Mithrandir knows about each movie and show.'
 		},
 		{
 			href: resolve('review'),

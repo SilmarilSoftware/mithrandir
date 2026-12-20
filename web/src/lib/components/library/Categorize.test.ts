@@ -108,7 +108,7 @@ describe('Categorize', () => {
 		FakeEventSource.last!.send('job', { ...job('succeeded', 25, 25), id: 'other' });
 		expect(
 			await screen.findByText(
-				'Every group found in this library has been judged. New films are picked up after a sync.'
+				'Every group found in this library has been judged. New titles are picked up after a sync.'
 			)
 		).toBeInTheDocument();
 		expect(screen.getByRole('button', { name: 'Run categorization' })).toBeEnabled();

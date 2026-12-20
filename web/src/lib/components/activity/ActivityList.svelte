@@ -10,6 +10,7 @@
 		type ActivityEntry
 	} from '#lib/activity/activity.ts';
 	import { api, problemDetail } from '#lib/api/client.ts';
+	import { nouns } from '#lib/library/nouns.ts';
 	import { subscribeJobs, type Job } from '#lib/events.ts';
 	import { fullTime } from '#lib/time.ts';
 	import EmptyState from '../shell/EmptyState.svelte';
@@ -21,6 +22,7 @@
 		entries,
 		next,
 		libraries,
+		mediaTypes = new Map(),
 		now = () => new Date()
 	}: {
 		/** The newest changes, newest first. */
@@ -29,6 +31,8 @@
 		next?: string;
 		/** Each library's name by ID, when the page should say which library; else empty. */
 		libraries: Map<string, string>;
+		/** Each library's media type by ID, for its words: movies or shows. */
+		mediaTypes?: Map<string, string>;
 		now?: () => Date;
 	} = $props();
 
@@ -104,7 +108,7 @@
 	async function undo(e: ActivityEntry) {
 		if (!e.autoAdditionId) return;
 		undoing = e.id;
-		const film = e.addedFilms?.[0]?.title ?? 'the film';
+		const film = e.addedFilms?.[0]?.title ?? `the ${nouns(mediaTypes.get(e.libraryId)).one}`;
 		try {
 			const { error, response } = await api.POST('/api/v1/auto-additions/{id}/undo', {
 				params: { path: { id: e.autoAdditionId } }
@@ -136,8 +140,8 @@
 
 {#if list.length === 0}
 	<EmptyState title="Nothing has changed yet">
-		When Mithrandir adds a collection to Plex, adds a film to one, or you change one, it shows up
-		here.
+		When Mithrandir adds a collection to Plex, adds a movie or show to one, or you change one, it
+		shows up here.
 	</EmptyState>
 {:else}
 	<div class="flex flex-col gap-8">
@@ -146,12 +150,13 @@
 				<h3 id={`activity-day-${i}`} class="text-sm font-medium text-muted-fg">{day.label}</h3>
 				<ul class="flex flex-col divide-y rounded-lg border bg-surface">
 					{#each day.entries as e (e.id)}
-						{@const quiet = [note(e), libraries.get(e.libraryId) ?? ''].filter(Boolean)}
+						{@const type = mediaTypes.get(e.libraryId)}
+						{@const quiet = [note(e, type), libraries.get(e.libraryId) ?? ''].filter(Boolean)}
 						<li class="flex items-start gap-3 px-4 py-3">
 							<ActivityMark mark={mark(e)} />
 							<div class="flex min-w-0 flex-1 flex-col gap-0.5">
 								<p class="text-sm leading-6 break-words">
-									{#each sentence(e) as part, j (j)}
+									{#each sentence(e, type) as part, j (j)}
 										{#if part.role === 'output' && e.outputId}
 											<a
 												class="font-medium underline-offset-2 hover:underline"
@@ -191,7 +196,7 @@
 									variant="ghost"
 									size="sm"
 									disabled={undoing === e.id}
-									aria-label={`Undo adding ${e.addedFilms?.[0]?.title ?? 'the film'} to ${e.title}`}
+									aria-label={`Undo adding ${e.addedFilms?.[0]?.title ?? `the ${nouns(type).one}`} to ${e.title}`}
 									onclick={() => undo(e)}
 								>
 									Undo

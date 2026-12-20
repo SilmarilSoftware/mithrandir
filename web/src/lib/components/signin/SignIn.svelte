@@ -51,7 +51,7 @@
 		if (detail.startsWith('server_owner_required')) return setup.notOwner;
 		if (status === 403)
 			return 'This Plex account has no Mithrandir user yet; ask your admin for an invitation.';
-		if (status === 404) return 'The sign-in expired or was cancelled. Try again.';
+		if (status === 404) return 'The sign-in expired or was canceled. Try again.';
 		return 'Plex did not answer. Try again in a moment.';
 	}
 

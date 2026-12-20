@@ -62,7 +62,7 @@ func TestListCollections(t *testing.T) {
 	tool := ListCollections()
 
 	got, errText := call[CollectionsResult](t, tool, s, `{}`)
-	want := fmt.Sprintf("Westerns | 2 films | e.g. %s (%d), %s (%d)\nSpace | 0 films", all[0].Title, all[0].Year, all[1].Title, all[1].Year)
+	want := fmt.Sprintf("Westerns | 2 movies | e.g. %s (%d), %s (%d)\nSpace | 0 movies", all[0].Title, all[0].Year, all[1].Title, all[1].Year)
 	if errText != "" || got.Total != 2 || got.Collections != want || got.Note != "" {
 		t.Errorf("list_collections = %+v %q, want the two collections of this library, no playlist:\n%s", got, errText, want)
 	}
@@ -107,7 +107,7 @@ func TestDraftAddition(t *testing.T) {
 		t.Fatalf("drafts = %v, want one", s.drafts)
 	}
 	d := s.drafts[0]
-	if d.OutputID != "o-west" || d.Collection != "Westerns" || d.Title != "Add 2 films to Westerns" || d.Explanation != "They fit." ||
+	if d.OutputID != "o-west" || d.Collection != "Westerns" || d.Title != "Add 2 movies to Westerns" || d.Explanation != "They fit." ||
 		d.Type != proposals.TypePlexCollection || d.Target != proposals.TargetCollection || !slices.Equal(d.Items, []string{all[2].ID, all[3].ID}) {
 		t.Errorf("draft = %+v", d)
 	}
@@ -161,7 +161,7 @@ func TestOutputSeed(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		`their collection "Westerns", which has 2 films; "this collection" means it.`,
+		`their collection "Westerns", which has 2 movies; "this collection" means it.`,
 		all[0].Title, all[1].Title,
 		`call draft_addition with collection "Westerns"`,
 	} {
@@ -174,7 +174,7 @@ func TestOutputSeed(t *testing.T) {
 		t.Errorf("alias 1 = %q, want the collection's first film", id)
 	}
 
-	if got, _ := s.OutputSeed(ctx, "o-late"); !strings.Contains(got, `playlist "Late night", which has 0 films`) || strings.Contains(got, "draft_addition") {
+	if got, _ := s.OutputSeed(ctx, "o-late"); !strings.Contains(got, `playlist "Late night", which has 0 movies`) || strings.Contains(got, "draft_addition") {
 		t.Errorf("playlist seed part = %q, want no draft_addition", got)
 	}
 	for _, id := range []string{"o-other", "no-such-output"} {

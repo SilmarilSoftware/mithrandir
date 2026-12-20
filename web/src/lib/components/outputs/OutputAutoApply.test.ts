@@ -16,7 +16,7 @@ const output = (over: Partial<OutputDetail> = {}) =>
 		autoApplySetAt: null,
 		...over
 	}) as OutputDetail;
-const name = 'Add new films that fit automatically';
+const name = 'Add new movies that fit automatically';
 
 afterEach(() => vi.unstubAllGlobals());
 

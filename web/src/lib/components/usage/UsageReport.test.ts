@@ -109,7 +109,7 @@ describe('UsageReport', () => {
 		const stat = (label: string) => screen.getByText(label, { selector: 'dt' }).parentElement;
 		expect(stat('People')).toHaveTextContent('3 1 own a server · 2 shared');
 		expect(stat('Plex servers')).toHaveTextContent('1 2 libraries');
-		expect(stat('Films')).toHaveTextContent('212K 200K searchable');
+		expect(stat('Titles')).toHaveTextContent('212K 200K searchable');
 		expect(stat('Collections')).toHaveTextContent('14 2 with auto-add on');
 		expect(stat('Chats')).toHaveTextContent('41 14 messages in this period');
 		expect(stat('Model tokens')).toHaveTextContent('5,000 in this period');
@@ -220,7 +220,7 @@ describe('UsageReport', () => {
 			expect.stringMatching(/^Nov 2[34], \d{1,2}:\d{2} [AP]M$/)
 		]);
 		expect(screen.getByRole('img', { name: /^Webhook events: 4 events/ })).toBeVisible();
-		expect(screen.getByRole('img', { name: /^Films written to Plex: 8 films/ })).toBeVisible();
+		expect(screen.getByRole('img', { name: /^Titles written to Plex: 8 titles/ })).toBeVisible();
 
 		const note = screen.getByText(/changed in Plex/).closest('p');
 		expect(note).toHaveTextContent(
@@ -235,8 +235,8 @@ describe('UsageReport', () => {
 	it('lists the work waiting and the database', () => {
 		render(UsageReport, { report: report() });
 		const fact = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling;
-		expect(fact('Waiting for auto-categorize')).toHaveTextContent('12 groups of films');
-		expect(fact('Not yet searchable')).toHaveTextContent('12K films');
+		expect(fact('Waiting for auto-categorize')).toHaveTextContent('12 groups of titles');
+		expect(fact('Not yet searchable')).toHaveTextContent('12K titles');
 		expect(fact('Database')).toHaveTextContent('812.0 MB, 40.0 MB of it free');
 		expect(fact('Last compacted')).toHaveTextContent('Not in this period · Monitoring');
 		expect(screen.getByRole('link', { name: 'Monitoring' })).toHaveAttribute(

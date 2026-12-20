@@ -79,11 +79,11 @@ describe('setupSteps', () => {
 		expect(setupSteps(facts({})).map((s) => s.id)).toEqual(['server', 'adopt', 'first-look']);
 		expect(setupSteps(facts({ roles: roles() })).map((s) => s.title)).toEqual([
 			'Connect your Plex server',
-			'Pick the libraries to organise',
+			'Pick the libraries to organize',
 			'Choose an AI model',
 			'Your collections and playlists in Plex',
 			'First look',
-			'Get new films right away'
+			'Get new movies and shows right away'
 		]);
 	});
 

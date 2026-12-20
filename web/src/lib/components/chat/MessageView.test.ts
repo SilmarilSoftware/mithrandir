@@ -13,7 +13,7 @@ const message = (id: string, role: 'user' | 'assistant', text: string) => ({
 	outputTokens: 0,
 	createdAt: '2026-11-26T07:00:00Z'
 });
-const messages = [message('m1', 'user', 'Find heist films'), message('m2', 'assistant', 'Here.')];
+const messages = [message('m1', 'user', 'Find heist movies'), message('m2', 'assistant', 'Here.')];
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -92,8 +92,8 @@ describe('MessageView', () => {
 		);
 		await view.rerender({ ...props, drafts: [{ ...draft, proposalId: 'p1' }] });
 		expect(screen.queryByRole('button', { name: 'Narrow it down' })).toBeNull();
-		await fireEvent.click(screen.getByRole('button', { name: 'Find similar films' }));
-		expect(onsuggest).toHaveBeenLastCalledWith('Find more films like these in my library.');
+		await fireEvent.click(screen.getByRole('button', { name: 'Find similar movies' }));
+		expect(onsuggest).toHaveBeenLastCalledWith('Find more movies like these in my library.');
 	});
 
 	it('offers only supported demo follow-ups and preserves a picked mention', async () => {
@@ -209,7 +209,7 @@ describe('MessageView', () => {
 		});
 		const answer = screen.getByRole('listitem', { name: 'Mithrandir' });
 		expect(answer.querySelector('summary')).toHaveTextContent(
-			'Looked through Movies for crime films · 9 films'
+			'Looked through Movies for crime movies · 9 movies'
 		);
 		const steps = within(answer).getByRole('list', { name: 'Steps' });
 		expect(
@@ -217,8 +217,8 @@ describe('MessageView', () => {
 				.getAllByRole('listitem')
 				.map((li) => li.textContent)
 		).toEqual([
-			'Looked through Movies for crime films · 9 films',
-			'Checked the details of 2 films'
+			'Looked through Movies for crime movies · 9 movies',
+			'Checked the details of 2 movies'
 		]);
 	});
 

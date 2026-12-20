@@ -170,6 +170,33 @@ func TestSyncShowsAChangeButNeverWritesIt(t *testing.T) {
 	}
 }
 
+// A collection whose titles all left the library has nothing to put back:
+// Sync to Plex fails, says why and writes nothing.
+func TestResyncOfAnEmptiedCollectionChangesNothing(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newAuthEnv(t, testOrigin)
+	r := e.newReviewer(t, "plex-a", fakeAccountToken)
+	o := e.applyCollection(t, r)
+	// A sync that saw none of the library's items, as when Plex removed them all.
+	if _, err := r.tn.FinishLibrarySync(ctx, r.libraryID, "sync-saw-nothing", time.Time{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if status, body := e.review(t, r.s, "POST", "/api/v1/outputs/"+o.ID+"/resync", nil); status != http.StatusAccepted {
+		t.Fatalf("POST resync = %d %v", status, body)
+	}
+	before := len(e.plex.Writes())
+	e.drainResyncs(t)
+	run, _ := e.resyncJob(t, r, o.ID)
+	want := `none of the titles recorded for the collection "A collection" are in the library, so nothing was changed`
+	if run.Status != store.JobFailed || !strings.Contains(run.Error, want) {
+		t.Errorf("re-sync = %s %q, want failed saying %q", run.Status, run.Error, want)
+	}
+	if w := e.writesSince(before); len(w) != 0 {
+		t.Errorf("Plex writes = %v, want none", w)
+	}
+}
+
 func TestResyncWaitsForAnUpdateOrDelete(t *testing.T) {
 	t.Parallel()
 	e := newAuthEnv(t, testOrigin)

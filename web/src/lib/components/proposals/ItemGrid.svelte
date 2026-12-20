@@ -12,7 +12,7 @@
 		disabled = false,
 		onremove,
 		onadd,
-		noun = 'film'
+		noun = 'movie'
 	}: {
 		items: Item[];
 		editable: boolean;

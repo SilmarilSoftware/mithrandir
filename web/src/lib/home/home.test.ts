@@ -77,15 +77,15 @@ describe('serverGroups', () => {
 		expect(serverLine(never, now)).toBe('Not synced yet');
 	});
 
-	it('counts what is organised, on how many servers, and what is not', () => {
-		expect(librariesLine(libs)).toBe('3 libraries organised on 2 servers · 1 not organised yet');
-		expect(librariesLine([lib()])).toBe('1 library organised');
-		expect(librariesLine([lib({ enabled: false })])).toBe('1 not organised yet');
+	it('counts what is organized, on how many servers, and what is not', () => {
+		expect(librariesLine(libs)).toBe('3 libraries organized on 2 servers · 1 not organized yet');
+		expect(librariesLine([lib()])).toBe('1 library organized');
+		expect(librariesLine([lib({ enabled: false })])).toBe('1 not organized yet');
 	});
 });
 
 describe('readyForChat', () => {
-	it('counts the films chat can search', () => {
+	it('counts the movies chat can search', () => {
 		expect(readyForChat(lib())).toBe('21 of 21');
 		expect(readyForChat(lib({ index: { state: 'none', itemsEmbedded: 0, itemsTotal: 0 } }))).toBe(
 			'Not yet'
@@ -99,7 +99,7 @@ describe('jobLine', () => {
 			'Auto-categorizing · 3 of 8'
 		);
 		expect(jobLine(job('plex.sync', 'queued'))).toBe('Syncing · waiting to start');
-		expect(jobLine(job('index.library'))).toBe('Getting films ready for chat');
+		expect(jobLine(job('index.library'))).toBe('Getting movies ready for chat');
 		expect(jobLine(job('index.library'), 'show')).toBe('Getting shows ready for chat');
 		expect(jobLine({ ...job('plex.sync', 'running', 3, 8), trigger: 'schedule' })).toBe(
 			'Syncing automatically · 3 of 8'

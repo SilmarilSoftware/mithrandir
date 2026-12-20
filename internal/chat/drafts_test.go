@@ -44,7 +44,7 @@ func TestReviseDraft(t *testing.T) {
 
 	// An addition is named by its collection and keeps adding to it.
 	d, err := s.Revise(ctx, ReviseInput{Draft: "Westerns", Add: []int{alias(5)}, Explanation: "Two more."})
-	if err != nil || d.Replaces != "d-west" || d.OutputID != "o-west" || d.Title != "Add 2 films to Westerns" || d.Explanation != "Two more." {
+	if err != nil || d.Replaces != "d-west" || d.OutputID != "o-west" || d.Title != "Add 2 movies to Westerns" || d.Explanation != "Two more." {
 		t.Errorf("revised addition = %+v, %v", d, err)
 	}
 	// A rename keeps the films.
@@ -61,7 +61,7 @@ func TestReviseDraft(t *testing.T) {
 	}{
 		{"no such draft", ReviseInput{Draft: "Noir", Add: []int{alias(4)}}, `no draft titled "Noir"`},
 		{"in review", ReviseInput{Draft: "Heists", Add: []int{alias(4)}}, "already in review"},
-		{"no change", ReviseInput{Draft: "Fourth of July"}, "give films to add or remove"},
+		{"no change", ReviseInput{Draft: "Fourth of July"}, "give movies to add or remove"},
 		{"rename an addition", ReviseInput{Draft: "Westerns", Title: "Cowboys"}, "keeps the collection's title"},
 		{"too few left", ReviseInput{Draft: "Fourth of July", Remove: []int{alias(0), alias(1)}}, "give 2 to"},
 		{"unknown alias", ReviseInput{Draft: "Fourth of July", Remove: []int{999}}, "no item has the alias 999"},
@@ -135,8 +135,8 @@ func TestDraftsPrompt(t *testing.T) {
 	line := func(i int) string { return fmt.Sprintf("%d %s (%d)", alias(i), all[i].Title, all[i].Year) }
 	for _, want := range []string{
 		"has not sent to review", "call revise_draft",
-		fmt.Sprintf(`- "Fourth of July", a new collection, 3 films: %s; %s; %s`, line(0), line(1), line(2)),
-		fmt.Sprintf(`- "Westerns", adding to the existing collection of that title, 1 film: %s`, line(3)),
+		fmt.Sprintf(`- "Fourth of July", a new collection, 3 movies: %s; %s; %s`, line(0), line(1), line(2)),
+		fmt.Sprintf(`- "Westerns", adding to the existing collection of that title, 1 movie: %s`, line(3)),
 		`Drafts already sent to review, which the user edits there: "Heists".`,
 	} {
 		if !strings.Contains(got, want) {

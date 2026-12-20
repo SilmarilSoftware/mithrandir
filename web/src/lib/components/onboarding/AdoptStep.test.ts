@@ -104,11 +104,11 @@ describe('AdoptStep', () => {
 			'Westerns',
 			'Keaton'
 		]);
-		expect(inMovies.getByRole('listitem', { name: 'Westerns' })).toHaveTextContent('3 films');
+		expect(inMovies.getByRole('listitem', { name: 'Westerns' })).toHaveTextContent('3 movies');
 		expect(inMovies.getByRole('listitem', { name: 'Westerns' })).not.toHaveTextContent('Playlist');
 		expect(
 			within(screen.getByRole('list', { name: 'Anime' })).getByRole('listitem', { name: 'Friday' })
-		).toHaveTextContent(/Playlist\s*3 films/);
+		).toHaveTextContent(/Playlist\s*3 movies/);
 		expect(screen.queryByText('In a library that is off')).toBeNull();
 		for (const name of ['Westerns', 'Keaton', 'Friday']) expect(box(name)).toBeChecked();
 		expect(
@@ -170,7 +170,7 @@ describe('AdoptStep', () => {
 			'GET /api/v1/outputs/adoptable': [listed(westerns, keaton), listed(keaton)],
 			'POST /api/v1/libraries/l1/outputs': async (r: Request) =>
 				((await r.json()) as { ratingKey: string }).ratingKey === '71'
-					? { status: 422, body: { detail: 'Keaton holds something that is not a film.' } }
+					? { status: 422, body: { detail: 'Keaton holds something that is not a movie.' } }
 					: { status: 201, body: { id: 'o1' } }
 		});
 		const { oncontinue } = renderStep([westerns, keaton]);
@@ -182,7 +182,7 @@ describe('AdoptStep', () => {
 		expect(drawer('Movies')).toHaveAttribute('aria-expanded', 'true');
 		expect(drawer('Movies')).toHaveTextContent('1 failed');
 		await waitFor(() =>
-			expect(failed).toHaveTextContent('Keaton holds something that is not a film.')
+			expect(failed).toHaveTextContent('Keaton holds something that is not a movie.')
 		);
 		expect(screen.getByRole('alert')).toHaveTextContent('1 could not be adopted');
 		expect(screen.queryByRole('listitem', { name: 'Westerns' })).toBeNull();

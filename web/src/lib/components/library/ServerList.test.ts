@@ -98,7 +98,7 @@ describe('ServerList', () => {
 
 		await fireEvent.click(row('Friend').getByRole('button', { name: 'Disconnect' }));
 		const dialog = await screen.findByRole('dialog', { name: 'Disconnect “Friend”?' });
-		expect(dialog).toHaveTextContent('Its libraries and films in Mithrandir');
+		expect(dialog).toHaveTextContent('Its libraries, movies and shows in Mithrandir');
 		expect(dialog).toHaveTextContent('Nothing changes in Plex');
 		expect(seen).toHaveLength(0);
 

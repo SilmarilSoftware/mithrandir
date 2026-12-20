@@ -140,14 +140,14 @@
 >
 	<div class="flex flex-col gap-3 text-sm">
 		<ul class="list-disc space-y-1 pl-5">
-			<li>Its libraries and films in Mithrandir</li>
+			<li>Its libraries, movies and shows in Mithrandir</li>
 			<li>Proposals, chats and search indexes for those libraries</li>
 			<li>The collections and playlists Mithrandir manages there, with their auto-add rules</li>
 		</ul>
 		<p class="text-muted-fg">
-			Nothing changes in Plex: your films, collections and playlists stay as they are. Other people
-			who use this server in Mithrandir keep theirs. You can connect it again later and it syncs
-			from the start.
+			Nothing changes in Plex: your movies, shows, collections and playlists stay as they are. Other
+			people who use this server in Mithrandir keep theirs. You can connect it again later and it
+			syncs from the start.
 		</p>
 	</div>
 	{#snippet footer()}

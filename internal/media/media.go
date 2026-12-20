@@ -1,5 +1,5 @@
 // Package media lists the kinds of Plex library Mithrandir organises,
-// films and TV shows, and everything about a kind that code outside the
+// movies and TV shows, and everything about a kind that code outside the
 // Plex client would otherwise branch on: what prompts and pages call its
 // items, and what Plex's fields mean for them. Code asks Of for a library's
 // kind rather than comparing media type strings, so a new kind is one more
@@ -21,7 +21,7 @@ type Kind struct {
 	// Sequel is an item that plainly continues others, for prompts.
 	Sequel string
 	// Notes are what a chat model must know about these items that their
-	// words do not say, as sentences. Films need none.
+	// words do not say, as sentences. Movies need none.
 	Notes string
 }
 
@@ -29,8 +29,8 @@ type Kind struct {
 // every library was before TV.
 var (
 	Movie = Kind{
-		Type: "movie", Library: "movie library", One: "film", Many: "films", Studio: "studio",
-		Sequel: "the next film of a series",
+		Type: "movie", Library: "movie library", One: "movie", Many: "movies", Studio: "studio",
+		Sequel: "the next movie of a series",
 	}
 	Show = Kind{
 		Type: "show", Library: "TV library", One: "show", Many: "shows", Studio: "network",
@@ -65,7 +65,7 @@ func Supported(sectionType string) bool {
 	return false
 }
 
-// Count names n items: "1 film", "12 shows".
+// Count names n items: "1 movie", "12 shows".
 func (k Kind) Count(n int) string {
 	if n == 1 {
 		return "1 " + k.One

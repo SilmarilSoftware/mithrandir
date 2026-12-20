@@ -26,15 +26,15 @@ describe('LibrarySwitches', () => {
 			libraries: [lib('l1', 'Movies', true), lib('l2', 'Kids', false)],
 			onchange
 		});
-		expect(screen.getByRole('listitem', { name: 'Movies' })).toHaveTextContent('20 films');
+		expect(screen.getByRole('listitem', { name: 'Movies' })).toHaveTextContent('20 movies');
 		expect(screen.getByRole('listitem', { name: 'Kids' })).toHaveTextContent('Basement · off');
-		const kids = screen.getByRole('switch', { name: 'Organise Kids' });
+		const kids = screen.getByRole('switch', { name: 'Organize Kids' });
 		expect(kids).toHaveAttribute('aria-checked', 'false');
 
 		await fireEvent.click(kids);
 		expect(onchange).toHaveBeenCalledWith('l2', true);
 
-		await fireEvent.click(screen.getByRole('switch', { name: 'Organise Movies' }));
+		await fireEvent.click(screen.getByRole('switch', { name: 'Organize Movies' }));
 		expect(onchange).toHaveBeenLastCalledWith('l1', false);
 		expect(toasts).toHaveLength(0);
 	});
@@ -54,7 +54,7 @@ describe('LibrarySwitches', () => {
 			libraries: [lib('l1', 'Movies', true)],
 			onchange: async () => 'Plex did not answer'
 		});
-		await fireEvent.click(screen.getByRole('switch', { name: 'Organise Movies' }));
+		await fireEvent.click(screen.getByRole('switch', { name: 'Organize Movies' }));
 		await waitFor(() => expect(toasts.map((t) => t.message)).toEqual(['Plex did not answer']));
 	});
 });

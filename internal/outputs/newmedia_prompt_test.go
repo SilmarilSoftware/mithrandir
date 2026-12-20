@@ -64,7 +64,7 @@ func TestNewMediaPromptsStayWithinTheWindow(t *testing.T) {
 				if len(p.Cols) == 0 || len(p.Cols) > maxCollectionsPerCall {
 					t.Errorf("prompt %d lists %d collections", i, len(p.Cols))
 				}
-				if !strings.HasPrefix(p.Text, "New film: "+film.Title) || !strings.Contains(p.Text, "\n1 | ") {
+				if !strings.HasPrefix(p.Text, "New movie: "+film.Title) || !strings.Contains(p.Text, "\n1 | ") {
 					t.Errorf("prompt %d = %q, want the film then collections from 1", i, p.Text[:min(len(p.Text), 200)])
 				}
 				if strings.Contains(p.Text, "A fourth film") {

@@ -23,12 +23,12 @@ test('the owner organises a TV library: browses its shows, gets suggestions, add
 	await connect.getByRole('button', { name: 'Continue', exact: true }).click();
 
 	// The TV library starts off like the film ones; the owner organises it alone.
-	const pick = page.getByRole('region', { name: 'Pick the libraries to organise' });
-	const tv = pick.getByRole('switch', { name: 'Organise TV Shows' });
+	const pick = page.getByRole('region', { name: 'Pick the libraries to organize' });
+	const tv = pick.getByRole('switch', { name: 'Organize TV Shows' });
 	await expect(tv).toHaveAttribute('aria-checked', 'false');
 	await tv.click();
 	await pick.getByRole('button', { name: 'Continue with 1 library' }).click();
-	await expect(pick).toContainText('Organising TV Shows.');
+	await expect(pick).toContainText('Organizing TV Shows.');
 
 	// A TV library is indexed for chat like a film one; the owner asks for
 	// suggestions in First look.

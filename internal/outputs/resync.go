@@ -75,7 +75,7 @@ func (s *Service) Resync(ctx context.Context, j *jobs.Job) error {
 		return err
 	}
 	if len(recorded) == 0 {
-		return jobs.Permanent(fmt.Errorf("none of the films recorded for the %s %q are in the library, so nothing was changed", o.Kind, o.Title))
+		return jobs.Permanent(fmt.Errorf("none of the titles recorded for the %s %q are in the library, so nothing was changed", o.Kind, o.Title))
 	}
 	_, conn, pms, err := s.libraryClient(ctx, tn, o.LibraryID)
 	if err != nil {

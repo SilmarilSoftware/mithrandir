@@ -23,7 +23,7 @@ var ErrPullRunning = errors.New("a sync from Plex of this collection or playlist
 
 // ErrNotSyncedYet means Plex holds a film the library's last sync did not
 // see, so Mithrandir cannot record it yet.
-var ErrNotSyncedYet = errors.New("some films in it in Plex are not in Mithrandir yet; sync the library, then try again")
+var ErrNotSyncedYet = errors.New("some titles in it in Plex are not in Mithrandir yet; sync the library, then try again")
 
 // StartPull queues a sync from Plex of one of the user's outputs. If one is
 // already queued or running, it returns that run and started is false. It

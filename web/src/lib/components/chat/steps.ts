@@ -99,8 +99,8 @@ export function savedSteps(messages: Message[]): Step[] {
 }
 
 /**
- * What a filter asked for, in the library's words: "comedy films by Buster
- * Keaton before 1930", "films of 90 minutes or less", "drama shows".
+ * What a filter asked for, in the library's words: "comedy movies by Buster
+ * Keaton before 1930", "movies of 90 minutes or less", "drama shows".
  */
 function filterWords(input: Record<string, unknown>, many: string): string {
 	const genre = str(input.genre).toLowerCase();
@@ -110,7 +110,7 @@ function filterWords(input: Record<string, unknown>, many: string): string {
 	add('with', input.actor);
 	add('from', input.studio);
 	add('in', input.collection);
-	add('labelled', input.label);
+	add('labeled', input.label);
 	const [year, from, to] = [num(input.year), num(input.yearFrom), num(input.yearTo)];
 	if (year) parts.push(`from ${year}`);
 	else if (from && to) parts.push(from === to ? `from ${from}` : `from ${from} to ${to}`);
@@ -125,7 +125,7 @@ function filterWords(input: Record<string, unknown>, many: string): string {
 
 /**
  * One step in words, past tense once it is done: "Searched Movies for
- * “heists”". mediaType is the library's, for its words: films or shows.
+ * “heists”". mediaType is the library's, for its words: movies or shows.
  */
 export function stepWords(step: Step, library: string, mediaType?: string): string {
 	const d = step.done;

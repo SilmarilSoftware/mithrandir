@@ -27,7 +27,7 @@ export const suggestions = (mediaType?: string) =>
 		: [
 				'Something silent and funny',
 				'A thriller for tonight',
-				'Films under 90 minutes',
+				'Movies under 90 minutes',
 				'What is missing a collection?'
 			];
 
@@ -77,15 +77,15 @@ export function serverLine(group: ServerGroup, now: Date): string {
 	return next ? `${synced} · ${next.charAt(0).toLowerCase()}${next.slice(1)}` : synced;
 }
 
-/** "3 libraries organised on 2 servers · 10 not organised yet". */
+/** "3 libraries organized on 2 servers · 10 not organized yet". */
 export function librariesLine(libs: HomeLibrary[]): string {
 	const on = libs.filter((l) => l.enabled);
 	const off = libs.length - on.length;
 	const servers = new Set(on.map((l) => l.connectionId)).size;
-	const organised = on.length
-		? `${on.length} ${on.length === 1 ? 'library' : 'libraries'} organised${servers > 1 ? ` on ${servers} servers` : ''}`
+	const organized = on.length
+		? `${on.length} ${on.length === 1 ? 'library' : 'libraries'} organized${servers > 1 ? ` on ${servers} servers` : ''}`
 		: '';
-	return [organised, off ? `${off} not organised yet` : ''].filter(Boolean).join(' · ');
+	return [organized, off ? `${off} not organized yet` : ''].filter(Boolean).join(' · ');
 }
 
 /** How much of the library chat can search: "21 of 21". */
@@ -106,7 +106,7 @@ const jobNames: Record<string, (many: string) => string> = {
  * What a running job on a library card says: "Auto-categorizing · 3 of 8".
  * A job Mithrandir queued on its own says so: a sync the schedule queued
  * runs "automatically", and a categorization a sync queued runs "after sync".
- * mediaType is the library's, for its words: films or shows.
+ * mediaType is the library's, for its words: movies or shows.
  */
 export function jobLine(job: Job, mediaType?: string): string {
 	let name = jobNames[job.type]?.(nouns(mediaType).many) ?? 'Working';

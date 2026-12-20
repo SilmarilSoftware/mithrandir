@@ -25,7 +25,7 @@
 	const starts = $derived([
 		{ name: 'New chat', values: report.chats.new ?? [] },
 		{ name: 'From a collection', values: report.chats.fromCollection ?? [] },
-		{ name: 'From a film', values: report.chats.fromFilm ?? [] }
+		{ name: 'From a movie or show', values: report.chats.fromFilm ?? [] }
 	]);
 	const messages = $derived([{ name: 'Messages', values: report.chats.messages ?? [] }]);
 	const active = $derived([
@@ -61,7 +61,7 @@
 			value={count(t.servers)}
 			note={plural(t.libraries, 'library', 'libraries')}
 		/>
-		<Stat label="Films" value={count(t.films)} note="{count(t.searchable)} searchable" />
+		<Stat label="Titles" value={count(t.films)} note="{count(t.searchable)} searchable" />
 		<Stat
 			label="Collections"
 			value={count(t.collections)}
@@ -197,7 +197,7 @@
 						<th class="py-2 pr-4 font-medium">Name</th>
 						<th class="py-2 pr-4 text-right font-medium">Servers</th>
 						<th class="py-2 pr-4 text-right font-medium">Libraries</th>
-						<th class="py-2 pr-4 text-right font-medium">Films</th>
+						<th class="py-2 pr-4 text-right font-medium">Titles</th>
 						<th class="py-2 pr-4 text-right font-medium">Chats</th>
 						<th class="py-2 pr-4 text-right font-medium">Collections</th>
 						<th class="py-2 text-right font-medium">Playlists</th>
@@ -244,10 +244,10 @@
 		<Card
 			class="min-w-0"
 			title="Search index"
-			description="The vectors that let chat search films by meaning. Each film's vector is stored once, however many people have the film."
+			description="The vectors that let chat search movies and shows by meaning. Each title's vector is stored once, however many people have it."
 		>
 			<dl class="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
-				<dt class="text-muted-fg">Searchable films</dt>
+				<dt class="text-muted-fg">Searchable titles</dt>
 				<dd>{count(t.searchable)} of {count(t.films)}</dd>
 				<dt class="text-muted-fg">Vectors</dt>
 				<dd>{count(v.stored)}{v.dimensions ? `, ${v.dimensions} dimensions each` : ''}</dd>

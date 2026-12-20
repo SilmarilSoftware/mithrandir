@@ -36,12 +36,12 @@ describe('groupConversations', () => {
 });
 
 describe('libraryLine', () => {
-	it('names the library and counts its films, shows or items', () => {
+	it('names the library and counts its movies, shows or items', () => {
 		expect(libraryLine({ title: 'Movies', itemCount: 21, mediaType: 'movie' })).toBe(
-			'Movies · 21 films'
+			'Movies · 21 movies'
 		);
 		expect(libraryLine({ title: 'Shorts', itemCount: 1, mediaType: 'movie' })).toBe(
-			'Shorts · 1 film'
+			'Shorts · 1 movie'
 		);
 		expect(libraryLine({ title: 'TV', itemCount: 3, mediaType: 'show' })).toBe('TV · 3 shows');
 		expect(libraryLine({ title: 'Music', itemCount: 0, mediaType: 'artist' })).toBe(
@@ -52,6 +52,6 @@ describe('libraryLine', () => {
 	it('takes the library’s name with its server when one is given', () => {
 		expect(
 			libraryLine({ title: 'Movies', itemCount: 21, mediaType: 'movie' }, 'Movies · JVision')
-		).toBe('Movies · JVision · 21 films');
+		).toBe('Movies · JVision · 21 movies');
 	});
 });

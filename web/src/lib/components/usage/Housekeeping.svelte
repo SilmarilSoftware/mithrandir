@@ -26,9 +26,9 @@
 >
 	<dl class="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
 		<dt class="text-muted-fg">Waiting for auto-categorize</dt>
-		<dd>{h.uncategorized ? `${plural(h.uncategorized, 'group')} of films` : 'None'}</dd>
+		<dd>{h.uncategorized ? `${plural(h.uncategorized, 'group')} of titles` : 'None'}</dd>
 		<dt class="text-muted-fg">Not yet searchable</dt>
-		<dd>{films > searchable ? plural(films - searchable, 'film') : 'None'}</dd>
+		<dd>{films > searchable ? plural(films - searchable, 'title') : 'None'}</dd>
 		<dt class="text-muted-fg">Database</dt>
 		<dd>{size(db.fileBytes)}{db.freeBytes ? `, ${size(db.freeBytes)} of it free` : ''}</dd>
 		<dt class="text-muted-fg">Last compacted</dt>

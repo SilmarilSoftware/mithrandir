@@ -206,10 +206,10 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 		.getByRole('button', { name: 'Continue', exact: true })
 		.click();
 	// The first sync lists the libraries off; organise Films.
-	const pick = page.getByRole('region', { name: 'Pick the libraries to organise' });
-	await pick.getByRole('switch', { name: 'Organise Films' }).click({ timeout: 3 * 60_000 });
+	const pick = page.getByRole('region', { name: 'Pick the libraries to organize' });
+	await pick.getByRole('switch', { name: 'Organize Films' }).click({ timeout: 3 * 60_000 });
 	await pick.getByRole('button', { name: 'Continue with 1 library' }).click();
-	await expect(pick).toContainText('Organising Films', { timeout: 3 * 60_000 });
+	await expect(pick).toContainText('Organizing Films', { timeout: 3 * 60_000 });
 
 	// Nothing categorizes on its own: once Films synced and indexed, the owner
 	// runs auto-categorize from its card on Home, and the model proposes what
@@ -260,12 +260,12 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 	await expect(page.getByRole('heading', { name: 'What would you like to watch?' })).toBeVisible();
 	await page
 		.getByRole('textbox', { name: 'Message' })
-		.fill('Which Buster Keaton films are in my library?');
+		.fill('Which Buster Keaton movies are in my library?');
 	await page.getByRole('button', { name: 'Send' }).click();
 	const answer = page
 		.getByRole('list', { name: 'Messages' })
 		.getByRole('listitem', { name: 'Mithrandir' });
-	await expect(answer).toContainText(/(Looked through|Searched) Films for .+ · [1-9]\d* films?/, {
+	await expect(answer).toContainText(/(Looked through|Searched) Films for .+ · [1-9]\d* movies?/, {
 		timeout: modelWait
 	});
 });

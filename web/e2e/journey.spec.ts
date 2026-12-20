@@ -26,11 +26,11 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 		.getByRole('button', { name: 'Connect', exact: true })
 		.click();
 	await connect.getByRole('button', { name: 'Continue', exact: true }).click();
-	const pick = page.getByRole('region', { name: 'Pick the libraries to organise' });
-	await pick.getByRole('switch', { name: 'Organise Movies' }).click();
+	const pick = page.getByRole('region', { name: 'Pick the libraries to organize' });
+	await pick.getByRole('switch', { name: 'Organize Movies' }).click();
 	await fitsTheScreen(page);
 	await pick.getByRole('button', { name: 'Continue with 1 library' }).click();
-	await expect(pick).toContainText('Organising Movies.');
+	await expect(pick).toContainText('Organizing Movies.');
 	// Demo mode comes with its models set; the step still waits for Continue.
 	const models = page.getByRole('region', { name: 'Choose an AI model' });
 	await models.getByRole('button', { name: 'Continue', exact: true }).click();
@@ -58,10 +58,10 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 	await expect(lookHeader).toHaveAttribute('aria-expanded', 'false');
 	await lookHeader.click();
 	await expect(look.getByRole('status', { name: 'Movies status' })).toHaveText(
-		'38 films · 2 proposals waiting in Review'
+		'38 movies · 2 proposals waiting in Review'
 	);
 	await pick.getByRole('button', { name: /Pick the libraries/ }).click();
-	await expect(pick.getByRole('switch', { name: 'Organise Movies' })).toHaveAttribute(
+	await expect(pick.getByRole('switch', { name: 'Organize Movies' })).toHaveAttribute(
 		'aria-checked',
 		'true'
 	);
@@ -90,11 +90,11 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 	// Picking a follow-up puts it in the phone composer without sending a second message.
 	await page
 		.getByRole('group', { name: 'Follow-up questions' })
-		.getByRole('button', { name: 'Find similar films' })
+		.getByRole('button', { name: 'Find similar movies' })
 		.click();
 	const reply = page.getByRole('textbox', { name: 'Message' });
 	await expect(reply).toBeFocused();
-	await expect(reply).toHaveValue('Find more films like these in my library.');
+	await expect(reply).toHaveValue('Find more movies like these in my library.');
 	await expect(page.getByRole('listitem', { name: 'You', exact: true })).toHaveCount(1);
 	await fitsTheScreen(page);
 	await reply.clear();
@@ -166,7 +166,7 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 	await expect(movies).toBeVisible();
 	await fitsTheScreen(page);
 	await movies.click();
-	const grid = page.getByRole('list', { name: 'Films' }).getByRole('listitem');
+	const grid = page.getByRole('list', { name: 'Movies' }).getByRole('listitem');
 	await expect(grid).toHaveCount(38);
 	await fitsTheScreen(page);
 	await page.getByRole('link', { name: 'Not in a collection' }).click();
