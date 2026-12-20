@@ -316,4 +316,24 @@ describe('MessageView', () => {
 		const at = items.indexOf(lines[0].closest('li')!);
 		expect(items[at + 1]).toHaveTextContent('Any with Harold Lloyd?');
 	});
+
+	it('marks the newest turn that gave up detail to make room', () => {
+		render(MessageView, {
+			messages: [
+				message('m1', 'user', 'Christmas movies'),
+				message('m2', 'assistant', 'Seven.'),
+				message('m3', 'user', 'Which is shortest?'),
+				message('m4', 'assistant', 'Elf.')
+			],
+			turn: null,
+			trimmedThrough: 'm1',
+			trimNote: 'Searches above now keep only their titles, to make room'
+		});
+
+		const line = screen.getByText('Searches above now keep only their titles, to make room');
+		const items = screen.getAllByRole('listitem');
+		const at = items.indexOf(line.closest('li')!);
+		expect(items[at - 1]).toHaveTextContent('Seven.');
+		expect(items[at + 1]).toHaveTextContent('Which is shortest?');
+	});
 });

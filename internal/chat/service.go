@@ -91,6 +91,52 @@ func (s *Service) Send(ctx context.Context, tn *store.Tenant, conversationID, te
 	return msg, run, err
 }
 
+// Usage is how a conversation's next message would fill the context window
+// of the chat model the user has picked.
+type Usage struct {
+	Context
+	// Model is the picked model's name. WindowSet is false when its provider
+	// has no context window set and Budget.Window is a guess.
+	Model     string
+	WindowSet bool
+	// TrimmedThrough is the ID of the user message whose turn is the newest
+	// to lose detail, or empty when every earlier turn is sent whole.
+	TrimmedThrough string
+}
+
+// Usage measures msgs, a conversation's stored messages, as the turn
+// answering its next message would send them with the user's picked model.
+// Mentions count as stored, not as the model reads them. No picked model is
+// ErrNoModel.
+func (s *Service) Usage(ctx context.Context, tn *store.Tenant, msgs []store.ChatMessage) (Usage, error) {
+	pick, err := tn.ChatModelPick(ctx)
+	var p store.AIProvider
+	if err == nil {
+		p, err = s.Store.OfferedChatProvider(ctx, pick.ProviderID, pick.Model)
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		return Usage{}, ErrNoModel
+	}
+	if err != nil {
+		return Usage{}, err
+	}
+	history := make([]ai.Message, 0, len(msgs))
+	var users []string // turn i starts at the user message users[i]
+	for _, m := range msgs {
+		history = append(history, aiMessage(m))
+		if m.Role == string(ai.RoleUser) {
+			users = append(users, m.ID)
+		}
+	}
+	u := Usage{Context: NewBudget(p.ContextTokens, fixedTokens).Context(history), Model: pick.Name, WindowSet: p.ContextTokens > 0}
+	for i, k := range u.Turns {
+		if k != KeptAll && i < len(users) {
+			u.TrimmedThrough = users[i]
+		}
+	}
+	return u, nil
+}
+
 // Run is the job handler for JobType. A turn is not retried: its error,
 // written for the user, fails the job, and the user can send again.
 func (s *Service) Run(ctx context.Context, j *jobs.Job) error {

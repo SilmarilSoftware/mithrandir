@@ -351,3 +351,60 @@ func TestChatSeededFromACollection(t *testing.T) {
 		t.Errorf("seedOutput after delete = %v, want none", conv["seedOutput"])
 	}
 }
+
+// A conversation says how its next message would fill the picked chat
+// model's window, and which turns already lost detail to make room.
+func TestConversationContext(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newAuthEnv(t, testOrigin)
+	r := e.newReviewer(t, "plex-a", fakeAccountToken)
+	_, conv := e.review(t, r.s, "POST", "/api/v1/libraries/"+r.libraryID+"/conversations", map[string]any{})
+	id := conv["id"].(string)
+	path := "/api/v1/conversations/" + id
+
+	if _, body := e.review(t, r.s, "GET", path, nil); body["context"] != nil {
+		t.Errorf("context with no chat model = %v, want none", body["context"])
+	}
+	if _, err := e.st.BootstrapAIProvider(ctx, store.AIProvider{ID: "prov-1", Type: ai.TypeOllama, Name: "Local",
+		BaseURL: "http://ollama.invalid", Tools: true, ContextTokens: 4096}, map[string]string{ai.ModelRoleChat: "small"}); err != nil {
+		t.Fatal(err)
+	}
+	// Two turns: a search with long cards, then a short question. On a 4k
+	// window the first turn's search no longer fits whole.
+	cards := strings.Repeat("1 | Alien (1979, 117 min) | Sci-Fi, Horror | dir. Ridley Scott | Sigourney Weaver, Tom Skerritt\n", 60)
+	result, _ := json.Marshal(map[string]string{"cards": cards})
+	var first string
+	for _, m := range []store.NewChatMessage{
+		{Role: "user", Text: "Something scary"},
+		{Role: "assistant", ToolCalls: []store.ToolCall{{ID: "c1", Name: "filter_library", Input: json.RawMessage(`{"genre":"Horror"}`)}}},
+		{Role: "tool", ToolResults: []store.ToolResult{{CallID: "c1", Name: "filter_library", Output: result}}},
+		{Role: "assistant", Text: "Alien, for a start."},
+		{Role: "user", Text: "How long is it?"},
+		{Role: "assistant", Text: "117 minutes."},
+	} {
+		m.ConversationID = id
+		saved, err := r.tn.AppendChatMessage(ctx, m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if first == "" {
+			first = saved.ID
+		}
+	}
+	status, body := e.review(t, r.s, "GET", path, nil)
+	c, _ := body["context"].(map[string]any)
+	if status != http.StatusOK || c == nil {
+		t.Fatalf("GET conversation = %d %v, want its context", status, body)
+	}
+	if c["window"] != 4096.0 || c["windowSet"] != true || c["percent"] != 100.0 || c["model"] == "" {
+		t.Errorf("context = %v, want a full 4,096-token window of the picked model", c)
+	}
+	if c["trimmedThrough"] != first || c["titles"].(float64)+c["wordsOnly"].(float64) != 1 || c["dropped"] != 0.0 {
+		t.Errorf("context = %v, want the first turn, %s, trimmed and none dropped", c, first)
+	}
+	room, reserved, used := c["room"].(float64), c["reserved"].(float64), c["instructions"].(float64)+c["words"].(float64)+c["tools"].(float64)
+	if room <= 0 || used > c["instructions"].(float64)+room || c["instructions"].(float64)+room+reserved != 4096 {
+		t.Errorf("context = %v, want what is sent within the room, and room plus reserve the whole window", c)
+	}
+}

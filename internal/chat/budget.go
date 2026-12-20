@@ -181,7 +181,30 @@ func (b Budget) FitToolResults(msgs []ai.Message, results []ai.ToolResult) []ai.
 // changed. A turn calls it once on the stored conversation, before its own
 // tool rounds are added, and then CheckPrompt before each model call.
 func (b Budget) FitHistory(msgs []ai.Message) []ai.Message {
-	last := -1
+	turns, _, last := b.fit(msgs)
+	if last < 0 {
+		return nil
+	}
+	return append(slices.Concat(turns...), msgs[last])
+}
+
+// Kept is how much of an earlier turn FitHistory sends.
+type Kept int
+
+// What FitHistory keeps of an earlier turn, from the most to the least.
+const (
+	KeptAll    Kept = iota // the turn as stored
+	KeptTitles             // its tool results cut to each card's alias and title
+	KeptWords              // only the user's message and the assistant's text
+	KeptNone               // nothing: the turn is left out
+)
+
+// fit is FitHistory's work: the turns before the last user message of msgs,
+// which is at index last (-1 when msgs has none), shrunk to fit History, and
+// how much of each turn it kept. A shrink step that leaves a turn no smaller
+// does not count against it.
+func (b Budget) fit(msgs []ai.Message) (turns [][]ai.Message, kept []Kept, last int) {
+	last = -1
 	for i := len(msgs) - 1; i >= 0; i-- {
 		if msgs[i].Role == ai.RoleUser {
 			last = i
@@ -189,9 +212,10 @@ func (b Budget) FitHistory(msgs []ai.Message) []ai.Message {
 		}
 	}
 	if last < 0 {
-		return nil
+		return nil, nil, -1
 	}
-	turns := splitTurns(msgs[:last])
+	turns = splitTurns(msgs[:last])
+	kept = make([]Kept, len(turns))
 	cost := make([]int, len(turns))
 	total := 0
 	for i, t := range turns {
@@ -199,15 +223,70 @@ func (b Budget) FitHistory(msgs []ai.Message) []ai.Message {
 		total += cost[i]
 	}
 	drop := func([]ai.Message) []ai.Message { return nil }
-	for _, shrink := range []func([]ai.Message) []ai.Message{compactTurn, textTurn, drop} {
+	for step, shrink := range []func([]ai.Message) []ai.Message{compactTurn, textTurn, drop} {
 		for i := 0; i < len(turns) && total > b.History; i++ {
 			t := shrink(turns[i])
 			c := turnTokens(t)
+			if c < cost[i] {
+				kept[i] = Kept(step + 1)
+			}
 			total += c - cost[i]
 			turns[i], cost[i] = t, c
 		}
 	}
-	return append(slices.Concat(turns...), msgs[last])
+	return turns, kept, last
+}
+
+// Context is how the next message of a conversation would fill the chat
+// model's context window: the budget, and what the earlier turns would send
+// after FitHistory shrinks them, in estimated tokens.
+type Context struct {
+	Budget Budget
+	// Words is the user's messages and the assistant's text; Tools is the
+	// tool calls and results, such as search results.
+	Words, Tools int
+	// Turns is how much of each earlier turn would be sent, oldest first.
+	Turns []Kept
+}
+
+// Context measures history, a stored conversation, as the turn answering
+// its next message would send it.
+func (b Budget) Context(history []ai.Message) Context {
+	turns, kept, _ := b.fit(append(slices.Clip(history), ai.Message{Role: ai.RoleUser}))
+	c := Context{Budget: b, Turns: kept}
+	for _, t := range turns {
+		for _, m := range t {
+			n, words := messageTokens(m), messageTokens(ai.Message{Role: m.Role, Text: m.Text})
+			if len(m.ToolCalls) == 0 && len(m.ToolResults) == 0 {
+				words = n
+			}
+			c.Words += min(words, n)
+			c.Tools += n - min(words, n)
+		}
+	}
+	return c
+}
+
+// Used is the share of the room for the fixed prompt and earlier turns that
+// the next message would fill, in percent. It is 100 once any earlier turn
+// sheds detail, though what is left fits just under the room.
+func (c Context) Used() int {
+	room := c.Budget.Fixed + c.Budget.History
+	if room <= 0 || c.Count(KeptAll) < len(c.Turns) {
+		return 100
+	}
+	return min(100, (c.Budget.Fixed+c.Words+c.Tools)*100/room)
+}
+
+// Count is how many earlier turns are kept as k.
+func (c Context) Count(k Kept) int {
+	n := 0
+	for _, t := range c.Turns {
+		if t == k {
+			n++
+		}
+	}
+	return n
 }
 
 // splitTurns splits msgs into turns, each a user message and the messages

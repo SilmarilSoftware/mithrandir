@@ -24,6 +24,8 @@
 	import LibraryPicker from '../ui/LibraryPicker.svelte';
 	import Sheet from '../ui/Sheet.svelte';
 	import ChatModelPicker from './ChatModelPicker.svelte';
+	import ContextGauge from './ContextGauge.svelte';
+	import { trimLine, type ChatContext } from './context';
 	import ConversationList from './ConversationList.svelte';
 	import { libraryNames } from '#lib/library/names.ts';
 	import { nouns } from '#lib/library/nouns.ts';
@@ -91,6 +93,8 @@
 	});
 	let messages = $state<Message[]>([]);
 	let drafts = $state<ChatDraft[]>([]);
+	// How the open chat's next message fills the picked model's window.
+	let context = $state<ChatContext | undefined>();
 	let turn = $state<Turn | null>(null);
 	let index = $state<IndexStatus | null>(null);
 	let failure = $state('');
@@ -202,6 +206,7 @@
 		messages = data.messages ?? [];
 		if (sent && !messages.some((m) => m.id === sent.id)) messages = [...messages, sent];
 		drafts = data.drafts ?? [];
+		context = data.context;
 		opened = {
 			libraryId: data.libraryId,
 			title: data.title,
@@ -234,14 +239,14 @@
 
 	function open(id: string) {
 		leaveSuggestion();
-		[current, messages, drafts, turn, sendError] = [id, [], [], null, ''];
+		[current, messages, drafts, turn, sendError, context] = [id, [], [], null, '', undefined];
 		opened = { libraryId: '', title: '' };
 		if (subscribed) void loadConversation();
 	}
 
 	function startNew() {
 		leaveSuggestion();
-		[current, messages, drafts, turn, sendError] = ['', [], [], null, ''];
+		[current, messages, drafts, turn, sendError, context] = ['', [], [], null, '', undefined];
 		opened = { libraryId: '', title: '' };
 		loads++;
 	}
@@ -629,6 +634,8 @@
 					queued={waiting}
 					onunqueue={unqueue}
 					{debug}
+					trimmedThrough={context?.trimmedThrough}
+					trimNote={context ? trimLine(context) : ''}
 					library={library?.title ?? listed?.libraryTitle}
 					mediaType={library?.mediaType}
 					onstaged={(id, proposalId) =>
@@ -721,7 +728,11 @@
 					bind:saving={picking}
 					{admin}
 					onfailure={(m) => (sendError = m)}
+					onpicked={() => void loadConversation()}
 				/>
+				{#if !welcome && context}
+					<ContextGauge usage={context} {admin} mediaType={library?.mediaType} />
+				{/if}
 				<Button
 					type="submit"
 					size="icon"

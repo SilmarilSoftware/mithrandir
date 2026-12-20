@@ -460,3 +460,69 @@ func TestCheckPrompt(t *testing.T) {
 		})
 	}
 }
+
+func TestContext(t *testing.T) {
+	small, large := NewBudget(4096, 600), NewBudget(131072, 1500)
+	tests := []struct {
+		name      string
+		budget    Budget
+		msgs      []ai.Message
+		want      []Kept
+		wantFull  bool // Used is 100
+		wantTools bool // some tool calls or results are still sent
+	}{
+		{"empty", small, nil, []Kept{}, false, false},
+		{"short conversation sends every turn whole", small, conversation(2, 50), []Kept{KeptAll, KeptAll}, false, true},
+		{"4k sheds the oldest tool rounds first", small, conversation(5, 100), []Kept{KeptWords, KeptAll, KeptAll, KeptAll, KeptAll}, true, true},
+		{"4k then leaves the oldest turns out", small, conversation(10, 100), []Kept{KeptNone, KeptWords, KeptWords, KeptWords, KeptWords, KeptWords, KeptWords, KeptWords, KeptWords, KeptWords}, true, false},
+		{"large window keeps them all", large, conversation(10, 100), slices.Repeat([]Kept{KeptAll}, 10), false, true},
+		// A turn only of words has nothing to shed but itself.
+		{"words alone count as words", small, []ai.Message{user("hi"), assistant("hello")}, []Kept{KeptAll}, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := tt.budget.Context(tt.msgs)
+			if !slices.Equal(c.Turns, tt.want) && (len(c.Turns) != 0 || len(tt.want) != 0) {
+				t.Errorf("Turns = %v, want %v", c.Turns, tt.want)
+			}
+			// What Context counts is what the next turn would send.
+			sent := tt.budget.FitHistory(append(slices.Clone(tt.msgs), user("")))
+			if n := turnTokens(sent[:len(sent)-1]); c.Words+c.Tools != n {
+				t.Errorf("Words %d + Tools %d = %d, want the %d tokens FitHistory sends", c.Words, c.Tools, c.Words+c.Tools, n)
+			}
+			if (c.Tools > 0) != tt.wantTools {
+				t.Errorf("Tools = %d, want tools sent %v", c.Tools, tt.wantTools)
+			}
+			if used := c.Used(); (used == 100) != tt.wantFull || used < 0 || used > 100 {
+				t.Errorf("Used = %d, want full %v", used, tt.wantFull)
+			}
+			if c.Count(KeptAll)+c.Count(KeptTitles)+c.Count(KeptWords)+c.Count(KeptNone) != len(c.Turns) {
+				t.Errorf("counts do not add up to %d turns", len(c.Turns))
+			}
+		})
+	}
+}
+
+// The Christmas chat of TestFitHistoryKeepsRepliesWhenToolResultsAreLarge,
+// measured before its next message: on 32k the searches keep their titles.
+func TestContextCountsShortenedSearches(t *testing.T) {
+	turn := []ai.Message{
+		user("Which movies are missing from Christmas?"),
+		{Role: ai.RoleAssistant, ToolCalls: []ai.ToolCall{toolCall(1, `{"collection":"Christmas"}`)}},
+		{Role: ai.RoleTool, ToolResults: []ai.ToolResult{{ID: "c1", Name: "filter_library", Output: cardsResult(1, 80)}}},
+		assistant("I found three to add."),
+	}
+	c := NewBudget(32768, 1000).Context(turn)
+	if !slices.Equal(c.Turns, []Kept{KeptTitles}) || c.Count(KeptTitles) != 1 {
+		t.Fatalf("Turns = %v, want the search cut to titles", c.Turns)
+	}
+	if c.Tools == 0 || c.Words == 0 || c.Used() != 100 {
+		t.Errorf("Context = words %d, tools %d, used %d; want both sent, and full once a turn shed detail", c.Words, c.Tools, c.Used())
+	}
+}
+
+func TestContextUsedWithNoRoom(t *testing.T) {
+	if got := (Context{}).Used(); got != 100 {
+		t.Errorf("Used with no room = %d, want 100", got)
+	}
+}

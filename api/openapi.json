@@ -892,6 +892,88 @@
         ],
         "type": "object"
       },
+      "ChatContextJSON": {
+        "additionalProperties": false,
+        "properties": {
+          "dropped": {
+            "description": "Earliest turns left out",
+            "format": "int64",
+            "type": "integer"
+          },
+          "instructions": {
+            "description": "The system prompt and tools, as the chat budget counts them",
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "description": "The picked chat model's name",
+            "type": "string"
+          },
+          "percent": {
+            "description": "How full the room for the instructions and earlier messages is, 0 to 100; at 100 older messages shed detail",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reserved": {
+            "description": "The rest of the window, kept for the next message, its tool results and the reply",
+            "format": "int64",
+            "type": "integer"
+          },
+          "room": {
+            "description": "The most that earlier messages may take before older ones shed detail",
+            "format": "int64",
+            "type": "integer"
+          },
+          "titles": {
+            "description": "Earlier turns whose search results are cut to titles",
+            "format": "int64",
+            "type": "integer"
+          },
+          "tools": {
+            "description": "Earlier tool calls and results, such as search results, as the next message would send them",
+            "format": "int64",
+            "type": "integer"
+          },
+          "trimmedThrough": {
+            "description": "The person's message whose turn is the newest to lose detail; absent when none has",
+            "type": "string"
+          },
+          "window": {
+            "description": "The picked chat model's context window",
+            "format": "int64",
+            "type": "integer"
+          },
+          "windowSet": {
+            "description": "False when the model's provider has no context window set and Mithrandir assumes one",
+            "type": "boolean"
+          },
+          "words": {
+            "description": "Earlier messages' text, as the next message would send it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "wordsOnly": {
+            "description": "Earlier turns sent without their tool calls and results",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "percent",
+          "model",
+          "window",
+          "windowSet",
+          "instructions",
+          "words",
+          "tools",
+          "room",
+          "reserved",
+          "titles",
+          "wordsOnly",
+          "dropped"
+        ],
+        "type": "object"
+      },
       "ChatDebugSettingsBody": {
         "additionalProperties": false,
         "properties": {
@@ -1648,6 +1730,10 @@
             "format": "uri",
             "readOnly": true,
             "type": "string"
+          },
+          "context": {
+            "$ref": "#/components/schemas/ChatContextJSON",
+            "description": "How the next message would fill the picked chat model's context window; absent when no chat model is picked"
           },
           "createdAt": {
             "format": "date-time",

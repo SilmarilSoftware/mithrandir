@@ -1981,6 +1981,64 @@ export interface components {
 			/** @description tool_started, tool_finished: the tool's name */
 			tool?: string;
 		};
+		ChatContextJSON: {
+			/**
+			 * Format: int64
+			 * @description Earliest turns left out
+			 */
+			dropped: number;
+			/**
+			 * Format: int64
+			 * @description The system prompt and tools, as the chat budget counts them
+			 */
+			instructions: number;
+			/** @description The picked chat model's name */
+			model: string;
+			/**
+			 * Format: int64
+			 * @description How full the room for the instructions and earlier messages is, 0 to 100; at 100 older messages shed detail
+			 */
+			percent: number;
+			/**
+			 * Format: int64
+			 * @description The rest of the window, kept for the next message, its tool results and the reply
+			 */
+			reserved: number;
+			/**
+			 * Format: int64
+			 * @description The most that earlier messages may take before older ones shed detail
+			 */
+			room: number;
+			/**
+			 * Format: int64
+			 * @description Earlier turns whose search results are cut to titles
+			 */
+			titles: number;
+			/**
+			 * Format: int64
+			 * @description Earlier tool calls and results, such as search results, as the next message would send them
+			 */
+			tools: number;
+			/** @description The person's message whose turn is the newest to lose detail; absent when none has */
+			trimmedThrough?: string;
+			/**
+			 * Format: int64
+			 * @description The picked chat model's context window
+			 */
+			window: number;
+			/** @description False when the model's provider has no context window set and Mithrandir assumes one */
+			windowSet: boolean;
+			/**
+			 * Format: int64
+			 * @description Earlier messages' text, as the next message would send it
+			 */
+			words: number;
+			/**
+			 * Format: int64
+			 * @description Earlier turns sent without their tool calls and results
+			 */
+			wordsOnly: number;
+		};
 		ChatDebugSettingsBody: {
 			/**
 			 * Format: uri
@@ -2250,6 +2308,8 @@ export interface components {
 			 * @example https://example.com/api/v1/schemas/ConversationDetailOutputBody.json
 			 */
 			readonly $schema?: string;
+			/** @description How the next message would fill the picked chat model's context window; absent when no chat model is picked */
+			context?: components['schemas']['ChatContextJSON'];
 			/** Format: date-time */
 			createdAt: string;
 			/** @description Oldest first */

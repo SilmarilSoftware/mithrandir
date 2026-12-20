@@ -87,6 +87,15 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 	await expect(draft.getByRole('list', { name: 'Items' }).getByRole('listitem')).toHaveCount(7);
 	await expect(page.getByRole('textbox', { name: 'Message' })).toBeInViewport();
 	await fitsTheScreen(page);
+	// The gauge beside Send opens what the next message sends.
+	await page.getByRole('button', { name: /^Context \d+% full$/ }).click();
+	const usage = page.getByRole('dialog', { name: 'Context' });
+	await expect(
+		usage.getByRole('list', { name: 'How it is used' }).getByRole('listitem')
+	).toHaveCount(5);
+	await fitsTheScreen(page);
+	await page.keyboard.press('Escape');
+	await expect(usage).toBeHidden();
 	// Picking a follow-up puts it in the phone composer without sending a second message.
 	await page
 		.getByRole('group', { name: 'Follow-up questions' })

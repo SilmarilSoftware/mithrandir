@@ -28,7 +28,9 @@
 		debug = false,
 		queued = [],
 		onunqueue = () => {},
-		onstaged = () => {}
+		onstaged = () => {},
+		trimmedThrough,
+		trimNote = ''
 	}: {
 		messages: Message[];
 		drafts?: ChatDraft[];
@@ -54,6 +56,12 @@
 		/** Takes a waiting message back into the composer to edit, or drops it. */
 		onunqueue?: (id: number, edit: boolean) => void;
 		onstaged?: (draftId: string, proposalId: string) => void;
+		/**
+		 * The user message whose turn is the newest to give up detail to make
+		 * room in the model's window; trimNote, a quiet line, follows it.
+		 */
+		trimmedThrough?: string;
+		trimNote?: string;
 	} = $props();
 
 	// One user message and Mithrandir's answer to it per turn; the answer's
@@ -250,6 +258,13 @@
 						{/if}
 					</p>
 				{/if}
+			</li>
+		{/if}
+		{#if trimNote && t.user && t.user.id === trimmedThrough}
+			<li class="flex items-center gap-3 text-center text-xs text-muted-fg">
+				<span aria-hidden="true" class="h-px flex-1 bg-border"></span>
+				{trimNote}
+				<span aria-hidden="true" class="h-px flex-1 bg-border"></span>
 			</li>
 		{/if}
 	{/each}
