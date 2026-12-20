@@ -39,10 +39,10 @@ plumbing. That means:
 - **Hide the machinery.** No raw tool names, token counts, IDs or debug links
   in a person's way. Model names and token counts belong in Settings › Usage,
   which only admins see. One exception: when an admin offers more than one
-  chat model, the chat box shows the picked model's name beside Send, its
-  menu gives each model's name, note and where it runs, and a quiet
-  "Switched to" line marks where a chat changed model. A second: in a
-  chat, a small gauge and percent sit between the model and Send, coral
+  chat model, the picked model's name sits on a quiet line under the chat
+  box, its menu gives each model's name, note and where it runs, and a
+  quiet "Switched to" line marks where a chat changed model. A second: in
+  a chat, a small gauge and percent follow the model on that line, coral
   from 80%. It opens what the next message sends (instructions and
   tools, messages and replies, search results, free, kept for the reply)
   as shares of the room; only admins see token counts, the model's window
@@ -197,7 +197,7 @@ border and shadow, rows that highlight in `raised`, a coral tick on the
 current choice, an optional quiet word beside a label (Default) and second
 line, and an optional quiet footer note. Its button comes in three looks:
 `field` in forms and filters, `pill` for the library in the chat box,
-and `quiet` text such as the chat model beside Send.
+and `quiet` text such as the chat model under the chat box.
 
 **Charts** are plain SVG in `usage/BarChart.svelte`, with no chart library:
 columns over time, stacked by series, at most four series plus "Other"

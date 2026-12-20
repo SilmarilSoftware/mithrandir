@@ -87,7 +87,7 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 	await expect(draft.getByRole('list', { name: 'Items' }).getByRole('listitem')).toHaveCount(7);
 	await expect(page.getByRole('textbox', { name: 'Message' })).toBeInViewport();
 	await fitsTheScreen(page);
-	// The gauge beside Send opens what the next message sends.
+	// The gauge under the chat box opens what the next message sends.
 	await page.getByRole('button', { name: /^Context \d+% full$/ }).click();
 	const usage = page.getByRole('dialog', { name: 'Context' });
 	await expect(

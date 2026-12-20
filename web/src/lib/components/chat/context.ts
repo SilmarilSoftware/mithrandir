@@ -3,7 +3,7 @@ import { counted } from '#lib/library/nouns.ts';
 
 // How a chat's next message fills the chat model's context window, as the
 // conversation's detail reports it (chatContextJSON), turned into what the
-// gauge beside Send shows. Token counts are estimates; only admins see them.
+// gauge under the chat box shows. Token counts are estimates; only admins see them.
 
 export type ChatContext = components['schemas']['ChatContextJSON'];
 

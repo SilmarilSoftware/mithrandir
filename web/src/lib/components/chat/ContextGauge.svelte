@@ -4,7 +4,7 @@
 	import { nouns } from '#lib/library/nouns.ts';
 	import { contextRows, hotAt, trimNote, type ChatContext, type ContextRow } from './context';
 
-	// How full this chat is, beside Send: a small gauge and percent that opens
+	// How full this chat is, under the chat box: a small gauge and percent that opens
 	// what the next message sends. Everyone sees shares of the room; an admin
 	// also sees the estimated tokens, the model's window and where to set it.
 	// The gauge turns coral from hotAt, and a full chat says what it gave up.
@@ -46,7 +46,7 @@
 		aria-label={`Context ${usage.percent}% full`}
 		title="How full this chat is"
 		class={[
-			'flex h-11 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs tabular-nums hover:bg-raised aria-expanded:bg-raised',
+			'flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs tabular-nums hover:bg-raised aria-expanded:bg-raised',
 			hot ? 'font-semibold text-accent' : 'text-muted-fg'
 		]}
 	>
