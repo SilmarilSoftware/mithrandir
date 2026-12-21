@@ -995,7 +995,7 @@ export interface paths {
 		};
 		/**
 		 * Live events for the signed-in user, such as job progress and chat replies
-		 * @description A Server-Sent Events stream. It starts with a ready event; a job event follows each time one of the user's jobs starts, reports progress, is retried or finishes, chat events carry each step of the user's chat turns as it happens, and an auto_added event follows each film a collection's auto-apply rule adds. The stream holds no history, so after reconnecting the client reloads job state and conversations from the API.
+		 * @description A Server-Sent Events stream. It starts with a ready event; a job event follows each time one of the user's jobs starts, reports progress, is retried or finishes, chat events carry each step of the user's chat turns as it happens, an auto_added event follows each film a collection's auto-apply rule adds, and a staged event follows each proposal staged outside a job, as an agent does over MCP. The stream holds no history, so after reconnecting the client reloads job state and conversations from the API.
 		 */
 		get: operations['streamEvents'];
 		put?: never;
@@ -3839,6 +3839,12 @@ export interface components {
 			claimed: boolean;
 			/** @description Whether this is the public demo, where POST /api/v1/auth/demo signs a visitor in with no Plex account */
 			publicDemo: boolean;
+		};
+		Staged: {
+			/** @description Its library */
+			libraryId: string;
+			/** @description The staged proposal */
+			proposalId: string;
 		};
 		StartSignInInputBody: {
 			/**
@@ -8838,6 +8844,18 @@ export interface operations {
 								 * @constant
 								 */
 								event: 'ready';
+								/** @description The event ID. */
+								id?: number | string;
+								/** @description The retry time in milliseconds. */
+								retry?: number;
+						  }
+						| {
+								data: components['schemas']['Staged'];
+								/**
+								 * @description The event name.
+								 * @constant
+								 */
+								event: 'staged';
 								/** @description The event ID. */
 								id?: number | string;
 								/** @description The retry time in milliseconds. */

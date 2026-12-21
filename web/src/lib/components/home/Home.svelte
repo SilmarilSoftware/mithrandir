@@ -100,7 +100,13 @@
 		}
 	}
 
-	$effect(() => subscribeJobs(onjob, () => void reload()));
+	// An agent over MCP stages proposals outside any job.
+	function onstaged() {
+		void loadProposals();
+		void refreshNav();
+	}
+
+	$effect(() => subscribeJobs(onjob, () => void reload(), onstaged));
 
 	$effect(() => void loadProposals());
 </script>

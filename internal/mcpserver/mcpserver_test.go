@@ -26,7 +26,7 @@ func TestToolDefRefusesALibraryArgument(t *testing.T) {
 // The handler is mounted behind auth.RequireAgentToken; without the
 // principal it puts in the context there is no server to answer.
 func TestHandlerNeedsAnAgentPrincipal(t *testing.T) {
-	s, err := New(nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s, err := New(nil, nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

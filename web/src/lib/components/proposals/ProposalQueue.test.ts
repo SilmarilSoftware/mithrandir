@@ -179,6 +179,20 @@ describe('ProposalQueue', () => {
 		expect(seen).toHaveLength(4);
 	});
 
+	it('loads a proposal an agent staged over MCP, and recounts the waiting ones', async () => {
+		const seen = stubApi({
+			[route]: [list(), list(row({ id: 'p9', title: 'Agent Picks', source: 'agent' }))],
+			'GET /api/v1/libraries': { status: 200, body: { libraries: [] } }
+		});
+		render(ProposalQueue, { queue: new ReviewQueue() });
+		expect(await screen.findByText(/Nothing is waiting/)).toBeInTheDocument();
+		FakeEventSource.last!.send('staged', { proposalId: 'p9', libraryId: 'lib-1' });
+		expect(await screen.findByRole('link', { name: 'Agent Picks' })).toBeInTheDocument();
+		await vi.waitFor(() =>
+			expect(seen.some((r) => new URL(r.url).pathname === '/api/v1/libraries')).toBe(true)
+		);
+	});
+
 	it('shows the load started last when two overlap', async () => {
 		const slow = Promise.withResolvers<void>();
 		let calls = 0;
