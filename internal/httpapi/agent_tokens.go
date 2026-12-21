@@ -94,7 +94,7 @@ func (d Deps) createAgentToken(ctx context.Context, in *newAgentTokenInput) (*ne
 	made, err := d.AgentTokens.Create(ctx, p.Tenant, in.Body.Name)
 	switch {
 	case errors.Is(err, store.ErrTooManyAgentTokens):
-		return nil, huma.Error409Conflict("you already have " + strconv.Itoa(store.MaxAgentTokens) + " agent tokens; revoke one first")
+		return nil, huma.Error409Conflict("you already have " + strconv.Itoa(store.MaxAgentTokens) + " agent tokens; remove one first")
 	case err != nil:
 		return nil, internalError(ctx, d, "create agent token", err)
 	}

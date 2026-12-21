@@ -4,8 +4,9 @@ import { fitsTheScreen, plexCollections, signInWithPlex } from './demo';
 
 // The whole journey on a 390px-wide phone, against its own fresh demo server:
 // first-time setup with the library pick, Home, a chat that drafts a
-// collection, Send to review, Add to Plex, Activity and Settings. Every page it lands
-// on fits the screen.
+// collection, Send to review, Add to Plex, Activity and Settings, then an
+// agent's token and its proposal over MCP. Every page it lands on fits the
+// screen.
 
 test('a new owner sets up, asks for a collection and adds it to Plex, all on a phone', async ({
 	page,
@@ -213,10 +214,54 @@ test('a new owner sets up, asks for a collection and adds it to Plex, all on a p
 		'Usage',
 		'Monitoring',
 		'Debug',
+		'Agents',
 		'About'
 	]) {
 		await menu.getByRole('link', { name }).click();
 		await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
 		await fitsTheScreen(page);
 	}
+
+	// Agents: a token made here lets an agent such as Claude Code read the
+	// library over MCP and send a proposal to Review, named for the token.
+	// Removing the token cuts the agent off.
+	await menu.getByRole('link', { name: 'Agents' }).click();
+	await page.getByLabel('Name').fill('Claude Code');
+	await page.getByRole('button', { name: 'Make token' }).click();
+	const token = (await page.getByLabel('Token', { exact: true }).textContent())?.trim() ?? '';
+	expect(token).toMatch(/^mth_/);
+	await fitsTheScreen(page);
+	const mcp = (method: string, params: unknown) =>
+		request.post('/mcp', {
+			headers: { Authorization: `Bearer ${token}`, Accept: 'application/json, text/event-stream' },
+			data: { jsonrpc: '2.0', id: 1, method, params }
+		});
+	const call = async (name: string, args: Record<string, unknown>) => {
+		const res = await mcp('tools/call', { name, arguments: args });
+		expect(res.status()).toBe(200);
+		const { result } = await res.json();
+		expect(result.isError ?? false, result.content[0].text).toBe(false);
+		return JSON.parse(result.content[0].text);
+	};
+	const { libraries } = await call('list_libraries', {});
+	const library = libraries.find((l: { title: string }) => l.title === 'Movies').id;
+	await call('filter_library', { library, limit: 2 });
+	const staged = await call('propose', {
+		library,
+		title: 'Agent Picks',
+		type: 'genre',
+		items: [1, 2],
+		target: 'playlist'
+	});
+	expect(staged.staged).toBe(true);
+	await tabs.getByRole('link', { name: /^Review/ }).click();
+	await expect(page.getByRole('listitem', { name: 'Agent Picks' })).toContainText(
+		'Claude Code · 2 movies'
+	);
+	await page.getByRole('button', { name: 'Account' }).click();
+	await page.getByRole('link', { name: 'Settings' }).click();
+	await menu.getByRole('link', { name: 'Agents' }).click();
+	await page.getByRole('button', { name: 'Remove Claude Code' }).click();
+	await expect(page.getByText(/No tokens yet/)).toBeVisible();
+	expect((await mcp('tools/list', {})).status()).toBe(401);
 });
