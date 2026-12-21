@@ -8,8 +8,39 @@ import (
 	"testing"
 )
 
+func TestCINoticeGeneration(t *testing.T) {
+	ci := readRepoFile(t, ".github/workflows/ci.yml")
+	if !strings.Contains(ciJob(t, ci, "changes"), "notices: ${{ steps.decide.outputs.notices }}") ||
+		!strings.Contains(ciJob(t, ci, "generated"), "make gen-check GEN_NOTICES=${{ needs.changes.outputs.notices != 'false' }}") {
+		t.Fatal("CI must pass the notices decision to make gen-check and default to full generation")
+	}
+	for _, flag := range []string{"", "GEN_NOTICES=true", "GEN_NOTICES=false"} {
+		cmd := exec.Command("make", "--no-print-directory", "-n", "gen")
+		cmd.Dir = "../.."
+		if flag != "" {
+			cmd.Args = append(cmd.Args, flag)
+		}
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("make gen %s dry run: %v\n%s", flag, err, out)
+		}
+		if strings.Contains(string(out), "go run ./internal/buildtools/cmd/notices") != (flag != "GEN_NOTICES=false") {
+			t.Errorf("wrong notices decision for make gen %s:\n%s", flag, out)
+		}
+		for _, step := range []string{"sqlc generate", "cmd/openapi", "pnpm run gen:api", "go mod tidy"} {
+			if !strings.Contains(string(out), step) {
+				t.Errorf("make gen %s skipped %s", flag, step)
+			}
+		}
+	}
+}
+
 func TestCIChanges(t *testing.T) {
-	const all = "go golint web repo generated migrations providers audit e2e release"
+	const broad = "go golint web repo generated migrations providers audit e2e release"
+	const all = broad + " notices"
+	const webConfig = "web generated audit e2e release"
+	const webDeps = webConfig + " notices"
+	const goDeps = "go golint generated migrations providers e2e release notices"
 	tests := []struct{ paths, want string }{
 		{"", ""},
 		{"docs/testing.md CONTRIBUTING.md .github/PULL_REQUEST_TEMPLATE.md", ""},
@@ -27,7 +58,12 @@ func TestCIChanges(t *testing.T) {
 		{"web/static/guide.md", "web e2e release"},
 		{"web/src/app.css docs/ui.md", "web e2e release"},
 		{"web/src/lib/api/schema.d.ts", "web generated e2e release"},
-		{"web/pnpm-lock.yaml", "web generated audit e2e release"},
+		{"web/pnpm-lock.yaml", webDeps},
+		{"web/package.json", webDeps},
+		{"web/pnpm-workspace.yaml", webConfig},
+		{"web/.npmrc", webConfig},
+		{"THIRD_PARTY_NOTICES", "repo e2e release"},
+		{"web/package.json web/pnpm-lock.yaml THIRD_PARTY_NOTICES", webDeps + " repo"},
 		{"web/src/lib/api/client.test.ts", "web"},
 		{"web/e2e/journey.spec.ts", "web e2e"},
 		{"web/e2e/plex-real.spec.ts", "web"},
@@ -44,11 +80,14 @@ func TestCIChanges(t *testing.T) {
 		{"scripts/image-scan.sh scripts/image-smoke.sh .dockerignore", ""},
 		{".goreleaser.yaml", "repo release"},
 		{"scripts/release-smoke.sh", "release"},
-		{".github/workflows/ci.yml", all},
-		{".github/actions/setup-go/action.yml", all},
-		{"scripts/ci-changes.sh", all},
-		{"go.sum", "go golint generated migrations providers e2e release"},
-		{"new-kind-of-file", all},
+		{".github/workflows/ci.yml", broad},
+		{".github/actions/setup-go/action.yml", broad},
+		{"scripts/ci-changes.sh", broad},
+		{"Makefile", broad},
+		{"go.mod", goDeps},
+		{"go.sum", goDeps},
+		{"new-kind-of-file", broad},
+		{"go.mod new-kind-of-file", all},
 		{"--all", all},
 	}
 	for _, tt := range tests {

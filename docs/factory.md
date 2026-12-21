@@ -135,17 +135,19 @@ before Codex sees the new commits.
 
 ## CI speed
 
-- Every workflow runs on GitHub's hosted runners, which are free for public
-  repositories. `ci.yml` jobs must never get a secret, because they run pull
-  request code, from forks too. Web jobs set up Node and pnpm with
-  `.github/actions/setup-web`.
+- Every workflow runs on GitHub's hosted runners. Pull request jobs run
+  code from forks too, so they get read-only permissions and no secrets.
+  Web jobs set up Node and pnpm with `.github/actions/setup-web`.
 - Go jobs use `.github/actions/setup-go`: one module cache shared by every
   job and one build cache per job, both keyed on the Go version and `go.sum`.
   Main saves them; pull requests only read them. The `image` job exports
   Docker layers from main only, and its Go build layer holds just the binary.
-- Every push to `main`, including docs-only merges, runs `image` (build,
-  smoke test, Grype scan and multi-platform build). The separate `release.yml`
-  workflow publishes `edge` on each push to `main`.
+- Every push to `main`, including docs-only merges, runs `image`. It builds
+  one archive for amd64 and arm64, then smoke-tests and scans the amd64
+  image. Only after both checks pass does `edge` publish that archive.
+  This is the only job in `ci.yml` with package write access. It checks the
+  current tip of `main` before publishing so a late build cannot roll back
+  the tag. Versioned releases still use `release.yml`.
 - The `release-dry-run` job runs a GoReleaser snapshot and `make release-smoke`
   on `main` when the app or release tooling changes. Both CI jobs skip pull
   requests. A newer merge never cancels either check.
@@ -169,7 +171,12 @@ before Codex sees the new commits.
   | Migrations | Go checks, browser tests and `migrations` |
   | Web app | Web lint and unit tests, plus browser tests for app and Playwright changes |
   | Web dependencies or generated client | Also check generated files |
+  | Go or web dependency files | Regenerate third-party notices as part of `generated` |
   | CI workflow, shared actions, selector, Makefile or unknown input | All checks for the event |
+
+  A change to `THIRD_PARTY_NOTICES` alone checks the file and the app
+  that embeds it without starting the full Go suite. Local `make gen` and
+  `make check` still include notice generation.
 
   A skipped job satisfies its required check. If the diff or selector fails,
   CI runs all checks for that event. Add new file types to the script and

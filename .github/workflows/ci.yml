@@ -14,9 +14,8 @@ concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || 'pr' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Every job runs on GitHub's hosted runners, which are free for public
-# repositories. These jobs get no secrets, and must keep it that way, because
-# they run pull request code, from forks too.
+# Pull requests, including forks, get read-only checks and no secrets.
+# Only the main-only edge job can write packages. It never checks out code.
 jobs:
   # Keep required checks on every pull request. GitHub counts a job skipped
   # by its if as passing. If selection fails, empty outputs pass the != 'false'
@@ -29,6 +28,7 @@ jobs:
       web: ${{ steps.decide.outputs.web }}
       repo: ${{ steps.decide.outputs.repo }}
       generated: ${{ steps.decide.outputs.generated }}
+      notices: ${{ steps.decide.outputs.notices }}
       migrations: ${{ steps.decide.outputs.migrations }}
       providers: ${{ steps.decide.outputs.providers }}
       audit: ${{ steps.decide.outputs.audit }}
@@ -96,7 +96,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-go
       - uses: ./.github/actions/setup-web
-      - run: make gen-check
+      - run: make gen-check GEN_NOTICES=${{ needs.changes.outputs.notices != 'false' }}
 
   go-test:
     needs: changes
@@ -132,11 +132,8 @@ jobs:
   image:
     if: ${{ !cancelled() && github.event_name == 'push' }}
     runs-on: ubuntu-latest
-    env:
-      # Layers come from and go to the Actions cache; release.yml reads it too.
-      BUILDX_FLAGS: >-
-        --cache-from type=gha,scope=image
-        --cache-to type=gha,scope=image,mode=max
+    outputs:
+      artifact: ${{ steps.archive.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
@@ -148,16 +145,70 @@ jobs:
             for (const [k, v] of Object.entries(process.env)) {
               if (k.startsWith("ACTIONS_") && !k.startsWith("ACTIONS_ID_TOKEN")) core.exportVariable(k, v);
             }
-      - run: make image
-      # Start in demo mode, migrate /config and pass /readyz within 30 seconds.
-      # Grows to "finish one sync" when sync exists.
+      # Build both architectures once. Test the amd64 image from the
+      # same archive that will supply both platforms to GHCR.
+      - run: make image-multiarch VERSION="edge-${GITHUB_SHA::7}" COMMIT="$GITHUB_SHA"
+        env:
+          BUILDX_FLAGS: >-
+            --cache-from type=gha,scope=image
+            --cache-to type=gha,scope=image,mode=max
+            --output type=oci,dest=${{ runner.temp }}/edge.tar
+      - run: |
+          skopeo --override-arch amd64 copy "oci-archive:$RUNNER_TEMP/edge.tar" "docker-archive:$RUNNER_TEMP/amd64.tar:mithrandir:dev"
+          docker load --input "$RUNNER_TEMP/amd64.tar"
       - run: make image-smoke
-      # Grype: fails on a high or critical vulnerability that has a fix.
       - run: make image-scan
-      # Both release platforms must build. The Go and web stages cross-compile,
-      # so no emulation is needed. The same builder reuses the amd64 run's web
-      # and module layers.
-      - run: make image-multiarch BUILDX_FLAGS=
+      - id: archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: edge-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/edge.tar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  edge:
+    needs: image
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.image.result == 'success' && needs.image.outputs.artifact != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: release-edge
+      # A late build must not displace a newer publisher waiting its turn.
+      queue: max
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.image.outputs.artifact }}
+          merge-multiple: true
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # Builds can finish out of order. Check the tip under the publishing
+      # lock so an older run can never replace a newer edge image.
+      - id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$tip" != "$GITHUB_SHA" ]; then
+            echo "Skipping edge because main has advanced to $tip"
+            exit 0
+          fi
+          skopeo copy --all --preserve-digests oci-archive:edge.tar docker://ghcr.io/silmarilsoftware/mithrandir:edge
+          echo "published=true" >> "$GITHUB_OUTPUT"
+      # Keep the platform images that a tagged multi-arch image still uses.
+      - if: steps.publish.outputs.published == 'true'
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          package: mithrandir
+          delete-untagged: true
 
   # A release dry run (#389): goreleaser builds every release archive, with
   # its hooks building the web UI and the builtin model archive, publishes

@@ -42,9 +42,10 @@ flowchart LR
 - **Every pull request:** required CI proves the change works, stays fast and
   stays secure (below). The harness runs the real-server suites the change
   touches. Codex reviews the diff against the rules in `AGENTS.md`.
-- **Every push to main** builds, smoke-tests and scans the image, including
-  docs-only merges. Changes to the app or its release tooling also trigger
-  a release dry run. Other checks follow the same file rules as pull requests.
+- **Every push to main** builds the multi-platform image, including docs-only
+  merges. The amd64 image must pass the smoke test and Grype scan before
+  CI can publish the same build as `edge`. Changes to the app or its release
+  tooling also trigger a release dry run.
 - **Nightly:** every harness suite runs against real Plex and real models. A
   failure opens or updates one issue. The `perf` suite runs the load test
   at 50,000 films and fails on a slowdown, so real timings are tracked
@@ -196,7 +197,10 @@ budget; `make budgets` rewrites the file. Real timings are the load test's job.
   item query uses an index (`internal/store`).
 - Theme colours keep their contrast in both palettes and every linked brand
   icon ships (`web/src/app.css.test.ts`).
-- Generated code matches its source (`make gen-check`).
+- Generated code matches its source (`make gen-check`). CI regenerates
+  `THIRD_PARTY_NOTICES` for changes to `go.mod`, `go.sum`, `web/package.json`
+  or `web/pnpm-lock.yaml`. If CI cannot determine the changed files, it
+  runs full generation.
 
 ### Security checks
 

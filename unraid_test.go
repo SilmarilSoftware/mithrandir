@@ -141,12 +141,12 @@ func TestUnraidChangeLogIsNewestFirst(t *testing.T) {
 	}
 }
 
-// Every image tag the template offers must be one the release workflow
-// publishes.
+// Every image tag the template offers must have a publishing workflow.
 func TestUnraidTemplateTagsArePublished(t *testing.T) {
 	var tpl unraidTemplate
 	readXML(t, templatePath, &tpl)
 	release := readText(t, ".github/workflows/release.yml")
+	ci := readText(t, ".github/workflows/ci.yml")
 
 	tags := []string{strings.TrimPrefix(tpl.Repository, image+":")}
 	if tags[0] == tpl.Repository {
@@ -156,8 +156,12 @@ func TestUnraidTemplateTagsArePublished(t *testing.T) {
 		tags = append(tags, b.Tag)
 	}
 	for _, tag := range tags {
-		if !strings.Contains(release, image+":"+tag) {
-			t.Errorf("tag %q is not published by release.yml", tag)
+		workflow := release
+		if tag == "edge" {
+			workflow = ci
+		}
+		if !strings.Contains(workflow, image+":"+tag) {
+			t.Errorf("no publishing workflow for image tag %q", tag)
 		}
 	}
 }

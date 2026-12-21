@@ -423,7 +423,9 @@ database and fresh fakes, keeping its listener; old cookies then get a
 GoReleaser builds Linux and macOS binaries (amd64, arm64) with the UI
 embedded, plus one archive of the builtin model, into a draft GitHub release
 when a `v*` tag is pushed. Publishing the draft by hand builds the multi-arch
-image's version tag and `latest`; every push to main builds `edge`. The image is distroless, listens on 8080 and keeps its data in
+image's version tag and `latest`. Every push to main builds a candidate for
+`edge`. CI publishes it only if the image passes validation and the commit
+is still at the tip of main. The image is distroless, listens on 8080 and keeps its data in
 `/config`. It starts as root only so the binary can give `/config` to
 `PUID`:`PGID` (default 65532) and switch to that user before anything else
 runs (`cmd/mithrandir/user.go`); with `--user` it starts as that user.
