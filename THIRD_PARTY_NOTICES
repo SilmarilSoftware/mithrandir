@@ -4967,9 +4967,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-web package @floating-ui/core 1.8.0, MIT (LICENSE)
-web package @floating-ui/dom 1.8.0, MIT (LICENSE)
-web package @floating-ui/utils 0.2.12, MIT (LICENSE)
+web package @floating-ui/core 1.8.1, MIT (LICENSE)
+web package @floating-ui/dom 1.8.1, MIT (LICENSE)
+web package @floating-ui/utils 0.2.13, MIT (LICENSE)
 
 MIT License
 
@@ -4993,7 +4993,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-web package @fontsource-variable/inter 5.3.0, OFL-1.1 (LICENSE)
+web package @fontsource-variable/inter 5.3.2, OFL-1.1 (LICENSE)
 
 Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) Inter-Italic[opsz,wght].ttf: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
 
@@ -5090,7 +5090,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ==============================================================================
-web package @fontsource-variable/inter-tight 5.3.0, OFL-1.1 (LICENSE)
+web package @fontsource-variable/inter-tight 5.3.1, OFL-1.1 (LICENSE)
 
 Copyright 2022 The Inter Project Authors (https://github.com/rsms/inter-tight) InterTight-Italic[wght].ttf: Copyright 2022 The Inter Project Authors (https://github.com/rsms/inter-tight)
 
@@ -5312,7 +5312,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-web package @sveltejs/kit 3.5.2, MIT (LICENSE)
+web package @sveltejs/kit 3.5.3, MIT (LICENSE)
 
 Copyright (c) 2020 [these people](https://github.com/sveltejs/kit/graphs/contributors)
 
@@ -5348,7 +5348,7 @@ web package @types/estree 1.0.11, MIT (LICENSE)
     SOFTWARE
 
 ==============================================================================
-web package acorn 8.19.0, MIT (LICENSE)
+web package acorn 8.19.2, MIT (LICENSE)
 
 MIT License
 
@@ -5579,7 +5579,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ==============================================================================
-web package bits-ui 2.22.0, MIT (LICENSE)
+web package bits-ui 2.24.1, MIT (LICENSE)
 
 MIT License
 
@@ -5742,7 +5742,7 @@ SOFTWARE.
 
 ==============================================================================
 web package magic-string 0.30.21, MIT (LICENSE)
-web package magic-string 1.4.5, MIT (LICENSE)
+web package magic-string 1.5.1, MIT (LICENSE)
 
 Copyright 2018 Rich Harris
 
@@ -5857,7 +5857,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-web package svelte 5.60.2, MIT (LICENSE.md)
+web package svelte 5.61.1, MIT (LICENSE.md)
 
 Copyright (c) 2016-2026 [Svelte Contributors](https://github.com/sveltejs/svelte/graphs/contributors)
 
@@ -5868,7 +5868,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
-web package tabbable 6.5.2, MIT (LICENSE)
+web package tabbable 6.5.3, MIT (LICENSE)
 
 The MIT License (MIT)
 
@@ -5968,7 +5968,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-web package vite 8.4.2, MIT (LICENSE.md)
+web package vite 8.4.4, MIT (LICENSE.md)
 
 # Vite core license
 Vite is released under the MIT license:
@@ -6662,36 +6662,6 @@ Repository: https://github.com/Rich-Harris/estree-walker
 > The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 >
 > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
----------------------------------------
-
-## etag
-License: MIT
-By: Douglas Christopher Wilson, David Björklund
-Repository: https://github.com/jshttp/etag
-
-> (The MIT License)
->
-> Copyright (c) 2014-2016 Douglas Christopher Wilson
->
-> Permission is hereby granted, free of charge, to any person obtaining
-> a copy of this software and associated documentation files (the
-> 'Software'), to deal in the Software without restriction, including
-> without limitation the rights to use, copy, modify, merge, publish,
-> distribute, sublicense, and/or sell copies of the Software, and to
-> permit persons to whom the Software is furnished to do so, subject to
-> the following conditions:
->
-> The above copyright notice and this permission notice shall be
-> included in all copies or substantial portions of the Software.
->
-> THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
-> EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-> MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-> IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-> CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
-> TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
-> SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ---------------------------------------
 
