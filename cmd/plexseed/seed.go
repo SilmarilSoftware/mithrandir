@@ -384,7 +384,7 @@ func (s *seeder) cleanUp(ctx context.Context, srv server) error {
 // do sends one library admin call the product's Plex client does not
 // make. The token goes in a header, never in the URL.
 func (srv server) do(ctx context.Context, s *seeder, op, method, path string, q url.Values, out any) error {
-	u := srv.base.JoinPath(path)
+	u := srv.base.JoinPath(path) //nolint:gosec // G125: paths are literals plus section keys the test server itself returned
 	u.RawQuery = q.Encode()
 	req, err := http.NewRequestWithContext(ctx, method, u.String(), nil)
 	if err != nil {
