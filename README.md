@@ -204,6 +204,9 @@ Install Mithrandir from the **Apps** tab.
 - [Health checks, Prometheus and OpenTelemetry](docs/install.md#monitoring)
 - [Backups and upgrades](docs/install.md#backups-and-upgrades)
 
+To use your libraries from Claude Code, Cursor or another AI agent over
+MCP, see [Use Mithrandir from your own agent](docs/mcp.md).
+
 ## Privacy
 
 Mithrandir talks to plex.tv (to sign you in and find your servers), your

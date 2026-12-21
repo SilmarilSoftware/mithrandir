@@ -35,6 +35,7 @@ export const settingsPages = [
 	{ path: '/settings/monitoring', label: 'Monitoring', admin: true },
 	{ path: '/settings/network', label: 'Network', admin: true },
 	{ path: '/settings/debug', label: 'Debug', admin: true },
+	{ path: '/settings/agents', label: 'Agents', admin: false },
 	{ path: '/settings/about', label: 'About', admin: false }
 ] as const;
 

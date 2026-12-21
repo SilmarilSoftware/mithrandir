@@ -63,6 +63,11 @@ plumbing. That means:
   movies to an existing collection carries a coral plus and an "Adds to …"
   tag in lists, and its page shows that collection as it is now beside the
   movies it gains.
+- **Agents are people's own tools.** Settings › Agents, for everyone,
+  makes and removes the tokens an agent such as Claude Code uses over MCP.
+  A new token shows once, with a ready Claude Code command, then never
+  again. A proposal an agent sent says so by the token's name in Review
+  ("Claude Code · 5 movies", "Drafted by Claude Code").
 - **Never look like Plex.** No gold on charcoal.
 
 ## Visual system

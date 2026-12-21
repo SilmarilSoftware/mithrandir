@@ -80,10 +80,12 @@ describe('settingsPages', () => {
 			'Monitoring',
 			'Network',
 			'Debug',
+			'Agents',
 			'About'
 		]);
 		expect(settingsPages.filter((p) => !p.admin).map((p) => p.label)).toEqual([
 			'Plex servers',
+			'Agents',
 			'About'
 		]);
 	});
@@ -100,6 +102,7 @@ describe('adminOnlySettings', () => {
 		['/settings/debug/snapshots/s1', true],
 		['/settings/servers', false],
 		['/settings/about', false],
+		['/settings/agents', false],
 		['/settings/modelsx', false]
 	])('%s is admin only: %s', (path, want) => {
 		expect(adminOnlySettings(path)).toBe(want);
