@@ -544,6 +544,7 @@ type ProposalRun struct {
 	UpdatedAt int64
 	Provider  string
 	Model     string
+	Agent     string
 }
 
 type TenantUser struct {

@@ -5,13 +5,19 @@ export type Job = components['schemas']['Job'];
 
 /**
  * Listens to the signed-in user's event stream. `onready` runs on each
- * (re)connect, since the stream holds no history. Returns a function that
- * closes the stream, for use as an $effect cleanup.
+ * (re)connect, since the stream holds no history. `onstaged`, if given, runs
+ * when a proposal is staged outside a job, as an agent does over MCP.
+ * Returns a function that closes the stream, for use as an $effect cleanup.
  */
-export function subscribeJobs(onjob: (job: Job) => void, onready: () => void): () => void {
+export function subscribeJobs(
+	onjob: (job: Job) => void,
+	onready: () => void,
+	onstaged?: () => void
+): () => void {
 	const stream = openStream();
 	stream.addEventListener('ready', onready);
 	stream.addEventListener('job', (e) => onjob(JSON.parse((e as MessageEvent).data) as Job));
+	if (onstaged) stream.addEventListener('staged', onstaged);
 	return () => stream.close();
 }
 

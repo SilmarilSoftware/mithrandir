@@ -36,7 +36,13 @@
 	const busy = $derived(editor.busy || apply.active);
 	const ids = $derived(editor.items.map((i) => i.id));
 	const target = $derived(p.target === 'collection' ? 'Collection' : 'Playlist');
-	const source = $derived(p.why.source === 'chat' ? 'chat' : 'auto-categorize');
+	const source = $derived(
+		p.why.source === 'agent'
+			? p.why.agent || 'an agent'
+			: p.why.source === 'chat'
+				? 'chat'
+				: 'auto-categorize'
+	);
 	// A proposal that adds films to a collection Mithrandir already manages:
 	// its title is only a label, since applying keeps the collection's name.
 	const addsTo = $derived(p.outputId ? p.outputTitle || 'a collection' : '');

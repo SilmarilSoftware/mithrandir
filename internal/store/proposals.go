@@ -30,7 +30,10 @@ var (
 // or chat.
 type ProposalRun struct {
 	ID, LibraryID, Source string
-	CreatedAt, UpdatedAt  time.Time
+	// Agent names the agent token whose MCP client staged the run's
+	// proposal (StageAgentProposal); it is empty otherwise.
+	Agent                string
+	CreatedAt, UpdatedAt time.Time
 }
 
 // NewProposal is a proposal to stage in a run. Its items are library item IDs
@@ -259,7 +262,7 @@ func (t *Tenant) insertProposalItems(ctx context.Context, q *db.Queries, proposa
 
 func proposalRunFromRow(r db.ProposalRun) ProposalRun {
 	return ProposalRun{
-		ID: r.ID, LibraryID: r.LibraryID, Source: r.Source,
+		ID: r.ID, LibraryID: r.LibraryID, Source: r.Source, Agent: r.Agent,
 		CreatedAt: fromMillis(r.CreatedAt), UpdatedAt: fromMillis(r.UpdatedAt),
 	}
 }
@@ -279,10 +282,12 @@ type ProposalFilter struct {
 }
 
 // ProposalSummary is a proposal in a list: no item IDs, only their count,
-// its run's source, and its first few items for a poster stack.
+// its run's source and agent (see ProposalRun), and its first few items
+// for a poster stack.
 type ProposalSummary struct {
 	Proposal
 	Source    string
+	Agent     string
 	ItemCount int64
 	Posters   []ProposalPoster
 	// OutputTitle names the managed collection an addition adds to, while
@@ -325,7 +330,7 @@ func (t *Tenant) LibraryProposals(ctx context.Context, libraryID string, f Propo
 	out := make([]ProposalSummary, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, ProposalSummary{
-			Source: r.Source, ItemCount: r.ItemCount, Posters: posters[r.ID], OutputTitle: r.OutputTitle,
+			Source: r.Source, Agent: r.Agent, ItemCount: r.ItemCount, Posters: posters[r.ID], OutputTitle: r.OutputTitle,
 			Proposal: proposalFromRow(db.Proposal{
 				ID: r.ID, UserID: r.UserID, RunID: r.RunID, Type: r.Type, Title: r.Title, Explanation: r.Explanation,
 				Target: r.Target, State: r.State, OutputID: r.OutputID, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
@@ -375,7 +380,7 @@ func (t *Tenant) AllProposals(ctx context.Context, libraryID string, f ProposalF
 		out = append(out, LibraryProposal{
 			LibraryID: r.LibraryID, LibraryTitle: r.LibraryTitle, LibraryMediaType: r.LibraryMediaType,
 			ProposalSummary: ProposalSummary{
-				Source: r.Source, ItemCount: r.ItemCount, Posters: posters[r.ID], OutputTitle: r.OutputTitle,
+				Source: r.Source, Agent: r.Agent, ItemCount: r.ItemCount, Posters: posters[r.ID], OutputTitle: r.OutputTitle,
 				Proposal: proposalFromRow(db.Proposal{
 					ID: r.ID, UserID: r.UserID, RunID: r.RunID, Type: r.Type, Title: r.Title, Explanation: r.Explanation,
 					Target: r.Target, State: r.State, OutputID: r.OutputID, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,

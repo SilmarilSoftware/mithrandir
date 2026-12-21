@@ -662,7 +662,7 @@ func (w wiring) handler(ctx context.Context, s *services) (http.Handler, error) 
 	if err != nil {
 		return nil, err
 	}
-	agents, err := mcpserver.New(s.conns, s.chats.Embed, s.vectors, w.log)
+	agents, err := mcpserver.New(s.conns, s.chats.Embed, s.vectors, s.broker, w.log)
 	if err != nil {
 		return nil, err
 	}

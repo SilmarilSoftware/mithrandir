@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { subscribeJobs, type Job } from '#lib/events.ts';
+	import { refreshNav } from '#lib/shell/nav.svelte.ts';
 	import { libraryNames } from '#lib/library/names.ts';
 	import { countOf } from '#lib/library/nouns.ts';
 	import type { ReviewQueue } from '#lib/proposals/queue.svelte.ts';
 	import {
 		reviewTabs,
-		sourceLabel,
+		sourceText,
 		stateLabel,
 		type ProposalState,
 		type ReviewTab
@@ -78,25 +79,29 @@
 	const badged = (s: ProposalState) => s !== 'staged' && s !== 'applied' && s !== 'rejected';
 	const empty: Record<ReviewTab, string> = {
 		waiting:
-			'Nothing is waiting. New proposals appear here after auto-categorize runs or when you send a chat draft to review.',
+			'Nothing is waiting. New proposals appear here after auto-categorize runs, when you send a chat draft to review, or when an agent you connected proposes one.',
 		in_plex: 'Nothing has been added to Plex yet.',
 		rejected: 'Nothing has been rejected.'
 	};
 
-	// A categorize run that finishes stages new proposals. The stream holds
-	// no history, so every ready reloads too, the first included: a run that
-	// finished after the first load but before the stream listened would
-	// otherwise never show.
+	// A categorize run that finishes stages new proposals, and so does an
+	// agent over MCP. The stream holds no history, so every ready reloads
+	// too, the first included: a run that finished after the first load but
+	// before the stream listened would otherwise never show.
 	function onjob(job: Job) {
 		if (job.type === 'proposals.categorize' && job.status === 'succeeded') void queue.load();
 	}
 	function onready() {
 		void queue.load();
 	}
+	function onstaged() {
+		void queue.load();
+		void refreshNav();
+	}
 
 	$effect(() => {
 		void queue.load();
-		return subscribeJobs(onjob, onready);
+		return subscribeJobs(onjob, onready, onstaged);
 	});
 
 	// The list scrolls on its own beside the open proposal (the Review page
@@ -184,9 +189,10 @@
 								<AdditionTag id={`adds-${p.id}`} title={p.outputTitle} />
 							{/if}
 							<span id={`row-${p.id}`} class="text-xs text-muted-fg">
-								{#if named}{`${names.get(p.libraryId) ?? p.libraryTitle} · `}{/if}{sourceLabel[
-									p.source
-								]} · {countOf(p.itemCount, p.mediaType)}{#if badged(p.state)}<span class="sr-only">
+								{#if named}{`${names.get(p.libraryId) ?? p.libraryTitle} · `}{/if}{sourceText(p)} · {countOf(
+									p.itemCount,
+									p.mediaType
+								)}{#if badged(p.state)}<span class="sr-only">
 										, {stateLabel[p.state]}
 									</span>{/if}
 							</span>

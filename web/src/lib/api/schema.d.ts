@@ -995,7 +995,7 @@ export interface paths {
 		};
 		/**
 		 * Live events for the signed-in user, such as job progress and chat replies
-		 * @description A Server-Sent Events stream. It starts with a ready event; a job event follows each time one of the user's jobs starts, reports progress, is retried or finishes, chat events carry each step of the user's chat turns as it happens, and an auto_added event follows each film a collection's auto-apply rule adds. The stream holds no history, so after reconnecting the client reloads job state and conversations from the API.
+		 * @description A Server-Sent Events stream. It starts with a ready event; a job event follows each time one of the user's jobs starts, reports progress, is retried or finishes, chat events carry each step of the user's chat turns as it happens, an auto_added event follows each film a collection's auto-apply rule adds, and a staged event follows each proposal staged outside a job, as an agent does over MCP. The stream holds no history, so after reconnecting the client reloads job state and conversations from the API.
 		 */
 		get: operations['streamEvents'];
 		put?: never;
@@ -2965,6 +2965,8 @@ export interface components {
 			title: string;
 		};
 		LibraryProposalItem: {
+			/** @description For source agent, the name of the agent token that staged it */
+			agent?: string;
 			/** Format: date-time */
 			createdAt: string;
 			/** @description Whether the title and items can change: only while staged or approved */
@@ -2988,10 +2990,10 @@ export interface components {
 			posters: components['schemas']['PosterItem'][] | null;
 			runId: string;
 			/**
-			 * @description Auto-categorization or a chat draft
+			 * @description Auto-categorization, a chat draft, or an agent harness over MCP
 			 * @enum {string}
 			 */
-			source: 'auto' | 'chat';
+			source: 'auto' | 'chat' | 'agent';
 			/** @enum {string} */
 			state:
 				| 'staged'
@@ -3531,6 +3533,8 @@ export interface components {
 			why: components['schemas']['ProposalWhy'];
 		};
 		ProposalListItem: {
+			/** @description For source agent, the name of the agent token that staged it */
+			agent?: string;
 			/** Format: date-time */
 			createdAt: string;
 			/** @description Whether the title and items can change: only while staged or approved */
@@ -3548,10 +3552,10 @@ export interface components {
 			posters: components['schemas']['PosterItem'][] | null;
 			runId: string;
 			/**
-			 * @description Auto-categorization or a chat draft
+			 * @description Auto-categorization, a chat draft, or an agent harness over MCP
 			 * @enum {string}
 			 */
-			source: 'auto' | 'chat';
+			source: 'auto' | 'chat' | 'agent';
 			/** @enum {string} */
 			state:
 				| 'staged'
@@ -3576,6 +3580,8 @@ export interface components {
 			 * @example https://example.com/api/v1/schemas/ProposalRunOutputBody.json
 			 */
 			readonly $schema?: string;
+			/** @description For source agent, the name of the agent token that staged it */
+			agent?: string;
 			/** Format: date-time */
 			createdAt: string;
 			id: string;
@@ -3583,7 +3589,7 @@ export interface components {
 			/** @description Oldest first */
 			proposals: components['schemas']['ProposalSummary'][] | null;
 			/** @enum {string} */
-			source: 'auto' | 'chat';
+			source: 'auto' | 'chat' | 'agent';
 		};
 		ProposalSummary: {
 			/** Format: date-time */
@@ -3616,6 +3622,8 @@ export interface components {
 			updatedAt: string;
 		};
 		ProposalWhy: {
+			/** @description For source agent, the name of the agent token that staged it */
+			agent?: string;
 			/** @description Existing Plex collections that hold some of its films, most films first; the collection this proposal created is left out */
 			collections: components['schemas']['WhyCollection'][] | null;
 			explanation: string;
@@ -3627,10 +3635,10 @@ export interface components {
 			/** Format: int64 */
 			itemCount: number;
 			/**
-			 * @description Auto-categorization or a chat draft
+			 * @description Auto-categorization, a chat draft, or an agent harness over MCP
 			 * @enum {string}
 			 */
-			source: 'auto' | 'chat';
+			source: 'auto' | 'chat' | 'agent';
 			/**
 			 * @description The kind of group: series, director, genre and so on
 			 * @example series
@@ -3831,6 +3839,12 @@ export interface components {
 			claimed: boolean;
 			/** @description Whether this is the public demo, where POST /api/v1/auth/demo signs a visitor in with no Plex account */
 			publicDemo: boolean;
+		};
+		Staged: {
+			/** @description Its library */
+			libraryId: string;
+			/** @description The staged proposal */
+			proposalId: string;
 		};
 		StartSignInInputBody: {
 			/**
@@ -8830,6 +8844,18 @@ export interface operations {
 								 * @constant
 								 */
 								event: 'ready';
+								/** @description The event ID. */
+								id?: number | string;
+								/** @description The retry time in milliseconds. */
+								retry?: number;
+						  }
+						| {
+								data: components['schemas']['Staged'];
+								/**
+								 * @description The event name.
+								 * @constant
+								 */
+								event: 'staged';
 								/** @description The event ID. */
 								id?: number | string;
 								/** @description The retry time in milliseconds. */

@@ -36,7 +36,8 @@ type ProposalSummary struct {
 // what the review queue shows, its source and a poster stack.
 type ProposalListItem struct {
 	ProposalSummary
-	Source  string       `json:"source" enum:"auto,chat" doc:"Auto-categorization or a chat draft"`
+	Source  string       `json:"source" enum:"auto,chat,agent" doc:"Auto-categorization, a chat draft, or an agent harness over MCP"`
+	Agent   string       `json:"agent,omitempty" doc:"For source agent, the name of the agent token that staged it"`
 	Posters []posterItem `json:"posters" doc:"Its first four films, in order, for a poster stack"`
 	// OutputTitle names the collection an addition adds to.
 	OutputTitle string `json:"outputTitle,omitempty" doc:"For a proposal to add films to an existing managed collection, that collection's title while Mithrandir manages it"`
@@ -64,7 +65,8 @@ type proposalDetail struct {
 // "Why Mithrandir suggested this" box.
 type proposalWhy struct {
 	Type              string          `json:"type" example:"series" doc:"The kind of group: series, director, genre and so on"`
-	Source            string          `json:"source" enum:"auto,chat" doc:"Auto-categorization or a chat draft"`
+	Source            string          `json:"source" enum:"auto,chat,agent" doc:"Auto-categorization, a chat draft, or an agent harness over MCP"`
+	Agent             string          `json:"agent,omitempty" doc:"For source agent, the name of the agent token that staged it"`
 	Explanation       string          `json:"explanation"`
 	ItemCount         int             `json:"itemCount"`
 	InCollectionCount int             `json:"inCollectionCount" doc:"How many of its films are already in a Plex collection, as of the last sync"`
@@ -132,7 +134,8 @@ type proposalRunOutput struct {
 	Body struct {
 		ID        string            `json:"id"`
 		LibraryID string            `json:"libraryId"`
-		Source    string            `json:"source" enum:"auto,chat"`
+		Source    string            `json:"source" enum:"auto,chat,agent"`
+		Agent     string            `json:"agent,omitempty" doc:"For source agent, the name of the agent token that staged it"`
 		CreatedAt time.Time         `json:"createdAt"`
 		Proposals []ProposalSummary `json:"proposals" doc:"Oldest first"`
 	}
@@ -307,7 +310,8 @@ func (d Deps) getProposalRun(ctx context.Context, in *proposalIDInput) (*proposa
 		return nil, internalError(ctx, d, "list run proposals", err)
 	}
 	out := &proposalRunOutput{}
-	out.Body.ID, out.Body.LibraryID, out.Body.Source, out.Body.CreatedAt = run.ID, run.LibraryID, run.Source, run.CreatedAt
+	out.Body.ID, out.Body.LibraryID, out.Body.CreatedAt = run.ID, run.LibraryID, run.CreatedAt
+	out.Body.Source, out.Body.Agent = sourceOf(run.Source, run.Agent), run.Agent
 	out.Body.Proposals = []ProposalSummary{}
 	for _, pr := range list {
 		if visible(pr, conn) {
@@ -477,7 +481,7 @@ func whyOf(ctx context.Context, tn *store.Tenant, pr store.Proposal, itemCount i
 		return proposalWhy{}, err
 	}
 	w := proposalWhy{
-		Type: pr.Type, Source: run.Source, Explanation: pr.Explanation, ItemCount: itemCount,
+		Type: pr.Type, Source: sourceOf(run.Source, run.Agent), Agent: run.Agent, Explanation: pr.Explanation, ItemCount: itemCount,
 		InCollectionCount: cols.InCollection, Collections: make([]whyCollection, 0, len(cols.Collections)),
 	}
 	for _, c := range cols.Collections {
@@ -544,11 +548,22 @@ func dedupe(in []string) []string {
 	return out
 }
 
+// sourceOf is where a run's proposals came from, as the API names it: a
+// run an agent token staged over MCP is stored as a chat run with its
+// agent's name.
+func sourceOf(source, agent string) string {
+	if agent != "" {
+		return "agent"
+	}
+	return source
+}
+
 // toProposalListItem shapes a row of a proposal list.
 func toProposalListItem(s store.ProposalSummary, libraryID string) ProposalListItem {
 	row := ProposalListItem{
 		ProposalSummary: toProposalJSON(s.Proposal, libraryID, s.ItemCount),
-		Source:          s.Source,
+		Source:          sourceOf(s.Source, s.Agent),
+		Agent:           s.Agent,
 		Posters:         make([]posterItem, 0, len(s.Posters)),
 		OutputTitle:     s.OutputTitle,
 	}

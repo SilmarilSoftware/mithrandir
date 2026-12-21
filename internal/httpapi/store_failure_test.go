@@ -148,6 +148,9 @@ func TestMCPStoreFailuresStayOnTheServer(t *testing.T) {
 			e := newMCPEnv(t)
 			r := e.newReviewer(t, "plex-a", fakeAccountToken)
 			token := e.agentToken(t, r.tn)
+			if _, err := r.tn.AdoptOutput(context.Background(), store.Adoption{LibraryID: r.libraryID, Kind: "collection", RatingKey: "70", Title: "Heists"}); err != nil {
+				t.Fatal(err)
+			}
 			storetest.BreakTable(t, e.st, table)
 			lib := r.libraryID
 			for _, c := range []struct {
@@ -161,6 +164,8 @@ func TestMCPStoreFailuresStayOnTheServer(t *testing.T) {
 				{"search_library", map[string]any{"library": lib, "query": "heists"}},
 				{"suggest_candidates", map[string]any{"library": lib}},
 				{"list_collections", map[string]any{"library": lib}},
+				{"propose", map[string]any{"library": lib, "title": "Pair", "type": "genre", "items": []int{1, 2}}},
+				{"propose_addition", map[string]any{"library": lib, "collection": "Heists", "items": []int{1}}},
 			} {
 				status, res, rpcErr := e.rpc(t, mcpReq{token: token, method: "tools/call", params: map[string]any{"name": c.tool, "arguments": c.args}})
 				if status == http.StatusUnauthorized || status == http.StatusInternalServerError {
@@ -191,4 +196,5 @@ func TestMCPStoreFailuresStayOnTheServer(t *testing.T) {
 var surelyMCP = map[string]string{
 	"agent_token_aliases": "filter_library",
 	"libraries":           "list_libraries",
+	"proposal_runs":       "propose",
 }

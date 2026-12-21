@@ -12,6 +12,7 @@ import (
 
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
+	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
 	"github.com/SilmarilSoftware/mithrandir/internal/mcpserver"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
@@ -34,7 +35,7 @@ func newMCPEnv(t *testing.T) *mcpEnv {
 	m := &mcpEnv{}
 	m.authEnv = newAuthEnvDeps(t, testOrigin, fx, func(d *Deps) {
 		m.restart = func() {
-			srv, err := mcpserver.New(d.Connections, nil, nil, d.Logger)
+			srv, err := mcpserver.New(d.Connections, nil, nil, d.Events, d.Logger)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -148,15 +149,20 @@ func TestMCPNeedsAnAgentToken(t *testing.T) {
 		schema, _ := m["inputSchema"].(map[string]any)
 		required, _ := schema["required"].([]any)
 		annotations, _ := m["annotations"].(map[string]any)
-		if annotations["readOnlyHint"] != true {
-			t.Errorf("%s is not marked read only", m["name"])
+		stages := strings.HasPrefix(str(m["name"]), "propose")
+		if readOnly, _ := annotations["readOnlyHint"].(bool); readOnly == stages {
+			t.Errorf("%s readOnlyHint = %v", m["name"], readOnly)
+		}
+		if stages && annotations["destructiveHint"] != false {
+			t.Errorf("%s destructiveHint = %v, want false", m["name"], annotations["destructiveHint"])
 		}
 		if m["name"] != "list_libraries" && !slices.Contains(required, any("library")) {
 			t.Errorf("%s requires %v, want library", m["name"], required)
 		}
 	}
 	slices.Sort(names)
-	want := []string{"filter_library", "inspect_items", "list_collections", "list_libraries", "search_library", "similar_items", "suggest_candidates"}
+	want := []string{"filter_library", "inspect_items", "list_collections", "list_libraries", "propose", "propose_addition",
+		"search_library", "similar_items", "suggest_candidates"}
 	if !slices.Equal(names, want) {
 		t.Errorf("tools = %v, want %v", names, want)
 	}
@@ -241,7 +247,7 @@ func TestMCPToolsStayInTheirScope(t *testing.T) {
 		want              string
 	}{
 		{"no library", ownerToken, "filter_library", map[string]any{}, "give library"},
-		{"not an object", ownerToken, "filter_library", nil, "give library"},
+		{"no arguments", ownerToken, "filter_library", nil, "give library"},
 		{"unknown library", ownerToken, "filter_library", map[string]any{"library": "no-such-library"}, "no library of yours"},
 		{"another person's library", ownerToken, "filter_library", map[string]any{"library": friend.libraryID}, "no library of yours"},
 		{"collections as a shared user", friendToken, "list_collections", map[string]any{"library": friend.libraryID}, "only the owner"},
@@ -253,6 +259,12 @@ func TestMCPToolsStayInTheirScope(t *testing.T) {
 				t.Errorf("%s = %s, %v; want an error with %q", tt.tool, text, isErr, tt.want)
 			}
 		})
+	}
+
+	// Arguments that are not an object.
+	status, res, _ := e.rpc(t, mcpReq{token: ownerToken, method: "tools/call", params: map[string]any{"name": "filter_library", "arguments": []int{1}}})
+	if raw, _ := json.Marshal(res); status != http.StatusOK || !strings.Contains(string(raw), "JSON object") {
+		t.Errorf("filter_library with an array of arguments = %d %s", status, raw)
 	}
 
 	text, _ := e.call(t, friendToken, "list_libraries", nil)
@@ -273,6 +285,121 @@ func TestMCPToolsStayInTheirScope(t *testing.T) {
 	}
 	if text, _ := e.call(t, ownerToken, "list_libraries", nil); strings.Contains(text, owner.libraryID) {
 		t.Errorf("list_libraries = %s, want the library turned off left out", text)
+	}
+}
+
+// The propose tools put a proposal in the person's Review, named for the
+// agent token, and write nothing to Plex.
+func TestMCPToolsStageProposals(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newMCPEnv(t)
+	owner := e.newReviewerAs(t, "plex-admin", fakeAccountToken, store.RoleAdmin)
+	friend := e.newReviewer(t, "plex-friend", "fake-friend-token")
+	token, friendToken := e.agentToken(t, owner.tn), e.agentToken(t, friend.tn)
+	lib := owner.libraryID
+	for tok, l := range map[string]string{token: lib, friendToken: friend.libraryID} {
+		if text, isErr := e.call(t, tok, "filter_library", map[string]any{"library": l, "limit": 3}); isErr {
+			t.Fatalf("filter_library = %s", text)
+		}
+	}
+	writes := len(e.plex.Writes())
+
+	type staged struct {
+		Proposal, Title, Target string
+		Items                   int
+		Staged                  bool
+	}
+	stage := func(tool string, args map[string]any) staged {
+		t.Helper()
+		text, isErr := e.call(t, token, tool, args)
+		var got staged
+		if err := json.Unmarshal([]byte(text), &got); err != nil || isErr || got.Proposal == "" {
+			t.Fatalf("%s = %s, %v", tool, text, err)
+		}
+		return got
+	}
+	// Open pages hear of each proposal staged, so Review shows it.
+	sub := e.events.Subscribe(owner.s.Session.UserID)
+	defer sub.Close()
+	heard := func() []events.Event {
+		var got []events.Event
+		for {
+			select {
+			case ev := <-sub.Events():
+				got = append(got, ev)
+			default:
+				return got
+			}
+		}
+	}
+
+	propose := map[string]any{"library": lib, "title": "Pair", "type": "genre", "items": []int{1, 2}, "explanation": "Both fun.", "target": "playlist"}
+	first := stage("propose", propose)
+	if !first.Staged || first.Items != 2 || first.Target != "playlist" || first.Title != "Pair" {
+		t.Fatalf("propose = %+v", first)
+	}
+	if got := heard(); len(got) != 1 || got[0] != (events.Staged{ProposalID: first.Proposal, LibraryID: lib}) {
+		t.Errorf("events = %v, want the proposal staged", got)
+	}
+	// It waits in Review, named for the agent token.
+	status, detail := e.review(t, owner.s, "GET", "/api/v1/proposals/"+first.Proposal, nil)
+	why, _ := detail["why"].(map[string]any)
+	if status != http.StatusOK || detail["state"] != "staged" || why["source"] != "agent" || why["agent"] != "Claude Code" {
+		t.Errorf("GET the proposal = %d %v, want it staged, from the agent", status, detail)
+	}
+	_, list := e.review(t, owner.s, "GET", "/api/v1/proposals?limit=200", nil)
+	rows, _ := list["proposals"].([]any)
+	if !slices.ContainsFunc(rows, func(r any) bool {
+		m, _ := r.(map[string]any)
+		return m["id"] == first.Proposal && m["source"] == "agent" && m["agent"] == "Claude Code"
+	}) {
+		t.Errorf("proposals = %v, want the agent's", rows)
+	}
+	// Proposing it again stages nothing new.
+	if again := stage("propose", propose); again.Staged || again.Proposal != first.Proposal {
+		t.Errorf("propose again = %+v, want the first, not staged", again)
+	}
+	if got := heard(); len(got) != 0 {
+		t.Errorf("events after staging nothing = %v, want none", got)
+	}
+
+	// An addition to a managed collection, named ignoring case.
+	col, err := owner.tn.AdoptOutput(ctx, store.Adoption{LibraryID: lib, Kind: "collection", RatingKey: "70", Title: "Heists"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	add := stage("propose_addition", map[string]any{"library": lib, "collection": "heists", "items": []int{3}, "explanation": "A crew."})
+	if _, detail := e.review(t, owner.s, "GET", "/api/v1/proposals/"+add.Proposal, nil); !add.Staged || detail["outputId"] != col.ID {
+		t.Errorf("propose_addition = %+v, proposal %v; want an addition to %s", add, detail, col.ID)
+	}
+	if got := len(e.plex.Writes()); got != writes {
+		t.Errorf("Plex writes = %d, want none from proposing", got-writes)
+	}
+
+	for _, tt := range []struct {
+		name, token, tool string
+		args              map[string]any
+		want              string
+	}{
+		{"an unknown alias", token, "propose", map[string]any{"library": lib, "title": "X", "type": "genre", "items": []int{1, 99}}, "alias 99"},
+		{"one item", token, "propose", map[string]any{"library": lib, "title": "X", "type": "genre", "items": []int{1}}, "give 2 to"},
+		{"arguments of the wrong type", token, "propose", map[string]any{"library": lib, "items": "all"}, "do not fit"},
+		{"an unknown collection", token, "propose_addition", map[string]any{"library": lib, "collection": "Westerns", "items": []int{1}}, "no collection titled"},
+		{"a collection as a shared user", friendToken, "propose", map[string]any{"library": friend.libraryID, "title": "X", "type": "genre", "items": []int{1, 2}, "target": "collection"}, "only the server owner"},
+		{"an addition as a shared user", friendToken, "propose_addition", map[string]any{"library": friend.libraryID, "collection": "Heists", "items": []int{1}}, "only the owner"},
+		{"another person's library", friendToken, "propose", map[string]any{"library": lib, "title": "X", "type": "genre", "items": []int{1, 2}}, "no library of yours"},
+		{"no library", token, "propose", map[string]any{"title": "X"}, "give library"},
+		{"too long", token, "propose", map[string]any{"library": lib, "title": "X", "explanation": strings.Repeat("x", 4<<10)}, "over the limit"},
+	} {
+		if text, isErr := e.call(t, tt.token, tt.tool, tt.args); !isErr || !strings.Contains(text, tt.want) {
+			t.Errorf("%s: %s = %s, %v; want an error with %q", tt.name, tt.tool, text, isErr, tt.want)
+		}
+	}
+	// A shared user proposes playlists.
+	if text, isErr := e.call(t, friendToken, "propose", map[string]any{"library": friend.libraryID, "title": "Mine", "type": "genre", "items": []int{1, 2}}); isErr ||
+		!strings.Contains(text, `"target":"playlist"`) {
+		t.Errorf("a shared user's propose = %s, want a playlist", text)
 	}
 }
 

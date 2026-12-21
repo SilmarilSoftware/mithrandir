@@ -419,12 +419,17 @@ database and fresh fakes, keeping its listener; old cookies then get a
   fixed number of queries.
 - **MCP**: `/mcp` on the same port serves the chat's library tools
   (`internal/mcpserver`) to agent harnesses, each with a `library` argument,
-  plus `list_libraries`. A request carries an agent token
+  plus `list_libraries`, `propose` and `propose_addition`. A request carries an agent token
   (`Authorization: Bearer mth_…`) and acts as its user through the tenancy
   scope; every library a tool names is checked with Plex as the web API
   checks it, and owner-only tools stay owner-only. It keeps no MCP session;
   item aliases last per token (`agent_token_aliases`), so a number means
-  the same item across calls and restarts. The tools only read. It skips
+  the same item across calls and restarts. The read tools only read. The
+  propose tools run the chat's draft checks and stage the result straight
+  into Review as a run named for the token (`proposal_runs.agent`; the API
+  calls its source `agent`) and send a `staged` event so open Review and
+  Home pages reload; proposing what Review already holds stages nothing
+  new. Only a person's approval in Review reaches Plex. It skips
   the router's Origin check, since MCP clients send none, but refuses any
   Origin that is not Mithrandir's own.
 - **UI**: a static SvelteKit build embedded in the binary. Its design

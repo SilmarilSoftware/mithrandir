@@ -18,7 +18,7 @@ func TestToolDefRefusesALibraryArgument(t *testing.T) {
 	}
 	taken := chat.Define("taken", "A tool with its own library argument.",
 		func(context.Context, *chat.Session, input) (any, error) { return nil, nil })
-	if _, err := toolDef(taken); err == nil || !strings.Contains(err.Error(), "taken") {
+	if _, err := toolDef(taken.Name, taken.Description, taken.Input(), readOnly); err == nil || !strings.Contains(err.Error(), "taken") {
 		t.Errorf("toolDef of a tool with a library argument = %v, want an error naming it", err)
 	}
 }
@@ -26,7 +26,7 @@ func TestToolDefRefusesALibraryArgument(t *testing.T) {
 // The handler is mounted behind auth.RequireAgentToken; without the
 // principal it puts in the context there is no server to answer.
 func TestHandlerNeedsAnAgentPrincipal(t *testing.T) {
-	s, err := New(nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s, err := New(nil, nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
