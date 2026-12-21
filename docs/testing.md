@@ -189,8 +189,9 @@ budget; `make budgets` rewrites the file. Real timings are the load test's job.
 
 - Every API operation has a row in `accessRules` (public, signed in, admin)
   and is checked against it (`internal/httpapi/access_rules_test.go`).
-- Only `internal/ai` imports Genkit, and pinned tools stay pinned
-  (`internal/buildtools`).
+- Only `internal/ai` imports Genkit, pinned tools stay pinned, and the app
+  builds as a static binary, so no dependency can make it need a libc the
+  image does not have (`internal/buildtools`).
 - Shared item details are read through the tenant's own items, and every
   item query uses an index (`internal/store`).
 - Theme colours keep their contrast in both palettes and every linked brand

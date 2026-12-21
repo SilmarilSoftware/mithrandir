@@ -22,9 +22,15 @@ puidvol="mithrandir-smoke-puid-$$"
 
 cleanup() {
   status=$?
-  if [ "$status" -ne 0 ]; then docker logs "$name" >&2 2>/dev/null || true; fi
-  if [ "$status" -ne 0 ]; then docker logs "$real" >&2 2>/dev/null || true; fi
-  if [ "$status" -ne 0 ]; then docker logs "$puid" >&2 2>/dev/null || true; fi
+  # A failed run prints each container's output and exit state. The server
+  # logs to stderr, and a binary that cannot start says why only there.
+  if [ "$status" -ne 0 ]; then
+    for c in "$name" "$real" "$puid"; do
+      docker container inspect "$c" >/dev/null 2>&1 || continue
+      echo "--- $c: $(docker container inspect --format '{{.State.Status}}, exit code {{.State.ExitCode}}' "$c")" >&2
+      docker logs "$c" >&2 2>&1 || true
+    done
+  fi
   docker rm -f "$name" "$real" "$puid" >/dev/null 2>&1 || true
   docker volume rm "$volume" "$realvol" "$puidvol" >/dev/null 2>&1 || true
   exit "$status"
