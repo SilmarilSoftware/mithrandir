@@ -574,8 +574,8 @@ github.com/klauspost/compress v1.20.4/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc14
 github.com/klauspost/cpuid v1.2.0/go.mod h1:Pj4uuM528wm8OyEC2QMXAi2YiTZ96dNQPGgoMS4s3ek=
 github.com/klauspost/pgzip v1.2.6 h1:8RXeL5crjEUFnR2/Sn6GJNWtSQ3Dk8pq4CL3jvdDyjU=
 github.com/klauspost/pgzip v1.2.6/go.mod h1:Ch1tH69qFZu15pkjo5kYi6mth2Zzwzt50oCQKQE9RUs=
-github.com/knights-analytics/hugot v0.9.1 h1:GsIqd3A4JFptdJgFebHn7P079CM3Cyv0EeahblOw774=
-github.com/knights-analytics/hugot v0.9.1/go.mod h1:9iDSUbYoDiFvKD3F+jofhLcYaNZXkyIE+mz+39uFR+o=
+github.com/knights-analytics/hugot v0.9.0 h1:5qVC4a1HUQElnSHabadwN8cVdBTvWQ/CuC6C/tuKHdY=
+github.com/knights-analytics/hugot v0.9.0/go.mod h1:PEExP5DvuSVZqO9fOcStqEcVx4lqBDsDcnm/PkvwIiU=
 github.com/knights-analytics/ortgenai v0.3.6 h1:6NUoM9zKE1GXznYSp4euvLuhKw5V9+8jMZb6cwW32vk=
 github.com/knights-analytics/ortgenai v0.3.6/go.mod h1:TKJS9xWIv1XPnTydTm6NoUclgcAESWNHJvvCHQzgPHI=
 github.com/kr/pretty v0.1.0/go.mod h1:dAy3ld7l9f0ibDNOQOHHMYYIIbhfbHSm3C4ZsoJORNo=
