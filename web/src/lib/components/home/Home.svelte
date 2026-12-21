@@ -100,8 +100,10 @@
 		}
 	}
 
-	// An agent over MCP stages proposals outside any job.
+	// An agent over MCP stages proposals outside any job, so the waiting counts
+	// in the summary move as well as the cards.
 	function onstaged() {
+		void reload();
 		void loadProposals();
 		void refreshNav();
 	}

@@ -333,6 +333,37 @@ describe('Home', () => {
 		expect(homes).toBe(2);
 	});
 
+	it('shows a proposal an agent stages, with its library’s waiting count', async () => {
+		const empty = { ...movies, stagedProposals: 0 };
+		let staged = false;
+		let homes = 0;
+		stub({
+			'GET /api/v1/home': () => {
+				homes++;
+				return { status: 200, body: { libraries: [staged ? movies : empty] } };
+			},
+			'GET /api/v1/proposals': () => ({
+				status: 200,
+				body: {
+					proposals: staged ? [{ ...keaton, libraryTitle: 'Movies' }] : [],
+					offset: 0,
+					limit: 6
+				}
+			})
+		});
+		render(Home, { libraries: [empty], name: 'Mike', admin: true, now });
+		const waiting = within(screen.getByRole('region', { name: 'Waiting for you' }));
+		expect(waiting.getByText('Nothing waiting in Movies')).toBeInTheDocument();
+
+		// Connecting reloads the summary on its own, so connect before the agent stages.
+		await FakeEventSource.connect();
+		await waitFor(() => expect(homes).toBe(1));
+		staged = true;
+		FakeEventSource.last!.send('staged', { proposalId: 'p1', libraryId: 'l1' });
+		expect(await waiting.findByRole('article', { name: 'Buster Keaton Comedies' })).toBeVisible();
+		expect(await waiting.findByText('1 proposal waiting in Movies')).toBeInTheDocument();
+	});
+
 	it('shows one bar for a server’s sync and moves it for every library', async () => {
 		const sync = { ...job('j9', 'running', 3, 30), status: 'running' as const, type: 'plex.sync' };
 		const both = [
