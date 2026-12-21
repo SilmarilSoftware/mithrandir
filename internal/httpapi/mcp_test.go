@@ -12,6 +12,7 @@ import (
 
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
+	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/fakeplex"
 	"github.com/SilmarilSoftware/mithrandir/internal/mcpserver"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
@@ -34,7 +35,7 @@ func newMCPEnv(t *testing.T) *mcpEnv {
 	m := &mcpEnv{}
 	m.authEnv = newAuthEnvDeps(t, testOrigin, fx, func(d *Deps) {
 		m.restart = func() {
-			srv, err := mcpserver.New(d.Connections, nil, nil, d.Logger)
+			srv, err := mcpserver.New(d.Connections, nil, nil, d.Events, d.Logger)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -318,10 +319,28 @@ func TestMCPToolsStageProposals(t *testing.T) {
 		}
 		return got
 	}
+	// Open pages hear of each proposal staged, so Review shows it.
+	sub := e.events.Subscribe(owner.s.Session.UserID)
+	defer sub.Close()
+	heard := func() []events.Event {
+		var got []events.Event
+		for {
+			select {
+			case ev := <-sub.Events():
+				got = append(got, ev)
+			default:
+				return got
+			}
+		}
+	}
+
 	propose := map[string]any{"library": lib, "title": "Pair", "type": "genre", "items": []int{1, 2}, "explanation": "Both fun.", "target": "playlist"}
 	first := stage("propose", propose)
 	if !first.Staged || first.Items != 2 || first.Target != "playlist" || first.Title != "Pair" {
 		t.Fatalf("propose = %+v", first)
+	}
+	if got := heard(); len(got) != 1 || got[0] != (events.Staged{ProposalID: first.Proposal, LibraryID: lib}) {
+		t.Errorf("events = %v, want the proposal staged", got)
 	}
 	// It waits in Review, named for the agent token.
 	status, detail := e.review(t, owner.s, "GET", "/api/v1/proposals/"+first.Proposal, nil)
@@ -340,6 +359,9 @@ func TestMCPToolsStageProposals(t *testing.T) {
 	// Proposing it again stages nothing new.
 	if again := stage("propose", propose); again.Staged || again.Proposal != first.Proposal {
 		t.Errorf("propose again = %+v, want the first, not staged", again)
+	}
+	if got := heard(); len(got) != 0 {
+		t.Errorf("events after staging nothing = %v, want none", got)
 	}
 
 	// An addition to a managed collection, named ignoring case.

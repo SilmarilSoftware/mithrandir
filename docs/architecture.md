@@ -427,8 +427,9 @@ database and fresh fakes, keeping its listener; old cookies then get a
   the same item across calls and restarts. The read tools only read. The
   propose tools run the chat's draft checks and stage the result straight
   into Review as a run named for the token (`proposal_runs.agent`; the API
-  calls its source `agent`); proposing what Review already holds stages
-  nothing new. Only a person's approval in Review reaches Plex. It skips
+  calls its source `agent`) and send a `staged` event so open Review and
+  Home pages reload; proposing what Review already holds stages nothing
+  new. Only a person's approval in Review reaches Plex. It skips
   the router's Origin check, since MCP clients send none, but refuses any
   Origin that is not Mithrandir's own.
 - **UI**: a static SvelteKit build embedded in the binary. Its design

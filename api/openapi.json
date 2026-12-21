@@ -5416,6 +5416,24 @@
         ],
         "type": "object"
       },
+      "Staged": {
+        "additionalProperties": false,
+        "properties": {
+          "libraryId": {
+            "description": "Its library",
+            "type": "string"
+          },
+          "proposalId": {
+            "description": "The staged proposal",
+            "type": "string"
+          }
+        },
+        "required": [
+          "proposalId",
+          "libraryId"
+        ],
+        "type": "object"
+      },
       "StartSignInInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -11770,7 +11788,7 @@
     },
     "/api/v1/events": {
       "get": {
-        "description": "A Server-Sent Events stream. It starts with a ready event; a job event follows each time one of the user's jobs starts, reports progress, is retried or finishes, chat events carry each step of the user's chat turns as it happens, and an auto_added event follows each film a collection's auto-apply rule adds. The stream holds no history, so after reconnecting the client reloads job state and conversations from the API.",
+        "description": "A Server-Sent Events stream. It starts with a ready event; a job event follows each time one of the user's jobs starts, reports progress, is retried or finishes, chat events carry each step of the user's chat turns as it happens, an auto_added event follows each film a collection's auto-apply rule adds, and a staged event follows each proposal staged outside a job, as an agent does over MCP. The stream holds no history, so after reconnecting the client reloads job state and conversations from the API.",
         "operationId": "streamEvents",
         "responses": {
           "200": {
@@ -11910,6 +11928,39 @@
                           "event"
                         ],
                         "title": "Event ready",
+                        "type": "object"
+                      },
+                      {
+                        "properties": {
+                          "data": {
+                            "$ref": "#/components/schemas/Staged"
+                          },
+                          "event": {
+                            "const": "staged",
+                            "description": "The event name.",
+                            "type": "string"
+                          },
+                          "id": {
+                            "description": "The event ID.",
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "retry": {
+                            "description": "The retry time in milliseconds.",
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "data",
+                          "event"
+                        ],
+                        "title": "Event staged",
                         "type": "object"
                       }
                     ]

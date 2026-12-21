@@ -30,7 +30,8 @@ func registerEvents(api huma.API, d Deps) {
 		Description: "A Server-Sent Events stream. It starts with a ready event; " +
 			"a job event follows each time one of the user's jobs starts, reports progress, is retried or finishes, " +
 			"chat events carry each step of the user's chat turns as it happens, " +
-			"and an auto_added event follows each film a collection's auto-apply rule adds. " +
+			"an auto_added event follows each film a collection's auto-apply rule adds, " +
+			"and a staged event follows each proposal staged outside a job, as an agent does over MCP. " +
 			"The stream holds no history, so after reconnecting the client reloads job state and conversations from the API.",
 		Tags:   []string{"events"},
 		Errors: []int{http.StatusUnauthorized},
@@ -39,6 +40,7 @@ func registerEvents(api huma.API, d Deps) {
 		"job":        events.Job{},
 		"chat":       events.Chat{},
 		"auto_added": events.AutoAdded{},
+		"staged":     events.Staged{},
 	}, func(ctx context.Context, _ *struct{}, send sse.Sender) {
 		p, ok := auth.PrincipalFrom(ctx)
 		if !ok || d.Events == nil {

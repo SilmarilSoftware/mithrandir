@@ -71,16 +71,24 @@ type AutoAdded struct {
 	ItemTitle   string `json:"itemTitle" doc:"The film's title"`
 }
 
+// Staged is published when a proposal is staged outside a job, as an
+// agent does over MCP, so open Review pages show it.
+type Staged struct {
+	ProposalID string `json:"proposalId" doc:"The staged proposal"`
+	LibraryID  string `json:"libraryId" doc:"Its library"`
+}
+
 // Buffer is how many events a subscriber may fall behind before the broker
 // drops it.
 const Buffer = 64
 
-// Event is what the stream sends: a Job, a Chat or an AutoAdded.
+// Event is what the stream sends: a Job, a Chat, an AutoAdded or a Staged.
 type Event interface{ event() }
 
 func (Job) event()       {}
 func (Chat) event()      {}
 func (AutoAdded) event() {}
+func (Staged) event()    {}
 
 // Broker routes events to the subscriptions of the user they belong to.
 // The zero value is not usable; call NewBroker.

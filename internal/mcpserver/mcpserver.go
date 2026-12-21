@@ -24,6 +24,7 @@ import (
 	"github.com/SilmarilSoftware/mithrandir/internal/auth"
 	"github.com/SilmarilSoftware/mithrandir/internal/chat"
 	"github.com/SilmarilSoftware/mithrandir/internal/connections"
+	"github.com/SilmarilSoftware/mithrandir/internal/events"
 	"github.com/SilmarilSoftware/mithrandir/internal/media"
 	"github.com/SilmarilSoftware/mithrandir/internal/store"
 	"github.com/SilmarilSoftware/mithrandir/internal/version"
@@ -59,6 +60,8 @@ type Server struct {
 	Embed func(ctx context.Context) (ai.EmbedModel, error)
 	// Vectors, if set, keeps libraries' vectors loaded between searches.
 	Vectors *chat.Vectors
+	// Events, if set, tells the person's open pages of a proposal staged.
+	Events *events.Broker
 	// Logger reports failures the client only sees as serverTrouble.
 	Logger *slog.Logger
 
@@ -89,8 +92,8 @@ type stager struct {
 const ownerNote = " Only for the owner of the library's Plex server."
 
 // New returns a server for the chat's library tools.
-func New(conns *connections.Service, embed func(ctx context.Context) (ai.EmbedModel, error), vectors *chat.Vectors, logger *slog.Logger) (*Server, error) {
-	s := &Server{Connections: conns, Embed: embed, Vectors: vectors, Logger: logger}
+func New(conns *connections.Service, embed func(ctx context.Context) (ai.EmbedModel, error), vectors *chat.Vectors, broker *events.Broker, logger *slog.Logger) (*Server, error) {
+	s := &Server{Connections: conns, Embed: embed, Vectors: vectors, Events: broker, Logger: logger}
 	reads := append(chat.LibraryTools(), chat.ListCollections())
 	for _, t := range reads {
 		def, err := toolDef(t.Name, t.Description, t.Input(), readOnly)
@@ -375,6 +378,8 @@ func (c *caller) stage(st stager) mcp.ToolHandler {
 		note := "It waits in Mithrandir's Review. Nothing changes in Plex unless the person approves it there."
 		if !created {
 			note = "Review already has this proposal, waiting for the person, so nothing new was staged."
+		} else if c.s.Events != nil {
+			c.s.Events.Publish(c.p.User.ID, events.Staged{ProposalID: p.ID, LibraryID: libraryID})
 		}
 		// A proposal of strings and ints always marshals.
 		raw, _ := json.Marshal(map[string]any{
