@@ -442,6 +442,7 @@ test('settings lead with what each job uses, and the owner cannot disable themse
 		'Monitoring',
 		'Network',
 		'Debug',
+		'Agents',
 		'About'
 	]);
 

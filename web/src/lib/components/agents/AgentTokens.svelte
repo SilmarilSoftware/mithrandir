@@ -44,33 +44,43 @@
 		event.preventDefault();
 		busy = true;
 		failure = '';
-		const { data, error } = await api.POST('/api/v1/agent-tokens', {
-			body: { name: name.trim() }
-		});
-		busy = false;
-		if (!data) {
-			failure = problemDetail(error, 'Could not make the token.');
-			return;
+		try {
+			const { data, error } = await api.POST('/api/v1/agent-tokens', {
+				body: { name: name.trim() }
+			});
+			if (!data) {
+				failure = problemDetail(error, 'Could not make the token.');
+				return;
+			}
+			made = { id: data.agentToken.id, name: data.agentToken.name, token: data.token };
+			current = [data.agentToken, ...list];
+			name = '';
+		} catch {
+			failure = 'Could not make the token. Check your connection and try again.';
+		} finally {
+			busy = false;
 		}
-		made = { id: data.agentToken.id, name: data.agentToken.name, token: data.token };
-		current = [data.agentToken, ...list];
-		name = '';
 	}
 
 	async function remove(t: AgentToken) {
 		busy = true;
 		failure = '';
-		const { error, response } = await api.DELETE('/api/v1/agent-tokens/{id}', {
-			params: { path: { id: t.id } }
-		});
-		busy = false;
-		// Gone already, such as from another tab, is as good as removed.
-		if (error && response.status !== 404) {
-			failure = problemDetail(error, `Could not remove ${t.name}.`);
-			return;
+		try {
+			const { error, response } = await api.DELETE('/api/v1/agent-tokens/{id}', {
+				params: { path: { id: t.id } }
+			});
+			// Gone already, such as from another tab, is as good as removed.
+			if (error && response.status !== 404) {
+				failure = problemDetail(error, `Could not remove ${t.name}.`);
+				return;
+			}
+			current = list.filter((x) => x.id !== t.id);
+			if (made?.id === t.id) made = null;
+		} catch {
+			failure = `Could not remove ${t.name}. Check your connection and try again.`;
+		} finally {
+			busy = false;
 		}
-		current = list.filter((x) => x.id !== t.id);
-		if (made?.id === t.id) made = null;
 	}
 </script>
 

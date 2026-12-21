@@ -91,4 +91,28 @@ describe('Agent tokens', () => {
 		expect(await screen.findByRole('alert')).toHaveTextContent('remove one first');
 		expect(screen.queryByRole('region', { name: 'New token' })).toBeNull();
 	});
+
+	it('gives the buttons back when the connection drops', async () => {
+		const drop = () => {
+			throw new TypeError('Failed to fetch');
+		};
+		stubApi({ 'POST /api/v1/agent-tokens': drop, 'DELETE /api/v1/agent-tokens/t1': drop });
+		show([laptop]);
+		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'One more' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Make token' }));
+		expect(await screen.findByRole('alert')).toHaveTextContent(
+			'Could not make the token. Check your connection and try again.'
+		);
+		expect(screen.getByRole('button', { name: 'Make token' })).toBeEnabled();
+
+		const remove = screen.getByRole('button', { name: 'Remove Claude Code on my laptop' });
+		await fireEvent.click(remove);
+		await waitFor(() =>
+			expect(screen.getByRole('alert')).toHaveTextContent(
+				'Could not remove Claude Code on my laptop. Check your connection and try again.'
+			)
+		);
+		expect(remove).toBeEnabled();
+		expect(screen.getByRole('button', { name: 'Make token' })).toBeEnabled();
+	});
 });
