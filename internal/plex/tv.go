@@ -231,7 +231,7 @@ func setHeaders(req *http.Request, id Identity, token string) {
 // or discards the answer when out is nil.
 // Tokens go in a header and never into error text.
 func doJSON(ctx context.Context, hc *http.Client, base *url.URL, id Identity, op, method, path string, q url.Values, token string, out any) error {
-	u := base.JoinPath(path)
+	u := base.JoinPath(path) //nolint:gosec // G125: callers build path from literals and keys keyPath has checked are numeric
 	u.RawQuery = q.Encode()
 	req, err := http.NewRequestWithContext(ctx, method, u.String(), nil)
 	if err != nil {
