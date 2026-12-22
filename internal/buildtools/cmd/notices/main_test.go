@@ -70,6 +70,38 @@ func TestParseGoList(t *testing.T) {
 	}
 }
 
+func TestCheckGoModules(t *testing.T) {
+	notices := render([]component{
+		{Kind: "Go", Name: "standard library and runtime", Files: []file{{"LICENSE", "Go text"}}},
+		{Kind: "Go module", Name: "example.com/a", Version: "v1.0.0", Files: []file{{"LICENSE", "Go text"}, {"PATENTS", "Patents"}}},
+		{Kind: "web package", Name: "pkg", Version: "1.0.0", Licence: "MIT", Files: []file{{"LICENSE", "MIT text"}}},
+	})
+	a := goModule{Path: "example.com/a", Version: "v1.0.0"}
+	for _, tt := range []struct {
+		name    string
+		mods    []goModule
+		wantErr bool
+	}{
+		{"multiple labels for one module", []goModule{a}, false},
+		{"added module", []goModule{a, {Path: "example.com/b", Version: "v1.0.0"}}, true},
+		{"removed module", nil, true},
+		{"changed version", []goModule{{Path: a.Path, Version: "v1.1.0"}}, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeFiles(t, dir, map[string]string{"THIRD_PARTY_NOTICES": string(notices)})
+			path := filepath.Join(dir, "THIRD_PARTY_NOTICES")
+			err := checkGoModules(path, tt.mods)
+			if (err != nil) != tt.wantErr || err != nil && !strings.Contains(err.Error(), "make gen") {
+				t.Errorf("checkGoModules error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if got, err := os.ReadFile(path); err != nil || string(got) != string(notices) {
+				t.Errorf("check changed the notices file: %v", err)
+			}
+		})
+	}
+}
+
 // pnpmTree lays out packages the way pnpm does: each real package lives in
 // .pnpm/<id>/node_modules/<name>, and its dependencies are its siblings there.
 func pnpmTree(t *testing.T) string {

@@ -42,9 +42,10 @@ lint:
 	go vet ./...
 	go tool golangci-lint run ./...
 
-## repo-check: check the site, Unraid template, harness and build rules without fetching the model
+## repo-check: check the site, Unraid template, harness and build rules without building the app
 repo-check:
-	go test -race -count=1 . ./internal/buildtools
+	go test -race -count=1 .
+	go test -race -count=1 -run '^Test(CI|Edge|Distributions)' ./internal/buildtools
 
 ## test: Go tests with the race detector (fetches the builtin model first).
 ## The 20-minute package timeout is headroom for a busy shared runner.
@@ -113,17 +114,26 @@ loadtest: model
 	CGO_ENABLED=0 GOEXPERIMENT=simd go run ./internal/loadtest/cmd/loadtest -binary bin/loadtest/mithrandir -sizes $(SIZES) -embed $(EMBED) -users $(USERS) -model-dir $(MODEL_DIR) $(if $(LOADTEST_OUT),-out $(LOADTEST_OUT))
 
 ## gen: regenerate generated code, tidy modules and refresh THIRD_PARTY_NOTICES (tools pinned in go.mod)
+# CI checks notices when the dependency files, generator or notices change.
+GEN_NOTICES ?= true
 gen:
 	@if [ -f sqlc.yaml ]; then go tool sqlc generate; fi
 	go run ./internal/httpapi/cmd/openapi -o api/openapi.json
 	$(MAKE) --no-print-directory web-deps
 	cd web && pnpm run gen:api
 	go mod tidy
+ifneq ($(GEN_NOTICES),false)
 	go run ./internal/buildtools/cmd/notices
+endif
+
+.PHONY: notice-modules-check
+## notice-modules-check: compare shipped Go modules with the notices without regenerating them
+notice-modules-check:
+	go run ./internal/buildtools/cmd/notices -check-go-modules
 
 ## gen-check: fail when running gen changes a tracked file
 gen-check:
-	@before="$$(git diff)"; $(MAKE) --no-print-directory gen; after="$$(git diff)"; \
+	@set -e; before="$$(git diff)"; $(MAKE) --no-print-directory gen; after="$$(git diff)"; \
 	if [ "$$before" != "$$after" ]; then \
 		echo "generated files are stale; run 'make gen' and commit the result:"; git diff --stat; exit 1; fi
 

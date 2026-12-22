@@ -6,6 +6,7 @@
 //
 // It reads the Go module cache through `go list` and the installed web
 // packages in web/node_modules, so run it after `make web-deps`.
+// The read-only -check-go-modules mode needs only Go.
 package main
 
 import (
@@ -70,15 +71,23 @@ type webRoot struct {
 func main() {
 	out := flag.String("o", "THIRD_PARTY_NOTICES", "output file")
 	web := flag.String("web", "web", "the web app directory, with node_modules installed")
+	check := flag.Bool("check-go-modules", false, "check the Go modules in the existing notices without writing them")
 	flag.Parse()
-	if err := run(context.Background(), *out, *web); err != nil {
+	if err := run(context.Background(), *out, *web, *check); err != nil {
 		fmt.Fprintln(os.Stderr, "notices:", err)
 		os.Exit(1)
 	}
 }
 
-func run(ctx context.Context, out, web string) error {
-	gocomps, err := goComponents(ctx)
+func run(ctx context.Context, out, web string, check bool) error {
+	mods, err := goModules(ctx)
+	if err != nil {
+		return err
+	}
+	if check {
+		return checkGoModules(out, mods)
+	}
+	gocomps, err := goComponents(ctx, mods)
 	if err != nil {
 		return err
 	}
@@ -89,9 +98,8 @@ func run(ctx context.Context, out, web string) error {
 	return os.WriteFile(out, render(append(gocomps, webcomps...)), 0o644) //nolint:gosec // a committed, public document
 }
 
-// goComponents lists Go and every module compiled into cmd/mithrandir on any
-// release platform, with their licence files.
-func goComponents(ctx context.Context) ([]component, error) {
+// goComponents collects the licence files for Go and the shipped modules.
+func goComponents(ctx context.Context, mods []goModule) ([]component, error) {
 	goroot, err := exec.CommandContext(ctx, "go", "env", "GOROOT").Output()
 	if err != nil {
 		return nil, fmt.Errorf("go env GOROOT: %w", err)
@@ -104,7 +112,21 @@ func goComponents(ctx context.Context) ([]component, error) {
 		return nil, errors.New("the Go distribution has no LICENSE file")
 	}
 	comps := []component{{Kind: "Go", Name: "standard library and runtime", Files: std}}
+	for _, m := range mods {
+		files, err := licenceFiles(m.Dir)
+		if err != nil {
+			return nil, err
+		}
+		if len(files) == 0 {
+			return nil, fmt.Errorf("module %s %s has no licence file in %s", m.Path, m.Version, m.Dir)
+		}
+		comps = append(comps, component{Kind: "Go module", Name: m.Path, Version: m.Version, Files: files})
+	}
+	return comps, nil
+}
 
+// goModules lists every module compiled into cmd/mithrandir on any release platform.
+func goModules(ctx context.Context) ([]goModule, error) {
 	const format = `{{with .Module}}{{.Path}}	{{.Version}}	{{.Dir}}	{{.Main}}	{{with .Replace}}{{.Dir}}{{end}}{{end}}`
 	var listed strings.Builder
 	for _, p := range platforms {
@@ -117,17 +139,33 @@ func goComponents(ctx context.Context) ([]component, error) {
 		}
 		listed.Write(b)
 	}
-	for _, m := range parseGoList(listed.String()) {
-		files, err := licenceFiles(m.Dir)
-		if err != nil {
-			return nil, err
-		}
-		if len(files) == 0 {
-			return nil, fmt.Errorf("module %s %s has no licence file in %s", m.Path, m.Version, m.Dir)
-		}
-		comps = append(comps, component{Kind: "Go module", Name: m.Path, Version: m.Version, Files: files})
+	return parseGoList(listed.String()), nil
+}
+
+// Imports can change what ships even when go.mod is unchanged. A module
+// appears once per licence file in render's output, so compare sets.
+func checkGoModules(path string, mods []goModule) error {
+	data, err := os.ReadFile(path) //nolint:gosec // the same local file the generator writes
+	if err != nil {
+		return fmt.Errorf("read notices (run make gen): %w", err)
 	}
-	return comps, nil
+	labels := map[string]bool{}
+	for line := range strings.Lines(string(data)) {
+		if label, _, ok := strings.Cut(line, " ("); ok && strings.HasPrefix(label, "Go module ") {
+			labels[label] = true
+		}
+	}
+	for _, m := range mods {
+		label := "Go module " + m.Path + " " + m.Version
+		if !labels[label] {
+			return fmt.Errorf("%s is missing from %s. Run make gen", label, path)
+		}
+		delete(labels, label)
+	}
+	if len(labels) > 0 {
+		return fmt.Errorf("%s lists modules no longer shipped. Run make gen", path)
+	}
+	return nil
 }
 
 // parseGoList reads `go list` lines of path, version, dir, main and replace
