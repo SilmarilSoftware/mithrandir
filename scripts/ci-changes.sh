@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Read changed paths, one per line, and emit ci.yml's job and step switches.
 # Mixed changes take the union. Unknown paths run every job. Regenerate
-# notices for dependency or generator changes, or an unavailable diff (--all).
+# notices for changes to dependency files, the generator or its output,
+# and when the diff is unavailable (--all).
 set -euo pipefail
 
 go=false golint=false web=false repo=false generated=false migrations=false
@@ -60,7 +61,7 @@ else
         go_code; e2e=true ;;
       # The binary embeds the notices. A web dependency update often
       # changes this file without touching any Go code.
-      THIRD_PARTY_NOTICES) repo=true; app ;;
+      THIRD_PARTY_NOTICES) repo=true generated=true notices=true; app ;;
       *.go | cmd/* | internal/* | LICENSE | NOTICE)
         go_code; app ;;
       testdata/fakeplex/small.json) go=true e2e=true ;;

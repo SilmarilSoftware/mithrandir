@@ -174,9 +174,9 @@ before Codex sees the new commits.
   | Go or web dependency files, or the notices generator | Regenerate third-party notices as part of `generated` |
   | CI workflow, shared actions, selector, Makefile or unknown input | All checks for the event |
 
-  A change to `THIRD_PARTY_NOTICES` alone checks the file and the app
-  that embeds it without starting the full Go suite. Local `make gen` and
-  `make check` still include notice generation.
+  A change to `THIRD_PARTY_NOTICES` alone regenerates the file to check
+  for drift and tests the app that embeds it without starting the full Go
+  suite. Local `make gen` and `make check` still include notice generation.
 
   A skipped job satisfies its required check. If the diff or selector fails,
   CI runs all checks for that event. Add new file types to the script and

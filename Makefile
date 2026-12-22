@@ -114,7 +114,7 @@ loadtest: model
 	CGO_ENABLED=0 GOEXPERIMENT=simd go run ./internal/loadtest/cmd/loadtest -binary bin/loadtest/mithrandir -sizes $(SIZES) -embed $(EMBED) -users $(USERS) -model-dir $(MODEL_DIR) $(if $(LOADTEST_OUT),-out $(LOADTEST_OUT))
 
 ## gen: regenerate generated code, tidy modules and refresh THIRD_PARTY_NOTICES (tools pinned in go.mod)
-# CI skips notices when the dependency files and generator are unchanged.
+# CI checks notices when the dependency files, generator or notices change.
 GEN_NOTICES ?= true
 gen:
 	@if [ -f sqlc.yaml ]; then go tool sqlc generate; fi

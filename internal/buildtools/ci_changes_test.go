@@ -62,7 +62,7 @@ func TestCIChanges(t *testing.T) {
 		{"web/package.json", webDeps},
 		{"web/pnpm-workspace.yaml", webConfig},
 		{"web/.npmrc", webConfig},
-		{"THIRD_PARTY_NOTICES", "repo e2e release"},
+		{"THIRD_PARTY_NOTICES", "repo generated e2e release notices"},
 		{"web/package.json web/pnpm-lock.yaml THIRD_PARTY_NOTICES", webDeps + " repo"},
 		{"web/src/lib/api/client.test.ts", "web"},
 		{"web/e2e/journey.spec.ts", "web e2e"},
