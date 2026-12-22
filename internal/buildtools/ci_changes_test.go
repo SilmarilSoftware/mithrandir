@@ -14,6 +14,12 @@ func TestCINoticeGeneration(t *testing.T) {
 		!strings.Contains(ciJob(t, ci, "generated"), "make gen-check GEN_NOTICES=${{ needs.changes.outputs.notices != 'false' }}") {
 		t.Fatal("CI must pass the notices decision to make gen-check and default to full generation")
 	}
+	if !strings.Contains(ciJob(t, ci, "changes"), "app_go: ${{ steps.decide.outputs.app_go }}") ||
+		!strings.Contains(ciJob(t, ci, "generated"), "needs.changes.outputs.app_go == 'true' && needs.changes.outputs.notices == 'false'") ||
+		!strings.Contains(ciJob(t, ci, "generated"), "make notice-modules-check") ||
+		!strings.Contains(readRepoFile(t, "Makefile"), "go run ./internal/buildtools/cmd/notices -check-go-modules") {
+		t.Fatal("CI must check the shipped modules when app imports can change without full regeneration")
+	}
 	for _, flag := range []string{"", "GEN_NOTICES=true", "GEN_NOTICES=false"} {
 		cmd := exec.Command("make", "--no-print-directory", "-n", "gen")
 		cmd.Dir = "../.."
@@ -67,8 +73,11 @@ func TestCIChanges(t *testing.T) {
 		{"web/src/lib/api/client.test.ts", "web"},
 		{"web/e2e/journey.spec.ts", "web e2e"},
 		{"web/e2e/plex-real.spec.ts", "web"},
-		{"internal/catalog/catalog.go", "go golint generated e2e release"},
-		{"internal/ai/transport.go", "go golint generated providers e2e release"},
+		{"cmd/mithrandir/main.go", "go golint generated e2e release app_go"},
+		{"licences.go", "go golint generated e2e release app_go"},
+		{"internal/catalog/catalog.go", "go golint generated e2e release app_go"},
+		{"internal/ai/transport.go", "go golint generated providers e2e release app_go"},
+		{"internal/app/app.go THIRD_PARTY_NOTICES", "go golint repo generated e2e release notices app_go"},
 		{"internal/chat/turn_test.go", "go golint generated providers"},
 		{"internal/buildtools/cmd/notices/main.go", "go golint generated notices"},
 		{"internal/buildtools/cmd/notices/render.go", "go golint generated notices"},
@@ -79,7 +88,7 @@ func TestCIChanges(t *testing.T) {
 		{"testdata/fakeplex/small.json", "go e2e"},
 		{"internal/store/migrations/0001_app_settings.sql", "go golint generated migrations e2e release"},
 		{"api/openapi.json", "go web generated e2e release"},
-		{"README.md web/src/app.css internal/app/app.go", "go golint web repo generated e2e release"},
+		{"README.md web/src/app.css internal/app/app.go", "go golint web repo generated e2e release app_go"},
 		{".golangci.yml", "golint"},
 		{"Dockerfile", "repo"},
 		{"scripts/image-scan.sh scripts/image-smoke.sh .dockerignore", ""},
@@ -110,7 +119,7 @@ func TestCIChanges(t *testing.T) {
 			// Missing outputs also run jobs, so check explicit false values too.
 			var want string
 			enabled := strings.Fields(tt.want)
-			for _, key := range strings.Fields(all) {
+			for _, key := range strings.Fields(all + " app_go") {
 				want += key + "=" + strconv.FormatBool(slices.Contains(enabled, key)) + "\n"
 			}
 			if string(out) != want {

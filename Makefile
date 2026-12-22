@@ -126,6 +126,11 @@ ifneq ($(GEN_NOTICES),false)
 	go run ./internal/buildtools/cmd/notices
 endif
 
+.PHONY: notice-modules-check
+## notice-modules-check: compare shipped Go modules with the notices without regenerating them
+notice-modules-check:
+	go run ./internal/buildtools/cmd/notices -check-go-modules
+
 ## gen-check: fail when running gen changes a tracked file
 gen-check:
 	@set -e; before="$$(git diff)"; $(MAKE) --no-print-directory gen; after="$$(git diff)"; \

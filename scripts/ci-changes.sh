@@ -6,7 +6,7 @@
 set -euo pipefail
 
 go=false golint=false web=false repo=false generated=false migrations=false
-providers=false audit=false e2e=false release=false notices=false
+providers=false audit=false e2e=false release=false notices=false app_go=false
 
 # Even a test-only Go import can change go mod tidy.
 go_code() { go=true golint=true generated=true; }
@@ -38,6 +38,14 @@ else
     case "$path" in
       internal/ai/* | internal/chat/* | testdata/providers/*) providers=true ;;
       go.mod | go.sum | web/package.json | web/pnpm-lock.yaml) notices=true ;;
+    esac
+
+    # A production import can change which modules ship without changing go.mod.
+    case "$path" in
+      *_test.go | internal/buildtools/* | internal/loadtest/*) ;;
+      cmd/mithrandir/*.go) app_go=true ;;
+      cmd/*) ;;
+      *.go) app_go=true ;;
     esac
 
     case "$path" in
@@ -95,6 +103,6 @@ else
   done
 fi
 
-for key in go golint web repo generated migrations providers audit e2e release notices; do
+for key in go golint web repo generated migrations providers audit e2e release notices app_go; do
   echo "$key=${!key}"
 done

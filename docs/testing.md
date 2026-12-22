@@ -202,7 +202,9 @@ budget; `make budgets` rewrites the file. Real timings are the load test's job.
   `web/pnpm-lock.yaml` or the Go source of `internal/buildtools/cmd/notices`
   changes. Direct edits to the notices also trigger this check.
   Changes to the generator's tests alone skip regeneration.
-  If CI cannot determine the changed files, it runs full generation.
+  For Go app source changes that skip regeneration, `make notice-modules-check`
+  compares the modules imported across all release platforms with the
+  committed notices. If CI cannot determine the diff, it runs full generation.
 
 ### Security checks
 

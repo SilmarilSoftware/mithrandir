@@ -29,6 +29,7 @@ jobs:
       repo: ${{ steps.decide.outputs.repo }}
       generated: ${{ steps.decide.outputs.generated }}
       notices: ${{ steps.decide.outputs.notices }}
+      app_go: ${{ steps.decide.outputs.app_go }}
       migrations: ${{ steps.decide.outputs.migrations }}
       providers: ${{ steps.decide.outputs.providers }}
       audit: ${{ steps.decide.outputs.audit }}
@@ -96,6 +97,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-go
       - uses: ./.github/actions/setup-web
+      - if: needs.changes.outputs.app_go == 'true' && needs.changes.outputs.notices == 'false'
+        run: make notice-modules-check
       - run: make gen-check GEN_NOTICES=${{ needs.changes.outputs.notices != 'false' }}
 
   go-test:

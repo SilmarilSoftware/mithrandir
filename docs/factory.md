@@ -166,6 +166,7 @@ before Codex sees the new commits.
   | Ordinary Markdown, docs and project metadata | None |
   | README, install guide, security policy, homepage, media, Unraid files | `make repo-check` in `security`, unless the full Go suite covers it |
   | Go sources | Go lint, tests, coverage and generated files. App changes also run browser tests |
+  | Go app source | Compare shipped modules with the notices if full regeneration is skipped |
   | Go fixtures | Go tests and coverage. The browser fixture also runs browser tests |
   | AI, chat or provider recordings | Also `provider-contract` |
   | Migrations | Go checks, browser tests and `migrations` |
