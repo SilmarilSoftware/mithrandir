@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Read changed paths, one per line, and emit ci.yml's job and step switches.
-# Mixed changes take the union. Unknown paths run every job, but only
-# dependency changes or an unavailable diff (--all) regenerate notices.
+# Mixed changes take the union. Unknown paths run every job. Regenerate
+# notices for dependency or generator changes, or an unavailable diff (--all).
 set -euo pipefail
 
 go=false golint=false web=false repo=false generated=false migrations=false
@@ -51,7 +51,9 @@ else
         go=true generated=true ;;
       api/*)
         go=true web=true generated=true; app ;;
-      *_test.go | internal/buildtools/* | internal/loadtest/* | cmd/plexseed/* | \
+      *_test.go) go_code ;;
+      internal/buildtools/cmd/notices/*.go) go_code; notices=true ;;
+      internal/buildtools/* | internal/loadtest/* | cmd/plexseed/* | \
         cmd/mithrandirtest/* | cmd/fakellm/*)
         go_code ;;
       cmd/fakeplex/*)

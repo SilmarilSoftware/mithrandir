@@ -198,9 +198,10 @@ budget; `make budgets` rewrites the file. Real timings are the load test's job.
 - Theme colours keep their contrast in both palettes and every linked brand
   icon ships (`web/src/app.css.test.ts`).
 - Generated code matches its source (`make gen-check`). CI regenerates
-  `THIRD_PARTY_NOTICES` for changes to `go.mod`, `go.sum`, `web/package.json`
-  or `web/pnpm-lock.yaml`. If CI cannot determine the changed files, it
-  runs full generation.
+  `THIRD_PARTY_NOTICES` when `go.mod`, `go.sum`, `web/package.json`,
+  `web/pnpm-lock.yaml` or the Go source of `internal/buildtools/cmd/notices`
+  changes. Changes to the generator's tests alone skip regeneration.
+  If CI cannot determine the changed files, it runs full generation.
 
 ### Security checks
 

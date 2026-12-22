@@ -171,7 +171,7 @@ before Codex sees the new commits.
   | Migrations | Go checks, browser tests and `migrations` |
   | Web app | Web lint and unit tests, plus browser tests for app and Playwright changes |
   | Web dependencies or generated client | Also check generated files |
-  | Go or web dependency files | Regenerate third-party notices as part of `generated` |
+  | Go or web dependency files, or the notices generator | Regenerate third-party notices as part of `generated` |
   | CI workflow, shared actions, selector, Makefile or unknown input | All checks for the event |
 
   A change to `THIRD_PARTY_NOTICES` alone checks the file and the app
