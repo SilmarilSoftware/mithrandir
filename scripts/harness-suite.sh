@@ -24,8 +24,8 @@ prepare_models() {
 	# not the container's CPU limit, and 48 threads on 8 vCPUs crawl. So each
 	# model is copied as harness/<name> with its own num_thread: half the limit
 	# of 8. The threads wait for each other at every step, so on a busy host
-	# one that loses its CPU holds up the rest. Measured side by side on
-	# 2026-12-23, 8 threads wrote 4 to 15 tokens a second and 4 wrote 9 to 28
+	# one that loses its CPU holds up the rest. Measured in turns on
+	# 2026-12-23, 4 threads wrote about twice the tokens a second that 8 did
 	# (#692).
 	local threads="${OLLAMA_NUM_THREAD:-4}"
 	for m in "$model" ${embeds//,/ }; do
