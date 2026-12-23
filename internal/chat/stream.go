@@ -32,7 +32,12 @@ const titlePrompt = "Write a title of at most six words for a conversation that 
 // words when the call fails or answers with nothing usable.
 func Title(ctx context.Context, model ai.Model, first string) string {
 	if model != nil {
-		resp, err := model.Chat(ctx, ai.Request{Messages: []ai.Message{{Role: ai.RoleUser, Text: titlePrompt + clip(first, maxTitlePrompt)}}})
+		// The turn ends only once it has a title, and a small model on a CPU
+		// can think about one for longer than it took to answer.
+		resp, err := model.Chat(ctx, ai.Request{
+			Messages:   []ai.Message{{Role: ai.RoleUser, Text: titlePrompt + clip(first, maxTitlePrompt)}},
+			NoThinking: true,
+		})
 		if err == nil {
 			if t := cleanTitle(resp.Text); t != "" {
 				return t

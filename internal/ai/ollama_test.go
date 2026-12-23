@@ -161,6 +161,43 @@ func TestOllamaSendsTheContextWindow(t *testing.T) {
 	}
 }
 
+// A thinking model spends hundreds of tokens before a short answer unless
+// the request turns its thinking off; every other request leaves the model
+// its default.
+func TestOllamaTurnsThinkingOffOnlyWhenAsked(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		noThinking bool
+		window     int
+		wantThink  any
+		wantCtx    any
+	}{
+		{"off", true, 16384, false, float64(16384)},
+		{"off with an unknown window", true, 0, false, nil},
+		{"left to the model", false, 16384, nil, float64(16384)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, rec := newOllama(t, fakellm.Script{Models: []string{"fake-chat"}, Steps: []fakellm.Step{
+				step("", fakellm.Reply{Text: "Keaton's Silents"}),
+			}})
+			caps := allCaps
+			caps.ContextTokens = tc.window
+			if _, err := p.Model("fake-chat", caps).Chat(context.Background(), ai.Request{
+				Messages:   []ai.Message{{Role: ai.RoleUser, Text: "Title this"}},
+				NoThinking: tc.noThinking,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			body := rec.chats()[0]
+			opts, _ := body["options"].(map[string]any)
+			if body["think"] != tc.wantThink || opts["num_ctx"] != tc.wantCtx {
+				t.Errorf("think = %v, num_ctx = %v, want %v and %v (body %s)",
+					body["think"], opts["num_ctx"], tc.wantThink, tc.wantCtx, mustJSON(t, body))
+			}
+		})
+	}
+}
+
 func TestOllamaRefusesToolsWithStructuredOutput(t *testing.T) {
 	p, _ := newOllama(t, fakellm.Script{Models: []string{"fake-chat"}})
 	tool := ai.NewTool("search_library", "Search", func(context.Context, searchInput) (any, error) { return nil, nil })

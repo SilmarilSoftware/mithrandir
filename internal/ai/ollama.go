@@ -106,11 +106,15 @@ func (p *OllamaProvider) Model(name string, caps Capabilities) Model {
 		})
 		p.models[name] = m
 	}
+	// Ollama accepts think false for every model, those that never think
+	// included.
+	noThinking := &ollama.GenerateContentConfig{Think: ollama.ThinkEnabled(false)}
 	var config any
 	if n := caps.ContextTokens; n > 0 {
 		config = &ollama.GenerateContentConfig{NumCtx: &n}
+		noThinking.NumCtx = &n
 	}
-	return &genkitModel{g: p.g, model: m, caps: caps, config: config}
+	return &genkitModel{g: p.g, model: m, caps: caps, config: config, noThinking: noThinking}
 }
 
 // Embedder returns the named embedding model.

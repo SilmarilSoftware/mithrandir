@@ -77,6 +77,11 @@ type Request struct {
 	// assistant message that asked for them, and Tools only tell the model
 	// what it may call.
 	ReturnToolCalls bool
+	// NoThinking asks a model that thinks before it answers to answer at
+	// once, for a small job whose thinking costs far more time than it is
+	// worth. Only Ollama takes it, and a model that cannot stop thinking
+	// ignores it; elsewhere the model keeps its default.
+	NoThinking bool
 	// OnText, when set, receives the reply text as it streams. Models
 	// without streaming call it once with the whole reply.
 	OnText func(chunk string) error

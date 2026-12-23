@@ -206,6 +206,27 @@ func TestTitle(t *testing.T) {
 	}
 }
 
+// The page shows a reply as in progress until its title is written, so the
+// title call asks a thinking model not to think first.
+func TestTitleAsksForNoThinking(t *testing.T) {
+	m := &requestModel{}
+	chat.Title(context.Background(), m, "Which Buster Keaton movies are in my library?")
+	if !m.req.NoThinking {
+		t.Error("the title request leaves thinking on")
+	}
+}
+
+// requestModel records the last request.
+type requestModel struct {
+	replyModel
+	req ai.Request
+}
+
+func (m *requestModel) Chat(ctx context.Context, req ai.Request) (*ai.Response, error) {
+	m.req = req
+	return m.replyModel.Chat(ctx, req)
+}
+
 // failConversationWrites makes every later write of column on chat
 // conversations fail, through a trigger added on a second connection.
 func (e *turnEnv) failConversationWrites(t *testing.T, column string) {
