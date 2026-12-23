@@ -272,7 +272,9 @@ night is reported but not judged, and its timings stay out of later medians.
   a quarter of its usual speed. Before the journey, the harness times a
   short reply. Under 8 tokens a second (`OLLAMA_MIN_TOKENS_PER_SEC`), it
   measures twice more a minute apart, then fails with an error that names
-  the slow host instead of a timeout deep in the journey.
+  the slow host instead of a timeout deep in the journey. The models run on
+  4 threads (`OLLAMA_NUM_THREAD`), half of Ollama's 8 vCPUs, which is about
+  twice as fast on a busy host as all 8.
 - Railway ends a stream after 15 minutes, so a suite must fit in that. Next:
   the live `providers` contracts.
 

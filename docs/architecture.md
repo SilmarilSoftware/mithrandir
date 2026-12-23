@@ -305,6 +305,9 @@ title and exactly its items.
   whole turns, so the user's questions and the replies are sent the longest.
   A conversation's detail measures its next message the same way
   (`chat.Budget.Context`), for the gauge under the chat box.
+- **Thinking.** A model that thinks before it answers does so by default. A
+  request for a small job, today a chat's title, sets `ai.Request.NoThinking`,
+  which Ollama honors.
 - **Titles.** A title the model gives, in Categorize or Chat, loses a last
   word Plex already shows (`proposals.CleanTitle`): "Evangelion", not
   "Evangelion Collection". It keeps one that its films' studio or label has

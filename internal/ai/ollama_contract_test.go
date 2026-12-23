@@ -69,6 +69,22 @@ func TestContractOllamaChat(t *testing.T) {
 	}
 }
 
+// Without thinking, a model that thinks by default answers a short question
+// in a few tokens rather than hundreds.
+func TestContractOllamaNoThinking(t *testing.T) {
+	o := newOllamaTarget(t)
+	resp, err := o.provider.Model(o.model, ai.Capabilities{}).Chat(context.Background(), ai.Request{
+		Messages:   []ai.Message{{Role: ai.RoleUser, Text: "Write a title of at most six words for a conversation about Buster Keaton movies. Answer with the title only."}},
+		NoThinking: true,
+	})
+	if err != nil {
+		t.Fatalf("Chat: %v", err)
+	}
+	if strings.TrimSpace(resp.Text) == "" || resp.Usage.OutputTokens > 60 {
+		t.Errorf("Text = %q in %d tokens, want a title in at most 60", resp.Text, resp.Usage.OutputTokens)
+	}
+}
+
 func TestContractOllamaStream(t *testing.T) {
 	o := newOllamaTarget(t)
 	var chunks []string
