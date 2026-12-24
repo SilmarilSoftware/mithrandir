@@ -26,6 +26,15 @@ type ActivityLog struct {
 	CreatedAt      int64
 }
 
+type AgentToken struct {
+	ID         string
+	UserID     string
+	Name       string
+	TokenHash  []byte
+	LastUsedAt sql.NullInt64
+	CreatedAt  int64
+}
+
 type AiProvider struct {
 	ID                 string
 	Type               string

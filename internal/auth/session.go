@@ -57,6 +57,9 @@ type Principal struct {
 	SessionID string
 	// CSRFToken must accompany every unsafe request in this session.
 	CSRFToken string
+	// AgentTokenID names the agent token the request came with, for an MCP
+	// client; SessionID and CSRFToken are then empty.
+	AgentTokenID string
 }
 
 // Started is a new session: Token goes in the cookie and is never stored.

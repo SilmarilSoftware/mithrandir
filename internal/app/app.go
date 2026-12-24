@@ -461,6 +461,7 @@ type wiring struct {
 type services struct {
 	broker          *events.Broker
 	sessions        *auth.Sessions
+	agentTokens     *auth.AgentTokens
 	signIn          *auth.PlexSignIn
 	addresses       *auth.Addresses
 	conns           *connections.Service
@@ -516,6 +517,7 @@ func (w wiring) services(ctx context.Context, plexURL string, tel *telemetry.Tel
 // addresses. plexURL is demo mode's fake Plex, or "".
 func (w wiring) signIn(ctx context.Context, s *services, plexURL string) error {
 	s.sessions = &auth.Sessions{Store: w.st, Sealer: w.sealer, Clock: w.opts.Clock, NewID: w.opts.NewID, Random: w.opts.Random}
+	s.agentTokens = &auth.AgentTokens{Store: w.st, Clock: w.opts.Clock, Random: w.opts.Random}
 	tvURL := plexURL
 	if u := w.cfg.TestPlexTVURL(); u != "" && w.demo == nil {
 		tvURL = u
@@ -671,6 +673,7 @@ func (w wiring) handler(ctx context.Context, s *services) (http.Handler, error) 
 		Logger:       w.log,
 		Web:          web.Handler(web.Dist()),
 		Sessions:     s.sessions,
+		AgentTokens:  s.agentTokens,
 		Addresses:    s.addresses,
 		PublicOrigin: auth.Origin(w.cfg.Server.PublicURL),
 		Events:       s.broker,
