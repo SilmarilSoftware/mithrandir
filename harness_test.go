@@ -57,7 +57,7 @@ func harnessFunctions(t *testing.T, names ...string) string {
 	t.Helper()
 	script, out := readText(t, "scripts/harness-suite.sh"), ""
 	for _, name := range names {
-		fn := regexp.MustCompile(`(?ms)^` + name + `\(\) \{\n.*?^\}\n`).FindString(script)
+		fn := regexp.MustCompile(`(?ms)^` + name + `\(\) \{(?: [^\n]*\}|\n.*?^\})\n`).FindString(script)
 		if fn == "" {
 			t.Fatalf("scripts/harness-suite.sh has no %s function", name)
 		}
@@ -94,6 +94,49 @@ func TestHarnessBlamesOnlyASlowHostForAFailedJourney(t *testing.T) {
 			}
 			if len(ollama.probes) != 1 {
 				t.Errorf("Ollama got %d probes, want 1", len(ollama.probes))
+			}
+		})
+	}
+}
+
+// Railway can put Ollama to sleep just as a suite starts. On 2026-12-25 it
+// answered the first request and dropped the second (#694). Preparing the
+// models must ride that out, and still fail when Ollama stays broken.
+func TestHarnessPreparesModelsThroughARestart(t *testing.T) {
+	fn := harnessFunctions(t, "harness_name", "ollama_setup", "prepare_models")
+	for name, tt := range map[string]struct {
+		drops int32 // how many requests in a row lose their connection
+		fails bool
+	}{
+		"awake":         {0, false},
+		"restarting":    {3, false},
+		"stays offline": {1000, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var requests, dropped atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/api/version" {
+					return
+				}
+				if dropped.Load() < tt.drops {
+					dropped.Add(1)
+					panic(http.ErrAbortHandler)
+				}
+				requests.Add(1)
+				_, _ = io.WriteString(w, `{"status":"success"}`)
+			}))
+			defer srv.Close()
+			cmd := exec.Command("bash", "-c", "set -euo pipefail\nsleep() { :; }\n"+fn+"prepare_models\necho \"ready: $chat $embedders\"\n")
+			cmd.Env = append(os.Environ(), "OLLAMA_URL="+srv.URL, "OLLAMA_MODEL=", "OLLAMA_EMBED_MODELS=", "OLLAMA_NUM_THREAD=",
+				"NO_PROXY=127.0.0.1,localhost", "no_proxy=127.0.0.1,localhost")
+			b, err := cmd.CombinedOutput()
+			if (err != nil) != tt.fails {
+				t.Fatalf("error = %v, want a failure: %v\n%s", err, tt.fails, b)
+			}
+			// Three models pulled and copied, and the chat model loaded.
+			if !tt.fails && (requests.Load() != 7 || !strings.Contains(string(b), "ready: harness/qwen3-1.7b harness/embeddinggemma,harness/qwen3-embedding-0.6b\n")) {
+				t.Errorf("%d requests answered, want 7\n%s", requests.Load(), b)
 			}
 		})
 	}

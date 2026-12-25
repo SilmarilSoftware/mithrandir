@@ -6,6 +6,21 @@ set -euo pipefail
 
 harness_name() { echo "harness/${1//:/-}"; }
 
+# ollama_setup posts JSON $2 to Ollama's $1, giving each try $3 seconds. Railway
+# can put Ollama to sleep in the second a suite starts: on 2026-12-25 it
+# answered the first request and dropped the next (#694). Waking takes about
+# 10 seconds, so try for half a minute. Only the setup uses this; the tests
+# never repeat a request.
+ollama_setup() {
+	local i
+	for i in $(seq 6); do
+		curl -fsS --max-time "$3" "$OLLAMA_URL$1" -d "$2" && return 0
+		[ "$i" = 6 ] && return 1
+		echo "harness: Ollama did not take $1; trying again in 5s" >&2
+		sleep 5
+	done
+}
+
 # Ollama is private, sleeps when idle and wakes on the first request. Pulling
 # a model it already has only checks it, so this is quick after the first
 # run; the models live on its volume. Sets chat and embedders to the names the
@@ -30,11 +45,9 @@ prepare_models() {
 	local threads="${OLLAMA_NUM_THREAD:-4}"
 	for m in "$model" ${embeds//,/ }; do
 		echo "harness: pulling $m"
-		curl -fsS --max-time 1800 "$OLLAMA_URL/api/pull" \
-			-d "$(jq -cn --arg m "$m" '{model: $m, stream: false}')" | jq -r .status
-		curl -fsS --max-time 300 "$OLLAMA_URL/api/create" \
-			-d "$(jq -cn --arg n "$(harness_name "$m")" --arg m "$m" --argjson t "$threads" \
-				'{model: $n, from: $m, parameters: {num_thread: $t}, stream: false}')" | jq -r .status
+		ollama_setup /api/pull "$(jq -cn --arg m "$m" '{model: $m, stream: false}')" 1800 | jq -r .status
+		ollama_setup /api/create "$(jq -cn --arg n "$(harness_name "$m")" --arg m "$m" --argjson t "$threads" \
+			'{model: $n, from: $m, parameters: {num_thread: $t}, stream: false}')" 300 | jq -r .status
 	done
 	chat=$(harness_name "$model")
 	check=$(jq -cn --arg m "$model" '{model: $m, stream: false}')
@@ -42,8 +55,7 @@ prepare_models() {
 	for m in ${embeds//,/ }; do embedders="${embedders:+$embedders,}$(harness_name "$m")"; done
 	# Load the chat model before the clock of the first test starts.
 	echo "harness: loading $chat"
-	curl -fsS --max-time 600 "$OLLAMA_URL/api/generate" \
-		-d "$(jq -cn --arg m "$chat" '{model: $m}')" >/dev/null
+	ollama_setup /api/generate "$(jq -cn --arg m "$chat" '{model: $m}')" 600 >/dev/null
 }
 
 # A reply on a CPU can take minutes with nothing printed; say so each minute,
