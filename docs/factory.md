@@ -222,7 +222,7 @@ random ID by hand) and deleted when the test ends, also when a check fails.
 
 `railway-test-harness.yml` runs the Plex checks on the test harness (`docs/testing.md`,
 "Real Plex and the test harness") nightly, on demand (Actions, railway-test-harness, Run
-workflow), and on every pull request. Its `harness` job is a required check:
+workflow; the `nightly` choice runs every suite), and on every pull request. Its `harness` job is a required check:
 it runs the suites a pull request touches (Plex code, the seed, the journey's
 spec, `internal/ai`, the harness itself) and is skipped, so passing, when
 there are none. If Railway or plex.tv is down, Mike bypasses it. The run service takes one suite

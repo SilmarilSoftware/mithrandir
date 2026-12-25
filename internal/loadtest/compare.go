@@ -9,14 +9,24 @@ import (
 
 // Trend compares one run's timings with the median of earlier runs of the
 // same library size, so the nightly perf suite can tell a real slowdown from
-// a slow night.
+// a slow night. A night on a shared machine is noisy: with about 40 metrics,
+// some are past any useful limit on most nights. A real slowdown stays, so a
+// metric regresses only when several nights in a row are past the limit.
 type Trend struct {
-	// Window is how many of the latest earlier runs make the median.
+	// Window is how many of the latest runs before those nights make the
+	// median.
 	Window int
-	// MinRuns is how many earlier runs a metric needs before it can regress.
+	// MinRuns is how many runs before those nights a metric needs before it
+	// can regress.
 	MinRuns int
-	// Worse is the fraction over the median that counts as a regression,
-	// such as 0.15.
+	// Nights is how many runs in a row, this one included, must be past the
+	// limit for a metric to regress.
+	Nights int
+	// MinSamples is how many samples a probe's p95 needs to count. The p95
+	// of a few samples is only the slowest one.
+	MinSamples int
+	// Worse is the fraction over the median that counts as slower, such as
+	// 0.15.
 	Worse float64
 	// Phase and Probe are the least a phase or a probe's p95 must slow
 	// down by to count, so a fast metric's jitter is never a regression.
@@ -25,10 +35,13 @@ type Trend struct {
 
 // Metric is one timing of a run next to the median of the runs before it.
 type Metric struct {
-	Name      string
-	Now       time.Duration
-	Median    time.Duration
-	Runs      int
+	Name   string
+	Now    time.Duration
+	Median time.Duration
+	Runs   int
+	// Slower is how many runs in a row, up to this one, were past the
+	// limit. It counts up to Trend.Nights.
+	Slower    int
 	Regressed bool
 }
 
@@ -61,10 +74,11 @@ func (h Host) Change() float64 {
 
 // Compare lines up every phase and every probe's p95 in now with the same
 // metric in history (oldest first) for runs of the same size. A run whose
-// host ran slow (Host.Slow) never regresses, and an earlier one never counts
-// in the medians, so a busy shared machine neither fails a night nor moves
-// the trend. Every run's host speed counts in the host's median, so if the
-// machine itself changes, the baseline follows it.
+// host ran slow (Host.Slow) never regresses, and an earlier one counts in
+// neither the medians nor the nights in a row, so a busy shared machine
+// neither fails a night nor moves the trend. Every run's host speed counts in
+// the host's median, so if the machine itself changes, the baseline follows
+// it.
 func (t Trend) Compare(history []*Report, now *Report) (Host, []Metric) {
 	var same []*Report
 	for _, h := range history {
@@ -72,8 +86,8 @@ func (t Trend) Compare(history []*Report, now *Report) (Host, []Metric) {
 			same = append(same, h)
 		}
 	}
-	if len(same) > t.Window {
-		same = same[len(same)-t.Window:]
+	if most := t.Window + t.Nights - 1; len(same) > most {
+		same = same[len(same)-most:]
 	}
 	host, same := t.host(same, now)
 	var out []Metric
@@ -84,9 +98,7 @@ func (t Trend) Compare(history []*Report, now *Report) (Host, []Metric) {
 				vs = append(vs, d)
 			}
 		}
-		m := Metric{Name: name, Now: v, Median: median(vs), Runs: len(vs)}
-		m.Regressed = !host.Slow && m.Runs >= t.MinRuns && m.Now-m.Median >= floor && m.Change() > t.Worse
-		out = append(out, m)
+		out = append(out, t.metric(name, v, vs, floor, !host.Slow))
 	}
 	for _, p := range now.Phases {
 		add(p.Name, p.Took, t.Phase, func(h *Report) (time.Duration, bool) {
@@ -99,16 +111,38 @@ func (t Trend) Compare(history []*Report, now *Report) (Host, []Metric) {
 		})
 	}
 	for _, p := range now.Probes {
+		if p.Count < t.MinSamples {
+			continue // The load test's own report still lists it.
+		}
 		add(p.Phase+" · "+p.Probe+" p95", p.P95, t.Probe, func(h *Report) (time.Duration, bool) {
 			for _, q := range h.Probes {
 				if q.Phase == p.Phase && q.Probe == p.Probe {
-					return q.P95, true
+					return q.P95, q.Count >= t.MinSamples
 				}
 			}
 			return 0, false
 		})
 	}
 	return host, out
+}
+
+// metric compares now with the earlier values (oldest first), and when judge
+// is set counts the runs in a row up to now that are past the limit. Those
+// nights stay out of their own median.
+func (t Trend) metric(name string, now time.Duration, earlier []time.Duration, floor time.Duration, judge bool) Metric {
+	split := max(0, len(earlier)-(t.Nights-1))
+	m := Metric{Name: name, Now: now, Median: median(earlier[:split]), Runs: split}
+	if !judge || m.Runs < t.MinRuns {
+		return m
+	}
+	for _, d := range slices.Backward(append(earlier[split:], now)) {
+		if d-m.Median < floor || float64(d-m.Median) <= t.Worse*float64(m.Median) {
+			break
+		}
+		m.Slower++
+	}
+	m.Regressed = m.Slower >= t.Nights
+	return m
 }
 
 // host compares now's host speed with the median of the runs in window
@@ -146,8 +180,8 @@ func median(vs []time.Duration) time.Duration {
 	return (s[len(s)/2-1] + s[len(s)/2]) / 2
 }
 
-// TrendMarkdown writes the comparison as a table and marks what got slower,
-// or says the host ran slow.
+// TrendMarkdown writes the comparison as a table and marks what is slower and
+// for how many runs in a row, or says the host ran slow.
 func TrendMarkdown(w io.Writer, now *Report, host Host, ms []Metric) {
 	p := func(format string, args ...any) { _, _ = fmt.Fprintf(w, format+"\n", args...) }
 	p("## Against earlier runs: %d movies, %d shows, %s embedder", now.Movies, now.Shows, now.Embed)
@@ -173,8 +207,11 @@ func TrendMarkdown(w io.Writer, now *Report, host Host, ms []Metric) {
 		if m.Runs > 0 {
 			change = fmt.Sprintf("%+.0f%%", 100*m.Change())
 		}
-		if m.Regressed {
-			change += " **slower**"
+		switch {
+		case m.Regressed:
+			change += fmt.Sprintf(" **slower, %d runs in a row**", m.Slower)
+		case m.Slower > 0:
+			change += fmt.Sprintf(" slower, run %d in a row", m.Slower)
 		}
 		p("| %s | %s | %s | %d | %s |", m.Name, m.Now.Round(time.Millisecond), m.Median.Round(time.Millisecond), m.Runs, change)
 	}

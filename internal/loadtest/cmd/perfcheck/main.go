@@ -1,7 +1,7 @@
 // Command perfcheck compares a load test's report.json with the earlier
 // runs kept in a history directory, saves it there, drops runs older than
-// the keep window, and exits 1 when a phase or a probe's p95 got slower than
-// the trend allows. railway-test-harness.yml runs it on the nightly perf suite's report
+// the keep window, and exits 1 when a phase or a probe's p95 has been slower
+// than the trend allows for several runs in a row. railway-test-harness.yml runs it on the nightly perf suite's report
 // (docs/testing.md, "Real Plex and the test harness").
 package main
 
@@ -36,11 +36,14 @@ func run(args []string, stdout io.Writer, now time.Time) error {
 	history := flags.String("history", "", "directory that keeps earlier runs' reports")
 	keep := flags.Duration("keep", 30*24*time.Hour, "how long a run stays in the history")
 	trend := loadtest.Trend{}
+	// Chosen by replaying two weeks of real nights (docs/testing.md).
 	flags.IntVar(&trend.Window, "window", 14, "how many earlier runs make the median")
-	flags.IntVar(&trend.MinRuns, "min-runs", 3, "earlier runs a metric needs before it can regress")
+	flags.IntVar(&trend.MinRuns, "min-runs", 5, "runs a metric needs in its median before it can regress")
+	flags.IntVar(&trend.Nights, "nights", 3, "runs in a row that must be slower for a metric to regress")
+	flags.IntVar(&trend.MinSamples, "min-samples", 20, "samples a probe's p95 needs to count")
 	flags.Float64Var(&trend.Worse, "worse", 0.15, "fraction over the median that counts as slower")
-	flags.DurationVar(&trend.Phase, "phase-floor", 2*time.Second, "least a phase must slow down by to count")
-	flags.DurationVar(&trend.Probe, "probe-floor", 50*time.Millisecond, "least a probe's p95 must slow down by to count")
+	flags.DurationVar(&trend.Phase, "phase-floor", 5*time.Second, "least a phase must slow down by to count")
+	flags.DurationVar(&trend.Probe, "probe-floor", 200*time.Millisecond, "least a probe's p95 must slow down by to count")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}

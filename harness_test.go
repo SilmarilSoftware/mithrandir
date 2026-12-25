@@ -4,13 +4,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -61,7 +64,7 @@ func TestHarnessModelSpeedCheck(t *testing.T) {
 		t.Fatal("scripts/harness-suite.sh has no check_model_speed function")
 	}
 
-	slowError := "::error title=Railway's host is too slow::"
+	slowError := "harness: not ready: Railway's host is too slow::"
 	tests := []struct {
 		name   string
 		rates  []float64
@@ -74,12 +77,12 @@ func TestHarnessModelSpeedCheck(t *testing.T) {
 		{
 			name: "a fast host goes on at once", rates: []float64{14.2}, probes: 1,
 			want:   []string{"harness: harness/qwen3-1.7b generates 14 tokens a second; the journey needs 8"},
-			reject: []string{"slept", "::error"},
+			reject: []string{"slept", "not ready"},
 		},
 		{
 			name: "a host that recovers goes on after a minute", rates: []float64{5.1, 9}, probes: 2,
 			want:   []string{"generates 5 tokens a second", "slept 60", "generates 9 tokens a second"},
-			reject: []string{"::error"},
+			reject: []string{"not ready"},
 		},
 		{
 			name: "a host that stays slow fails naming the host", rates: []float64{5.05, 3.3, 2.2}, exit: 1, probes: 3,
@@ -88,11 +91,11 @@ func TestHarnessModelSpeedCheck(t *testing.T) {
 		{
 			name: "a missed answer is measured again", rates: []float64{-1, 20}, probes: 2,
 			want:   []string{"harness: Ollama did not answer the speed check", "generates 20 tokens a second"},
-			reject: []string{"::error"},
+			reject: []string{"not ready"},
 		},
 		{
 			name: "an Ollama that never answers fails as such", rates: []float64{-1}, exit: 1, probes: 3,
-			want:   []string{"::error title=Ollama did not answer::"},
+			want:   []string{"harness: not ready: Ollama did not answer::"},
 			reject: []string{slowError},
 		},
 		{
@@ -147,6 +150,91 @@ func TestHarnessModelSpeedCheck(t *testing.T) {
 				opts, _ := p["options"].(map[string]any)
 				if got := fmt.Sprint(p["model"], " ", p["stream"], " ", opts["num_predict"]); got != "harness/qwen3-1.7b false 64" {
 					t.Errorf("probe = %v, want the chat model, not streamed, 64 tokens", p)
+				}
+			}
+		})
+	}
+}
+
+// scripts/harness.sh sends a suite again while the service is busy or the
+// suite found the harness not ready, and never after a failed test. This runs
+// it against a fake run service with sleep stubbed.
+func TestHarnessSendsAgainOnlyASuiteThatDidNotStart(t *testing.T) {
+	const (
+		busy     = "busy"
+		slow     = "harness: not ready: Railway's host is too slow::Ollama generated 2 tokens a second\nmake: *** Error 1\nharness: exit 2\n"
+		failed   = "--- FAIL: TestChat\nharness: exit 2\n"
+		passed   = "ok\nharness: exit 0\n"
+		slowText = "::error title=Railway's host is too slow::Ollama generated 2 tokens a second"
+	)
+	tests := []struct {
+		name    string
+		replies []string // one per upload; the last repeats
+		wait    string   // HARNESS_WAIT; empty keeps the default
+		exit    int
+		uploads int
+		want    []string
+		reject  []string
+	}{
+		{name: "a suite that passes", replies: []string{passed}, uploads: 1, reject: []string{"slept", "::error"}},
+		{name: "a failed test is final", replies: []string{failed, passed}, exit: 2, uploads: 1, reject: []string{"slept", "::error"}},
+		{name: "a cut stream is final", replies: []string{"ok\n", passed}, exit: 1, uploads: 1, reject: []string{"slept"}},
+		{name: "a busy service", replies: []string{busy, passed}, uploads: 2, want: []string{"slept 30"}},
+		{name: "a slow host that recovers", replies: []string{slow, busy, slow, passed}, uploads: 4, want: []string{"slept 300", "slept 30\n"}, reject: []string{"::error"}},
+		{name: "a test that fails once the host recovers", replies: []string{slow, failed, passed}, exit: 2, uploads: 2, reject: []string{"::error"}},
+		{name: "a host that stays slow", replies: []string{slow}, wait: "60", exit: 2, uploads: 1, want: []string{slowText}, reject: []string{"slept"}},
+	}
+	script, err := filepath.Abs("scripts/harness.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var uploads atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				reply := tt.replies[min(int(uploads.Add(1)), len(tt.replies))-1]
+				if r.URL.String() != "/runs?suite=plex-journey" || r.Header.Get("Authorization") != "Bearer test-key" {
+					t.Errorf("request = %s %s", r.Method, r.URL)
+				}
+				if reply == busy {
+					http.Error(w, busy, http.StatusConflict)
+					return
+				}
+				_, _ = io.WriteString(w, reply)
+			}))
+			defer srv.Close()
+
+			// A small repository to upload, and a sleep that only reports.
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "sleep"), []byte("#!/bin/sh\necho \"slept $1\"\n"), 0o700); err != nil { //nolint:gosec // G306: the script runs it
+				t.Fatal(err)
+			}
+			if out, err := exec.Command("git", "init", "-q", dir).CombinedOutput(); err != nil {
+				t.Fatalf("git init: %v\n%s", err, out)
+			}
+			cmd := exec.Command("bash", script, "plex-journey")
+			cmd.Dir = dir
+			cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"),
+				"HARNESS_URL="+srv.URL, "HARNESS_KEY=test-key", "HARNESS_WAIT="+tt.wait,
+				"NO_PROXY=127.0.0.1,localhost", "no_proxy=127.0.0.1,localhost")
+			b, _ := cmd.CombinedOutput()
+			log := string(b)
+
+			if got := cmd.ProcessState.ExitCode(); got != tt.exit {
+				t.Errorf("exit = %d, want %d\n%s", got, tt.exit, log)
+			}
+			if got := int(uploads.Load()); got != tt.uploads {
+				t.Errorf("%d uploads, want %d\n%s", got, tt.uploads, log)
+			}
+			for _, s := range tt.want {
+				if !strings.Contains(log, s) {
+					t.Errorf("output lacks %q\n%s", s, log)
+				}
+			}
+			for _, s := range tt.reject {
+				if strings.Contains(log, s) {
+					t.Errorf("output has %q\n%s", s, log)
 				}
 			}
 		})

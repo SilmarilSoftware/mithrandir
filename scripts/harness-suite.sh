@@ -75,8 +75,9 @@ start_ticker() {
 # tools check timed out (#667); the job log showed only that timeout. The
 # journey needs about 8 tokens a second to fit its waits. So time a short
 # reply first. On a slow host, measure twice more a minute apart, which rides
-# out a short spell, then stop with an error that names the host. Any longer
-# wait would not fit Railway's 15-minute stream. Run after start_ticker,
+# out a short spell, then stop with a `harness: not ready` line that names the
+# host. A longer wait would not fit Railway's 15-minute stream, so on that line
+# scripts/harness.sh waits and sends the suite again. Run after start_ticker,
 # which keeps Ollama awake while this waits.
 check_model_speed() {
 	local floor="${OLLAMA_MIN_TOKENS_PER_SEC:-8}" probe rate i
@@ -95,9 +96,9 @@ check_model_speed() {
 		[ "$i" = 3 ] || sleep 60
 	done
 	if [ -z "$rate" ]; then
-		echo "::error title=Ollama did not answer::Ollama did not answer the harness's last speed check, though it had just loaded the chat model."
+		echo "harness: not ready: Ollama did not answer::Ollama did not answer the harness's last speed check, though it had just loaded the chat model."
 	else
-		echo "::error title=Railway's host is too slow::Ollama generated $rate tokens a second, under the $floor the journey needs, for two minutes. Railway's shared host was busy, so the journey would have timed out; Mithrandir was not at fault. Run the harness again later."
+		echo "harness: not ready: Railway's host is too slow::Ollama generated $rate tokens a second, under the $floor the journey needs, for two minutes. Railway's shared host was busy, so the journey would have timed out; Mithrandir was not at fault. Run the harness again later."
 	fi
 	exit 1
 }

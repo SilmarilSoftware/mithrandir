@@ -2,6 +2,9 @@
 # Runs one suite on the Railway test harness (docs/testing.md, "Test
 # harness"): uploads the working tree, tracked and untracked files alike but
 # not ignored ones, and streams the suite's log. Exits with the suite's code.
+# It sends the suite again only while the service is busy or the suite says,
+# before its tests start, that the harness is not ready. A failed test is
+# never run again.
 set -euo pipefail
 suite=${1:?usage: make harness SUITE=plex|plex-journey|model|perf|providers}
 : "${HARNESS_URL:?set HARNESS_URL to the run service, such as https://mithrandirtest-harness.up.railway.app}"
@@ -22,6 +25,8 @@ echo "harness: uploading $(du -h "$work/bundle.tgz" | cut -f1) to run the $suite
 
 # The service runs one suite at a time and answers 409 while it is busy, so
 # wait for a turn: every run gets its result, even when several start at once.
+# A busy spell on Railway's shared host can last most of an hour, so wait for
+# a suite that found the host too slow to start as well.
 wait=${HARNESS_WAIT:-2700}
 deadline=$((SECONDS + wait))
 while :; do
@@ -39,7 +44,15 @@ while :; do
 		sleep 30
 		continue
 	fi
-	break
+	code=$(tail -n 1 "$work/log" | sed -n 's/^harness: exit \([0-9][0-9]*\)$/\1/p')
+	not_ready=$(sed -n 's/^harness: not ready: //p' "$work/log" | tail -n 1)
+	if [ "${code:-1}" -ne 0 ] && [ -n "$not_ready" ]; then
+		if [ $((SECONDS + 300)) -lt "$deadline" ]; then
+			echo "harness: the $suite suite did not start; trying again in 5 minutes"
+			sleep 300
+			continue
+		fi
+		echo "::error title=$not_ready"
+	fi
+	exit "${code:-1}"
 done
-code=$(tail -n 1 "$work/log" | sed -n 's/^harness: exit \([0-9][0-9]*\)$/\1/p')
-exit "${code:-1}"

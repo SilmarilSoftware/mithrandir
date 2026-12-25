@@ -16,7 +16,8 @@ on:
       suite:
         description: Suite to run
         type: choice
-        options: [plex, model, plex-journey, perf]
+        # nightly runs every suite, as the schedule does.
+        options: [plex, model, plex-journey, perf, nightly]
         default: plex
   # Never pull_request_target: fork pull requests must not get the key.
   # Every pull request runs this workflow, so `harness` can be a required
@@ -55,10 +56,10 @@ jobs:
           EVENT: ${{ github.event_name }}
           INPUT_SUITE: ${{ inputs.suite }}
         run: |
-          if [ -n "$INPUT_SUITE" ]; then
-            suites=$INPUT_SUITE
-          elif [ "$EVENT" != pull_request ]; then
+          if [ "$EVENT" = schedule ] || [ "$INPUT_SUITE" = nightly ]; then
             suites="plex model plex-journey perf"
+          elif [ "$EVENT" != pull_request ]; then
+            suites=$INPUT_SUITE
           else
             # Ignore Markdown even inside a suite's tree, but keep the old
             # path when a source file is renamed into documentation.
@@ -85,6 +86,10 @@ jobs:
     runs-on: ubuntu-latest
     environment: "mithrandir / plex-test"
     timeout-minutes: 95
+    permissions:
+      contents: read
+      # Reads the perf history an earlier run saved.
+      actions: read
     env:
       HARNESS_URL: ${{ vars.HARNESS_URL || 'https://mithrandirtest-production.up.railway.app' }}
       HARNESS_KEY: ${{ secrets.HARNESS_KEY }}
@@ -104,21 +109,39 @@ jobs:
             make harness SUITE="$s" | tee "harness-$s.log" || failed=1
           done
           exit $failed
-      # The perf suite's numbers against the earlier nights, kept for 30
-      # days in the Actions cache: a phase or a probe's p95 more than 15%
-      # over the median of the last 14 fails the job.
+      # The perf suite's numbers against the earlier nights: a phase or a
+      # probe's p95 more than 15% over their median for three nights in a row
+      # fails the job. Each run saves the history as an artifact, which stays
+      # 30 days, and the next run on the branch starts from the newest one, or
+      # from the default branch's. It used to be in the Actions cache, which
+      # lost it every few nights, most likely to make room for build caches.
+      # If restoring fails, nothing is saved, so a short history never hides
+      # the full one.
       - name: Restore perf history
         id: perf-history
         if: ${{ !cancelled() && contains(env.SUITES, 'perf') }}
-        uses: actions/cache/restore@v6
-        with:
-          path: perf-history
-          key: perf-history-${{ github.run_id }}
-          restore-keys: perf-history-
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -o pipefail
+          mkdir -p perf-history
+          # Only this repository's own runs: a fork's branch may be named main.
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=perf-history&per_page=100" | jq -r '
+            [.artifacts[] | select(.expired | not) | .workflow_run
+              | select(.head_repository_id == .repository_id)] | sort_by(.id) | reverse
+            | first((.[] | select(.head_branch == env.GITHUB_REF_NAME)),
+                    (.[] | select(.head_branch == env.DEFAULT_BRANCH))).id // empty')
+          if [ -z "$run" ]; then
+            echo "::notice::No earlier perf run to compare with; starting a new history."
+            exit 0
+          fi
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name perf-history --dir perf-history
+          echo "$(ls perf-history | wc -l) earlier runs, from run $run"
       - uses: ./.github/actions/setup-go
         if: ${{ !cancelled() && contains(env.SUITES, 'perf') }}
       - name: Compare perf with earlier nights
-        if: ${{ !cancelled() && contains(env.SUITES, 'perf') }}
+        if: ${{ !cancelled() && steps.perf-history.outcome == 'success' }}
         run: |
           set -o pipefail
           # A perf run that failed has no report to compare or save.
@@ -131,11 +154,14 @@ jobs:
           go run ./internal/loadtest/cmd/perfcheck -report perf-report.json -history perf-history |
             tee -a "$GITHUB_STEP_SUMMARY"
       - name: Save perf history
-        if: ${{ !cancelled() && contains(env.SUITES, 'perf') && github.event_name != 'pull_request' }}
-        uses: actions/cache/save@v6
+        if: ${{ !cancelled() && steps.perf-history.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
         with:
+          name: perf-history
           path: perf-history
-          key: perf-history-${{ github.run_id }}
+          retention-days: 30
+          # A second attempt of the run replaces what the first one saved.
+          overwrite: true
 
   report:
     needs: harness
