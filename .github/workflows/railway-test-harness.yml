@@ -128,8 +128,8 @@ jobs:
           mkdir -p perf-history
           # Only this repository's own runs: a fork's branch may be named main.
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=perf-history&per_page=100" | jq -r '
-            [.artifacts[] | select(.expired | not) | .workflow_run
-              | select(.head_repository_id == .repository_id)] | sort_by(.id) | reverse
+            [.artifacts | sort_by(.created_at) | reverse[] | select(.expired | not) | .workflow_run
+              | select(.head_repository_id == .repository_id)]
             | first((.[] | select(.head_branch == env.GITHUB_REF_NAME)),
                     (.[] | select(.head_branch == env.DEFAULT_BRANCH))).id // empty')
           if [ -z "$run" ]; then
