@@ -236,7 +236,7 @@ flowchart LR
 `make harness` needs only `HARNESS_URL` and `HARNESS_KEY`; the test tokens
 stay on Railway. The run service takes one suite at a time. While it is busy
 it answers 409 and the caller waits its turn (up to `HARNESS_WAIT`, 45
-minutes). A failed test is never run again. Each pull request has its own queue in `railway-test-harness.yml`: a newer push
+minutes). Each pull request has its own queue in `railway-test-harness.yml`: a newer push
 replaces its waiting run, and a running suite always finishes.
 
 | Suite | Proves | Runs on a pull request that changes | Time |
@@ -283,8 +283,10 @@ and its timings stay out of later medians.
   a quarter of its usual speed. Before the journey, the harness times a
   short reply. Under 8 tokens a second (`OLLAMA_MIN_TOKENS_PER_SEC`), it
   measures twice more a minute apart, then stops before the journey starts.
-  `scripts/harness.sh` sends the suite again 5 minutes later, for as long as
-  `HARNESS_WAIT` allows, then fails with an error that names the slow host
+  The host can also slow down midway, so when the journey fails it times one
+  more reply. Either way, if the host was too slow, `scripts/harness.sh` sends
+  the suite again 5 minutes later, for as long as `HARNESS_WAIT` allows. Any
+  other failure is final. In the end it fails with an error that names the host
   instead of a timeout deep in the journey. The models run on
   4 threads (`OLLAMA_NUM_THREAD`), half of Ollama's 8 vCPUs, which is about
   twice as fast on a busy host as all 8.

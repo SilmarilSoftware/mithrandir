@@ -52,17 +52,60 @@ func (f *fakeOllama) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// harnessFunctions returns the named functions of scripts/harness-suite.sh.
+func harnessFunctions(t *testing.T, names ...string) string {
+	t.Helper()
+	script, out := readText(t, "scripts/harness-suite.sh"), ""
+	for _, name := range names {
+		fn := regexp.MustCompile(`(?ms)^` + name + `\(\) \{\n.*?^\}\n`).FindString(script)
+		if fn == "" {
+			t.Fatalf("scripts/harness-suite.sh has no %s function", name)
+		}
+		out += fn
+	}
+	return out
+}
+
+// When the journey fails, only a host measured as too slow has it run again.
+func TestHarnessBlamesOnlyASlowHostForAFailedJourney(t *testing.T) {
+	fn := harnessFunctions(t, "model_speed", "check_slow_failure")
+	for name, tt := range map[string]struct {
+		rate     float64
+		notReady bool
+	}{
+		"a fast host":              {8, false},
+		"a slow host":              {4.2, true},
+		"an Ollama with no answer": {-1, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ollama := &fakeOllama{rates: []float64{tt.rate}}
+			srv := httptest.NewServer(ollama)
+			defer srv.Close()
+			cmd := exec.Command("bash", "-c", "set -euo pipefail\n"+fn+"chat=harness/qwen3-1.7b\ncheck_slow_failure\n")
+			cmd.Env = append(os.Environ(), "OLLAMA_URL="+srv.URL, "OLLAMA_MIN_TOKENS_PER_SEC=",
+				"NO_PROXY=127.0.0.1,localhost", "no_proxy=127.0.0.1,localhost")
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			if got := strings.Contains(string(out), "harness: not ready: Railway's host is too slow::The journey failed"); got != tt.notReady {
+				t.Errorf("not ready = %v, want %v\n%s", got, tt.notReady, out)
+			}
+			if len(ollama.probes) != 1 {
+				t.Errorf("Ollama got %d probes, want 1", len(ollama.probes))
+			}
+		})
+	}
+}
+
 func TestHarnessModelSpeedCheck(t *testing.T) {
 	for _, tool := range []string{"bash", "curl", "jq"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Fatalf("the harness scripts need %s: %v", tool, err)
 		}
 	}
-	fn := regexp.MustCompile(`(?ms)^check_model_speed\(\) \{\n.*?^\}\n`).
-		FindString(readText(t, "scripts/harness-suite.sh"))
-	if fn == "" {
-		t.Fatal("scripts/harness-suite.sh has no check_model_speed function")
-	}
+	fn := harnessFunctions(t, "model_speed", "check_model_speed")
 
 	slowError := "harness: not ready: Railway's host is too slow::"
 	tests := []struct {
@@ -156,10 +199,10 @@ func TestHarnessModelSpeedCheck(t *testing.T) {
 	}
 }
 
-// scripts/harness.sh sends a suite again while the service is busy or the
-// suite found the harness not ready, and never after a failed test. This runs
+// scripts/harness.sh sends a suite again while the service is busy or when the
+// suite found the harness not ready, and after no other failure. This runs
 // it against a fake run service with sleep stubbed.
-func TestHarnessSendsAgainOnlyASuiteThatDidNotStart(t *testing.T) {
+func TestHarnessSendsAgainOnlyWhenNotReady(t *testing.T) {
 	const (
 		busy     = "busy"
 		slow     = "harness: not ready: Railway's host is too slow::Ollama generated 2 tokens a second\nmake: *** Error 1\nharness: exit 2\n"

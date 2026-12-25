@@ -69,6 +69,15 @@ start_ticker() {
 	trap 'kill $ticker 2>/dev/null' EXIT
 }
 
+# model_speed prints how many tokens a second the chat model generates now,
+# timed on a short reply, and fails if Ollama does not answer in $1 seconds.
+model_speed() {
+	curl -fsS --max-time "$1" "$OLLAMA_URL/api/generate" -d "$(jq -cn --arg m "$chat" '{model: $m,
+		prompt: "Count from one to one hundred in words.", stream: false,
+		options: {num_predict: 64, temperature: 0}}')" |
+		jq -r 'if (.eval_duration // 0) > 0 then .eval_count * 1e9 / .eval_duration | floor else 0 end'
+}
+
 # Railway's hosts are shared, and on a busy one the chat model generates a
 # fraction of its usual speed. On 2026-12-18 it managed 2 to 7 tokens a
 # second where the week's other runs managed 14 to 43, and the journey's
@@ -80,13 +89,9 @@ start_ticker() {
 # scripts/harness.sh waits and sends the suite again. Run after start_ticker,
 # which keeps Ollama awake while this waits.
 check_model_speed() {
-	local floor="${OLLAMA_MIN_TOKENS_PER_SEC:-8}" probe rate i
-	probe=$(jq -cn --arg m "$chat" '{model: $m, prompt: "Count from one to one hundred in words.",
-		stream: false, options: {num_predict: 64, temperature: 0}}')
+	local floor="${OLLAMA_MIN_TOKENS_PER_SEC:-8}" rate i
 	for i in 1 2 3; do
-		rate=$(curl -fsS --max-time 120 "$OLLAMA_URL/api/generate" -d "$probe" |
-			jq -r 'if (.eval_duration // 0) > 0 then .eval_count * 1e9 / .eval_duration | floor else 0 end') ||
-			rate=""
+		rate=$(model_speed 120) || rate=""
 		if [ -z "$rate" ]; then
 			echo "harness: Ollama did not answer the speed check"
 		else
@@ -101,6 +106,22 @@ check_model_speed() {
 		echo "harness: not ready: Railway's host is too slow::Ollama generated $rate tokens a second, under the $floor the journey needs, for two minutes. Railway's shared host was busy, so the journey would have timed out; Mithrandir was not at fault. Run the harness again later."
 	fi
 	exit 1
+}
+
+# A host can also slow down once the journey runs: on 2026-12-25 the check
+# read 16 tokens a second and the chat got 3 (#694). So when the journey fails,
+# time one more reply at once. Under the floor, the failure says nothing about
+# Mithrandir, and the same line has scripts/harness.sh run the journey again.
+# On a host that is fast enough the failure stands. Only one short reply: the
+# journey may have used 12 of the stream's 15 minutes.
+check_slow_failure() {
+	local floor="${OLLAMA_MIN_TOKENS_PER_SEC:-8}" rate
+	rate=$(model_speed 60) || rate=0
+	if [ "$rate" -ge "$floor" ]; then
+		echo "harness: the journey failed, and the host is not to blame: $chat generates $rate tokens a second"
+	else
+		echo "harness: not ready: Railway's host is too slow::The journey failed, and right after it Ollama generated $rate tokens a second, under the $floor the journey needs. Railway's shared host was busy, so this does not show whether Mithrandir was at fault. Run the harness again later."
+	fi
 }
 
 # The test server has no public address and advertises none of its own:
@@ -180,7 +201,10 @@ plex-journey)
 		PLEX_REAL_EMBED_MODEL="${embedders%%,*}:latest" \
 		PLEX_REAL_RUN_ID="harness$(date +%s)" \
 		GOCOVERDIR="$cover_dir/plex-journey" \
-		CI=1 make e2e-plex-real BUILDFLAGS="-cover -coverpkg=./..."
+		CI=1 make e2e-plex-real BUILDFLAGS="-cover -coverpkg=./..." || {
+		check_slow_failure
+		exit 1
+	}
 	# The binary links all product code, so its profile lists every block.
 	if go tool covdata textfmt -i="$cover_dir/plex-journey" -o="$cover_dir/plex-journey.out"; then
 		report_coverage plex-journey "$cover_dir/plex-journey.out"
