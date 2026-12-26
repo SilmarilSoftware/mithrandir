@@ -150,7 +150,9 @@ test('the owner signs in, syncs and categorizes the real server, and adds a coll
 	// A real sync and scan take a while, and a small model on a CPU takes
 	// minutes to categorize and answer.
 	test.setTimeout(11 * 60_000);
-	const modelWait = 6 * 60_000;
+	// One categorize call wrote 3,151 tokens, nearly all thinking, on
+	// 2026-12-25: over 6 minutes at the 8 tokens a second the harness accepts.
+	const modelWait = 9 * 60_000;
 
 	// The first sign-in, the PIN approved as the test owner, who owns the
 	// server, sets Mithrandir up.

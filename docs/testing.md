@@ -246,15 +246,26 @@ replaces its waiting run, and a running suite always finishes.
 | `plex-journey` | The owner's whole journey in a browser with nothing fake: sign in, connect, sync, categorize, add a collection to Plex, chat | its spec, the harness | 2 to 5 min |
 | `perf` | The load test at 50,000 films (`PERF_SIZES`), fake embedder and model, on the same machine every night | never: nightly and by hand | about 8 min |
 
-`railway-test-harness.yml` compares each `perf` phase and each probe's p95 with the
-median of the last 14 nights (`internal/loadtest/cmd/perfcheck`, history kept
-30 days in the Actions cache). One more than 15% slower, and past a floor of
-2 seconds for a phase or 50 ms for a probe, fails the night. Railway's run
-service is several times slower than a laptop, so compare its numbers only
-with its own. Railway's machines are shared, so each run also times a fixed
-hashing job before the app starts and after it stops. When that ran more
-than 15% slower than the median of earlier runs, the machine was busy: the
-night is reported but not judged, and its timings stay out of later medians.
+`railway-test-harness.yml` compares each `perf` phase and each probe's p95
+with the median of up to 14 earlier nights (`internal/loadtest/cmd/perfcheck`).
+A night fails when the same phase or probe is more than 15% slower, and past a
+floor of 5 seconds for a phase or 200 ms for a probe, for the third night in a
+row. One night is not enough: with some 40 timings on a shared machine, a rule
+that failed any one of them on one night failed most nights with nothing wrong
+(#694). A real slowdown stays, so it is reported on its third night; judging
+starts once there are 5 nights before those 3. A p95 of fewer than 20 samples
+is left out. The probe floor hides a small slowdown of a fast endpoint; the
+query budgets above catch most of those on the pull request.
+
+The history is an artifact named `perf-history` that each run passes on to the
+next, kept 30 days. `perfcheck`'s test replays 13 real nights
+(`testdata/nights.json`): they must pass, and must fail with a slowdown added.
+Change the rule against that test, not by eye. Railway's run service is several
+times slower than a laptop, so compare its numbers only with its own. Its
+machines are shared, so each run also times a fixed hashing job before the app
+starts and after it stops. When that ran more than 15% slower than the median
+of earlier runs, the machine was busy: the night is reported but not judged,
+and its timings stay out of later medians.
 
 - The plex.tv accounts are throwaway and own nothing but the test server.
 - Write tests name what they create `mithrandir-test-<run id>-…` and delete
@@ -271,8 +282,12 @@ night is reported but not judged, and its timings stay out of later medians.
 - Railway's hosts are shared, and on a busy one the small model can run at
   a quarter of its usual speed. Before the journey, the harness times a
   short reply. Under 8 tokens a second (`OLLAMA_MIN_TOKENS_PER_SEC`), it
-  measures twice more a minute apart, then fails with an error that names
-  the slow host instead of a timeout deep in the journey. The models run on
+  measures twice more a minute apart, then stops before the journey starts.
+  The host can also slow down midway, so when the journey fails it times one
+  more reply. Either way, if the host was too slow, `scripts/harness.sh` sends
+  the suite again 5 minutes later, for as long as `HARNESS_WAIT` allows. Any
+  other failure is final. In the end it fails with an error that names the host
+  instead of a timeout deep in the journey. The models run on
   4 threads (`OLLAMA_NUM_THREAD`), half of Ollama's 8 vCPUs, which is about
   twice as fast on a busy host as all 8.
 - Railway ends a stream after 15 minutes, so a suite must fit in that. Next:

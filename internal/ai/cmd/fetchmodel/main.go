@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"net/http"
@@ -27,5 +28,24 @@ func main() {
 func run(dir string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
-	return builtinmodel.Fetch(ctx, http.DefaultClient, builtinmodel.Source, dir, builtinmodel.Files())
+	return retry(func() error {
+		return builtinmodel.Fetch(ctx, http.DefaultClient, builtinmodel.Source, dir, builtinmodel.Files())
+	}, time.Sleep)
+}
+
+// retry runs fetch up to five times, waiting longer after each failure:
+// Hugging Face refuses a shared address now and then (429), and one refusal
+// should not fail a build or a nightly run. A file that fails its pin is
+// final. Files already fetched are kept.
+func retry(fetch func() error, sleep func(time.Duration)) error {
+	const tries = 5
+	for i := 1; ; i++ {
+		err := fetch()
+		if err == nil || i == tries || errors.Is(err, builtinmodel.ErrMismatch) {
+			return err
+		}
+		wait := time.Duration(i) * 15 * time.Second
+		fmt.Fprintf(os.Stderr, "fetchmodel: %v; trying again in %s\n", err, wait)
+		sleep(wait)
+	}
 }
