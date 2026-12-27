@@ -109,12 +109,14 @@ func (q *Queries) ListActiveTenantJobRuns(ctx context.Context, userID sql.NullSt
 const listLastFinishedTenantJobRuns = `-- name: ListLastFinishedTenantJobRuns :many
 SELECT j.id, j.user_id, j.type, j.status, j.message_id, j.payload, j.attempts, j.progress_done, j.progress_total, j.error, j.created_at, j.updated_at, j.started_at, j.finished_at, j.scheduled, j.queue
 FROM job_runs j
-JOIN tenant_users t ON t.id = j.user_id
-WHERE j.user_id = ?1 AND j.type IN (/*SLICE:types*/?) AND j.finished_at IS NOT NULL
-    AND NOT EXISTS (
-        SELECT 1 FROM job_runs n
-        WHERE n.user_id = j.user_id AND n.type = j.type AND n.payload = j.payload AND n.finished_at IS NOT NULL
-            AND (n.finished_at > j.finished_at OR (n.finished_at = j.finished_at AND n.id > j.id)))
+WHERE j.id IN (
+    SELECT f.id FROM (
+        SELECT r.id, row_number() OVER (PARTITION BY r.type, r.payload ORDER BY r.finished_at DESC, r.id DESC) AS newest
+        FROM job_runs r
+        JOIN tenant_users t ON t.id = r.user_id
+        WHERE r.user_id = ?1 AND r.type IN (/*SLICE:types*/?) AND r.finished_at IS NOT NULL
+    ) f
+    WHERE f.newest = 1)
 ORDER BY j.finished_at, j.id
 `
 
@@ -124,7 +126,9 @@ type ListLastFinishedTenantJobRunsParams struct {
 }
 
 // The user's latest finished job of each type and payload, for the given
-// types; latest by finished_at, as TenantLastJobRunAIUsage orders them.
+// types; latest by finished_at, as TenantLastJobRunAIUsage orders them. It
+// ranks the jobs in one pass: job history only grows, so looking for a later
+// job for each one took seconds after 10,000 jobs.
 func (q *Queries) ListLastFinishedTenantJobRuns(ctx context.Context, arg ListLastFinishedTenantJobRunsParams) ([]JobRun, error) {
 	query := listLastFinishedTenantJobRuns
 	var queryParams []interface{}

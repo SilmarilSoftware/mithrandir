@@ -92,6 +92,7 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 	noProbes := flags.Bool("no-probes", false, "run the phases without API probes, to time the work alone")
 	keep := flags.Bool("keep", false, "keep each run's database (its directory is printed)")
 	users := flags.Int("users", 1, "2 adds a second user of the same Plex server, who syncs and indexes after the first")
+	jobs := flags.Int("jobs", loadtest.DefaultJobHistory, "finished jobs already in the job history when the phases start, as on an instance in use for months")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -125,7 +126,7 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 		rep, err := loadtest.Run(ctx, loadtest.Options{
 			Binary: *binary, Movies: sz.movies, Shows: sz.shows, Seed: *seed, Embed: *embed,
 			ModelDir: *modelDir, EmbedSample: *sample, Idle: *idle, Dir: dir, Log: stdout, AppLog: appLog, NoProbes: *noProbes,
-			SecondUser: *users == 2,
+			SecondUser: *users == 2, JobHistory: *jobs,
 		})
 		_ = appLog.Close()
 		if *keep {

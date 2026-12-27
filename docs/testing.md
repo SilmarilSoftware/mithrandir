@@ -254,8 +254,10 @@ row. One night is not enough: with some 40 timings on a shared machine, a rule
 that failed any one of them on one night failed most nights with nothing wrong
 (#694). A real slowdown stays, so it is reported on its third night; judging
 starts once there are 5 nights before those 3. A p95 of fewer than 20 samples
-is left out. The probe floor hides a small slowdown of a fast endpoint; the
-query budgets above catch most of those on the pull request.
+is left out, unless the calls mostly took longer than the probe's beat: then
+the endpoint is why there are few. The probe floor hides a small slowdown of a
+fast endpoint; the query budgets above catch most of those on the pull
+request.
 
 The history is an artifact named `perf-history` that each run passes on to the
 next, kept 30 days. `perfcheck`'s test replays 13 real nights
@@ -309,6 +311,11 @@ make loadtest SIZES=20k+3k             # 20,000 films and 3,000 TV shows
 make loadtest SIZES=50k EMBED=builtin  # index with the real builtin model
 make loadtest SIZES=200k USERS=2       # then a second user of the same server
 ```
+
+Every run starts with 20,000 finished jobs in the first user's history
+(`-jobs`), as on an instance in use for months. Job history is never deleted,
+so a read that slows with it looks fast on a fresh database. Seed anything
+else that only grows the same way.
 
 The report goes to `bin/loadtest/<time>/report.md`. Compare runs on the same
 machine.

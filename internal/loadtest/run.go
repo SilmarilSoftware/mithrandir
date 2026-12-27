@@ -63,6 +63,9 @@ type Options struct {
 	// SecondUser adds a second user of the same Plex server, who signs in
 	// once the first is done and runs their own first sync and index.
 	SecondUser bool
+	// JobHistory is how many finished jobs the first user starts with
+	// (seedJobHistory).
+	JobHistory int
 }
 
 // secondUser is the account the server is shared with for SecondUser.
@@ -88,10 +91,12 @@ type Phase struct {
 type Report struct {
 	Movies, Shows, Episodes int
 	Embed                   string
-	Started                 time.Time
-	Phases                  []Phase
-	Probes                  []ProbeStats
-	Tables                  []TableCount
+	// JobHistory is Options.JobHistory. Reports from before it have none.
+	JobHistory int `json:",omitempty"`
+	Started    time.Time
+	Phases     []Phase
+	Probes     []ProbeStats
+	Tables     []TableCount
 	// SecondUser is what the second user's sync and index added to each
 	// table, for a run with one.
 	SecondUser   []TableCount `json:",omitempty"`
@@ -120,7 +125,7 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 	if o.Embed == "" {
 		o.Embed = EmbedFake
 	}
-	rep := &Report{Movies: o.Movies, Shows: o.Shows, Embed: o.Embed, Started: time.Now().UTC()}
+	rep := &Report{Movies: o.Movies, Shows: o.Shows, Embed: o.Embed, JobHistory: o.JobHistory, Started: time.Now().UTC()}
 	logf := func(format string, args ...any) {
 		_, _ = fmt.Fprintf(o.Log, "%s "+format+"\n", append([]any{time.Now().Format("15:04:05")}, args...)...)
 	}
@@ -168,6 +173,13 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 	r := &runner{o: o, rep: rep, app: a, c: newClient(a.url), rec: newRecorder(), logf: logf, llmURL: llmURL, plexURL: plexURL}
 	if err := r.setup(ctx); err != nil {
 		return rep, fmt.Errorf("setup: %w\napp log:\n%s", err, tail(a.log.String(), 4000))
+	}
+	if o.JobHistory > 0 {
+		logf("seeding %d finished jobs", o.JobHistory)
+		// The first sync is done, so its jobs stay the latest.
+		if err := seedJobHistory(ctx, a.dbPath, r.userID, r.connectionID, r.libraryID, o.JobHistory, rep.Started); err != nil {
+			return rep, err
+		}
 	}
 	runErr := r.journey(ctx)
 	rep.Probes = r.rec.stats()
