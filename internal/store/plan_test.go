@@ -233,3 +233,37 @@ func TestEndOfSyncWritesNeverScanTheLibrary(t *testing.T) {
 		}
 	}
 }
+
+// selfJoinedJobHistory are queries that may search a user's whole job history
+// more than once. ListConnectionSyncs does it twice for each Plex server, of
+// which there are few; it never does it for each job.
+var selfJoinedJobHistory = map[string]bool{
+	"ListConnectionSyncs": true,
+}
+
+// userWideJobHistory matches a plan step that reads every job a user ever ran.
+var userWideJobHistory = regexp.MustCompile(`USING INDEX idx_job_runs_user \(user_id=\?\)`)
+
+// Job history is never deleted and grows with every sync, so a query that
+// searches it again for each of its jobs costs the square of an instance's
+// age: Home took seconds after 10,000 jobs.
+func TestNoQueryComparesJobHistoryWithItself(t *testing.T) {
+	t.Parallel()
+	s := openTest(t, nil)
+	seen := false
+	for name, sql := range generatedQueries(t) {
+		if !strings.Contains(sql, "job_runs") {
+			continue
+		}
+		sql = strings.ReplaceAll(sql, "/*SLICE:types*/?", "NULL, NULL, NULL")
+		plan := strings.Join(planSteps(t, s, sql, make([]any, strings.Count(sql, "?"))), "\n")
+		n := len(userWideJobHistory.FindAllString(plan, -1))
+		seen = seen || n > 0
+		if n > 1 && !selfJoinedJobHistory[name] {
+			t.Errorf("%s searches the user's job history %d times; read it once:\n%s", name, n, plan)
+		}
+	}
+	if !seen {
+		t.Error("no query reads a user's job history by idx_job_runs_user; the index was renamed or this test matches nothing")
+	}
+}

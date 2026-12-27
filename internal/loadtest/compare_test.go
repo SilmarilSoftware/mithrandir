@@ -73,6 +73,36 @@ func TestTrendFlagsOnlyLastingSlowdowns(t *testing.T) {
 	}
 }
 
+// An endpoint slow enough to make few calls is judged on them: 20 samples
+// every 2 seconds shrink to 4 when each call takes 10.
+func TestTrendJudgesAProbeThatFellBehind(t *testing.T) {
+	trend := Trend{Window: 14, MinRuns: 3, Nights: 3, MinSamples: 20, Worse: 0.15, Phase: 2 * time.Second, Probe: 50 * time.Millisecond}
+	night := func(count int, took time.Duration) *Report {
+		r := rep(50_000, 100*time.Second, took)
+		r.Probes[0].Count, r.Probes[0].P50, r.Probes[0].Every = count, took, 2*time.Second
+		return r
+	}
+	usual := 200 * time.Millisecond
+	steady := []*Report{night(28, usual), night(28, usual), night(28, usual)}
+	for name, tc := range map[string]struct {
+		slow   *Report
+		judged bool
+	}{
+		"calls outlast the beat": {night(4, 10*time.Second), true},
+		"a short phase":          {night(4, 1900*time.Millisecond), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, got := trend.Compare(append(slices.Clone(steady), tc.slow, tc.slow), tc.slow)
+			if judged := len(got) == 2; judged != tc.judged {
+				t.Fatalf("metrics = %+v, want browse judged = %v", got, tc.judged)
+			}
+			if tc.judged && !got[1].Regressed {
+				t.Errorf("browse = %+v, want a regression on the third slow night", got[1])
+			}
+		})
+	}
+}
+
 func TestTrendMarkdownMarksSlowerMetrics(t *testing.T) {
 	var b strings.Builder
 	now := rep(50_000, 120*time.Second, 0)

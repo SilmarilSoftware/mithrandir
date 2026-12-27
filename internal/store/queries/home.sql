@@ -11,15 +11,19 @@ ORDER BY j.created_at, j.id;
 
 -- name: ListLastFinishedTenantJobRuns :many
 -- The user's latest finished job of each type and payload, for the given
--- types; latest by finished_at, as TenantLastJobRunAIUsage orders them.
+-- types; latest by finished_at, as TenantLastJobRunAIUsage orders them. It
+-- ranks the jobs in one pass: job history only grows, so looking for a later
+-- job for each one took seconds after 10,000 jobs.
 SELECT j.*
 FROM job_runs j
-JOIN tenant_users t ON t.id = j.user_id
-WHERE j.user_id = @user_id AND j.type IN (sqlc.slice('types')) AND j.finished_at IS NOT NULL
-    AND NOT EXISTS (
-        SELECT 1 FROM job_runs n
-        WHERE n.user_id = j.user_id AND n.type = j.type AND n.payload = j.payload AND n.finished_at IS NOT NULL
-            AND (n.finished_at > j.finished_at OR (n.finished_at = j.finished_at AND n.id > j.id)))
+WHERE j.id IN (
+    SELECT f.id FROM (
+        SELECT r.id, row_number() OVER (PARTITION BY r.type, r.payload ORDER BY r.finished_at DESC, r.id DESC) AS newest
+        FROM job_runs r
+        JOIN tenant_users t ON t.id = r.user_id
+        WHERE r.user_id = @user_id AND r.type IN (sqlc.slice('types')) AND r.finished_at IS NOT NULL
+    ) f
+    WHERE f.newest = 1)
 ORDER BY j.finished_at, j.id;
 
 -- name: ListTenantEmbeddingIndexes :many

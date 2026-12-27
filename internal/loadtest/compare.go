@@ -23,7 +23,9 @@ type Trend struct {
 	// limit for a metric to regress.
 	Nights int
 	// MinSamples is how many samples a probe's p95 needs to count. The p95
-	// of a few samples is only the slowest one.
+	// of a few samples is only the slowest one. A probe whose calls outlasted
+	// its beat counts with any number, or the slowest endpoints would be the
+	// ones left out.
 	MinSamples int
 	// Worse is the fraction over the median that counts as slower, such as
 	// 0.15.
@@ -110,14 +112,15 @@ func (t Trend) Compare(history []*Report, now *Report) (Host, []Metric) {
 			return 0, false
 		})
 	}
+	enough := func(p ProbeStats) bool { return p.Count >= t.MinSamples || p.fellBehind() }
 	for _, p := range now.Probes {
-		if p.Count < t.MinSamples {
+		if !enough(p) {
 			continue // The load test's own report still lists it.
 		}
 		add(p.Phase+" · "+p.Probe+" p95", p.P95, t.Probe, func(h *Report) (time.Duration, bool) {
 			for _, q := range h.Probes {
 				if q.Phase == p.Phase && q.Probe == p.Probe {
-					return q.P95, q.Count >= t.MinSamples
+					return q.P95, enough(q)
 				}
 			}
 			return 0, false

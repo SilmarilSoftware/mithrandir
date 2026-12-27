@@ -19,7 +19,11 @@ func Markdown(w io.Writer, reps []*Report) {
 		if r.HostSpeed > 0 {
 			host = fmt.Sprintf(" The host hashed %.0f MiB/s.", r.HostSpeed)
 		}
-		p("App peak memory %.0f MB, CPU %s in all. Started %s.%s", r.AppPeakRSSMB, r.AppCPU.Round(time.Second), r.Started.Format(time.RFC3339), host)
+		history := ""
+		if r.JobHistory > 0 {
+			history = fmt.Sprintf(" The first user had %s finished jobs already.", count(r.JobHistory))
+		}
+		p("App peak memory %.0f MB, CPU %s in all. Started %s.%s%s", r.AppPeakRSSMB, r.AppCPU.Round(time.Second), r.Started.Format(time.RFC3339), host, history)
 		p("")
 		p("### Phases")
 		p("")

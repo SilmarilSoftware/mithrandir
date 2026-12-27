@@ -39,6 +39,7 @@ func TestRecorderStats(t *testing.T) {
 	rec := newRecorder()
 	ctx := context.Background()
 	rec.setPhase("sync")
+	rec.beats["home"] = 2 * time.Second
 	rec.time(ctx, "home", func() error { return nil })
 	rec.time(ctx, "home", func() error { return errors.New("status 500") })
 	rec.setPhase("index")
@@ -51,7 +52,7 @@ func TestRecorderStats(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("stats = %+v, want one row per phase; the call cut off by shutdown is left out", got)
 	}
-	if s := got[0]; s.Phase != "sync" || s.Count != 2 || s.Errors != 1 || s.FirstErrorText != "status 500" {
+	if s := got[0]; s.Phase != "sync" || s.Every != 2*time.Second || s.Count != 2 || s.Errors != 1 || s.FirstErrorText != "status 500" {
 		t.Errorf("sync row = %+v", s)
 	}
 	if s := got[1]; s.Phase != "index" || s.Count != 1 || s.Errors != 0 || s.FirstErrorText != "" {
