@@ -201,7 +201,7 @@
 					<Markdown text={r.text} class="border-l-2 border-accent/50 pl-3.5" />
 				{/each}
 				{#if libraryId && t.matches.length}
-					{@const heading = `${capitalized(kind.many)} found in ${library}`}
+					{const heading = $derived(`${capitalized(kind.many)} found in ${library}`)}
 					<h3 class="flex items-center gap-3 font-sans text-sm font-medium text-muted-fg">
 						{heading}
 						<span class="h-px flex-1 bg-border"></span>
@@ -211,7 +211,7 @@
 						class="grid grid-cols-3 gap-x-2 gap-y-3 @lg:grid-cols-6 @lg:gap-x-3"
 					>
 						{#each t.matches as item (item.id)}
-							{@const caption = item.year ? `${item.title} (${item.year})` : item.title}
+							{const caption = $derived(item.year ? `${item.title} (${item.year})` : item.title)}
 							<li class="min-w-0">
 								<a
 									href={resolve(`libraries/${libraryId}/items/${item.id}`)}
@@ -234,8 +234,8 @@
 				{/if}
 				{#each t.cards as d (d.id)}{@render draftCard(d)}{/each}
 				{#if debuggable(t)}
-					{@const id = t.user!.id}
-					{@const snap = snapshots[id]}
+					{const id = $derived(t.user!.id)}
+					{const snap = $derived(snapshots[id])}
 					<p class="flex flex-wrap items-center gap-2 text-xs text-muted-fg">
 						{#if snap?.id}
 							<span role="status">Debug snapshot saved.</span>

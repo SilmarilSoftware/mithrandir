@@ -185,9 +185,9 @@
 					</p>
 				{/if}
 				{#each server.libraries as drawer (drawer.id)}
-					{@const count = drawer.rows.filter(on).length}
-					{@const broken = drawer.rows.filter((a) => failures[key(a)]).length}
-					{@const shown = open.includes(drawer.id)}
+					{const count = $derived(drawer.rows.filter(on).length)}
+					{const broken = $derived(drawer.rows.filter((a) => failures[key(a)]).length)}
+					{const shown = $derived(open.includes(drawer.id))}
 					<div class="rounded-lg border">
 						<div class="flex items-center gap-3 pl-4">
 							<input

@@ -108,7 +108,7 @@
 </div>
 
 {#if pending}
-	{@const copy = confirmCopy[pending.action]}
+	{const copy = $derived(confirmCopy[pending.action])}
 	<Dialog bind:open={confirmOpen} title={copy.title(pending.user)} description={copy.description}>
 		{#if confirmFailure}
 			<p role="alert" class="text-sm text-danger">{confirmFailure}</p>

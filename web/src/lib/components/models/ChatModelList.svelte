@@ -204,7 +204,7 @@
 										</div>
 									{/if}
 								</div>
-								{@const c = settings.chatChecks[m.id]}
+								{const c = $derived(settings.chatChecks[m.id])}
 								{#if typeof c === 'object' && !c.ok}
 									<p class="text-sm text-danger">{c.reason}</p>
 								{/if}

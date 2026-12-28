@@ -130,9 +130,9 @@
 		{/if}
 		<ul class="flex flex-col gap-2">
 			{#each group.rows as row (row.lib.id)}
-				{@const id = row.lib.id}
-				{@const isPicked = picked.includes(id)}
-				{@const cost = costText(estimates[id] ?? undefined)}
+				{const id = $derived(row.lib.id)}
+				{const isPicked = $derived(picked.includes(id))}
+				{const cost = $derived(costText(estimates[id] ?? undefined))}
 				<li aria-label={row.lib.title}>
 					<label
 						class={cn(
