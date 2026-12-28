@@ -89,8 +89,8 @@
 {:else}
 	<List label="Servers">
 		{#each shown as server (server.machineIdentifier)}
-			{@const id = server.machineIdentifier}
-			{@const isConnected = connectionOf(server) !== null}
+			{const id = $derived(server.machineIdentifier)}
+			{const isConnected = $derived(connectionOf(server) !== null)}
 			<ListItem label={server.name}>
 				<span class="truncate font-medium">{server.name}</span>
 				<span class="text-sm text-muted-fg">

@@ -123,7 +123,7 @@
 		</h3>
 		<div class="flex gap-2">
 			{#if group}
-				{@const { output, prompt } = group}
+				{const { output, prompt } = $derived(group)}
 				<button
 					type="button"
 					class={card}
@@ -150,7 +150,7 @@
 						{@render cover(item)}
 					</a>
 				{:else}
-					{@const title = mentionTitle(item.title) + (item.year ? ` (${item.year})` : '')}
+					{const title = $derived(mentionTitle(item.title) + (item.year ? ` (${item.year})` : ''))}
 					<button
 						type="button"
 						class={card}

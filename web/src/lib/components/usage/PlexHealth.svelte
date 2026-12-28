@@ -62,7 +62,7 @@
 						<tr class="border-t">
 							<th class="py-2 pr-4 font-medium whitespace-nowrap">{s.name}</th>
 							<td class="py-2 pr-4 text-right">{count(s.syncs)}</td>
-							<td class="py-2 pr-4 text-right" class:text-danger={s.failed > 0}>
+							<td class={['py-2 pr-4 text-right', s.failed > 0 && 'text-danger']}>
 								{count(s.failed)}
 							</td>
 							<td class="py-2 pr-4 text-right whitespace-nowrap">{duration(s.medianMs)}</td>

@@ -124,7 +124,7 @@
 		class={cn('flex max-h-80 flex-col overflow-y-auto rounded-md border', !open && 'hidden')}
 	>
 		{#each results ?? [] as item, i (item.id)}
-			{@const isAdded = added(item)}
+			{const isAdded = $derived(added(item))}
 			<!-- The input owns the keyboard (aria-activedescendant), so an
 			     option only needs a pointer handler. -->
 			<!-- svelte-ignore a11y_click_events_have_key_events -->

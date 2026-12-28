@@ -570,7 +570,7 @@
 						</p>
 					</div>
 					{#if current && opened.seed}
-						{@const seed = opened.seed}
+						{const seed = $derived(opened.seed)}
 						<a
 							href={resolve(`libraries/${libraryId}/items/${seed.id}`)}
 							aria-label={`Started from ${seed.title}`}
@@ -580,7 +580,7 @@
 							<span class="hidden truncate sm:inline">{seed.title}</span>
 						</a>
 					{:else if current && opened.seedOutput}
-						{@const seed = opened.seedOutput}
+						{const seed = $derived(opened.seedOutput)}
 						<a
 							href={resolve(`collections/${seed.id}`)}
 							aria-label={`Started from ${seed.title}`}

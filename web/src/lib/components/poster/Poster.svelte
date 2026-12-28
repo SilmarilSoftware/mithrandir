@@ -51,8 +51,7 @@
 			alt=""
 			loading="lazy"
 			decoding="async"
-			class="absolute inset-0 h-full w-full object-cover"
-			class:invisible={!loaded}
+			class={['absolute inset-0 h-full w-full object-cover', !loaded && 'invisible']}
 			onload={() => (loaded = true)}
 			onerror={() => (failed = true)}
 		/>

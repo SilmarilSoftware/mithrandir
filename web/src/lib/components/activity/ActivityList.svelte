@@ -150,8 +150,10 @@
 				<h3 id={`activity-day-${i}`} class="text-sm font-medium text-muted-fg">{day.label}</h3>
 				<ul class="flex flex-col divide-y rounded-lg border bg-surface">
 					{#each day.entries as e (e.id)}
-						{@const type = mediaTypes.get(e.libraryId)}
-						{@const quiet = [note(e, type), libraries.get(e.libraryId) ?? ''].filter(Boolean)}
+						{const type = $derived(mediaTypes.get(e.libraryId))}
+						{const quiet = $derived(
+							[note(e, type), libraries.get(e.libraryId) ?? ''].filter(Boolean)
+						)}
 						<li class="flex items-start gap-3 px-4 py-3">
 							<ActivityMark mark={mark(e)} />
 							<div class="flex min-w-0 flex-1 flex-col gap-0.5">

@@ -28,7 +28,7 @@
 </script>
 
 {#each shared as f (f.providerId)}
-	{@const p = settings.provider(f.providerId)}
+	{const p = $derived(settings.provider(f.providerId))}
 	<div
 		role="alert"
 		class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-danger p-4 text-sm"

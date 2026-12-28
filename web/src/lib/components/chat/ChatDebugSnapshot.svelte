@@ -68,7 +68,7 @@
 
 <ol class="flex flex-col gap-8" aria-label="Turns">
 	{#each turns as t, i (t.messageId)}
-		{@const last = i === turns.length - 1}
+		{const last = $derived(i === turns.length - 1)}
 		<li class="flex flex-col gap-3" aria-label={`Turn ${i + 1}`}>
 			<h3 class="font-semibold">
 				Turn {i + 1} of {turns.length}
