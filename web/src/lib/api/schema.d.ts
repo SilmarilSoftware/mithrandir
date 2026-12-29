@@ -644,6 +644,47 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/agent-tokens': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/** Your agent tokens */
+		get: operations['listAgentTokens'];
+		put?: never;
+		/**
+		 * Make an agent token
+		 * @description Answers 201 with the token, which is shown only this once. 409 when you already hold 25 tokens.
+		 */
+		post: operations['createAgentToken'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/agent-tokens/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		post?: never;
+		/**
+		 * Revoke an agent token
+		 * @description Agents using it stop working at once.
+		 */
+		delete: operations['revokeAgentToken'];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/auth/address': {
 		parameters: {
 			query?: never;
@@ -1749,6 +1790,28 @@ export interface components {
 			/** @description Its Plex rating key, to pass when adopting it */
 			ratingKey: string;
 			title: string;
+		};
+		AgentToken: {
+			/** Format: date-time */
+			createdAt: string;
+			id: string;
+			/**
+			 * Format: date-time
+			 * @description When an agent last used it, to the minute; absent until first use
+			 */
+			lastUsedAt?: string;
+			/** @description Where the token is used, such as Claude Code on a laptop */
+			name: string;
+		};
+		AgentTokensOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/AgentTokensOutputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description Newest first */
+			tokens: components['schemas']['AgentToken'][] | null;
 		};
 		ApplyOutputBody: {
 			/**
@@ -3222,6 +3285,27 @@ export interface components {
 			since: string;
 			/** Format: date-time */
 			until: string;
+		};
+		NewAgentTokenInputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/NewAgentTokenInputBody.json
+			 */
+			readonly $schema?: string;
+			/** @description Where the token will be used */
+			name: string;
+		};
+		NewAgentTokenOutputBody: {
+			/**
+			 * Format: uri
+			 * @description A URL to the JSON Schema for this object.
+			 * @example https://example.com/api/v1/schemas/NewAgentTokenOutputBody.json
+			 */
+			readonly $schema?: string;
+			agentToken: components['schemas']['AgentToken'];
+			/** @description The token itself. It is shown only here, once: Mithrandir keeps only its hash. */
+			token: string;
 		};
 		NewInvitationOutputBody: {
 			/**
@@ -7444,6 +7528,160 @@ export interface operations {
 			};
 			/** @description Conflict */
 			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	listAgentTokens: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description OK */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['AgentTokensOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	createAgentToken: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['NewAgentTokenInputBody'];
+			};
+		};
+		responses: {
+			/** @description Created */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['NewAgentTokenOutputBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Unprocessable Entity */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+		};
+	};
+	revokeAgentToken: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description No Content */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/problem+json': components['schemas']['ErrorModel'];
+				};
+			};
+			/** @description Not Found */
+			404: {
 				headers: {
 					[name: string]: unknown;
 				};
